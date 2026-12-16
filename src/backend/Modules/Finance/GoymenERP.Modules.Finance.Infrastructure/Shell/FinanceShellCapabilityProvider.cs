@@ -98,11 +98,16 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Shell;
 /// <para>1.37 (E-35; FNS-D207, FNS-D210, FNS-D214): a recorded cash receipt is decided in Onaylarım at
 /// <c>/onaylarim/finance.cash-receipt.v1/:approvalId</c> under <c>finance.manual-receipt.approve</c> (registered, not granted;
 /// no role or user receives it here).</para>
+/// <para>1.38 (H-3; FNS-D204): the daily cash and bank report (günlük kasa/banka raporu) opens at
+/// <c>/finans/gunluk-kasa-banka-raporu</c> under the same existing <c>finance.treasury-balance.read</c>: each bank and cash
+/// account's opening balance, the day's incoming and outgoing movements and its closing balance for one business date, from
+/// the same internal ledger, totalled per kind and currency and per currency, never across currencies (FNS-D6). Read only;
+/// no control. No new name; no role or user receives any name here.</para>
 /// </summary>
 public sealed class FinanceShellCapabilityProvider : IShellCapabilityProvider
 {
     public const string OwnerId = "CHATGPT-BUSINESS/FINANCE";
-    public const string OwnerContractVersion = "1.37";
+    public const string OwnerContractVersion = "1.38";
     public const string BankStatementCapabilityId = "finance.bank-statements.read";
     public const string BankStatementImportCapabilityId = "finance.bank-statements.import";
     public const string BankStatementMatchCapabilityId = "finance.bank-statements.match";
@@ -265,6 +270,10 @@ public sealed class FinanceShellCapabilityProvider : IShellCapabilityProvider
     public const string TreasuryDeskCapabilityId = "finance.treasury-desk.view";
     public const string TreasuryDeskRouteId = "finance.treasury-desk.view";
     public const string TreasuryDeskRoutePath = "/finans/hazine-masasi";
+    public const string DailyTreasuryReportScreenId = "F-06-DAILY-TREASURY-REPORT";
+    public const string DailyTreasuryReportCapabilityId = "finance.daily-treasury-report.view";
+    public const string DailyTreasuryReportRouteId = "finance.daily-treasury-report.view";
+    public const string DailyTreasuryReportRoutePath = "/finans/gunluk-kasa-banka-raporu";
 
     public string Owner => OwnerId;
 
@@ -599,6 +608,9 @@ public sealed class FinanceShellCapabilityProvider : IShellCapabilityProvider
             // 1.36 (H-2; FNS-D204): the treasury desk under the existing treasury ledger balance read.
             Declaration(TreasuryDeskCapabilityId, TreasuryDeskRouteId, TreasuryDeskRoutePath, TreasuryDeskScreenId,
                 ShellCapabilityRoutePrecedence.Static, [ErpPermissions.FinanceTreasuryBalanceRead]),
+            // 1.38 (H-3; FNS-D204): the daily cash and bank report under the same treasury ledger balance read.
+            Declaration(DailyTreasuryReportCapabilityId, DailyTreasuryReportRouteId, DailyTreasuryReportRoutePath,
+                DailyTreasuryReportScreenId, ShellCapabilityRoutePrecedence.Static, [ErpPermissions.FinanceTreasuryBalanceRead]),
             Declaration("finance.credit-account.work-decision", "finance.credit-account-work-decision",
                 "/onaylarim/finance.credit-account.v1/:approvalId", "W-FIN-CREDIT-ACCOUNT-01",
                 ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [ErpPermissions.FinanceCreditsApprove]),

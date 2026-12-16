@@ -53,6 +53,7 @@ import { CollateralPage } from './CollateralPage'
 import { OpeningBalancePage } from './OpeningBalancePage'
 import { CashAccountsPage } from './CashAccountsPage'
 import { TreasuryDeskPage } from './TreasuryDeskPage'
+import { DailyTreasuryReportPage } from './DailyTreasuryReportPage'
 import { EXPENSE_PAYMENT_TEXT } from './expensePaymentText'
 import { CashTransferPage } from './CashTransferPage'
 import { CashExchangeBookValuePage } from './CashExchangeBookValuePage'
@@ -180,6 +181,13 @@ function TreasuryDeskRoute() {
   return <TreasuryDeskPage
     canReadBankAccounts={hasCapability(shell, FINANCE_CAPABILITY.bankAccountsList)}
     canReadCashAccounts={hasCapability(shell, FINANCE_CAPABILITY.cashAccountsList)}
+    canReadCurrencyCandidates={hasCapability(shell, FINANCE_CAPABILITY.cashAccountsPropose)} />
+}
+
+/** H-3 (FNS-D204): the daily cash and bank report; a currency is named only from Settings' candidates (proposers). */
+function DailyTreasuryReportRoute() {
+  const shell = useShellState()
+  return <DailyTreasuryReportPage
     canReadCurrencyCandidates={hasCapability(shell, FINANCE_CAPABILITY.cashAccountsPropose)} />
 }
 
@@ -374,6 +382,10 @@ export const financeRoutes: RouteObject[] = [
   {
     path: FINANCE_ROUTE.treasuryDesk.slice(1),
     element: gate(FINANCE_CAPABILITY.treasuryDesk, <TreasuryDeskRoute />),
+  },
+  {
+    path: FINANCE_ROUTE.dailyTreasuryReport.slice(1),
+    element: gate(FINANCE_CAPABILITY.dailyTreasuryReport, <DailyTreasuryReportRoute />),
   },
   { path: FINANCE_ROUTE.openItemsList.slice(1), element: gate(FINANCE_CAPABILITY.openItemsList, <OpenItemListPage />) },
   {

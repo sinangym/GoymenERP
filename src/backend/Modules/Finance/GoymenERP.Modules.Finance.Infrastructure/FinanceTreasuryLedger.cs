@@ -22,6 +22,24 @@ internal sealed class FinanceTreasuryLedger(FinanceDbContext dbContext, ICompany
         Guid companyId, ExpensePaymentSourceKind kind, Guid accountId, Guid currencyId,
         CancellationToken cancellationToken, DateOnly? throughDate = null)
     {
+        var entries = await ReadEntriesAsync(companyId, kind, accountId, currencyId, cancellationToken, throughDate);
+        return entries is null ? null : FinanceTreasuryBalance.TryCreate(
+            entries.Where(entry => entry.Incoming).Select(entry => entry.AmountText),
+            entries.Where(entry => !entry.Incoming).Select(entry => entry.AmountText));
+    }
+
+    /// <summary>
+    /// H-3 (FNS-D204): the same ledger as <see cref="ReadAsync"/>, fact by fact. Each fact the balance counts is one
+    /// <see cref="FinanceTreasuryLedgerEntry"/> with its source, business date and side; the balance is exactly the sum of
+    /// these entries, so a report that groups them by day can never disagree with the balance. Null when the ledger cannot
+    /// be told (the same refusals as <see cref="ReadAsync"/>). <see cref="FinanceTreasuryLedgerEntry.OccurredOn"/> is null
+    /// only for a credit fact read without <paramref name="throughDate"/> (its actual bank date is read only for a dated
+    /// read, as before).
+    /// </summary>
+    internal async Task<List<FinanceTreasuryLedgerEntry>?> ReadEntriesAsync(
+        Guid companyId, ExpensePaymentSourceKind kind, Guid accountId, Guid currencyId,
+        CancellationToken cancellationToken, DateOnly? throughDate = null)
+    {
         cancellationToken.ThrowIfCancellationRequested();
         if (!companyContext.IsResolved || companyContext.CompanyId != companyId || companyId == Guid.Empty
             || accountId == Guid.Empty || currencyId == Guid.Empty || !Enum.IsDefined(kind)) return null;
@@ -33,20 +51,22 @@ internal sealed class FinanceTreasuryLedger(FinanceDbContext dbContext, ICompany
                 .Select(row => (Guid?)row.CurrencyId).SingleOrDefaultAsync(cancellationToken);
         if (accountCurrency != currencyId) return null;
 
-        var incoming = new List<string>();
-        var outgoing = new List<string>();
+        var entries = new List<FinanceTreasuryLedgerEntry>();
         var openingKind = kind == ExpensePaymentSourceKind.Bank
             ? FinanceOpeningBalanceService.BankAccountKind : FinanceOpeningBalanceService.CashAccountKind;
         var openings = await dbContext.OpeningBalanceMovements.AsNoTracking()
             .Where(row => row.CompanyId == companyId && row.TargetKind == openingKind && row.TargetId == accountId
                 && (!throughDate.HasValue || row.OccurredOn <= throughDate.Value))
-            .Select(row => new { row.Kind, row.CurrencyId, row.Direction, row.AmountText })
+            .Select(row => new { row.OpeningBalanceId, row.OccurredOn, row.Kind, row.CurrencyId, row.Direction, row.AmountText })
             .ToListAsync(cancellationToken);
         foreach (var row in openings)
         {
             if (row.CurrencyId != currencyId || row.Direction is not null) return null;
-            if (row.Kind == FinanceOpeningBalanceService.OpeningMovement) incoming.Add(row.AmountText);
-            else if (row.Kind == FinanceOpeningBalanceService.ReversalMovement) outgoing.Add(row.AmountText);
+            if (row.Kind == FinanceOpeningBalanceService.OpeningMovement)
+                entries.Add(new(FinanceTreasuryLedgerSource.OpeningBalance, row.OpeningBalanceId, row.OccurredOn, true, row.AmountText));
+            else if (row.Kind == FinanceOpeningBalanceService.ReversalMovement)
+                entries.Add(new(FinanceTreasuryLedgerSource.OpeningBalanceReversal, row.OpeningBalanceId, row.OccurredOn, false,
+                    row.AmountText));
             else return null;
         }
 
@@ -55,11 +75,12 @@ internal sealed class FinanceTreasuryLedger(FinanceDbContext dbContext, ICompany
             // Credit plans are not money. Only the approved, explicitly documented actual bank leg is read.
             var credits = await dbContext.CreditMovements.AsNoTracking()
                 .Where(row => row.CompanyId == companyId && row.BankAccountId == accountId && row.Status == 2)
-                .Select(row => new { row.CreditAccountId, row.CurrencyId, row.Kind, row.BankAmountText, row.SourceJson })
+                .Select(row => new { row.Id, row.CreditAccountId, row.CurrencyId, row.Kind, row.BankAmountText, row.SourceJson })
                 .ToListAsync(cancellationToken);
             foreach (var row in credits)
             {
                 if (row.CurrencyId != currencyId || row.BankAmountText is null) return null;
+                DateOnly? creditDate = null;
                 if (throughDate.HasValue || row.Kind == (int)CreditMovementKindV1.NonCashCompensation
                     || row.Kind == (int)CreditMovementKindV1.NonCashRepayment)
                 {
@@ -78,11 +99,15 @@ internal sealed class FinanceTreasuryLedger(FinanceDbContext dbContext, ICompany
                         || source.BankEffect is not { } bank || bank.BankAccountId != accountId
                         || bank.Amount != row.BankAmountText) return null;
                     if (throughDate.HasValue && source.TransactionDate > throughDate.Value) continue;
+                    creditDate = source.TransactionDate;
                 }
-                if (row.Kind == (int)CreditMovementKindV1.Drawdown) incoming.Add(row.BankAmountText);
+                if (row.Kind == (int)CreditMovementKindV1.Drawdown)
+                    entries.Add(new(FinanceTreasuryLedgerSource.CreditDrawdown, row.Id, creditDate, true, row.BankAmountText,
+                        LookupId: row.CreditAccountId));
                 else if (row.Kind == (int)CreditMovementKindV1.Repayment
                     || row.Kind == (int)CreditMovementKindV1.NonCashCompensation || row.Kind == (int)CreditMovementKindV1.NonCashRepayment)
-                    outgoing.Add(row.BankAmountText);
+                    entries.Add(new(FinanceTreasuryLedgerSource.CreditRepayment, row.Id, creditDate, false, row.BankAmountText,
+                        LookupId: row.CreditAccountId));
                 else return null;
             }
 
@@ -90,15 +115,21 @@ internal sealed class FinanceTreasuryLedger(FinanceDbContext dbContext, ICompany
                 .Where(row => row.CompanyId == companyId && row.TreasuryKind == TreasuryKinds.Bank
                     && row.TreasuryAccountId == accountId
                     && (!throughDate.HasValue || row.OccurredOn <= throughDate.Value))
-                .Select(row => new { row.Kind, row.CurrencyId, row.AmountText, row.PosBankNetAmountText })
+                .Select(row => new { row.SourceId, row.PartyId, row.OccurredOn, row.Kind, row.CurrencyId, row.AmountText,
+                    row.PosBankNetAmountText })
                 .ToListAsync(cancellationToken);
             foreach (var row in receipts)
             {
                 if (row.CurrencyId != currencyId) return null;
                 var amount = row.PosBankNetAmountText ?? row.AmountText;
-                if (row.Kind is MoneyEventKinds.ManualBankReceiptRecorded or MoneyEventKinds.CustomerInstrumentCollected)
-                    incoming.Add(amount);
-                else if (row.Kind == MoneyEventKinds.ManualBankReceiptReversed) outgoing.Add(amount);
+                if (row.Kind == MoneyEventKinds.ManualBankReceiptRecorded)
+                    entries.Add(new(FinanceTreasuryLedgerSource.Receipt, row.SourceId, row.OccurredOn, true, amount, row.PartyId));
+                else if (row.Kind == MoneyEventKinds.CustomerInstrumentCollected)
+                    entries.Add(new(FinanceTreasuryLedgerSource.CustomerInstrumentCollection, row.SourceId, row.OccurredOn, true,
+                        amount, row.PartyId));
+                else if (row.Kind == MoneyEventKinds.ManualBankReceiptReversed)
+                    entries.Add(new(FinanceTreasuryLedgerSource.ReceiptReversal, row.SourceId, row.OccurredOn, false, amount,
+                        row.PartyId));
                 else return null;
             }
 
@@ -114,12 +145,14 @@ internal sealed class FinanceTreasuryLedger(FinanceDbContext dbContext, ICompany
                         && (instrument.OpeningStatus == (int)CustomerInstrumentStatus.InPortfolio
                             || instrument.OpeningStatus == (int)CustomerInstrumentStatus.AtBankForCollection)
                         && (!throughDate.HasValue || movement.OccurredOn <= throughDate.Value)
-                    select new { instrument.CurrencyId, instrument.AmountText })
+                    select new { instrument.Id, instrument.PartyId, instrument.SerialNumber, movement.OccurredOn,
+                        instrument.CurrencyId, instrument.AmountText })
                 .ToListAsync(cancellationToken);
             foreach (var row in openingCollections)
             {
                 if (row.CurrencyId != currencyId) return null;
-                incoming.Add(row.AmountText);
+                entries.Add(new(FinanceTreasuryLedgerSource.CustomerInstrumentCollection, row.Id, row.OccurredOn, true,
+                    row.AmountText, row.PartyId, row.SerialNumber));
             }
 
             if (!await AddPaymentsAsync(TreasuryKinds.Bank)) return null;
@@ -128,11 +161,13 @@ internal sealed class FinanceTreasuryLedger(FinanceDbContext dbContext, ICompany
                 .Where(row => row.CompanyId == companyId && row.BankAccountId == accountId
                     && row.ToStatus == (int)GivenInstrumentStatus.Paid
                     && (!throughDate.HasValue || row.OccurredOn <= throughDate.Value))
-                .Select(row => new { row.CurrencyId, row.AmountText }).ToListAsync(cancellationToken);
+                .Select(row => new { row.InstrumentId, row.PartyId, row.OccurredOn, row.CurrencyId, row.AmountText })
+                .ToListAsync(cancellationToken);
             foreach (var row in givenInstrumentPayments)
             {
                 if (row.CurrencyId != currencyId) return null;
-                outgoing.Add(row.AmountText);
+                entries.Add(new(FinanceTreasuryLedgerSource.GivenInstrumentPayment, row.InstrumentId, row.OccurredOn, false,
+                    row.AmountText, row.PartyId, LookupId: row.InstrumentId));
             }
         }
         else
@@ -143,13 +178,18 @@ internal sealed class FinanceTreasuryLedger(FinanceDbContext dbContext, ICompany
                 .Where(row => row.CompanyId == companyId && row.TreasuryKind == TreasuryKinds.Cash
                     && row.TreasuryAccountId == accountId
                     && (!throughDate.HasValue || row.OccurredOn <= throughDate.Value))
-                .Select(row => new { row.Kind, row.CurrencyId, row.AmountText, row.PosBankNetAmountText })
+                .Select(row => new { row.SourceId, row.PartyId, row.OccurredOn, row.Kind, row.CurrencyId, row.AmountText,
+                    row.PosBankNetAmountText })
                 .ToListAsync(cancellationToken);
             foreach (var row in cashReceipts)
             {
                 if (row.CurrencyId != currencyId || row.PosBankNetAmountText is not null) return null;
-                if (row.Kind == MoneyEventKinds.ManualBankReceiptRecorded) incoming.Add(row.AmountText);
-                else if (row.Kind == MoneyEventKinds.ManualBankReceiptReversed) outgoing.Add(row.AmountText);
+                if (row.Kind == MoneyEventKinds.ManualBankReceiptRecorded)
+                    entries.Add(new(FinanceTreasuryLedgerSource.Receipt, row.SourceId, row.OccurredOn, true, row.AmountText,
+                        row.PartyId));
+                else if (row.Kind == MoneyEventKinds.ManualBankReceiptReversed)
+                    entries.Add(new(FinanceTreasuryLedgerSource.ReceiptReversal, row.SourceId, row.OccurredOn, false,
+                        row.AmountText, row.PartyId));
                 else return null;
             }
 
@@ -162,11 +202,13 @@ internal sealed class FinanceTreasuryLedger(FinanceDbContext dbContext, ICompany
             .Where(row => row.CompanyId == companyId && row.SourceKind == storedKind
                 && row.TreasuryAccountId == accountId && row.Status == ExpensePaymentStatuses.Recorded)
             .Where(row => !throughDate.HasValue || row.OccurredOn <= throughDate.Value)
-            .Select(row => new { row.CurrencyId, row.AmountText }).ToListAsync(cancellationToken);
+            .Select(row => new { row.Id, row.OccurredOn, row.DocumentNumber, row.Description, row.CurrencyId, row.AmountText })
+            .ToListAsync(cancellationToken);
         foreach (var row in expenses)
         {
             if (row.CurrencyId != currencyId) return null;
-            outgoing.Add(row.AmountText);
+            entries.Add(new(FinanceTreasuryLedgerSource.ExpensePayment, row.Id, row.OccurredOn, false, row.AmountText, null,
+                row.DocumentNumber, row.Description));
         }
         var transferKind = kind == ExpensePaymentSourceKind.Bank
             ? CashTransferAccountKinds.Bank : CashTransferAccountKinds.Cash;
@@ -175,7 +217,8 @@ internal sealed class FinanceTreasuryLedger(FinanceDbContext dbContext, ICompany
                 && ((row.SourceKind == transferKind && row.SourceAccountId == accountId)
                     || (row.TargetKind == transferKind && row.TargetAccountId == accountId)))
             .Where(row => !throughDate.HasValue || row.OccurredOn <= throughDate.Value)
-            .Select(row => new { row.SourceKind, row.SourceAccountId, row.SourceCurrencyId, row.SourceAmountText,
+            .Select(row => new { row.Id, row.OccurredOn, row.DocumentNumber, row.Description,
+                row.SourceKind, row.SourceAccountId, row.SourceCurrencyId, row.SourceAmountText,
                 row.TargetKind, row.TargetAccountId, row.TargetCurrencyId, row.TargetAmountText })
             .ToListAsync(cancellationToken);
         foreach (var row in transfers)
@@ -183,16 +226,18 @@ internal sealed class FinanceTreasuryLedger(FinanceDbContext dbContext, ICompany
             if (row.SourceKind == transferKind && row.SourceAccountId == accountId)
             {
                 if (row.SourceCurrencyId != currencyId) return null;
-                outgoing.Add(row.SourceAmountText);
+                entries.Add(new(FinanceTreasuryLedgerSource.TransferOut, row.Id, row.OccurredOn, false, row.SourceAmountText,
+                    null, row.DocumentNumber, row.Description));
             }
             if (row.TargetKind == transferKind && row.TargetAccountId == accountId)
             {
                 if (row.TargetCurrencyId != currencyId) return null;
-                incoming.Add(row.TargetAmountText);
+                entries.Add(new(FinanceTreasuryLedgerSource.TransferIn, row.Id, row.OccurredOn, true, row.TargetAmountText,
+                    null, row.DocumentNumber, row.Description));
             }
         }
 
-        return FinanceTreasuryBalance.TryCreate(incoming, outgoing);
+        return entries;
 
         // A manual payment of this kind is an outflow of its account; its approved reversal brings the amount back.
         async Task<bool> AddPaymentsAsync(int treasuryKind)
@@ -200,25 +245,65 @@ internal sealed class FinanceTreasuryLedger(FinanceDbContext dbContext, ICompany
             var payments = await dbContext.OutgoingMoneyEvents.AsNoTracking()
                 .Where(row => row.CompanyId == companyId && row.TreasuryKind == treasuryKind && row.TreasuryAccountId == accountId
                     && (!throughDate.HasValue || row.OccurredOn <= throughDate.Value))
-                .Select(row => new { row.CurrencyId, row.AmountText }).ToListAsync(cancellationToken);
+                .Select(row => new { row.PaymentId, row.PartyId, row.OccurredOn, row.CurrencyId, row.AmountText })
+                .ToListAsync(cancellationToken);
             foreach (var row in payments)
             {
                 if (row.CurrencyId != currencyId) return false;
-                outgoing.Add(row.AmountText);
+                entries.Add(new(FinanceTreasuryLedgerSource.Payment, row.PaymentId, row.OccurredOn, false, row.AmountText,
+                    row.PartyId));
             }
             var reversals = await dbContext.OutgoingMoneyEventReversals.AsNoTracking()
                 .Where(row => row.CompanyId == companyId && row.TreasuryKind == treasuryKind && row.TreasuryAccountId == accountId
                     && (!throughDate.HasValue || row.OccurredOn <= throughDate.Value))
-                .Select(row => new { row.CurrencyId, row.AmountText }).ToListAsync(cancellationToken);
+                .Select(row => new { row.PaymentId, row.PartyId, row.OccurredOn, row.CurrencyId, row.AmountText })
+                .ToListAsync(cancellationToken);
             foreach (var row in reversals)
             {
                 if (row.CurrencyId != currencyId) return false;
-                incoming.Add(row.AmountText);
+                entries.Add(new(FinanceTreasuryLedgerSource.PaymentReversal, row.PaymentId, row.OccurredOn, true, row.AmountText,
+                    row.PartyId));
             }
             return true;
         }
     }
 }
+
+/// <summary>H-3: where one ledger fact comes from (the source table and side), in the ledger's own terms.</summary>
+internal enum FinanceTreasuryLedgerSource
+{
+    OpeningBalance,
+    OpeningBalanceReversal,
+    CreditDrawdown,
+    CreditRepayment,
+    Receipt,
+    ReceiptReversal,
+    CustomerInstrumentCollection,
+    Payment,
+    PaymentReversal,
+    GivenInstrumentPayment,
+    ExpensePayment,
+    TransferOut,
+    TransferIn,
+}
+
+/// <summary>
+/// H-3: one fact of the treasury ledger, exactly as the balance counts it. <see cref="SourceId"/> is the document the fact
+/// belongs to (the receipt source, the payment, the expense payment, the transfer, the opening balance, the credit movement
+/// or the instrument); <see cref="AmountText"/> is the exact positive text the balance adds on <see cref="Incoming"/>'s side.
+/// <see cref="DocumentNumber"/> and <see cref="Description"/> are set only where the fact's own row carries them;
+/// <see cref="LookupId"/> is the credit account of a credit fact or the instrument of a given-instrument payment.
+/// </summary>
+internal sealed record FinanceTreasuryLedgerEntry(
+    FinanceTreasuryLedgerSource Source,
+    Guid SourceId,
+    DateOnly? OccurredOn,
+    bool Incoming,
+    string AmountText,
+    Guid? PartyId = null,
+    string? DocumentNumber = null,
+    string? Description = null,
+    Guid? LookupId = null);
 
 internal sealed record FinanceTreasuryBalance(FinanceExactDecimalText Incoming, FinanceExactDecimalText Outgoing)
 {

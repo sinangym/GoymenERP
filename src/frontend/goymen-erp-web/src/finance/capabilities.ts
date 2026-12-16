@@ -111,6 +111,8 @@ export const FINANCE_CAPABILITY = {
   cashAccountsReactivationPropose: 'finance.cash-accounts.reactivation.propose',
   /** H-2 (FNS-D204) Hazine masası — each treasury account's ledger balance as of a date, under `finance.treasury-balance.read`. */
   treasuryDesk: 'finance.treasury-desk.view',
+  /** H-3 (FNS-D204) Günlük kasa/banka raporu — the day's opening, movements and closing per account, same read name. */
+  dailyTreasuryReport: 'finance.daily-treasury-report.view',
 } as const
 
 export type FinanceCapabilityId = (typeof FINANCE_CAPABILITY)[keyof typeof FINANCE_CAPABILITY]
@@ -149,6 +151,7 @@ export const FINANCE_ROUTE = {
   openingBalancesList: '/finans/acilis-bakiyeleri',
   cashAccountsList: '/finans/kasa-hesaplari',
   treasuryDesk: '/finans/hazine-masasi',
+  dailyTreasuryReport: '/finans/gunluk-kasa-banka-raporu',
 } as const
 
 export const receiptDetailPath = (sourceId: string) => `/finans/tahsilatlar/${encodeURIComponent(sourceId)}`

@@ -1,0 +1,44 @@
+/* H-3 (FNS-D204) Günlük kasa/banka raporu: layout and a print-friendly variant (no new colours, tokens unchanged). */
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 1rem;
+}
+
+.group {
+  margin-block: 1rem;
+}
+
+.account {
+  margin-block: 0.75rem;
+  break-inside: avoid;
+}
+
+.account table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.account th,
+.account td {
+  padding: 0.25rem 0.5rem;
+  text-align: left;
+}
+
+.account td[data-figure],
+.account td[data-value] {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+@media print {
+  .noPrint {
+    display: none;
+  }
+
+  .account,
+  .group {
+    break-inside: avoid;
+  }
+}

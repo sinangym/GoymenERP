@@ -76,6 +76,7 @@ const ROUTED = [
   [CAPABILITY.financeOpeningBalancesList, FINANCE_CAPABILITY.openingBalancesList, FINANCE_ROUTE.openingBalancesList],
   [CAPABILITY.financeCashAccountsList, FINANCE_CAPABILITY.cashAccountsList, FINANCE_ROUTE.cashAccountsList],
   [CAPABILITY.financeTreasuryDesk, FINANCE_CAPABILITY.treasuryDesk, FINANCE_ROUTE.treasuryDesk],
+  [CAPABILITY.financeDailyTreasuryReport, FINANCE_CAPABILITY.dailyTreasuryReport, FINANCE_ROUTE.dailyTreasuryReport],
 ] as const
 
 /**
@@ -271,6 +272,7 @@ describe('shell ↔ Finance lane capability ids', () => {
       'finance.opening-balances.list': 'Açılış bakiyeleri',
       'finance.cash-accounts.list': 'Kasa hesapları',
       'finance.treasury-desk.view': 'Hazine masası',
+      'finance.daily-treasury-report.view': 'Günlük kasa/banka raporu',
     })
   })
 })
