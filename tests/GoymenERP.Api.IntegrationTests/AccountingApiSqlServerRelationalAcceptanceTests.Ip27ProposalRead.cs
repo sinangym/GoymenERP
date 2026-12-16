@@ -36,6 +36,8 @@ namespace GoymenERP.Api.IntegrationTests;
 /// </summary>
 public sealed partial class AccountingApiSqlServerRelationalAcceptanceTests
 {
+    private static readonly Guid SiteOfA = Guid.Parse("f1e11000-0000-4000-8000-0000000000a5");
+
     [SqlServerFact]
     public async Task The_reversal_proposal_read_answers_only_the_approver_of_its_company_and_writes_nothing()
     {
@@ -52,10 +54,14 @@ public sealed partial class AccountingApiSqlServerRelationalAcceptanceTests
         ]);
         await run.GrantAsync(Approver, CompanyB, AccountingJournalReversalPermissionNamesV1.Approve);
         await run.GrantAsync(TestUsers.SiteAuditReader, CompanyA, AccountingPermissionManifestV1.JournalsRead);
+        // The approve name granted on a site only (not company-wide) answers nothing: the read fence is company-wide.
+        await ShellCapabilitySyntheticGrants.GrantAsync(run.Factory, TestUsers.NoAssignment, CompanyA,
+            AccountingJournalReversalPermissionNamesV1.Approve, AccessScopeType.Site, SiteOfA);
         using var maker = run.Client(Preparer, CompanyA);
         using var checker = run.Client(Approver, CompanyA);
         using var checkerInB = run.Client(Approver, CompanyB);
         using var journalReader = run.Client(TestUsers.SiteAuditReader, CompanyA);
+        using var siteApprover = run.Client(TestUsers.NoAssignment, CompanyA);
 
         var periodId = Guid.NewGuid();
         Assert.Equal(HttpStatusCode.Created, (await maker.SendAsync(Post(
@@ -104,6 +110,8 @@ public sealed partial class AccountingApiSqlServerRelationalAcceptanceTests
         Assert.Equal(HttpStatusCode.Forbidden, (await maker.GetAsync($"{ReversalProposalsPath}/{proposalId:D}")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden,
             (await journalReader.GetAsync($"{ReversalProposalsPath}/{proposalId:D}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await siteApprover.GetAsync($"{ReversalProposalsPath}/{proposalId:D}")).StatusCode);
 
         // The same approver in company B does not see company A's proposal; an unknown id is not found either.
         Assert.Equal(HttpStatusCode.NotFound, (await checkerInB.GetAsync($"{ReversalProposalsPath}/{proposalId:D}")).StatusCode);
