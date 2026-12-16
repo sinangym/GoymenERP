@@ -101,11 +101,16 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Shell;
 /// <para>1.38 (FNS-D208, FNS-D210, FNS-D213, FNS-D215): a record-first expense payment is decided after its record in
 /// Onaylarım at <c>/onaylarim/finance.recorded-expense-payment.v1/:approvalId</c> under the existing
 /// <c>finance.expense-payment.approve</c> (no new name; no role or user receives it here).</para>
+/// <para>1.39 (IP-27; Sinan, Issue #1189 comments 7739934987 item 3 and 7740303026): the nine staged declarations are
+/// published with ids, routes, screens, permissions, context and scope unchanged: the F-47 credit workspace and its propose
+/// and approve controls, the F-005 official sales invoice record route with its withdraw control and the separate approval
+/// route, the two F-32 exchange book value routes and the F-32 party balance transfer route. A declaration grants nothing;
+/// no role or user receives any name here (grant stays a human gate, ROL-D30).</para>
 /// </summary>
 public sealed class FinanceShellCapabilityProvider : IShellCapabilityProvider
 {
     public const string OwnerId = "CHATGPT-BUSINESS/FINANCE";
-    public const string OwnerContractVersion = "1.38";
+    public const string OwnerContractVersion = "1.39";
     public const string BankStatementCapabilityId = "finance.bank-statements.read";
     public const string BankStatementImportCapabilityId = "finance.bank-statements.import";
     public const string BankStatementMatchCapabilityId = "finance.bank-statements.match";
@@ -301,23 +306,23 @@ public sealed class FinanceShellCapabilityProvider : IShellCapabilityProvider
             [ErpPermissions.FinanceOpeningBalancesRead]);
         var credits = Declaration(CreditAccountsCapabilityId, CreditAccountsRouteId, CreditAccountsRoutePath,
             CreditAccountsScreenId, ShellCapabilityRoutePrecedence.Static, [ErpPermissions.FinanceCreditsRead])
-            with { ImplementationAvailable = false };
+           ;
         // 1.18 (WP12; FNS-D13/D52/D113): the bank statement workspace; import and match are its controls.
         var bankStatements = Declaration(BankStatementCapabilityId, BankStatementCapabilityId, BankStatementPath,
             BankStatementScreenId, ShellCapabilityRoutePrecedence.Static, [FinanceBankStatementPermissionsV1.Read]);
         var officialRecord = Declaration(OfficialInvoiceRecordCapabilityId, OfficialInvoiceRecordCapabilityId,
             OfficialInvoiceRecordPath, "F-005-OFFICIAL", ShellCapabilityRoutePrecedence.Static,
-            [FinanceOfficialSalesInvoicePermissionNamesV1.Record]) with { ImplementationAvailable = false };
+            [FinanceOfficialSalesInvoicePermissionNamesV1.Record]);
         return
         [
             // Separate entries express either existing Accounting purpose without adding a Finance read grant.
-            // Their staged status is retained until their own acceptance evidence is reviewed.
+            // Published by IP-27 (1.38) after their real-SQL grant matrix and browser acceptance.
             Declaration(ExchangeBookValuePrepareCapabilityId, ExchangeBookValuePrepareCapabilityId,
                 ExchangeBookValuePreparePath, "F-32-EXCHANGE-BOOK-PREPARE", ShellCapabilityRoutePrecedence.Static,
-                [ErpPermissions.AccountingNormalJournalDraftCreate]) with { ImplementationAvailable = false },
+                [ErpPermissions.AccountingNormalJournalDraftCreate]),
             Declaration(ExchangeBookValueApproveCapabilityId, ExchangeBookValueApproveCapabilityId,
                 ExchangeBookValueApprovePath, "F-32-EXCHANGE-BOOK-APPROVE", ShellCapabilityRoutePrecedence.Static,
-                [ErpPermissions.AccountingNormalJournalDraftApprove]) with { ImplementationAvailable = false },
+                [ErpPermissions.AccountingNormalJournalDraftApprove]),
             bankStatements,
             bankStatements with { CapabilityId = BankStatementImportCapabilityId, ParentCapabilityId = BankStatementCapabilityId,
                 RequiredPermissions = [FinanceBankStatementPermissionsV1.Read, FinanceBankStatementPermissionsV1.Import] },
@@ -326,11 +331,11 @@ public sealed class FinanceShellCapabilityProvider : IShellCapabilityProvider
             Declaration(PartyBalanceTransferCapabilityId, PartyBalanceTransferCapabilityId, PartyBalanceTransferPath,
                 "F-32-PARTY-BALANCE-TRANSFER", ShellCapabilityRoutePrecedence.Static,
                 [FinancePartyBalanceTransferPermissionsV1.Record, FinancePermissionNames.PartyLedgerRead,
-                    FinancePermissionNames.PartyLedgerAmountRead]) with { ImplementationAvailable = false },
+                    FinancePermissionNames.PartyLedgerAmountRead]),
             officialRecord,
             Declaration(OfficialInvoiceApproveCapabilityId, OfficialInvoiceApproveCapabilityId, OfficialInvoiceApprovePath,
                 "F-005-OFFICIAL-APPROVAL", ShellCapabilityRoutePrecedence.Static,
-                [FinanceOfficialSalesInvoicePermissionNamesV1.Approve]) with { ImplementationAvailable = false },
+                [FinanceOfficialSalesInvoicePermissionNamesV1.Approve]),
             officialRecord with { CapabilityId = OfficialInvoiceWithdrawCapabilityId, ParentCapabilityId = OfficialInvoiceRecordCapabilityId,
                 RequiredPermissions = [FinanceOfficialSalesInvoicePermissionNamesV1.Record, FinanceOfficialSalesInvoicePermissionNamesV1.Withdraw] },
             credits,
