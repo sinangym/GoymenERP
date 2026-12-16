@@ -2696,6 +2696,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // tren-11 combined tree (CustomerInstrumentService, #1365 P2-e3c): re-fingerprinted on the train head (7a7a7ca5 -> 0cf406b9).
                         // tren-12 combined tree (CustomerInstrumentService, #1384 P2-e3e): re-fingerprinted with guard_fingerprint.py while resyncing #1407; API count unchanged (0cf406b9 -> 9dd0d279).
                         // #1414 head e00d9864 (reopened-risk opening change), measured after merging into E-35 Onaylarım (9dd0d279 -> 6e93e9c6).
+                        // tren-12 combined tree (CustomerInstrumentService, #1416 SINAN-CEVAP 7711195449 risk note): re-fingerprinted with guard_fingerprint.py on the train head; API count unchanged (9dd0d279 -> 6e93e9c6).
                         "6e93e9c602cfcc2141cf9558d68d24b26e7f586ab868b5cd6af5a7ac7665592d",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
@@ -3021,7 +3022,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                     new(
                         // Re-fingerprinted for tren-1 wave 3 (integration): the team slices combined; token counts checked by the guard (26545122… -> 557774c7…).
                 // Source candidate cf039b3eb: measured 557774c7 -> 4643316e; semantic K3 acceptance remains pending.
-                        "d2dc3e67f848268dc64120a1bbbd025632ad9b8edcda7fde11299514e28f639a",
+                        // tren-12 combined tree (AiAskService, #1388 AI-D78 egress gate wiring): re-fingerprinted with guard_fingerprint.py on the train head; the three .Find calls are unchanged in-memory catalog lookups (d2dc3e67 -> 29c9e674).
+                        "29c9e674cc86176764aaafa6ef2f2fbf1126eb009dff0b39c8017e1eaeee6c7e",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             [".Find"] = 3 // All three are in-memory tool catalog lookups, never DbSet.Find.
