@@ -63,14 +63,30 @@ public sealed class FinanceFinancialMovementNormalJournalSourceProviderV1(
     {
         if (result is not { Outcome: ReadOutcome.Found, Resource: { } view } || view.Id != id || view.CompanyId != company
             || view.Status != ExpensePaymentStatus.Recorded || !view.PaymentConfirmed || !Canonical(view.Version)
-            || !Canonical(view.PreparedBy) || !Canonical(view.ApprovedBy) || view.ApprovedBy == view.PreparedBy
-            || view.ApprovedAtUtc is null || !Canonical(view.RecordedBy) || view.RecordedAtUtc is null) return null;
+            || !Canonical(view.PreparedBy) || !CurrentApproval(view)
+            || !Canonical(view.RecordedBy) || view.RecordedAtUtc is null) return null;
         var source = view.Preparation;
         if (source is null || source.TreasuryAccountId == Guid.Empty || source.ExpenseItemId == Guid.Empty
             || !Enum.IsDefined(source.SourceKind) || source.OccurredOn == default || !Canonical(source.Description)
             || !ValidMoney(source.Money) || !ValidProfile(source.Profile)) return null;
         return new(source.Money.CurrencyId, view.Version, source.Profile, FinanceAction.ReadExpensePayments, source.Money.Amount);
     }
+
+    /// <summary>
+    /// Legacy order: approved by another person before the record. FNS-D208/D224 record-first: the journal source exists from
+    /// the record (pending), stays after another person's approval (never the preparer or the recorder), and stays after a
+    /// rejection, whose counter is its own event; the original fact is never withdrawn here.
+    /// </summary>
+    private static bool CurrentApproval(ExpensePaymentView view) => view.RecordApproval switch
+    {
+        null => Canonical(view.ApprovedBy) && view.ApprovedBy != view.PreparedBy && view.ApprovedAtUtc is not null,
+        { Status: ExpensePaymentRecordApprovalStatusV1.Pending or ExpensePaymentRecordApprovalStatusV1.Rejected } =>
+            view.ApprovedBy is null && view.ApprovedAtUtc is null,
+        { Status: ExpensePaymentRecordApprovalStatusV1.Approved } decision => Canonical(view.ApprovedBy)
+            && view.ApprovedBy == decision.DecidedBy && view.ApprovedBy != view.PreparedBy && view.ApprovedBy != view.RecordedBy
+            && view.ApprovedAtUtc is not null,
+        _ => false
+    };
 
     private static Fact? Transfer(ReadResult<CashTransferView> result, Guid company, Guid id)
     {

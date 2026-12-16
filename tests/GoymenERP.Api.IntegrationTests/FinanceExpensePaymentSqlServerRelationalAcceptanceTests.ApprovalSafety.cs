@@ -245,7 +245,7 @@ public sealed partial class FinanceExpensePaymentSqlServerRelationalAcceptanceTe
             Correlation = OriginalCorrelation; Company.Set(CompanyA); auditScope = run.Factory.Services.CreateScope(); auditScope.ServiceProvider.GetRequiredService<ICompanyContext>().Set(CompanyA);
             Collector = auditScope.ServiceProvider.GetRequiredService<AuditEventCollector>(); Writer = auditScope.ServiceProvider.GetRequiredService<IAuditTransactionWriterV1>();
             var options = new DbContextOptionsBuilder<FinanceDbContext>().UseSqlServer(run.Factory.DatabaseConnectionString, sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", FinanceDbContext.Schema));
-            options.AddInterceptors(new AuditSaveChangesInterceptor(Collector, Company));
+            options.AddInterceptors(new AuditSaveChangesInterceptor(Collector, Company), LegacyExpensePaymentDraftsInterceptor.Instance);
             if (save is not null) options.AddInterceptors(save); if (extra is not null) options.AddInterceptors(extra);
             if (cleanup is not null) { options.AddInterceptors(cleanup); cleanup.Configure(options); }
             Db = new(options.Options, Company);

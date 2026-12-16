@@ -15,15 +15,35 @@ internal static class FinanceFinancialMovementOutboxV1
 
     internal static void Expense(FinanceDbContext database, FinanceContext context, ExpensePaymentView source)
     {
+        // Legacy order: approved by another person before the record. FNS-D208/D224 record-first: published at the record,
+        // before another person's approval (pending, no approver yet).
+        var approvedFirst = source.RecordApproval is null && !string.IsNullOrWhiteSpace(source.ApprovedBy)
+            && source.PreparedBy != source.ApprovedBy && source.ApprovedAtUtc is not null;
+        var recordedFirst = source.RecordApproval is { Status: ExpensePaymentRecordApprovalStatusV1.Pending, DecidedBy: null }
+            && source.ApprovedBy is null && source.ApprovedAtUtc is null;
         if (source.Status != ExpensePaymentStatus.Recorded || !source.PaymentConfirmed
-            || string.IsNullOrWhiteSpace(source.PreparedBy) || string.IsNullOrWhiteSpace(source.ApprovedBy)
-            || source.PreparedBy == source.ApprovedBy || source.ApprovedAtUtc is null
+            || string.IsNullOrWhiteSpace(source.PreparedBy) || !(approvedFirst || recordedFirst)
             || source.RecordedAtUtc is null || source.RecordedBy != context.ActorId)
-            throw new InvalidOperationException("Only a confirmed, separately approved expense is published.");
+            throw new InvalidOperationException("Only a confirmed, separately approved or record-first pending expense is published.");
         var id = Guid.NewGuid();
         Add(database, context, source.Id, source.CompanyId, source.Version, source.RecordedAtUtc.Value,
             FinanceFinancialMovementEventsV1.ExpensePaymentRecorded, id,
             JsonSerializer.Serialize(new FinanceExpensePaymentRecordedV1(id, source), Json));
+    }
+
+    /// <summary>FNS-D224: the rejection's counter event, by the rejecter, at the rejection time (its reversal day inside).</summary>
+    internal static void ExpenseRejectionReversal(FinanceDbContext database, FinanceContext context, ExpensePaymentView source)
+    {
+        if (source.Status != ExpensePaymentStatus.Recorded || !source.PaymentConfirmed || source.ApprovedBy is not null
+            || source.RecordApproval is not { Status: ExpensePaymentRecordApprovalStatusV1.Rejected } decision
+            || decision.DecidedBy != context.ActorId || decision.DecidedAtUtc is not { } decidedAt
+            || decision.ReversalOn is null || string.IsNullOrWhiteSpace(decision.RejectionReason)
+            || string.IsNullOrWhiteSpace(source.RecordedBy) || source.RecordedBy == context.ActorId)
+            throw new InvalidOperationException("Only another person's rejection of a recorded expense is published as its counter.");
+        var id = Guid.NewGuid();
+        Add(database, context, source.Id, source.CompanyId, source.Version, decidedAt,
+            FinanceFinancialMovementEventsV1.ExpensePaymentRejectionReversed, id,
+            JsonSerializer.Serialize(new FinanceExpensePaymentRejectionReversedV1(id, source), Json));
     }
 
     internal static void Transfer(FinanceDbContext database, FinanceContext context, CashTransferView source)

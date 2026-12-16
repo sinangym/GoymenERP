@@ -10,6 +10,9 @@ namespace GoymenERP.Modules.Finance.Contracts;
 // is specified (NEEDS-SPEC; its migration is a separate slice). Preparation and approval move no money; only the
 // separately authorized, explicitly confirmed final record is the money fact (FNS-D11: refused, never clipped, when
 // the treasury balance would go below zero).
+// FNS-D208 (Sinan, 14 December 2026): a payment prepared from now on is recorded first (the balance changes at once, FNS-D11
+// at record time), then a person other than its recorder approves it, or rejects it and the rejection writes its own
+// reversal on the rejection day (FNS-D213/D215). A draft prepared before this order keeps approve -> record.
 
 [JsonConverter(typeof(JsonStringEnumConverter<ExpensePaymentSourceKind>))]
 public enum ExpensePaymentSourceKind
@@ -52,6 +55,59 @@ public sealed record ExpensePaymentDraftSaveRequest(
 public sealed record ApproveExpensePaymentRequest(Guid PaymentId, string ExpectedVersion);
 
 /// <summary>
+/// FNS-D208 (Sinan, 14 December 2026): where a record-first payment stands. <see cref="AwaitingRecord"/> is a draft that has not
+/// moved money yet; <see cref="Pending"/> is recorded (the balance already changed) and waits for a person other than its
+/// recorder; <see cref="Approved"/> is final; <see cref="Rejected"/> is reversed by its own rejection reversal (FNS-D213).
+/// </summary>
+[JsonConverter(typeof(JsonStringEnumConverter<ExpensePaymentRecordApprovalStatusV1>))]
+public enum ExpensePaymentRecordApprovalStatusV1
+{
+    AwaitingRecord = 0,
+    Pending = 1,
+    Approved = 2,
+    Rejected = 3
+}
+
+/// <summary>
+/// FNS-D208/D213/D215: the after-record decision of a record-first payment. <paramref name="DecidedBy"/> is the approver or the
+/// rejecter (never the recorder); a rejection keeps its reason and the business day its reversal was booked on.
+/// </summary>
+public sealed record ExpensePaymentRecordApprovalView(
+    ExpensePaymentRecordApprovalStatusV1 Status,
+    string? DecidedBy,
+    DateTimeOffset? DecidedAtUtc,
+    string? RejectionReason,
+    DateOnly? ReversalOn);
+
+/// <summary>FNS-D208/D210: another person approves a recorded (record-first) payment at its current version.</summary>
+public sealed record ApproveRecordedExpensePaymentRequest(Guid PaymentId, string ExpectedVersion);
+
+/// <summary>
+/// FNS-D213/D215: another person rejects a recorded (record-first) payment with a reason. It carries no date: the reversal is
+/// booked on the rejection day, the company business day (Europe/Istanbul) of the server clock at the decision.
+/// </summary>
+public sealed record RejectRecordedExpensePaymentRequest(Guid PaymentId, string ExpectedVersion, string Reason);
+
+/// <summary>
+/// FNS-D208/D210/D213/D215: the decision after a record-first expense payment is recorded, under the existing
+/// <c>finance.expense-payment.approve</c> permission. Each answer is the payment.
+/// </summary>
+public interface IExpensePaymentRecordApprovalService
+{
+    Task<ExpensePaymentCommandResult> ApproveRecordedAsync(
+        FinanceContext context,
+        CommandMetadata metadata,
+        ApproveRecordedExpensePaymentRequest request,
+        CancellationToken cancellationToken);
+
+    Task<ExpensePaymentCommandResult> RejectRecordedAsync(
+        FinanceContext context,
+        CommandMetadata metadata,
+        RejectRecordedExpensePaymentRequest request,
+        CancellationToken cancellationToken);
+}
+
+/// <summary>
 /// The final record. <paramref name="PaymentConfirmed"/> is the actor's explicit statement that the payment left
 /// the bank or the cash box; an unconfirmed record is refused.
 /// </summary>
@@ -70,7 +126,10 @@ public sealed record ExpensePaymentView(
     DateTimeOffset? RecordedAtUtc,
     bool PaymentConfirmed,
     string Version,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] FinanceDocumentNumberV1? DocumentNumber = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] FinanceDocumentNumberV1? DocumentNumber = null,
+    // FNS-D208: a payment prepared after the record-first order took effect says where it stands in that order; a payment
+    // prepared before it (approve -> record) omits it, so its shape and every stored answer stay unchanged.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ExpensePaymentRecordApprovalView? RecordApproval = null);
 
 public sealed record ExpensePaymentPage(
     Guid CompanyId,
@@ -277,15 +336,24 @@ public static class ExpensePaymentValidator
 
     public static IReadOnlyList<ValidationIssue> ValidateRecord(
         ExpensePaymentStatus status,
-        RecordExpensePaymentRequest request)
+        RecordExpensePaymentRequest request) => ValidateRecord(status, request, recordFirst: false);
+
+    /// <summary>
+    /// FNS-D208: a record-first payment is recorded straight from its draft (its approval comes after the record); a payment
+    /// prepared before that order still needs its approval first.
+    /// </summary>
+    public static IReadOnlyList<ValidationIssue> ValidateRecord(
+        ExpensePaymentStatus status,
+        RecordExpensePaymentRequest request,
+        bool recordFirst)
     {
         var issues = new List<ValidationIssue>();
         if (request.PaymentId == Guid.Empty)
             issues.Add(new ValidationIssue("paymentId", "identity_required"));
         if (!IsVersion(request.ExpectedVersion))
             issues.Add(new ValidationIssue("expectedVersion", "expected_version_invalid"));
-        if (status != ExpensePaymentStatus.Approved)
-            issues.Add(new ValidationIssue("status", "expense_payment_not_approved"));
+        if (recordFirst ? status != ExpensePaymentStatus.Draft : status != ExpensePaymentStatus.Approved)
+            issues.Add(new ValidationIssue("status", recordFirst ? "expense_payment_not_draft" : "expense_payment_not_approved"));
         if (!request.PaymentConfirmed)
             issues.Add(new ValidationIssue("paymentConfirmed", "expense_payment_not_confirmed"));
         return issues;
