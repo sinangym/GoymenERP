@@ -12,6 +12,16 @@ import { draftContextRequestFor } from './draftContext'
 import { useDraftContext, useFinanceRead } from './financePort'
 import { financePartyLabel } from './partyLabel'
 import { MANUAL_BANK_PAYMENT_START_TEXT } from './partyFinanceEntryText'
+import {
+  CASH_ACCOUNTS_SUBJECT,
+  CASH_ACCOUNT_FIELD,
+  CASH_PAYMENT_START_INTRO,
+  CASH_PAYMENT_TITLE,
+  NO_USABLE_CASH_ACCOUNT,
+  TREASURY_KIND_FIELD,
+  TREASURY_KIND_LABEL,
+} from './cashTreasuryText'
+import { useCashTreasuryAccounts } from './useCashTreasuryAccounts'
 
 export interface ManualBankPaymentEntryContext {
   readonly partyId: string
@@ -20,6 +30,8 @@ export interface ManualBankPaymentEntryContext {
   readonly currencyId: string
   readonly profileId: string
   readonly profileVersion: string
+  /** E-35 / FNS-D206: present only when the person chose Kasa and the server answered a cash context. */
+  readonly treasuryKind?: 'Cash'
 }
 
 /**
@@ -42,7 +54,10 @@ export function ManualBankPaymentStartPage({
   const [party, setParty] = useState<PartyPickerSelection | null>(initialParty)
   /** The name of a party chosen outside the box (quick create); the box names its own choices. */
   const [createdLabel, setCreatedLabel] = useState<string | null>(null)
+  const [treasuryKind, setTreasuryKind] = useState<'Bank' | 'Cash'>('Bank')
   const [treasuryAccountId, setTreasuryAccountId] = useState('')
+  const cash = treasuryKind === 'Cash'
+  const cashAccounts = useCashTreasuryAccounts(cash)
   const [occurredOn, setOccurredOn] = useState('')
   const banks = useFinanceRead(
     'manual-bank-payment-start-bank-accounts',
@@ -52,8 +67,11 @@ export function ManualBankPaymentStartPage({
   )
 
   const bankItems = banks.state.kind === 'ready'
-    ? banks.state.data.items.filter(eligibleTreasuryAccount)
+    ? banks.state.data.items.filter(eligibleTreasuryAccount).map((item) => item.account)
     : []
+  const accountItems: readonly { readonly id: string; readonly displayName: string }[] = cash
+    ? (cashAccounts.state.kind === 'ready' ? cashAccounts.state.data : [])
+    : bankItems
   const request = useMemo(
     () => party === null
       ? null
@@ -61,8 +79,9 @@ export function ManualBankPaymentStartPage({
           treasuryAccountId,
           { partyId: party.partyId, companyAccountId: party.companyAccountId },
           occurredOn,
+          treasuryKind,
         ),
-    [occurredOn, party, treasuryAccountId],
+    [occurredOn, party, treasuryAccountId, treasuryKind],
   )
   const canonical = useDraftContext(request)
   // A party chosen outside the box is named by quick create's own answer, else by the validated context's label.
@@ -79,15 +98,22 @@ export function ManualBankPaymentStartPage({
       currencyId: value.currency.currencyId,
       profileId: value.currency.profile.reference.profileId,
       profileVersion: value.currency.profile.reference.version,
+      ...(value.treasuryKind === 'Cash' ? { treasuryKind: 'Cash' as const } : {}),
     })
   }
 
   return (
     <section aria-labelledby="manual-bank-payment-start-title">
-      <h1 id="manual-bank-payment-start-title">Yeni giden banka ödemesi</h1>
-      <p>Cari hesabı, ödeme bankası ve işlem tarihini seçin. Para profili sunucudan doğrulanır.</p>
+      <h1 id="manual-bank-payment-start-title">{cash ? CASH_PAYMENT_TITLE : 'Yeni giden banka ödemesi'}</h1>
+      <p>{cash ? CASH_PAYMENT_START_INTRO : 'Cari hesabı, ödeme bankası ve işlem tarihini seçin. Para profili sunucudan doğrulanır.'}</p>
 
-      {banks.state.kind !== 'ready' ? (
+      {cash ? (
+        cashAccounts.state.kind !== 'ready' ? (
+          <StateBlock state={cashAccounts.state} subject={CASH_ACCOUNTS_SUBJECT} onRetry={cashAccounts.refetch} />
+        ) : accountItems.length === 0 ? (
+          <p role="status">{NO_USABLE_CASH_ACCOUNT}</p>
+        ) : null
+      ) : banks.state.kind !== 'ready' ? (
         <StateBlock state={banks.state} subject="ödeme banka hesapları" onRetry={banks.refetch} />
       ) : bankItems.length === 0 ? (
         <p role="status">Ödemeye uygun onaylı banka hesabı yok.</p>
@@ -114,12 +140,26 @@ export function ManualBankPaymentStartPage({
           return true
         }} />
         <p>
-          <label htmlFor="manual-payment-bank">Banka hesabı</label>{' '}
+          <label htmlFor="manual-payment-treasury-kind">{TREASURY_KIND_FIELD}</label>{' '}
+          <select id="manual-payment-treasury-kind" value={treasuryKind}
+            onChange={(event) => {
+              const next = event.target.value
+              if (next !== 'Bank' && next !== 'Cash') return
+              // Another book is another account list: the chosen account starts over.
+              setTreasuryKind(next)
+              setTreasuryAccountId('')
+            }}>
+            <option value="Bank">{TREASURY_KIND_LABEL.Bank}</option>
+            <option value="Cash">{TREASURY_KIND_LABEL.Cash}</option>
+          </select>
+        </p>
+        <p>
+          <label htmlFor="manual-payment-bank">{cash ? CASH_ACCOUNT_FIELD : 'Banka hesabı'}</label>{' '}
           <select id="manual-payment-bank" value={treasuryAccountId}
             onChange={(event) => setTreasuryAccountId(event.target.value)}>
             <option value="">Seçiniz</option>
-            {bankItems.map((item) => (
-              <option key={item.account.id} value={item.account.id}>{item.account.displayName}</option>
+            {accountItems.map((item) => (
+              <option key={item.id} value={item.id}>{item.displayName}</option>
             ))}
           </select>
         </p>

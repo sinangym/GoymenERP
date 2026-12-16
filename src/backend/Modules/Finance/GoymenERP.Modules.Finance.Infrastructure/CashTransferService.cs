@@ -312,6 +312,10 @@ public sealed class CashTransferService(
         CancellationToken cancellationToken,
         Action<CashTransferExchangeSnapshotV1>? captureExchange = null)
     {
+        // FNS-D216: a transfer with a cash leg is not dated after today's business day (preview and commit alike).
+        if ((preparation.SourceKind == CashTransferAccountKind.Cash || preparation.TargetKind == CashTransferAccountKind.Cash)
+            && FinanceCashMovementDate.Refusal(preparation.OccurredOn, timeProvider.GetUtcNow()) is { } cashDate)
+            return new Refusal(cashDate.Outcome, [cashDate.Issue]);
         var sourceCurrency = await EligibleCurrencyAsync(preparation.SourceKind, preparation.SourceAccountId,
             cancellationToken);
         if (await FenceAsync(context, action, cancellationToken) is { } afterSource) return afterSource;

@@ -88,6 +88,14 @@ public sealed partial class ReversalProposalService(
             return Refused(context, CommandOutcome.ValidationFailed, Issue("sourceId", "finance_source_already_reversed"));
         }
 
+        // FNS-D216 / FNS-D217: a cash receipt's reversal moves the cash book, so it is not dated after today's business
+        // day (not terminal: the key stays free).
+        if (original.TreasuryKind == TreasuryKinds.Cash
+            && FinanceCashMovementDate.Refusal(request.OccurredOn, timeProvider.GetUtcNow()) is { } cashDate)
+        {
+            return Refused(context, cashDate.Outcome, cashDate.Issue);
+        }
+
         ReversalProposalRow proposal;
         try
         {
@@ -195,6 +203,13 @@ public sealed partial class ReversalProposalService(
         }
 
         var now = timeProvider.GetUtcNow();
+        // FNS-D216 / FNS-D217: the reversal is booked now, on the proposal's date: never on a later cash book day.
+        if (original.TreasuryKind == TreasuryKinds.Cash
+            && FinanceCashMovementDate.Refusal(proposal.OccurredOn, now) is { } cashDate)
+        {
+            return Refused(context, cashDate.Outcome, cashDate.Issue);
+        }
+
         var period = await periodRule.CheckAsync(context, proposal.OccurredOn, null, now, cancellationToken);
         if (await FenceAsync(context, FinanceAction.ApproveReversal, proposal.Id, cancellationToken) is { } afterPeriod)
         {

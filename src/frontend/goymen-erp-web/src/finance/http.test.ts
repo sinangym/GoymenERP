@@ -32,6 +32,11 @@ describe('draftContextUrl', () => {
       occurredOn: '2026-09-13',
     })
   })
+  it('names the cash book only for a cash request (E-35)', () => {
+    const url = new URL(draftContextUrl({ ...REQUEST, treasuryKind: 'Cash' }), 'http://localhost')
+    expect(url.searchParams.get('treasuryKind')).toBe('Cash')
+    expect([...url.searchParams.keys()]).toHaveLength(5)
+  })
 })
 
 describe('fetchDraftContext', () => {

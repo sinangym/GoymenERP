@@ -325,6 +325,15 @@ it.each([
  expect(financeRoutes.filter(route=>route.path===nativePath.slice(1))).toHaveLength(1)
 })
 
+it('mounts one cash receipt approval purpose without opening a native cash receipt approval route',()=>{
+ const capability=CAPABILITY.financeCashReceiptWorkDecision,path='/onaylarim/finance.cash-receipt.v1/:approvalId'
+ expect(capability).toBe('finance.cash-receipt.work-decision');expect(CAPABILITY_ROUTE[capability]).toBe(path);expect(CAPABILITY_NAV_LABEL[capability]).toBe('')
+ expect(FINANCE_WORK_DECISION_CAPABILITIES).toContainEqual([capability,path])
+ expect(WORK_INBOX_KINDS.filter(row=>row.kind==='finance.cash-receipt.v1')).toEqual([{kind:'finance.cash-receipt.v1',module:'finance',capability}])
+ const mounted=workRoutes.filter(route=>route.path===path.slice(1));expect(mounted).toHaveLength(1)
+ expect(matchRoutes(shellRoutes,path.replace(':approvalId','cccccccc-0000-4000-8000-0000000000f1'))?.at(-1)?.route).toBe(mounted[0])
+})
+
 it('mounts one expense approval purpose without opening its native workspace or Record control',()=>{
  const capability=CAPABILITY.financeExpensePaymentWorkDecision,path='/onaylarim/finance.expense-payment.v1/:approvalId'
  expect(capability).toBe('finance.expense-payment.work-decision');expect(CAPABILITY_ROUTE[capability]).toBe(path);expect(CAPABILITY_NAV_LABEL[capability]).toBe('')
