@@ -236,6 +236,23 @@ public sealed class AiPersonalDataBoundaryTests
     }
 
     [Theory]
+    [InlineData("SENTETIK 5 Mart 1250 adet", "1250 adet")]
+    [InlineData("SENTETIK 28 subat 125 koli", "125 koli")]
+    [InlineData("SENTETIK 3 Nisan 2027 40 adet", "40 adet")]
+    [InlineData("SENTETIK 12 aralik 26, 900 adet", "900 adet")]
+    public void A_count_after_a_closed_month_name_date_is_not_taken_as_its_year(string text, string count)
+    {
+        using var session = Session(AiEgressContentTypeV1.Date);
+
+        var masked = session.MaskFreeText(text);
+
+        Assert.NotNull(masked);
+        Assert.Contains("[[kapali-deger:1]]", masked, StringComparison.Ordinal);
+        Assert.EndsWith(count, masked, StringComparison.Ordinal);
+        Assert.Equal(masked, session.MaskFreeText(masked));
+    }
+
+    [Theory]
     [InlineData(AiEgressContentTypeV1.Amount, "SENTETIK siparisi yarin hazirla")]
     [InlineData(AiEgressContentTypeV1.Balance, "SENTETIK musteriyi aradik")]
     [InlineData(AiEgressContentTypeV1.ContractPrice, "SENTETIK teklif hazirlansin")]
