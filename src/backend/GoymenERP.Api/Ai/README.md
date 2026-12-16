@@ -33,7 +33,8 @@ closed date takes the clock time or time range written right after it ("15.01.20
 a time left beside a masked date never reads as part of a number; a time followed by a currency or unit word stays (it
 is an amount or a quantity). A time-shaped amount before a word that is not in the unit list is masked with the date
 (more masking, the safe direction). The number check does not read a date written with a month name as a date, so a
-year and a time or value after it ("28 Şubat 2027 08.30") are masked as a number also with the date open (more masking,
+year and a time or value after it ("28 Şubat 2027 08.30") are masked as a number also with the date open when together
+they reach the number length (more masking,
 the safe direction). Where the number check has already masked the run (a time range glued with a
 hyphen, a repeated time), the digits go inside that token instead, with the date open as well. An
 amount counts as signed with a currency symbol, code or word before or after it ("TL 1.250", "500 dolar", "5 bin TL"),
@@ -98,7 +99,7 @@ date when, with it, one other value or two or more formatted amounts stay below 
 adet", "15.01.2027 08:30, 1.250 adet"); three or more formatted amounts followed by a unit go as Sinan's list (rule A),
 the clock not counted, the same accepted risk. A single formatted amount never starts with a zero unless it is a lone "0" before a decimal part
 ("0,50"); a number written as three or more amounts that start with "0," still goes under rule A, the same accepted
-risk. Residual risk (S10/S12): digits deliberately split by letters (or by token-shaped text that this session did not issue, whose letters split it the same way, or by an e-mail address that takes some of the digits into its own token) stay separate groups (the deliberate-split class Sinan accepted, Issue #1189 7763082413, AI-D99 candidate); a number deliberately written as three or more formatted amounts followed by a
+risk. Residual risk (S10/S12): digits deliberately split by letters (or by token-shaped text that this session did not issue, whose letters split it the same way, or by an e-mail address that takes some of the digits into its own token) stay separate groups (the deliberate-split class Sinan accepted, Issue #1189 comment 7763082413, AI-D99 candidate); a number deliberately written as three or more formatted amounts followed by a
 unit or currency word goes (risk accepted by Sinan, Issue #1189 7731948908); a number whose first part reads as a
 2000–2099 date followed by a group of fewer than seven digits ("05.06.2023 456"), or by formatted amounts of fewer than ten digits
 together and a unit or currency word, is not caught (a date with three or more amounts falls under Sinan's list
