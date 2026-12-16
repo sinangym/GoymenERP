@@ -24,8 +24,10 @@ public sealed partial class FinanceRecordSqlServerRelationalAcceptanceTests
     private const string CashRecorder = "SENTETIK-cash-receipt-recorder";
     private const string CashDecider = "SENTETIK-cash-receipt-decider";
     // FNS-D214: the decision day of the fixed clock below (09:00 UTC is 12:00 in Europe/Istanbul, the same calendar day).
-    private static readonly DateOnly RejectionDay = OccurredOn.AddDays(2);
-    private static readonly DateTimeOffset RejectionNow = new(RejectionDay.ToDateTime(new TimeOnly(9, 0)), TimeSpan.Zero);
+    // Properties, not static readonly fields: OccurredOn is a static field of another partial file, and C# does not order
+    // static initializers across partial files, so a field here could read OccurredOn before it is set (year 1).
+    private static DateOnly RejectionDay => OccurredOn.AddDays(2);
+    private static DateTimeOffset RejectionNow => new(RejectionDay.ToDateTime(new TimeOnly(9, 0)), TimeSpan.Zero);
 
     [SqlServerFact]
     public async Task A_cash_receipt_is_recorded_then_approved_or_rejected_against_the_cash_book_and_its_checks_and_Down_guard_hold()
@@ -125,8 +127,10 @@ public sealed partial class FinanceRecordSqlServerRelationalAcceptanceTests
         await using var run = await Run.StartAsync();
         var owners = Owners.For(CompanyA);
         var cash = await SeedFundedCashAccountAsync(run, CompanyA, "100.00");
-        // A later-dated cash receipt makes the all-time balance 400.00 while the rejection day's balance is 100.00.
-        await RecordCashReceiptAsync(run, owners, cash, "300.00", RejectionDay.AddDays(5), "cash-receipt-later-inflow");
+        // A later-dated cash receipt makes the all-time balance 400.00 while the rejection day's balance is 100.00. FNS-D216:
+        // it is recorded on (not before) its own day, so the recording clock is that later day.
+        await RecordCashReceiptAsync(run, owners, cash, "300.00", RejectionDay.AddDays(5), "cash-receipt-later-inflow",
+            new FixedClock(RejectionNow.AddDays(5)));
 
         var companyContext = new CompanyContext();
         companyContext.Set(CompanyA);
@@ -144,10 +148,52 @@ public sealed partial class FinanceRecordSqlServerRelationalAcceptanceTests
         await transaction.RollbackAsync();
     }
 
-    private static async Task<SourceDetail> RecordCashReceiptAsync(Run run, Owners owners, Guid cash, string amount,
-        DateOnly occurredOn, string key)
+    [SqlServerFact]
+    public async Task The_dated_cash_balance_guard_refuses_an_outflow_the_day_covers_when_a_later_outflow_leaves_the_latest_balance_short()
     {
-        await using var recorder = run.CashReceiptService(CompanyA, owners, CashRecorder);
+        await using var run = await Run.StartAsync();
+        var owners = Owners.For(CompanyA);
+        var cash = await SeedFundedCashAccountAsync(run, CompanyA, "400.00");
+        // A later-dated cash payment of 300.00 leaves the latest balance at 100.00 while the rejection day's balance is 400.00.
+        ManualBankPaymentCommandResult draft;
+        await using (var maker = run.PaymentService(CompanyA, owners, "SENTETIK-cash-payment-maker"))
+        {
+            draft = await maker.Service.DraftSaveAsync(maker.Context, Key("cash-later-outflow-draft"), new ManualBankPaymentDraftSaveRequest(null, null,
+                new ManualBankPaymentPreparation(owners.Party, owners.Account, cash, new MoneyText("300.00", Currency),
+                    new ProfileReference(ProfileId.ToString("D"), "1"), RejectionDay.AddDays(5), null, null, "SENTETIK kasa tediye",
+                    ManualBankPaymentPurpose.SupplierPayment, FinanceTreasuryAccountKindV1.Cash), null), CancellationToken.None);
+            Assert.Equal(CommandOutcome.Succeeded, draft.Outcome);
+        }
+        ManualBankPaymentCommandResult approved;
+        await using (var checker = run.PaymentService(CompanyA, owners, "SENTETIK-cash-payment-checker"))
+        {
+            approved = await checker.Service.ApproveAsync(checker.Context, Key("cash-later-outflow-approve"),
+                new ApproveManualBankPaymentRequest(draft.Resource!.Id, draft.Resource.Version), CancellationToken.None);
+            Assert.Equal(CommandOutcome.Succeeded, approved.Outcome);
+        }
+        await using (var recorder = run.PaymentService(CompanyA, owners, "SENTETIK-cash-payment-checker", realLedger: true))
+        {
+            Assert.Equal(CommandOutcome.Succeeded, (await recorder.Service.RecordAsync(recorder.Context, Key("cash-later-outflow-record"),
+                new RecordManualBankPaymentRequest(approved.Resource!.Id, approved.Resource.Version, true), CancellationToken.None)).Outcome);
+        }
+
+        var companyContext = new CompanyContext();
+        companyContext.Set(CompanyA);
+        await using var db = run.Context(CompanyA);
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+        var guard = new InternalLedgerTreasuryBalanceGuard(db, companyContext);
+        var context = new FinanceContext(CompanyA, CashDecider, $"e35-dated-guard-latest-{Guid.NewGuid():N}", null);
+        Assert.Equal(TreasuryBalanceOutcome.Insufficient, (await guard.CheckOutgoingOnAsync(context,
+            ExpensePaymentSourceKind.Cash, cash, new MoneyText("300.00", Currency), RejectionDay, CancellationToken.None)).Outcome);
+        Assert.Equal(TreasuryBalanceOutcome.Sufficient, (await guard.CheckOutgoingOnAsync(context,
+            ExpensePaymentSourceKind.Cash, cash, new MoneyText("100.00", Currency), RejectionDay, CancellationToken.None)).Outcome);
+        await transaction.RollbackAsync();
+    }
+
+    private static async Task<SourceDetail> RecordCashReceiptAsync(Run run, Owners owners, Guid cash, string amount,
+        DateOnly occurredOn, string key, TimeProvider? clock = null)
+    {
+        await using var recorder = run.CashReceiptService(CompanyA, owners, CashRecorder, clock: clock);
         var draft = await recorder.Service.DraftSaveAsync(recorder.Context, Key(key + "-draft"), new DraftSaveRequest(null, null,
             new ReceiptPreparation(owners.Party, owners.Account, cash, new MoneyText(amount, Currency),
                 new ProfileReference(ProfileId.ToString("D"), "1"), occurredOn, null, null, "SENTETIK kasa tahsilat",
@@ -163,6 +209,12 @@ public sealed partial class FinanceRecordSqlServerRelationalAcceptanceTests
     private sealed class RejectionDayClock : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => RejectionNow;
+    }
+
+    /// <summary>SENTETIK: a fixed server clock on any instant (a test input, not a time-zone policy).</summary>
+    private sealed class FixedClock(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
     }
 
     /// <summary>
@@ -190,7 +242,7 @@ public sealed partial class FinanceRecordSqlServerRelationalAcceptanceTests
     {
         /// <summary>The receipt service with its approval envelope, the real internal ledger guard and allocation gate.</summary>
         public CashReceiptServiceScope CashReceiptService(Guid company, Owners owners, string actor,
-            IFinancePermissionPort? permissions = null)
+            IFinancePermissionPort? permissions = null, TimeProvider? clock = null)
         {
             var companyContext = new CompanyContext();
             companyContext.Set(company);
@@ -206,7 +258,7 @@ public sealed partial class FinanceRecordSqlServerRelationalAcceptanceTests
                 new SyntheticSettings(company),
                 collector, new FinanceReceiptDraftBinding(Operation),
                 new FinanceAuditEnvelope(ReceiptDraftService.SaveDraftCommand, ["SENTETIK-FINANCE"], "Web"),
-                new RejectionDayClock(),
+                clock ?? new RejectionDayClock(),
                 new FinanceAuditEnvelope(ReceiptDraftService.RecordCommand, ["SENTETIK-FINANCE"], "Web"),
                 new SyntheticOpenPeriodRule(), documentNumbers: new SyntheticFinanceRecordNumbers(),
                 bankEvidence: new SyntheticFinanceBankEvidence(),

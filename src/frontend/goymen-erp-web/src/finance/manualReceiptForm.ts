@@ -48,7 +48,12 @@ import type {
 /** How the customer paid: a bank transfer (the #258 receipt) or our customer POS (DEC-FIN-014). */
 export type CollectionChannel = 'bank-transfer' | 'pos'
 
+/** E-35 / FNS-D206: the book the money came into. */
+export type ReceiptTreasuryKind = 'Bank' | 'Cash'
+
 export interface ManualReceiptFields {
+  /** E-35: Banka or Kasa. A cash receipt has no bank reference and no POS; the account comes from the cash master. */
+  readonly treasuryKind: ReceiptTreasuryKind
   readonly treasuryAccountId: string
   readonly amount: string
   readonly occurredOn: string
@@ -66,6 +71,7 @@ export interface ManualReceiptFields {
 
 export function emptyManualReceiptFields(): ManualReceiptFields {
   return {
+    treasuryKind: 'Bank',
     treasuryAccountId: '',
     amount: '',
     occurredOn: '',
@@ -83,6 +89,7 @@ export function fieldsFromDraft(detail: SourceDetail): ManualReceiptFields {
   const amount = detail.source.amount.disclosure === 'Visible' ? amountInputFromWire(detail.source.amount.money.amount) : ''
   const pos = detail.pos
   return {
+    treasuryKind: detail.source.treasuryKind === 'Cash' ? 'Cash' : 'Bank',
     treasuryAccountId: detail.source.treasuryAccountId,
     amount,
     occurredOn: detail.source.occurredOn,
@@ -100,7 +107,7 @@ export function fieldsFromDraft(detail: SourceDetail): ManualReceiptFields {
  * `null` while either is not yet a valid amount or the commission is not below the gross.
  */
 export function bankNetPreview(fields: ManualReceiptFields): string | null {
-  if (fields.collectionChannel !== 'pos') return null
+  if (fields.treasuryKind === 'Cash' || fields.collectionChannel !== 'pos') return null
   const gross = parseAmountInput(fields.amount)
   const commission = parseNonNegativeAmountInput(fields.commissionAmount)
   return gross.ok && commission.ok ? positiveDifference(gross.wire, commission.wire) : null
@@ -116,6 +123,7 @@ export type FieldError =
   | AmountInputError
   | 'date-format'
   | 'bank-account-ineligible'
+  | 'cash-account-ineligible'
   | 'scale-exceeded'
   | 'commission-not-below-gross'
   | 'bearer-required'
@@ -147,7 +155,10 @@ export function buildDraftSaveRequest(
 
   const bank = context.bankAccounts.find((account) => account.id === fields.treasuryAccountId)
   if (fields.treasuryAccountId.length === 0) errors.treasuryAccountId = 'required'
-  else if (bank === undefined || !bank.isActive || !bank.isUsableForReceipt) errors.treasuryAccountId = 'bank-account-ineligible'
+  else if (bank === undefined || !bank.isActive || !bank.isUsableForReceipt) {
+    errors.treasuryAccountId = fields.treasuryKind === 'Cash' ? 'cash-account-ineligible' : 'bank-account-ineligible'
+  }
+  const cash = fields.treasuryKind === 'Cash'
 
   const amount = parseAmountInput(fields.amount)
   if (!amount.ok) errors.amount = amount.error
@@ -161,7 +172,8 @@ export function buildDraftSaveRequest(
   if (valueOn.length > 0 && !isDateOnly(valueOn)) errors.valueOn = 'date-format'
 
   let pos: PosCollectionInput | undefined
-  if (fields.collectionChannel === 'pos') {
+  // E-35: a cash receipt is never a POS collection; the channel is not asked for.
+  if (!cash && fields.collectionChannel === 'pos') {
     const commission = parseNonNegativeAmountInput(fields.commissionAmount)
     if (!commission.ok) errors.commissionAmount = commission.error
     else if (context.scale !== undefined && fractionDigits(commission.wire) > context.scale) errors.commissionAmount = 'scale-exceeded'
@@ -189,10 +201,13 @@ export function buildDraftSaveRequest(
         profile: context.profile,
         occurredOn,
         valueOn: valueOn.length === 0 ? null : valueOn,
-        bankReference: bankReference.length === 0 ? null : bankReference,
+        // E-35: a cash receipt has no bank reference (the server refuses one).
+        bankReference: cash || bankReference.length === 0 ? null : bankReference,
         description: description.length === 0 ? null : description,
         // A bank transfer sends no `pos` member at all: the exact #258 request and its idempotency hash.
         ...(pos === undefined ? {} : { pos }),
+        // A bank receipt sends no `treasuryKind` member: the same request and hash as before E-35.
+        ...(cash ? { treasuryKind: 'Cash' as const } : {}),
       },
     },
   }

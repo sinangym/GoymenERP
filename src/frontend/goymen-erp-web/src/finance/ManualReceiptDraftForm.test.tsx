@@ -3,7 +3,7 @@
  * only when the test says so). Component evidence; SENTETIK/NOT_ENV; no API/SQL/browser.
  */
 
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { FINANCE_DRAFT_DIRTY_SCOPE, ManualReceiptDraftForm } from './ManualReceiptDraftForm'
 import {
@@ -44,6 +44,7 @@ import {
   succeeded,
 } from './testHarness'
 import type { DraftSaveRequest } from './contract'
+import { CASH_ACCOUNT_FIELD, CASH_OCCURRED_ON_FIELD, CASH_RECEIPT_APPROVAL_NOTICE } from './cashTreasuryText'
 import type { DraftContextRequest } from './draftContext'
 import type { HttpReadReply } from './http'
 
@@ -651,5 +652,92 @@ describe('ManualReceiptDraftForm — DEC-FIN-014 customer POS collection', () =>
     fireEvent.click(saveButton())
     expect(commands[0].request).toEqual(NORMAL_EXAMPLE.draftSave)
     expect(JSON.stringify(commands[0].request)).not.toContain('"pos"')
+  })
+})
+
+describe('ManualReceiptDraftForm — cash receipt (E-35, FNS-D206/D207)', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  const CASH = 'cccccccc-0000-4000-8000-0000000000c1'
+  const cashAccount = (companyId: string, id: string, status: string, pendingChange: string | null = null, currencyId = 'eeeeeeee-0000-4000-8000-000000000001') => ({
+    account: { id, companyId, currencyId, displayName: `SENTETIK kasa ${id.slice(-2)}`, status, isActive: status === 'Approved', rejectionReason: null, pendingChange, version: '3' },
+    isOwnProposal: false,
+    isOwnPendingChange: false,
+  })
+  function cashPort() {
+    return recordingPort((method, scope, request) => {
+      if (method === 'listBankAccounts') return found(bankPage(scope.companyId))
+      if (method === 'draftContext') {
+        const asked = request as DraftContextRequest
+        const base = contextWithScale(scope.companyId, asked, TEST_SCALE)
+        return contextOk(asked.treasuryKind === 'Cash'
+          ? { ...base, bankAccount: { ...(base.bankAccount as Record<string, unknown>), displayName: 'SENTETIK kasa c1' }, treasuryKind: 'Cash' }
+          : base)
+      }
+      return NO_REPLY
+    })
+  }
+  function stubCashList(status = 200) {
+    const fetch = vi.fn(async (url: string) => {
+      if (!String(url).includes('/finance/cash-accounts')) return new Response(null, { status: 404 })
+      if (status !== 200) return new Response(null, { status })
+      return new Response(JSON.stringify({
+        companyId: COMPANY_A,
+        items: [cashAccount(COMPANY_A, CASH, 'Approved'), cashAccount(COMPANY_A, 'cccccccc-0000-4000-8000-0000000000c2', 'Passive'),
+          cashAccount(COMPANY_A, 'cccccccc-0000-4000-8000-0000000000c3', 'Approved', 'Passivation'),
+          cashAccount(COMPANY_A, 'cccccccc-0000-4000-8000-0000000000c4', 'Proposed')],
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    })
+    vi.stubGlobal('fetch', fetch)
+    return fetch
+  }
+
+  it('offers only usable cash accounts, reads the cash context and sends Cash without bank reference or POS', async () => {
+    stubCashList()
+    const { port, commands, reads } = cashPort()
+    renderFinance(<ManualReceiptDraftForm party={PARTY} />, { port })
+    fireEvent.change(await screen.findByLabelText(FIELD_LABEL.treasuryKind), { target: { value: 'Cash' } })
+    const select = await screen.findByLabelText(CASH_ACCOUNT_FIELD)
+    expect(within(select).getAllByRole('option').map((option) => option.getAttribute('value'))).toEqual(['', CASH])
+    expect(screen.queryByLabelText(FIELD_LABEL.collectionChannel)).toBeNull()
+    expect(screen.queryByLabelText(FIELD_LABEL.bankReference)).toBeNull()
+    screen.getByText(CASH_RECEIPT_APPROVAL_NOTICE)
+    fireEvent.change(select, { target: { value: CASH } })
+    fireEvent.change(amountInput(), { target: { value: '250,5' } })
+    fireEvent.change(screen.getByLabelText(CASH_OCCURRED_ON_FIELD), { target: { value: '2026-12-15' } })
+    await screen.findByText(PARTY_TEXT)
+    const contextRead = reads.find((read) => read.method === 'draftContext')
+    expect(contextRead?.request).toEqual({ treasuryAccountId: CASH, partyId: EXAMPLE_PARTY, companyAccountId: EXAMPLE_ACCOUNT, occurredOn: '2026-12-15', treasuryKind: 'Cash' })
+    fireEvent.click(saveButton())
+    const sent = commands[0].request as DraftSaveRequest
+    expect(sent.preparation.treasuryKind).toBe('Cash')
+    expect(sent.preparation.treasuryAccountId).toBe(CASH)
+    expect(sent.preparation.bankReference).toBeNull()
+    expect(sent.preparation.pos).toBeUndefined()
+  })
+
+  it('a bank answer to a cash request is malformed and closes saving', async () => {
+    stubCashList()
+    const { port } = recordingPort((method, scope, request) => {
+      if (method === 'listBankAccounts') return found(bankPage(scope.companyId))
+      if (method === 'draftContext') return contextOk(contextWithScale(scope.companyId, request as DraftContextRequest, TEST_SCALE))
+      return NO_REPLY
+    })
+    renderFinance(<ManualReceiptDraftForm party={PARTY} />, { port })
+    fireEvent.change(await screen.findByLabelText(FIELD_LABEL.treasuryKind), { target: { value: 'Cash' } })
+    fireEvent.change(await screen.findByLabelText(CASH_ACCOUNT_FIELD), { target: { value: CASH } })
+    fireEvent.change(screen.getByLabelText(CASH_OCCURRED_ON_FIELD), { target: { value: '2026-12-15' } })
+    await screen.findByText(DRAFT_CONTEXT_TEXT.malformed)
+    expect(saveButton().disabled).toBe(true)
+  })
+
+  it('a forbidden cash list is its own state and Banka can still be chosen', async () => {
+    stubCashList(403)
+    const { port } = cashPort()
+    renderFinance(<ManualReceiptDraftForm party={PARTY} />, { port })
+    fireEvent.change(await screen.findByLabelText(FIELD_LABEL.treasuryKind), { target: { value: 'Cash' } })
+    await waitFor(() => expect(document.querySelector('[data-state="forbidden"]')).not.toBeNull())
+    expect(screen.queryByLabelText(CASH_ACCOUNT_FIELD)).toBeNull()
+    fireEvent.change(screen.getByLabelText(FIELD_LABEL.treasuryKind), { target: { value: 'Bank' } })
+    await screen.findByLabelText(FIELD_LABEL.treasuryAccountId)
   })
 })

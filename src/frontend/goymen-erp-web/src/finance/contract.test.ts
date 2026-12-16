@@ -219,3 +219,36 @@ describe('Q7 recorded receipt number source binding', () => {
     expect(decodeSourceDetail(sourceDetail(A), A).ok).toBe(true)
   })
 })
+
+describe('E-35 cash receipt source (FNS-D207, FNS-D211)', () => {
+  const cash = (status: string | undefined, approval: unknown, stage = 'Recorded') => ({
+    ...sourceDetail(A, { source: { stage, treasuryKind: 'Cash', ...(status === undefined ? {} : { cashApprovalStatus: status }) } }),
+    recordedAtUtc: stage === 'Draft' ? null : '2026-12-15T08:00:00Z',
+    bankReference: null,
+    ...(approval === undefined ? {} : { cashApproval: approval }),
+  })
+  const pending = { status: 'Pending', decidedBy: null, decidedAtUtc: null, rejectionReason: null }
+
+  it('decodes a pending, an approved and a rejected cash receipt with their decision', () => {
+    const decoded = decodeSourceDetail(cash('Pending', pending), A)
+    expect(decoded.ok && [decoded.value.source.treasuryKind, decoded.value.source.cashApprovalStatus, decoded.value.cashApproval]).toEqual(['Cash', 'Pending', pending])
+    expect(decodeSourceDetail(cash('Approved', { status: 'Approved', decidedBy: 'SENTETIK onaylayan', decidedAtUtc: '2026-12-15T09:00:00Z', rejectionReason: null }), A).ok).toBe(true)
+    expect(decodeSourceDetail(cash('Rejected', { status: 'Rejected', decidedBy: 'SENTETIK reddeden', decidedAtUtc: '2026-12-15T09:00:00Z', rejectionReason: 'SENTETIK sayım tutmadı' }, 'Reversed'), A).ok).toBe(true)
+    const draft = decodeSourceDetail(cash(undefined, undefined, 'Draft'), A)
+    expect(draft.ok && draft.value.source.treasuryKind).toBe('Cash')
+    const bank = decodeSourceDetail(sourceDetail(A), A)
+    expect(bank.ok && ['treasuryKind' in bank.value.source, 'cashApproval' in bank.value]).toEqual([false, false])
+  })
+
+  it.each([
+    ['a status without its decision', cash('Pending', undefined)],
+    ['a decision without its status', cash(undefined, pending)],
+    ['statuses that disagree', cash('Approved', pending)],
+    ['an approval without a decider', cash('Approved', { status: 'Approved', decidedBy: null, decidedAtUtc: null, rejectionReason: null })],
+    ['a pending decision with a decider', cash('Pending', { ...pending, decidedBy: 'SENTETIK' })],
+    ['a rejection without its reason', cash('Rejected', { status: 'Rejected', decidedBy: 'SENTETIK', decidedAtUtc: '2026-12-15T09:00:00Z', rejectionReason: null }, 'Reversed')],
+    ['an approval state on a draft', cash('Pending', pending, 'Draft')],
+    ['a bank book named Bank', { ...sourceDetail(A, { source: { treasuryKind: 'Bank' } }) }],
+    ['an unknown status', cash('Waiting', { ...pending, status: 'Waiting' })],
+  ])('refuses %s', (_label, body) => expect(decodeSourceDetail(body, A).ok).toBe(false))
+})

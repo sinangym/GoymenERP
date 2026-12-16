@@ -144,6 +144,12 @@ public sealed partial class ReceiptDraftService(
             return Refused(context, CommandOutcome.ValidationFailed, cashShape);
         }
 
+        // FNS-D216: a cash receipt is not dated after today's business day (not terminal: the key stays free).
+        if (IsCash(preparation) && FinanceCashMovementDate.Refusal(preparation.OccurredOn, timeProvider.GetUtcNow()) is { } cashDate)
+        {
+            return Refused(context, cashDate.Outcome, cashDate.Issue);
+        }
+
         var operation = binding.MoneyOperation;
         if (string.IsNullOrWhiteSpace(operation))
         {
@@ -631,6 +637,12 @@ public sealed partial class ReceiptDraftService(
                 // "result unknown, resend" for a rule that is simply not decided. Not terminal: the key stays free.
                 return Refused(context, CommandOutcome.ValidationFailed,
                     Issue("period", period.Code ?? RecordPeriodAnswer.RuleUnavailableCode));
+        }
+
+        // FNS-D216: the stored date is checked again at record: a cash receipt is never recorded for a later day.
+        if (cashReceipt && FinanceCashMovementDate.Refusal(row.OccurredOn, now) is { } cashDate)
+        {
+            return Refused(context, cashDate.Outcome, cashDate.Issue);
         }
 
         // POS bank evidence binds the retained native NET, while the customer's credit keeps its GROSS.

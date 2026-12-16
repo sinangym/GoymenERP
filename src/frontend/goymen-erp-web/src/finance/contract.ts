@@ -141,6 +141,21 @@ export interface SourceSummary {
   readonly occurredOn: string
   readonly valueOn: string | null
   readonly amount: AmountView
+  /** E-35: present only on a cash receipt; a bank receipt's summary has no such member (the #258 shape). */
+  readonly treasuryKind?: 'Cash'
+  /** E-35 / FNS-D207: a recorded cash receipt's approval state; absent on a bank receipt and on a cash draft. */
+  readonly cashApprovalStatus?: CashReceiptApprovalStatus
+}
+
+/** E-35 / FNS-D207, FNS-D211: a recorded cash receipt waits for another person's approval or rejection. */
+export type CashReceiptApprovalStatus = 'Pending' | 'Approved' | 'Rejected'
+
+/** E-35: the decision on a recorded cash receipt. Pending has no decider; a rejection keeps its reason. */
+export interface CashReceiptApprovalView {
+  readonly status: CashReceiptApprovalStatus
+  readonly decidedBy: string | null
+  readonly decidedAtUtc: string | null
+  readonly rejectionReason: string | null
 }
 
 /**
@@ -180,6 +195,8 @@ export interface SourceDetail {
   /** Present only on a POS collection; a bank transfer's body has no `pos` member at all (the #258 shape). */
   readonly pos: PosCollectionView | null
   readonly allocationPositions?: readonly FinanceAllocationPosition[]
+  /** E-35: present exactly when the summary carries `cashApprovalStatus`, with the same status. */
+  readonly cashApproval?: CashReceiptApprovalView
 }
 
 export type ReversalProposalStatus = 'Pending' | 'Approved' | 'Rejected'
@@ -318,8 +335,16 @@ const SUMMARY_KEYS = [
   'treasuryAccountId', 'currencyId', 'occurredOn', 'valueOn', 'amount',
 ] as const
 
+const CASH_APPROVAL_STATUSES: readonly string[] = ['Pending', 'Approved', 'Rejected']
+
 function decodeSummary(value: unknown, companyId: string): SourceSummary | null {
-  if (!isRecord(value) || !hasExactKeys(value, SUMMARY_KEYS)) return null
+  if (!isRecord(value)) return null
+  // E-35: a cash receipt adds `treasuryKind: "Cash"` and, once recorded, its approval state; a bank receipt adds neither.
+  const cash = Object.hasOwn(value, 'treasuryKind')
+  const approval = Object.hasOwn(value, 'cashApprovalStatus')
+  if (!hasExactKeys(value, [...SUMMARY_KEYS, ...(cash ? ['treasuryKind'] : []), ...(approval ? ['cashApprovalStatus'] : [])])) return null
+  if ((cash && value.treasuryKind !== 'Cash') || (approval && (!cash || value.stage === 'Draft'
+    || typeof value.cashApprovalStatus !== 'string' || !CASH_APPROVAL_STATUSES.includes(value.cashApprovalStatus)))) return null
   const v = value
   if (
     !isBoundUuid(v.id) ||
@@ -354,7 +379,25 @@ function decodeSummary(value: unknown, companyId: string): SourceSummary | null 
     occurredOn: v.occurredOn,
     valueOn: v.valueOn as string | null,
     amount,
+    ...(cash ? { treasuryKind: 'Cash' as const } : {}),
+    ...(approval ? { cashApprovalStatus: v.cashApprovalStatus as CashReceiptApprovalStatus } : {}),
   }
+}
+
+/**
+ * E-35: Pending carries no decider; Approved names who and when; Rejected names who, when and why, or — when its
+ * rejection record cannot be read — nothing at all. Anything in between is not a decision this screen can show.
+ */
+function decodeCashApproval(value: unknown, status: CashReceiptApprovalStatus): CashReceiptApprovalView | null {
+  if (!isRecord(value) || !hasExactKeys(value, ['status', 'decidedBy', 'decidedAtUtc', 'rejectionReason'])) return null
+  if (value.status !== status || !isNullableText(value.decidedBy) || !isNullableText(value.rejectionReason)
+    || !(value.decidedAtUtc === null || isInstant(value.decidedAtUtc))) return null
+  const decided = value.decidedBy !== null && value.decidedAtUtc !== null
+  const silent = value.decidedBy === null && value.decidedAtUtc === null
+  const valid = status === 'Pending' ? silent && value.rejectionReason === null
+    : status === 'Approved' ? decided && value.rejectionReason === null
+      : (decided && value.rejectionReason !== null) || (silent && value.rejectionReason === null)
+  return valid ? { status, decidedBy: value.decidedBy, decidedAtUtc: value.decidedAtUtc as string | null, rejectionReason: value.rejectionReason } : null
 }
 
 const DETAIL_KEYS = [
@@ -408,13 +451,19 @@ export function decodeSourceDetail(value: unknown, companyId: string): Decoded<S
   if (!isRecord(value)) return FAIL
   const keys = value.pos === undefined ? DETAIL_KEYS : POS_DETAIL_KEYS
   const metadataKeys = value.allocationPositions === undefined ? keys : [...keys, 'allocationPositions']
-  if (!hasExactKeys(value, Object.hasOwn(value, 'documentNumber') ? [...metadataKeys, 'documentNumber'] : metadataKeys)) return FAIL
+  const numberedKeys = Object.hasOwn(value, 'documentNumber') ? [...metadataKeys, 'documentNumber'] : metadataKeys
+  const hasCashApproval = Object.hasOwn(value, 'cashApproval')
+  if (!hasExactKeys(value, hasCashApproval ? [...numberedKeys, 'cashApproval'] : numberedKeys)) return FAIL
   const documentNumber = decodeFinanceDocumentNumber(value.documentNumber)
   if (documentNumber === null) return FAIL
   const source = decodeSummary(value.source, companyId)
   const profile = decodeProfile(value.profile)
   if (source === null || profile === null || documentNumber !== undefined
     && (source.stage === 'Draft' || source.sourceNumber !== documentNumber.number || value.recordedAtUtc === null)) return FAIL
+  // E-35: the approval is there exactly when the summary names its status, and they agree; a cash receipt has no POS.
+  const cashApproval = source.cashApprovalStatus === undefined ? undefined : decodeCashApproval(value.cashApproval, source.cashApprovalStatus)
+  if (hasCashApproval !== (source.cashApprovalStatus !== undefined) || cashApproval === null
+    || (source.treasuryKind === 'Cash' && value.pos !== undefined && value.pos !== null)) return FAIL
   const unallocated = decodeUnallocated(value.unallocated, source.currencyId)
   // An explicit `pos: null` is the bank transfer too; a present `pos` must be a whole POS fact set.
   const pos = value.pos === undefined || value.pos === null ? null : decodePos(value.pos, source.amount, source.currencyId)
@@ -446,6 +495,7 @@ export function decodeSourceDetail(value: unknown, companyId: string): Decoded<S
     pos,
     ...(positions === undefined ? {} : { allocationPositions: positions }),
     ...(documentNumber === undefined ? {} : { documentNumber }),
+    ...(cashApproval === undefined ? {} : { cashApproval }),
   })
 }
 
@@ -663,6 +713,8 @@ export interface ReceiptPreparation {
   readonly description: string | null
   /** Only on a POS collection (then `money.amount` is the GROSS); omitted for a bank transfer, never `null`. */
   readonly pos?: PosCollectionInput
+  /** E-35 / FNS-D206: only a cash receipt sends `Cash`; a bank receipt omits the member (its idempotency hash is unchanged). */
+  readonly treasuryKind?: 'Cash'
 }
 
 /** Create sends `draftId` and `expectedVersion` both null; update sends both (README). */
