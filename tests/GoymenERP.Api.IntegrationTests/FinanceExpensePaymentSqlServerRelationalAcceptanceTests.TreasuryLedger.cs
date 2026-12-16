@@ -253,7 +253,8 @@ public sealed partial class FinanceExpensePaymentSqlServerRelationalAcceptanceTe
                 { MultipleActiveResultSets = multipleActiveResultSets }.ConnectionString;
             var db = new FinanceDbContext(new DbContextOptionsBuilder<FinanceDbContext>()
                 .UseSqlServer(connectionString, sql => { sql.MigrationsHistoryTable("__EFMigrationsHistory", FinanceDbContext.Schema); sql.MaxBatchSize(1); })
-                .AddInterceptors(new AuditSaveChangesInterceptor(collector, companyContext)).AddInterceptors(extra).Options, companyContext);
+                .AddInterceptors(new AuditSaveChangesInterceptor(collector, companyContext), LegacyExpensePaymentDraftsInterceptor.Instance)
+                .AddInterceptors(extra).Options, companyContext);
             IFinanceTreasuryBalanceGuard guard = new InternalLedgerTreasuryBalanceGuard(db, companyContext);
             var service = new ExpensePaymentService(db, companyContext, new FixedCurrentUser(actor, company), new SyntheticPermissions(),
                 new SingleExpenseItemCatalog(), decorate?.Invoke(guard) ?? guard, new SyntheticSettings(company),

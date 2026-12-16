@@ -8,7 +8,7 @@ using Microsoft.Data.SqlClient;
 namespace GoymenERP.Api.IntegrationTests;
 
 /// <summary>
-/// IP-27 (Sinan, Issue #1189 comments 7739934987 item 3 and 7740303026): Finance 1.38 publishes the nine formerly staged
+/// IP-27 (Sinan, Issue #1189 comments 7739934987 item 3 and 7740303026): Finance 1.39 publishes the nine formerly staged
 /// declarations — the F-47 credit workspace with its propose/approve controls, the F-005 official sales invoice record route
 /// with its withdraw control and the separate approval route, the two F-32 exchange book value routes and the F-32 party
 /// balance transfer route. Through the real host on a real SQL Server, each one opens only for the exact permission set it

@@ -180,6 +180,8 @@ public static class FinanceModuleExtensions
         // E-35 (FNS-D207/D210): recorded cash receipts waiting for the second person (finance.manual-receipt.approve).
         services.AddScoped<IWorkInboxSourceV1, WorkInbox.FinanceCashReceiptWorkInboxSourceV1>();
         services.AddScoped<IWorkInboxSourceV1, WorkInbox.FinanceExpensePaymentWorkInboxSourceV1>();
+        // FNS-D208/D210: recorded expense payments waiting for the second person (finance.expense-payment.approve).
+        services.AddScoped<IWorkInboxSourceV1, WorkInbox.FinanceRecordedExpensePaymentWorkInboxSourceV1>();
         services.AddScoped<IWorkInboxSourceV1, WorkInbox.FinanceBankAccountWorkInboxSourceV1>();
         services.AddScoped<IWorkInboxSourceV1, WorkInbox.FinanceBankAccountIbanChangeWorkInboxSourceV1>();
         services.AddScoped<IWorkInboxSourceV1, WorkInbox.FinanceCreditAccountWorkInboxSourceV1>();
@@ -196,6 +198,8 @@ public static class FinanceModuleExtensions
         services.TryAddScoped<IFinanceExpenseItemCatalog, SettingsFinanceExpenseItemCatalog>();
         services.TryAddScoped<IFinanceTreasuryBalanceGuard, InternalLedgerTreasuryBalanceGuard>();
         services.AddScoped<IExpensePaymentService>(provider => CreateExpensePaymentService(provider).WithApprovalSafety());
+        // FNS-D208/D210/D213/D215: the decision after a record-first expense payment is the payment owner's own command.
+        services.AddScoped<IExpensePaymentRecordApprovalService>(CreateExpensePaymentService);
         // FNS-D24 (API-32/34): the transfer between two treasury accounts, one record for both legs. The currency
         // exchange is fail-closed until its rate rule is decided (NEEDS-SINAN); every commit needs the treasury
         // balance guard above to answer Sufficient (FNS-D11).

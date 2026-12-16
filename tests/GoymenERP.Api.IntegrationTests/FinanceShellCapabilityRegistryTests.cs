@@ -47,7 +47,7 @@ public sealed class FinanceShellCapabilityRegistryTests
     [Fact]
     public void Party_balance_transfer_mount_is_published_with_the_company_wide_record_and_amount_read_gate()
     {
-        // IP-27 (Finance 1.38): published; the record + party ledger read + amount read AND is unchanged.
+        // IP-27 (Finance 1.39): published; the record + party ledger read + amount read AND is unchanged.
         var declaration = Assert.Single(new FinanceShellCapabilityProvider().GetDeclarations(),
             item => item.CapabilityId == FinanceShellCapabilityProvider.PartyBalanceTransferCapabilityId);
         Assert.True(declaration.ImplementationAvailable);
@@ -164,6 +164,8 @@ public sealed class FinanceShellCapabilityRegistryTests
                 ("finance.receipts.record", "F-02-DETAIL", "finance.receipts.detail"),
                 ("finance.receipts.reverse.approve", "F-02-REVERSAL-APPROVAL", null),
                 ("finance.receipts.reverse.propose", "F-02-DETAIL", "finance.receipts.detail"),
+                // FNS-D208/D210 (Finance 1.38): the record-first expense payment's Onaylarım decision.
+                ("finance.recorded-expense-payment.work-decision", "F-RECORDED-EXPENSE-PAYMENT-WORK-DECISION", null),
                 // H-2 (Finance 1.36, FNS-D204): the treasury desk under the existing treasury ledger balance read.
                 ("finance.treasury-desk.view", "F-05-TREASURY-DESK", null),
             ],
@@ -172,7 +174,7 @@ public sealed class FinanceShellCapabilityRegistryTests
         Assert.All(registry.Registrations, registration =>
         {
             Assert.Equal(FinanceShellCapabilityProvider.OwnerId, registration.Owner);
-            // IP-27 (Finance 1.38): no Finance declaration is staged any more.
+            // IP-27 (Finance 1.39): no Finance declaration is staged any more.
             Assert.True(registration.Declaration.ImplementationAvailable);
         });
     }
@@ -190,7 +192,7 @@ public sealed class FinanceShellCapabilityRegistryTests
         var registry = new ShellCapabilityRegistry(providers,
             new ShellCapabilityAuthorityCatalog([ShellCapabilityRegistry.ComputeCandidateRevision(providers)]));
 
-        Assert.Equal(76, registry.Registrations.Count(registration => registration.Owner == FinanceShellCapabilityProvider.OwnerId));
+        Assert.Equal(77, registry.Registrations.Count(registration => registration.Owner == FinanceShellCapabilityProvider.OwnerId));
     }
 
     [Fact]

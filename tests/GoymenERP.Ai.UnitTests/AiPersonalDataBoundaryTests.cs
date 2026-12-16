@@ -20,6 +20,86 @@ public sealed class AiPersonalDataBoundaryTests
     private static AiPersonalDataMaskingSessionV1 Session(params AiEgressContentTypeV1[] closed) =>
         new(Dictionary(), new AiEgressContentSwitchesV1(closed, "SENTETIK-POLICY"));
 
+    [Theory]
+    [InlineData("SENTETIK 40 adet", AiEgressContentTypeV1.Unit)]
+    [InlineData("SENTETIK Tel 0532 123 45 67", AiEgressContentTypeV1.Unit)]
+    public void A_token_issued_by_an_earlier_call_never_splits_a_number_in_a_later_call(string first, AiEgressContentTypeV1 closed)
+    {
+        using var session = Session(closed);
+        var issued = session.MaskFreeText(first);
+        Assert.NotNull(issued);
+        var token = Assert.Single(System.Text.RegularExpressions.Regex.Matches(issued, @"\[\[[a-z-]+:[0-9]+\]\]")).Value;
+
+        foreach (var written in new[] { "5321" + token + "234567", "5321 " + token + " 234567", "53212" + token + "34567 TL" })
+        {
+            var text = "SENTETIK " + written;
+            var masked = session.MaskFreeText(text);
+            if (masked is null) continue;
+            var digits = new string(masked.Replace(token, " ", StringComparison.Ordinal).Where(char.IsAsciiDigit).ToArray());
+            Assert.DoesNotContain("3212345", digits, StringComparison.Ordinal);
+            Assert.True(session.Inspect(masked).IsClean);
+        }
+    }
+
+    [Theory]
+    [InlineData("SENTETIK 40 adet 1.250,00 TL", "40", "1.250,00")]
+    [InlineData("SENTETIK 100 adet 25.000 TL", "100", "25.000")]
+    [InlineData("SENTETIK 500 kg 1.250.000 TL", "500", "1.250.000")]
+    [InlineData("SENTETIK 1.250 adet, 2.500 adet", "1.250", "2.500")]
+    [InlineData("SENTETIK 3 palet 2.400 kg 15.01.2027", "2.400", "15.01.2027")]
+    [InlineData("SENTETIK 1 adet 1.250,00 TL", "1", "1.250,00")]
+    public void With_the_unit_closed_an_order_line_goes_with_only_the_unit_masked_also_when_written_back(
+        string text, string first, string second)
+    {
+        using var session = Session(AiEgressContentTypeV1.Unit);
+
+        var masked = session.MaskFreeText(text);
+        Assert.NotNull(masked);
+        Assert.Contains(first, masked, StringComparison.Ordinal);
+        Assert.Contains(second, masked, StringComparison.Ordinal);
+        Assert.True(session.Inspect(masked).IsClean);
+
+        // The model writes the masked line back in a later call of the same session: it still goes.
+        var again = session.MaskFreeText(masked);
+        Assert.Equal(masked, again);
+        Assert.True(session.Inspect(again!).IsClean);
+    }
+
+    [Theory]
+    [InlineData("Miktar 1.250 adet 2.500 adet")]
+    [InlineData("Sayım 1.250 adet, 2.500 adet, 3.750 adet")]
+    [InlineData("Sarf: 1.250 kg, 2.500 kg, 3.750 kg")]
+    [InlineData("Paletler 1.200 kg 1.150 kg")]
+    [InlineData("Sevk 24 palet, 12.480 kg")]
+    [InlineData("Sevkiyat 16.01.2027 08.30 çıkış, 24 palet, 12.480 kg")]
+    [InlineData("Siparişte 3 kalem var: 1.250 adet, 2.500 adet, 3.750 adet")]
+    public void With_the_unit_closed_a_text_with_a_unit_between_quantities_is_never_refused(string text)
+    {
+        foreach (var closed in new[] { new[] { AiEgressContentTypeV1.Unit }, new[] { AiEgressContentTypeV1.Unit, AiEgressContentTypeV1.Amount } })
+        {
+            using var session = Session(closed);
+            var masked = session.MaskFreeText(text);
+            Assert.NotNull(masked);
+            Assert.True(session.Inspect(masked).IsClean);
+            Assert.NotNull(session.MaskFreeText(masked));
+        }
+    }
+
+    [Fact]
+    public void Plain_quantities_around_a_written_back_unit_are_masked_not_refused()
+    {
+        using var session = Session(AiEgressContentTypeV1.Unit);
+
+        var masked = session.MaskFreeText("SENTETIK 1250 adet 2500 adet");
+        Assert.NotNull(masked);
+        Assert.Contains("1250", masked, StringComparison.Ordinal);
+        // Written back, two plain groups around the unit read like one split number: masked (conscious loss), never refused.
+        var again = session.MaskFreeText(masked);
+        Assert.NotNull(again);
+        Assert.DoesNotContain("1250", again, StringComparison.Ordinal);
+        Assert.True(session.Inspect(again).IsClean);
+    }
+
     [Fact]
     public void Amounts_quantities_products_units_and_dates_go_as_they_are()
     {
@@ -409,6 +489,35 @@ public sealed class AiPersonalDataBoundaryTests
     [InlineData("Sipariş #1234 için 40 adet")]
     [InlineData("15.01.2027 08:30 yükleme 1.250 adet")]
     [InlineData("Fiyat 12,50 TL + %18 KDV")]
+    [InlineData("Teslim 15.01.2027 08:30, 1.250 adet")]
+    [InlineData("1.250 + 2.500 = 3.750 adet")]
+    [InlineData("15.01.2027 08:30 100 adet")]
+    [InlineData("Sevk 15.01.2027 08:30 24 palet")]
+    [InlineData("2027-01-15 08:30, 3 palet")]
+    [InlineData("15.01.2027 08:30, 1.250 adet")]
+    [InlineData("15.01.2027 08:30 08:31")]
+    [InlineData("Saat 14:00'te 3 palet")]
+    [InlineData("Oran 1:2:3")]
+    [InlineData("Toplam=1.250,00 TL")]
+    [InlineData("Fiyatlar: 12,50; 13,40; 14,30 TL")]
+    [InlineData("₺1.250 ₺2.400 ₺3.150")]
+    [InlineData("Fiyat $12,50 ve $13,40")]
+    [InlineData("1.250 TL [KDV dahil] 40 adet")]
+    [InlineData("Toplam 1.250.000 €")]
+    [InlineData("Bütçe 2.500.000 ₺")]
+    [InlineData("Ödeme 1.250.000,00 $")]
+    [InlineData("Bakiye 1.250.000,00 £")]
+    [InlineData("Toplam 1.250.000€")]
+    [InlineData("1.250.000 °C")]
+    [InlineData("Fiyat 12,50 € 13,40 €")]
+    [InlineData("Fiyat 1.250 € - 2.500 €")]
+    [InlineData("1.250 ₺ + 2.500 ₺")]
+    [InlineData("Tutar 1.250.000,00 (KDV dahil)")]
+    [InlineData("Tutar 2.500.000 - KDV dahil")]
+    [InlineData("Toplam: ₺1.250.000,00 (KDV dahil)")]
+    [InlineData("Toplam: 1.250.000!")]
+    [InlineData("Marj 1.250.000 % değil")]
+    [InlineData("Tutar \"1.250.000\"")]
     [InlineData("Teslim 15.01.27 100 adet")]
     [InlineData("SENTETIK 1.250,00 3 kalem")]
     [InlineData("SENTETIK 7 bin 3 kalem")]
@@ -636,6 +745,23 @@ public sealed class AiPersonalDataBoundaryTests
     [InlineData("Miktarlar 1.250 2.500 3.750")]
     [InlineData("Fiyatlar 1.250,00 2.400,00 3.150,00")]
     [InlineData("Tutarlar 1.250,00 2.400,00 TL")]
+    [InlineData("Sipariş 4512 → 1.250 adet")]
+    [InlineData("Fiyat 12.500 → 13.750")]
+    [InlineData("Stok 1.250 < 2.500")]
+    [InlineData("Fırın 180° 1.250 adet")]
+    [InlineData("₺1.250.000 ₺2.400.000")]
+    [InlineData("Sipariş [4512] 1.250 adet")]
+    [InlineData("Toplam 1.250.000, 40 adet")]
+    [InlineData("15.01.2027 08:30 → 16.01.2027 17:00")]
+    [InlineData("12,50 € * 2 = 25,00 €")]
+    [InlineData("Ölçü 120*80*60 cm")]
+    [InlineData("2*1.250,00=2.500,00 TL")]
+    [InlineData("15.01.2027 08:30:00")]
+    [InlineData("15.01.2027 08:30-17:30 arası")]
+    [InlineData("1.250 + 2.500 = 3.750")]
+    [InlineData("Ölçü 1200*800*150 mm")]
+    [InlineData("Siparişler 4512; 4513; 4514")]
+    [InlineData("08:30 17:30 arası")]
     [InlineData("1250, 2500, 3750 adet")]
     [InlineData("Vade 15.01.2027-20.01.2027")]
     [InlineData("05,32 123,45 678,90 TL")]
