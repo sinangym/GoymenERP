@@ -30,7 +30,12 @@ public sealed class AiPersonalDataBoundaryTests
         Assert.NotNull(issued);
         var token = Assert.Single(System.Text.RegularExpressions.Regex.Matches(issued, @"\[\[[a-z-]+:[0-9]+\]\]")).Value;
 
-        foreach (var written in new[] { "5321" + token + "234567", "5321 " + token + " 234567", "53212" + token + "34567 TL" })
+        foreach (var written in new[]
+                 {
+                     "5321" + token + "234567", "5321 " + token + " 234567", "53212" + token + "34567 TL",
+                     "5321, " + token + " 234567", "53,21 " + token + " 23,45 " + token + " 67", "5321" + token + "234.567",
+                     "5321" + token + "234-567", "053" + token + "2.123.456,7",
+                 })
         {
             var text = "SENTETIK " + written;
             var masked = session.MaskFreeText(text);
@@ -48,6 +53,7 @@ public sealed class AiPersonalDataBoundaryTests
     [InlineData("SENTETIK 1.250 adet, 2.500 adet", "1.250", "2.500")]
     [InlineData("SENTETIK 3 palet 2.400 kg 15.01.2027", "2.400", "15.01.2027")]
     [InlineData("SENTETIK 1 adet 1.250,00 TL", "1", "1.250,00")]
+    [InlineData("Sevk 15.01.2027 100 adet 16.01.2027 200 adet", "100", "200")]
     public void With_the_unit_closed_an_order_line_goes_with_only_the_unit_masked_also_when_written_back(
         string text, string first, string second)
     {

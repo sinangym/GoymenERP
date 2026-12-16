@@ -350,9 +350,10 @@ public sealed partial class AiPersonalDataMaskingSessionV1 : IDisposable
         result = AiPersonalDataPatternsV1.TokenPattern().Replace(result, match =>
         {
             if (!valuesByToken.ContainsKey(match.Value)) return match.Value;
-            if (match.Value.StartsWith(ClosedValueTokenPrefix, StringComparison.Ordinal)
-                && closedValues.Count < AiPersonalDataPatternsV1.ClosedValueJoinerCapacity)
+            if (match.Value.StartsWith(ClosedValueTokenPrefix, StringComparison.Ordinal))
             {
+                // Beyond the joiner capacity the token becomes a plain space: digits around it join (stricter, never open).
+                if (closedValues.Count >= AiPersonalDataPatternsV1.ClosedValueJoinerCapacity) return " ";
                 closedValues.Add(match.Value);
                 return AiPersonalDataPatternsV1.ClosedValueJoiner(closedValues.Count - 1).ToString();
             }
@@ -398,7 +399,11 @@ public sealed partial class AiPersonalDataMaskingSessionV1 : IDisposable
             var parts = match.Value.Split(match.Value.Where(AiPersonalDataPatternsV1.IsClosedValueJoiner).Distinct().ToArray());
             if (parts.All(part => part.Trim().Length > 0 && part.All(character => char.IsAsciiDigit(character) || char.IsWhiteSpace(character))))
                 return AiPersonalDataPatternsV1.ClassifyNumberRun(match.Value, measured) is { } joined ? Token(joined, match.Value) : match.Value;
-            // Otherwise each part is judged with the unit after it; the last one keeps the run's own context.
+            // Otherwise the joined run is judged too: from an identity length it is a number unless it reads as values
+            // (Sinan's list, a count and one formatted amount); otherwise a number split by the unit never goes in pieces.
+            if (AiPersonalDataPatternsV1.IsNumberAcrossUnits(parts, measured))
+                return Token(AiPersonalDataKindV1.Phone, match.Value);
+            // Each part is judged with the unit after it; the last one keeps the run's own context.
             var builder = new StringBuilder();
             var cursor = 0;
             foreach (var joiner in match.Value.Select((character, index) => (character, index))
@@ -505,6 +510,31 @@ public static partial class AiPersonalDataPatternsV1
 
     internal static int? ClosedValueJoinerIndex(char character) =>
         IsClosedValueJoiner(character) ? character - ClosedValueJoinerFirst : null;
+
+    /// <summary>
+    /// A run split by written-back units whose parts are not all plain: judged joined, it is a number from an identity
+    /// length on, unless it reads as values (a benign run such as Sinan's list, or one count, short or formatted, and one
+    /// formatted amount: "500 [birim] 1.250.000 TL", "1.000 [birim] 1.250,00 TL").
+    /// </summary>
+    internal static bool IsNumberAcrossUnits(string[] parts, bool followedByMeasure)
+    {
+        // Calendar dates, alone or inside a part, are dates, not digits of a number.
+        var trimmed = parts
+            .Select(part => string.Join(" ", part.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
+                .Select(token => token.Trim(',', ';'))
+                .Where(token => token.Length > 0 && !IsCalendarDate(token, strict: true))))
+            .Where(part => part.Length > 0)
+            .ToArray();
+        var joined = string.Join(" ", trimmed);
+        if (joined.Count(char.IsAsciiDigit) < IdentityLengthDigits || IsBenignRun(joined, followedByMeasure)) return false;
+        // One count (a short plain count not led by zero, or a formatted quantity) and one formatted amount: the same
+        // reading as the raw "500 adet 1.250.000 TL" or "1.000 adet 1.250,00 TL", where the unit word splits the run.
+        return !(trimmed.Length == 2
+            && ((trimmed[0].Length is > 0 and <= ShortCountMaximumDigits && trimmed[0].All(char.IsAsciiDigit)
+                    && !(trimmed[0].Length > 1 && trimmed[0][0] == '0'))
+                || FormattedAmountPattern().IsMatch(trimmed[0]))
+            && FormattedAmountPattern().IsMatch(trimmed[1]));
+    }
 
     /// <summary>The run's own separators: dashes, dots, slashes, brackets, commas, underscores and middle dots.</summary>
     private const string RunSeparatorClass = @"[\-\p{Pd}./(),_\u00B7\u2219\u22C5]";

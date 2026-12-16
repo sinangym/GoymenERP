@@ -140,6 +140,43 @@ public sealed class AiPersonalDataNumberPropertyTests
         }
     }
 
+    private static readonly string[] Counts = ["1", "3", "24", "40", "100", "500", "1.000", "1.250", "2.500", "12.500"];
+
+    private static readonly string[] CountUnits = ["adet", "kg", "palet"];
+
+    private static readonly string[] LineAmounts = ["12,50", "1.250,00", "25.000", "1.250.000", "2.500.000,50"];
+
+    /// <summary>
+    /// "Tanınanı maskele, gerisi gitsin" with the unit (and the amount) closed: a count, its unit and an amount, or two
+    /// counts with their units, is never refused, neither in one call nor when the masked line is written back.
+    /// </summary>
+    [Fact]
+    public void An_order_line_with_the_unit_closed_is_never_refused_in_one_call_or_written_back()
+    {
+        var refused = new List<string>();
+        var checkedCount = 0;
+        foreach (var closed in new[] { new[] { AiEgressContentTypeV1.Unit }, new[] { AiEgressContentTypeV1.Unit, AiEgressContentTypeV1.Amount } })
+        foreach (var count in Counts)
+        foreach (var unit in CountUnits)
+        {
+            foreach (var amount in LineAmounts) Check($"SENTETIK {count} {unit} {amount} TL", closed);
+            foreach (var other in Counts) Check($"SENTETIK {count} {unit}, {other} {unit}", closed);
+        }
+
+        Assert.True(checkedCount > 400, $"only {checkedCount} texts");
+        Assert.True(refused.Count == 0, $"{refused.Count} of {checkedCount} refused or changed, e.g. {string.Join(" | ", refused.Take(5))}");
+
+        void Check(string text, AiEgressContentTypeV1[] closed)
+        {
+            checkedCount++;
+            using var session = new AiPersonalDataMaskingSessionV1(AiPersonalDataDictionaryV1.Empty,
+                new AiEgressContentSwitchesV1(closed, "SENTETIK-POLICY"));
+            // Never refused, and the written-back line goes unchanged (only the unit stays masked).
+            var masked = session.MaskFreeText(text);
+            if (masked is null || !session.Inspect(masked).IsClean || session.MaskFreeText(masked) != masked) refused.Add(text);
+        }
+    }
+
     /// <summary>
     /// The groups written with each separator, plus two formatted families separated by spaces: every group as a
     /// comma-decimal amount ("5,32") and every group as a thousands amount ("5.321"), where the group length allows it.
