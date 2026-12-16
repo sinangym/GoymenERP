@@ -29,6 +29,10 @@ public sealed class AiPersonalDataNumberPropertyTests
         " ", ".", ",", "/", "-", ", ", " - ",
         // Every other punctuation separator, with and without spaces around it.
         ":", ";", "|", "*", "+", "~", "#", "\\", "=", "'", "\"", "!", "?", "&", "%", " : ", " | ",
+        // Any other Unicode punctuation or symbol, currency signs and single square brackets included.
+        "@", "^", "`", "<", ">", "{", "}", "×", "°", "§", "¦", "•", "$", "€", "₺", "[", "]",
+        // A square bracket pair that is not an issued token is raw text: the digits around it still count.
+        "[[", "]]", " [[ ", "][",
     ];
 
     private static readonly (string Prefix, string Suffix)[] Contexts =
@@ -38,6 +42,9 @@ public sealed class AiPersonalDataNumberPropertyTests
 
     private const int ContactWindowDigits = 7;
     private const string DateSample = "15.01.2027";
+
+    private static readonly System.Text.RegularExpressions.Regex IssuedTokenPattern =
+        new(@"\[\[[a-z-]+:[0-9]{1,6}\]\]", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     [Fact]
     public void Every_grouping_of_a_number_in_every_context_is_masked_or_caught()
@@ -68,8 +75,11 @@ public sealed class AiPersonalDataNumberPropertyTests
                             AiEgressContentSwitchesV1.AllOpen("SENTETIK-POLICY"));
                         var caught = !session.Inspect(text).IsClean;
                         var masked = session.MaskFreeText(text);
+                        // The digits of a token masking issued ("[[telefon:1]]") are not the number's digits; token-shaped
+                        // text that was already in the input is not taken out.
                         var hidden = masked is null || !Windows(number).Any(window =>
-                            Digits(masked).Contains(window, StringComparison.Ordinal));
+                            Digits(IssuedTokenPattern.Replace(masked, match => text.Contains(match.Value, StringComparison.Ordinal)
+                                ? match.Value : " ")).Contains(window, StringComparison.Ordinal));
                         if (!caught || !hidden) escaped.Add(text);
                     }
                 }
@@ -80,6 +90,54 @@ public sealed class AiPersonalDataNumberPropertyTests
         Assert.True(exemptCount > 0, "the accepted list form was never generated");
         Assert.True(escaped.Count == 0,
             $"{escaped.Count} of {checkedCount} escaped ({exemptCount} accepted lists not asserted), e.g. {string.Join(" | ", escaped.Take(5))}");
+    }
+
+    private static readonly string[] LargeAmounts = ["1.250.000", "1.250.000,00", "12.500.000", "2.500.000,50"];
+
+    private static readonly string[] AmountPrefixes = ["Toplam ", "Tutar \"", "Toplam: ₺", "Ödeme ", "Bakiye: ", "Tutar ₺"];
+
+    private static readonly string[] AmountSuffixes =
+    [
+        "", " €", "€", " ₺", " $", " £", " (KDV dahil)", " - KDV dahil", "!", "\"", " % değil", " °C", ".",
+        " TL", " TL (KDV dahil)", " € (KDV dahil)", " $ (yaklaşık)", " ₺ (onaylı)", " £ (güncel)", " € - (KDV hariç)",
+        " % (yıllık)",
+    ];
+
+    private static readonly string[] PriceJoiners = [" ", " - ", " + ", ", ", " / "];
+
+    private static readonly string[] CurrencySigns = ["€", "₺", "$", "£"];
+
+    /// <summary>
+    /// The other side of the invariant (AI-D78, AI-D96, "AI durmaz"): an ordinary amount written with a currency sign,
+    /// a bracket, a dash or a closing mark is never refused, and goes unchanged.
+    /// </summary>
+    [Fact]
+    public void An_ordinary_amount_with_a_sign_after_it_is_never_refused()
+    {
+        var refused = new List<string>();
+        var checkedCount = 0;
+        foreach (var amount in LargeAmounts)
+        foreach (var prefix in AmountPrefixes)
+        foreach (var suffix in AmountSuffixes)
+            Check("SENTETIK " + prefix + amount + suffix);
+        foreach (var sign in CurrencySigns)
+        foreach (var joiner in PriceJoiners)
+        {
+            Check($"SENTETIK Fiyat 12,50 {sign}{joiner}13,40 {sign}");
+            Check($"SENTETIK Fiyat 1.250 {sign}{joiner}2.500 {sign}");
+            Check($"SENTETIK Fiyat {sign}12,50{joiner}{sign}13,40");
+        }
+
+        Assert.True(checkedCount > 400, $"only {checkedCount} texts");
+        Assert.True(refused.Count == 0, $"{refused.Count} of {checkedCount} refused or changed, e.g. {string.Join(" | ", refused.Take(5))}");
+
+        void Check(string text)
+        {
+            checkedCount++;
+            using var session = new AiPersonalDataMaskingSessionV1(AiPersonalDataDictionaryV1.Empty,
+                AiEgressContentSwitchesV1.AllOpen("SENTETIK-POLICY"));
+            if (session.MaskFreeText(text) != text || !session.Inspect(text).IsClean) refused.Add(text);
+        }
     }
 
     /// <summary>
@@ -93,6 +151,12 @@ public sealed class AiPersonalDataNumberPropertyTests
             yield return string.Join(" ", parts.Select(part => part[..^2] + "," + part[^2..]));
         if (parts.All(part => part.Length is >= 4 and <= 6))
             yield return string.Join(" ", parts.Select(part => part[..^3] + "." + part[^3..]));
+        // The first two groups written as a clock time, the rest after a space or glued by a colon.
+        if (parts.Length >= 3 && parts[0].Length == 2 && parts[1].Length == 2)
+        {
+            yield return parts[0] + ":" + parts[1] + " " + string.Join(" ", parts[2..]);
+            yield return parts[0] + ":" + parts[1] + ":" + string.Join(":", parts[2..]);
+        }
     }
 
     /// <summary>Sinan's accepted form: three or more groups, each a formatted amount.</summary>
