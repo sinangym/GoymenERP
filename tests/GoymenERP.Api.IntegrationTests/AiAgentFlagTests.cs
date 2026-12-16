@@ -15,6 +15,31 @@ namespace GoymenERP.Api.IntegrationTests;
 /// </summary>
 public sealed class AiAgentFlagTests
 {
+    // Rows are plain strings so test discovery lists one case per row (the verifier binds discovery to execution).
+    [Theory]
+    [InlineData("timeout", "timeout")]
+    [InlineData("cancelled-by-timeout", "timeout")]
+    [InlineData("cancelled", "cancelled")]
+    [InlineData("transport", "transport")]
+    [InlineData("payload", "payload")]
+    [InlineData("state", "state")]
+    [InlineData("other", "other")]
+    public void A_failure_is_logged_as_a_fixed_kind_without_reflection_or_content(string failure, string kind)
+    {
+        Exception exception = failure switch
+        {
+            "timeout" => new TimeoutException(),
+            "cancelled-by-timeout" => new TaskCanceledException("SENTETIK", new TimeoutException()),
+            "cancelled" => new OperationCanceledException(),
+            "transport" => new HttpRequestException(),
+            "payload" => new System.Text.Json.JsonException(),
+            "state" => new InvalidOperationException(),
+            _ => new ArgumentException(),
+        };
+
+        Assert.Equal(kind, AiNormalFormFallbackV1.FailureKindOf(exception));
+    }
+
     private static readonly AiAgentRoleCardV1 Card = AiAgentCatalogV1.FirstWave[0];
 
     [Fact]

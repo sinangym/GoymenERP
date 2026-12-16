@@ -309,8 +309,8 @@ public sealed partial class AiPersonalDataMaskingSessionV1 : IDisposable
                 }
 
                 return array;
-            case JsonValue value when value.GetValueKind() == JsonValueKind.String:
-                var result = Restore(value.GetValue<string>());
+            case JsonValue value when value.GetValueKind() == JsonValueKind.String && value.TryGetValue(out string? original):
+                var result = Restore(original);
                 unknown += result.UnknownTokenCount;
                 return JsonValue.Create(result.Text);
             default:
