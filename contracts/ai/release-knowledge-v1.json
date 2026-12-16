@@ -3,7 +3,7 @@
  "schema": "contracts/ai/release-knowledge-v1.schema.json",
  "generator": "tools/generate_ai_release_knowledge.py",
  "source_root": "docs/release-knowledge",
- "source_set_sha256": "73a2bda0b7ed815ef3f19342bb2dd632582f39660d859620fd35f4d0b69a61f5",
+ "source_set_sha256": "dc82fbbb2c98a8324fa8d24fde674d81de2d612c4d122217297f465c65a531f1",
  "sources": [
   {
    "path": "docs/release-knowledge/RK-AI-BELGEDEN-TASLAK-DIS-MODEL.md",
@@ -18,6 +18,10 @@
    "sha256": "cdba698619e22a314ee62042f06092178f1bcbc23f7cde6333d0ce31ac98bb18"
   },
   {
+   "path": "docs/release-knowledge/RK-FINANS-MASRAF-ODEMESI-DORT-GOZ.md",
+   "sha256": "a7613de622a0fb2e7d75c1d4fe4ad9d49078da2928747711d52dc5686027bec3"
+  },
+  {
    "path": "docs/release-knowledge/RK-WORK-IS-KUTUSU.md",
    "sha256": "4c4596146da08538ebaf1e6db6aea4ddaac8c62742e7ba7b5dc17f10494875c5"
   },
@@ -30,15 +34,43 @@
  "mask_policy": "ai-d36-person-name-mask-at-generation@1",
  "cloud_eligibility_basis": "AI-D78, AI-D93, AI-D94: kişisel veri üretimde maskelenir; maskeli kayıt ve para tutarı içeren kayıt bulut adayıdır, kapalı veri türünün tanınan değeri dış çıkışta maskelenir; yalnız maskelenmemiş kişisel veri sinyali taşıyan kayıt yerel kalır; belge adı kullanılmaz",
  "statistics": {
-  "note_count": 2,
+  "note_count": 3,
   "excluded_count": 3,
   "masked_note_count": 0,
   "cloud_eligibility_counts": {
-   "bulut_uygun_aday": 2,
+   "bulut_uygun_aday": 3,
    "yerel_kalir": 0
   }
  },
  "notes": [
+  {
+   "id": "RK-FINANS-MASRAF-ODEMESI-DORT-GOZ",
+   "title": "Masraf ödemesi: önce kayıt, sonra başka kişinin onayı",
+   "text": "Yeni hazırlanan masraf ödemesi önce kaydedilir; para hareketi kayıtta bir kez yazılır. Kayıttan sonra ödeme Onaylarım'a düşer ve başka bir kişi onaylar ya da reddeder. Kaydeden, hazırlayan ve taslağı değiştiren kişi bu ödemeyi onaylayamaz ve reddedemez.\n\nOnay ödemenin tutarını veya tarihini değiştirmez. Ret, asıl hareketi silmez: ret gününe tarihli ayrı bir ters kayıt yazılır ve para kasaya ya da bankaya geri döner. Banka kaynaklı retlerde şimdilik banka kanıtı istenmez.\n\nKural yürürlüğe girmeden önce var olan taslaklar ve eski düzende onaylanmış ama kaydedilmemiş ödemeler eski \"önce onay, sonra kayıt\" sırasıyla tamamlanır.",
+   "required_permissions": [
+    "finance.expense-payment.approve"
+   ],
+   "evidence": [
+    {
+     "path": "src/backend/GoymenERP.Api/Endpoints/FinanceEndpoints.cs",
+     "token": "/{paymentId:guid}/recorded-approval"
+    },
+    {
+     "path": "src/backend/GoymenERP.Api/Endpoints/FinanceEndpoints.cs",
+     "token": "/{paymentId:guid}/recorded-rejection"
+    }
+   ],
+   "source": {
+    "path": "docs/release-knowledge/RK-FINANS-MASRAF-ODEMESI-DORT-GOZ.md",
+    "line": 9
+   },
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal"
+  },
   {
    "id": "RK-WORK-IS-KUTUSU",
    "title": "İş kutusu: kararımı bekleyen onaylar",
