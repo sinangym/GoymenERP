@@ -207,6 +207,20 @@ public sealed class AiCommandPipelineTests
     }
 
     [Fact]
+    public async Task The_command_planner_sees_only_the_tools_whose_permissions_the_user_holds()
+    {
+        var granted = new Harness();
+        await granted.Service().ProposeAsync(Proposal());
+        Assert.Contains(Assert.Single(granted.Provider.Requests).AvailableTools, tool => tool.ToolId == ToolId);
+
+        // AI-D87: a command the user may not run is not described to the external model either.
+        var revoked = new Harness();
+        revoked.Authority.Revoke(ToolPermission);
+        await revoked.Service().ProposeAsync(Proposal());
+        Assert.DoesNotContain(Assert.Single(revoked.Provider.Requests).AvailableTools, tool => tool.ToolId == ToolId);
+    }
+
+    [Fact]
     public async Task A_revoked_tool_permission_refuses_execution_and_the_owner_never_runs()
     {
         var harness = new Harness();
@@ -1266,9 +1280,12 @@ public sealed class AiCommandPipelineTests
 
         public string ProviderKind => inner.ProviderKind;
 
+        public List<AiModelRequestV1> Requests { get; } = [];
+
         public Task<AiModelPlanV1> PlanAsync(AiModelRequestV1 request, CancellationToken cancellationToken = default)
         {
             Calls++;
+            Requests.Add(request);
             return inner.PlanAsync(request, cancellationToken);
         }
     }

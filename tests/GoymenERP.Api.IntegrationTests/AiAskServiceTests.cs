@@ -315,6 +315,20 @@ public sealed partial class AiAskServiceTests
     }
 
     [Fact]
+    public async Task The_planner_sees_only_the_tools_whose_permissions_the_user_holds()
+    {
+        var granted = new Harness();
+        await granted.Service().AskAsync(Ask());
+        Assert.Contains(Assert.Single(granted.Provider.Requests).AvailableTools, tool => tool.ToolId == ToolId);
+
+        // AI-D87: a tool the user may not run is not described to the external model either.
+        var revoked = new Harness();
+        revoked.Authority.Revoke(ToolPermission);
+        await revoked.Service().AskAsync(Ask());
+        Assert.DoesNotContain(Assert.Single(revoked.Provider.Requests).AvailableTools, tool => tool.ToolId == ToolId);
+    }
+
+    [Fact]
     public async Task A_missing_tool_permission_records_ai_authz_denied_with_the_tool_fields()
     {
         var harness = new Harness();
@@ -894,9 +908,12 @@ public sealed partial class AiAskServiceTests
 
         public Func<Exception>? Failure { get; set; }
 
+        public List<AiModelRequestV1> Requests { get; } = [];
+
         public Task<AiModelPlanV1> PlanAsync(AiModelRequestV1 request, CancellationToken cancellationToken = default)
         {
             Calls++;
+            Requests.Add(request);
             if (Failure is { } failure)
             {
                 throw failure();
