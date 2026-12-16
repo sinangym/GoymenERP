@@ -346,7 +346,7 @@ SUITE_IDENTITY_PERMISSIONS = {
         "sales.drafts.create",
         "sales.drafts.read",
         "sales.orders.approve",
-        # IP-27 (Finance 1.38): the maker (fin01-proposer) and checker (fin01-approver) names of the nine published
+        # IP-27 (Finance 1.39): the maker (fin01-proposer) and checker (fin01-approver) names of the nine published
         # declarations, held only by these disposable personas.
         "finance.credits.read",
         "finance.credits.propose",
@@ -633,7 +633,7 @@ def validate_suite_identity(suite: str, extra: dict, actor_ids: list[str]) -> No
                 "finance.allocation.read",
                 "finance.allocation.write",
                 "finance.manual-receipt.amount.read",
-                # IP-27 (Finance 1.38): the checker names of the published credit, official invoice and book value routes.
+                # IP-27 (Finance 1.39): the checker names of the published credit, official invoice and book value routes.
                 "finance.credits.read",
                 "finance.credits.approve",
                 "finance.official-sales-invoices.approve",

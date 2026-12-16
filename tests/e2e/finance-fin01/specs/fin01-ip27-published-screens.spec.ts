@@ -1,5 +1,5 @@
 /**
- * IP-27 (Sinan, Issue #1189 comments 7739934987 item 3 and 7740303026): Finance 1.38 publishes nine formerly
+ * IP-27 (Sinan, Issue #1189 comments 7739934987 item 3 and 7740303026): Finance 1.39 publishes nine formerly
  * staged declarations on the NORMAL host. This walk proves, in a real browser over the real API and SQL, that
  * each published screen opens for the disposable persona holding exactly its permission set, reads its own
  * owner endpoint, shows only the controls that persona holds (maker/checker stay apart) and stays the neutral
@@ -62,7 +62,7 @@ async function expectNotFound(page: Page, route: string) {
   await expect(page.locator('[data-state="not-found"]')).toBeVisible({ timeout: 30_000 })
 }
 
-test.describe.serial('IP-27 Finance 1.38 published screens (real API, real SQL)', () => {
+test.describe.serial('IP-27 Finance 1.39 published screens (real API, real SQL)', () => {
   test('IP27-FIN-01 the proposer opens the credit, official invoice record, book value prepare and balance transfer screens only', async ({ page, context }) => {
     await asActor(context, env.seed.proposerActor)
     const writes = financeWrites(page)
