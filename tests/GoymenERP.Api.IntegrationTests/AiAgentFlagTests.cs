@@ -34,7 +34,8 @@ public sealed class AiAgentFlagTests
             "transport" => new HttpRequestException(),
             "payload" => new System.Text.Json.JsonException(),
             "state" => new InvalidOperationException(),
-            _ => new ArgumentException(),
+            "other" => new ArgumentException(),
+            _ => throw new ArgumentOutOfRangeException(nameof(failure), failure, null),
         };
 
         Assert.Equal(kind, AiNormalFormFallbackV1.FailureKindOf(exception));
