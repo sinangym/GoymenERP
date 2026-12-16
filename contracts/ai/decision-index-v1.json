@@ -1104,7 +1104,7 @@
  "personal_name_terms_basis": "KARAR_SICILI.csv Sahip sütunu",
  "personal_name_term_count": 3,
  "mask_policy": "ai-d36-person-name-mask-at-generation@1",
- "cloud_eligibility_basis": "AI-D34 d, AI-D49: para tutarı veya kişi adı (maskeli olsa da) içeren kayıt yerel kalır, diğer kural metinleri bulut adayıdır; belge adı kullanılmaz",
+ "cloud_eligibility_basis": "AI-D78, AI-D93, AI-D94: kişisel veri üretimde maskelenir; maskeli kayıt ve para tutarı içeren kayıt bulut adayıdır, kapalı veri türünün tanınan değeri dış çıkışta maskelenir; yalnız maskelenmemiş kişisel veri sinyali taşıyan kayıt yerel kalır; belge adı kullanılmaz",
  "statistics": {
   "record_count": 1932,
   "conflict_count": 0,
@@ -1127,8 +1127,8 @@
   "personal_data_candidate_count": 278,
   "masked_record_count": 278,
   "cloud_eligibility_counts": {
-   "bulut_uygun_aday": 1635,
-   "yerel_kalir": 297
+   "bulut_uygun_aday": 1932,
+   "yerel_kalir": 0
   }
  },
  "records": [
@@ -1159,8 +1159,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -1306,8 +1306,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -1511,8 +1511,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -2852,8 +2852,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -2970,8 +2970,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -4356,8 +4356,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -4476,8 +4476,8 @@
     "para_tutari"
    ],
    "masked": false,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -5055,8 +5055,8 @@
     "para_tutari"
    ],
    "masked": false,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -6117,8 +6117,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -6179,8 +6179,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -6330,8 +6330,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -8007,8 +8007,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -8038,8 +8038,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -8129,8 +8129,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -8160,8 +8160,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -8794,8 +8794,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -8829,8 +8829,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -8871,8 +8871,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -8937,8 +8937,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -9031,8 +9031,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -9125,8 +9125,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -9686,8 +9686,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -10058,8 +10058,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -10091,8 +10091,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -10218,8 +10218,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -10329,8 +10329,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -10784,8 +10784,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -11090,8 +11090,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -11323,8 +11323,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -11412,8 +11412,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -11479,8 +11479,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -11514,8 +11514,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -11926,8 +11926,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -12053,8 +12053,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -12344,8 +12344,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -12503,8 +12503,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -12534,8 +12534,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -12663,8 +12663,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -12880,8 +12880,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -13374,8 +13374,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -13496,8 +13496,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -14703,8 +14703,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -14995,8 +14995,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -15490,8 +15490,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -15995,8 +15995,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -16613,8 +16613,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -16836,8 +16836,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -16972,8 +16972,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -17038,8 +17038,8 @@
     "para_tutari"
    ],
    "masked": false,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -17447,8 +17447,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -17605,8 +17605,8 @@
     "para_tutari"
    ],
    "masked": false,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -17674,8 +17674,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -18186,8 +18186,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -18487,8 +18487,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -18740,8 +18740,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -19037,8 +19037,8 @@
     "para_tutari"
    ],
    "masked": false,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -19757,8 +19757,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -20116,8 +20116,8 @@
     "para_tutari"
    ],
    "masked": false,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -20147,8 +20147,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -20270,8 +20270,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -20303,8 +20303,8 @@
     "para_tutari"
    ],
    "masked": false,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -20341,8 +20341,8 @@
     "para_tutari"
    ],
    "masked": false,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -20512,8 +20512,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -20634,8 +20634,8 @@
     "para_tutari"
    ],
    "masked": false,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -20694,8 +20694,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -20762,8 +20762,8 @@
     "para_tutari"
    ],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -20901,8 +20901,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -20941,8 +20941,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -21101,8 +21101,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -21298,8 +21298,8 @@
     "para_tutari"
    ],
    "masked": false,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -21433,8 +21433,8 @@
     "para_tutari"
    ],
    "masked": false,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -21501,8 +21501,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -21537,8 +21537,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -21571,8 +21571,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -21608,8 +21608,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -21643,8 +21643,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -21690,8 +21690,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -21725,8 +21725,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -21762,8 +21762,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -21845,8 +21845,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -21878,8 +21878,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -21916,8 +21916,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -22061,8 +22061,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -22531,8 +22531,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -22601,8 +22601,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -23183,8 +23183,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -23309,8 +23309,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -23343,8 +23343,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -23463,8 +23463,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -23525,8 +23525,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -23585,8 +23585,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -23693,8 +23693,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -23819,8 +23819,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -23853,8 +23853,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -23888,8 +23888,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -23923,8 +23923,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -24017,8 +24017,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -24169,8 +24169,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -24582,8 +24582,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -24613,8 +24613,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -24646,8 +24646,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -24677,8 +24677,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -25239,8 +25239,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -25542,8 +25542,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -25575,8 +25575,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -25608,8 +25608,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -25707,8 +25707,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -26229,8 +26229,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -26267,8 +26267,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -26303,8 +26303,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -26338,8 +26338,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -26374,8 +26374,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -26431,8 +26431,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -26468,8 +26468,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -26515,8 +26515,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -26585,8 +26585,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -26616,8 +26616,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -26647,8 +26647,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -26678,8 +26678,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -26709,8 +26709,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -26751,8 +26751,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -26784,8 +26784,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -26821,8 +26821,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -26889,8 +26889,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -26922,8 +26922,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -26955,8 +26955,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -27199,8 +27199,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -27232,8 +27232,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -27279,8 +27279,8 @@
     "para_tutari"
    ],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -27491,8 +27491,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -27589,8 +27589,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -27651,8 +27651,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -27684,8 +27684,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -27806,8 +27806,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -27837,8 +27837,8 @@
     "para_tutari"
    ],
    "masked": false,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -27905,8 +27905,8 @@
     "para_tutari"
    ],
    "masked": false,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -27998,8 +27998,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -28058,8 +28058,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -28150,8 +28150,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -28359,8 +28359,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -28394,8 +28394,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -28428,8 +28428,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -28463,8 +28463,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -28509,8 +28509,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -28544,8 +28544,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -28579,8 +28579,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -28631,8 +28631,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -28667,8 +28667,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -28704,8 +28704,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -28878,8 +28878,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -29016,8 +29016,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -29078,8 +29078,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -29109,8 +29109,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -29140,8 +29140,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -29171,8 +29171,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -29202,8 +29202,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -29233,8 +29233,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -29264,8 +29264,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -29295,8 +29295,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -29326,8 +29326,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -29357,8 +29357,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -29390,8 +29390,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -29421,8 +29421,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -29452,8 +29452,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -29483,8 +29483,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -29514,8 +29514,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -29545,8 +29545,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -29579,8 +29579,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -29614,8 +29614,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -29655,8 +29655,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -29686,8 +29686,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -29717,8 +29717,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -29748,8 +29748,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -29779,8 +29779,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -29812,8 +29812,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -29843,8 +29843,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -29996,8 +29996,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -30031,8 +30031,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -30158,8 +30158,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -30228,8 +30228,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -30290,8 +30290,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -30416,8 +30416,8 @@
     "para_tutari"
    ],
    "masked": false,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -30675,8 +30675,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -30824,8 +30824,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -31247,8 +31247,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -31281,8 +31281,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -31314,8 +31314,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -31345,8 +31345,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -31915,8 +31915,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -32119,8 +32119,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -33652,8 +33652,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -33963,8 +33963,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -34070,8 +34070,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -34132,8 +34132,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -34323,8 +34323,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -34515,8 +34515,8 @@
     "para_tutari"
    ],
    "masked": false,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -34763,8 +34763,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -34854,8 +34854,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -35229,8 +35229,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -35260,8 +35260,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -35295,8 +35295,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -35329,8 +35329,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -35363,8 +35363,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -35398,8 +35398,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -35429,8 +35429,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -35463,8 +35463,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -36930,8 +36930,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -37054,8 +37054,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -39546,8 +39546,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -39779,8 +39779,8 @@
     "para_tutari"
    ],
    "masked": false,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -40420,8 +40420,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -41748,8 +41748,8 @@
     "para_tutari"
    ],
    "masked": false,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -42641,8 +42641,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -42763,8 +42763,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -43843,8 +43843,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -44058,8 +44058,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -44180,8 +44180,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -44240,8 +44240,8 @@
     "para_tutari"
    ],
    "masked": false,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -44660,8 +44660,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -45449,8 +45449,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -45803,8 +45803,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -47365,8 +47365,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -47550,8 +47550,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -47643,8 +47643,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -47708,8 +47708,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -48617,8 +48617,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -48875,8 +48875,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -48978,8 +48978,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -49009,8 +49009,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -49069,8 +49069,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -49406,8 +49406,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -49448,8 +49448,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -49744,8 +49744,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -50018,8 +50018,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -50377,8 +50377,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -50410,8 +50410,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -50501,8 +50501,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -50777,8 +50777,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -51307,8 +51307,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -51660,8 +51660,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -51797,8 +51797,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -52184,8 +52184,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -52264,8 +52264,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -52327,8 +52327,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -52480,8 +52480,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -52521,8 +52521,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -52857,8 +52857,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -52901,8 +52901,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -52966,8 +52966,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -53078,8 +53078,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -53230,8 +53230,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -53455,8 +53455,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -53488,8 +53488,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -53556,8 +53556,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -53593,8 +53593,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -53780,8 +53780,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -53932,8 +53932,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -54014,8 +54014,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -54122,8 +54122,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -54183,8 +54183,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -54312,8 +54312,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -54582,8 +54582,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -54752,8 +54752,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -55030,8 +55030,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -56541,8 +56541,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -56622,8 +56622,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -56987,8 +56987,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -57058,8 +57058,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -57652,8 +57652,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -57692,8 +57692,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -57730,8 +57730,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -57832,8 +57832,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -57892,8 +57892,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -58028,8 +58028,8 @@
     "para_tutari"
    ],
    "masked": false,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -58718,8 +58718,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -58930,8 +58930,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -58963,8 +58963,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -59053,8 +59053,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -59222,8 +59222,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -60153,8 +60153,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -60184,8 +60184,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -60800,8 +60800,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -60848,8 +60848,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -61050,8 +61050,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -61081,8 +61081,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -61199,8 +61199,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -61233,8 +61233,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -61537,8 +61537,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -61829,8 +61829,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -61949,8 +61949,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -62159,8 +62159,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -62285,8 +62285,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -62407,8 +62407,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -62654,8 +62654,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -62699,8 +62699,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -62799,8 +62799,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -62931,8 +62931,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {

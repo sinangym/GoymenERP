@@ -20,9 +20,12 @@ clock, no network, no environment value and no model is used. Nothing is guessed
   become ``[KİŞİ]``, e-mail/phone/national id/IBAN become ``[GİZLİ]`` in the title, text and scope of every record that
   carries a signal; the name terms themselves are not written to the index (only their count). A masked record that
   still contains a term is a generation error;
-* the cloud eligibility label (AI-D34 d, AI-D49) is derived from content and data class, never from the file name: a
-  record with a money amount OR a person name (even masked) is ``yerel_kalir`` (processed only by the in-house model);
-  every other rule text is ``bulut_uygun_aday``. Which provider actually runs is the gateway policy (human gate).
+* the cloud eligibility label (AI-D78, AI-D93, AI-D94; replaces the AI-D34 d / AI-D49 rule) is derived from content and
+  masking, never from the file name: personal data is masked here, so a masked record and a record with a money amount
+  are ``bulut_uygun_aday``; only a record whose personal data signal was not masked would be ``yerel_kalir`` (a
+  generation error stops that earlier). The money signal stays on the record; at the external egress the gateway masks
+  recognizable values of a content type an administrator closed (AI-D94) and the rest of the text goes. Which provider
+  actually runs is the gateway policy (human gate).
 
 Usage::
 
@@ -115,7 +118,9 @@ SECRET_MASK = "[GİZLİ]"
 MASK_POLICY = "ai-d36-person-name-mask-at-generation@1"
 CLOUD_LABELS = ("bulut_uygun_aday", "yerel_kalir")
 CLOUD_DATA_CLASS = {"bulut_uygun_aday": "internal", "yerel_kalir": "confidential"}
-CLOUD_BASIS = "AI-D34 d, AI-D49: para tutarı veya kişi adı (maskeli olsa da) içeren kayıt yerel kalır, diğer kural metinleri bulut adayıdır; belge adı kullanılmaz"
+CLOUD_BASIS = ("AI-D78, AI-D93, AI-D94: kişisel veri üretimde maskelenir; maskeli kayıt ve para tutarı içeren kayıt bulut "
+               "adayıdır, kapalı veri türünün tanınan değeri dış çıkışta maskelenir; yalnız maskelenmemiş kişisel veri "
+               "sinyali taşıyan kayıt yerel kalır; belge adı kullanılmaz")
 
 
 class DecisionIndexError(Exception):
@@ -318,9 +323,11 @@ def mask_text(text: str | None, names: list[str]) -> str | None:
     return NATIONAL_ID.sub(SECRET_MASK, masked)
 
 
-def cloud_label(personal: list[str], commercial: list[str]) -> str:
-    # AI-D49: a money amount or a person name (even after masking) keeps the record on the in-house model.
-    return "yerel_kalir" if commercial or personal else "bulut_uygun_aday"
+def cloud_label(personal: list[str], commercial: list[str], masked: bool) -> str:
+    # AI-D78/AI-D93: masked personal data and money amounts go; the egress gate masks a closed content type (AI-D94).
+    # Fail-closed: a personal data signal that was not masked keeps the record on the in-house model.
+    del commercial
+    return "yerel_kalir" if personal and not masked else "bulut_uygun_aday"
 
 
 def _header_role(header: list[str]) -> tuple[int, int, int | None, int | None, int | None, str] | None:
@@ -611,7 +618,7 @@ def build_index(root: Path = REPOSITORY_ROOT) -> dict[str, Any]:
         record["personal_data_signals"] = signals
         record["data_class_candidate"] = "kisisel_veri_adayi" if signals else "kisisel_veri_isareti_yok"
         record["commercial_signals"] = commercial
-        record["cloud_eligibility"] = cloud_label(signals, commercial)
+        record["cloud_eligibility"] = cloud_label(signals, commercial, masked=bool(signals))
         record["cloud_data_class"] = CLOUD_DATA_CLASS[record["cloud_eligibility"]]
         # Plan D2 / AI-D36: masked at generation; the published index never carries the plain name.
         if signals:
@@ -757,7 +764,8 @@ def check_invariants(index: dict[str, Any]) -> list[str]:
     for record in index["records"]:
         if record["masked"] != (record["data_class_candidate"] == "kisisel_veri_adayi"):
             errors.append(f"{record['id']}: maskeleme işareti veri sınıfıyla tutmuyor")
-        if record["cloud_eligibility"] != cloud_label(record["personal_data_signals"], record["commercial_signals"]):
+        if record["cloud_eligibility"] != cloud_label(record["personal_data_signals"], record["commercial_signals"],
+                                                      record["masked"]):
             errors.append(f"{record['id']}: bulut uygunluğu içerikten türetilmemiş")
         if record["status"] == "gecersiz" and not any(
                 link["confidence"] == "acik" and link["type"] in ("yerine_gecer", "gecersiz_kilar")

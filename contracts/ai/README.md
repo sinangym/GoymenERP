@@ -33,9 +33,12 @@ Sınırlar: hiçbir model/sağlayıcı çağrısı, anahtar veya dış ağ yok; 
 - **Maskeleme (plan D2, AI-D36):** kişi adları dizin **üretiminde** `[KİŞİ]`, e-posta/telefon/kimlik/IBAN `[GİZLİ]` olur;
   dizin ad listesini taşımaz (yalnız sayısı). Üretim sonrası ad kalırsa üretim hatadır. Okuyucu ad listesi içeren ya da
   `mask_policy` taşımayan dizini reddeder. `[KİŞİ] ERP` gibi fazla maskeleme bilerek güvenli yönde bırakıldı.
-- **Bulut uygunluğu (AI-D34 d, AI-D49):** para tutarı **veya** kişi adı (maskeli olsa da) içeren kayıt/not `yerel_kalir`
-  (`confidential`, yalnız şirket içi model); diğer kural metinleri `bulut_uygun_aday` (`internal`). Internal sınıflı araçlar
-  `yerel_kalir` içeriği vermez, yalnız sayar.
+- **Bulut uygunluğu (AI-D78, AI-D93, AI-D94; AI-D34 d / AI-D49 kuralının yerine):** kişisel veri üretimde maskelendiği için
+  maskeli kayıt/not ve para tutarı içeren kayıt/not `bulut_uygun_aday` (`internal`). Para sinyali (`commercial_signals`)
+  kayıtta kalır; dış modele giderken ağ geçidi, yöneticinin kapattığı veri türünün tanınan değerini maskeler, metnin geri
+  kalanı gider (AI-D94). Yalnız maskelenmemiş kişisel veri sinyali taşıyan kayıt `yerel_kalir` (`confidential`) olur;
+  üretim bunu zaten hata sayar (fail-closed). Internal sınıflı araçlar `yerel_kalir` içeriği vermez, yalnız sayar.
+  Etiketin değişmesi paket baytlarını değiştirir; yeni paket `ai.knowledge.approve` sahibinin onayına kadar kapalıdır.
 - Dizin ve yayın paketi tren head'inde yeniden üretilir; karar PR'larından dizin üretimi beklenmez (dizin bayatsa
   `tests/ai_decision_index` kırmızı olur). Durum eşlemesi `ASSUMPTION-AI-INDEX-STATUS-1`: KAPANDI → kilitli, KISMEN/AÇIK →
   açık, ERTELENDI ayrı durum, golden → belirsiz. Bekleyen sevkiyat tanımı AI-D35; `ai.decisions.read` önerisi AI-D36 (grant

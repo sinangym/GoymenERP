@@ -478,7 +478,7 @@ public sealed class AiKnowledgeApprovalTests
     }
 
     [Fact]
-    public async Task The_decision_tool_withholds_local_only_records_and_returns_masked_text()
+    public async Task The_decision_tool_releases_masked_and_money_records_and_withholds_only_unmasked_ones()
     {
         var index = AiDecisionIndex.Parse(Encoding.UTF8.GetBytes(DecisionIndexJson(AiDecisionIndex.MaskPolicy, false)));
         var approvals = new FixedApprovals();
@@ -489,14 +489,41 @@ public sealed class AiKnowledgeApprovalTests
 
         Assert.Equal(AiToolOutcomeV1.Succeeded, result.Outcome);
         using var content = JsonDocument.Parse(result.ContentJson!);
-        // AI-D49: a money amount (TST-D3) or a person name even masked (TST-D2) stays on the in-house model.
-        Assert.Equal(2, content.RootElement.GetProperty("withheldLocalOnlyCount").GetInt32());
-        var record = Assert.Single(content.RootElement.GetProperty("records").EnumerateArray());
-        Assert.Equal(("TST-D1", "bulut_uygun_aday"), (record.GetProperty("id").GetString(), record.GetProperty("cloudEligibility").GetString()));
+        // AI-D78/AI-D93: a masked record (TST-D2) and a money amount (TST-D3) are released; only a record still labelled
+        // local-only (TST-D4, fail-closed) is withheld and counted.
+        Assert.Equal(1, content.RootElement.GetProperty("withheldLocalOnlyCount").GetInt32());
+        Assert.Equal(new[] { "TST-D1", "TST-D2", "TST-D3" },
+            content.RootElement.GetProperty("records").EnumerateArray().Select(record => record.GetProperty("id").GetString()).Order().ToArray());
+        Assert.All(content.RootElement.GetProperty("records").EnumerateArray(),
+            record => Assert.Equal("bulut_uygun_aday", record.GetProperty("cloudEligibility").GetString()));
         var masked = index.Find("TST-D2")!;
         Assert.Equal("[KİŞİ] kuralı onaylar; iletişim [GİZLİ].", masked.Text);
         Assert.True(masked.Masked);
         Assert.Equal(AiDataClassV1.Internal, result.Source!.DataClass);
+    }
+
+    [Fact]
+    public async Task A_released_money_record_is_masked_at_the_external_egress_only_when_the_amount_type_is_closed()
+    {
+        var index = AiDecisionIndex.Parse(Encoding.UTF8.GetBytes(DecisionIndexJson(AiDecisionIndex.MaskPolicy, false)));
+        var approvals = new FixedApprovals();
+        approvals.Approve(AiKnowledgeSourceKindV1.DecisionIndex, index.PackageSha256);
+        var tool = new DecisionLookupAiTool(new FixedAiDecisionIndexSource(index), approvals, new FixedTime(Now));
+        var result = await tool.ReadAsync(new AiToolInputV1("{\"decisionId\":\"TST-D3\"}"), Context(Company));
+        Assert.Equal(AiToolOutcomeV1.Succeeded, result.Outcome);
+
+        // AI-D94: with the amount type closed the recognizable value is masked and the rest of the record goes.
+        using var closed = new AiPersonalDataMaskingSessionV1(AiPersonalDataDictionaryV1.Empty,
+            new AiEgressContentSwitchesV1([AiEgressContentTypeV1.Amount], "SENTETIK-POLICY"));
+        var closedOut = Assert.IsType<string>(GoymenERP.Api.Ai.External.ExternalAiAnswerComposer.MaskJson(result.ContentJson!, closed));
+        Assert.DoesNotContain("25.000", closedOut, StringComparison.Ordinal);
+        Assert.Contains("Kredi kural", closedOut, StringComparison.Ordinal);
+
+        // AI-D78 (S10): with every type open the amount goes as written.
+        using var open = new AiPersonalDataMaskingSessionV1(AiPersonalDataDictionaryV1.Empty,
+            AiEgressContentSwitchesV1.AllOpen("SENTETIK-POLICY"));
+        var openOut = Assert.IsType<string>(GoymenERP.Api.Ai.External.ExternalAiAnswerComposer.MaskJson(result.ContentJson!, open));
+        Assert.Contains("25.000 TL", openOut, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -515,9 +542,9 @@ public sealed class AiKnowledgeApprovalTests
         var keyword = await tool.ReadAsync(new AiToolInputV1("{\"keyword\":\"özellik\"}"), Context(Company));
         using (var content = JsonDocument.Parse(keyword.ContentJson!))
         {
-            Assert.Equal(new[] { "RK-TST-ACIK" },
-                content.RootElement.GetProperty("notes").EnumerateArray().Select(note => note.GetProperty("id").GetString()).ToArray());
-            Assert.Equal(1, content.RootElement.GetProperty("matchCount").GetInt32());
+            Assert.Equal(new[] { "RK-TST-ACIK", "RK-TST-TUTAR" },
+                content.RootElement.GetProperty("notes").EnumerateArray().Select(note => note.GetProperty("id").GetString()).Order().ToArray());
+            Assert.Equal(2, content.RootElement.GetProperty("matchCount").GetInt32());
             Assert.Equal(1, content.RootElement.GetProperty("withheldLocalOnlyCount").GetInt32());
         }
 
@@ -636,8 +663,9 @@ public sealed class AiKnowledgeApprovalTests
         var records = new[]
         {
             Record("TST-D1", "Bu kural yayındadır.", false, "bulut_uygun_aday", "internal"),
-            Record("TST-D2", "[KİŞİ] kuralı onaylar; iletişim [GİZLİ].", true, "yerel_kalir", "confidential"),
-            Record("TST-D3", "Kredi kuralı 25.000 TL üzerindedir.", false, "yerel_kalir", "confidential"),
+            Record("TST-D2", "[KİŞİ] kuralı onaylar; iletişim [GİZLİ].", true, "bulut_uygun_aday", "internal"),
+            Record("TST-D3", "Kredi kuralı 25.000 TL üzerindedir.", false, "bulut_uygun_aday", "internal"),
+            Record("TST-D4", "Yerelde kalan kural.", false, "yerel_kalir", "confidential"),
         };
         var root = new Dictionary<string, object?>
         {
@@ -669,7 +697,8 @@ public sealed class AiKnowledgeApprovalTests
         {
             Note("RK-TST-NOT", "Not yazma özelliği.", [ErpPermissions.WorkNotesWrite], "bulut_uygun_aday", "internal"),
             Note("RK-TST-ACIK", "Herkese açık özellik.", [], "bulut_uygun_aday", "internal"),
-            Note("RK-TST-TUTAR", "Tutar sınırlı özellik 25.000 TL.", [], "yerel_kalir", "confidential"),
+            Note("RK-TST-TUTAR", "Tutar sınırlı özellik 25.000 TL.", [], "bulut_uygun_aday", "internal"),
+            Note("RK-TST-YEREL", "Yerelde kalan özellik.", [], "yerel_kalir", "confidential"),
         },
         ["excluded"] = new[] { new Dictionary<string, object?> { ["id"] = "RK-TST-PLAN", ["reason"] = "uygulanmadi" } },
     });
