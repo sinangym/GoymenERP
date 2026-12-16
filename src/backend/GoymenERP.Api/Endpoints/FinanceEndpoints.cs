@@ -1769,6 +1769,70 @@ public static partial class FinanceEndpoints
             .ProducesErpUnsupportedMediaType()
             .ProducesErpServiceUnavailable();
 
+        // FNS-D208/D210: a record-first expense payment is approved after its record by a holder of
+        // finance.expense-payment.approve who neither recorded, prepared nor revised it. The approval moves no money.
+        endpoints.MapPost(ExpensePaymentsPath + "/{paymentId:guid}/recorded-approval", async (
+                Guid paymentId, HttpContext httpContext, IExpensePaymentRecordApprovalService service,
+                ICompanyContext companyContext, ICurrentUser currentUser, ICorrelationContext correlation,
+                CancellationToken cancellationToken) =>
+            {
+                SetPrivateNoStore(httpContext);
+                if (!TryReadIdempotencyKey(httpContext.Request.Headers, out var key))
+                    return Results.Problem(statusCode: StatusCodes.Status400BadRequest);
+                if (await ReadBodyAsync<ApproveRecordedExpensePaymentRequest>(httpContext, cancellationToken)
+                    is not { } request || request.PaymentId != paymentId)
+                    return httpContext.Request.HasJsonContentType()
+                        ? Results.Problem(statusCode: StatusCodes.Status400BadRequest)
+                        : Results.StatusCode(StatusCodes.Status415UnsupportedMediaType);
+                var result = await service.ApproveRecordedAsync(Context(companyContext, currentUser, correlation),
+                    new CommandMetadata(key), request, cancellationToken);
+                return Command(httpContext, result, result.Outcome, result.IsReplay, result.OriginalCorrelationId);
+            })
+            .WithName("ApproveFinanceRecordedExpensePaymentV1")
+            .WithTags("Finance").RequireAuthorization().RequireCompanyContext()
+            .WithIdempotencyContract(StatusCodes.Status200OK, StatusCodes.Status409Conflict,
+                StatusCodes.Status422UnprocessableEntity)
+            .Accepts<ApproveRecordedExpensePaymentRequest>("application/json")
+            .Produces<ExpensePaymentCommandResult>(StatusCodes.Status200OK)
+            .Produces<ExpensePaymentCommandResult>(StatusCodes.Status409Conflict)
+            .Produces<ExpensePaymentCommandResult>(StatusCodes.Status422UnprocessableEntity)
+            .ProducesErpAuthenticatedProblems().ProducesErpBadRequest()
+            .AllowsEmptyErpBadRequestBody().AllowsCodeLessErpBadRequestBody()
+            .ProducesErpUnsupportedMediaType()
+            .ProducesErpServiceUnavailable();
+
+        // FNS-D213/D215: the rejection of a recorded expense payment writes its own reversal on the company business day of
+        // the decision (the request carries no date), under the balance guard of that day (FNS-D11).
+        endpoints.MapPost(ExpensePaymentsPath + "/{paymentId:guid}/recorded-rejection", async (
+                Guid paymentId, HttpContext httpContext, IExpensePaymentRecordApprovalService service,
+                ICompanyContext companyContext, ICurrentUser currentUser, ICorrelationContext correlation,
+                CancellationToken cancellationToken) =>
+            {
+                SetPrivateNoStore(httpContext);
+                if (!TryReadIdempotencyKey(httpContext.Request.Headers, out var key))
+                    return Results.Problem(statusCode: StatusCodes.Status400BadRequest);
+                if (await ReadBodyAsync<RejectRecordedExpensePaymentRequest>(httpContext, cancellationToken)
+                    is not { } request || request.PaymentId != paymentId)
+                    return httpContext.Request.HasJsonContentType()
+                        ? Results.Problem(statusCode: StatusCodes.Status400BadRequest)
+                        : Results.StatusCode(StatusCodes.Status415UnsupportedMediaType);
+                var result = await service.RejectRecordedAsync(Context(companyContext, currentUser, correlation),
+                    new CommandMetadata(key), request, cancellationToken);
+                return Command(httpContext, result, result.Outcome, result.IsReplay, result.OriginalCorrelationId);
+            })
+            .WithName("RejectFinanceRecordedExpensePaymentV1")
+            .WithTags("Finance").RequireAuthorization().RequireCompanyContext()
+            .WithIdempotencyContract(StatusCodes.Status200OK, StatusCodes.Status409Conflict,
+                StatusCodes.Status422UnprocessableEntity)
+            .Accepts<RejectRecordedExpensePaymentRequest>("application/json")
+            .Produces<ExpensePaymentCommandResult>(StatusCodes.Status200OK)
+            .Produces<ExpensePaymentCommandResult>(StatusCodes.Status409Conflict)
+            .Produces<ExpensePaymentCommandResult>(StatusCodes.Status422UnprocessableEntity)
+            .ProducesErpAuthenticatedProblems().ProducesErpBadRequest()
+            .AllowsEmptyErpBadRequestBody().AllowsCodeLessErpBadRequestBody()
+            .ProducesErpUnsupportedMediaType()
+            .ProducesErpServiceUnavailable();
+
         endpoints.MapGet(ExpensePaymentsPath, async (
                 [FromQuery] string? cursor, HttpContext httpContext, IExpensePaymentService service,
                 ICompanyContext companyContext, ICurrentUser currentUser, ICorrelationContext correlation,

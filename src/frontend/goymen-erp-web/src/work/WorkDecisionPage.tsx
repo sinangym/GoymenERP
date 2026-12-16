@@ -57,6 +57,7 @@ import { ACCOUNTING_CAPABILITY } from '../accounting/capabilities'
 import { WorkMovementBookFacts } from './WorkMovementBookFacts'
 import { isNativeFinanceDecisionKind, NATIVE_FINANCE_WORK_CAPABILITY } from './workNativeFinanceDecision'
 import { CASH_RECEIPT_WORK_KIND } from './workCashReceiptDecision'
+import { RECORDED_EXPENSE_PAYMENT_WORK_KIND } from './workRecordedExpensePaymentDecision'
 import { CASH_TRANSFER_WORK_KIND } from './workCashTransferDecision'
 import { WorkNativeFinanceFacts } from './WorkNativeFinanceFacts'
 import { EXPENSE_PAYMENT_TEXT as EXPENSE, SOURCE_KIND_LABEL as EXPENSE_SOURCE, STATUS_LABEL as EXPENSE_STATUS } from '../finance/expensePaymentText'
@@ -689,8 +690,9 @@ function Decision({ kind, id }: { readonly kind: WorkDecisionKind; readonly id: 
         {salesCustomerReturn ? <p>{SALES_RETURN.optionalReason}</p> : null}
         {kind === 'purchasing.service-order.v1' || kind === 'purchasing.incoming-invoice-variance.v1' ? <p>{T.approvalReasonRequired(reasonLimit)}</p> : null}
         {kind === 'manufacturing.plan.v1' && preview.rejectionSupported ? <p>{T.manufacturingRejectHelp}</p> : null}
-        {kind === 'purchasing.request.v1' || kind === 'purchasing.order.v1' || kind === CASH_RECEIPT_WORK_KIND || kind === CASH_TRANSFER_WORK_KIND || supplierReturn ? <p>{T.rejectionReasonRequired(reasonLimit)}</p> : null}
+        {kind === 'purchasing.request.v1' || kind === 'purchasing.order.v1' || kind === CASH_RECEIPT_WORK_KIND || kind === RECORDED_EXPENSE_PAYMENT_WORK_KIND || kind === CASH_TRANSFER_WORK_KIND || supplierReturn ? <p>{T.rejectionReasonRequired(reasonLimit)}</p> : null}
         {kind === CASH_RECEIPT_WORK_KIND ? <p>{T.cashReceiptRejectionDay}</p> : null}
+        {kind === RECORDED_EXPENSE_PAYMENT_WORK_KIND ? <p>{T.recordedExpensePaymentRejectionDay}</p> : null}
         {kind === CASH_TRANSFER_WORK_KIND ? <p>{T.cashTransferRejectionDay}</p> : null}
         {counterparty ? <p>{T.optionalNoteHelp}</p> : null}
         {customerReturn?<><p>{T.customerReturnNoteHelp}</p>{preview.approvalSupported===false?<p role="status">{T.customerReturnPieceUnavailable}</p>:null}</>:null}

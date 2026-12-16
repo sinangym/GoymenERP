@@ -98,14 +98,17 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Shell;
 /// <para>1.37 (E-35; FNS-D207, FNS-D210, FNS-D214): a recorded cash receipt is decided in Onaylarım at
 /// <c>/onaylarim/finance.cash-receipt.v1/:approvalId</c> under <c>finance.manual-receipt.approve</c> (registered, not granted;
 /// no role or user receives it here).</para>
-/// <para>1.38 (FNS-D208, FNS-D210, FNS-D213, FNS-D215): a recorded virman is decided in Onaylarım at
+/// <para>1.38 (FNS-D208, FNS-D210, FNS-D213, FNS-D215): a record-first expense payment is decided after its record in
+/// Onaylarım at <c>/onaylarim/finance.recorded-expense-payment.v1/:approvalId</c> under the existing
+/// <c>finance.expense-payment.approve</c> (no new name; no role or user receives it here).</para>
+/// <para>1.39 (FNS-D208, FNS-D210, FNS-D213, FNS-D215): a recorded virman is decided in Onaylarım at
 /// <c>/onaylarim/finance.cash-transfer.v1/:approvalId</c> under the new <c>finance.cash-transfers.approve</c> (registered, not
 /// granted; no role or user receives it here). The rejection's reversal is dated by the server; the route sends no date.</para>
 /// </summary>
 public sealed class FinanceShellCapabilityProvider : IShellCapabilityProvider
 {
     public const string OwnerId = "CHATGPT-BUSINESS/FINANCE";
-    public const string OwnerContractVersion = "1.38";
+    public const string OwnerContractVersion = "1.39";
     public const string BankStatementCapabilityId = "finance.bank-statements.read";
     public const string BankStatementImportCapabilityId = "finance.bank-statements.import";
     public const string BankStatementMatchCapabilityId = "finance.bank-statements.match";
@@ -188,6 +191,7 @@ public sealed class FinanceShellCapabilityProvider : IShellCapabilityProvider
     public const string ExpensePaymentWorkDecisionCapabilityId = "finance.expense-payment.work-decision";
     public const string ManualReceiptReversalWorkDecisionCapabilityId = "finance.manual-receipt-reversal.work-decision";
     public const string CashReceiptWorkDecisionCapabilityId = "finance.cash-receipt.work-decision";
+    public const string RecordedExpensePaymentWorkDecisionCapabilityId = "finance.recorded-expense-payment.work-decision";
     public const string CashTransferWorkDecisionCapabilityId = "finance.cash-transfer.work-decision";
     public const string BankAccountApproveCapabilityId = "finance.bank-accounts.approve";
 
@@ -401,6 +405,9 @@ public sealed class FinanceShellCapabilityProvider : IShellCapabilityProvider
             Declaration(CashReceiptWorkDecisionCapabilityId, "finance-cash-receipt-work-decision",
                 "/onaylarim/finance.cash-receipt.v1/:approvalId", "F-CASH-RECEIPT-WORK-DECISION",
                 ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [FinancePermissionNames.ReceiptApprove]),
+            Declaration(RecordedExpensePaymentWorkDecisionCapabilityId, "finance-recorded-expense-payment-work-decision",
+                "/onaylarim/finance.recorded-expense-payment.v1/:approvalId", "F-RECORDED-EXPENSE-PAYMENT-WORK-DECISION",
+                ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [FinancePermissionNames.ExpensePaymentApprove]),
             Declaration(CashTransferWorkDecisionCapabilityId, "finance-cash-transfer-work-decision",
                 "/onaylarim/finance.cash-transfer.v1/:approvalId", "F-CASH-TRANSFER-WORK-DECISION",
                 ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [FinancePermissionNames.CashTransferApprove]),

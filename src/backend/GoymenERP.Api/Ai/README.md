@@ -28,7 +28,15 @@ The gateway's cloud placement rules below are unchanged by this slice.
 Limits to keep in mind (review notes): masking is dictionary-based for titles — a legal-person title that is not in the
 company's counterparty list is not coded. When the administrator closes a content type, its values are masked wherever
 they can be recognized (currency sign, percent sign, the type's own word next to a number, unit words, product codes,
-dates) and the rest of the text leaves (Sinan's answer on Issue #1189); closing free text keeps every text in. An
+dates) and the rest of the text leaves (Sinan's answer on Issue #1189); closing free text keeps every text in. A
+closed date takes the clock time or time range written right after it ("15.01.2027 08.30 14.45" becomes one value), so
+a time left beside a masked date never reads as part of a number; a time followed by a currency or unit word stays (it
+is an amount or a quantity). A time-shaped amount before a word that is not in the unit list is masked with the date
+(more masking, the safe direction). The number check does not read a date written with a month name as a date, so a
+year and a time or value after it ("28 Şubat 2027 08.30") are masked as a number also with the date open when together
+they reach the number length (more masking,
+the safe direction). Where the number check has already masked the run (a time range glued with a
+hyphen, a repeated time), the digits go inside that token instead, with the date open as well. An
 amount counts as signed with a currency symbol, code or word before or after it ("TL 1.250", "500 dolar", "5 bin TL"),
 and the type word may stand before or after the number. An address line is recognized by its markers, including a door
 number written without a colon right after a road word ("Ankara Yolu No 45"); after a document word ("Sipariş No 45")
@@ -56,23 +64,55 @@ lists of ten or more digits without a unit or currency word, or with only two va
 "Tutarlar 1.250,00 2.400,00 TL"), two clock times without a date ("Vardiya 08.30 17.30"), a date with a two-digit year next to a
 four-digit count ("16.01.27 1250 adet"), three plain quantities separated by commas ("1250, 2500, 3750 adet"), a date
 range written with a hyphen ("15.01.2027-20.01.2027"), a date next to an amount of seven or more digits without a unit
-or currency word ("15.01.2027 1.250.000"), two clock times joined by a dash ("Vardiya 08:30-17:30"), digit groups
-joined by other punctuation ("A1;2345;678"), and document numbers written with digit groups ("SP-2027-0145").
-Any punctuation between two digit groups (":", ";", "|", "*", "+", "~", "#", "\\", "=", quotes, "!", "?", "&", "%", as well
-as dashes, dots, slashes and commas) joins them into one run; only the colon of a two-digit clock time ("08:30") stays
-a clock time. A single formatted amount never starts with a zero unless it is a lone "0" before a decimal part
+or currency word ("15.01.2027 1.250.000"), two clock times without a date ("Vardiya 08:30-17:30", "08:30 17:30 arası"),
+digit groups joined by other punctuation reaching seven digits: calculation lines without a unit ("1.250 + 2.500 =
+3.750", "12 * 1.250 = 15.000", "2*1.250,00=2.500,00 TL"), dimensions ("Ölçü 1200*800*150 mm", "Ölçü 120*80*60 cm"),
+a clock time with seconds or a clock range after a date ("15.01.2027 08:30:00", "15.01.2027 08:30-17:30 arası"),
+values joined by an arrow, a comparison or another sign ("Sipariş 4512 → 1.250 adet", "Fiyat 12.500 → 13.750",
+"Stok 1.250 < 2.500", "Fırın 180° 1.250 adet", "15.01.2027 08:30 → 16.01.2027 17:00", "12,50 € * 2 = 25,00 €"),
+"Sipariş [4512] 1.250 adet" (masked as "[[[numara:1]] adet": the opening bracket stays), two large amounts each with a
+leading currency sign ("₺1.250.000 ₺2.400.000"), an amount followed by ", " and a count ("Toplam 1.250.000, 40 adet"),
+and document numbers listed with ";", "#" or "|"
+("Siparişler 4512; 4513; 4514", "Sipariş #4512 #4513"); a calculation line of three or more formatted amounts ending
+with a unit goes under rule A ("1.250 + 2.500 = 3.750 adet"), and document numbers written with digit groups ("SP-2027-0145").
+Any Unicode punctuation or symbol between two digit groups (":", ";", "|", "*", "+", "=", "%", "#", "@", quotes, "×",
+"°", currency signs, square brackets and the rest of the P and S classes, as well as dashes, dots, slashes and commas)
+joins them into one run, also when several signs follow each other ("1.250 € - 2.500 €"). Tokens this session issued
+are shielded while runs are masked and taken out before the last check; any other token-shaped text is raw text whose
+brackets and digits count. A sign after the last digit is not part of the run, so "Toplam 1.250.000 €" or
+"Tutar 1.250.000,00 (KDV dahil)" goes and is never refused. A currency sign right before the last value marks the run
+as amounts ("₺1.250 ₺2.400 ₺3.150"); a sign in the middle does not. A masked closed value is a unit for the check (it splits runs like
+a unit word and keeps the unit context after a list). A closed-value token written back from an earlier call of the
+same session is judged when masking: digit groups around it are judged together when every side is a plain digit
+group, and apart otherwise, each with the unit after it ("100 [[kapali-deger:1]] 25.000 TL" goes); apart or not, the
+joined run (calendar dates left out) is a number from ten digits on unless it reads as values (Sinan's list, or one
+count, short or formatted, and one formatted amount; a short count led by zero does not count). That exception is the
+same class as the raw text with the unit word open ("5 adet 321.234.567", "532 adet 1.234.567", "5.321 adet 234.567"),
+where the word splits the run: a number deliberately written that way goes in both cases (residual risk, digits split
+by a unit). Dates are left out of the joined run also inside a part ("Sevk 15.01.2027 100 [[kapali-deger:1]]
+16.01.2027 200" goes). Catching a number split by a written-back unit is the masking side's job alone:
+the last check reads the masked closed value as a unit and does not join digits across it. Past the joiner capacity a
+written-back closed value is masked as a plain space (digits join, the stricter side). Conscious loss: plain quantities around a written-back unit ("1250
+[[kapali-deger:1]] 2500") are masked in the later call. The colon of a two-digit clock time ("08:30") stays a
+clock time unless the clock is glued to more digits by another sign. One clock time right after a date belongs to the
+date when, with it, one other value or two or more formatted amounts stay below ten digits ("15.01.2027 08:30 100
+adet", "15.01.2027 08:30, 1.250 adet"); three or more formatted amounts followed by a unit go as Sinan's list (rule A),
+the clock not counted, the same accepted risk. A single formatted amount never starts with a zero unless it is a lone "0" before a decimal part
 ("0,50"); a number written as three or more amounts that start with "0," still goes under rule A, the same accepted
-risk. Residual risk (S10/S12): a number deliberately written as three or more formatted amounts followed by a
+risk. Residual risk (S10/S12): digits deliberately split by letters (or by token-shaped text that this session did not issue, whose letters split it the same way, or by an e-mail address that takes some of the digits into its own token) stay separate groups (the deliberate-split class Sinan accepted, Issue #1189 comment 7763082413, AI-D99 candidate); a number deliberately written as three or more formatted amounts followed by a
 unit or currency word goes (risk accepted by Sinan, Issue #1189 7731948908); a number whose first part reads as a
 2000–2099 date followed by a group of fewer than seven digits ("05.06.2023 456"), or by formatted amounts of fewer than ten digits
 together and a unit or currency word, is not caught (a date with three or more amounts falls under Sinan's list
 decision); below ten digits, a date followed by one clock time goes, and so does a count followed by
 ", " and one decimal amount (rule 0). The property test (`AiPersonalDataNumberPropertyTests`) fixes every other
-grouping of seven sample numbers (two to five groups, twenty-three separators plus comma-decimal and thousands forms,
-eight contexts, with the date before or after the values): 476 992 combinations must be masked or caught, with no
+grouping of seven sample numbers (two to five groups, forty-five separators (two of them square bracket pairs), comma-decimal and thousands forms, and
+the first two groups written as a clock time, eight contexts, with the date before or after the values): 896 088
+combinations must be masked or caught, with no
 seven-digit stretch of the number left; the 120
 combinations in the accepted list or dated-amount form are counted, not asserted (their amount test is written in the
-test itself, not copied from the production pattern). Identifiers the server writes itself (tool ids, versions, field
+test itself, not copied from the production pattern). A second property test fixes the other side: ordinary amounts
+of seven to nine digits with a currency sign, a bracket, a dash or a closing mark after them, and price pairs joined by
+signs, are never refused and go unchanged. Identifiers the server writes itself (tool ids, versions, field
 names) are declared as structure and are not taken for closed values; personal-data detection still sees them. The dictionary and policy sources are scoped
 to the request's server company; a real source must come with a cross-company test.
 

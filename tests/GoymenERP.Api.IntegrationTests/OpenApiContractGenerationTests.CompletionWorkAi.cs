@@ -5,8 +5,6 @@ public sealed partial class OpenApiContractGenerationTests
     // Native Work owner commands and AI request/receipt contracts; no provider or feature activation.
     private static IReadOnlyList<OperationExpectation> CompletionWorkAiOperations =>
     [
-        new("get", "/api/v1/ai/agents", "GetAiAgentsV1",
-            AuthenticatedResponses("200:application/json", "400:application/problem+json", "409:application/problem+json", "503:application/problem+json")),
         new("get", "/api/v1/ai/answers/{answerId}/feedback", "GetAiAnswerFeedbackV1",
             AuthenticatedResponses("200:application/json", "400:application/problem+json", "404:application/problem+json", "503:application/problem+json"), ParameterValues: ["path:answerId:true:type:string;format:uuid"]),
         new("post", "/api/v1/ai/answers/{answerId}/feedback", "RecordAiAnswerFeedbackV1",
@@ -149,7 +147,6 @@ public sealed partial class OpenApiContractGenerationTests
             ["GetMyWorkServiceOwnerFollowUpsV1"] = "ref:PurchaseUnorderedServiceFollowUpPageV1",
             ["CreateCounterpartyCreationNeedV1"] = "ref:WorkTaskViewV1",
             ["MarkWorkNoteReadV1"] = "ref:WorkNoteReadResponseV1",
-            ["GetAiAgentsV1"] = "ref:AiAgentsResponseV1",
             ["GetAiAnswerFeedbackV1"] = "ref:AiFeedbackViewV1",
             ["RecordAiAnswerFeedbackV1"] = "ref:AiFeedbackReceiptViewV1",
             ["GetAiKnowledgePackagesV1"] = "ref:AiKnowledgePackageStatusPageV1",
@@ -205,7 +202,6 @@ public sealed partial class OpenApiContractGenerationTests
         "ApproveAiKnowledgePackageV1",
         "WithdrawAiKnowledgeApprovalV1",
         "CreateAiDocumentDraftV1",
-        "GetAiAgentsV1",
         "ReadExternalAiPilotToolV1",
         "GetOwnAiRecordEmailRecipientV1",
         "GetOwnAiRecordEmailV1",
@@ -277,7 +273,6 @@ public sealed partial class OpenApiContractGenerationTests
 
     private static HashSet<string> CompletionWorkAiEmptyBodyPossible400Operations =>
     [
-        "GetAiAgentsV1",
         "RecordWorkApprovalRuleV1",
         "CreateMyWorkAssistantMemoryEntryV1",
         "ReviseMyWorkAssistantMemoryEntryV1",
@@ -344,7 +339,6 @@ public sealed partial class OpenApiContractGenerationTests
 
     private static HashSet<string> CompletionWorkAiMixedProblemResponses =>
     [
-        "GetAiAgentsV1:400",
         "GetWorkDeadlinesV1:400",
         "GetWorkDelegationPeopleV1:400",
         "GetMyWorkOwnerFollowUpsV1:400",
@@ -466,26 +460,6 @@ public sealed partial class OpenApiContractGenerationTests
                 ("ownerId", "type:string;format:uuid"),
                 ("ownerKind", "type:string"),
                 ("source", "ref:AiEmailVaultReferenceV1")),
-            ["AiAgentsResponseV1"] = ObjectSchema(["contractVersion", "aiOn", "agents"],
-                ("agents", "type:array;items:ref:AiAgentViewV1"),
-                ("aiOn", "type:boolean"),
-                ("contractVersion", "type:string")),
-            ["AiAgentViewV1"] = ObjectSchema(["agentId", "displayName", "cardVersion", "responsiblePermission", "triggers", "allowedToolIds", "autonomy", "status", "useNormalForm", "heldByCurrentUser"],
-                ("agentId", "type:string"),
-                ("allowedToolIds", "type:array;items:type:string"),
-                ("autonomy", "type:array;items:type:string"),
-                ("cardVersion", "type:string"),
-                ("displayName", "type:string"),
-                ("heldByCurrentUser", "type:boolean"),
-                ("responsiblePermission", "type:string"),
-                ("status", "type:string"),
-                ("triggers", "type:array;items:type:string"),
-                ("useNormalForm", "type:boolean")),
-            ["AiDraftQuestionV1"] = ObjectSchema(["fieldCode", "lineNumber", "options", "optionSource"],
-                ("fieldCode", "type:string"),
-                ("lineNumber", "type:integer|null|string;format:int32"),
-                ("optionSource", "type:string"),
-                ("options", "type:array;items:type:string")),
             ["AiDocumentDraftResponseV1"] = ObjectSchema(["draftKind", "readingTier", "source", "quarantineFindings", "documentNumber", "documentDate", "currency", "counterparty", "lines", "payableAmount", "openIn", "createsRecord"],
                 ("answerId", "type:null|string;format:uuid"),
                 ("counterparty", "ref:AiDraftCounterpartyV1"),

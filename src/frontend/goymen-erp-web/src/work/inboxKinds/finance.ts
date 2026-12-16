@@ -11,6 +11,8 @@ export const FINANCE_INBOX_KINDS: readonly WorkInboxKind[] = [
   { kind: 'finance.manual-receipt-reversal.v1', module: 'finance', capability: 'finance.manual-receipt-reversal.work-decision' },
   // E-35 (FNS-D207/D210): a recorded cash receipt waits for a second person; approve or reject in Onaylarım.
   { kind: 'finance.cash-receipt.v1', module: 'finance', capability: 'finance.cash-receipt.work-decision' },
+  // FNS-D208/D210: a record-first expense payment waits, after its record, for a second person; approve or reject in Onaylarım.
+  { kind: 'finance.recorded-expense-payment.v1', module: 'finance', capability: 'finance.recorded-expense-payment.work-decision' },
   // FNS-D208/D210: a recorded virman waits for a second person; approve or reject (reversal on the rejection day) in Onaylarım.
   { kind: 'finance.cash-transfer.v1', module: 'finance', capability: 'finance.cash-transfer.work-decision' },
   { kind: 'finance.expense-payment.v1', module: 'finance', capability: 'finance.expense-payment.work-decision' },

@@ -112,7 +112,7 @@ public sealed class FinanceShellCapabilityRegistryTests
                 ("finance.cash-exchange-book-values.prepare", "F-32-EXCHANGE-BOOK-PREPARE", null),
                 // E-35 (Finance 1.35, FNS-D207/D210): the recorded cash receipt's Onaylarım decision.
                 ("finance.cash-receipt.work-decision", "F-CASH-RECEIPT-WORK-DECISION", null),
-                // FNS-D208/D210 (Finance 1.38): the recorded virman's Onaylarım decision.
+                // FNS-D208/D210 (Finance 1.39): the recorded virman's Onaylarım decision.
                 ("finance.cash-transfer.work-decision", "F-CASH-TRANSFER-WORK-DECISION", null),
                 // FNS-D24 (Finance 1.11): one transfer is one transaction; the commit is a control of the workspace.
                 ("finance.cash-transfers.commit", "F-32-CASH-TRANSFERS", "finance.cash-transfers.workspace"),
@@ -173,6 +173,8 @@ public sealed class FinanceShellCapabilityRegistryTests
                 ("finance.receipts.record", "F-02-DETAIL", "finance.receipts.detail"),
                 ("finance.receipts.reverse.approve", "F-02-REVERSAL-APPROVAL", null),
                 ("finance.receipts.reverse.propose", "F-02-DETAIL", "finance.receipts.detail"),
+                // FNS-D208/D210 (Finance 1.38): the record-first expense payment's Onaylarım decision.
+                ("finance.recorded-expense-payment.work-decision", "F-RECORDED-EXPENSE-PAYMENT-WORK-DECISION", null),
                 // H-2 (Finance 1.36, FNS-D204): the treasury desk under the existing treasury ledger balance read.
                 ("finance.treasury-desk.view", "F-05-TREASURY-DESK", null),
             ],
@@ -198,7 +200,7 @@ public sealed class FinanceShellCapabilityRegistryTests
         var registry = new ShellCapabilityRegistry(providers,
             new ShellCapabilityAuthorityCatalog([ShellCapabilityRegistry.ComputeCandidateRevision(providers)]));
 
-        Assert.Equal(77, registry.Registrations.Count(registration => registration.Owner == FinanceShellCapabilityProvider.OwnerId));
+        Assert.Equal(78, registry.Registrations.Count(registration => registration.Owner == FinanceShellCapabilityProvider.OwnerId));
     }
 
     [Fact]

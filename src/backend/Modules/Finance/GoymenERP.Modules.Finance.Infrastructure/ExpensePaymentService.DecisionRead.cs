@@ -37,7 +37,8 @@ public sealed partial class ExpensePaymentService : IExpensePaymentDecisionReadV
         if (paymentId == Guid.Empty) return new(ReadOutcome.NotFound, null);
         var row = await dbContext.ExpensePayments.AsNoTracking().SingleOrDefaultAsync(x => x.CompanyId == context.CompanyId && x.Id == paymentId, cancellationToken);
         if (await Fence() is { } afterRow) return afterRow;
-        if (row is null) return new(ReadOutcome.NotFound, null);
+        // FNS-D208: a record-first payment is decided after its record (its own Work purpose), never by this pre-record approval.
+        if (row is null || row.RecordApproval is not null) return new(ReadOutcome.NotFound, null);
         var view = View(row); var capturedVersion = row.Version; var capturedStatus = row.Status;
         if (!ValidDecisionPayment(view)) return new(ReadOutcome.Unavailable, null);
         var revisions = await FinanceDraftRevisers.ExpensePaymentsAsync(dbContext, context.CompanyId, [paymentId], cancellationToken);
@@ -75,7 +76,8 @@ public sealed partial class ExpensePaymentService : IExpensePaymentDecisionReadV
         if (view.Id == Guid.Empty || view.CompanyId == Guid.Empty || view.Preparation is not { Money: { }, Profile: { } } preparation
             || !DecisionVersion(view.Version, out _) || string.IsNullOrWhiteSpace(view.PreparedBy) || view.PreparedAtUtc.Offset != TimeSpan.Zero
             || ExpensePaymentValidator.ValidateShape(preparation).Count != 0 || !FinanceExactDecimalText.TryParsePositive(preparation.Money.Amount, out _)
-            || string.IsNullOrWhiteSpace(preparation.Profile.ProfileId) || string.IsNullOrWhiteSpace(preparation.Profile.Version)) return false;
+            || string.IsNullOrWhiteSpace(preparation.Profile.ProfileId) || string.IsNullOrWhiteSpace(preparation.Profile.Version)
+            || view.RecordApproval is not null) return false;
         if (view.Status == ExpensePaymentStatus.Draft)
             return view.ApprovedBy is null && view.ApprovedAtUtc is null && view.RecordedBy is null && view.RecordedAtUtc is null && !view.PaymentConfirmed;
         if (string.IsNullOrWhiteSpace(view.ApprovedBy) || view.ApprovedBy == view.PreparedBy || view.ApprovedAtUtc is not { Offset: var offset } || offset != TimeSpan.Zero) return false;

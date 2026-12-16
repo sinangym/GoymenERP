@@ -14,7 +14,7 @@ Rules (nothing is guessed):
 * ``yetki`` lists the permissions a reader must hold to be shown the note; every name must be registered in
   ``ErpPermissions`` (unknown name = generation error);
 * person names and e-mail/phone/national id/IBAN are masked at generation (plan D2, AI-D36), with the same masking as the
-  decision index generator; the cloud eligibility label is content based (AI-D34 d).
+  decision index generator; the cloud eligibility label follows the same AI-D78 rule (masked content goes).
 
 Usage::
 
@@ -182,11 +182,12 @@ def build_package(root: Path = REPOSITORY_ROOT) -> dict[str, Any]:
         content = title + "\n" + body
         signals = DECISIONS._personal_signals(content, names)
         commercial = DECISIONS.commercial_signals(content)
-        label = DECISIONS.cloud_label(signals, commercial)
         if signals:
             title, body = DECISIONS.mask_text(title, names), DECISIONS.mask_text(body, names)
             if DECISIONS._personal_signals(title + "\n" + body, names):
                 raise ReleaseKnowledgeError(f"{identity}: maskeleme sonrası kişisel veri kaldı")
+        # Derived after masking and the leak check: the label describes the published text.
+        label = DECISIONS.cloud_label(signals, commercial, masked=bool(signals))
         notes.append({
             "id": identity,
             "title": title,
@@ -240,7 +241,8 @@ def check_invariants(package: dict[str, Any]) -> list[str]:
     if package["statistics"]["excluded_count"] != len(package["excluded"]):
         errors.append("dışlanan sayısı istatistiği tutmuyor")
     for note in package["notes"]:
-        if note["cloud_eligibility"] != DECISIONS.cloud_label(note["personal_data_signals"], note["commercial_signals"]):
+        if note["cloud_eligibility"] != DECISIONS.cloud_label(note["personal_data_signals"], note["commercial_signals"],
+                                                              note["masked"]):
             errors.append(f"{note['id']}: bulut uygunluğu içerikten türetilmemiş")
         if note["masked"] != bool(note["personal_data_signals"]):
             errors.append(f"{note['id']}: maskeleme işareti tutmuyor")
