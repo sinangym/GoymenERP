@@ -22,8 +22,10 @@ clock, no network, no environment value and no model is used. Nothing is guessed
   still contains a term is a generation error;
 * the cloud eligibility label (AI-D78, AI-D93, AI-D94; replaces the AI-D34 d / AI-D49 rule) is derived from content and
   masking, never from the file name: personal data is masked here, so a masked record and a record with a money amount
-  are ``bulut_uygun_aday``; only a record whose personal data signal was not masked would be ``yerel_kalir`` (a
-  generation error stops that earlier). The money signal stays on the record; at the external egress the gateway masks
+  are ``bulut_uygun_aday``. The label is derived after masking and the leak check, so generation never publishes
+  ``yerel_kalir``: a personal data signal left after masking is a generation error. ``yerel_kalir`` stays in the schema
+  and in the readers as a fail-closed reading of a package that was not produced by this generator. The detector here
+  is a narrow pattern set; the boundary is the external egress mask, not this label. The money signal stays on the record; at the external egress the gateway masks
   recognizable values of a content type an administrator closed (AI-D94) and the rest of the text goes. Which provider
   actually runs is the gateway policy (human gate).
 
@@ -618,8 +620,6 @@ def build_index(root: Path = REPOSITORY_ROOT) -> dict[str, Any]:
         record["personal_data_signals"] = signals
         record["data_class_candidate"] = "kisisel_veri_adayi" if signals else "kisisel_veri_isareti_yok"
         record["commercial_signals"] = commercial
-        record["cloud_eligibility"] = cloud_label(signals, commercial, masked=bool(signals))
-        record["cloud_data_class"] = CLOUD_DATA_CLASS[record["cloud_eligibility"]]
         # Plan D2 / AI-D36: masked at generation; the published index never carries the plain name.
         if signals:
             record["title"] = mask_text(record["title"], owner_names)
@@ -632,6 +632,9 @@ def build_index(root: Path = REPOSITORY_ROOT) -> dict[str, Any]:
                                                  if value), owner_names)
             if leaked:
                 raise DecisionIndexError(f"{record['id']}: maskeleme sonrası kişisel veri kaldı ({', '.join(leaked)})")
+        # The label is derived only after masking and the leak check: it describes the text that is published.
+        record["cloud_eligibility"] = cloud_label(signals, commercial, masked=record["masked"])
+        record["cloud_data_class"] = CLOUD_DATA_CLASS[record["cloud_eligibility"]]
         unique: list[dict[str, Any]] = []
         for relation in record["relations"]:
             if relation not in unique:

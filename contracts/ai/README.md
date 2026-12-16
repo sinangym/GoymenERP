@@ -36,8 +36,11 @@ Sınırlar: hiçbir model/sağlayıcı çağrısı, anahtar veya dış ağ yok; 
 - **Bulut uygunluğu (AI-D78, AI-D93, AI-D94; AI-D34 d / AI-D49 kuralının yerine):** kişisel veri üretimde maskelendiği için
   maskeli kayıt/not ve para tutarı içeren kayıt/not `bulut_uygun_aday` (`internal`). Para sinyali (`commercial_signals`)
   kayıtta kalır; dış modele giderken ağ geçidi, yöneticinin kapattığı veri türünün tanınan değerini maskeler, metnin geri
-  kalanı gider (AI-D94). Yalnız maskelenmemiş kişisel veri sinyali taşıyan kayıt `yerel_kalir` (`confidential`) olur;
-  üretim bunu zaten hata sayar (fail-closed). Internal sınıflı araçlar `yerel_kalir` içeriği vermez, yalnız sayar.
+  kalanı gider (AI-D94). Etiket maskelemeden ve sızıntı denetiminden **sonra** türetilir; maskeleme sonrası kişisel
+  veri sinyali kalırsa üretim hata verir, bu yüzden üretici hiçbir zaman `yerel_kalir` (`confidential`) yazmaz.
+  `yerel_kalir` şemada ve okuyucularda, bu üreticiden çıkmamış bir paketin fail-closed okuması olarak kalır: Internal
+  sınıflı araçlar böyle bir içeriği vermez, yalnız sayar. Üreticinin dedektörü dar bir kalıp kümesidir; kişisel veri
+  sınırı bu etiket değil, dış çıkıştaki maske ve son denetimdir (`AiPersonalDataBoundaryV1`).
   Etiketin değişmesi paket baytlarını değiştirir; yeni paket `ai.knowledge.approve` sahibinin onayına kadar kapalıdır.
 - Dizin ve yayın paketi tren head'inde yeniden üretilir; karar PR'larından dizin üretimi beklenmez (dizin bayatsa
   `tests/ai_decision_index` kırmızı olur). Durum eşlemesi `ASSUMPTION-AI-INDEX-STATUS-1`: KAPANDI → kilitli, KISMEN/AÇIK →

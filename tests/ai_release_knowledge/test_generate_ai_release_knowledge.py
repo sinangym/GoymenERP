@@ -162,6 +162,15 @@ class FixtureTests(unittest.TestCase):
         self.assertNotIn("Ayşe", rendered)
         self.assertNotIn("ayse@example.com", rendered)
 
+    def test_masking_leak_is_a_generation_error(self) -> None:
+        original = GENERATOR.DECISIONS.mask_text
+        try:
+            GENERATOR.DECISIONS.mask_text = lambda text, names: text
+            with self.assertRaises(GENERATOR.ReleaseKnowledgeError):
+                GENERATOR.build_package(self.root)
+        finally:
+            GENERATOR.DECISIONS.mask_text = original
+
     def test_cloud_eligibility_follows_ai_d78(self) -> None:
         # AI-D78/AI-D93: masked notes and notes with a money amount are cloud candidates (AI-D94 masks a closed type).
         self.assertEqual(("bulut_uygun_aday", "internal"),

@@ -182,11 +182,12 @@ def build_package(root: Path = REPOSITORY_ROOT) -> dict[str, Any]:
         content = title + "\n" + body
         signals = DECISIONS._personal_signals(content, names)
         commercial = DECISIONS.commercial_signals(content)
-        label = DECISIONS.cloud_label(signals, commercial, masked=bool(signals))
         if signals:
             title, body = DECISIONS.mask_text(title, names), DECISIONS.mask_text(body, names)
             if DECISIONS._personal_signals(title + "\n" + body, names):
                 raise ReleaseKnowledgeError(f"{identity}: maskeleme sonrası kişisel veri kaldı")
+        # Derived after masking and the leak check: the label describes the published text.
+        label = DECISIONS.cloud_label(signals, commercial, masked=bool(signals))
         notes.append({
             "id": identity,
             "title": title,
