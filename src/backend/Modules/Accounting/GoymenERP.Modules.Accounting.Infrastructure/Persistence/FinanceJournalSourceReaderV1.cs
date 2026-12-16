@@ -51,14 +51,27 @@ internal static partial class FinanceJournalSourceReaderV1
     {
         if (payload?.Source is not { } source || payload.EventId != envelope.EventId || source.CompanyId != envelope.CompanyId
             || source.Status != ExpensePaymentStatus.Recorded || !source.PaymentConfirmed
-            || !Text(source.PreparedBy, 128) || !Text(source.ApprovedBy, 128) || source.PreparedBy == source.ApprovedBy
-            || !Text(source.RecordedBy, 128) || !Utc(source.PreparedAtUtc) || source.ApprovedAtUtc is not { } approved || !Utc(approved)
+            || !Text(source.PreparedBy, 128) || !PublishedApproval(source)
+            || !Text(source.RecordedBy, 128) || !Utc(source.PreparedAtUtc)
             || source.RecordedAtUtc is not { } recorded || !Utc(recorded) || recorded != envelope.OccurredAtUtc
             || source.Preparation is not { } preparation || preparation.Money is null
             || ExpensePaymentValidator.ValidateShape(preparation).Count != 0) throw Invalid();
         return Finish(source.Id, source.CompanyId, envelope.EventType, source.Version, preparation.Money,
             preparation.Profile, preparation.OccurredOn, recorded);
     }
+
+    /// <summary>
+    /// The approval shape a published expense may carry: approved by another person before its record (legacy order), or
+    /// FNS-D208/D224 record-first, published at the record while another person's approval is still pending (no approver).
+    /// </summary>
+    private static bool PublishedApproval(ExpensePaymentView source) => source.RecordApproval switch
+    {
+        null => Text(source.ApprovedBy, 128) && source.PreparedBy != source.ApprovedBy
+            && source.ApprovedAtUtc is { } approved && Utc(approved),
+        { Status: ExpensePaymentRecordApprovalStatusV1.Pending, DecidedBy: null, DecidedAtUtc: null, RejectionReason: null,
+            ReversalOn: null } => source.ApprovedBy is null && source.ApprovedAtUtc is null,
+        _ => false
+    };
 
     private static Fact Transfer(FinanceCashTransferRecordedV1? payload, WorkInboxEventV1 envelope)
     {

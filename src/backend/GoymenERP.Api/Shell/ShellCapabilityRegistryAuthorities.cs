@@ -74,13 +74,15 @@ internal static class ShellCapabilityRegistryAuthorities
     // E-18 (API-30): Finance 1.35 adds the cash account master route and its three proposal controls (existing finance.cash-account.read / .propose / .passivation.propose / .reactivation.propose, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // H-2 (FNS-D204): Finance 1.36 adds the treasury desk route (existing finance.treasury-balance.read, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // E-35 (FNS-D210, FNS-D214): Finance 1.37 adds the cash receipt Onaylarım purpose (finance.cash-receipt.work-decision, finance.manual-receipt.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+    // FNS-D208/D210: Finance 1.38 adds the recorded expense payment Onaylarım purpose (finance.recorded-expense-payment.work-decision, finance.expense-payment.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+    // IP-27 PR1: Finance 1.39 publishes its nine staged declarations (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // IP-27 PR1: Finance 1.38 publishes its nine staged declarations (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // IP-27 PR2: Purchasing 1.28 publishes its seven incoming invoice declarations (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // IP-27 PR3: Accounting 1.24 publishes its ten stock cost routes (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // IP-27 PR4: Logistics 1.18 publishes its subcontract delivery and plan excess declarations and Manufacturing 1.16 the order reopen control (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // IP-27 PR5: Accounting 1.25 publishes its account plan, fiscal classification, posting mapping, source voucher and journal reversal declarations (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // IP-27 PR6: Settings 1.23 publishes its staged screens with separate document template prepare/publish pages and Counterparty 1.12 the account link workspace (ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
-    internal const string FullNormalHostWithSettingsAndPaintMemberships = "sha256:AHf13tcwUCdwMt-lJBmqoliLSIZLy7ZmqsCkHQqXCXw";
+    internal const string FullNormalHostWithSettingsAndPaintMemberships = "sha256:l28Qh7pU8Sp12NNl-EVHNdNyESTjPhm9QbtIvqTWtLc";
     // WP9: the actual host adds Work 1.0 (work.tasks.mine route + work.tasks.assign control); produced by
     // ShellCapabilityRegistry.ComputeCandidateRevision over the actual providers.
     // WP2: Work 1.1 adds the work.approvals.follow-up route; re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
@@ -88,13 +90,15 @@ internal static class ShellCapabilityRegistryAuthorities
     // E-18 (API-30): Finance 1.35 adds the cash account master route and its three proposal controls (existing finance.cash-account.read / .propose / .passivation.propose / .reactivation.propose, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // H-2 (FNS-D204): Finance 1.36 adds the treasury desk route (existing finance.treasury-balance.read, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // E-35 (FNS-D210, FNS-D214): Finance 1.37 adds the cash receipt Onaylarım purpose (finance.cash-receipt.work-decision, finance.manual-receipt.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+    // FNS-D208/D210: Finance 1.38 adds the recorded expense payment Onaylarım purpose (finance.recorded-expense-payment.work-decision, finance.expense-payment.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+    // IP-27 PR1: Finance 1.39 publishes its nine staged declarations (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // IP-27 PR1: Finance 1.38 publishes its nine staged declarations (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // IP-27 PR2: Purchasing 1.28 publishes its seven incoming invoice declarations (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // IP-27 PR3: Accounting 1.24 publishes its ten stock cost routes (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // IP-27 PR4: Logistics 1.18 publishes its subcontract delivery and plan excess declarations and Manufacturing 1.16 the order reopen control (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // IP-27 PR5: Accounting 1.25 publishes its account plan, fiscal classification, posting mapping, source voucher and journal reversal declarations (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // IP-27 PR6: Settings 1.23 publishes its staged screens with separate document template prepare/publish pages and Counterparty 1.12 the account link workspace (ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
-    internal const string FullNormalHostWithSettingsPaintMembershipsAndWork = "sha256:9LOf1qbTQWa4D8IhKnrYj0pQY9QlQcUNjpj_MMt6DdU";
+    internal const string FullNormalHostWithSettingsPaintMembershipsAndWork = "sha256:oghkdEVJjqfOsBnt3GD3tTSrQChUOCryo6TrzhsLxfY";
     // Tren-1 wave 7: Settings 1.11 and Inventory 1.9; active authority rows re-derived in place
     // by ShellCapabilityRegistry.ComputeCandidateRevision over actual providers; historical rows preserved.
     // Tren-1 wave 6: Manufacturing 1.11, Inventory 1.8, Identity 1.2 and Settings 1.9; active authority rows
@@ -265,10 +269,12 @@ internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13
     // E-18 (API-30): Finance 1.35 adds the cash account master route and its three proposal controls (existing finance.cash-account.read / .propose / .passivation.propose / .reactivation.propose, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // H-2 (FNS-D204): Finance 1.36 adds the treasury desk route (existing finance.treasury-balance.read, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // E-35 (FNS-D210, FNS-D214): Finance 1.37 adds the cash receipt Onaylarım purpose (finance.cash-receipt.work-decision, finance.manual-receipt.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+    // FNS-D208/D210: Finance 1.38 adds the recorded expense payment Onaylarım purpose (finance.recorded-expense-payment.work-decision, finance.expense-payment.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+    // IP-27 PR1: Finance 1.39 publishes its nine staged declarations (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // IP-27 PR1: Finance 1.38 publishes its nine staged declarations (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // IP-27 PR6: Settings 1.23 publishes its staged screens with separate document template prepare/publish pages and Counterparty 1.12 the account link workspace (ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
 internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13ProductV12PublishedSalesV15AndPublishedFinanceV15 =
-        "sha256:FTxPbmPhd9UWknu3F--02_cMGZhMRx-C3wlLs62cT1s";
+        "sha256:hpeAiJa_UzpMjTbKLqWpSV_-W2M5PTRGJ4MlFIeOAeA";
 
     // FIN-UI-1c: ... + Manufacturing 1.0 staged: the normal host (C+O+P+S(published)+F(published)+M(staged)).
     // Computed by the ComputeRevision reproduction and, independently, by ORG (DATA ONLY); pinned by test.
@@ -332,11 +338,13 @@ internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13
     // E-18 (API-30): Finance 1.35 adds the cash account master route and its three proposal controls (existing finance.cash-account.read / .propose / .passivation.propose / .reactivation.propose, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // H-2 (FNS-D204): Finance 1.36 adds the treasury desk route (existing finance.treasury-balance.read, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // E-35 (FNS-D210, FNS-D214): Finance 1.37 adds the cash receipt Onaylarım purpose (finance.cash-receipt.work-decision, finance.manual-receipt.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+    // FNS-D208/D210: Finance 1.38 adds the recorded expense payment Onaylarım purpose (finance.recorded-expense-payment.work-decision, finance.expense-payment.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+    // IP-27 PR1: Finance 1.39 publishes its nine staged declarations (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // IP-27 PR1: Finance 1.38 publishes its nine staged declarations (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // IP-27 PR4: Logistics 1.18 publishes its subcontract delivery and plan excess declarations and Manufacturing 1.16 the order reopen control (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // IP-27 PR6: Settings 1.23 publishes its staged screens with separate document template prepare/publish pages and Counterparty 1.12 the account link workspace (ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
 internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13ProductV12PublishedSalesV15PublishedFinanceV15AndPublishedManufacturingV15 =
-        "sha256:mH-IWwv1xLgva78M731Xn32alCuWB3QsrwAWLxzw7LU";
+        "sha256:Lq_dvxtIwzaJr-QfrHfAMoCK6bBkYYc5LIcA-wMXdZo";
 
     // LOG-PUBLISH: ... + Logistics 1.1 PUBLISHED (the loading-instruction routes plus shipment/delivery actions,
     // master v3 §27.8): the normal host (C+O+P+S(published)+F(published)+M(published)+L(published)). Computed by
@@ -621,11 +629,13 @@ internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13
     // E-18 (API-30): Finance 1.35 adds the cash account master route and its three proposal controls (existing finance.cash-account.read / .propose / .passivation.propose / .reactivation.propose, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // H-2 (FNS-D204): Finance 1.36 adds the treasury desk route (existing finance.treasury-balance.read, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // E-35 (FNS-D210, FNS-D214): Finance 1.37 adds the cash receipt Onaylarım purpose (finance.cash-receipt.work-decision, finance.manual-receipt.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+    // FNS-D208/D210: Finance 1.38 adds the recorded expense payment Onaylarım purpose (finance.recorded-expense-payment.work-decision, finance.expense-payment.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+    // IP-27 PR1: Finance 1.39 publishes its nine staged declarations (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // IP-27 PR1: Finance 1.38 publishes its nine staged declarations (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // IP-27 PR4: Logistics 1.18 publishes its subcontract delivery and plan excess declarations and Manufacturing 1.16 the order reopen control (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // IP-27 PR6: Settings 1.23 publishes its staged screens with separate document template prepare/publish pages and Counterparty 1.12 the account link workspace (ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
 internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13ProductV12PublishedSalesV21PublishedFinanceV15PublishedManufacturingV15AndPublishedLogisticsV13 =
-        "sha256:0XLlhwyOaMqupDtuoidGeTwypJqNrr53_LFSZZytfQY";
+        "sha256:zhZTCrnlxzPb9D8ns2uUfIkV4NJaaYHgXubf1acoIWw";
     // API-04 merged over UI-80: Sales 1.12 (the header-revision control of the S-04 detail beside the 1.11 reports screen)
     // re-derived this live row IN PLACE by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:").
     // SAT-D30: Sales 1.14 (the over-delivery approval control of the S-04 detail, beside 1.13 user closure) re-derived this row
@@ -657,12 +667,14 @@ internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13
     // E-18 (API-30): Finance 1.35 adds the cash account master route and its three proposal controls (existing finance.cash-account.read / .propose / .passivation.propose / .reactivation.propose, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // H-2 (FNS-D204): Finance 1.36 adds the treasury desk route (existing finance.treasury-balance.read, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // E-35 (FNS-D210, FNS-D214): Finance 1.37 adds the cash receipt Onaylarım purpose (finance.cash-receipt.work-decision, finance.manual-receipt.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+    // FNS-D208/D210: Finance 1.38 adds the recorded expense payment Onaylarım purpose (finance.recorded-expense-payment.work-decision, finance.expense-payment.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+    // IP-27 PR1: Finance 1.39 publishes its nine staged declarations (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // IP-27 PR1: Finance 1.38 publishes its nine staged declarations (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // IP-27 PR2: Purchasing 1.28 publishes its seven incoming invoice declarations (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // IP-27 PR4: Logistics 1.18 publishes its subcontract delivery and plan excess declarations and Manufacturing 1.16 the order reopen control (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // IP-27 PR6: Settings 1.23 publishes its staged screens with separate document template prepare/publish pages and Counterparty 1.12 the account link workspace (ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
 internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13ProductV12PublishedSalesV21PublishedFinanceV15PublishedManufacturingV15PublishedLogisticsV13AndPublishedPurchasingV14 =
-        "sha256:8IwfTZNb9P5OOR8uxXcIoYKnFTBfOs9c0uxYMiwHd4w";
+        "sha256:JWjPd5gabiHBlsSJu-bx9qhgFtsy3pcbq4jbAVSEOu8";
     // API-04 merged over UI-80: Sales 1.12 (the header-revision control of the S-04 detail beside the 1.11 reports screen)
     // re-derived this live row IN PLACE by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:").
     // SAT-D30: Sales 1.14 (the over-delivery approval control of the S-04 detail, beside 1.13 user closure) re-derived this row
@@ -694,6 +706,8 @@ internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13
     // E-18 (API-30): Finance 1.35 adds the cash account master route and its three proposal controls (existing finance.cash-account.read / .propose / .passivation.propose / .reactivation.propose, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // H-2 (FNS-D204): Finance 1.36 adds the treasury desk route (existing finance.treasury-balance.read, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // E-35 (FNS-D210, FNS-D214): Finance 1.37 adds the cash receipt Onaylarım purpose (finance.cash-receipt.work-decision, finance.manual-receipt.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+    // FNS-D208/D210: Finance 1.38 adds the recorded expense payment Onaylarım purpose (finance.recorded-expense-payment.work-decision, finance.expense-payment.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+    // IP-27 PR1: Finance 1.39 publishes its nine staged declarations (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // IP-27 PR1: Finance 1.38 publishes its nine staged declarations (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // IP-27 PR2: Purchasing 1.28 publishes its seven incoming invoice declarations (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // IP-27 PR3: Accounting 1.24 publishes its ten stock cost routes (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
@@ -701,7 +715,7 @@ internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13
     // IP-27 PR5: Accounting 1.25 publishes its account plan, fiscal classification, posting mapping, source voucher and journal reversal declarations (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // IP-27 PR6: Settings 1.23 publishes its staged screens with separate document template prepare/publish pages and Counterparty 1.12 the account link workspace (ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
 internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13ProductV12PublishedSalesV21PublishedFinanceV15PublishedManufacturingV15PublishedLogisticsV13PublishedPurchasingV14AndPublishedAccountingV13 =
-        "sha256:9Jmp_ZAz0zvOZUN_E369nYh7VH9w4cGeXUITYcuch1w";
+        "sha256:AKmtPSNPd6KhXQmieobru63FOyGeXigsfTK4NxrGxBI";
     // API-04 merged over UI-80: Sales 1.12 (the header-revision control of the S-04 detail beside the 1.11 reports screen)
     // re-derived this live row IN PLACE by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:").
     // SAT-D30: Sales 1.14 (the over-delivery approval control of the S-04 detail, beside 1.13 user closure) re-derived this row
@@ -733,6 +747,8 @@ internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13
     // E-18 (API-30): Finance 1.35 adds the cash account master route and its three proposal controls (existing finance.cash-account.read / .propose / .passivation.propose / .reactivation.propose, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // H-2 (FNS-D204): Finance 1.36 adds the treasury desk route (existing finance.treasury-balance.read, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // E-35 (FNS-D210, FNS-D214): Finance 1.37 adds the cash receipt Onaylarım purpose (finance.cash-receipt.work-decision, finance.manual-receipt.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+    // FNS-D208/D210: Finance 1.38 adds the recorded expense payment Onaylarım purpose (finance.recorded-expense-payment.work-decision, finance.expense-payment.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+    // IP-27 PR1: Finance 1.39 publishes its nine staged declarations (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // IP-27 PR1: Finance 1.38 publishes its nine staged declarations (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // IP-27 PR2: Purchasing 1.28 publishes its seven incoming invoice declarations (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // IP-27 PR3: Accounting 1.24 publishes its ten stock cost routes (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
@@ -740,7 +756,7 @@ internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13
     // IP-27 PR5: Accounting 1.25 publishes its account plan, fiscal classification, posting mapping, source voucher and journal reversal declarations (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // IP-27 PR6: Settings 1.23 publishes its staged screens with separate document template prepare/publish pages and Counterparty 1.12 the account link workspace (ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
 internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13ProductV12PublishedSalesV21PublishedFinanceV15PublishedManufacturingV15PublishedLogisticsV13PublishedPurchasingV14PublishedAccountingV13AndPublishedInventoryV17 =
-        "sha256:gmdQkYqwgm4qZBDea2cF6hNc4ILptSiG9ugwz0MUlo0";
+        "sha256:fWDHjRevrrDZ4MWxOKiL9Tpiy8Z4IJ47Cvg7HaOngGA";
     // API-04 merged over UI-80: Sales 1.12 (the header-revision control of the S-04 detail beside the 1.11 reports screen)
     // re-derived this live row IN PLACE by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:").
     // SAT-D30: Sales 1.14 (the over-delivery approval control of the S-04 detail, beside 1.13 user closure) re-derived this row
@@ -775,6 +791,8 @@ internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13
     // E-18 (API-30): Finance 1.35 adds the cash account master route and its three proposal controls (existing finance.cash-account.read / .propose / .passivation.propose / .reactivation.propose, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // H-2 (FNS-D204): Finance 1.36 adds the treasury desk route (existing finance.treasury-balance.read, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // E-35 (FNS-D210, FNS-D214): Finance 1.37 adds the cash receipt Onaylarım purpose (finance.cash-receipt.work-decision, finance.manual-receipt.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+    // FNS-D208/D210: Finance 1.38 adds the recorded expense payment Onaylarım purpose (finance.recorded-expense-payment.work-decision, finance.expense-payment.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+    // IP-27 PR1: Finance 1.39 publishes its nine staged declarations (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // IP-27 PR1: Finance 1.38 publishes its nine staged declarations (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // IP-27 PR2: Purchasing 1.28 publishes its seven incoming invoice declarations (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // IP-27 PR3: Accounting 1.24 publishes its ten stock cost routes (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
@@ -782,7 +800,7 @@ internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13
     // IP-27 PR5: Accounting 1.25 publishes its account plan, fiscal classification, posting mapping, source voucher and journal reversal declarations (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // IP-27 PR6: Settings 1.23 publishes its staged screens with separate document template prepare/publish pages and Counterparty 1.12 the account link workspace (ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
 internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13ProductV12PublishedSalesV21PublishedFinanceV15PublishedManufacturingV15PublishedLogisticsV13PublishedPurchasingV14PublishedAccountingV13PublishedInventoryV17AndPublishedIdentityV10 =
-        "sha256:_mKfSsStH81YFYG5t2gqamZTFy5vVP_zIPiSLzkUNFw";
+        "sha256:JoPAWN8QlnqXotL5zdwwYF7XxJ28kOu4TQ7ZZ2VZHS8";
     // API-04 merged over UI-80: Sales 1.12 (the header-revision control of the S-04 detail beside the 1.11 reports screen)
     // re-derived this live row IN PLACE by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:").
     // SAT-D30: Sales 1.14 (the over-delivery approval control of the S-04 detail, beside 1.13 user closure) re-derived this row
@@ -817,6 +835,8 @@ internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13
     // E-18 (API-30): Finance 1.35 adds the cash account master route and its three proposal controls (existing finance.cash-account.read / .propose / .passivation.propose / .reactivation.propose, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // H-2 (FNS-D204): Finance 1.36 adds the treasury desk route (existing finance.treasury-balance.read, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // E-35 (FNS-D210, FNS-D214): Finance 1.37 adds the cash receipt Onaylarım purpose (finance.cash-receipt.work-decision, finance.manual-receipt.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+    // FNS-D208/D210: Finance 1.38 adds the recorded expense payment Onaylarım purpose (finance.recorded-expense-payment.work-decision, finance.expense-payment.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+    // IP-27 PR1: Finance 1.39 publishes its nine staged declarations (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // IP-27 PR1: Finance 1.38 publishes its nine staged declarations (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // IP-27 PR2: Purchasing 1.28 publishes its seven incoming invoice declarations (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // IP-27 PR3: Accounting 1.24 publishes its ten stock cost routes (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
@@ -824,7 +844,7 @@ internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13
     // IP-27 PR5: Accounting 1.25 publishes its account plan, fiscal classification, posting mapping, source voucher and journal reversal declarations (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // IP-27 PR6: Settings 1.23 publishes its staged screens with separate document template prepare/publish pages and Counterparty 1.12 the account link workspace (ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
 internal const string FullNormalHostWithProductPriceListsAndSalesReports =
-        "sha256:3hupZsEwlj_vp06nR2QRDAnJOr9AklmP8bnxOuZ1Plc";
+        "sha256:h2_wCToPlLWSDnLQVUU_Z0wf5OiFoAKtte87q2OPeGs";
     internal const string FullNormalHostWithProductPriceListsSalesReportsAndSettingsV10 =
         "sha256:CosLQ4Vlzw2OXN6VA89loeIwQJUX0gJR2KITZaVuNMs";
     // Merged over MOD-03 (#866, Settings 1.1): the full normal host with Sales 1.11 and the Settings 1.1 provider, derived by
@@ -872,6 +892,8 @@ internal const string FullNormalHostWithProductPriceListsAndSalesReports =
     // E-18 (API-30): Finance 1.35 adds the cash account master route and its three proposal controls (existing finance.cash-account.read / .propose / .passivation.propose / .reactivation.propose, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // H-2 (FNS-D204): Finance 1.36 adds the treasury desk route (existing finance.treasury-balance.read, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // E-35 (FNS-D210, FNS-D214): Finance 1.37 adds the cash receipt Onaylarım purpose (finance.cash-receipt.work-decision, finance.manual-receipt.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+    // FNS-D208/D210: Finance 1.38 adds the recorded expense payment Onaylarım purpose (finance.recorded-expense-payment.work-decision, finance.expense-payment.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+    // IP-27 PR1: Finance 1.39 publishes its nine staged declarations (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // IP-27 PR1: Finance 1.38 publishes its nine staged declarations (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // IP-27 PR2: Purchasing 1.28 publishes its seven incoming invoice declarations (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // IP-27 PR3: Accounting 1.24 publishes its ten stock cost routes (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
@@ -879,7 +901,7 @@ internal const string FullNormalHostWithProductPriceListsAndSalesReports =
     // IP-27 PR5: Accounting 1.25 publishes its account plan, fiscal classification, posting mapping, source voucher and journal reversal declarations (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // IP-27 PR6: Settings 1.23 publishes its staged screens with separate document template prepare/publish pages and Counterparty 1.12 the account link workspace (ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
 internal const string FullNormalHostWithProductPriceListsSalesReportsAndSettingsV11 =
-        "sha256:-FlZ-TVgDW1bNikKKQockkCYIOdvg4rQ32Gghc4kMLM"; // WP15: Settings 1.22, re-derived in place.
+        "sha256:KhjtCDtsWj33NXaerI1sfJXyiNhEknVXWbLQSZjvcjY"; // WP15: Settings 1.22, re-derived in place.
 
     // IP-27 PR6: Counterparty 1.12 publishes the account link workspace (the C01 envelopes read the owner contract version); re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     internal const string CounterpartyV15PublishedListCreateAndDetail =
