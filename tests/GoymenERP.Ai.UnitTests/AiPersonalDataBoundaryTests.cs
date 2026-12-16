@@ -236,20 +236,37 @@ public sealed class AiPersonalDataBoundaryTests
     }
 
     [Theory]
-    [InlineData("SENTETIK 5 Mart 1250 adet", "1250 adet")]
-    [InlineData("SENTETIK 28 subat 125 koli", "125 koli")]
-    [InlineData("SENTETIK 3 Nisan 2027 40 adet", "40 adet")]
-    [InlineData("SENTETIK 12 aralik 26, 900 adet", "900 adet")]
-    public void A_count_after_a_closed_month_name_date_is_not_taken_as_its_year(string text, string count)
+    [InlineData("SENTETIK 5 Mart 1250 adet", "SENTETIK [[kapali-deger:1]] 1250 adet")]
+    [InlineData("SENTETIK 28 subat 125 koli", "SENTETIK [[kapali-deger:1]] 125 koli")]
+    [InlineData("SENTETIK 5 Mart 2100 adet", "SENTETIK [[kapali-deger:1]] 2100 adet")]
+    [InlineData("SENTETIK 5 Mart 40 adet", "SENTETIK [[kapali-deger:1]] 40 adet")]
+    [InlineData("SENTETIK 1 Ocak 2000 TL", "SENTETIK [[kapali-deger:1]] 2000 TL")]
+    [InlineData("SENTETIK 1 Ocak 1999 adet", "SENTETIK [[kapali-deger:1]] 1999 adet")]
+    [InlineData("SENTETIK 3 Nisan 2027 40 adet", "SENTETIK [[kapali-deger:1]] 40 adet")]
+    [InlineData("SENTETIK 12 aralik 26, 900 adet", "SENTETIK [[kapali-deger:1]], 900 adet")]
+    public void A_count_after_a_closed_month_name_date_is_not_taken_as_its_year(string text, string expected)
     {
         using var session = Session(AiEgressContentTypeV1.Date);
 
         var masked = session.MaskFreeText(text);
 
-        Assert.NotNull(masked);
-        Assert.Contains("[[kapali-deger:1]]", masked, StringComparison.Ordinal);
-        Assert.EndsWith(count, masked, StringComparison.Ordinal);
-        Assert.Equal(masked, session.MaskFreeText(masked));
+        // The whole output: a real year stays inside the date token, a count or an amount stays outside it.
+        Assert.Equal(expected, masked);
+        Assert.Equal(expected, session.MaskFreeText(expected));
+        Assert.Equal(text, session.Restore(expected).Text);
+    }
+
+    [Theory]
+    [InlineData("SENTETIK 5 Mart 1250 adet")]
+    [InlineData("SENTETIK 5 Mart 2100 adet")]
+    [InlineData("SENTETIK 1 Ocak 2000 TL")]
+    [InlineData("SENTETIK 3 Nisan 2027 40 adet")]
+    [InlineData("SENTETIK 12 aralik 26, 900 adet")]
+    public void A_month_name_date_and_the_count_after_it_go_unchanged_while_the_date_is_open(string text)
+    {
+        using var session = Session();
+
+        Assert.Equal(text, session.MaskFreeText(text));
     }
 
     [Theory]
