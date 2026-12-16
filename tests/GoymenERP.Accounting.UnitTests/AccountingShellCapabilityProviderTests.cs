@@ -25,11 +25,19 @@ public sealed class AccountingShellCapabilityProviderTests
                 AccountingShellCapabilityProvider.ApprovedSourceCatalogWorkDecisionCapabilityId,
                 AccountingShellCapabilityProvider.InventoryCostCancellationWorkDecisionCapabilityId,
                 AccountingShellCapabilityProvider.InvoiceLineCogsCorrectionWorkDecisionCapabilityId,
+                AccountingShellCapabilityProvider.InvoiceLineCogsApproveCapabilityId,
+                AccountingShellCapabilityProvider.InvoiceLineCogsPrepareCapabilityId,
                 AccountingShellCapabilityProvider.InvoicedShipmentCostWorkDecisionCapabilityId,
+                AccountingShellCapabilityProvider.InvoicedShipmentApproveCapabilityId,
+                AccountingShellCapabilityProvider.InvoicedShipmentPrepareCapabilityId,
+                AccountingShellCapabilityProvider.InvoicedShipmentReverseCapabilityId,
+                AccountingShellCapabilityProvider.InvoicedShipmentReverseApproveCapabilityId,
                 AccountingShellCapabilityProvider.JournalReversalWorkDecisionCapabilityId,
                 AccountingShellCapabilityProvider.JournalDetailCapabilityId,
                 AccountingShellCapabilityProvider.JournalListCapabilityId,
                 AccountingShellCapabilityProvider.ManufacturingCostDifferenceWorkDecisionCapabilityId,
+                AccountingShellCapabilityProvider.CostDifferenceApproveCapabilityId,
+                AccountingShellCapabilityProvider.CostDifferencePrepareCapabilityId,
                 AccountingShellCapabilityProvider.NormalDraftWorkDecisionCapabilityId,
                 AccountingShellCapabilityProvider.NormalDraftApproveCapabilityId,
                 AccountingShellCapabilityProvider.NormalDraftCreateCapabilityId,
@@ -44,31 +52,23 @@ public sealed class AccountingShellCapabilityProviderTests
                 AccountingShellCapabilityProvider.PostingMappingWorkDecisionCapabilityId,
                 AccountingShellCapabilityProvider.PostingQueuesCapabilityId,
                 AccountingShellCapabilityProvider.PurchaseCostDifferenceWorkDecisionCapabilityId,
+                AccountingShellCapabilityProvider.PurchaseCostApproveCapabilityId,
+                AccountingShellCapabilityProvider.PurchaseCostPrepareCapabilityId,
                 AccountingShellCapabilityProvider.SourceVoucherWorkDecisionCapabilityId,
                 AccountingShellCapabilityProvider.TrialBalanceCapabilityId,
             ],
             declarations.Where(declaration => declaration.ImplementationAvailable)
                 .Select(declaration => declaration.CapabilityId).Order(StringComparer.Ordinal).ToArray());
-        // The reversal PROPOSE control is not browser-walked yet, the APPROVAL screen has no reopen read yet, and the
-        // FIN-S16 M-05 account plan waits for its browser walk.
+        // IP-27 (1.24) publishes the ten stock cost routes above. The reversal PROPOSE control is not browser-walked yet,
+        // the APPROVAL screen has no reopen read yet, and the FIN-S16 M-05 account plan waits for its browser walk.
         Assert.All(
             new[]
             {
                 AccountingShellCapabilityProvider.JournalReversalProposeCapabilityId,
                 AccountingShellCapabilityProvider.JournalReversalApproveCapabilityId,
                 AccountingShellCapabilityProvider.AccountPlanCapabilityId,
-                AccountingShellCapabilityProvider.CostDifferencePrepareCapabilityId,
-                AccountingShellCapabilityProvider.CostDifferenceApproveCapabilityId,
-                AccountingShellCapabilityProvider.InvoiceLineCogsPrepareCapabilityId,
-                AccountingShellCapabilityProvider.InvoiceLineCogsApproveCapabilityId,
                 AccountingShellCapabilityProvider.SourceVouchersCapabilityId,
                 AccountingShellCapabilityProvider.SourceVouchersApproveCapabilityId,
-                AccountingShellCapabilityProvider.InvoicedShipmentPrepareCapabilityId,
-                AccountingShellCapabilityProvider.InvoicedShipmentApproveCapabilityId,
-                AccountingShellCapabilityProvider.InvoicedShipmentReverseCapabilityId,
-                AccountingShellCapabilityProvider.InvoicedShipmentReverseApproveCapabilityId,
-                AccountingShellCapabilityProvider.PurchaseCostPrepareCapabilityId,
-                AccountingShellCapabilityProvider.PurchaseCostApproveCapabilityId,
                 AccountingShellCapabilityProvider.PostingMappingsReadCapabilityId,
                 AccountingShellCapabilityProvider.PostingMappingsPrepareCapabilityId,
                 AccountingShellCapabilityProvider.PostingMappingsActivateCapabilityId,
@@ -85,7 +85,7 @@ public sealed class AccountingShellCapabilityProviderTests
 
         // 1.3: the reversal slice changed the declaration set (detail and M-06 published, reversal actions declared staged).
         // 1.4: FIN-S16 declares the staged M-05 account plan route.
-        Assert.Equal(("ACCOUNTING", "1.23"), (provider.Owner, provider.ContractVersion));
+        Assert.Equal(("ACCOUNTING", "1.24"), (provider.Owner, provider.ContractVersion));
         (string Capability, string Route, string Path, string Screen, ShellCapabilityRoutePrecedence Precedence, string[] Permissions)[] expected =
         [
             ("accounting.invoiced-shipment-costs.prepare", "accounting.invoiced-shipment-costs.prepare", "/muhasebe/sevk-smm-hazirla",

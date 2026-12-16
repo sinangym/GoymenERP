@@ -50,6 +50,9 @@ services:
       IdentitySeed__Roles__5__Permissions__6: finance.manual-receipt.amount.read
       IdentitySeed__Roles__5__Permissions__7: accounting.normal-journal.draft.create
       IdentitySeed__Roles__5__Permissions__8: accounting.normal-journal.draft.approve
+      # IP-27 (Accounting 1.24): the stock cost maker names, on this disposable preparer only.
+      IdentitySeed__Roles__5__Permissions__9: accounting.journal.reverse.propose
+      IdentitySeed__Roles__5__Permissions__10: accounting.account-plan.read
       IdentitySeed__Roles__6__Id: b3000000-0000-4000-8000-00000000ac02
       IdentitySeed__Roles__6__Code: BROWSER_ACC01_APPROVER
       IdentitySeed__Roles__6__Name: SENTETIK ACC01 Approver
@@ -57,6 +60,8 @@ services:
       IdentitySeed__Roles__6__Permissions__0: accounting.periods.read
       IdentitySeed__Roles__6__Permissions__1: accounting.periods.approve
       IdentitySeed__Roles__6__Permissions__2: accounting.periods.close
+      # IP-27 (Accounting 1.24): the stock cost checker name, on this disposable approver only.
+      IdentitySeed__Roles__6__Permissions__3: accounting.journal.reverse.approve
       IdentitySeed__Roles__7__Id: b3000000-0000-4000-8000-00000000ac03
       IdentitySeed__Roles__7__Code: BROWSER_ACC01_PERIOD_READER
       IdentitySeed__Roles__7__Name: SENTETIK ACC01 Period Reader

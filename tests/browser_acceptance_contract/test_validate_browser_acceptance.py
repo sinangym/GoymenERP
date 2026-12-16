@@ -592,6 +592,8 @@ class WorkflowTests(unittest.TestCase):
                 "manufacturing.orders.read",
                 "manufacturing.orders.close",
                 "manufacturing.orders.close-exception.approve",
+                "manufacturing.orders.reopen",
+                "accounting.periods.read",
                 "organization.work-centers.read",
                 "inventory.labels.read",
                 "inventory.balances.read",
@@ -681,6 +683,15 @@ class WorkflowTests(unittest.TestCase):
                 "sales.drafts.create",
                 "sales.drafts.read",
                 "sales.orders.approve",
+                "finance.credits.read",
+                "finance.credits.propose",
+                "finance.credits.approve",
+                "finance.official-sales-invoices.record",
+                "finance.official-sales-invoices.withdraw",
+                "finance.official-sales-invoices.approve",
+                "accounting.normal-journal.draft.create",
+                "accounting.normal-journal.draft.approve",
+                "finance.party-balance-transfers.record",
             ),
             validator.SUITE_IDENTITY_PERMISSIONS["fin01"],
         )
@@ -1054,6 +1065,8 @@ class WorkflowTests(unittest.TestCase):
                 "purchasing.orders.read",
                 "purchasing.goods-receipts.record",
                 "purchasing.orders.approve",
+                "logistics.shipments.plan-excess.approve",
+                "logistics.weighings.correct",
             ),
             validator.SUITE_IDENTITY_PERMISSIONS["l04"],
         )
@@ -1082,6 +1095,13 @@ class WorkflowTests(unittest.TestCase):
                 "purchasing.requests.approve",
                 "purchasing.requests.withdraw",
                 "purchasing.orders.cancel",
+                "purchasing.invoices.read",
+                "purchasing.orders.price.read",
+                "purchasing.invoices.import",
+                "purchasing.invoices.match",
+                "purchasing.invoices.finalize",
+                "purchasing.invoices.approve-variance",
+                "purchasing.unordered-commercial-review.decide",
             ),
             validator.SUITE_IDENTITY_PERMISSIONS["pur01"],
         )
@@ -1128,8 +1148,7 @@ class WorkflowTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "pur01-approver requires its exact isolated permissions"):
             validator.validate_suite_extensions("pur01", approver_with_withdrawal)
 
-        creator_without_withdrawal = dict(environment)
-        del creator_without_withdrawal["IdentitySeed__Roles__7__Permissions__6"]
+        creator_without_withdrawal = self._pur01_without_permission(environment, 7, 6)
         with self.assertRaisesRegex(ValueError, "pur01-creator requires its exact isolated permissions"):
             validator.validate_suite_extensions("pur01", creator_without_withdrawal)
 
@@ -1150,8 +1169,7 @@ class WorkflowTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "pur01-creator requires its exact isolated permissions"):
             validator.validate_suite_extensions("pur01", creator_with_cancel)
 
-        approver_without_cancel = dict(environment)
-        del approver_without_cancel["IdentitySeed__Roles__5__Permissions__3"]
+        approver_without_cancel = self._pur01_without_permission(environment, 5, 3)
         with self.assertRaisesRegex(ValueError, "pur01-approver requires its exact isolated permissions"):
             validator.validate_suite_extensions("pur01", approver_without_cancel)
 
@@ -1273,16 +1291,26 @@ class WorkflowTests(unittest.TestCase):
         ):
             validator.validate_suite_extensions("pur01", company_drift)
 
+    @staticmethod
+    def _pur01_without_permission(environment, role, index):
+        """Removes one role permission and shifts the later ones down, so the indices stay contiguous (IP-27: the
+        roles carry appended invoice names, so the removed name is no longer the last one)."""
+        candidate = dict(environment)
+        prefix = f"IdentitySeed__Roles__{role}__Permissions__"
+        count = sum(1 for key in candidate if key.startswith(prefix))
+        for position in range(index, count - 1):
+            candidate[f"{prefix}{position}"] = candidate[f"{prefix}{position + 1}"]
+        del candidate[f"{prefix}{count - 1}"]
+        return candidate
+
     def test_pur01_document_permission_drift_fails_closed(self):
         reader_grant = self._pur01_environment()
         reader_grant["IdentitySeed__Roles__6__Permissions__1"] = "documents.files.read"
         with self.assertRaisesRegex(ValueError, "pur01-reader requires its exact isolated permissions"):
             validator.validate_suite_extensions("pur01", reader_grant)
 
-        creator_missing_upload = self._pur01_environment()
-        # A1-1b: keep the indices contiguous — the withdrawal name (index 6) moves into the upload's slot.
-        creator_missing_upload["IdentitySeed__Roles__7__Permissions__5"] = "purchasing.requests.withdraw"
-        del creator_missing_upload["IdentitySeed__Roles__7__Permissions__6"]
+        # A1-1b: keep the indices contiguous — every later name moves down into the upload's slot.
+        creator_missing_upload = self._pur01_without_permission(self._pur01_environment(), 7, 5)
         with self.assertRaisesRegex(ValueError, "pur01-creator requires its exact isolated permissions"):
             validator.validate_suite_extensions("pur01", creator_missing_upload)
 
