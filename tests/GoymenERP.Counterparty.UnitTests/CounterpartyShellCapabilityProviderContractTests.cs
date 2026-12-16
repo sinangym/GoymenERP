@@ -33,7 +33,7 @@ public sealed class CounterpartyShellCapabilityProviderContractTests
             provider.Owner);
         // The accepted 1.6 browse declarations remain unchanged; 1.8 publishes only the separately tested native purposes.
         Assert.Equal("1.6", root.GetProperty("contractVersion").GetString());
-        Assert.Equal("1.11", provider.ContractVersion);
+        Assert.Equal("1.12", provider.ContractVersion);
 
         var route = root.GetProperty("routes")
             .EnumerateArray()
@@ -97,7 +97,7 @@ public sealed class CounterpartyShellCapabilityProviderContractTests
             provider.Owner);
         // The accepted 1.6 browse declarations remain unchanged; 1.8 publishes only the separately tested native purposes.
         Assert.Equal("1.6", root.GetProperty("contractVersion").GetString());
-        Assert.Equal("1.11", provider.ContractVersion);
+        Assert.Equal("1.12", provider.ContractVersion);
 
         var route = root.GetProperty("routes")
             .EnumerateArray()
@@ -136,7 +136,7 @@ public sealed class CounterpartyShellCapabilityProviderContractTests
     }
 
     [Fact]
-    public void StagedCompanyLinkDeclaration_MatchesTheAcceptedRepositoryOwnerSource()
+    public void PublishedCompanyLinkDeclaration_MatchesTheAcceptedRepositoryOwnerSource()
     {
         using var document = JsonDocument.Parse(File.ReadAllText(
             Path.Combine(FindRepositoryRoot(), ContractPath)));
@@ -154,7 +154,7 @@ public sealed class CounterpartyShellCapabilityProviderContractTests
             provider.Owner);
         // The accepted 1.6 browse declarations remain unchanged; 1.8 publishes only the separately tested native purposes.
         Assert.Equal("1.6", root.GetProperty("contractVersion").GetString());
-        Assert.Equal("1.11", provider.ContractVersion);
+        Assert.Equal("1.12", provider.ContractVersion);
 
         var route = root.GetProperty("routes")
             .EnumerateArray()
@@ -191,7 +191,7 @@ public sealed class CounterpartyShellCapabilityProviderContractTests
             declaration.ScopeRequirement);
         Assert.Equal("blocked", root.GetProperty("implementationReadiness").GetString());
         Assert.Equal("no_go", root.GetProperty("productionActivation").GetString());
-        Assert.False(declaration.ImplementationAvailable);
+        Assert.True(declaration.ImplementationAvailable); // IP-27 (Counterparty 1.12)
     }
 
     [Fact]
@@ -213,7 +213,7 @@ public sealed class CounterpartyShellCapabilityProviderContractTests
             provider.Owner);
         // The accepted 1.6 browse declarations remain unchanged; 1.8 publishes only the separately tested native purposes.
         Assert.Equal("1.6", root.GetProperty("contractVersion").GetString());
-        Assert.Equal("1.11", provider.ContractVersion);
+        Assert.Equal("1.12", provider.ContractVersion);
 
         var route = root.GetProperty("routes")
             .EnumerateArray()
@@ -268,7 +268,7 @@ public sealed class CounterpartyShellCapabilityProviderContractTests
         var manage = Assert.Single(declarations,
             item => item.CapabilityId == CounterpartyShellCapabilityProvider.PartyIbansManageCapabilityId);
 
-        Assert.Equal("1.11", provider.ContractVersion);
+        Assert.Equal("1.12", provider.ContractVersion);
         foreach (var control in new[] { read, manage })
         {
             Assert.Equal(CounterpartyShellCapabilityProvider.DetailCapabilityId, control.ParentCapabilityId);

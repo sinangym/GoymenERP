@@ -1160,3 +1160,16 @@ without the holiday calendar of a needed year nothing is moved and the item says
 `20261122202227_AddLegalDeadlineCalendars`: Down refuses with `THROW 52280` while a calendar version exists (forward fix).
 
 C5 / AI-D53: `20261128203148_AddAiScheduledMorningTaskPolicyLimit` adds an optional positive active morning-task limit to existing AI gateway policy versions. No default or backfill changes historical versions. Down first refuses with `THROW 52374` while any explicit limit remains; null-only history may roll back. No grant, provider, budget or activation is introduced.
+
+## IP-27: yayında olmayan Ayarlar bildirimlerinin açılması (Shell 1.23)
+
+Sinan kararı (Issue #1189 yorum 7739934987 madde 3, yorum 7740303026; şirket kimliği için yorum 7742649334 "Açılsın,
+OPEN-019 açık kalsın"): Settings 1.23 bütün staged bildirimleri kimlik, izin, bağlam ve kapsam değiştirmeden yayımlar:
+şirket belge kimliği (`/ayarlar/belge-kimligi`, `documents.company-branding.manage`), finans onay politikası sayfası ve
+yayımla / kritik yayımla kontrolleri, kasa sayım farkı, banka kurumları ve teminat oran politikası sayfaları, satış ve
+satınalma fason vergi varsayılanı sayfaları. Belge şablonlarında hazırlama ve yayımlama ayrı sayfadır (madde 4, "Her iş
+ayrı sayfa"): `/ayarlar/belge-sablonlari/<satis|stok|lojistik>/hazirla` yalnız ilgili `*.template.prepare`,
+`.../yayimla` yalnız ilgili `*.template.publish` ile açılır; izinsiz ortak çalışma alanı kaldırıldı, izin bölünmesi
+değişmedi. Hiçbir role veya kullanıcıya izin verilmez; test ortamında izinler Sinan'ın onaylayacağı S-1a paketinden
+gelir (ROL-D30). Gerçek logo yüklenmez; OPEN-019 açık kalır. Kabul: `SettingsShellCapabilitySqlServerRelationalAcceptanceTests`
+(gerçek SQL izin matrisi) ve fin01 `fin01-ip27-settings-and-cari-link.spec.ts` (tarayıcı).

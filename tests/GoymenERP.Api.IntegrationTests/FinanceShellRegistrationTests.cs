@@ -65,11 +65,10 @@ public sealed class FinanceShellRegistrationTests
         // Finance permission afresh.
         // All current Finance declarations, including the independently staged bank purpose; E-18 (Finance 1.35) adds
         // the cash account master route and its three proposal controls; H-2 (Finance 1.36) the treasury desk route; E-35
-        // (Finance 1.37) the cash receipt Onaylarım purpose; FNS-D208 (Finance 1.38) the recorded expense payment purpose.
+        // (Finance 1.37) the cash receipt Onaylarım purpose; FNS-D208 (Finance 1.38) the recorded expense payment purpose;
+        // IP-27 (Finance 1.39) publishes the nine formerly staged ones.
         Assert.Equal(77, finance.Length);
-        Assert.All(finance, item => Assert.Equal(
-            !FinanceShellCapabilityRegistryTests.TrainStagedCapabilities.Contains(item.Declaration.CapabilityId),
-            item.Declaration.ImplementationAvailable));
+        Assert.All(finance, item => Assert.True(item.Declaration.ImplementationAvailable));
         // Sales 1.20: thirteen routes (three draft, three request, three quote, S-07, S-08, S-09, UI-80 reports) plus detail controls; Sales 1.25 adds the three S-10 return routes and their three controls. Pin identities, parents and authorities here instead of
         // accepting a blind declaration count: another control, parent or permission must receive its own review.
         var sales = registry.Registrations

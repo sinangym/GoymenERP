@@ -293,6 +293,9 @@ SUITE_IDENTITY_PERMISSIONS = {
         "manufacturing.orders.read",
         "manufacturing.orders.close",
         "manufacturing.orders.close-exception.approve",
+        # IP-27 (Manufacturing 1.16): the disposable closer's reopen control names.
+        "manufacturing.orders.reopen",
+        "accounting.periods.read",
         "organization.work-centers.read",
         "inventory.labels.read",
         "inventory.balances.read",
@@ -346,6 +349,31 @@ SUITE_IDENTITY_PERMISSIONS = {
         "sales.drafts.create",
         "sales.drafts.read",
         "sales.orders.approve",
+        # IP-27 (Finance 1.39): the maker (fin01-proposer) and checker (fin01-approver) names of the nine published
+        # declarations, held only by these disposable personas.
+        "finance.credits.read",
+        "finance.credits.propose",
+        "finance.credits.approve",
+        "finance.official-sales-invoices.record",
+        "finance.official-sales-invoices.withdraw",
+        "finance.official-sales-invoices.approve",
+        "accounting.normal-journal.draft.create",
+        "accounting.normal-journal.draft.approve",
+        "finance.party-balance-transfers.record",
+        # IP-27 PR6 (Settings 1.23, Counterparty 1.12): the settings maker (proposer) and checker (approver) names and
+        # the Cari account link create, held only by these disposable personas.
+        "settings.policies.prepare",
+        "settings.policies.publish",
+        "settings.policies.publish-critical",
+        "documents.company-branding.manage",
+        "documents.templates.sales.prepare",
+        "documents.templates.sales.publish",
+        "documents.templates.inventory.prepare",
+        "documents.templates.inventory.publish",
+        "documents.templates.logistics.prepare",
+        "documents.templates.logistics.publish",
+        "counterparty.accounts.create",
+        "purchasing.orders.approve",
     ),
     # SALES-A1's approval axis: the preparer creates and reads, the approver approves and reads, the reader reads.
     # SALES-A2a: the preparer reaches the Cari owner's contact information through its OWN party read.
@@ -374,7 +402,12 @@ SUITE_IDENTITY_PERMISSIONS = {
     "acc01": ("accounting.periods.read", "accounting.periods.propose", "accounting.periods.approve",
               "accounting.periods.close", "accounting.journals.read", "accounting.posting-queues.read",
               "finance.manual-receipt.draft.read", "finance.manual-receipt.amount.read",
-              "accounting.normal-journal.draft.create", "accounting.normal-journal.draft.approve"),
+              "accounting.normal-journal.draft.create", "accounting.normal-journal.draft.approve",
+              # IP-27 (Accounting 1.24): the stock cost maker (preparer) and checker (approver) names.
+              "accounting.journal.reverse.propose", "accounting.account-plan.read", "accounting.journal.reverse.approve",
+              # IP-27 (Accounting 1.25): the setup route names of the disposable preparer.
+              "accounting.fiscal-classifications.manage", "accounting.posting-mappings.read",
+              "accounting.posting-mappings.prepare"),
     # LOG-4a's three Logistics names; the Sales names stay on the two Sales seed actors (the preparer holds none:
     # the picker reads the price-free Logistics approved-lines read under the create name, Sinan §4).
     # ... and the Cari party read the preparer needs to see the customer by name at all: the price-free
@@ -391,7 +424,9 @@ SUITE_IDENTITY_PERMISSIONS = {
             "inventory.physical-allocation.write", "product.operational-selection.read",
             # AT-025: the disposable l04-operations reader and the seed-only l04-purchase-approver.
             "logistics.operations-work.sales.read", "logistics.operations-work.purchase.read",
-            "purchasing.orders.read", "purchasing.goods-receipts.record", "purchasing.orders.approve"),
+            "purchasing.orders.read", "purchasing.goods-receipts.record", "purchasing.orders.approve",
+            # IP-27 (Logistics 1.18): plan excess approval (preparer) and weighing correction (loader).
+            "logistics.shipments.plan-excess.approve", "logistics.weighings.correct"),
     # PUR-01: the complete union of the disposable creator, approver and reader grants. The creator's
     # two owner-read names are the same intersection the real Purchasing create command already uses;
     # this closed list grants nothing outside the disposable normal profile.
@@ -409,7 +444,11 @@ SUITE_IDENTITY_PERMISSIONS = {
               "counterparty.parties.read", "product.operational-selection.read",
               "documents.files.read", "documents.files.upload",
               "purchasing.goods-receipts.record", "inventory.labels.read", "inventory.balances.read",
-              "purchasing.requests.approve", "purchasing.requests.withdraw", "purchasing.orders.cancel"),
+              "purchasing.requests.approve", "purchasing.requests.withdraw", "purchasing.orders.cancel",
+              # IP-27 (Purchasing 1.28): the incoming invoice maker (creator) and checker (approver) names.
+              "purchasing.invoices.read", "purchasing.orders.price.read", "purchasing.invoices.import",
+              "purchasing.invoices.match", "purchasing.invoices.finalize", "purchasing.invoices.approve-variance",
+              "purchasing.unordered-commercial-review.decide"),
     # R14: one Inventory recorder with opening/detail reads plus the disposable location-card read,
     # one owner-read-only denied actor, and one dedicated Organization owner-row reader.
     # R19 (user decision 2026-09-27): the disposable r14-transformer adds only the split/merge command name
@@ -622,6 +661,19 @@ def validate_suite_identity(suite: str, extra: dict, actor_ids: list[str]) -> No
                 "finance.allocation.read",
                 "finance.allocation.write",
                 "finance.manual-receipt.amount.read",
+                # IP-27 (Finance 1.39): the checker names of the published credit, official invoice and book value routes.
+                "finance.credits.read",
+                "finance.credits.approve",
+                "finance.official-sales-invoices.approve",
+                "accounting.normal-journal.draft.approve",
+                # IP-27 PR6: the settings checker names.
+                "settings.policies.prepare",
+                "settings.policies.publish",
+                "settings.policies.publish-critical",
+                "documents.templates.sales.publish",
+                "documents.templates.inventory.publish",
+                "documents.templates.logistics.publish",
+                "sales.orders.approve",
             ),
             "fin01-sales-preparer": ("sales.drafts.create", "sales.drafts.read"),
             "fin01-sales-approver": ("sales.drafts.read", "sales.orders.approve"),
@@ -666,14 +718,19 @@ def validate_suite_identity(suite: str, extra: dict, actor_ids: list[str]) -> No
         expected = {
             "pur01-approver": ("BROWSER_PUR01_APPROVER",
                                ("purchasing.orders.read", "purchasing.orders.approve",
-                                "purchasing.requests.approve", "purchasing.orders.cancel")),
+                                "purchasing.requests.approve", "purchasing.orders.cancel",
+                                "purchasing.invoices.read", "purchasing.orders.price.read",
+                                "purchasing.invoices.approve-variance",
+                                "purchasing.unordered-commercial-review.decide")),
             "pur01-reader": ("BROWSER_PUR01_READER", ("purchasing.orders.read",)),
             "pur01-creator": (
                 "BROWSER_PUR01_CREATOR",
                 ("purchasing.orders.create", "purchasing.orders.read",
                  "counterparty.parties.read", "product.operational-selection.read",
                  "documents.files.read", "documents.files.upload",
-                 "purchasing.requests.withdraw"),
+                 "purchasing.requests.withdraw",
+                 "purchasing.invoices.read", "purchasing.orders.price.read", "purchasing.invoices.import",
+                 "purchasing.invoices.match", "purchasing.invoices.finalize"),
             ),
             "pur01-receiver": ("BROWSER_PUR01_RECEIVER",
                                ("purchasing.orders.read", "purchasing.goods-receipts.record")),

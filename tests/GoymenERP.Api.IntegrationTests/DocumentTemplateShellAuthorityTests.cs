@@ -20,17 +20,18 @@ public sealed class DocumentTemplateShellAuthorityTests
             Assert.True(ErpPermissions.IsKnown(item.CapabilityId));
             Assert.True(ErpPermissions.RequiresCompanyWideScope(item.CapabilityId));
             Assert.False(ErpPermissions.IsCritical(item.CapabilityId));
-            Assert.False(item.ImplementationAvailable);
+            Assert.True(item.ImplementationAvailable); // IP-27 (Settings 1.23)
+            Assert.Null(item.ParentCapabilityId); // each duty is its own page (#1189 7740303026 item 4)
         }
-        Assert.Single(declarations, item => item.ParentCapabilityId is null);
         foreach (var module in Enum.GetValues<DocumentTemplateModuleV1>())
         {
             var prepare = Assert.Single(declarations, item => item.CapabilityId == DocumentBrandingPermissionsV1.Prepare(module));
             var publish = Assert.Single(declarations, item => item.CapabilityId == DocumentBrandingPermissionsV1.Publish(module));
-            Assert.NotNull(prepare.ParentCapabilityId);
-            Assert.Equal(prepare.ParentCapabilityId, publish.ParentCapabilityId);
-            Assert.Equal((prepare.RouteId, prepare.RoutePath, prepare.ScreenId), (publish.RouteId, publish.RoutePath, publish.ScreenId));
+            Assert.NotEqual(prepare.RouteId, publish.RouteId);
+            Assert.NotEqual(prepare.RoutePath, publish.RoutePath);
+            Assert.NotEqual(prepare.ScreenId, publish.ScreenId);
             Assert.DoesNotContain(prepare.CapabilityId, publish.RequiredPermissions);
+            Assert.DoesNotContain(publish.CapabilityId, prepare.RequiredPermissions);
         }
     }
 }

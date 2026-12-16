@@ -144,16 +144,17 @@ public sealed class PurchasingPermissionAndShellRegistrationTests
             PurchasingShellCapabilityProvider.UnorderedAcceptanceRecordCapabilityId,
             PurchasingShellCapabilityProvider.UnorderedServiceControlCapabilityId,
         ];
-        Assert.Equal(published, purchasing.Where(item => item.Declaration.ImplementationAvailable)
-            .Select(item => item.Declaration.CapabilityId).Order(StringComparer.Ordinal).ToArray());
-        string[] staged = [PurchasingShellCapabilityProvider.InvoiceApproveVarianceCapabilityId,
+        // IP-27 (Purchasing 1.28): the seven incoming invoice declarations are published beside the rest; none stays staged.
+        string[] invoices = [PurchasingShellCapabilityProvider.InvoiceApproveVarianceCapabilityId,
             PurchasingShellCapabilityProvider.InvoiceDetailCapabilityId, PurchasingShellCapabilityProvider.InvoiceFinalizeCapabilityId,
             PurchasingShellCapabilityProvider.InvoiceImportCapabilityId,
             PurchasingShellCapabilityProvider.InvoiceListCapabilityId, PurchasingShellCapabilityProvider.InvoiceMatchCapabilityId,
             PurchasingShellCapabilityProvider.UnorderedCommercialReviewCapabilityId];
-        Assert.Equal(staged, purchasing.Where(item => !item.Declaration.ImplementationAvailable)
-            .Select(item => item.Declaration.CapabilityId).Order(StringComparer.Ordinal).ToArray());
-        Assert.All(purchasing.Where(item => !item.Declaration.ImplementationAvailable), item =>
+        Assert.Equal(published.Concat(invoices).Order(StringComparer.Ordinal).ToArray(),
+            purchasing.Where(item => item.Declaration.ImplementationAvailable)
+                .Select(item => item.Declaration.CapabilityId).Order(StringComparer.Ordinal).ToArray());
+        Assert.DoesNotContain(purchasing, item => !item.Declaration.ImplementationAvailable);
+        Assert.All(purchasing.Where(item => invoices.Contains(item.Declaration.CapabilityId)), item =>
         {
             Assert.Contains(PurchaseIncomingInvoicePermissionNamesV1.Read, item.Declaration.RequiredPermissions);
             Assert.Contains(PurchasingPermissionManifestV1.OrdersPriceRead, item.Declaration.RequiredPermissions);

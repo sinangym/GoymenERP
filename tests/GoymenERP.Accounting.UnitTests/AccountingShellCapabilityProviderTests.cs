@@ -13,68 +13,15 @@ namespace GoymenERP.Accounting.UnitTests;
 public sealed class AccountingShellCapabilityProviderTests
 {
     [Fact]
-    public void The_journal_detail_and_trial_balance_are_published_and_the_reversal_actions_stay_staged()
+    public void Every_declaration_is_published_after_IP27()
     {
         var declarations = new AccountingShellCapabilityProvider().GetDeclarations();
 
         Assert.Equal(43, declarations.Count);
-        // ACC-V0c published what acc01 walked; the ACC-V1 reversal slice adds the journal DETAIL and M-06, whose real
-        // read routes exist and which acc01 ACC01-09 walks over the synthetic posted-journal fixture.
-        Assert.Equal(
-            [
-                AccountingShellCapabilityProvider.ApprovedSourceCatalogWorkDecisionCapabilityId,
-                AccountingShellCapabilityProvider.InventoryCostCancellationWorkDecisionCapabilityId,
-                AccountingShellCapabilityProvider.InvoiceLineCogsCorrectionWorkDecisionCapabilityId,
-                AccountingShellCapabilityProvider.InvoicedShipmentCostWorkDecisionCapabilityId,
-                AccountingShellCapabilityProvider.JournalReversalWorkDecisionCapabilityId,
-                AccountingShellCapabilityProvider.JournalDetailCapabilityId,
-                AccountingShellCapabilityProvider.JournalListCapabilityId,
-                AccountingShellCapabilityProvider.ManufacturingCostDifferenceWorkDecisionCapabilityId,
-                AccountingShellCapabilityProvider.NormalDraftWorkDecisionCapabilityId,
-                AccountingShellCapabilityProvider.NormalDraftApproveCapabilityId,
-                AccountingShellCapabilityProvider.NormalDraftCreateCapabilityId,
-                AccountingShellCapabilityProvider.NormalDraftDetailCapabilityId,
-                AccountingShellCapabilityProvider.PeriodOpeningWorkDecisionCapabilityId,
-                AccountingShellCapabilityProvider.PeriodReopeningWorkDecisionCapabilityId,
-                AccountingShellCapabilityProvider.PeriodApproveCapabilityId,
-                AccountingShellCapabilityProvider.PeriodCloseCapabilityId,
-                AccountingShellCapabilityProvider.PeriodListCapabilityId,
-                AccountingShellCapabilityProvider.PeriodProposeCapabilityId,
-                AccountingShellCapabilityProvider.PeriodReopenCapabilityId,
-                AccountingShellCapabilityProvider.PostingMappingWorkDecisionCapabilityId,
-                AccountingShellCapabilityProvider.PostingQueuesCapabilityId,
-                AccountingShellCapabilityProvider.PurchaseCostDifferenceWorkDecisionCapabilityId,
-                AccountingShellCapabilityProvider.SourceVoucherWorkDecisionCapabilityId,
-                AccountingShellCapabilityProvider.TrialBalanceCapabilityId,
-            ],
-            declarations.Where(declaration => declaration.ImplementationAvailable)
-                .Select(declaration => declaration.CapabilityId).Order(StringComparer.Ordinal).ToArray());
-        // The reversal PROPOSE control is not browser-walked yet, the APPROVAL screen has no reopen read yet, and the
-        // FIN-S16 M-05 account plan waits for its browser walk.
-        Assert.All(
-            new[]
-            {
-                AccountingShellCapabilityProvider.JournalReversalProposeCapabilityId,
-                AccountingShellCapabilityProvider.JournalReversalApproveCapabilityId,
-                AccountingShellCapabilityProvider.AccountPlanCapabilityId,
-                AccountingShellCapabilityProvider.CostDifferencePrepareCapabilityId,
-                AccountingShellCapabilityProvider.CostDifferenceApproveCapabilityId,
-                AccountingShellCapabilityProvider.InvoiceLineCogsPrepareCapabilityId,
-                AccountingShellCapabilityProvider.InvoiceLineCogsApproveCapabilityId,
-                AccountingShellCapabilityProvider.SourceVouchersCapabilityId,
-                AccountingShellCapabilityProvider.SourceVouchersApproveCapabilityId,
-                AccountingShellCapabilityProvider.InvoicedShipmentPrepareCapabilityId,
-                AccountingShellCapabilityProvider.InvoicedShipmentApproveCapabilityId,
-                AccountingShellCapabilityProvider.InvoicedShipmentReverseCapabilityId,
-                AccountingShellCapabilityProvider.InvoicedShipmentReverseApproveCapabilityId,
-                AccountingShellCapabilityProvider.PurchaseCostPrepareCapabilityId,
-                AccountingShellCapabilityProvider.PurchaseCostApproveCapabilityId,
-                AccountingShellCapabilityProvider.PostingMappingsReadCapabilityId,
-                AccountingShellCapabilityProvider.PostingMappingsPrepareCapabilityId,
-                AccountingShellCapabilityProvider.PostingMappingsActivateCapabilityId,
-                AccountingShellCapabilityProvider.FiscalClassificationManageCapabilityId,
-            },
-            id => Assert.False(Assert.Single(declarations, item => item.CapabilityId == id).ImplementationAvailable));
+        // IP-27: 1.24 published the ten stock cost routes, 1.25 the account plan, fiscal classification, posting mapping,
+        // source voucher routes and the journal reversal propose control and approval route (its owner read
+        // GET /accounting/journal-reversal-proposals/{id} now exists). Nothing in Accounting stays staged.
+        Assert.All(declarations, declaration => Assert.True(declaration.ImplementationAvailable));
     }
 
     [Fact]
@@ -85,7 +32,7 @@ public sealed class AccountingShellCapabilityProviderTests
 
         // 1.3: the reversal slice changed the declaration set (detail and M-06 published, reversal actions declared staged).
         // 1.4: FIN-S16 declares the staged M-05 account plan route.
-        Assert.Equal(("ACCOUNTING", "1.23"), (provider.Owner, provider.ContractVersion));
+        Assert.Equal(("ACCOUNTING", "1.25"), (provider.Owner, provider.ContractVersion));
         (string Capability, string Route, string Path, string Screen, ShellCapabilityRoutePrecedence Precedence, string[] Permissions)[] expected =
         [
             ("accounting.invoiced-shipment-costs.prepare", "accounting.invoiced-shipment-costs.prepare", "/muhasebe/sevk-smm-hazirla",
@@ -229,13 +176,13 @@ public sealed class AccountingShellCapabilityProviderTests
     }
 
     [Fact]
-    public void Fiscal_classification_is_a_staged_narrow_route_without_queue_mapping_or_journal_authority()
+    public void Fiscal_classification_is_a_published_narrow_route_without_queue_mapping_or_journal_authority()
     {
         var declarations = new AccountingShellCapabilityProvider().GetDeclarations();
         var route = Assert.Single(declarations, x => x.CapabilityId == AccountingShellCapabilityProvider.FiscalClassificationManageCapabilityId);
         Assert.Null(route.ParentCapabilityId);
         Assert.Equal("/muhasebe/mali-siniflandirma", route.RoutePath);
-        Assert.False(route.ImplementationAvailable);
+        Assert.True(route.ImplementationAvailable); // IP-27 (1.25)
         Assert.Equal([AccountingFiscalClassificationPermissionNamesV1.Manage], route.RequiredPermissions);
         Assert.DoesNotContain(AccountingPermissionManifestV1.PostingQueuesRead, route.RequiredPermissions);
         Assert.DoesNotContain(AccountingPostingAccountMappingPermissionNamesV1.Read, route.RequiredPermissions);
@@ -243,13 +190,13 @@ public sealed class AccountingShellCapabilityProviderTests
     }
 
     [Fact]
-    public void Source_voucher_approval_keeps_read_access_and_remains_staged()
+    public void Source_voucher_approval_keeps_read_access_and_is_published()
     {
         var declarations = new AccountingShellCapabilityProvider().GetDeclarations();
         var list = Assert.Single(declarations, item => item.CapabilityId == AccountingShellCapabilityProvider.SourceVouchersCapabilityId);
         var approve = Assert.Single(declarations, item => item.CapabilityId == AccountingShellCapabilityProvider.SourceVouchersApproveCapabilityId);
-        Assert.False(list.ImplementationAvailable);
-        Assert.False(approve.ImplementationAvailable);
+        Assert.True(list.ImplementationAvailable); // IP-27 (1.25)
+        Assert.True(approve.ImplementationAvailable); // IP-27 (1.25)
         Assert.Equal(list.CapabilityId, approve.ParentCapabilityId);
         Assert.Equal(list, approve with
         {

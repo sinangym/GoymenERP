@@ -514,6 +514,23 @@ public static partial class AccountingEndpoints
             .WithWriteProblems(notFound: false, journalReversal: true,
                 journalReversalUnprocessableCodes: JournalReversalProposeUnprocessableCodes);
 
+        // IP-27 (Issue #1189 7740303026 item 3): the reopen read the M-04 reversal approval screen stands on, under that
+        // screen's own approve permission; read-only, no-store.
+        group.MapGet("/journal-reversal-proposals/{proposalId:guid}", async (
+                Guid proposalId,
+                IAccountingJournalReversalProposalReadV1 service,
+                HttpContext httpContext,
+                CancellationToken cancellationToken) =>
+            {
+                SetPrivateNoStore(httpContext.Response.Headers);
+                return ToHttpResult(httpContext, await service.GetAsync(proposalId, cancellationToken), null);
+            })
+            .RequireCompanyContext()
+            .RequireAuthorization(AccountingJournalReversalPermissionNamesV1.Approve)
+            .WithName("GetAccountingJournalReversalProposalV1")
+            .Produces<AccountingJournalReversalProposalViewV1>(StatusCodes.Status200OK)
+            .WithReadProblems(notFound: true);
+
         group.MapPost("/journal-reversal-proposals/{proposalId:guid}/approval", async (
                 Guid proposalId,
                 ApproveAccountingJournalReversalRequestV1 request,
