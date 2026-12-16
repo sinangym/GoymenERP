@@ -287,6 +287,7 @@ export const WORK_DECISION_TEXT = {
   // E-35 / FNS-D214 / FNS-D212: the rejection of a recorded cash receipt.
   // FNS-D213/D215: the rejection of a recorded expense payment.
   recordedExpensePaymentRejectionDay: 'Ödeme kaydedildi; para hesaptan çıktı. Reddederseniz aynı tutar, ret günü olan bugünün tarihiyle ters kayıtla aynı hesaba geri alınır; tarih seçilmez.',
+  cashTransferRejectionDay: 'Virman kaydedildiğinde para hesaplar arasında aktarıldı. Reddederseniz virman, ret günü olan bugünün tarihiyle ters kayıtla geri alınır; tarih seçilmez. Para giriş hesabından çıkmışsa ret yapılamaz.',
   cashReceiptRejectionDay: 'Para kasaya kaydedildi. Reddederseniz tahsilat, ret günü olan bugünün tarihiyle ters kayıtla geri alınır; tarih seçilmez. Faturaya dağıtılmış bir tahsilat, dağıtımı kaldırılmadan reddedilemez.',
   batchReason: (limit: number) => `Reddetmek için gerekçe zorunludur. Onayda gerekçe isteğe bağlıdır; en fazla ${limit} karakter yazabilirsiniz.`,
   approvalReasonRequired: (limit: number) => `Onaylamak için gerekçe zorunludur. En fazla ${limit} karakter yazabilirsiniz.`,

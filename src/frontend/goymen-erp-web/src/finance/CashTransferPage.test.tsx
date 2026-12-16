@@ -255,6 +255,21 @@ describe('CashTransferPage reads', () => {
     expect(within(detail).getByText('36,5')).toBeTruthy()
   })
 
+  it('shows a waiting virman in the list and a rejected one with its server-dated reversal in the detail (FNS-D208/D215)', async () => {
+    const waiting = transfer({ approval: { status: 'Pending', decidedBy: null, decidedAtUtc: null, rejectionReason: null, reversalOccurredOn: null } })
+    const rejected = transfer({ approval: { status: 'Rejected', decidedBy: 'SENTETIK-checker',
+      decidedAtUtc: '2026-11-12T09:00:00+00:00', rejectionReason: 'SENTETIK yanlış kasa', reversalOccurredOn: '2026-11-12' } })
+    reads(() => json(page([waiting])), (call) => (call.method === 'GET' && call.url === DETAIL_URL ? json(rejected) : undefined))
+    show()
+    expect(await screen.findByText(T.approvalStatus.Pending)).toBeTruthy()
+    await userEvent.setup().click(await screen.findByRole('button', { name: T.openName('10.11.2026', 'Virman') }))
+    const detail = await screen.findByTestId('finance-cash-transfer-detail')
+    expect(await within(detail).findByText(T.approvalStatus.Rejected)).toBeTruthy()
+    expect(within(detail).getByText('SENTETIK yanlış kasa')).toBeTruthy()
+    expect(within(detail).getByText('SENTETIK-checker')).toBeTruthy()
+    expect(within(detail).getByText('12.11.2026')).toBeTruthy()
+  })
+
   it('does not offer a new transfer without the commit capability', async () => {
     reads(() => json(page([])))
     show({ canCommit: false })

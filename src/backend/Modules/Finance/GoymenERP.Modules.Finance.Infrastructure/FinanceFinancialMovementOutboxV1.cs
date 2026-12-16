@@ -48,15 +48,70 @@ internal static class FinanceFinancialMovementOutboxV1
 
     internal static void Transfer(FinanceDbContext database, FinanceContext context, CashTransferView source)
     {
+        // FNS-D220: published by its recorder when the virman is recorded, whether or not it then waits for approval.
         if (source.Preparation.Kind != CashTransferKind.SameCurrency || !source.TransferConfirmed
             || source.RecordedBy != context.ActorId || source.Preparation.Rate is not null
-            || source.Preparation.SourceMoney != source.Preparation.TargetMoney)
+            || source.Preparation.SourceMoney != source.Preparation.TargetMoney
+            || source.Approval is { Status: not CashTransferApprovalStatusV1.Pending })
             throw new InvalidOperationException("Only a confirmed same-currency transfer is published by this contract.");
         var id = Guid.NewGuid();
         Add(database, context, source.Id, source.CompanyId, source.Version, source.RecordedAtUtc,
             FinanceFinancialMovementEventsV1.CashTransferRecorded, id,
             JsonSerializer.Serialize(new FinanceCashTransferRecordedV1(id, source), Json));
     }
+
+    /// <summary>
+    /// FNS-D220: the counter event of a rejected same-currency virman, staged in the save that books its reversal. The
+    /// rejecter publishes it at the decision instant; it is the aggregate's second fact (version 2) and carries the recorded
+    /// legs unchanged, so the consumer turns exactly the recorded amounts around.
+    /// </summary>
+    internal static void TransferRejectionReversed(FinanceDbContext database, FinanceContext context, CashTransferView source)
+    {
+        RequireRejected(context, source);
+        if (source.Preparation.Kind != CashTransferKind.SameCurrency || source.Preparation.Rate is not null
+            || source.Preparation.SourceMoney != source.Preparation.TargetMoney || source.Exchange is not null)
+            throw new InvalidOperationException("Only a rejected same-currency virman's own reversal is published by this contract.");
+        var id = Guid.NewGuid();
+        Add(database, context, source.Id, source.CompanyId, RejectionReversalVersion, source.Approval!.DecidedAtUtc!.Value,
+            FinanceFinancialMovementEventsV1.CashTransferRejectionReversed, id,
+            JsonSerializer.Serialize(new FinanceCashTransferRejectionReversedV1(id, source), Json));
+    }
+
+    /// <summary>
+    /// FNS-D221/D223: the counter event of a rejected currency exchange, staged in the save that books its reversal (both
+    /// legs at the recorded rate and TL references, no exchange difference). An approved book value of the exchange rides
+    /// along, so the consumer can turn the book value's journal around as well.
+    /// </summary>
+    internal static void ExchangeRejectionReversed(FinanceDbContext database, FinanceContext context, CashTransferView source,
+        CashExchangeBookValueViewV1? reversedBookValue)
+    {
+        RequireRejected(context, source);
+        if (source.Preparation.Kind != CashTransferKind.CurrencyExchange || source.Exchange is not { } exchange
+            || source.Preparation.SourceMoney != exchange.SourceMoney || source.Preparation.TargetMoney != exchange.TargetMoney
+            || source.Preparation.SourceMoney.CurrencyId == source.Preparation.TargetMoney.CurrencyId
+            || !CashTransferExchangeCalculatorV1.HasValidTlReferences(exchange)
+            || reversedBookValue is not null && (reversedBookValue.CompanyId != source.CompanyId
+                || reversedBookValue.TransferId != source.Id || reversedBookValue.TransferVersion != source.Version
+                || reversedBookValue.Status != CashExchangeBookValueStatusV1.Approved))
+            throw new InvalidOperationException("Only a rejected exchange's own reversal is published by this contract.");
+        var id = Guid.NewGuid();
+        Add(database, context, source.Id, source.CompanyId, RejectionReversalVersion, source.Approval!.DecidedAtUtc!.Value,
+            FinanceFinancialMovementEventsV1.CashExchangeRejectionReversed, id,
+            JsonSerializer.Serialize(new FinanceCashExchangeRejectionReversedV1(id, source, reversedBookValue), Json));
+    }
+
+    private static void RequireRejected(FinanceContext context, CashTransferView source)
+    {
+        if (!source.TransferConfirmed || source.Approval is not
+            {
+                Status: CashTransferApprovalStatusV1.Rejected, DecidedBy: { } decider, DecidedAtUtc: { } decidedAt,
+                RejectionReason: not null, ReversalOccurredOn: { } reversedOn,
+            }
+            || decider != context.ActorId || decider == source.RecordedBy || reversedOn < source.Preparation.OccurredOn)
+            throw new InvalidOperationException("Only a rejected virman's own reversal is published by this contract.");
+    }
+
+    private const string RejectionReversalVersion = "2";
 
     internal static void Exchange(FinanceDbContext database, FinanceContext context, CashTransferView source)
     {

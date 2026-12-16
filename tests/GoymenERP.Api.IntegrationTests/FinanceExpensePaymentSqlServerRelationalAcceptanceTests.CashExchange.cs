@@ -193,18 +193,18 @@ public sealed partial class FinanceExpensePaymentSqlServerRelationalAcceptanceTe
             return id;
         }
 
-        public async Task FundExchangeBankAsync(Guid bank, string amount)
+        public async Task FundExchangeBankAsync(Guid bank, string amount, string keyPrefix = "exchange-opening")
         {
             OpeningBalanceView proposed;
             await using (var maker = OpenLedgerOpenings(Preparer))
             {
-                var result = await maker.Service.ProposeAsync(maker.Context, Key("exchange-opening-p"),
+                var result = await maker.Service.ProposeAsync(maker.Context, Key($"{keyPrefix}-p"),
                     new(OpeningBalanceTargetKind.BankAccount, bank, null, ExchangeUsd, null, amount, OccurredOn), default);
                 Assert.Equal(CommandOutcome.Succeeded, result.Outcome);
                 proposed = Assert.IsType<OpeningBalanceView>(result.Resource);
             }
             await using var checker = OpenLedgerOpenings(Approver);
-            var approved = await checker.Service.ApproveAsync(checker.Context, Key("exchange-opening-a"), new(proposed.Id, proposed.Version), default);
+            var approved = await checker.Service.ApproveAsync(checker.Context, Key($"{keyPrefix}-a"), new(proposed.Id, proposed.Version), default);
             Assert.Equal(CommandOutcome.Succeeded, approved.Outcome);
         }
 

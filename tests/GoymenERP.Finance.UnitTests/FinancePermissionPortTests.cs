@@ -140,6 +140,7 @@ public sealed class FinancePermissionPortTests
     [InlineData(FinanceAction.ProposePaymentReversal, FinancePermissionNames.PaymentReversePropose)]
     [InlineData(FinanceAction.ApprovePaymentReversal, FinancePermissionNames.PaymentReverseApprove)]
     [InlineData(FinanceAction.ApproveRecordedReceipt, FinancePermissionNames.ReceiptApprove)]
+    [InlineData(FinanceAction.ApproveRecordedCashTransfer, FinancePermissionNames.CashTransferApprove)]
     public async Task Each_FIN_T06_command_revalidates_its_own_permission_on_every_call(
         FinanceAction action, string permission)
     {
@@ -161,6 +162,7 @@ public sealed class FinancePermissionPortTests
     [InlineData(FinanceAction.ProposePaymentReversal, FinancePermissionNames.PaymentReversePropose)]
     [InlineData(FinanceAction.ApprovePaymentReversal, FinancePermissionNames.PaymentReverseApprove)]
     [InlineData(FinanceAction.ApproveRecordedReceipt, FinancePermissionNames.ReceiptApprove)]
+    [InlineData(FinanceAction.ApproveRecordedCashTransfer, FinancePermissionNames.CashTransferApprove)]
     public async Task A_missing_FIN_T06_grant_is_denied_after_a_real_authority_measurement(
         FinanceAction action, string permission)
     {
