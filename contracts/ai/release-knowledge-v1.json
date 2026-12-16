@@ -28,7 +28,7 @@
  ],
  "evidence_basis": "her kanıt dosyası bu ağaçta var ve verilen ifadeyi içeriyor (yayımlanan derlemeyle aynı ağaç)",
  "mask_policy": "ai-d36-person-name-mask-at-generation@1",
- "cloud_eligibility_basis": "AI-D34 d, AI-D49: para tutarı veya kişi adı (maskeli olsa da) içeren kayıt yerel kalır, diğer kural metinleri bulut adayıdır; belge adı kullanılmaz",
+ "cloud_eligibility_basis": "AI-D78, AI-D93, AI-D94: kişisel veri üretimde maskelenir; maskeli kayıt ve para tutarı içeren kayıt bulut adayıdır, kapalı veri türünün tanınan değeri dış çıkışta maskelenir; yalnız maskelenmemiş kişisel veri sinyali taşıyan kayıt yerel kalır; belge adı kullanılmaz",
  "statistics": {
   "note_count": 2,
   "excluded_count": 3,
