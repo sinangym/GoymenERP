@@ -346,6 +346,17 @@ SUITE_IDENTITY_PERMISSIONS = {
         "sales.drafts.create",
         "sales.drafts.read",
         "sales.orders.approve",
+        # IP-27 (Finance 1.39): the maker (fin01-proposer) and checker (fin01-approver) names of the nine published
+        # declarations, held only by these disposable personas.
+        "finance.credits.read",
+        "finance.credits.propose",
+        "finance.credits.approve",
+        "finance.official-sales-invoices.record",
+        "finance.official-sales-invoices.withdraw",
+        "finance.official-sales-invoices.approve",
+        "accounting.normal-journal.draft.create",
+        "accounting.normal-journal.draft.approve",
+        "finance.party-balance-transfers.record",
     ),
     # SALES-A1's approval axis: the preparer creates and reads, the approver approves and reads, the reader reads.
     # SALES-A2a: the preparer reaches the Cari owner's contact information through its OWN party read.
@@ -409,7 +420,11 @@ SUITE_IDENTITY_PERMISSIONS = {
               "counterparty.parties.read", "product.operational-selection.read",
               "documents.files.read", "documents.files.upload",
               "purchasing.goods-receipts.record", "inventory.labels.read", "inventory.balances.read",
-              "purchasing.requests.approve", "purchasing.requests.withdraw", "purchasing.orders.cancel"),
+              "purchasing.requests.approve", "purchasing.requests.withdraw", "purchasing.orders.cancel",
+              # IP-27 (Purchasing 1.28): the incoming invoice maker (creator) and checker (approver) names.
+              "purchasing.invoices.read", "purchasing.orders.price.read", "purchasing.invoices.import",
+              "purchasing.invoices.match", "purchasing.invoices.finalize", "purchasing.invoices.approve-variance",
+              "purchasing.unordered-commercial-review.decide"),
     # R14: one Inventory recorder with opening/detail reads plus the disposable location-card read,
     # one owner-read-only denied actor, and one dedicated Organization owner-row reader.
     # R19 (user decision 2026-09-27): the disposable r14-transformer adds only the split/merge command name
@@ -622,6 +637,11 @@ def validate_suite_identity(suite: str, extra: dict, actor_ids: list[str]) -> No
                 "finance.allocation.read",
                 "finance.allocation.write",
                 "finance.manual-receipt.amount.read",
+                # IP-27 (Finance 1.39): the checker names of the published credit, official invoice and book value routes.
+                "finance.credits.read",
+                "finance.credits.approve",
+                "finance.official-sales-invoices.approve",
+                "accounting.normal-journal.draft.approve",
             ),
             "fin01-sales-preparer": ("sales.drafts.create", "sales.drafts.read"),
             "fin01-sales-approver": ("sales.drafts.read", "sales.orders.approve"),
@@ -666,14 +686,19 @@ def validate_suite_identity(suite: str, extra: dict, actor_ids: list[str]) -> No
         expected = {
             "pur01-approver": ("BROWSER_PUR01_APPROVER",
                                ("purchasing.orders.read", "purchasing.orders.approve",
-                                "purchasing.requests.approve", "purchasing.orders.cancel")),
+                                "purchasing.requests.approve", "purchasing.orders.cancel",
+                                "purchasing.invoices.read", "purchasing.orders.price.read",
+                                "purchasing.invoices.approve-variance",
+                                "purchasing.unordered-commercial-review.decide")),
             "pur01-reader": ("BROWSER_PUR01_READER", ("purchasing.orders.read",)),
             "pur01-creator": (
                 "BROWSER_PUR01_CREATOR",
                 ("purchasing.orders.create", "purchasing.orders.read",
                  "counterparty.parties.read", "product.operational-selection.read",
                  "documents.files.read", "documents.files.upload",
-                 "purchasing.requests.withdraw"),
+                 "purchasing.requests.withdraw",
+                 "purchasing.invoices.read", "purchasing.orders.price.read", "purchasing.invoices.import",
+                 "purchasing.invoices.match", "purchasing.invoices.finalize"),
             ),
             "pur01-receiver": ("BROWSER_PUR01_RECEIVER",
                                ("purchasing.orders.read", "purchasing.goods-receipts.record")),
