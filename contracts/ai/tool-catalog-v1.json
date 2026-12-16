@@ -268,7 +268,7 @@
     }
    },
    "source": "contracts/ai/decision-index-v1.json",
-   "personalData": "Kişi adları dizin üretiminde [KİŞİ] ile maskelenir (plan D2, AI-D36); e-posta/telefon/kimlik/IBAN kalıpları üretimde ve okumada [GİZLİ] ile maskelenir. İçeriği yerel_kalir etiketli kayıtlar (AI-D34 d) bu Internal araçtan verilmez, yalnız sayılır.",
+   "personalData": "Kişi adları dizin üretiminde [KİŞİ] ile maskelenir (plan D2, AI-D36); e-posta/telefon/kimlik/IBAN kalıpları üretimde ve okumada [GİZLİ] ile maskelenir. Maskeli kayıtlar ve tutar içeren kayıtlar verilir; kapalı veri türünün tanınan değeri dış çıkışta maskelenir (AI-D78, AI-D94). Maskelenmemiş (yerel_kalir) kayıtlar bu Internal araçtan verilmez, yalnız sayılır.",
    "approval": "Paketlenen dizin yalnız şirkette ai.knowledge.approve iznine sahip bir kişinin tam bu paket baytlarını (SHA-256) onaylamasından sonra kaynak olur (AI-D32); onaysız dizinde araç kapalıdır (kullanılamıyor)."
   },
   {
@@ -889,7 +889,7 @@
    "releaseBinding": "Paket API yayın çıktısına girer; yalnız durumu yayinda olan ve kanıtı aynı ağaçta bulunan notlar metniyle yer alır, uygulanmamış özellik anlatılmaz (DALGA_PLANI_v2 A.4 (3)).",
    "noteAccess": "Not, kullanıcı notun saydığı izinlerin hepsine sunucu şirketinde sahipse verilir; göremediği not sayılmaz.",
    "approval": "Paket yalnız ai.knowledge.approve ile onaylandıktan sonra kaynak olur (AI-D32).",
-   "personalData": "Kişi adları üretimde maskelenir (plan D2, AI-D36); yerel_kalir etiketli içerik verilmez, yalnız sayılır (AI-D34 d)."
+   "personalData": "Kişi adları üretimde maskelenir (plan D2, AI-D36); maskeli içerik ve tutar verilir, kapalı veri türünün tanınan değeri dış çıkışta maskelenir (AI-D78, AI-D94); maskelenmemiş (yerel_kalir) içerik verilmez, yalnız sayılır."
   },
   {
    "toolId": "sales.order-status.v1",

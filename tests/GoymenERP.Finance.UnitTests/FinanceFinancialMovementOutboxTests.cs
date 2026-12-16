@@ -82,6 +82,68 @@ public sealed class FinanceFinancialMovementOutboxTests
         Assert.Empty(db.ChangeTracker.Entries());
     }
 
+    [Fact]
+    public void Fns_d224_record_first_pending_expense_is_published_at_record_and_its_rejection_publishes_one_counter_event()
+    {
+        var pending = Expense() with
+        {
+            ApprovedBy = null, ApprovedAtUtc = null,
+            RecordApproval = new(ExpensePaymentRecordApprovalStatusV1.Pending, null, null, null, null)
+        };
+        using (var db = Database())
+        {
+            FinanceFinancialMovementOutboxV1.Expense(db, Context, pending);
+            var row = Assert.Single(db.OutboxMessages.Local);
+            Assert.Equal((FinanceFinancialMovementEventsV1.ExpensePaymentRecorded, RecordedAt), (row.EventType, row.OccurredAtUtc));
+            Assert.Equal(pending, JsonSerializer.Deserialize<FinanceExpensePaymentRecordedV1>(row.PayloadJson, Json)!.Source);
+        }
+
+        // A record-first source never names an approver at the record; an awaiting or decided one is not this event.
+        foreach (var invalid in new[]
+                 {
+                     pending with { ApprovedBy = "SENTETIK-checker", ApprovedAtUtc = RecordedAt },
+                     pending with { RecordApproval = new(ExpensePaymentRecordApprovalStatusV1.AwaitingRecord, null, null, null, null) },
+                     pending with { RecordApproval = new(ExpensePaymentRecordApprovalStatusV1.Approved, "SENTETIK-checker", RecordedAt, null, null) }
+                 })
+        {
+            using var db = Database();
+            Assert.Throws<InvalidOperationException>(() => FinanceFinancialMovementOutboxV1.Expense(db, Context, invalid));
+            Assert.Empty(db.OutboxMessages.Local);
+        }
+
+        var decidedAt = RecordedAt.AddDays(1);
+        var rejecter = Context with { ActorId = "SENTETIK-checker" };
+        var rejected = pending with
+        {
+            Version = "4",
+            RecordApproval = new(ExpensePaymentRecordApprovalStatusV1.Rejected, rejecter.ActorId, decidedAt, "SENTETIK ret",
+                new DateOnly(2026, 11, 18))
+        };
+        using (var db = Database())
+        {
+            FinanceFinancialMovementOutboxV1.ExpenseRejectionReversal(db, rejecter, rejected);
+            var row = Assert.Single(db.OutboxMessages.Local);
+            Assert.Equal((FinanceFinancialMovementEventsV1.ExpensePaymentRejectionReversed, decidedAt, 4L, rejected.Id),
+                (row.EventType, row.OccurredAtUtc, row.AggregateVersion, row.AggregateId));
+            var payload = JsonSerializer.Deserialize<FinanceExpensePaymentRejectionReversedV1>(row.PayloadJson, Json)!;
+            Assert.Equal((row.Id, rejected), (payload.EventId, payload.Source));
+        }
+
+        // Only another person's rejection, with its reason and reversal day, is a counter event.
+        foreach (var (actor, invalid) in new[]
+                 {
+                     (Context, rejected with { RecordApproval = rejected.RecordApproval! with { DecidedBy = Context.ActorId } }),
+                     (rejecter, rejected with { RecordApproval = rejected.RecordApproval! with { ReversalOn = null } }),
+                     (rejecter, pending),
+                     (rejecter, rejected with { ApprovedBy = "SENTETIK-checker" })
+                 })
+        {
+            using var db = Database();
+            Assert.Throws<InvalidOperationException>(() => FinanceFinancialMovementOutboxV1.ExpenseRejectionReversal(db, actor, invalid));
+            Assert.Empty(db.OutboxMessages.Local);
+        }
+    }
+
     private static ExpensePaymentView Expense() => new(Guid.NewGuid(), Company, ExpensePaymentStatus.Recorded,
         new(ExpensePaymentSourceKind.Bank, SourceAccount, Guid.Parse("c0280000-0000-4000-8000-000000000005"),
             new("1250.50", Currency), new("SENTETIK-profile", "7"), new(2026, 11, 17), null, "SENTETIK-reference", "SENTETIK masraf"),

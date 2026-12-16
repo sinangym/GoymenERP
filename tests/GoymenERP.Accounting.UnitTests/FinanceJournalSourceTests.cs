@@ -122,6 +122,39 @@ public sealed class FinanceJournalSourceTests
             Assert.Single(migration.DownOperations.OfType<AddCheckConstraintOperation>()).Sql);
     }
 
+    [Theory]
+    [InlineData("pending", true)]
+    [InlineData("pending-with-approver", false)]
+    [InlineData("approved", false)]
+    [InlineData("rejected", false)]
+    [InlineData("awaiting-record", false)]
+    public void Fns_d224_record_first_expense_is_a_source_only_while_its_approval_is_pending_without_an_approver(
+        string shape, bool accepted)
+    {
+        var envelope = Envelope(false); var root = JsonNode.Parse(envelope.PayloadJson)!;
+        var source = root["source"]!;
+        source["approvedBy"] = null; source["approvedAtUtc"] = null;
+        JsonObject Decision(string status, string? by = null) => new()
+        {
+            ["status"] = status, ["decidedBy"] = by, ["decidedAtUtc"] = by is null ? null : At.ToString("O"),
+            ["rejectionReason"] = status == "Rejected" ? "SENTETIK ret" : null, ["reversalOn"] = status == "Rejected" ? "2026-11-18" : null
+        };
+        switch (shape)
+        {
+            case "pending": source["recordApproval"] = Decision("Pending"); break;
+            case "pending-with-approver":
+                source["recordApproval"] = Decision("Pending"); source["approvedBy"] = "SENTETIK-checker";
+                source["approvedAtUtc"] = At.ToString("O"); break;
+            case "approved": source["recordApproval"] = Decision("Approved", "SENTETIK-checker"); break;
+            case "rejected": source["recordApproval"] = Decision("Rejected", "SENTETIK-checker"); break;
+            case "awaiting-record": source["recordApproval"] = Decision("AwaitingRecord"); break;
+        }
+        var company = new CompanyContext(); company.Set(Company);
+        var changed = envelope with { PayloadJson = root.ToJsonString() };
+        if (accepted) Assert.Equal(("100.01", "3"), (FinanceJournalSourceReaderV1.Read(changed, company) is var fact ? (fact.Amount, fact.Version) : default));
+        else Assert.Throws<OutboxPermanentFailureException>(() => FinanceJournalSourceReaderV1.Read(changed, company));
+    }
+
     internal static WorkInboxEventV1 Envelope(bool transfer)
     {
         var id = Guid.NewGuid(); var sourceId = Guid.NewGuid();

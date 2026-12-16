@@ -166,8 +166,9 @@ public sealed class FinanceBankAccountTests
                 "20261212183211_AddBankAccountCode",
                 "20261214113014_AddReopenedReceivableInstrumentSettlement",
                 "20261214203721_AddCashTreasuryMovements",
-                "20261214230133_AddCashReceiptRejections" },
-            migrations.TakeLast(30));
+                "20261214230133_AddCashReceiptRejections",
+                "20261215110653_AddExpensePaymentRecordApproval" },
+            migrations.TakeLast(31));
         Assert.False(context.Database.HasPendingModelChanges());
     }
 

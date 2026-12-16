@@ -50,7 +50,7 @@ public sealed partial class ExpensePaymentServiceTests
         // The record clock reads the day before the stored date (as when the clock moved back since the draft was saved).
         ExpensePaymentCommandResult answer;
         await using (var recorder = run.Scope("checker", new AllowAll(), new FixedBalance(TreasuryBalanceOutcome.Sufficient),
-            clock: FinanceCashDateTestClock.DayBefore(OccurredOn)))
+            time: FinanceCashDateTestClock.DayBefore(OccurredOn)))
         {
             answer = await recorder.Service.RecordAsync(recorder.Context, Key("record-future"),
                 new RecordExpensePaymentRequest(approved.Id, approved.Version, PaymentConfirmed: true), CancellationToken.None);

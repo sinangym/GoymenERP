@@ -79,6 +79,41 @@ public sealed class FinanceFinancialMovementNormalJournalSourceProviderV1Tests
         Assert.Null(await denied.Provider.ResolveAsync(Company, Source));
     }
 
+    [Fact]
+    public async Task Fns_d224_record_first_expense_stays_a_journal_source_pending_approved_or_rejected_but_never_self_approved()
+    {
+        var pending = Expense() with
+        {
+            ApprovedBy = null, ApprovedAtUtc = null,
+            RecordApproval = new(ExpensePaymentRecordApprovalStatusV1.Pending, null, null, null, null)
+        };
+        var approved = Expense() with
+        {
+            RecordApproval = new(ExpensePaymentRecordApprovalStatusV1.Approved, "SENTETIK-checker", At, null, null)
+        };
+        var rejected = pending with
+        {
+            RecordApproval = new(ExpensePaymentRecordApprovalStatusV1.Rejected, "SENTETIK-checker", At, "SENTETIK ret", Day)
+        };
+        foreach (var value in new[] { pending, approved, rejected })
+        {
+            var fixture = new Fixture(NormalJournalSourceKindsV1.RecordedExpensePayment); fixture.Expense.Value = value;
+            Assert.NotNull(await fixture.Provider.ResolveAsync(Company, Source));
+        }
+
+        foreach (var value in new[]
+                 {
+                     pending with { ApprovedBy = "SENTETIK-checker", ApprovedAtUtc = At },
+                     approved with { ApprovedBy = approved.RecordedBy, RecordApproval = approved.RecordApproval! with { DecidedBy = approved.RecordedBy } },
+                     approved with { RecordApproval = approved.RecordApproval! with { DecidedBy = "SENTETIK-other" } },
+                     pending with { RecordApproval = new(ExpensePaymentRecordApprovalStatusV1.AwaitingRecord, null, null, null, null) }
+                 })
+        {
+            var fixture = new Fixture(NormalJournalSourceKindsV1.RecordedExpensePayment); fixture.Expense.Value = value;
+            Assert.Null(await fixture.Provider.ResolveAsync(Company, Source));
+        }
+    }
+
     private static ExpensePaymentView Expense() => new(Source, Company, ExpensePaymentStatus.Recorded,
         new(ExpensePaymentSourceKind.Bank, Guid.NewGuid(), Guid.NewGuid(), new("10.25", Currency), Profile, Day, null, null, "SENTETIK kaynak açıklaması"),
         "SENTETIK-maker", At, "SENTETIK-checker", At, Actor.ToString("D"), At, true, "3");
