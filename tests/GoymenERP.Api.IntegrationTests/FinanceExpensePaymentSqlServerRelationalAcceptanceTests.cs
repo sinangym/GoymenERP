@@ -403,6 +403,7 @@ public sealed partial class FinanceExpensePaymentSqlServerRelationalAcceptanceTe
             var interceptors = new List<Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor>
             {
                 new AuditSaveChangesInterceptor(collector, companyContext),
+                LegacyExpensePaymentDraftsInterceptor.Instance,
             };
             interceptors.AddRange(extra);
             var options = new DbContextOptionsBuilder<FinanceDbContext>()

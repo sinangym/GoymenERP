@@ -57,6 +57,9 @@ public sealed partial class ExpensePaymentService(
     public const string ApproveCommand = "finance.expense-payment.approve";
     public const string RecordCommand = "finance.expense-payment.record";
 
+    /// <summary>FNS-D208: the legacy approve command refuses a record-first payment (its approval comes after the record).</summary>
+    public const string RecordsFirstCode = "expense_payment_records_first";
+
     private const string EntityType = "Finance.ExpensePayment";
     private const int ApprovedTreasuryAccountStatus = 2;
     private const int CashAccountPassivationChange = 1;
@@ -138,6 +141,8 @@ public sealed partial class ExpensePaymentService(
                 Status = ExpensePaymentStatuses.Draft,
                 PreparedBy = context.ActorId,
                 PreparedAtUtc = now,
+                // FNS-D208: every payment prepared from now on is recorded first and approved afterwards.
+                RecordApproval = ExpensePaymentRecordApprovals.AwaitingRecord,
             };
             Apply(row, preparation);
             dbContext.ExpensePayments.Add(row);
@@ -191,6 +196,9 @@ public sealed partial class ExpensePaymentService(
             return await TerminalAsync(context, ApproveCommand, action, keyHash, payloadHash, row.Id,
                 Refused(context, CommandOutcome.VersionConflict, Issue("expectedVersion", "version_conflict")),
                 cancellationToken);
+        // FNS-D208: a record-first payment is approved only after its record (ApproveRecordedAsync), never before it.
+        if (row.RecordApproval is not null)
+            return Refused(context, CommandOutcome.ValidationFailed, Issue("paymentId", RecordsFirstCode));
         if (!ExpensePaymentValidator.CanApprove(ToStatus(row.Status), row.PreparedBy, context.ActorId, request))
             return Refused(context, CommandOutcome.ValidationFailed, Issue("paymentId", "payment_approval_invalid"));
         // FNS-D118: a reviser of the draft is a preparer and cannot approve it.
@@ -280,7 +288,9 @@ public sealed partial class ExpensePaymentService(
             return await TerminalAsync(context, RecordCommand, action, keyHash, payloadHash, row.Id,
                 Refused(context, CommandOutcome.VersionConflict, Issue("expectedVersion", "version_conflict")),
                 cancellationToken);
-        var recordIssues = ExpensePaymentValidator.ValidateRecord(ToStatus(row.Status), request);
+        // FNS-D208: a payment prepared in the record-first order is recorded from its draft; an earlier one after its approval.
+        var recordFirst = row.RecordApproval is not null;
+        var recordIssues = ExpensePaymentValidator.ValidateRecord(ToStatus(row.Status), request, recordFirst);
         if (recordIssues.Count > 0) return Refused(context, CommandOutcome.ValidationFailed, [.. recordIssues]);
 
         var preparation = Preparation(row);
@@ -354,11 +364,14 @@ public sealed partial class ExpensePaymentService(
         row.RecordedBy = context.ActorId;
         row.RecordedAtUtc = now;
         row.PaymentConfirmed = true;
+        // FNS-D208: a record-first payment now waits for a person other than its recorder; the balance changed already.
+        if (recordFirst) row.RecordApproval = ExpensePaymentRecordApprovals.Pending;
         row.Version = checked(row.Version + 1);
         var result = Succeeded(context, row);
         AddCommand(context, RecordCommand, keyHash, payloadHash, row.Id, result, now);
         Audit(context, metadata, row, envelopes.Record, "finance.expense-payment.recorded.v1", "Record",
             versionBefore, before);
+        // FNS-D224: the accounting event is published at the record in both orders (record-first: still pending approval).
         FinanceFinancialMovementOutboxV1.Expense(dbContext, context, View(row));
         if (await FenceAsync(context, action, row.Id, cancellationToken) is { } beforeSave) return beforeSave;
         return await SaveAsync(context, RecordCommand, action, keyHash, payloadHash, cancellationToken) ?? result;
@@ -387,12 +400,17 @@ public sealed partial class ExpensePaymentService(
         var again = await permissions.CheckAsync(context, FinanceAction.ReadExpensePayments, null, cancellationToken);
         if (again != PermissionDecision.Allowed || !SameContext(context)) return ReadFailure<ExpensePaymentPage>(again);
         var page = rows.Take(PageSize).ToArray();
+        var rejections = await RejectionsAsync(page, cancellationToken);
+        var final = await permissions.CheckAsync(context, FinanceAction.ReadExpensePayments, null, cancellationToken);
+        if (final != PermissionDecision.Allowed || !SameContext(context)) return ReadFailure<ExpensePaymentPage>(final);
+        if (rejections is null) return new ReadResult<ExpensePaymentPage>(ReadOutcome.Unavailable, null);
         var next = rows.Count > PageSize
             ? DraftListCursor.Encode(context.CompanyId, page[^1].PreparedAtUtc, page[^1].Id)
             : null;
         return new ReadResult<ExpensePaymentPage>(
             ReadOutcome.Found,
-            new ExpensePaymentPage(context.CompanyId, page.Select(View).ToArray(), next));
+            new ExpensePaymentPage(context.CompanyId,
+                page.Select(row => View(row, rejections.GetValueOrDefault(row.Id))).ToArray(), next));
     }
 
     public async Task<ReadResult<ExpensePaymentView>> DetailAuthorizedAsync(
@@ -407,12 +425,14 @@ public sealed partial class ExpensePaymentService(
             return ReadFailure<ExpensePaymentView>(decision);
         var row = await dbContext.ExpensePayments.AsNoTracking()
             .SingleOrDefaultAsync(candidate => candidate.Id == paymentId, cancellationToken);
+        var rejections = row is null ? new Dictionary<Guid, ExpensePaymentRejectionRow>() : await RejectionsAsync([row], cancellationToken);
         var again = await permissions.CheckAsync(context, FinanceAction.ReadExpensePayments, paymentId,
             cancellationToken);
         if (again != PermissionDecision.Allowed || !SameContext(context)) return ReadFailure<ExpensePaymentView>(again);
+        if (rejections is null) return new ReadResult<ExpensePaymentView>(ReadOutcome.Unavailable, null);
         return row is null
             ? new ReadResult<ExpensePaymentView>(ReadOutcome.NotFound, null)
-            : new ReadResult<ExpensePaymentView>(ReadOutcome.Found, View(row));
+            : new ReadResult<ExpensePaymentView>(ReadOutcome.Found, View(row, rejections.GetValueOrDefault(row.Id)));
     }
 
     public async Task<ReadResult<ExpenseItemCatalogView>> ExpenseItemsAuthorizedAsync(
@@ -749,7 +769,8 @@ public sealed partial class ExpensePaymentService(
         string eventType,
         string operation,
         long? versionBefore,
-        string before) => auditEvents.Enqueue(new AuditEventDraft(
+        string before,
+        string? approvalContextJson = null) => auditEvents.Enqueue(new AuditEventDraft(
             context.CompanyId,
             eventType,
             EntityType,
@@ -764,7 +785,7 @@ public sealed partial class ExpensePaymentService(
             before,
             AuditJson(row),
             "Cariye bagli olmayan masraf odemesi",
-            ApprovalContextJson: null,
+            ApprovalContextJson: approvalContextJson,
             AuditAiInvolvement.None,
             AiContextJson: null,
             envelope.SourceChannel,
@@ -829,11 +850,44 @@ public sealed partial class ExpensePaymentService(
         new MoneyText(row.AmountText, row.CurrencyId), new ProfileReference(row.ProfileId, row.ProfileVersion),
         row.OccurredOn, row.ValueOn, row.Reference, row.Description);
 
-    private static ExpensePaymentView View(ExpensePaymentRow row) => new ExpensePaymentView(
+    private static ExpensePaymentView View(ExpensePaymentRow row) => View(row, rejection: null);
+
+    /// <summary>
+    /// The payment as the client sees it. A record-first payment carries its after-record state; a rejected one needs its
+    /// rejection row (a rejected payment without it is not a readable payment).
+    /// </summary>
+    private static ExpensePaymentView View(ExpensePaymentRow row, ExpensePaymentRejectionRow? rejection) => new ExpensePaymentView(
         row.Id, row.CompanyId, ToStatus(row.Status), Preparation(row),
         row.PreparedBy, row.PreparedAtUtc,
         row.ApprovedBy, row.ApprovedAtUtc, row.RecordedBy, row.RecordedAtUtc, row.PaymentConfirmed,
-        VersionText(row.Version), FinanceDocumentNumbering.View(row));
+        VersionText(row.Version), FinanceDocumentNumbering.View(row), RecordApprovalView(row, rejection));
+
+    private static ExpensePaymentRecordApprovalView? RecordApprovalView(ExpensePaymentRow row,
+        ExpensePaymentRejectionRow? rejection) => row.RecordApproval switch
+    {
+        null => null,
+        ExpensePaymentRecordApprovals.AwaitingRecord => new(ExpensePaymentRecordApprovalStatusV1.AwaitingRecord, null, null, null, null),
+        ExpensePaymentRecordApprovals.Pending => new(ExpensePaymentRecordApprovalStatusV1.Pending, null, null, null, null),
+        ExpensePaymentRecordApprovals.Approved => new(ExpensePaymentRecordApprovalStatusV1.Approved, row.ApprovedBy,
+            row.ApprovedAtUtc, null, null),
+        ExpensePaymentRecordApprovals.Rejected when rejection is not null && rejection.PaymentId == row.Id =>
+            new(ExpensePaymentRecordApprovalStatusV1.Rejected, rejection.RejectedBy, rejection.RejectedAtUtc, rejection.Reason,
+                rejection.OccurredOn),
+        _ => throw new InvalidOperationException("Masraf odemesi kayit sonrasi onay durumu okunamadi."),
+    };
+
+    /// <summary>The rejection rows of the rejected record-first payments among <paramref name="rows"/>; null when one is missing.</summary>
+    private async Task<IReadOnlyDictionary<Guid, ExpensePaymentRejectionRow>?> RejectionsAsync(
+        IReadOnlyCollection<ExpensePaymentRow> rows, CancellationToken cancellationToken)
+    {
+        var rejected = rows.Where(row => row.RecordApproval == ExpensePaymentRecordApprovals.Rejected)
+            .Select(row => row.Id).ToArray();
+        if (rejected.Length == 0) return new Dictionary<Guid, ExpensePaymentRejectionRow>();
+        var found = await dbContext.ExpensePaymentRejections.AsNoTracking()
+            .Where(row => rejected.Contains(row.PaymentId)).ToListAsync(cancellationToken);
+        return found.Count == rejected.Length && found.Select(row => row.PaymentId).Distinct().Count() == rejected.Length
+            ? found.ToDictionary(row => row.PaymentId) : null;
+    }
 
     private static ExpensePaymentCommandResult Succeeded(FinanceContext context, ExpensePaymentRow row) =>
         new ExpensePaymentCommandResult(CommandOutcome.Succeeded, View(row), IsReplay: false, context.CorrelationId, []);
@@ -869,6 +923,7 @@ public sealed partial class ExpensePaymentService(
         row.ApprovedBy,
         row.RecordedBy,
         row.PaymentConfirmed,
+        recordApproval = row.RecordApproval,
     }, new JsonSerializerOptions(JsonSerializerDefaults.Web));
 }
 

@@ -137,7 +137,7 @@ public sealed partial class FinanceExpensePaymentSqlServerRelationalAcceptanceTe
         var company = new CompanyContext(); company.Set(CompanyA); var audit = new AuditEventCollector();
         var options = new DbContextOptionsBuilder<FinanceDbContext>().UseSqlServer(run.Factory.DatabaseConnectionString,
             sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", FinanceDbContext.Schema))
-            .AddInterceptors(new AuditSaveChangesInterceptor(audit, company));
+            .AddInterceptors(new AuditSaveChangesInterceptor(audit, company), LegacyExpensePaymentDraftsInterceptor.Instance);
         if (interceptor is not null) options.AddInterceptors(interceptor);
         var db = new FinanceDbContext(options.Options, company);
         IFinanceDocumentNumberReservationV1 real = new SettingsFinanceDocumentNumberReservationV1(db, numbers);
