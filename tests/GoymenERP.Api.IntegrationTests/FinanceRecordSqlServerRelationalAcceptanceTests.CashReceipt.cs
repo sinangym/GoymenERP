@@ -24,8 +24,10 @@ public sealed partial class FinanceRecordSqlServerRelationalAcceptanceTests
     private const string CashRecorder = "SENTETIK-cash-receipt-recorder";
     private const string CashDecider = "SENTETIK-cash-receipt-decider";
     // FNS-D214: the decision day of the fixed clock below (09:00 UTC is 12:00 in Europe/Istanbul, the same calendar day).
-    private static readonly DateOnly RejectionDay = OccurredOn.AddDays(2);
-    private static readonly DateTimeOffset RejectionNow = new(RejectionDay.ToDateTime(new TimeOnly(9, 0)), TimeSpan.Zero);
+    // Properties, not static readonly fields: OccurredOn is a static field of another partial file, and C# does not order
+    // static initializers across partial files, so a field here could read OccurredOn before it is set (year 1).
+    private static DateOnly RejectionDay => OccurredOn.AddDays(2);
+    private static DateTimeOffset RejectionNow => new(RejectionDay.ToDateTime(new TimeOnly(9, 0)), TimeSpan.Zero);
 
     [SqlServerFact]
     public async Task A_cash_receipt_is_recorded_then_approved_or_rejected_against_the_cash_book_and_its_checks_and_Down_guard_hold()
