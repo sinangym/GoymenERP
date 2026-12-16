@@ -61,7 +61,7 @@ public sealed class AccountingShellCapabilityProvider : IShellCapabilityProvider
     /// approve, reverse and reverse-approve; purchase cost difference prepare and approve; manufacturing cost difference
     /// prepare and approve; invoice line COGS prepare and approve. No role or user receives any name here.</para>
     /// </summary>
-    // 1.23: staged narrow classification route; no broad queue read or automatic grant.
+    // 1.23: narrow classification route (published by IP-27 in 1.25); no broad queue read or automatic grant.
     // 1.24 IP-27: the ten stock cost routes are published; registration grants nothing.
     // 1.25 IP-27: the account plan, fiscal classification, posting mapping (read, prepare, activate), source voucher
     // (list, approve) routes and the journal reversal propose control and approval route are published; the approval

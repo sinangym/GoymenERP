@@ -115,6 +115,11 @@ test.describe.serial('IP-27 Accounting 1.25 setup routes and reversal approval r
     await asActor(context, env.seed.preparerActor)
     const seen = watch(page)
     for (const route of SETUP) await expectOpen(page, route)
+    // The posting mapping controls follow their names: the preparer holds read + prepare, not activate, so the prepare
+    // form is shown and no activate button is (the activate AND side is in the real-SQL grant matrix).
+    await expectOpen(page, '/muhasebe/hesap-eslemeleri')
+    await expect(page.getByText('Yeni sürüm hazırla', { exact: true }).first()).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByRole('button', { name: 'Bu sürümü etkinleştir' })).toHaveCount(0)
     expect(seen.refused, 'no Accounting read of a published route is refused or failed').toEqual([])
     expect(seen.writes, 'the walk sends no Accounting command').toEqual([])
   })

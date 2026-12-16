@@ -24,8 +24,10 @@
  *            not-found block and send no Accounting request;
  *   ACC01-08 company B: the preparer's GSP context lists no GDC period;
  *   ACC01-09 (ACC-V1 reversal UI, phase 1) the preparer opens the posted journal from M-04 on the published M-04
- *            detail, closes and reopens it, and M-06 Mizan totals exactly its posted lines; the reversal propose
- *            control and approval screen stay staged; the approver (no journal name) gets neither screen.
+ *            detail, closes and reopens it, and M-06 Mizan totals exactly its posted lines; IP-27 (Accounting 1.25):
+ *            the published reversal propose control is shown to the preparer (journals read + reverse propose), and
+ *            the approval screen stays not-found for the preparer (no reverse approve name); the approver (no journal
+ *            name) gets neither screen.
  *   ACC01-10 selects an authorized recorded Finance source and approved accounts by visible labels, saves a normal
  *            draft, closes/reopens the same record, approves it and follows the posted journal into M-06.
  *
@@ -124,9 +126,11 @@ async function expectJournalDetail(page: Page, detail: JournalDetailRead) {
   const totals = page.locator('table tfoot tr[data-totals="balanced"]').getByRole('cell')
   await expect(totals.nth(0)).toHaveText(trAmount(detail.journal.totalDebit))
   await expect(totals.nth(1)).toHaveText(trAmount(detail.journal.totalCredit))
-  // ACC-V1 phase 1: the reversal PROPOSE control of this detail is staged — no heading, no button.
-  await expect(page.getByRole('heading', { name: 'Ters kayıt öner' })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Ters kayıt öner' })).toHaveCount(0)
+  // IP-27 (Accounting 1.25): the reversal PROPOSE control is published; this detail's reader (the preparer) holds
+  // accounting.journals.read and accounting.journal.reverse.propose, so the panel and its button are shown. Nothing is
+  // sent here: the propose command itself is exercised by acc01-ip27-stock-cost-routes.spec.ts (IP27-ACC-05).
+  await expect(page.getByRole('heading', { name: 'Ters kayıt öner' })).toHaveCount(1)
+  await expect(page.getByRole('button', { name: 'Ters kayıt öner' })).toHaveCount(1)
 }
 
 test.describe.serial('ACC-01 periods and reads (real API, real SQL)', () => {
@@ -435,7 +439,8 @@ test.describe.serial('ACC-01 periods and reads (real API, real SQL)', () => {
     expect((await read).status()).toBe(200)
     await expectJournalDetail(page, detail)
 
-    // The reversal APPROVAL screen stays staged: the neutral not-found block, and no proposal is read.
+    // The reversal APPROVAL screen needs accounting.journal.reverse.approve, which the preparer does not hold: the
+    // neutral not-found block, and no proposal is read.
     await page.goto(`/muhasebe/ters-kayit-onay/${randomUUID()}`)
     await expect(page.locator('[data-state="not-found"]')).toBeVisible({ timeout: 30_000 })
 

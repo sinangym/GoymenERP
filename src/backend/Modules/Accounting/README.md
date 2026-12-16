@@ -723,6 +723,9 @@ yayına alınır; izin verilmez (grant insan kapısı, ROL-D30).
   (`accounting.journal.reverse.approve`, şirket geneli) yalnız bağlam şirketindeki öneriyi döndürür; okuma öncesi ve
   sonrası izin yeniden ölçülür; başka şirketin veya bilinmeyen öneri 404'tür; kayıt, audit veya outbox yazmaz;
   yanıt `private, no-store`. Yeni izin adı yok.
-- Kabul: gerçek SQL `AccountingShellCapabilitySqlServerRelationalAcceptanceTests` (stok maliyeti matrisi) ve
-  `AccountingApiSqlServerRelationalAcceptanceTests.The_reversal_proposal_read_answers_only_the_approver_of_its_company_and_writes_nothing`;
-  tarayıcı `acc01-ip27-stock-cost-routes.spec.ts` (yapay öneriyi onaylayan onay ekranında açar).
+- Kabul: gerçek SQL `AccountingShellCapabilitySqlServerRelationalAcceptanceTests` (1.24 stok maliyeti matrisi ve 1.25
+  kurulum/ters kayıt matrisi: her AND tarafı tek başına, şirket ayrımı, saha kapsamı) ve
+  `AccountingApiSqlServerRelationalAcceptanceTests.The_reversal_proposal_read_answers_only_the_approver_of_its_company_and_writes_nothing`
+  (saha kapsamlı onay adı da okuyamaz); tarayıcı `acc01-ip27-stock-cost-routes.spec.ts` (kurulum rotaları, eşleme
+  hazırla görünür/etkinleştir yok, yapay öneriyi onaylayan onay ekranında açar) ve `acc01-periods-and-reads.spec.ts`
+  ACC01-09 (yayındaki ters kayıt öner kontrolü hazırlayana görünür).
