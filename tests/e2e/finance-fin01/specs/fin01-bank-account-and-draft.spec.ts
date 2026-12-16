@@ -186,6 +186,8 @@ test.describe.serial('FIN-01 bank account and draft (real API, real SQL)', () =>
       moneyMovementEligible: true,
       branchName: null,
       branchCode: null,
+      // YOL-D118: the optional short code travels with the proposal (null when not given).
+      code: null,
       iban: IBAN,
       accountNumber: null,
     })
