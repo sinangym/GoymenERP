@@ -4,6 +4,7 @@ using GoymenERP.Modules.Counterparty.Application.Contracts;
 using GoymenERP.Modules.Finance.Contracts;
 using GoymenERP.Modules.Finance.Infrastructure;
 using GoymenERP.Modules.Reporting.Domain;
+using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace GoymenERP.Api.IntegrationTests;
@@ -13,7 +14,10 @@ namespace GoymenERP.Api.IntegrationTests;
 /// real receipt, reversal, portfolio and allocation services wrote. Each named account is the authorized all-time summary's own
 /// rule run in SQL (equal totals per currency), an account without facts is answered with none, company B's port answers only
 /// company B's own fact for the same ids (the company-filtered EF queries), and each currency's TL figure is the FX-A calculator at
-/// the SENTETIK rate of the day. The port never measures an authority (the report centre fences).
+/// the SENTETIK rate of the day. The port never measures an authority (the report centre fences). The REAL Counterparty account
+/// directory port of the host (#1469 review P2-1: its explicit company predicate is the only fence of an unfiltered table) lists
+/// under each company only that company's accounts, the same party's account in the other company never crossing, a passive
+/// account included, in account id order; an unresolved company is refused.
 /// </summary>
 public sealed partial class FinancePartyLedgerSqlServerRelationalAcceptanceTests
 {
@@ -22,8 +26,37 @@ public sealed partial class FinancePartyLedgerSqlServerRelationalAcceptanceTests
     {
         await using var run = await Run.StartAsync();
         await run.SeedStoryAsync();
-        var movementFree = (Party: Guid.NewGuid(), Account: Guid.NewGuid());
+        // The ids differ from Account only in their last byte, so SQL Server's uniqueidentifier order is the written order.
+        var movementFree = (Party: Guid.Parse("7e1d2c3b-4a59-4687-9a0b-1c2d3e4f5b0c"),
+            Account: Guid.Parse("7e1d2c3b-4a59-4687-9a0b-1c2d3e4f5b09"));
+        var sharedPartyAccountInB = Guid.Parse("7e1d2c3b-4a59-4687-9a0b-1c2d3e4f5b0a");
+        var onlyB = (Party: Guid.Parse("7e1d2c3b-4a59-4687-9a0b-1c2d3e4f5b0d"), Account: Guid.Parse("7e1d2c3b-4a59-4687-9a0b-1c2d3e4f5b0b"));
+        await SeedDirectoryAsync(run.Factory.DatabaseConnectionString, movementFree, sharedPartyAccountInB, onlyB);
         var day = new DateOnly(2026, 12, 19);
+
+        var directoryA = await DirectoryAsync(run, CompanyA);
+        var directoryB = await DirectoryAsync(run, CompanyB);
+        Assert.Equal((CompanyA, false), (directoryA.CompanyId, directoryA.HasMore));
+        Assert.Equal(
+            [
+                new CounterpartyCompanyAccountDirectoryEntryV1(Party, Account, "CAR-991431", "SENTETIK Bakiye Listesi Cari A.Ş.",
+                    "SENTETIK Bakiye"),
+                new CounterpartyCompanyAccountDirectoryEntryV1(movementFree.Party, movementFree.Account, "CAR-991432",
+                    "SENTETIK Hareketsiz Pasif Cari", null),
+            ],
+            directoryA.Items);
+        Assert.Equal((CompanyB, false), (directoryB.CompanyId, directoryB.HasMore));
+        Assert.Equal([(Party, sharedPartyAccountInB), (onlyB.Party, onlyB.Account)],
+            directoryB.Items.Select(item => (item.PartyId, item.CompanyAccountId)));
+        Assert.Equal(("CAR-991431", "CAR-991433"), (directoryB.Items[0].PartyCode, directoryB.Items[1].PartyCode));
+        var cut = await DirectoryAsync(run, CompanyA, limit: 1);
+        Assert.True(cut.HasMore);
+        Assert.Equal([Account], cut.Items.Select(item => item.CompanyAccountId));
+        await using (var unresolved = run.Factory.Services.CreateAsyncScope())
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(() => unresolved.ServiceProvider
+                .GetRequiredService<ICounterpartyCompanyAccountDirectoryReadPortV1>().ListAsync(10));
+        }
 
         PartyBalanceView summary;
         await using (var reader = run.Ledger(CompanyA))
@@ -87,6 +120,54 @@ public sealed partial class FinancePartyLedgerSqlServerRelationalAcceptanceTests
         Assert.IsType<FinancePartyBalanceListReadPortV1>(host.ServiceProvider.GetRequiredService<IFinancePartyBalanceListReadPortV1>());
         Assert.IsType<GoymenERP.Modules.Counterparty.Infrastructure.Persistence.CounterpartyCompanyAccountDirectoryReadPortV1>(
             host.ServiceProvider.GetRequiredService<ICounterpartyCompanyAccountDirectoryReadPortV1>());
+    }
+
+    /// <summary>The host's own directory port in a scope whose request company is <paramref name="company"/>.</summary>
+    private static async Task<CounterpartyCompanyAccountDirectoryV1> DirectoryAsync(Run run, Guid company, int limit = 10)
+    {
+        await using var scope = run.Factory.Services.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<ICompanyContext>().Set(company);
+        return await scope.ServiceProvider.GetRequiredService<ICounterpartyCompanyAccountDirectoryReadPortV1>().ListAsync(limit);
+    }
+
+    /// <summary>
+    /// SENTETIK Counterparty rows: company A holds the story's (Party, Account) and a passive, movement-free account; company B
+    /// holds the same party under its own account and a party of its own. Parties are group-wide, accounts carry the company.
+    /// </summary>
+    private static async Task SeedDirectoryAsync(string connectionString, (Guid Party, Guid Account) movementFree, Guid sharedPartyAccountInB,
+        (Guid Party, Guid Account) onlyB)
+    {
+        await using var connection = new SqlConnection(connectionString);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText =
+            """
+            INSERT INTO [counterparty].[Parties]
+                ([Id], [Code], [Kind], [LegalName], [TradeName], [IsActive], [Version], [CreatedAtUtc], [UpdatedAtUtc])
+            VALUES
+                (@Party, N'CAR-991431', N'LegalEntity', N'SENTETIK Bakiye Listesi Cari A.Ş.', N'SENTETIK Bakiye', 1, 1, @Now, @Now),
+                (@MovementFreeParty, N'CAR-991432', N'LegalEntity', N'SENTETIK Hareketsiz Pasif Cari', NULL, 1, 1, @Now, @Now),
+                (@OnlyBParty, N'CAR-991433', N'LegalEntity', N'SENTETIK Yalnız B Cari', NULL, 1, 1, @Now, @Now);
+
+            INSERT INTO [counterparty].[CompanyPartyAccounts]
+                ([Id], [CompanyId], [PartyId], [Roles], [ExternalIntegrationCode], [IsActive], [Version], [CreatedAtUtc], [UpdatedAtUtc])
+            VALUES
+                (@Account, @CompanyA, @Party, 0, NULL, 1, 1, @Now, @Now),
+                (@MovementFreeAccount, @CompanyA, @MovementFreeParty, 0, NULL, 0, 2, @Now, @Now),
+                (@SharedPartyAccountInB, @CompanyB, @Party, 0, NULL, 1, 1, @Now, @Now),
+                (@OnlyBAccount, @CompanyB, @OnlyBParty, 0, NULL, 1, 1, @Now, @Now);
+            """;
+        command.Parameters.AddWithValue("@Party", Party);
+        command.Parameters.AddWithValue("@Account", Account);
+        command.Parameters.AddWithValue("@MovementFreeParty", movementFree.Party);
+        command.Parameters.AddWithValue("@MovementFreeAccount", movementFree.Account);
+        command.Parameters.AddWithValue("@SharedPartyAccountInB", sharedPartyAccountInB);
+        command.Parameters.AddWithValue("@OnlyBParty", onlyB.Party);
+        command.Parameters.AddWithValue("@OnlyBAccount", onlyB.Account);
+        command.Parameters.AddWithValue("@CompanyA", CompanyA);
+        command.Parameters.AddWithValue("@CompanyB", CompanyB);
+        command.Parameters.AddWithValue("@Now", new DateTimeOffset(2026, 12, 19, 8, 0, 0, TimeSpan.Zero));
+        Assert.Equal(7, await command.ExecuteNonQueryAsync());
     }
 
     private static FinancePartyBalanceListReadPortV1 BalanceListPort(IPartyLedgerService ledger, Guid company, IFinanceTryRateSourceV1 rates)
