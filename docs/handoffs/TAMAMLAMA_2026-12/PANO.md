@@ -92,7 +92,7 @@ Durum yalnız kanıtla değişir. Kanıtı olmayan iş “tamamlandı” sayılm
 | [AG-179](kartlar/AG-179.md) | Dilme: net en girişi ve eksiklik gösterimi (MRK-231) | UX/menü oturumu (tek ön yüz yazarı) | Kesime kadar (25 Aralık) | K2 | — | Açık |
 | [AG-180](kartlar/AG-180.md) | Boy kesme: ilk onay ve yeniden onayda motor reddi (MRK-235) | H oturumu | Kesime kadar (25 Aralık) | K3 | — | Açık |
 | [AG-181](kartlar/AG-181.md) | Boyama: dört sayısal alanın doldurulması ve korunması | UX/menü oturumu (tek ön yüz yazarı) | Kesime kadar (25 Aralık) | K2 | — | Açık |
-| [AG-182](kartlar/AG-182.md) | Boru/profil: TUB-004 birim kg hassasiyeti | H oturumu (yedek: `hazirlik/21` §6.4) | Kesime kadar (25 Aralık) | K3 | — | Açık |
+| [AG-182](kartlar/AG-182.md) | Boru/profil: TUB-004 birim kg hassasiyeti | H oturumu (yedek yok: `hazirlik/21` §6.4) | Kesime kadar (25 Aralık) | K3 | — | Açık |
 
 ## Korunan çalışma (O-1, 19 Aralık 2026)
 

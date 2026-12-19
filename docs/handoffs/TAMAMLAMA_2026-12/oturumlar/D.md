@@ -4,7 +4,7 @@ Rolün: bu görevlerin tek sahibi geliştirme oturumusun. Önce AGENTS.md, docs/
 
 SIRA: AG-006 → AG-064 → AG-046 → AG-034 → AG-039
 
-R10 EKİ (20 Aralık): AG-058-37 / ROL-D49 — görünüm amaçlı kurulum durumu okuması ile ilk yönetici ataması ayrı tutulur. AssignFirstAdmin yetkisi verilmez ve atanmaz (grant/rol insan kapısı).
+R10 EKİ (20 Aralık): AG-058-37 / ROL-D49 — görünüm amaçlı kurulum durumu okuması ile ilk yönetici ataması ayrı tutulur. AssignFirstAdmin yetkisi verilmez ve atanmaz (grant/rol insan kapısı). Yalnız görebilen kişi listeyi okur, ilk yönetici atayamaz; ekran ve servis izini doğrula. Hazırlayan sonradan yetkisini kaybederse bekleyen atama: ayrı karar sorusu (NEEDS-SINAN), tahmin etme.
 
 İŞ
 - AG-006: "kendi / tüm kayıtlar" veri kapsamı ve fiyat görme için sunucu tarafı politika çekirdeği (Identity). Modüllerin okuma servislerine bağlanması başka oturumların dosyası: her modül için gereken bağlantıyı devir notunda listele, kendin yazma. Belirsiz yetkiyi GENİŞLETME; varsayılan en dar kapsam.

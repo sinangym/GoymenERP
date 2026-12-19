@@ -1,7 +1,8 @@
 # R10 — tek tek işlem yetkisi, tren kuyruğu ve dört hat (20 Aralık 2026)
 
 Kaynak: Sinan'ın R10 talimatı (bu oturuma 20 Aralık'ta, R9'dan sonra ulaştı). Önceki kayıt: `hazirlik/20`.
-Bu dosya tek R10 kaydıdır. R10 ikinci kez gelirse yeni işlem, kart veya kullanım üretilmez.
+Bu dosya tek R10 kaydıdır. R10 ikinci kez (tam metniyle) geldi: yeni işlem, kart veya kullanım üretilmedi; yalnız bu
+kayıttaki ayrıntılar tam metne göre tamamlandı ve §6.4 düzeltildi.
 
 Okuma anı: 19 Aralık 2026 22.58 UTC (20 Aralık 01.58 TR). Bu kayıtta hiçbir tren veya main işlemi yapılmadı.
 
@@ -9,7 +10,7 @@ Okuma anı: 19 Aralık 2026 22.58 UTC (20 Aralık 01.58 TR). Bu kayıtta hiçbir
 |---|---|
 | main | `e0917ca4db55dbd1796c0c48115b00602cb51dc6` |
 | claude/tren-13 | `7040b66cf6d22e2faa124efeea4e60d0d8696d9d` (main'in 150 commit önünde, 0 geride, 123 dosya) |
-| A (claude/baglanti-talepler-20261220) | `e3579d35…` (R9 devri, `hazirlik/20` §12.6) |
+| A (claude/baglanti-talepler-20261220) | `e3579d358c7ea9b4fadfb7196ccdc3fe650d4977` (R9 devri, `hazirlik/20` §12.6) |
 | B (claude/belge-yazdirma-20261220) | `4fcfa7263eddc30565e7b012856fe223e252f650` |
 | Doküman dalı (R10 öncesi) | `032b34318b58be2daffa2a2f6c4888df17e31775` |
 
@@ -129,12 +130,18 @@ Eksik bir kaydı tamamlamak için bağımsız hazır PR bekletilmez. #1492 yenid
 | #1471 → #1475 | İP-15 masraf merkezi / demirbaş sınıfı (K3) | #1475 tabanı #1471 | `919965e3262b…` / `42f2b62e7eb7…` | Taslak | Önce #1471'in çakışması | #1471 çakışma çözümü |
 | #1469 → #1474 → {#1481, #1478} ; #1478 → {#1484, #1482} ; #1482 → #1487 | Raporlar (UX) | zincir | `0b1437c1ae…`, `e0f36bf50d…`, `415105237d…`, `75b6f37bff…`, `08e01853b2…`, `c653fd5bee…`, `74af35315c…` | Taslak | Sıra zorunlu. #1469 bitmeden PartyLedgerService.cs'e ikinci yazar yok. #1478 SalesModuleExtensions.cs'i değiştirir (§7) | #1469 |
 | #1476 | İP-08 M1 mutabakat çekirdeği | tren @ 507943f1 | `8b8a4e6491aa565be64317956e5c7c6b960b1618` | Taslak | Muhasebe snapshot ve OpenAPI için birleşik adayda tek sahip gerekir | Sahip adlandırılır |
-| #1477 | İP-17 K1 Mikro aktarım çekirdeği | tren @ 507943f1 | `a0bd4214a5b049928827c2b7edc7477e3e0054b6` | Taslak | #1476'dan ayrı; aynı snapshot/OpenAPI sahibi kuralı. İptal edilen kontrol başarı sayılmaz | Sahip adlandırılır |
+| #1477 | İP-17 K1 Mikro aktarım çekirdeği (M1 içeriğini kapsamaz) | tren @ 507943f1 | `a0bd4214a5b049928827c2b7edc7477e3e0054b6` | Taslak | #1476'dan ayrı; aynı snapshot/OpenAPI sahibi kuralı. İptal edilen kontrol başarı sayılmaz | Sahip adlandırılır |
 | #1483 ⊂ #1486 | MFG tarayıcı fikstürü / suite | tren @ 507943f1 | `6fcaa962a142…` / `3990034af96b…` | Taslak | Ortak commit bir kez uygulanır | #1486 tek işlem adayı |
 | #1489 | L04 yükleme yolculuğu testi | tren @ 7040b66c | `e0843354b00676bea989b11884490d0f02e2ee14` | Taslak | "Tek başına 8/10, #1491 ile 10/10" iddiası birleşik SHA kanıtı ister | Birleşik SHA koşusu (ayrı onay) |
 | #1491 | Kantar farkı okuma yeteneği | tren @ 7040b66c | `97aacf469571405cdfe93917768a221d1df9a110` | Taslak | ShellCapabilityRegistryAuthorities değişiyor (ortak). MRK-205/208'i çözmez | — |
 
 Testler zayıflatılmaz, atlanmaz, karantinaya alınmaz.
+
+**#1476 / #1477 tarih ayrımı (#1189 yorum 7875554458):** belge tarihi ile Finans kabul tarihi ayrı kalır; muhasebe tarihi
+kendiliğinden değiştirilmez. Açıklanabilir dönem farkı örneği (sentetik): alış faturası belge tarihi 31 Aralık, Finans
+kabulü 2 Ocak. Fiş belge tarihiyle Aralık'a, kabul kaydı Ocak'a düşer; Aralık mizanı ile kabul tarihine göre okunan alt
+defter arasında bu tutar kadar fark görünür ve fark kalemi belge kimliğiyle açıklanır. Mutabakat bu kalemi "dönem farkı"
+olarak listeler, kapatmaz.
 
 ### 5.3 Kırmızı koşuların ilk hataları
 
@@ -165,10 +172,13 @@ kapsamını içermez). R10 gereği tekil kartlar açıldı:
 
 | Kart | Hat | Kapsam | Tek sahip | Teknik sınıf | 4 Ocak etkisi |
 |---|---|---|---|---|---|
-| AG-179 | DİLME | Net en girişi ve eksiklik gösterimi | UX/menü oturumu (tek ön yüz yazarı) | K2 ön yüz; sunucu revizyon yolu ayrı | Olmadan hat açılmaz (onay 422) |
-| AG-180 | BOY KESME | İlk onay ve yeniden onayda motor reddi | H | K3 (onay kuralı + formül) | Olmadan fazla kütle onaylanır |
-| AG-181 | BOYAMA | Dört sayısal alanın doldurulması ve korunması | UX/menü oturumu (tek ön yüz yazarı) | K2 ön yüz | Olmadan miktar/alan/litre çıkmaz |
-| AG-182 | BORU/PROFİL | TUB-004 birim kg hassasiyeti | H (yetişemezse §6.4) | K3 formül | Olmadan 4 haneli birim kg reddedilir |
+| AG-179 | DİLME (bulgu AG-058-27 / MRK-231) | Net en girişi ve eksiklik gösterimi | UX/menü oturumu (tek ön yüz yazarı) | K2 ön yüz; sunucu revizyon yolu ayrı | Olmadan hat açılmaz (onay 422) |
+| AG-180 | BOY KESME (AG-058-23 / MRK-235) | İlk onay ve yeniden onayda motor reddi | H | K3 (onay kuralı + formül) | Olmadan fazla kütle onaylanır |
+| AG-181 | BOYAMA (AG-058-34/-35/-36; MRK-232, 249, 258, 400, 424) | Dört sayısal alanın doldurulması ve korunması | UX/menü oturumu (tek ön yüz yazarı) | K2 ön yüz | Olmadan miktar/alan/litre çıkmaz |
+| AG-182 | BORU/PROFİL (AG-058-29 / MRK-234; paket AG-058-34 / MRK-232 ayrı) | TUB-004 birim kg hassasiyeti | H (yetişemezse §6.4) | K3 formül | Olmadan 4 haneli birim kg reddedilir |
+
+AG-058-xx kimlikleri Codex bulgularıdır; zorunlu görev sayılmaz ve kartlarla ikinci kez sayılmaz. Kabul örnekleri ve ekran
+eksiklikleri ayrı kart değildir. 70 kabul maddesi ve 81 P15 P0 ayrı izlenir.
 
 ### 6.2 Hat tablosu (sahip, kapsam, 25 Aralık tahmini, kanıt açığı)
 
@@ -197,11 +207,13 @@ UX/menü oturumu tek yazardır: `src/frontend/goymen-erp-web/src/manufacturing/P
 (`usePlanPreview.ts` içindeki istek kurucu). AG-041'in `PlanDetailPage.tsx` ve `httpPort.ts` dosyaları H'dedir; ortak
 `httpPort.ts`'e ihtiyaç olursa yöntem bazında ayrılır ve önce kayda yazılır.
 
-### 6.4 TUB-004 için yedek sahip önerisi
+### 6.4 TUB-004 için yedek sahip (düzeltildi)
 
-H yetişemezse öneri: Manufacturing hesaplayıcısına dokunan yeni dar bir oturum. Açık oturumların hiçbirinin dosya sınırı
-bu motoru kapsamıyor; yeni oturum 13 oturum sınırına sayılır. Dosya sınırı: `EngineInputs` ölçek sabiti ve `TubeProfileEngineV1`
-ile doğrudan testleri. Karar Sinan'da (§10).
+İlk taslaktaki "yeni dar oturum" önerisi geri çekildi: R10 tam metni, takvim için yetkisiz oturuma yeni modül açmayı
+yasaklar. Mevcut yetkili oturumlardan hiçbirinin dosya sınırı Manufacturing motorunu kapsamıyor (A Satış, B Baskı, C
+Muhasebe köprüsü, D Platform, E Satış/sevkiyat, G Satın alma, UX ön yüz, Finans). Bu yüzden uygun yedek teknik sahip yok;
+TUB-004 H'de kalır ve H sırasında dördüncüdür. H yetişmezse BORU/PROFİL 4 Ocak'ta 4 haneli birim kg ile açılmaz (kanıtı
+eksik hat açılmaz). Karar isteği §10/2.
 
 ### 6.5 Kabul örnekleri (R10)
 
@@ -292,8 +304,18 @@ Kök: `src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/
 - §12.7 şema / migration / THROW / ortak kayıt / ön yüz / test koşumu taslağı **onaylı değildir**.
 - Tren içeriği: #1441 açık ve birleşmemiş, içeriği trende yok (trende ExpensePaymentRejection adı geçen 3 dosya var; bu
   #1441'in tablosu değildir, ayrıca doğrulanır). B'nin olay/outbox ve baskı parçaları (`4fcfa726`) trende yok.
-- Kapasite: #1470 → #1479 → #1485 → #1492 zinciri Finans oturumunda; #1492 kapasiteye dahil. Üretim ekranı yazarı
-  Finans'a habersiz kaydırılmaz.
+- Kapasite: #1470 → #1479 → #1485 → #1492 zinciri Finans oturumunda; #1492 kapasiteye dahil. #1492 ayrı kanıt ister:
+  tedarikçi borcu kapanır, borç karta geçer, aynı anda yeni kasa/banka hareketi oluşmaz.
+- Finans'ın koşullu kabulü (`hazirlik/20` §12.7): DBS-2 veya KK-2 ekranlarından biri UX'e geçer ya da gönderim işi 25
+  Aralık sonrasına kalır. Koşul çözülmeden iş başlamış sayılmaz; yazma onayı yoktur.
+- Ekran devri seçenekleri (kapasite bir kez sayılır):
+  - **Seçenek 1 — DBS-2 ya da KK-2 ekranı UX'e:** UX'in 25 Aralık'a kadarki kapasitesi AG-179 + AG-181 (dört hat) ve #1469
+    zinciriyle dolu; ek ekran ancak AG-181'den sonra, 24–25 Aralık'ta başlayabilir. Etki: boyama formu gecikirse BOYAMA
+    hattı kapalı kalır. Üretim formu yazarı Finans'a habersiz kaydırılmaz.
+  - **Seçenek 2 — Gönderim işi 25 Aralık sonrasına:** Finans DBS/KK zincirinde kalır. Etki: 4 Ocak'ta bankadan giden ödemede
+    "Kontrol ettim ve onaya gönder" geçişi ve ona bağlı otomatik dekont baskısı (B) kapalı kalır; mevcut taslak/onay/kayıt
+    akışı sürer.
+  Uygulama için gerekiyorsa tek kapsamlı karar talebi §10'dadır.
 - B ucu `4fcfa726`: kaynakta altı test var, sonuç yok. Baskı kuralları aynı (K-05). B Finance geçişi yazmaz.
 
 ### 9.3 Stok–maliyet riskleri (değişmeyen)
@@ -302,6 +324,10 @@ Kök: `src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/
   görüntüsü yok. MRK-043 ve MRK-399 önceki gibi. AG-058-15/16/25 ayrı.
 - Yeni: §7.2 — tahsis kimliksiz üretim çıkışında ayrılmış adet korunmuyor.
 - AG-058-37 / ROL-D49 → D: görünüm amaçlı kurulum durumu ile ilk yönetici ataması ayrılır; AssignFirstAdmin verilmez.
+  Hazırlayan sonradan yetkisini kaybederse bekleyen atamanın değerlendirilmesi ayrı karar sorusu olarak açık kalır.
+- MRK-246 örnekleri (110 → 10 düzeltme; tam ters → 100 kg iade → iptal), MRK-257 (37.500 TL / 41,6667 TL/kg korunur;
+  bekleyende 37.400 / 41,5556), MRK-043 (980/1.020 kg) ve MRK-399 (100/80/20 kg'dan otomatik 800 TL kuralı çıkarılmaz)
+  R10 metnindeki gibi izlenir. Maliyet kaynağının sahibi oturumu panoda yok; kapasitesi bildirilemedi.
 - Codex O-5 R9 (`507943f124`): 16 P1, 22 P2, 6 öneri = 44; -34 ek kanıtlı; -35 öneri; -36 ve -37 P2; yeni P1 yok; 46 U +
   10 H. AG-058-13 = 25 eksik GET + 5 GET zorunluluk + 4 POST gerekçe = 34.
 - 162 çift: 141 yeni, 21 belirsiz; 648–669 / 1.107, kalan 438–459; 669 kesin yazılmaz. O-5'e görev yok.
@@ -312,10 +338,14 @@ Kök: `src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/
 
 1. **Tahsis kimliksiz çıkışta adet koruması (§7.2):** H'nin izni `CurrentFreePositionAsync` içindeki tek adet kontrolüne ve
    doğrudan testlerine genişlesin mi?
-2. **TUB-004 sahibi (§6.4):** H yetişemezse yeni dar oturum (13 sınırına sayılır) mı, yoksa hat 4 Ocak'ta 3 haneli birim
-   kg ile mi açılsın?
-3. **DİLME revizyonu:** net en revizyonda değiştirilebilsin mi (sunucu yolu, yazarı adlandırılır), yoksa 4 Ocak'ta
-   revizyonda net en salt okunur mu kalsın?
+2. **BORU/PROFİL geri dönüşü (§6.4):** H TUB-004'e 25 Aralık'a kadar yetişmezse, hat 4 Ocak'ta yalnız 3 haneli birim kg'lı
+   ürünlerle mi açılsın, yoksa tamamen kapalı mı kalsın?
+3. **Banka ödemesi gönderim işi (§9.2):** Seçenek 1 (DBS-2 ya da KK-2 ekranı AG-181'den sonra UX'e; boyama formu riski)
+   mi, Seçenek 2 (gönderim ve otomatik dekont baskısı 25 Aralık sonrasına; 4 Ocak'ta kapalı) mı?
+
+Karar istenmeyen bildirim: DİLME revizyonunda sunucu spec'i korur (RevisePlanRequestV1'de spec yok). AG-179 ekranı
+revizyonda net eni salt okunur gösterir; ek sunucu yolu (Manufacturing revizyon isteği + doğrulama) bugün yazarsızdır ve
+4 Ocak'ta revizyonla net en değiştirme kapalı kalır.
 
 ## 11. Çalıştırma talebi ve O-8
 
