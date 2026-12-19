@@ -7,7 +7,7 @@
  *   POST /organization/fixed-assets                               -> 204
  *   POST /organization/fixed-assets/{fixedAssetId}/versions       -> 204
  *
- * The number is the server's (FNS-D153); no depreciation or amount exists (YOL-D3). Decoders fail CLOSED: exact keys,
+ * The number is the server's (FNS-D153); no depreciation or book value exists (YOL-D3); the acquisition amount is optional text, never a Number. Decoders fail CLOSED: exact keys,
  * one bad row, a repeated id or number invalidates the answer.
  */
 

@@ -140,7 +140,11 @@ public sealed class OrganizationFixedAssetSqlServerRelationalAcceptanceTests
                 "SENTETIK demirbaş alış tutarı profili"));
         using (var tooPrecise = await client.SendAsync(Json(Root, "precise", card with { AcquisitionAmount = "1250.555" })))
             await ProblemAsync(tooPrecise, HttpStatusCode.BadRequest, OrganizationFixedAssetProblemCodesV1.RequestInvalid);
-        await run.CommandAsync(client, Root, "with-amount", card);
+        // K3-REVIEW-A P3-3: a fraction longer than decimal can hold is refused, never silently rounded to "1".
+        using (var rounded = await client.SendAsync(Json(Root, "rounded", card with { AcquisitionAmount = "1.00000000000000000000000000001" })))
+            await ProblemAsync(rounded, HttpStatusCode.BadRequest, OrganizationFixedAssetProblemCodesV1.RequestInvalid);
+        // K3-REVIEW-A P2-1: the earlier "no profile" refusal was not stored under its key, so the same key now succeeds.
+        await run.CommandAsync(client, Root, "no-profile", card);
         await run.CommandAsync(client, Root, "without-amount", card with { Name = "SENTETIK Masa", AcquisitionAmount = null,
             AcquisitionCurrencyId = null });
 
