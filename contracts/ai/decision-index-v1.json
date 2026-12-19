@@ -3,7 +3,7 @@
  "schema": "contracts/ai/decision-index-v1.schema.json",
  "generator": "tools/generate_ai_decision_index.py",
  "source_root": "docs/decisions",
- "source_set_sha256": "cb38ada1903a9046c3ef759c790e86c00d667977881b9ea0a6e8883c122714f9",
+ "source_set_sha256": "c337c03181bb77eb1b11dcafa81e2065834ad5f385438f3de3f9ac5317ea1aa6",
  "sources": [
   {
    "path": "docs/decisions/KARAR_SICILI.md",
@@ -1051,6 +1051,11 @@
    "sha256": "dfd858f1b4a87efa75653b720b48f976ad16c38c03d6524038ce612b566c8cf8"
   },
   {
+   "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_CANLI_GECIS.md",
+   "kind": "sinan_kararlari",
+   "sha256": "de976e7e3ffb0216560a1445f3e81cac892e936ee5373fadb4d360cf9990e30e"
+  },
+  {
    "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_GPT_ALT_AJAN.md",
    "kind": "sinan_kararlari",
    "sha256": "79a964a055d181ed2f63895fb7f64b804276f9ab72525d3b6d182e4636be6054"
@@ -1081,11 +1086,11 @@
  "mask_policy": "ai-d36-person-name-mask-at-generation@1",
  "cloud_eligibility_basis": "AI-D34 d, AI-D49: para tutarı veya kişi adı (maskeli olsa da) içeren kayıt yerel kalır, diğer kural metinleri bulut adayıdır; belge adı kullanılmaz",
  "statistics": {
-  "record_count": 1912,
+  "record_count": 1931,
   "conflict_count": 0,
   "ambiguous_relation_count": 32,
   "status_counts": {
-   "kilitli": 1883,
+   "kilitli": 1902,
    "gecici": 7,
    "acik": 19,
    "ertelendi": 0,
@@ -1094,7 +1099,7 @@
   },
   "kind_counts": {
    "sicil_karari": 117,
-   "sinan_karari": 1767,
+   "sinan_karari": 1786,
    "varsayim": 4,
    "acik_karar": 22,
    "formul_golden": 2
@@ -1102,7 +1107,7 @@
   "personal_data_candidate_count": 278,
   "masked_record_count": 278,
   "cloud_eligibility_counts": {
-   "bulut_uygun_aday": 1615,
+   "bulut_uygun_aday": 1634,
    "yerel_kalir": 297
   }
  },
@@ -62849,6 +62854,588 @@
      "target_known": true
     }
    ],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "YOL-D145",
+   "kind": "sinan_karari",
+   "title": "Prova raporu ve \"tamam\" kararı (#1)",
+   "text": "Prova raporunu proje sorumlusu hazırlar ve imzalar; \"tamam\" kararını GM verir. 3 Ocak \"devam/dur\" kararını veren kişiyle (YOL-D87) aynı kişidir. Bu karar YOL-D94'teki prova-2 sonrası GM seçimini değiştirmez.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-15_CANLI_GECIS kullanıcı kararı tablosu",
+   "effective_date": "2026-12-15",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_CANLI_GECIS.md",
+    "line": 77
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Prova raporu ve \"tamam\" kararı (#1)",
+    "affected": "Runbook §2, §6, §8, §13"
+   },
+   "references": [
+    "YOL-D87",
+    "YOL-D94"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "YOL-D146",
+   "kind": "sinan_karari",
+   "title": "Geçici istisna kaydının yeri (#2)",
+   "text": "İş kutusu ekranı hazır olana kadar geçici istisna kaydı runbook §11'deki kolonlarla tek bir paylaşımlı Excel dosyasında tutulur; dosyayı proje sorumlusu tutar; ekran hazır olunca kayıtlar ekrana aktarılır. YOL-D66'nın zorunlu alanları ve \"kapanmadan prova/kabul tamam sayılmaz\" kuralı aynen sürer. Uygulama ayrıntısı (geri alınabilir): dosya depoya girmez; süre uyarısı gün sonu toplantısında elle yapılır.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-15_CANLI_GECIS kullanıcı kararı tablosu",
+   "effective_date": "2026-12-15",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_CANLI_GECIS.md",
+    "line": 78
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Geçici istisna kaydının yeri (#2)",
+    "affected": "Runbook §11, §14 A7"
+   },
+   "references": [
+    "YOL-D66"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "YOL-D147",
+   "kind": "sinan_karari",
+   "title": "Kayıt girişinin durma saati (#3)",
+   "text": "31 Aralık 2026 saat 18:00'de mevcut sistemde ve Mikro'da 2026 kayıt girişi durur; döküm akşam alınır; 1–3 Ocak yükleme ve mutabakata kalır.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-15_CANLI_GECIS kullanıcı kararı tablosu",
+   "effective_date": "2026-12-15",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_CANLI_GECIS.md",
+    "line": 79
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Kayıt girişinin durma saati (#3)",
+    "affected": "Runbook §1, §9.3"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "YOL-D148",
+   "kind": "sinan_karari",
+   "title": "Açılış stok sayımı (#4)",
+   "text": "Açılış stok sayımı 1 Ocak 2027'de, hareket yokken yapılır; depo ekibi sayar, muhasebeden biri sayım tutanağını imzalar.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-15_CANLI_GECIS kullanıcı kararı tablosu",
+   "effective_date": "2026-12-15",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_CANLI_GECIS.md",
+    "line": 80
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Açılış stok sayımı (#4)",
+    "affected": "Runbook §1, §2, §9.3"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "YOL-D149",
+   "kind": "sinan_karari",
+   "title": "Kart dondurma (#5)",
+   "text": "27 Aralık 2026'dan sonra Mikro'da ve mevcut sistemde yeni cari ve ürün kartı açılmaz; zorunlu olanlar istisna listesine yazılır ve 31 Aralık delta yüklemesinde ERP'ye de açılır.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-15_CANLI_GECIS kullanıcı kararı tablosu",
+   "effective_date": "2026-12-15",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_CANLI_GECIS.md",
+    "line": 81
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Kart dondurma (#5)",
+    "affected": "Runbook §1, §8, §9.2"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "YOL-D150",
+   "kind": "sinan_karari",
+   "title": "Geri dönüş sınırı ve kayıtların eski sisteme girişi (#6)",
+   "text": "Durdurma halinde geri dönüş 15 Ocak 2027'ye (iki haftalık destek bitimi) kadar yapılabilir; ERP'de kaydı hangi birim girdiyse eski sisteme de o birim girer; muhasebe mutabakatı yapar.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-15_CANLI_GECIS kullanıcı kararı tablosu",
+   "effective_date": "2026-12-15",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_CANLI_GECIS.md",
+    "line": 82
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Geri dönüş sınırı ve kayıtların eski sisteme girişi (#6)",
+    "affected": "Runbook §1, §10"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "YOL-D151",
+   "kind": "sinan_karari",
+   "title": "Prova-3 başarısızlığı (#7)",
+   "text": "Bu karar YOL-D94'ü tamamlar: prova-3 de başarısız olursa 1 Ocak açılışı yapılmaz; Ocak'ta Mikro ve mevcut sistemle devam edilir; Şubat başı için yeni prova planı kurulur. Tarih ve prova şartı YOL-D160.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-15_CANLI_GECIS kullanıcı kararı tablosu",
+   "effective_date": "2026-12-15",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_CANLI_GECIS.md",
+    "line": 83
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Prova-3 başarısızlığı (#7)",
+    "affected": "Runbook §8"
+   },
+   "references": [
+    "YOL-D94",
+    "YOL-D160"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "YOL-D152",
+   "kind": "sinan_karari",
+   "title": "Geç belge ve geç devir penceresinin kapanışı (#8)",
+   "text": "31.12.2026'dan sonra Mikro'ya giren 2026 tarihli belgenin cari/stok etkisi, YOL-D58'deki geç devir yoluyla onaylı düzeltme olarak ERP açılışına eklenir. Bu karar YOL-D58'deki pencere süresini 1 Ocak 2027 açılışı için belirler: pencere 15 Ocak 2027'de kapanır.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-15_CANLI_GECIS kullanıcı kararı tablosu",
+   "effective_date": "2026-12-15",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_CANLI_GECIS.md",
+    "line": 84
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Geç belge ve geç devir penceresinin kapanışı (#8)",
+    "affected": "Runbook §1, §4.2, §12, geç devir penceresi (İP-07)"
+   },
+   "references": [
+    "YOL-D58"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "YOL-D153",
+   "kind": "sinan_karari",
+   "title": "Geri dönüşte ERP'de kesilmiş e-Belge (#9)",
+   "text": "Geri dönüşte ERP döneminde kesilmiş e-Fatura/e-İrsaliye geri alınmaz, geçerli kalır; ETTN ile Mikro'ya/mevcut sisteme aynı belge olarak girilir. İptal/iade yalnız mevzuatın normal yoluyla yapılır. YOL-D142 aynen sürer.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-15_CANLI_GECIS kullanıcı kararı tablosu",
+   "effective_date": "2026-12-15",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_CANLI_GECIS.md",
+    "line": 85
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Geri dönüşte ERP'de kesilmiş e-Belge (#9)",
+    "affected": "Runbook §10.2"
+   },
+   "references": [
+    "YOL-D142"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "YOL-D154",
+   "kind": "sinan_karari",
+   "title": "Başarılı canlıdan sonra eski mevcut sistem (#10)",
+   "text": "Başarılı canlıdan sonra mevcut sistem 2027 sonuna kadar salt okunur kalır: yeni kayıt girilemez, eski kayıtlara bakılabilir. 2027 sonundaki arşiv/kapatma ayrıca karara bağlanır.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-15_CANLI_GECIS kullanıcı kararı tablosu",
+   "effective_date": "2026-12-15",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_CANLI_GECIS.md",
+    "line": 86
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Başarılı canlıdan sonra eski mevcut sistem (#10)",
+    "affected": "Runbook §1, §9.3, §15; CUTOVER_RUNBOOK md. 9"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "YOL-D155",
+   "kind": "sinan_karari",
+   "title": "Geri dönüşte gönderilmiş e-postalar (#11)",
+   "text": "Geri dönüşte yalnız belge veya ekstre gönderilmiş carilere satış veya finans birimi kısa bir bildirim yapar; bilgilendirme e-postaları için bildirim yapılmaz.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-15_CANLI_GECIS kullanıcı kararı tablosu",
+   "effective_date": "2026-12-15",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_CANLI_GECIS.md",
+    "line": 87
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Geri dönüşte gönderilmiş e-postalar (#11)",
+    "affected": "Runbook §10.2"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "YOL-D156",
+   "kind": "sinan_karari",
+   "title": "Açılış kayıtları ve Mikro aktarımı (#12)",
+   "text": "Açılış kayıtları Mikro aktarım dosyalarına girmez; Mikro 2027 açılışını kendi devir fişiyle yapar; çift kayıt olmaz.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-15_CANLI_GECIS kullanıcı kararı tablosu",
+   "effective_date": "2026-12-15",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_CANLI_GECIS.md",
+    "line": 88
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Açılış kayıtları ve Mikro aktarımı (#12)",
+    "affected": "Runbook §3, §10.2; Mikro aktarım dosyası (İP-17)"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "YOL-D157",
+   "kind": "sinan_karari",
+   "title": "Geçiş günlerinin saat planı (#13)",
+   "text": "Bu karar YOL-D87'deki geçiş günlerine saat planı verir: 31 Aralık 18:00–22:00 final döküm; 1 Ocak sabah stok sayımı, öğleden sonra kart/bakiye yüklemesi; 2 Ocak mutabakat ve farklar; 3 Ocak kritik senaryo kontrolü, akşam 18:00 GM \"devam/dur\" kararı.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-15_CANLI_GECIS kullanıcı kararı tablosu",
+   "effective_date": "2026-12-15",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_CANLI_GECIS.md",
+    "line": 89
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Geçiş günlerinin saat planı (#13)",
+    "affected": "Runbook §1, §9.3"
+   },
+   "references": [
+    "YOL-D87"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "YOL-D158",
+   "kind": "sinan_karari",
+   "title": "Durdurma halinde yeni açılış (#14)",
+   "text": "Bu karar YOL-D87'deki \"Şubat başına kadar Mikro'da devam edilir\" hükmünü ayrıntılandırır: durdurma halinde yeni açılış 1 Şubat 2027'de, 31.01.2027 bakiyeleriyle yapılır; Ocak sonunda gerçek veriyle yeni bir prova-2 başarılı olmadan geçilmez. Soru yalnız durdurmayı (3 Ocak 'dur' veya 15 Ocak'a kadar geri dönüş) kapsadı; prova-3 başarısızlığı için YOL-D160.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-15_CANLI_GECIS kullanıcı kararı tablosu",
+   "effective_date": "2026-12-15",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_CANLI_GECIS.md",
+    "line": 90
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Durdurma halinde yeni açılış (#14)",
+    "affected": "Runbook §1, §8, §9.3, §10"
+   },
+   "references": [
+    "YOL-D87",
+    "YOL-D160"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "YOL-D159",
+   "kind": "sinan_karari",
+   "title": "Açılış stok kg mutabakatı (#15)",
+   "text": "Bu karar YOL-D64'teki \"kg'de kantar politikası\" hükmünü açılış stok kg mutabakatı için belirler: tolerans 0'dır. Açılış sayıma dayanır; Mikro ile fark varsa sayım esas alınır, fark gerekçesiyle kayda yazılır ve Ayarlar'da tolerans 0 olur.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-15_CANLI_GECIS kullanıcı kararı tablosu",
+   "effective_date": "2026-12-15",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_CANLI_GECIS.md",
+    "line": 91
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Açılış stok kg mutabakatı (#15)",
+    "affected": "Runbook §1, §5, §8; mutabakat aracı; Ayarlar (S-7)"
+   },
+   "references": [
+    "YOL-D64"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "YOL-D160",
+   "kind": "sinan_karari",
+   "title": "Prova-3 başarısızlığında yeni açılış (#16)",
+   "text": "YOL-D151 halinde de YOL-D158'deki kural uygulanır: yeni açılış 1 Şubat 2027'de, 31.01.2027 bakiyeleriyle yapılır; Ocak sonunda gerçek veriyle yeni bir prova-2 başarılı olmadan geçilmez.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-15_CANLI_GECIS kullanıcı kararı tablosu",
+   "effective_date": "2026-12-15",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_CANLI_GECIS.md",
+    "line": 92
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Prova-3 başarısızlığında yeni açılış (#16)",
+    "affected": "Runbook §8"
+   },
+   "references": [
+    "YOL-D151",
+    "YOL-D158"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "YOL-D161",
+   "kind": "sinan_karari",
+   "title": "Stok kg kapısı (#17)",
+   "text": "Bu karar YOL-D159'u uygular: açılış stok kg mutabakatında engelleyen kontrol imzalı sayım tutanağı ↔ ERP açılışıdır; fark 0 olmalıdır. Mikro ↔ sayım farklarının her biri gerekçeli olarak imzalı bir listeye yazılır; gerekçesiz fark aşamayı durdurur.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-15_CANLI_GECIS kullanıcı kararı tablosu",
+   "effective_date": "2026-12-15",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_CANLI_GECIS.md",
+    "line": 93
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Stok kg kapısı (#17)",
+    "affected": "Runbook §1, §5, §8, §9.3"
+   },
+   "references": [
+    "YOL-D159"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "YOL-D162",
+   "kind": "sinan_karari",
+   "title": "Prova-2 başarısızlığında erteleme (#18)",
+   "text": "Bu karar YOL-D94'ü tamamlar: prova-2 başarısız olur ve GM prova-3 yerine ertelemeyi seçerse YOL-D158 ve YOL-D160'taki kural uygulanır: yeni açılış 1 Şubat 2027'de, 31.01.2027 bakiyeleriyle yapılır; Ocak sonunda yeni bir prova-2 başarılı olmadan geçilmez.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-15_CANLI_GECIS kullanıcı kararı tablosu",
+   "effective_date": "2026-12-15",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_CANLI_GECIS.md",
+    "line": 94
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Prova-2 başarısızlığında erteleme (#18)",
+    "affected": "Runbook §1, §8"
+   },
+   "references": [
+    "YOL-D94",
+    "YOL-D158",
+    "YOL-D160"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "YOL-D163",
+   "kind": "sinan_karari",
+   "title": "Stok adet ve etiket mutabakatı (#19)",
+   "text": "Bu karar YOL-D161'deki kuralı açılış stok adet ve etiket mutabakatına uygular: engelleyen kontrol imzalı sayım tutanağı ↔ ERP açılışıdır; adet ve etiket farkı 0 olmalıdır. Mikro ↔ sayım adet farkları YOL-D161'deki gibi gerekçeli, imzalı listeye yazılır; gerekçesiz fark aşamayı durdurur. Etiket Mikro ile karşılaştırılmaz. Bu karar YOL-D64'teki \"adette fark 0\" hükmünü açılış stoku için imzalı sayım tutanağı ↔ ERP açılışı farkı olarak okur.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-15_CANLI_GECIS kullanıcı kararı tablosu",
+   "effective_date": "2026-12-15",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_CANLI_GECIS.md",
+    "line": 95
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Stok adet ve etiket mutabakatı (#19)",
+    "affected": "Runbook §1, §5, §8, §9.3"
+   },
+   "references": [
+    "YOL-D161",
+    "YOL-D64"
+   ],
+   "relations": [],
    "superseded_by": [],
    "data_class_candidate": "kisisel_veri_isareti_yok",
    "personal_data_signals": [],
