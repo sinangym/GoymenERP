@@ -557,6 +557,9 @@ builder.Services.AddAccountingModule(
 // FIN-S13 (B-04): Accounting's sales invoice journal consumer (scoped, not with the dispatcher until Sales registers its outbox
 // source) and its host admission authority, fail-closed unless Accounting:InvoiceJournal:InboxAdmissionEnabled is true.
 builder.Services.AddAccountingInvoiceJournal(builder.Configuration);
+// İP-17 / K1 (FNS-D138, KIM-D92): the Mikro export reads the Cari's Mikro codes through the Counterparty owner's read
+// (this host adapter replaces Accounting's fail-closed default). No permission is granted here.
+builder.Services.AddScoped<GoymenERP.Modules.Accounting.Application.IAccountingMikroPartyCodeSourceV1, GoymenERP.Api.AccountingRuntime.AccountingMikroPartyCodeSourceV1>();
 // B-24b / F-021: Work's module (desired-state store, outbox/inbox tables) is registered in the host. The ERP-000F
 // outbox dispatcher stays OFF unless Work:OutboxDispatcher:Enabled is true (production activation is a human gate);
 // event sources and consumers are registered by their owners.
@@ -746,6 +749,7 @@ app.MapPurchaseAdditionalCostEndpointsV1();
 app.MapPurchasingProductCandidateEndpoints();
 app.MapAccountingEndpoints();
 app.MapAccountingFiscalCorrectionsV1();
+app.MapAccountingMikroExportV1();
 app.MapAccountingSourceVouchersV1();
 app.MapAccountingInvoiceLineCogsEndpoints();
 app.MapAccountingPostingMappingWorkspaceV1();

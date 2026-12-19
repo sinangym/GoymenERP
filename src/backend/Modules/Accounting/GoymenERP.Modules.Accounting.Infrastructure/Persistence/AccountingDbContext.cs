@@ -154,6 +154,7 @@ public sealed partial class AccountingDbContext(DbContextOptions<AccountingDbCon
         ConfigureCreditMovementProposals(modelBuilder);
         ConfigureFinanceJournalSources(modelBuilder);
         ConfigureInvoiceLineCogs(modelBuilder);
+        ConfigureMikroExport(modelBuilder);
         modelBuilder.ConfigureAuditEvent(excludeFromMigrations: true);
         modelBuilder.Entity<AuditEvent>()
             .HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);
@@ -719,6 +720,7 @@ public sealed partial class AccountingDbContext(DbContextOptions<AccountingDbCon
     {
         AccountingAuditEventTenantGuard.Validate(this, companyContext);
         ValidateFiscalCorrections();
+        ValidateMikroExport();
         foreach (var revision in ChangeTracker.Entries<AccountingFiscalClassificationRevisionRow>().Where(x => x.State == EntityState.Added))
             _ = AccountingFiscalClassificationSharesStoreV1.Restore(revision.Entity);
 
@@ -756,6 +758,9 @@ public sealed partial class AccountingDbContext(DbContextOptions<AccountingDbCon
                     AccountingPeriodReopeningRow => [nameof(AccountingPeriodReopeningRow.ApprovedBy), nameof(AccountingPeriodReopeningRow.ApprovedAtUtc)],
                     ManufacturingCostDifferenceRow => CostDifferenceMutableFields,
                     AccountingSourceDocumentVoucherDraftRow => SourceVoucherMutableFields,
+                    // İP-17: an export row changes only by its state facts; a batch never; an owner by its value.
+                    AccountingMikroExportRow => MikroExportRowMutableFields,
+                    AccountingMikroExportOwnerRow => MikroExportOwnerMutableFields,
                     PeriodCalendarRow => [nameof(PeriodCalendarRow.UpdatedAtUtc)],
                     // Ö4 / FNS-D42: opening, closing, and separately approved reopening;
                     // each close/reopening keeps its immutable source/history rows.

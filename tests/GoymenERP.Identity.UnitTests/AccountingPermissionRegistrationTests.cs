@@ -35,6 +35,9 @@ public sealed class AccountingPermissionRegistrationTests
         ErpPermissions.AccountingJournalReversePropose,
         ErpPermissions.AccountingJournalReverseApprove,
         ErpPermissions.AccountingAccountPlanRead,
+        ErpPermissions.AccountingMikroExportRead,
+        ErpPermissions.AccountingMikroExportManage,
+        ErpPermissions.AccountingMikroExportOwnersManage,
     };
 
     [Fact]
@@ -52,6 +55,9 @@ public sealed class AccountingPermissionRegistrationTests
         Assert.Equal("accounting.journal.reverse.propose", ErpPermissions.AccountingJournalReversePropose);
         Assert.Equal("accounting.journal.reverse.approve", ErpPermissions.AccountingJournalReverseApprove);
         Assert.Equal("accounting.account-plan.read", ErpPermissions.AccountingAccountPlanRead);
+        Assert.Equal("accounting.mikro-export.read", ErpPermissions.AccountingMikroExportRead);
+        Assert.Equal("accounting.mikro-export.manage", ErpPermissions.AccountingMikroExportManage);
+        Assert.Equal("accounting.mikro-export.owners.manage", ErpPermissions.AccountingMikroExportOwnersManage);
     }
 
     [Theory]

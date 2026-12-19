@@ -118,6 +118,11 @@ public static class AccountingModuleExtensions
         services.TryAddScoped<IAccountingSourceInvoiceCancellationAuthorityV1, UnavailableAccountingSourceInvoiceCancellationAuthorityV1>();
         services.AddScoped<IAccountingSourceInvoiceCancellationStoreV1, AccountingSourceInvoiceCancellationStoreV1>();
         services.AddScoped<IAccountingSourceInvoiceCancellationPortV1, AccountingSourceInvoiceCancellationServiceV1>();
+        // İP-17 / K1 (FNS-D138): the Mikro export core. The Cari code source is host-provided; without it every Cari
+        // lookup answers Unavailable (fail-closed). No permission is granted here.
+        services.TryAddScoped<IAccountingMikroPartyCodeSourceV1, UnavailableAccountingMikroPartyCodeSourceV1>();
+        services.AddScoped<IAccountingMikroExportStoreV1, AccountingMikroExportStoreV1>();
+        services.AddScoped<AccountingMikroExportServiceV1>();
         services.AddScoped<AccountingApiService>();
         services.AddScoped<IAccountingPeriodDecisionReadV1>(provider => provider.GetRequiredService<AccountingApiService>());
         // WP-A3c: the narrow read view of the same authorized service, and the Accounting READ tools of the AI catalog.
