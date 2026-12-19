@@ -82,6 +82,99 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
         }
     }
 
+    /// <summary>
+    /// #1189 7874171352 on real SQL Server: the approved customer returns of a window translate on SQL and answer only the context
+    /// company's APPROVED returns by their approval (decision) time, inclusive start and exclusive end — a pending or rejected request
+    /// is never a fact, a return of a contract-processing (fason) delivery is not a sales return, another company's approved return is
+    /// never read — with each return's own unit and quantity; nothing is
+    /// written; the report centre's composed source on the real host carries them as their own facts. SENTETIK.
+    /// </summary>
+    [SqlServerFact]
+    public async Task Customer_return_period_quantities_read_only_the_context_companys_approved_returns_of_the_approval_window_on_SQL()
+    {
+        await using var run = await Run.StartAsync();
+        var noteA = await PeriodNoteAsync(run, CompanyA, "return-period-a", 3m, approve: true);
+        var noteB = await PeriodNoteAsync(run, CompanyB, "return-period-b", 3m, approve: true);
+        // A contract-processing (fason) delivery of company A: its approved return is not a sales return.
+        var fason = await PeriodNoteAsync(run, CompanyA, "return-period-fason", 3m, approve: false);
+        await run.ExecuteAsync("UPDATE logistics.LoadingInstructions SET ShipmentKind = 2 WHERE CompanyId = @company AND Id = @id",
+            ("@company", CompanyA), ("@id", fason.Instruction));
+        var decidedAt = new DateTimeOffset(2026, 1, 15, 9, 0, 0, TimeSpan.Zero);
+        var approvedA = Guid.NewGuid();
+        var laterA = Guid.NewGuid();
+        await using (var writer = run.LogisticsContext(CompanyA))
+        {
+            writer.DbContext.CustomerReturns.AddRange(
+                PeriodReturn(CompanyA, noteA.Instruction, approvedA, 2, decidedAt, SettingsUnitIdentitiesV1.Piece, 4m),
+                // A pending request and a rejected one inside the window; an approved return just after it.
+                PeriodReturn(CompanyA, noteA.Instruction, Guid.NewGuid(), 1, null, KgUnit, 1m),
+                PeriodReturn(CompanyA, noteA.Instruction, Guid.NewGuid(), 3, decidedAt, KgUnit, 1m),
+                PeriodReturn(CompanyA, noteA.Instruction, laterA, 2, decidedAt.AddHours(1), KgUnit, 1.5m),
+                PeriodReturn(CompanyA, fason.Instruction, Guid.NewGuid(), 2, decidedAt, KgUnit, 2.5m));
+            await writer.DbContext.SaveChangesAsync();
+        }
+
+        var approvedB = Guid.NewGuid();
+        await using (var writer = run.LogisticsContext(CompanyB))
+        {
+            writer.DbContext.CustomerReturns.Add(PeriodReturn(CompanyB, noteB.Instruction, approvedB, 2, decidedAt, KgUnit, 2m));
+            await writer.DbContext.SaveChangesAsync();
+        }
+
+        var before = await run.ScalarAsync<int>("SELECT COUNT(*) FROM logistics.CustomerReturns");
+        await using (var reader = run.LogisticsContext(CompanyA))
+        {
+            var port = PeriodPort(reader);
+            var answer = await port.ReadApprovedCustomerReturnsAsync(CompanyA, decidedAt, decidedAt.AddHours(1));
+            Assert.Equal((LogisticsDispatchPeriodQuantityOutcomeV1.Found, CompanyA), (answer.Outcome, answer.CompanyId));
+            var line = Assert.Single(answer.Lines);
+            Assert.Equal((approvedA, decidedAt, SettingsUnitIdentitiesV1.Piece, 4m), (line.CustomerReturnId, line.ApprovedAtUtc, line.UnitId, line.Quantity));
+            // Exclusive end: a window ending at the approval instant does not hold it; the next window holds the later approval only.
+            Assert.Empty((await port.ReadApprovedCustomerReturnsAsync(CompanyA, decidedAt.AddHours(-1), decidedAt)).Lines);
+            Assert.Equal(new[] { 1.5m }, (await port.ReadApprovedCustomerReturnsAsync(CompanyA, decidedAt.AddHours(1), decidedAt.AddHours(2))).Lines
+                .Select(candidate => candidate.Quantity).ToArray());
+            Assert.DoesNotContain((await port.ReadApprovedCustomerReturnsAsync(CompanyA, decidedAt.AddDays(-1), decidedAt.AddDays(1))).Lines,
+                candidate => candidate.CustomerReturnId == approvedB);
+            Assert.Equal(LogisticsDispatchPeriodQuantityOutcomeV1.Denied,
+                (await port.ReadApprovedCustomerReturnsAsync(CompanyB, decidedAt.AddDays(-1), decidedAt.AddDays(1))).Outcome);
+        }
+
+        await using (var reader = run.LogisticsContext(CompanyB))
+        {
+            var foreign = await PeriodPort(reader).ReadApprovedCustomerReturnsAsync(CompanyB, decidedAt.AddDays(-1), decidedAt.AddDays(1));
+            Assert.Equal(new[] { approvedB }, foreign.Lines.Select(candidate => candidate.CustomerReturnId).ToArray());
+        }
+
+        Assert.Equal(before, await run.ScalarAsync<int>("SELECT COUNT(*) FROM logistics.CustomerReturns"));
+
+        // The composed source on the real host: the approval's business day holds the return as its own fact, in its own unit.
+        await using (var scope = run.Factory.Services.CreateAsyncScope())
+        {
+            scope.ServiceProvider.GetRequiredService<ICompanyContext>().Set(CompanyA);
+            var day = new DateOnly(2026, 1, 15);
+            var composed = await scope.ServiceProvider.GetRequiredService<IReportingDispatchDifferenceSourceV1>().ReadAsync(CompanyA, day, day);
+            Assert.Equal((ReportingSourceOutcomeV1.Found, CompanyA), (composed.Outcome, composed.CompanyId));
+            Assert.Equal(new[]
+            {
+                new ReportingDispatchDifferenceFactV1("CustomerReturn", approvedA, 1, day, SettingsUnitIdentitiesV1.Piece, "4", null),
+                new ReportingDispatchDifferenceFactV1("CustomerReturn", laterA, 1, day, KgUnit, "1.5", null),
+            }, composed.Facts.Where(fact => fact.Side is "CustomerReturn" or "SupplierReturn").ToArray());
+        }
+    }
+
+    /// <summary>One customer return row of <paramref name="company"/> on the instruction, in the decided state the owner's checks allow.</summary>
+    private static CustomerReturnRow PeriodReturn(Guid company, Guid instruction, Guid id, int status, DateTimeOffset? decidedAt, Guid unit,
+        decimal quantity) => new()
+    {
+        CompanyId = company, CustomerReturnId = id, LoadingInstructionId = instruction, LoadingInstructionLineId = Guid.NewGuid(),
+        SourceDeliveryId = Guid.NewGuid(), SourceShipmentId = Guid.NewGuid(), SourceOrderId = Guid.NewGuid(), SourceOrderLineId = Guid.NewGuid(),
+        UnitId = unit, QuantityUnit = unit == KgUnit ? 1 : 2, Quantity = quantity, SourceDeliveredQuantity = 10m, Reason = "SENTETIK iade",
+        RequestedBy = "SENTETIK-maker", OccurredAtUtc = T0, RequestedAtUtc = T0, Status = status, Version = status == 1 ? 1 : 2,
+        DecidedBy = status == 1 ? null : "SENTETIK-checker", DecidedAtUtc = status == 1 ? null : decidedAt,
+        InventoryMovementId = status == 2 ? Guid.NewGuid() : null, OriginalLabelId = status == 2 ? Guid.NewGuid() : null,
+        OriginalShipmentMovementId = status == 2 ? Guid.NewGuid() : null,
+    };
+
     private static LogisticsDispatchPeriodQuantityReadPort PeriodPort(ReadScope reader) => new(reader.DbContext, reader.Company);
 
     /// <summary>One instruction of <paramref name="company"/> with one kg line loaded, shipped and put on a dispatch note (approved or a draft).</summary>

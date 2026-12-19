@@ -120,13 +120,20 @@ public static class ReportingTextsTrV1
         ["purchaseAcceptedQuantity"] = "Alış (mal kabul) miktarı",
         ["purchaseCorrectedQuantity"] = "Mal kabul düzeltmesi (geri alınan)",
         ["purchaseNetQuantity"] = "Net alış miktarı",
-        ["differenceQuantity"] = "Fark (Alış − Satış)",
+        // #1189 7874171352: returns in their own columns; ASSUMPTION-R4-FARK-NET: the difference on the netted totals.
+        ["customerReturnQuantity"] = "Müşteri iadesi miktarı",
+        ["salesNetQuantity"] = "Net satış miktarı",
+        ["supplierReturnQuantity"] = "Tedarikçiye iade miktarı",
+        ["customerReturnLines"] = "Müşteri iadesi satırı",
+        ["supplierReturnLines"] = "Tedarikçiye iade satırı",
+        ["supplierReturnUnmeasuredLines"] = "Birim miktarı kayıtlı olmayan tedarikçiye iade",
+        ["differenceQuantity"] = "Fark (Net alış − Net satış)",
         ["salesLines"] = "Satış irsaliyesi satırı",
         ["purchaseReceiptLines"] = "Mal kabul satırı",
         ["purchaseCorrectionLines"] = "Düzeltme satırı",
-        ["salesRecordedKg"] = "Satış kayıtlı kg",
+        ["salesRecordedKg"] = "Satış kayıtlı kg (brüt)",
         ["salesKgMissingLines"] = "Satış kg'si kayıtlı olmayan satır",
-        ["purchaseRecordedKg"] = "Mal kabul kayıtlı kg",
+        ["purchaseRecordedKg"] = "Mal kabul kayıtlı kg (brüt)",
         ["purchaseKgMissingLines"] = "Mal kabul kg'si kayıtlı olmayan satır",
     };
 

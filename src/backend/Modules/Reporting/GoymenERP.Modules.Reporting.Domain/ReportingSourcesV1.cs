@@ -262,8 +262,8 @@ public sealed record ReportingShipmentSourceV1(
     bool TooManyLines);
 
 /// <summary>
-/// YOL-D143 / S-22 (E-31): "İrsaliye satış/alış/fark" — the period's issued sales dispatch-note lines (Logistics) and goods receipts
-/// and receipt corrections (Purchasing), each in the unit it was recorded in, with the units the host resolved from Settings. The
+/// YOL-D143 / S-22 (E-31): "İrsaliye satış/alış/fark" — the period's issued sales dispatch-note lines and approved customer returns
+/// (Logistics) and goods receipts, receipt corrections and recorded supplier returns (Purchasing), each in the unit it was recorded in, with the units the host resolved from Settings. The
 /// report centre checks the facts and sums them per unit (never across units, never converted).
 /// </summary>
 public interface IReportingDispatchDifferenceSourceV1
@@ -280,10 +280,13 @@ public sealed record ReportingDispatchDifferenceUnitV1(Guid UnitId, string UnitC
 /// <summary>
 /// One fact. <paramref name="Side"/>: <c>Sales</c> (an issued dispatch-note line; <paramref name="DocumentId"/> is the note,
 /// <paramref name="LineNo"/> its line), <c>PurchaseAccepted</c> (a goods receipt share; the document is the acceptance) or
-/// <c>PurchaseCorrected</c> (the quantity a receipt correction took back; the document is the adjustment). Purchase facts carry line
-/// number 1. <paramref name="BusinessDate"/> is the Europe/Istanbul day of the approval / receipt / correction time.
-/// <paramref name="Quantity"/> is the owner's exact positive quantity in the unit; <paramref name="Kg"/> the recorded kilograms of a
-/// piece line (null when none is recorded; a kilogram line's own quantity is its kilograms).
+/// <c>PurchaseCorrected</c> (the quantity a receipt correction took back; the document is the adjustment), and (#1189 7874171352)
+/// <c>CustomerReturn</c> (an approved physical customer return, Logistics; the document is the return) or <c>SupplierReturn</c> (a
+/// recorded return to supplier, Purchasing; the document is the return). Every fact but a sales line carries line number 1.
+/// <paramref name="BusinessDate"/> is the Europe/Istanbul day of the approval / receipt / correction / return time.
+/// <paramref name="Quantity"/> is the owner's exact positive quantity in the unit — null only on a supplier return that recorded no
+/// quantity in its line's unit (counted apart, never guessed); <paramref name="Kg"/> the recorded kilograms of a piece sales or
+/// receipt line (null when none is recorded; a kilogram line's own quantity is its kilograms; always null on a return).
 /// </summary>
 public sealed record ReportingDispatchDifferenceFactV1(
     string Side,
@@ -291,7 +294,7 @@ public sealed record ReportingDispatchDifferenceFactV1(
     int LineNo,
     DateOnly BusinessDate,
     Guid UnitId,
-    string Quantity,
+    string? Quantity,
     string? Kg);
 
 /// <summary><paramref name="TooManyLines"/>: more facts than one run may read (refused, never a cut matrix).</summary>

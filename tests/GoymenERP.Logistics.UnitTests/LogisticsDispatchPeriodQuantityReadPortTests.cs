@@ -51,6 +51,29 @@ public sealed class LogisticsDispatchPeriodQuantityReadPortTests
     }
 
     [Fact]
+    public async Task The_customer_return_period_read_denies_an_unresolved_context_or_another_company_and_refuses_a_bad_window_before_any_connection()
+    {
+        // #1189 7874171352: the approved customer returns of a period, under the same company and window rules as the dispatch lines.
+        await using (var unresolved = Context(null))
+        {
+            var answer = await new LogisticsDispatchPeriodQuantityReadPort(unresolved, new CompanyContext())
+                .ReadApprovedCustomerReturnsAsync(CompanyA, From, From.AddDays(31));
+            Assert.Equal((LogisticsDispatchPeriodQuantityOutcomeV1.Denied, CompanyA, 0), (answer.Outcome, answer.CompanyId, answer.Lines.Count));
+        }
+
+        var company = new CompanyContext();
+        company.Set(CompanyA);
+        await using var context = Context(company);
+        var port = new LogisticsDispatchPeriodQuantityReadPort(context, company);
+        var foreign = await port.ReadApprovedCustomerReturnsAsync(CompanyB, From, From.AddDays(31));
+        Assert.Equal((LogisticsDispatchPeriodQuantityOutcomeV1.Denied, CompanyB, 0), (foreign.Outcome, foreign.CompanyId, foreign.Lines.Count));
+        Assert.Equal(LogisticsDispatchPeriodQuantityOutcomeV1.Denied, (await port.ReadApprovedCustomerReturnsAsync(Guid.Empty, From, From.AddDays(1))).Outcome);
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => port.ReadApprovedCustomerReturnsAsync(CompanyA, From, From));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
+            port.ReadApprovedCustomerReturnsAsync(CompanyA, From, From + LogisticsDispatchPeriodQuantityRulesV1.MaximumWindow + TimeSpan.FromTicks(1)));
+    }
+
+    [Fact]
     public async Task An_empty_reversed_or_too_long_window_is_refused_before_any_connection()
     {
         var company = new CompanyContext();

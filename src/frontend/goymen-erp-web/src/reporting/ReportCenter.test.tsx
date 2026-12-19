@@ -465,13 +465,14 @@ describe('report centre', () => {
     expect(screen.queryByRole('table')).toBeNull()
   })
 
-  it('YOL-D143: the dispatch matrix asks for a period and shows KG, Adet and Metre apart with the server difference, never converted', async () => {
+  it('YOL-D143: the dispatch matrix asks for a period and shows KG, Adet and Metre apart with returns, nets and the server difference, never converted', async () => {
     const KG = 'c5ef643e-a6e8-51f3-89f2-8e68b00cb983'
     const PIECE = '5e0cbe45-61cc-541a-834a-366355de36e5'
     const METRE = '564b68b4-02a8-5e72-af2a-4f5cb9b91702'
-    const ids = ['unitKind', 'unitCode', 'unitId', 'salesQuantity', 'purchaseAcceptedQuantity', 'purchaseCorrectedQuantity', 'purchaseNetQuantity',
-      'differenceQuantity', 'salesLines', 'purchaseReceiptLines', 'purchaseCorrectionLines', 'salesRecordedKg', 'salesKgMissingLines',
-      'purchaseRecordedKg', 'purchaseKgMissingLines']
+    const ids = ['unitKind', 'unitCode', 'unitId', 'salesQuantity', 'customerReturnQuantity', 'salesNetQuantity', 'purchaseAcceptedQuantity',
+      'purchaseCorrectedQuantity', 'supplierReturnQuantity', 'purchaseNetQuantity', 'differenceQuantity', 'salesLines', 'customerReturnLines',
+      'purchaseReceiptLines', 'purchaseCorrectionLines', 'supplierReturnLines', 'supplierReturnUnmeasuredLines', 'salesRecordedKg',
+      'salesKgMissingLines', 'purchaseRecordedKg', 'purchaseKgMissingLines']
     const kinds: Record<string, string> = { unitKind: 'text', unitCode: 'text', unitId: 'identifier' }
     const definition = {
       id: 'dispatch-difference', ownerModule: 'logistics', canExport: true,
@@ -484,14 +485,15 @@ describe('report centre', () => {
     const matrix = {
       companyId: COMPANY_A, reportId: 'dispatch-difference', parameters: { from: '2026-12-01', to: '2026-12-31' }, columns: ids,
       rows: [
-        ['Kilogram', 'kg', KG, '1250.5', '1500', '100', '1400', '149.5', '1', '2', '1', '1250.5', '0', '1500', '0'],
-        ['Piece', 'adet', PIECE, '50', '30', '0', '30', '-20', '2', '1', '0', '812.25', '1', '600', '0'],
-        ['Metre', 'm', METRE, '0', '0', '0', '0', '0', '0', '0', '0', '0', '0', '0', '0'],
+        ['Kilogram', 'kg', KG, '1250.5', '50.5', '1200', '1500', '100', '150', '1250', '50', '1', '1', '2', '1', '1', '0', '1250.5', '0', '1500', '0'],
+        ['Piece', 'adet', PIECE, '50', '4', '46', '30', '0', '5', '25', '-21', '2', '1', '1', '0', '1', '0', '812.25', '1', '600', '0'],
+        ['Metre', 'm', METRE, '0', '0', '0', '0', '0', '0', '0', '0', '0', '0', '0', '0', '1', '1', '0', '0', '0', '0'],
       ],
       page: 1, pageSize: 50, hasMore: false,
       summary: [
         { id: 'salesNotes', value: '2' }, { id: 'salesLines', value: '3' }, { id: 'purchaseReceiptLines', value: '3' },
-        { id: 'purchaseCorrectionLines', value: '1' }, { id: 'salesRecordedKgTotal', value: '2062.75' }, { id: 'salesKgMissingLines', value: '1' },
+        { id: 'purchaseCorrectionLines', value: '1' }, { id: 'customerReturnLines', value: '2' }, { id: 'supplierReturnLines', value: '3' },
+        { id: 'supplierReturnUnmeasuredLines', value: '1' }, { id: 'salesRecordedKgTotal', value: '2062.75' }, { id: 'salesKgMissingLines', value: '1' },
         { id: 'purchaseRecordedKgTotal', value: '2100' }, { id: 'purchaseKgMissingLines', value: '0' }, { id: 'pageRows', value: '3' },
       ],
       sourceStatuses: [], generatedAtUtc: '2026-12-19T09:00:00Z',
@@ -509,17 +511,24 @@ describe('report centre', () => {
     await user.type(screen.getByLabelText(/Başlangıç/), '2026-12-01')
     await user.type(screen.getByLabelText(/Bitiş/), '2026-12-31')
     await user.click(screen.getByRole('button', { name: T.run }))
-    await screen.findByText('149.5')
+    await screen.findByText('-21')
 
     // One row per unit kind, named as the decision names them; the difference says its sign convention in its header.
     const rows = screen.getAllByRole('row').slice(1)
     expect(rows.map((row) => row.querySelector('td')?.textContent)).toEqual(['KG', 'Adet', 'Metre'])
-    expect(screen.getByRole('columnheader', { name: 'Fark (Alış − Satış)' })).toBeTruthy()
-    for (const id of ['salesQuantity', 'purchaseAcceptedQuantity', 'purchaseCorrectedQuantity', 'purchaseNetQuantity', 'salesRecordedKg']) {
+    // #1189 7874171352: returns have their own columns; ASSUMPTION-R4-FARK-NET: the difference is between the netted totals.
+    expect(screen.getByRole('columnheader', { name: 'Fark (Net alış − Net satış)' })).toBeTruthy()
+    expect(screen.getByRole('columnheader', { name: 'Müşteri iadesi miktarı' })).toBeTruthy()
+    expect(screen.getByRole('columnheader', { name: 'Tedarikçiye iade miktarı' })).toBeTruthy()
+    expect(screen.getByRole('columnheader', { name: 'Net satış miktarı' })).toBeTruthy()
+    expect(screen.getByRole('columnheader', { name: 'Mal kabul kayıtlı kg (brüt)' })).toBeTruthy()
+    for (const id of ['salesQuantity', 'customerReturnQuantity', 'salesNetQuantity', 'purchaseAcceptedQuantity', 'purchaseCorrectedQuantity',
+      'supplierReturnQuantity', 'purchaseNetQuantity', 'supplierReturnUnmeasuredLines', 'salesRecordedKg']) {
       expect(screen.getByRole('columnheader', { name: T.columnLabels[id] })).toBeTruthy()
     }
     // The server's figures are shown as sent (a negative difference stays negative; nothing is recomputed or converted on the screen).
-    expect(rows[1].textContent).toContain('-20')
+    expect(rows[1].textContent).toContain('-21')
+    expect(rows[1].textContent).toContain('46')
     expect(rows[1].textContent).toContain('812.25')
     expect(screen.queryByText(T.unknownCell)).toBeNull()
     // The summary is the whole period's.
@@ -527,6 +536,12 @@ describe('report centre', () => {
     expect(screen.queryByText(T.pageOnly)).toBeNull()
     expect(screen.getByText(T.summaryLabels.salesRecordedKgTotal)).toBeTruthy()
     expect(screen.getByText(T.summaryLabels.purchaseKgMissingLines)).toBeTruthy()
+    expect(screen.getByText(T.summaryLabels.supplierReturnUnmeasuredLines)).toBeTruthy()
+    expect(T.summaryLabels.purchaseRecordedKgTotal).toContain('brüt')
+    // The description says what is in and out: returns in their own columns, the nets, the difference and the gross kg.
+    for (const part of ['Müşteri iadesi', 'Tedarikçiye iade', 'Net satış = Satış − Müşteri iadesi', 'Fark = Net alış − Net satış', 'brüttür']) {
+      expect(T.descriptions['dispatch-difference']).toContain(part)
+    }
     for (const id of ['unitKind', 'unitId']) {
       expect(screen.getByRole('checkbox', { name: T.columnLabels[id] })).toHaveProperty('disabled', true)
     }

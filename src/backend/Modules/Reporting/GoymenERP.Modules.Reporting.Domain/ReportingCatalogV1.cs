@@ -243,20 +243,29 @@ public static class ReportingCatalogV1
         // YOL-D143 / S-22 (E-31): "İrsaliye satış/alış/fark" — for a business period, one row per unit (KG, Adet, Metre always; any
         // other unit a document line was recorded in as its own row): the issued sales dispatch notes' quantity (Logistics: approved,
         // not cancelled notes by their approval day), the goods receipts' quantity (Purchasing: mal kabul shares by their receipt day,
-        // #1189 7871425141), the receipt corrections recorded in the period, the net receipt and the difference "Alış − Satış". Each
-        // unit is its own row from quantities recorded in that unit; nothing is converted between kg, pieces and metres. The recorded
-        // kilograms (a kg line's quantity, a piece line's weighed kg) are separate informational columns. No money. Gated by the
-        // existing report read of the sales side and the purchase order read (goods receipts are read under it); no new permission.
+        // #1189 7871425141), the receipt corrections recorded in the period, the net receipt and the difference. Each unit is its own
+        // row from quantities recorded in that unit; nothing is converted between kg, pieces and metres. The recorded kilograms (a kg
+        // line's quantity, a piece line's weighed kg) are separate informational columns (gross: corrections and returns are not
+        // deducted from them). No money. #1189 7874171352 (Sinan): returns enter in their own columns — the approved customer returns
+        // (Logistics, by their approval day) and the recorded returns to supplier (Purchasing, by their recording day); net sales =
+        // sales − customer returns, net purchase = receipts − corrections − supplier returns, and ASSUMPTION-R4-FARK-NET: the difference
+        // keeps the decided "Alış − Satış" direction on the netted totals (net purchase − net sales). A supplier return that recorded no
+        // quantity in its line's unit is counted apart, never guessed. Gated by the existing report read of the sales side (dispatch
+        // notes and customer returns, as quantities only) and the purchase order read (goods receipts and supplier returns are read
+        // under it); no new permission.
         new(DispatchDifference, "logistics", [ErpPermissions.SalesReportsRead, ErpPermissions.PurchasingOrdersRead],
         [
             Date("from"), Date("to"),
         ],
         [
             Col("unitKind", ReportingColumnKindV1.Text), Col("unitCode", ReportingColumnKindV1.Text), Col("unitId", ReportingColumnKindV1.Identifier),
-            Col("salesQuantity", ReportingColumnKindV1.Number), Col("purchaseAcceptedQuantity", ReportingColumnKindV1.Number),
-            Col("purchaseCorrectedQuantity", ReportingColumnKindV1.Number), Col("purchaseNetQuantity", ReportingColumnKindV1.Number),
-            Col("differenceQuantity", ReportingColumnKindV1.Number), Col("salesLines", ReportingColumnKindV1.Number),
+            Col("salesQuantity", ReportingColumnKindV1.Number), Col("customerReturnQuantity", ReportingColumnKindV1.Number),
+            Col("salesNetQuantity", ReportingColumnKindV1.Number), Col("purchaseAcceptedQuantity", ReportingColumnKindV1.Number),
+            Col("purchaseCorrectedQuantity", ReportingColumnKindV1.Number), Col("supplierReturnQuantity", ReportingColumnKindV1.Number),
+            Col("purchaseNetQuantity", ReportingColumnKindV1.Number), Col("differenceQuantity", ReportingColumnKindV1.Number),
+            Col("salesLines", ReportingColumnKindV1.Number), Col("customerReturnLines", ReportingColumnKindV1.Number),
             Col("purchaseReceiptLines", ReportingColumnKindV1.Number), Col("purchaseCorrectionLines", ReportingColumnKindV1.Number),
+            Col("supplierReturnLines", ReportingColumnKindV1.Number), Col("supplierReturnUnmeasuredLines", ReportingColumnKindV1.Number),
             Col("salesRecordedKg", ReportingColumnKindV1.Number), Col("salesKgMissingLines", ReportingColumnKindV1.Number),
             Col("purchaseRecordedKg", ReportingColumnKindV1.Number), Col("purchaseKgMissingLines", ReportingColumnKindV1.Number),
         ]),
