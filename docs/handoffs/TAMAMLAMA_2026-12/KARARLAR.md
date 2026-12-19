@@ -176,3 +176,20 @@ kaynağı R10'dur. Ayrıntı: `hazirlik/21_R10_Islem_Yetkisi_ve_Dort_Hat.md`. Ö
   O-4/O-7/O-8, veritabanı işlemi ve canlıya geçiş değildir. Diğer oturumlar onay veremez. GitHub yorumu ve dış duyuru yok.
 - **Değişmeyen:** 13 oturum sınırı; C/D/E 21, G/H 22 Aralık; F O-4 bekler; AI kapalı; CC-005 bekler; #1469 bitmeden
   `PartyLedgerService.cs`'e ikinci yazar yok; Codex O-5 yeniden başlamaz; test koşumu ve silme ayrı onay.
+
+## Dokuzuncu karar seti (R11, 20 Aralık 2026)
+
+Kaynak: Sinan'ın R11 talimatı (doğrudan). R10'un beş kararı sürer; karar 5'te entegrasyon yazarı UX/menü. Ayrıntı:
+`hazirlik/22_R11_Kararlar_Kuyruk_ve_Kapasite.md`. Öneriler ve talepler (`hazirlik/22` §3.3, §5 ekran seçimi) karar değildir.
+
+1. **Adet koruması:** H'nin kendi dalındaki izni, tahsis kimliği olmayan üretim çıkışında `CurrentFreePositionAsync`
+   içindeki adet korumasına, adedi taşıyan çağrıya ve doğrudan test metinlerine genişler. Tahsisli yol ve sayım izni
+   sürer. Başka yöntem, StockLedger, şema, ortak kayıt veya genel stok değişikliği yok.
+2. **BORU/PROFİL:** Dört ondalıklı birim kg 25 Aralık akşamına hedeflenir. Yetişmezse 4 Ocak 2027'de hattın tamamı ERP'de
+   kapalı. Üç ondalıklı ürünlerle sınırlı açılış yok. Yetişse de diğer zorunlu kabul kanıtı eksikse hat açılmaz.
+3. **Banka ödemesi — seçenek 1:** Boyama formu bittikten sonra DBS-2 veya KK-2'den yalnız bir ekran UX/menü yazarına
+   devredilir. Finans gönderim işini 25 Aralık akşamına yetiştirmeyi dener. Üretim formu yarıda bırakılmaz; iki ekran
+   devredilmez. Fiilî baskı, rol verme ve kanıtsız açılış kapsam dışı.
+
+- `hazirlik/21` §10'daki üç soru bu kararlarla cevaplandı.
+- İşlem yok: R10/R11 kapsamında kullanılan onay 0. Bu metin hiçbir PR'a peşin onay vermez.

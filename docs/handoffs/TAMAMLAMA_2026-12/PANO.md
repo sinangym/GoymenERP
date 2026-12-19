@@ -7,6 +7,7 @@ Bu pano **78 zorunlu görevi** izler (70 + AG-080 + AG-176, Sinan 19 Aralık; + 
 - Kesime kadar (25 Aralık): 70 (AG-080, AG-176, AG-177, AG-178, AG-179…AG-182 dahil)
 - Kesim sonrası planlı: 8
 
+> 20 Aralık (R11): Üç Sinan kararı — H adet koruması kimliksiz çıkışa genişledi; BORU/PROFİL TUB-004 yetişmezse hattın tamamı kapalı; banka ödemesinde seçenek 1 (boyamadan sonra tek Finans ekranı UX'e). İşlem yok. Kuyruk, kapasite ve O-5 R10: `hazirlik/22`.
 > 20 Aralık (R10): Orkestrasyon tren-13 ve main işlemlerini koşullar sağlanınca tek tek onaylayabilir (Sinan kararı); ilk yürütme en erken 20 Ara 21.00 UTC. R10 kaydında işlem yapılmadı. Kuyruk, işlem kaydı biçimi, dört hat kartları (AG-179…182) ve H tahsisli parça izni: `hazirlik/21`. Ön yüz tek yazarı (AG-179, AG-181): UX/menü oturumu.
 > 20 Aralık (R9): #1473 içeriği korunur, 21 Aralık op-1 talebi kapatıldı; yetki izi ve 4 Ocak hat durumu `hazirlik/20`. Dört hatta (dilme, boru/profil, boy kesme, boyama) açık P1 engeller var; 4 Ocak hazır beyanı yok.
 > 19 Aralık 21:42Z: #1473 main'e girdi (`e0917ca4db`) ve tren-13 `7040b66cf6`'ya hizalandı — ikisi de başka oturumlarca; R8 kararıyla çelişki `hazirlik/14` §5'te.
@@ -126,7 +127,7 @@ Her görevin tek sahibi vardır. İki oturum aynı ortak dosyaya yazmaz. Devirde
 | D Platform ve yetkilendirme | AG-006, 064 (yalnız test), 046, 034, 039 | 21 Aralık açılacak (onaylı) |
 | E Satış, sevkiyat, fatura | AG-062, 081, 049, AG-176 (koordinatör), AG-178 | 21 Aralık açılacak (onaylı) |
 | G Satın alma | AG-010/031 arka uç, AG-080, AG-177; ön yüz bekler | 22 Aralık açılacak (onaylı) |
-| H Üretim, fason, stok | Öncelik (R10): tahsisli parça + sayım (MRK-181) → AG-180 → AG-041 kalanı → AG-182; AG-020 ve AG-042 karar bekler | 22 Aralık açılacak (onaylı, yalnız bağımsız iş) |
+| H Üretim, fason, stok | Öncelik (R11): MRK-181 (kimlikli + kimliksiz yol + sayım) → AG-180 → AG-182 (24 Ara dar aralık) → AG-041 kalanı; AG-020 ve AG-042 karar bekler | 22 Aralık açılacak (onaylı, yalnız bağımsız iş) |
 | F Kapalı ekranlar | #1450–#1455 | O-4 bekliyor |
 
 Bu onay test, derleme, CI, PR, birleştirme, migration uygulama, kurulum, yetki atama, ücretli kaynak ve canlı işlem içermez.

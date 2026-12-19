@@ -389,7 +389,11 @@ Kök: `src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/
 - AG-007 önceliği ve ilk 15 P0 listesi sürer. MRK-057 (AG-178, R8), MRK-181 (H sayım, R9) ve MRK-255 (H koordinatör, G üç
   dosya, R9) koşullu açıldı. AG-177/MRK-161 15'in dışında.
 
-## 10. Karar istekleri (en çok üç)
+## 10. Karar istekleri (en çok üç) — R11'de cevaplandı
+
+> **R11 (20 Aralık, Sinan):** 1 → H izni `CurrentFreePositionAsync` adet korumasına genişledi; 2 (düzeltilmiş soru) →
+> yetişmezse BORU/PROFİL'in tamamı kapalı, sınırlı açılış yok; 3 → seçenek 1. Ayrıntı `KARARLAR.md` dokuzuncu set ve
+> `hazirlik/22`.
 
 1. **Tahsis kimliksiz çıkışta adet koruması (§7.2):** H'nin izni `CurrentFreePositionAsync` içindeki tek adet kontrolüne ve
    doğrudan testlerine genişlesin mi?
