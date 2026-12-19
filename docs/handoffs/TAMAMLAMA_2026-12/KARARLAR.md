@@ -40,4 +40,6 @@ K-08: #1450–#1455 tek yeni oturuma devir hazırlanır, başlatılmaz. K-09: pa
 - İlk prova 21–22 Aralık sentetik veriyle yapılır; çalıştırmadan önce ortam, sürüm, kapsam, veritabanı etkisi, geri dönüş, başarı ölçütü ve maliyet onaya sunulur. Çalışmayan veya kısmen çalışan prova başarılı sayılmaz.
 - Kapasite: plan A (iki ek oturum), 25 Aralık denenir. Oturumlar O-3 onayından önce açılmaz. Ücretli ek kaynak kullanılmaz.
 - AG-080 70 zorunlu görevin dışındadır; ayrı karar olarak sunulacaktır. Elle düzeltme veya erteleme onaylı sayılmaz.
-- 19 Aralık onayı yalnız O-1, O-2, O-5 ve O-9 içindir. Genel START-GO verilmedi. O-3, O-4, O-6, O-7 ve O-8 bekler. #1468 taslak kalır.
+- 19 Aralık onayı yalnız O-1, O-2, O-5 ve O-9 içindir. Genel START-GO verilmedi.
+- 19 Aralık ikinci onay: O-3 kademeli — yalnız 20 Aralık A (AG-079, AG-108, AG-109, AG-110) ve B (AG-111, AG-112, AG-113) oturumları; ayrı görev dalı ve dosya sınırı; birleştirme, yeni test yürütme, canlı değişiklik, migration uygulama ve ücretli kaynak yetkisi içermez. O-8: yalnız prova-1 hazırlığı; yürütme ayrı onay. O-4, O-6, O-7 bekler; CC-005 bekler. #1468 taslak kalır.
+- Codex kullanıcının kendi hesabından ayrı oturumda başlatılır; Claude ortamında Codex kurulumu veya oturum açma yapılmaz.
