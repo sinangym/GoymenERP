@@ -16,6 +16,9 @@ public static class ReportingProblemCodesV1
 
     /// <summary>YOL-D143: the company has more party accounts than one party balance list run may read (refused, never cut).</summary>
     public const string SourceTooManyAccounts = "reporting_source_too_many_accounts";
+
+    /// <summary>YOL-D144: the company has more stocked labels than one ready-stock run may read (refused, never cut).</summary>
+    public const string SourceTooManyLabels = "reporting_source_too_many_labels";
     public const string TimeZoneUnavailable = "reporting_time_zone_unavailable";
     public const string CommandMetadataInvalid = "reporting_command_metadata_invalid";
     public const string SameKeyPayloadMismatch = "reporting_same_key_payload_mismatch";

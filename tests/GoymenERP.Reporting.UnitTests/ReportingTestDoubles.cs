@@ -27,6 +27,7 @@ internal sealed class ReportingHarness
     public FakeIntercompany Intercompany { get; } = new();
     public FakeCustomerReturns CustomerReturns { get; } = new();
     public FakePartyBalances PartyBalances { get; } = new();
+    public FakeReadyStock ReadyStock { get; } = new();
     public Action? SavingExport { get; set; }
     public Action? SavedExport { get; set; }
     public ReportingNotConnectedSourcesV1 NotConnected { get; } = new();
@@ -44,7 +45,7 @@ internal sealed class ReportingHarness
         var user = new FakeUser(actor, companyId);
         LastCompany = company; LastUser = user;
         return new ReportingServiceV1(Database(company), company, user, authority, StockAging, NotConnected, Recall,
-            Intercompany, TrialBalance, PartyAging, CustomerReturns, PartyBalances, Audit, new FakeCorrelation(), new FixedTime());
+            Intercompany, TrialBalance, PartyAging, CustomerReturns, PartyBalances, ReadyStock, Audit, new FakeCorrelation(), new FixedTime());
     }
 
     public ReportingDbContext Database(ICompanyContext? company = null) => new(
@@ -257,5 +258,23 @@ internal sealed class FakePartyBalances : IReportingPartyBalanceSourceV1
         Asked.Add(companyId);
         AfterRead?.Invoke();
         return Task.FromResult(new ReportingPartyBalanceSourceV1(Outcome, AnswerAs ?? companyId, Rows, WindowFull));
+    }
+}
+
+internal sealed class FakeReadyStock : IReportingReadyStockSourceV1
+{
+    public ReportingSourceOutcomeV1 Outcome { get; set; } = ReportingSourceOutcomeV1.Found;
+    public List<Guid> Asked { get; } = [];
+    public List<ReportingReadyStockSourceLabelV1> Labels { get; } = [];
+    public ReportingReadyStockTotalsV1? Totals { get; set; }
+    public int BaseUnitLabelsNotListed { get; set; }
+    public bool TooManyLabels { get; set; }
+    public Guid? AnswerAs { get; set; }
+
+    public Task<ReportingReadyStockSourceV1> ReadAsync(Guid companyId, CancellationToken cancellationToken = default)
+    {
+        Asked.Add(companyId);
+        return Task.FromResult(new ReportingReadyStockSourceV1(Outcome, AnswerAs ?? companyId, Labels, Totals, BaseUnitLabelsNotListed,
+            TooManyLabels));
     }
 }

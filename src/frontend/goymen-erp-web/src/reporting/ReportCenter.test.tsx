@@ -294,6 +294,112 @@ describe('report centre', () => {
     expect(screen.queryByRole('table')).toBeNull()
   })
 
+  it('YOL-D144: shows the ready stock with the four server cards in kg and pieces, highlighted allocated rows and a link to the order', async () => {
+    const LABEL_A = '56000000-0000-4000-8000-000000000101'
+    const LABEL_B = '56000000-0000-4000-8000-000000000102'
+    const PRODUCT = '56000000-0000-4000-8000-000000000201'
+    const LOCATION = '56000000-0000-4000-8000-000000000301'
+    const ORDER = '56000000-0000-4000-8000-000000000501'
+    const LINE = '56000000-0000-4000-8000-000000000601'
+    const ALLOCATION = '56000000-0000-4000-8000-000000000401'
+    const ids = ['rowKind', 'labelCode', 'labelId', 'productId', 'locationId', 'allocated', 'physicalKg', 'allocatedKg', 'availableKg', 'blockedKg',
+      'pieceState', 'physicalPieces', 'allocatedPieces', 'availablePieces', 'blockedPieces', 'demandKind', 'salesOrderId', 'salesOrderLineId', 'allocationId']
+    const kinds: Record<string, string> = { labelId: 'identifier', productId: 'identifier', locationId: 'identifier', allocated: 'flag',
+      salesOrderId: 'identifier', salesOrderLineId: 'identifier', allocationId: 'identifier', rowKind: 'text', labelCode: 'text', pieceState: 'text', demandKind: 'text' }
+    const readyDefinition = { id: 'ready-stock', ownerModule: 'inventory', canExport: true, parameters: [],
+      columns: ids.map((id) => ({ id, kind: kinds[id] ?? 'number' })) }
+    const readyTable = {
+      companyId: COMPANY_A, reportId: 'ready-stock', parameters: {}, columns: ids,
+      rows: [
+        ['Label', 'SENTETIK-RS-001', LABEL_A, PRODUCT, LOCATION, 'false', '7', '0', '7', '0', 'NotTracked', null, null, null, null, null, null, null, null],
+        ['Label', 'SENTETIK-RS-002', LABEL_B, PRODUCT, LOCATION, 'true', '12.125', '4.5', '5.625', '2', 'Tracked', '10', '3', '5', '2', null, null, null, null],
+        ['Allocation', 'SENTETIK-RS-002', LABEL_B, PRODUCT, LOCATION, 'true', null, '4.5', null, null, null, null, '3', null, null, 'sales.order-line', ORDER, LINE, ALLOCATION],
+      ],
+      page: 1, pageSize: 50, hasMore: false,
+      summary: [
+        { id: 'readyPhysicalKg', value: '19.125' }, { id: 'readyAllocatedKg', value: '4.5' }, { id: 'readyAvailableKg', value: '12.625' },
+        { id: 'readyBlockedKg', value: '2' }, { id: 'readyPhysicalPieces', value: '10' }, { id: 'readyAllocatedPieces', value: '3' },
+        { id: 'readyAvailablePieces', value: '5' }, { id: 'readyBlockedPieces', value: '2' }, { id: 'labels', value: '2' },
+        { id: 'allocatedLabels', value: '1' }, { id: 'pieceTrackedLabels', value: '1' }, { id: 'pieceIncompleteLabels', value: '0' }, { id: 'pageRows', value: '3' },
+      ],
+      sourceStatuses: [{ id: 'baseUnitLabelsNotListed', value: '2' }], generatedAtUtc: '2026-12-19T09:00:00Z',
+    }
+    const calls = installFetch({ capabilities: [], respond: (url) => {
+      if (url.endsWith('/reporting/reports')) return json(catalog([readyDefinition]))
+      if (url.includes('/reporting/saved-views?')) return json({ ...noViews, reportId: 'ready-stock' })
+      if (url.includes('/reporting/reports/ready-stock?')) return json(readyTable)
+      return undefined
+    } })
+    mount('/raporlar/ready-stock')
+    const user = userEvent.setup()
+    await screen.findByRole('heading', { level: 1, name: 'Hazır stok' })
+    expect(screen.getByText(T.descriptions['ready-stock'])).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: T.run }))
+    await screen.findByText('SENTETIK-RS-001')
+
+    // The four cards in kg, then in pieces: the server's values, in card order, as a list of cards (not recomputed).
+    const cards = screen.getByRole('list', { name: T.summary }).querySelectorAll('li')
+    expect([...cards].map((card) => card.textContent)).toEqual([
+      'Fiziksel (kg) 19.125', 'Tahsisli (kg) 4.5', 'Kullanılabilir (kg) 12.625', 'Bloklu (kg) 2',
+      'Fiziksel (adet) 10', 'Tahsisli (adet) 3', 'Kullanılabilir (adet) 5', 'Bloklu (adet) 2',
+    ])
+    // The cards are the whole report's: the page-only note is replaced; the other counts stay a list.
+    expect(screen.getByText(T.summaryScope['ready-stock'])).toBeTruthy()
+    expect(screen.queryByText(T.pageOnly)).toBeNull()
+    expect(screen.getByText(T.summaryLabels.pieceIncompleteLabels)).toBeTruthy()
+    expect(screen.getByText(T.summaryLabels.baseUnitLabelsNotListed)).toBeTruthy()
+
+    // Allocated rows are highlighted and say so in text; a free row is not.
+    const rows = screen.getAllByRole('row').slice(1)
+    expect(rows.map((row) => row.getAttribute('data-highlighted'))).toEqual([null, 'true', 'true'])
+    expect(screen.getAllByText(T.rowHighlights['ready-stock'].text, { selector: 'strong' })).toHaveLength(2)
+    expect(rows[0].textContent).toContain(T.flagFalse)
+    // The allocation row links to its sales order, on the allocation tab with the label searched.
+    const link = screen.getByRole('link', { name: T.cellLinks['ready-stock'].salesOrderId })
+    expect(link.getAttribute('href')).toBe(`/satis/siparisler/${ORDER}?sekme=tahsis&etiket=SENTETIK-RS-002`)
+    expect(screen.getAllByRole('link', { name: T.cellLinks['ready-stock'].salesOrderId })).toHaveLength(1)
+    expect(screen.getByText(T.cellValueLabels['ready-stock'].rowKind.Allocation)).toBeTruthy()
+    expect(screen.getByText(T.cellValueLabels['ready-stock'].demandKind['sales.order-line'])).toBeTruthy()
+    expect(screen.getByText(T.cellValueLabels['ready-stock'].pieceState.NotTracked)).toBeTruthy()
+    // Empty by design (no order on a label row, no pieces on a kg-only label), never "bilinmiyor".
+    expect(screen.queryByText(T.unknownCell)).toBeNull()
+    expect(screen.getAllByText(T.emptyCellLabels['ready-stock']).length).toBeGreaterThan(0)
+    for (const id of ['rowKind', 'labelId', 'allocationId']) {
+      expect(screen.getByRole('checkbox', { name: T.columnLabels[id] })).toHaveProperty('disabled', true)
+    }
+    expect(calls.filter((call) => call.method === 'POST')).toHaveLength(0)
+  })
+
+  it('YOL-D144: names a company over the label bound instead of showing a cut list', async () => {
+    installFetch({ capabilities: [], respond: (url) => {
+      if (url.endsWith('/reporting/reports')) return json(catalog([{ ...agingDefinition, id: 'ready-stock', parameters: [] }]))
+      if (url.includes('/reporting/saved-views?')) return json({ ...noViews, reportId: 'ready-stock' })
+      if (url.includes('/reporting/reports/ready-stock')) return problem(503, 'reporting_source_too_many_labels')
+      return undefined
+    } })
+    mount('/raporlar/ready-stock')
+    await userEvent.setup().click(await screen.findByRole('button', { name: T.run }))
+    expect(await screen.findByRole('alert')).toHaveProperty('textContent', T.problems.reporting_source_too_many_labels)
+    expect(screen.queryByRole('table')).toBeNull()
+  })
+
+  it('YOL-D144: a report without card or highlight settings keeps the page-only summary list and plain rows', async () => {
+    installFetch({ capabilities: [], respond: (url) => {
+      if (url.endsWith('/reporting/reports')) return json(catalog([agingDefinition]))
+      if (url.includes('/reporting/saved-views?')) return json(noViews)
+      if (url.includes('/reporting/reports/stock-aging?')) return json(table)
+      return undefined
+    } })
+    mount('/raporlar/stock-aging')
+    const user = userEvent.setup()
+    await user.type(await screen.findByLabelText(/Ölçüm tarihi/), '2026-11-22')
+    await user.click(screen.getByRole('button', { name: T.run }))
+    await screen.findByText('SENTETIK-ETK-1')
+    expect(screen.getByText(T.pageOnly)).toBeTruthy()
+    expect(screen.queryByRole('list', { name: T.summary })).toBeNull()
+    expect(screen.getAllByRole('row').slice(1).every((row) => row.getAttribute('data-highlighted') === null)).toBe(true)
+  })
+
   it('keeps the same idempotency key when a saved-view outcome is unknown and drops it once applied', async () => {
     let attempts = 0
     const calls = installFetch({ capabilities: [], respond: (url, init) => {

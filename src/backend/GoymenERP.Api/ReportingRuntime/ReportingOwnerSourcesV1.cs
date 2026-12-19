@@ -463,12 +463,57 @@ internal sealed class ReportingCounterpartyFinancePartyBalanceSourceV1(IServiceP
             equivalent.RateDay);
 }
 
+/// <summary>
+/// YOL-D144 (Sinan, S-18 / E-23): "Hazır stok" through Inventory's own ready-stock read (the stock-position screen's capture and
+/// component rule; no authority there — the report centre measures the screen's two reads before and after). The company is
+/// checked before and after the owner call; an answer for another company or a label of another company is Unavailable; more
+/// labels than the owner's bound is TooManyLabels (refused, never cut). A host without the Inventory port answers NotConnected.
+/// </summary>
+internal sealed class ReportingInventoryReadyStockSourceV1(IServiceProvider services, ICompanyContext company) : IReportingReadyStockSourceV1
+{
+    public async Task<ReportingReadyStockSourceV1> ReadAsync(Guid companyId, CancellationToken cancellationToken = default)
+    {
+        if (!company.IsResolved || company.CompanyId != companyId) return Empty(ReportingSourceOutcomeV1.Denied, companyId);
+        if (services.GetService(typeof(IInventoryReadyStockReportReadPortV1)) is not IInventoryReadyStockReportReadPortV1 owner)
+            return Empty(ReportingSourceOutcomeV1.NotConnected, companyId);
+        var answer = await owner.ReadAsync(companyId, cancellationToken);
+        if (!company.IsResolved || company.CompanyId != companyId) return Empty(ReportingSourceOutcomeV1.Denied, companyId);
+        switch (answer.Outcome)
+        {
+            case InventoryReadyStockReportOutcomeV1.Denied:
+                return Empty(ReportingSourceOutcomeV1.Denied, companyId);
+            case InventoryReadyStockReportOutcomeV1.TooManyLabels when answer.CompanyId == companyId:
+                return new(ReportingSourceOutcomeV1.Found, companyId, [], null, 0, true);
+            case InventoryReadyStockReportOutcomeV1.Found when answer.CompanyId == companyId && answer.Totals is not null
+                && answer.Labels.All(label => label.Position.CompanyId == companyId):
+                break;
+            default:
+                return Empty(ReportingSourceOutcomeV1.Unavailable, companyId);
+        }
+
+        var totals = answer.Totals!;
+        return new(ReportingSourceOutcomeV1.Found, companyId, answer.Labels.Select(label => new ReportingReadyStockSourceLabelV1(
+                label.Position.LabelId, label.Position.LabelCode, label.Position.ProductId, label.Position.LocationId, label.Position.PhysicalKg,
+                label.Position.BlockedPhysicalKg, label.Position.ActiveAllocationKg, label.Position.AvailableKg, label.PieceState,
+                label.PhysicalPieces, label.BlockedPieces, label.AllocatedPieces, label.AvailablePieces,
+                label.Allocations.Select(allocation => new ReportingReadyStockSourceAllocationV1(allocation.AllocationId, allocation.RemainingKg,
+                    allocation.RemainingPieces, allocation.DemandKind, allocation.SalesOrderId, allocation.SalesOrderLineId)).ToArray()))
+            .ToArray(),
+            new ReportingReadyStockTotalsV1(totals.PhysicalKg, totals.BlockedKg, totals.AllocatedKg, totals.AvailableKg, totals.PieceTrackedLabels,
+                totals.PieceIncompleteLabels, totals.PhysicalPieces, totals.BlockedPieces, totals.AllocatedPieces, totals.AvailablePieces),
+            answer.BaseUnitLabelsNotListed, false);
+    }
+
+    private static ReportingReadyStockSourceV1 Empty(ReportingSourceOutcomeV1 outcome, Guid companyId) => new(outcome, companyId, [], null, 0, false);
+}
+
 public static class ReportingRuntimeServiceCollectionExtensions
 {
     /// <summary>
     /// WP14: the report centre with its connected owner sources: stock aging and recall (Inventory), mizan (Accounting),
     /// receivable/payable aging (Finance), OTIF (Sales Ã— Logistics), the intercompany dump (Counterparty links Ã— Finance), the
-    /// customer returns (Sales, KLN-D126) and the party balance list (Counterparty accounts Ã— Finance, YOL-D143).
+    /// customer returns (Sales, KLN-D126), the party balance list (Counterparty accounts Ã— Finance, YOL-D143) and the ready stock
+    /// (Inventory, YOL-D144).
     /// </summary>
     public static IServiceCollection AddReportingRuntimeV1(this IServiceCollection services)
     {
@@ -480,6 +525,7 @@ public static class ReportingRuntimeServiceCollectionExtensions
         services.AddScoped<IReportingIntercompanySourceV1, ReportingCounterpartyFinanceIntercompanySourceV1>();
         services.AddScoped<IReportingCustomerReturnSourceV1, ReportingSalesCustomerReturnSourceV1>();
         services.AddScoped<IReportingPartyBalanceSourceV1, ReportingCounterpartyFinancePartyBalanceSourceV1>();
+        services.AddScoped<IReportingReadyStockSourceV1, ReportingInventoryReadyStockSourceV1>();
         return services;
     }
 }

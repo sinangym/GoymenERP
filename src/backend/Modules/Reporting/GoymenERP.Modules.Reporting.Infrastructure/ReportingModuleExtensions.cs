@@ -40,6 +40,7 @@ public static class ReportingModuleExtensions
         services.TryAddScoped<IReportingPartyAgingSourceV1>(sp => sp.GetRequiredService<ReportingNotConnectedSourcesV1>());
         services.TryAddScoped<IReportingCustomerReturnSourceV1>(sp => sp.GetRequiredService<ReportingNotConnectedSourcesV1>());
         services.TryAddScoped<IReportingPartyBalanceSourceV1>(sp => sp.GetRequiredService<ReportingNotConnectedSourcesV1>());
+        services.TryAddScoped<IReportingReadyStockSourceV1>(sp => sp.GetRequiredService<ReportingNotConnectedSourcesV1>());
         services.AddScoped<IReportingServiceV1, ReportingServiceV1>();
         return services;
     }
