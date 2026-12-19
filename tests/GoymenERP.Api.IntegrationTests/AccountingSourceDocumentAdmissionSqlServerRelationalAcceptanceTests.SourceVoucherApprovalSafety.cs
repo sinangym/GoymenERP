@@ -196,7 +196,8 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         public VoucherApprovalCompany Company{get;}=new();public VoucherApprovalUser User{get;}=new();public VoucherApprovalAuthority Authority{get;}=new();
         public AccountingDbContext Db{get;}public AuditEventCollector Collector{get;}public VoucherApprovalWriter Writer{get;}
         public AccountingSourceVoucherServiceV1 Service{get;}public string CorrelationId{get;}="SENTETIK-source-voucher-"+Guid.NewGuid().ToString("N");
-        public VoucherApprovalScope(Run run,VoucherApprovalSave? save=null,IInterceptor? extra=null,IInterceptor? transactions=null,string? entryFault=null)
+        public VoucherApprovalScope(Run run,VoucherApprovalSave? save=null,IInterceptor? extra=null,IInterceptor? transactions=null,string? entryFault=null,
+            Guid? functionalCurrency=null)
         {
             auditScope=run.Factory.Services.CreateScope();var services=auditScope.ServiceProvider;services.GetRequiredService<ICompanyContext>().Set(CompanyA);
             Collector=services.GetRequiredService<AuditEventCollector>();Writer=new(services.GetRequiredService<IAuditTransactionWriterV1>());
@@ -208,7 +209,7 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
             var core=new AccountingStore(entryFault=="other-db"?other:Db,Company,entryFault=="other-collector"?new AuditEventCollector():Collector,TimeProvider.System,
                 new AccountingAmountScaleVerifier(new AccountingSqlServerRelationalAcceptanceTests.SyntheticMoneyProfiles(CompanyA)),
                 normalApprovalAuditWriter:entryFault=="missing-writer"?null:entryFault=="other-writer"?new VoucherApprovalWriter(Writer):Writer);
-            var store=new AccountingSourceVoucherStoreV1(Db,core,Company,services.GetRequiredService<IActiveAccountPlanReaderV1>(),new VoucherCurrencies(),Collector,TimeProvider.System,Writer,
+            var store=new AccountingSourceVoucherStoreV1(Db,core,Company,services.GetRequiredService<IActiveAccountPlanReaderV1>(),new VoucherCurrencies(functionalCurrency),Collector,TimeProvider.System,Writer,
                 new AccountingAmountScaleVerifier(new AccountingSqlServerRelationalAcceptanceTests.SyntheticMoneyProfiles(CompanyA)));
             var correlation=new CorrelationContext();correlation.Set(CorrelationId,null,SourceChannels.Web,null,null);
             Service=new(store,core,Authority,Company,User,correlation);

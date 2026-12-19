@@ -334545,7 +334545,9 @@
           "subledger",
           "difference",
           "status",
-          "unavailableReason"
+          "unavailableReason",
+          "valuationBasis",
+          "subledgerReadAtUtc"
         ],
         "type": "object",
         "properties": {
@@ -334605,6 +334607,16 @@
               "null",
               "string"
             ]
+          },
+          "valuationBasis": {
+            "type": "string"
+          },
+          "subledgerReadAtUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },

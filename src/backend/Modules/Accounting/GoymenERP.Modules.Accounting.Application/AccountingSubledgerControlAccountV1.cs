@@ -15,7 +15,7 @@ namespace GoymenERP.Modules.Accounting.Application;
 /// (customer and supplier open items are not told apart by the owner read; the account plan separates them).</item>
 /// <item><see cref="Bank"/> / <see cref="Cash"/>: Finance's treasury ledger balance of ONE treasury account
 /// (the scope).</item>
-/// <item><see cref="Stock"/>: Inventory's stock value. No owner value read exists yet, so it is always Unavailable;
+/// <item><see cref="Stock"/>: Inventory's CURRENT stock value (İP-08 / M1b, <see cref="IAccountingStockValueReadPortV1"/>);
 /// prova-2 uses the current value and the dated value is January (#1189 7871442056).</item>
 /// </list>
 /// </summary>

@@ -728,9 +728,16 @@ CORRECTION-MIN: `20261129111600_AddAccountingFiscalCorrections` adds company-sco
   (tür, kapsam) × para birimidir; para birimleri çevrilmez/toplanmaz. Fark tam olarak 0 ise `Equal`, değilse
   `Difference` (tolerans 0, YOL-D64/YOL-D92; tolerans sabiti yok). Okunamayan alt defter `Unavailable` + neden döner,
   tahmin edilmez. Eşlenmemiş ve pasif hesap rapora girmez. Kanıt: `sha256:` içerik özeti (trial-balance receipt deseni).
-- **Stok:** güncel değer; tarihli değer Ocak (#1189 7871442056). Inventory'de toplam stok değeri okuma portu yok
-  (yalnız ürün başı ortalama maliyet), bu yüzden stok satırı her zaman `Unavailable`
-  (`stock_value_read_unavailable`); burada değerleme formülü yazılmadı.
+- **Stok (M1b):** güncel değer; tarihli değer Ocak (#1189 7871442056). Stok satırı host adaptörü
+  (`InventoryAccountingStockValueReadPortV1`, `IAccountingStockValueReadPortV1`) üzerinden Inventory'nin
+  `IInventoryCompanyStockValueReadPortV1` sözleşmesini okur; Accounting değerleme yapmaz. Inventory kendi
+  `inventory.average-cost.read` (şirket geneli) iznini ölçer; yoksa satır `Unavailable` (`subledger_read_denied`).
+  Değer: şirketin kendi elindeki stok pozisyonlarının mevcut maliyet havuzu değeri (miktar × kayıtlı ortalama, tam,
+  yuvarlamasız); yalnız şirket ana para birimi değerlemesi karşılaştırılır (diğer maliyet para birimleri aynı stoğun
+  paralel değerlemesidir, eklenmez/çevrilmez). Maliyetsiz stok, karşı tarafta duran şirket malı veya yoldaki transfer
+  varsa `Unavailable` (`subledger_read_unavailable`), asla eksik toplam. Satırda `valuationBasis = Current` ve
+  `subledgerReadAtUtc` (okunma anı) bulunur; `asOf` bugünden farklı olsa da satır karşılaştırılır ve dayanak "güncel"
+  görünür. Diğer türlerde `valuationBasis = AsOf`. Stok portu bağlı değilse `stock_value_read_unavailable` kalır.
 - Rapor yazmaz ve hiçbir yazma yolunu durdurmaz (otomatik durdurma M3'ün işi). Ekran M2'de.
 - **Migration** `20261219173625_AddSubledgerControlAccounts`: Up saf DDL. Down, herhangi bir satır varken her drop'tan
   önce **THROW 52611** ile reddeder (forward fix); boş tablo geri alınabilir.
