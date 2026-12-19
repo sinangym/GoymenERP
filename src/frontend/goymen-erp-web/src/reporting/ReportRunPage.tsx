@@ -118,7 +118,7 @@ function withRequiredColumns(definition: ReportDefinition, columns: readonly str
 }
 
 function Cell({ reportId, column, value }: { readonly reportId: string; readonly column: ReportColumn; readonly value: string | null }) {
-  if (value === null) return <td className={styles.note}>{T.unknownCell}</td>
+  if (value === null) return <td className={styles.note}>{T.emptyCellLabels[reportId] ?? T.unknownCell}</td>
   if (column.kind === 'flag') return <td>{value === 'true' ? T.flagTrue : T.flagFalse}</td>
   const label = T.cellValueLabels[reportId]?.[column.id]?.[value]
   if (label !== undefined) return <td>{label}</td>

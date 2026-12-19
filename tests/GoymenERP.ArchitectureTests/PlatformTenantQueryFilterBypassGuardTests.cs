@@ -415,7 +415,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // E-35 #1414 review: +2 cash receipt SQL facts (late-fence rollback, dated cash balance guard), ordinal-sorted
                 // (2a6e595e -> 48f499e4); with the cash receipt facts re-measured on the tren-12 combined tree (c57a5091 -> 45c4b688).
                 // FNS-D214 review: +1 cash receipt SQL fact (day covered, latest balance short), ordinal-sorted (45c4b688 -> 919ab6da).
-                "919ab6da42e4e8e0ceeb129334876b968402c7ae55607985c2afb199cb9433f0",
+                // YOL-D143: +1 party balance list read port SQL fact, ordinal-sorted (919ab6da -> 814910bf).
+                "814910bffdb7091e2968a12fb19a318e7940d3d530de8bafcd8cb5b77ccc0c77",
 
             // identity
             // SY-01/SY-02: +2 IdentityAccessViewSqlServerRelationalAcceptanceTests facts (b159330c… -> a521143a…).
@@ -1850,7 +1851,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Seven in-memory ReportingCatalogV1.Find calls, never DbSet.Find; K3 pending.
                 // tren-9 combined tree (ReportingServiceV1, #1331/#1336): re-fingerprinted on the train head (eaedca9f -> 3ef45976).
                 // tren-10 (#1345 receivable-aging-summary: ReceivableAgingSummaryAsync + shared AgingGroupsAsync read helper): re-fingerprinted 3ef45976 -> 4b7aa9b2; .Find stays 8, ReportingDbContext result sites 26 -> 27 (see the construction entry); the added code only reads through the existing IReportingPartyAgingSourceV1 port (no SaveChanges, no raw SQL).
-                ["src/backend/Modules/Reporting/GoymenERP.Modules.Reporting.Infrastructure/ReportingServiceV1.cs"] = new("4b7aa9b2d7c9b7115a3be57e3ac2b3a02c51d3a2d8144de1c61bb71c641cc924", new Dictionary<string, int>(StringComparer.Ordinal) { [".Find"] = 8 }),
+                // YOL-D143 (party-balances: PartyBalancesAsync + row shape check): re-fingerprinted 4b7aa9b2 -> 0217552c; .Find stays 8, ReportingDbContext result sites stay 27 (the summary items are explicit ReportingSummaryItemV1 constructions); the added code only reads through the new IReportingPartyBalanceSourceV1 port (no SaveChanges, no raw SQL).
+                ["src/backend/Modules/Reporting/GoymenERP.Modules.Reporting.Infrastructure/ReportingServiceV1.cs"] = new("0217552c417dced283a68c79477f9eb69bf40e1cd2b9e5ecbb6ebda436763044", new Dictionary<string, int>(StringComparer.Ordinal) { [".Find"] = 8 }),
                 // Native owner target-typed result constructions only; empty direct API set, no raw SQL/owned connection; K3 pending.
                 // Two packaged-catalog Find calls and DbException fail-closed mapping, no generic database read; K3 pending.
                 // A11: fresh authority after SaveChanges, before native commit; same two Find calls and DbCommon import.
@@ -1864,7 +1866,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                     new Dictionary<string, int>(StringComparer.Ordinal) { ["MigrateAsync"] = 1, ["EnsureCreatedAsync"] = 1 }),
                 // Native owner initializer, one provider-selected MigrateAsync/EnsureCreatedAsync branch; K3 pending.
                 // Re-fingerprinted for KLN-D126: the not-connected customer return source default (TryAdd); tokens unchanged (0cbb21d6… -> bee6cf88…).
-                ["src/backend/Modules/Reporting/GoymenERP.Modules.Reporting.Infrastructure/ReportingModuleExtensions.cs"] = new("bee6cf880f634d74e7e7be3d6fe19b467618db07e5b719c43a179cecff8a75fe",
+                // YOL-D143: the not-connected party balance source default (TryAdd); tokens unchanged (bee6cf88… -> 3696f671…).
+                ["src/backend/Modules/Reporting/GoymenERP.Modules.Reporting.Infrastructure/ReportingModuleExtensions.cs"] = new("3696f6710636adf088fbc7c1ed844045ba78a57cacc75f4f3cdb09cfa35d8ceb",
                     new Dictionary<string, int>(StringComparer.Ordinal) { ["MigrateAsync"] = 1, ["EnsureCreatedAsync"] = 1 }),
                 // Train-2 source pin only; semantic K3 acceptance pending. Native same-company borrowed transaction and participant/lock port only; no owned connection or general SQL.
                 ["src/backend/GoymenERP.Api/PurchasingRuntime/PurchaseUnorderedPhysicalReceiptHostV1.cs"] =
@@ -2655,7 +2658,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // tren-8 combined tree (FinanceModuleExtensions): re-fingerprinted on the train head (dd1a498e -> 0ee08b30).
                         // tren-9 combined tree (FinanceModuleExtensions, #1307/#1317/#1325/#1326/#1333): re-fingerprinted on the train head (0ee08b30 -> 7d2e45ae).
                         // E-35 Onaylarım: registers FinanceCashReceiptWorkInboxSourceV1; no database API added (5f03863d -> 566b7e2e).
-                        "566b7e2ebe072dbd87c3d7ea4f09306384a94b146318dc3ec090051d3efdcc48",
+                        // YOL-D143: registers the party balance list read port; no database API added. Measured on the tren-13
+                        // base this branch starts from (the base itself already measured 8c810af3, not 566b7e2e) (-> 62c40cf6).
+                        "62c40cf66a3f247adada6aca0b4dfc0292af8325a5cafe8dbbab0138bd720d4b",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["EnsureCreatedAsync"] = 1,

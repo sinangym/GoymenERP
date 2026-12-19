@@ -18,7 +18,7 @@ public sealed class ReportingDomainTests
         Assert.All(ReportingCatalogV1.Reports.SelectMany(report => report.RequiredPermissions),
             permission => Assert.True(ErpPermissions.IsKnown(permission)));
         Assert.Equal(new[] { "stock-aging", "otif", "recall", "intercompany", "party-aging", "customer-returns",
-            "receivable-aging-summary" },
+            "receivable-aging-summary", "party-balances" },
             ReportingCatalogV1.Reports.Select(report => report.Id).ToArray());
         // ROL-D15: the separate intercompany permission, plus Finance's own reads (the dump shows sub-ledger money).
         Assert.Equal(new[] { ErpPermissions.ReportingIntercompanyRead, ErpPermissions.FinanceOpenItemsRead, ErpPermissions.FinanceOpenItemsAmountRead },
@@ -67,6 +67,42 @@ public sealed class ReportingDomainTests
         var missing = Assert.Throws<ReportingException>(() => ReportingParameterSetV1.Parse(report,
             new Dictionary<string, string?> { ["from"] = "2026-11-01" }));
         Assert.Equal((422, ReportingProblemCodesV1.ParameterRequired, "to"), (missing.StatusCode, missing.Code, missing.Field));
+    }
+
+    [Fact]
+    public void The_party_balance_list_is_gated_as_the_party_ledger_and_the_party_read_takes_no_parameter_and_keeps_account_and_currency()
+    {
+        // YOL-D143 (#1189 7871425141): no new permission; the party ledger's read and amount read (every row carries amounts) and
+        // the party read (the account list with party code and name comes from Counterparty).
+        var report = ReportingCatalogV1.Find(ReportingCatalogV1.PartyBalances)!;
+        Assert.Equal("finance", report.OwnerModule);
+        Assert.Equal(new[] { ErpPermissions.FinancePartyLedgerRead, ErpPermissions.FinancePartyLedgerAmountRead, ErpPermissions.CounterpartyPartiesRead },
+            report.RequiredPermissions.ToArray());
+        // All recorded facts: no period, no "only non-zero" filter.
+        Assert.Empty(report.Parameters);
+        Assert.Empty(ReportingParameterSetV1.Parse(report, new Dictionary<string, string?>()).Canonical);
+        var unknown = Assert.Throws<ReportingException>(() => ReportingParameterSetV1.Parse(report,
+            new Dictionary<string, string?> { ["asOf"] = "2026-12-19" }));
+        Assert.Equal((400, ReportingProblemCodesV1.ParameterUnknown), (unknown.StatusCode, unknown.Code));
+        Assert.Equal(new[]
+        {
+            ("partyCode", ReportingColumnKindV1.Text), ("partyName", ReportingColumnKindV1.Text),
+            ("companyAccountId", ReportingColumnKindV1.Identifier), ("partyId", ReportingColumnKindV1.Identifier),
+            ("currencyId", ReportingColumnKindV1.Identifier), ("debitTotal", ReportingColumnKindV1.Number),
+            ("creditTotal", ReportingColumnKindV1.Number), ("balance", ReportingColumnKindV1.Number), ("balanceSide", ReportingColumnKindV1.Text),
+            ("tryEquivalent", ReportingColumnKindV1.Number), ("tryEquivalentSide", ReportingColumnKindV1.Text),
+            ("tryEquivalentState", ReportingColumnKindV1.Text), ("tryRateDay", ReportingColumnKindV1.Date), ("calculation", ReportingColumnKindV1.Text),
+        }, report.Columns.Select(column => (column.Id, column.Kind)).ToArray());
+        Assert.Equal(["companyAccountId", "currencyId"], ReportingCatalogV1.RequiredColumns(ReportingCatalogV1.PartyBalances));
+        // Every column has a Turkish export header and every wire side/state an export text.
+        Assert.All(report.Columns, column => Assert.NotEqual(column.Id, ReportingTextsTrV1.Header(column.Id)));
+        Assert.Equal(("Toplam borç", "Toplam alacak", "Bakiye", "TL karşılığı"),
+            (ReportingTextsTrV1.Header("debitTotal"), ReportingTextsTrV1.Header("creditTotal"), ReportingTextsTrV1.Header("balance"),
+                ReportingTextsTrV1.Header("tryEquivalent")));
+        Assert.Equal(("Borç", "Alacak", "Sıfır"), (ReportingTextsTrV1.CellValue(report.Id, "balanceSide", "Debit"),
+            ReportingTextsTrV1.CellValue(report.Id, "balanceSide", "Credit"), ReportingTextsTrV1.CellValue(report.Id, "tryEquivalentSide", "Zero")));
+        Assert.StartsWith("Hesaplanamadı", ReportingTextsTrV1.CellValue(report.Id, "tryEquivalentState", "Unavailable"));
+        Assert.StartsWith("Hesaplanamadı", ReportingTextsTrV1.CellValue(report.Id, "calculation", "TooManyFacts"));
     }
 
     [Theory]

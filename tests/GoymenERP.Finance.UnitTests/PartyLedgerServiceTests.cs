@@ -20,7 +20,7 @@ namespace GoymenERP.Finance.UnitTests;
 /// own row; the allocation is no row; the balance runs from zero (OPEN-018) per currency; amounts are redacted without
 /// the amount grant. SENTETIK / NOT_ENV; the SQL evidence is <c>FinancePartyLedgerSqlServerRelationalAcceptanceTests</c>.
 /// </summary>
-public sealed class PartyLedgerServiceTests
+public sealed partial class PartyLedgerServiceTests
 {
     private static readonly Guid Company = Guid.Parse("11111111-1111-4111-8111-111111111111");
     private static readonly Guid OtherCompany = Guid.Parse("99999999-9999-4999-8999-999999999999");

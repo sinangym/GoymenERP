@@ -687,7 +687,7 @@ public sealed partial class ReportingServiceTests
         Assert.Equal((503, ReportingProblemCodesV1.SourceNotConnected), await Code(() => new ReportingServiceV1(notConnected.Database(),
             new FixedCompany(ReportingHarness.Company), new FakeUser(Reader, ReportingHarness.Company), new FakeAuthority(ReturnRead) { ActorId = Reader.ToString("D") },
             notConnected.StockAging, notConnected.NotConnected, notConnected.Recall, notConnected.Intercompany, notConnected.TrialBalance,
-            notConnected.PartyAging, notConnected.NotConnected, notConnected.Audit, new FakeCorrelation(), new FixedTime())
+            notConnected.PartyAging, notConnected.NotConnected, notConnected.PartyBalances, notConnected.Audit, new FakeCorrelation(), new FixedTime())
             .RunAsync("customer-returns", ReturnPeriod(), null, null)));
 
         async Task<(int, string)> RunWith(Action<FakeCustomerReturns> arrange)
@@ -761,9 +761,12 @@ public sealed partial class ReportingServiceTests
     }
 
     [Fact]
-    public void Only_the_customer_return_state_has_export_value_texts_and_an_other_column_or_report_keeps_its_value()
+    public void Only_the_decided_wire_enum_columns_have_export_value_texts_and_an_other_column_or_report_keeps_its_value()
     {
-        Assert.Equal(new[] { "customer-returns" }, ReportingTextsTrV1.CellValueLabels.Keys.ToArray());
+        // KLN-D126: the customer return state; YOL-D143: the party balance list's sides and states.
+        Assert.Equal(new[] { "customer-returns", "party-balances" }, ReportingTextsTrV1.CellValueLabels.Keys.ToArray());
+        Assert.Equal(new[] { "balanceSide", "tryEquivalentSide", "tryEquivalentState", "calculation" },
+            ReportingTextsTrV1.CellValueLabels["party-balances"].Keys.ToArray());
         Assert.Equal(new[] { "state" }, ReportingTextsTrV1.CellValueLabels["customer-returns"].Keys.ToArray());
         Assert.Equal("Kesinleşti", ReportingTextsTrV1.CellValue("customer-returns", "state", "Finalized"));
         Assert.Equal("Finalized", ReportingTextsTrV1.CellValue("customer-returns", "customerDocumentNo", "Finalized"));

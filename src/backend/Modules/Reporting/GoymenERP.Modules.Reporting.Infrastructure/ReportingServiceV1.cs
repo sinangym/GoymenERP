@@ -33,6 +33,7 @@ public sealed class ReportingServiceV1(
     IReportingTrialBalanceSourceV1 trialBalance,
     IReportingPartyAgingSourceV1 partyAging,
     IReportingCustomerReturnSourceV1 customerReturns,
+    IReportingPartyBalanceSourceV1 partyBalances,
     IAuditEventCollector audit,
     ICorrelationContext correlation,
     TimeProvider time) : IReportingServiceV1
@@ -113,6 +114,7 @@ public sealed class ReportingServiceV1(
             ReportingCatalogV1.PartyAging => await PartyAgingAsync(actor, report, set, page, pageSize, cancellationToken),
             ReportingCatalogV1.CustomerReturns => await CustomerReturnsAsync(actor, report, set, page, pageSize, cancellationToken),
             ReportingCatalogV1.ReceivableAgingSummary => await ReceivableAgingSummaryAsync(actor, report, set, page, pageSize, cancellationToken),
+            ReportingCatalogV1.PartyBalances => await PartyBalancesAsync(actor, report, set, page, pageSize, cancellationToken),
             _ => throw new ReportingException(404, "not_found"),
         };
 
@@ -268,6 +270,91 @@ public sealed class ReportingServiceV1(
 
         return Table(actor, report, set, rows, page, pageSize, answer.HasMore,
             [new ReportingSummaryItemV1("pageRows", rows.Count.ToString(CultureInfo.InvariantCulture))], []);
+    }
+
+    /// <summary>
+    /// YOL-D143 (#1189 7871425141): "Cari bakiye listesi" — every party account of the company and, per currency, Finance's all-time
+    /// totals, balance and the balance's informational TL equivalent, exactly as the owner answers them (each amount is checked to be
+    /// an invariant non-negative number, never recomputed, converted or added across currencies). A company with more accounts than
+    /// one run may read is refused (never a cut list); an account the owner could not sum stays a row of its own, marked
+    /// <c>TooManyFacts</c>, and is counted in the summary (never dropped). Any malformed owner row fails the whole report. Rows are
+    /// ordered by party code (numeric order of the CAR- codes), account and currency; the page is a slice of that whole list.
+    /// </summary>
+    private async Task<ReportingTableV1> PartyBalancesAsync(Actor actor, ReportingReportDefinitionV1 report, ReportingParameterSetV1 set,
+        int page, int pageSize, CancellationToken cancellationToken)
+    {
+        var answer = await partyBalances.ReadAsync(actor.CompanyId, cancellationToken);
+        RequireStill(actor);
+        RequireFound(answer.Outcome, answer.CompanyId, actor);
+        if (answer.WindowFull) throw new ReportingException(503, ReportingProblemCodesV1.SourceTooManyAccounts);
+        var seen = new HashSet<(Guid Account, Guid? Currency)>();
+        var partyOf = new Dictionary<Guid, Guid>();
+        var notCalculated = new HashSet<Guid>();
+        foreach (var row in answer.Rows)
+        {
+            if (row.PartyId == Guid.Empty || row.CompanyAccountId == Guid.Empty || string.IsNullOrWhiteSpace(row.PartyCode)
+                || string.IsNullOrWhiteSpace(row.PartyName) || row.CurrencyId == Guid.Empty || !seen.Add((row.CompanyAccountId, row.CurrencyId))
+                || (partyOf.TryGetValue(row.CompanyAccountId, out var party) && party != row.PartyId) || !PartyBalanceRowIsWellFormed(row))
+                throw new ReportingException(503, ReportingProblemCodesV1.SourceUnavailable);
+            partyOf[row.CompanyAccountId] = row.PartyId;
+            if (!row.Calculated) notCalculated.Add(row.CompanyAccountId);
+        }
+
+        // An account is either one row without a currency (no fact, or not calculated) or one row per currency, never both.
+        if (answer.Rows.GroupBy(row => row.CompanyAccountId).Any(account => account.Count() > 1 && account.Any(row => row.CurrencyId is null)))
+            throw new ReportingException(503, ReportingProblemCodesV1.SourceUnavailable);
+        var rows = answer.Rows
+            .OrderBy(row => row.PartyCode.Length).ThenBy(row => row.PartyCode, StringComparer.Ordinal)
+            .ThenBy(row => row.CompanyAccountId).ThenBy(row => row.CurrencyId)
+            .Select(row => (IReadOnlyList<string?>)
+            [
+                row.PartyCode, row.PartyName, row.CompanyAccountId.ToString("D"), row.PartyId.ToString("D"), row.CurrencyId?.ToString("D"),
+                row.DebitTotal, row.CreditTotal, row.Balance, row.BalanceSide, row.TryEquivalent, row.TryEquivalentSide,
+                row.TryEquivalentState, row.TryRateDay is { } day ? DateText(day) : null,
+                row.Calculated ? PartyBalanceCalculated : PartyBalanceTooManyFacts,
+            ]).ToArray();
+        var skip = (long)(page - 1) * pageSize;
+        var slice = rows.Skip((int)Math.Min(skip, int.MaxValue)).Take(pageSize).ToArray();
+        return Table(actor, report, set, slice, page, pageSize, skip + slice.Length < rows.Length,
+        [
+            new ReportingSummaryItemV1("accounts", partyOf.Count.ToString(CultureInfo.InvariantCulture)),
+            new ReportingSummaryItemV1("accountsNotCalculated", notCalculated.Count.ToString(CultureInfo.InvariantCulture)),
+            new ReportingSummaryItemV1("pageRows", slice.Length.ToString(CultureInfo.InvariantCulture)),
+        ], []);
+    }
+
+    private const string PartyBalanceCalculated = "Calculated";
+    private const string PartyBalanceTooManyFacts = "TooManyFacts";
+    private const string TryEquivalentCalculated = "Calculated";
+    private const string TryEquivalentUnavailable = "Unavailable";
+    private static readonly string[] BalanceSides = ["Debit", "Credit", "Zero"];
+
+    /// <summary>
+    /// The owner's row shape: a not-calculated account carries no currency and no figure; a calculated one carries non-negative
+    /// invariant totals, a balance whose side agrees with it (zero only with <c>Zero</c>), and a TL figure that is either calculated
+    /// (amount and side, its side agreeing with its amount) or unavailable (no amount, no side); the rate day is the owner's.
+    /// </summary>
+    private static bool PartyBalanceRowIsWellFormed(ReportingPartyBalanceSourceRowV1 row)
+    {
+        if (!row.Calculated)
+            return row.CurrencyId is null && row.DebitTotal is null && row.CreditTotal is null && row.Balance is null
+                && row.BalanceSide is null && row.TryEquivalent is null && row.TryEquivalentSide is null && row.TryEquivalentState is null;
+        if (row.DebitTotal is null || row.CreditTotal is null || row.Balance is null || row.BalanceSide is null
+            || !BalanceSides.Contains(row.BalanceSide, StringComparer.Ordinal))
+            return false;
+        var debit = OwnerNumber(row.DebitTotal);
+        var credit = OwnerNumber(row.CreditTotal);
+        var balance = OwnerNumber(row.Balance);
+        if (debit < 0 || credit < 0 || balance < 0 || (balance == 0) != (row.BalanceSide == "Zero")) return false;
+        if (row.CurrencyId is null && (debit != 0 || credit != 0 || balance != 0)) return false;
+        return row.TryEquivalentState switch
+        {
+            TryEquivalentCalculated => row.TryEquivalent is not null && row.TryEquivalentSide is not null
+                && BalanceSides.Contains(row.TryEquivalentSide, StringComparer.Ordinal) && OwnerNumber(row.TryEquivalent) is var amount
+                && amount >= 0 && (amount == 0) == (row.TryEquivalentSide == "Zero") && row.TryRateDay is not null,
+            TryEquivalentUnavailable => row.TryEquivalent is null && row.TryEquivalentSide is null,
+            _ => false,
+        };
     }
 
     /// <summary>

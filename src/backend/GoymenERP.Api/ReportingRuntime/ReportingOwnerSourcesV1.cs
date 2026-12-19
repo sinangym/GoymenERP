@@ -367,12 +367,108 @@ internal sealed class ReportingSalesCustomerReturnSourceV1(IServiceProvider serv
     }
 }
 
+/// <summary>
+/// YOL-D143 (#1189 7871425141): the party balance list. Counterparty names every party account of the company with its party's
+/// code and name (its own account directory read); Finance sums each account with its own all-time summary rule and gives each
+/// currency's TL figure with its own calculator. Neither owner reads the other's tables; the join is here. A company with more
+/// accounts than <see cref="PartyBalanceListRules.MaximumAccounts"/> sets WindowFull (the centre refuses rather than show a cut
+/// list); a context or company mismatch is Denied; an owner failure or an answer for another company or another account set is
+/// Unavailable. A host without either owner port answers NotConnected (never an empty list).
+/// </summary>
+internal sealed class ReportingCounterpartyFinancePartyBalanceSourceV1(IServiceProvider services, ICompanyContext company)
+    : IReportingPartyBalanceSourceV1
+{
+    public async Task<ReportingPartyBalanceSourceV1> ReadAsync(Guid companyId, CancellationToken cancellationToken = default)
+    {
+        if (!company.IsResolved || company.CompanyId != companyId) return new(ReportingSourceOutcomeV1.Denied, companyId, [], false);
+        if (services.GetService(typeof(ICounterpartyCompanyAccountDirectoryReadPortV1)) is not ICounterpartyCompanyAccountDirectoryReadPortV1 directory
+            || services.GetService(typeof(IFinancePartyBalanceListReadPortV1)) is not IFinancePartyBalanceListReadPortV1 balances)
+            return new(ReportingSourceOutcomeV1.NotConnected, companyId, [], false);
+        CounterpartyCompanyAccountDirectoryV1 accounts;
+        try
+        {
+            accounts = await directory.ListAsync(PartyBalanceListRules.MaximumAccounts, cancellationToken);
+        }
+        catch (InvalidOperationException)
+        {
+            return new(ReportingSourceOutcomeV1.Unavailable, companyId, [], false);
+        }
+
+        if (!company.IsResolved || company.CompanyId != companyId) return new(ReportingSourceOutcomeV1.Denied, companyId, [], false);
+        if (accounts.CompanyId != companyId || accounts.Items.Count > PartyBalanceListRules.MaximumAccounts
+            || accounts.Items.Any(item => item.PartyId == Guid.Empty || item.CompanyAccountId == Guid.Empty
+                || string.IsNullOrWhiteSpace(item.PartyCode) || string.IsNullOrWhiteSpace(item.LegalName))
+            || accounts.Items.Select(item => item.CompanyAccountId).Distinct().Count() != accounts.Items.Count)
+            return new(ReportingSourceOutcomeV1.Unavailable, companyId, [], false);
+        if (accounts.HasMore) return new(ReportingSourceOutcomeV1.Found, companyId, [], true);
+
+        var answer = await balances.SummarizeAsync(
+            accounts.Items.Select(item => new FinancePartyAccountKeyV1(item.PartyId, item.CompanyAccountId)).ToArray(), cancellationToken);
+        if (!company.IsResolved || company.CompanyId != companyId) return new(ReportingSourceOutcomeV1.Denied, companyId, [], false);
+        if (answer.Outcome == FinancePartyBalanceListOutcomeV1.TooManyAccounts) return new(ReportingSourceOutcomeV1.Found, companyId, [], true);
+        if (answer.Outcome != FinancePartyBalanceListOutcomeV1.Found || answer.CompanyId != companyId
+            || answer.Accounts.Count != accounts.Items.Count)
+            return new(ReportingSourceOutcomeV1.Unavailable, companyId, [], false);
+
+        var rows = new List<ReportingPartyBalanceSourceRowV1>(answer.Accounts.Count);
+        for (var index = 0; index < answer.Accounts.Count; index++)
+        {
+            var account = answer.Accounts[index];
+            var named = accounts.Items[index];
+            // Finance answers every named account, in the order named, for the same party; anything else is not this list.
+            if (account.CompanyAccountId != named.CompanyAccountId || account.PartyId != named.PartyId)
+                return new(ReportingSourceOutcomeV1.Unavailable, companyId, [], false);
+            if (account.State == FinancePartyBalanceListAccountStateV1.TooManyFacts)
+            {
+                if (account.Currencies.Count != 0) return new(ReportingSourceOutcomeV1.Unavailable, companyId, [], false);
+                rows.Add(new(named.PartyId, named.CompanyAccountId, named.PartyCode, named.LegalName, false, null, null, null, null, null, null,
+                    null, null, null));
+                continue;
+            }
+
+            if (account.State != FinancePartyBalanceListAccountStateV1.Calculated)
+                return new(ReportingSourceOutcomeV1.Unavailable, companyId, [], false);
+            if (account.Currencies.Count == 0)
+            {
+                // No recorded fact: the account is listed with zero (Sinan: every account, with or without movements).
+                if (answer.ZeroTryEquivalent is not { } zero) return new(ReportingSourceOutcomeV1.Unavailable, companyId, [], false);
+                rows.Add(Row(named, null, ZeroAmount, ZeroAmount, PartyLedgerBalanceSide.Zero, ZeroAmount, zero));
+                continue;
+            }
+
+            foreach (var currency in account.Currencies)
+                rows.Add(Row(named, currency.CurrencyId, currency.DebitTotal, currency.CreditTotal, currency.BalanceSide, currency.Balance,
+                    currency.TryEquivalent));
+        }
+
+        return new(ReportingSourceOutcomeV1.Found, companyId, rows, false);
+    }
+
+    /// <summary>The zero of an account without facts (the ledger's own zero text).</summary>
+    private const string ZeroAmount = "0";
+
+    private static ReportingPartyBalanceSourceRowV1 Row(CounterpartyCompanyAccountDirectoryEntryV1 named, Guid? currencyId, string debit,
+        string credit, PartyLedgerBalanceSide side, string balance, PartyTryEquivalentV1 equivalent) =>
+        new(named.PartyId, named.CompanyAccountId, named.PartyCode, named.LegalName, true, currencyId, debit, credit, balance,
+            side.ToString(),
+            equivalent.State == PartyTryEquivalentState.Calculated ? equivalent.Amount?.Amount : null,
+            equivalent.State == PartyTryEquivalentState.Calculated ? equivalent.Side?.ToString() : null,
+            equivalent.State switch
+            {
+                PartyTryEquivalentState.Calculated => "Calculated",
+                PartyTryEquivalentState.Unavailable => "Unavailable",
+                // The centre measured the amount read; a withheld figure here is not this list's answer.
+                _ => "Withheld",
+            },
+            equivalent.RateDay);
+}
+
 public static class ReportingRuntimeServiceCollectionExtensions
 {
     /// <summary>
     /// WP14: the report centre with its connected owner sources: stock aging and recall (Inventory), mizan (Accounting),
-    /// receivable/payable aging (Finance), OTIF (Sales Ã— Logistics), the intercompany dump (Counterparty links Ã— Finance) and the
-    /// customer returns (Sales, KLN-D126).
+    /// receivable/payable aging (Finance), OTIF (Sales Ã— Logistics), the intercompany dump (Counterparty links Ã— Finance), the
+    /// customer returns (Sales, KLN-D126) and the party balance list (Counterparty accounts Ã— Finance, YOL-D143).
     /// </summary>
     public static IServiceCollection AddReportingRuntimeV1(this IServiceCollection services)
     {
@@ -383,6 +479,7 @@ public static class ReportingRuntimeServiceCollectionExtensions
         services.AddScoped<IReportingOtifSourceV1, ReportingSalesLogisticsOtifSourceV1>();
         services.AddScoped<IReportingIntercompanySourceV1, ReportingCounterpartyFinanceIntercompanySourceV1>();
         services.AddScoped<IReportingCustomerReturnSourceV1, ReportingSalesCustomerReturnSourceV1>();
+        services.AddScoped<IReportingPartyBalanceSourceV1, ReportingCounterpartyFinancePartyBalanceSourceV1>();
         return services;
     }
 }
