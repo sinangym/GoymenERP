@@ -7321,10 +7321,10 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // refuses (52585, used by no other migration) while an offset leg fact exists (forward fix).
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261210073544_WidenRealizedExchangeSourcesForOffsets.cs"] =
                     new("426ceece178c8912c00f5f7ab0083a1ad1bdd658551bdffa4067d03474d6bee9", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
-                // FNS-D201 (E-41): DBS lines, proposals, assignments and receipts (pure DDL Up); the Down refuses (52590, used by
+                // FNS-D201 (E-41): DBS lines, proposals, assignments and receipts (pure DDL Up); the Down refuses (52591, used by
                 // no other migration) while any of their rows exists (forward fix).
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261219173401_AddDbsLines.cs"] =
-                    new("6c36676e599b8a281b247061f458e6ae6784528ef3c048b9d9afe2f27ee42d12", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
+                    new("05240ffd391d31ff92719b59c31e74bc8c93118e0a040e45423669a7dd692bbc", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // FX-F3: party offset reversals (pure DDL Up); the Down refuses (52586, used by no other migration) while a
                 // reversal exists (forward fix).
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261212131622_AddPartyOffsetReversals.cs"] =

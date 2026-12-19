@@ -82,7 +82,7 @@ public sealed partial class FinancePaymentAllocationSqlServerRelationalAcceptanc
         Assert.Equal(547, zero.Number);
 
         var refused = await Assert.ThrowsAsync<SqlException>(() => run.ScalarAsync<int>(guard + "\nSELECT 1;"));
-        Assert.Equal(52590, refused.Number);
+        Assert.Equal(52591, refused.Number);
     }
 
     private sealed class DbsParties : IFinanceCreditLenderPortV1

@@ -218,7 +218,7 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                 IF EXISTS (SELECT 1 FROM [finance].[DbsLines]) OR EXISTS (SELECT 1 FROM [finance].[DbsProposals])
                     OR EXISTS (SELECT 1 FROM [finance].[DbsAssignments]) OR EXISTS (SELECT 1 FROM [finance].[DbsCommands])
                 BEGIN
-                    THROW 52590, 'A DBS line, proposal, assignment or receipt exists; AddDbsLines is not rolled back (forward fix).', 1;
+                    THROW 52591, 'A DBS line, proposal, assignment or receipt exists; AddDbsLines is not rolled back (forward fix).', 1;
                 END;
                 """);
 

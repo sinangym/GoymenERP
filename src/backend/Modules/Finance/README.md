@@ -741,7 +741,7 @@ a line and its assignments only track limit, usage and due dates.
 | Settlement | DEC-FIN-008: the bank's payment is recorded by the existing receipt or bank payment command and allocated; only that active allocation on the same item for the same amount settles the assignment (one allocation settles one assignment). A rejected or withdrawn DBS invoice is cancelled with a reason; usage returns |
 | Not in DBS-1 | Net risk (DBS-secured vs. unsecured split in the party risk port, DEC-FIN-008) — the risk engine is OPEN-010; the screens are DBS-2 |
 | Persistence | `DbsLines`, `DbsProposals`, `DbsAssignments`, `DbsCommands`; CompanyId filter on all; only limit/status, a single decision and a single closure are ever updated; never deleted |
-| Migration `20261219173401_AddDbsLines` | Four tables, checks and filtered unique indexes. `Down` refuses with `THROW 52590` while any row exists (forward fix) |
+| Migration `20261219173401_AddDbsLines` | Four tables, checks and filtered unique indexes. `Down` refuses with `THROW 52591` while any row exists (forward fix) |
 
 ## API-23: manual bank payment reversal (maker-checker) — DEC-FIN-006, FNS-D14
 
