@@ -68,10 +68,9 @@ olarak yazar ama seçmez: OPEN-PRINT-01.**
   sürücü, ağ, kimlik bilgisi/secret.
 - **OPEN-PRINT-02** Yazıcı yönlendirme: bugün tek ayar anahtarı `Printing:AutomaticReceiptPrinterKey` ("muhasebe" gibi);
   şirket/şube/kullanıcı bazlı izinli yazıcı listesi ve sürümlü kural sonraki iş. Hedef yoksa iş görünür hataya düşer.
-- **OPEN-PRINT-03** Gönderme geçişi (Sinan R6): üç akışta da doğrulanmış geçiş yok → baskı kapalı. Öneriler: banka
-  ödemesine hazırlayan gönderim komutu (yeni kademe değil; onay/iş kutusunun yalnız gönderilmişi görmesi kararı gerekir);
-  masraf ödemesine dekont referansı + önce-kayıt `RecordAsync` isteğinde hazırlayan teyidi; banka tahsilatı kapsam dışı
-  (onay adımı yok, yeni kademe açılmaz).
+- **OPEN-PRINT-03** Gönderme geçişi: R6 analizi devir notunda; Sinan R7 kararı ve banka ödemesi gönderim adımı önerisi
+  (dosya sahipleri, geçişler, eski taslaklar, sonradan gelen dekont, kabul senaryoları) `ADR-PRT-002`'de. Kod yok; otomatik
+  baskı karar ve uygulama gelene kadar kapalı. Masraf ödemesi ve banka tahsilatında otomatik baskı kapalı.
 - **OPEN-PRINT-04** "Basıldı" teyidinin kanıtı: yazıcı kabulü ≠ kâğıt çıktısı. Bugün teyit yazıcı başındaki kişinin
   `printing.jobs.confirm` ile girdiği kayıttır; aracı/yazıcı geri bildirimi kabul edilecek mi?
 - **OPEN-PRINT-05** Otomatik yeniden deneme: Sinan R6 — yazıcı sonucu belirsizse otomatik yeniden basma yok. Bugün yalnız

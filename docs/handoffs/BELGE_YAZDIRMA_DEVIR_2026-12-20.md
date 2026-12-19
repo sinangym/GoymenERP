@@ -81,6 +81,14 @@ değişikliği yapılmadı.** Önceki taslak adayı (`ManualBankPaymentDraftDocu
   `printing.jobs.retry` ile yeniden kuyruğa alır. Gerekçeli tekrar baskı ayrı iş ve ayrı yetkidir.
 - Yazıcı arızası finansı geri almaz: Printing yalnız kendi şemasına yazar; olay Finance kaydı commit edildikten sonra okunur.
 
+## Sinan R7 (OPEN-PRINT-03) — gönderim adımı önerisi
+
+Karar ve öneri: `docs/adr/ADR-PRT-002-bank-payment-submission-step.md` (Öneri; kod yok, Finance durum geçişleri
+değiştirilmedi). İçerik: dosya sahibi/dosya listesi (Finance migration dahil, şerit başına), gönderim adımının durum
+geçişleri (Draft içinde alt durum; yeni kademe yok), eski taslakların geçişi ve değişiklikte gönderimin düşmesi, dekontun
+sonradan gelmesi akışı, kabul senaryoları (tekrar gönderim, eski sürüm onayı reddi, eşzamanlı onay, dekontsuz gönderim,
+yazıcı belirsiz sonuç), açık karar noktaları. Erken derleme kapsamı `b0c592cba6`; bu belge kapsam dışıdır.
+
 ## Koordinatörün sırayla ekleteceği satırlar (bu oturum yazmadı — dosya sınırı)
 
 ### İzinler (Oturum A: `ErpPermissions` + modül manifest'i; grant insan kapısı)
