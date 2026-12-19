@@ -245,6 +245,8 @@ export const NAV_CAPABILITIES: readonly CapabilityId[] = [
   'settings.fixed-asset-classes.manage',
   /** İP-15, FNS-D146: the Organization fixed asset cards, drawn only where the server granted its one name. */
   'organization.fixed-assets.manage',
+  /** İP-15, FNS-D142: the Organization employee list, drawn only where the server granted its one name. */
+  'organization.employees.manage',
 ]
 
 /** Nav label per capability. Only rendered when the server granted the capability. */
@@ -471,6 +473,7 @@ export const CAPABILITY_NAV_LABEL: Record<CapabilityId, string> = {
   'settings.cost-centers.manage': 'Masraf merkezleri',
   'settings.fixed-asset-classes.manage': 'Demirbaş sınıfları',
   'organization.fixed-assets.manage': 'Demirbaş kartları',
+  'organization.employees.manage': 'Çalışanlar',
   // Not these two: a period is proposed from the M-07 list and a journal opened from a row.
   'accounting.periods.propose': '',
   'accounting.journals.detail': '',
@@ -664,7 +667,7 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
     path: settingsCategoryPath('finance'),
     label: 'Finans',
     // İP-15 (FNS-D145, FNS-D152, FNS-D146): cost centers, fixed asset classes and fixed asset cards close the Finance section.
-    entries: ['settings.finance-policies.prepare', 'settings.cash-count-difference-policies.prepare', 'settings.bank-institutions.prepare', 'settings.collateral-types.manage', 'settings.collateral-rate-policies.prepare', 'settings.finance-opening-period.manage', 'settings.cost-centers.manage', 'settings.fixed-asset-classes.manage', 'organization.fixed-assets.manage'],
+    entries: ['settings.finance-policies.prepare', 'settings.cash-count-difference-policies.prepare', 'settings.bank-institutions.prepare', 'settings.collateral-types.manage', 'settings.collateral-rate-policies.prepare', 'settings.finance-opening-period.manage', 'settings.cost-centers.manage', 'settings.fixed-asset-classes.manage', 'organization.fixed-assets.manage', 'organization.employees.manage'],
   },
   {
     id: 'workflow-ai',

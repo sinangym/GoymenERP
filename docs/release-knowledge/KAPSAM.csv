@@ -14,3 +14,8 @@ uc-nokta,GET /api/v1/organization/fixed-assets,RK-ORGANIZASYON-DEMIRBAS-KARTI,-
 uc-nokta,GET /api/v1/organization/fixed-assets/choices,RK-ORGANIZASYON-DEMIRBAS-KARTI,-
 uc-nokta,POST /api/v1/organization/fixed-assets,RK-ORGANIZASYON-DEMIRBAS-KARTI,-
 uc-nokta,POST /api/v1/organization/fixed-assets/{fixedAssetId}/versions,RK-ORGANIZASYON-DEMIRBAS-KARTI,-
+ekran,organization/EmployeePage.tsx,RK-ORGANIZASYON-CALISANLAR,-
+uc-nokta,GET /api/v1/organization/employees,RK-ORGANIZASYON-CALISANLAR,-
+uc-nokta,GET /api/v1/organization/employees/user-choices,RK-ORGANIZASYON-CALISANLAR,-
+uc-nokta,POST /api/v1/organization/employees,RK-ORGANIZASYON-CALISANLAR,-
+uc-nokta,POST /api/v1/organization/employees/{employeeId}/versions,RK-ORGANIZASYON-CALISANLAR,-

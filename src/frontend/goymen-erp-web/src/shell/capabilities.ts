@@ -164,6 +164,8 @@ export const CAPABILITY = {
   organizationCompanyTaxIdWorkDecision: 'organization.company-tax-id-change.work-decision',
   /** İP-15 / FNS-D146 ORG-06 Demirbaş kartları. Route `/ayarlar/organizasyon/demirbaslar`, owner Organization 1.7. */
   organizationFixedAssets: 'organization.fixed-assets.manage',
+  /** İP-15 / FNS-D142 ORG-07 Çalışanlar. Route `/ayarlar/organizasyon/calisanlar`, owner Organization 1.8. */
+  organizationEmployees: 'organization.employees.manage',
   /** S-02 sales order draft list. Route `/satis/siparisler`, owner the Sales lane (SİPARİŞ). */
   salesDraftsList: 'sales.drafts.list',
   /** Sales-owned purpose routes mounted by Work; no browse grant required. */
@@ -586,6 +588,7 @@ export const CAPABILITY_ROUTE: Record<CapabilityId, string> = {
   [CAPABILITY.organizationCompanyTaxId]: '/ayarlar/organizasyon/sirket-vergi-no',
   [CAPABILITY.organizationCompanyTaxIdWorkDecision]: '/onaylarim/organization.company-tax-id-change.v1/:approvalId',
   [CAPABILITY.organizationFixedAssets]: '/ayarlar/organizasyon/demirbaslar',
+  [CAPABILITY.organizationEmployees]: '/ayarlar/organizasyon/calisanlar',
   [CAPABILITY.salesDraftsList]: '/satis/siparisler',
   [CAPABILITY.identityAccessGrantWorkDecision]: '/onaylarim/identity.access-grant-request.v1/:approvalId',
   [CAPABILITY.salesContractDiscountWorkDecision]: '/onaylarim/sales.contract-discount.v1/:approvalId',

@@ -38,6 +38,7 @@ describe('shell ↔ Organization lane capability ids', () => {
     expect(CAPABILITY.organizationCompanyTaxId).toBe(ORGANIZATION_CAPABILITY.companyTaxId)
     expect(CAPABILITY.organizationCompanyTaxIdWorkDecision).toBe(ORGANIZATION_CAPABILITY.companyTaxIdWorkDecision)
     expect(CAPABILITY.organizationFixedAssets).toBe(ORGANIZATION_CAPABILITY.fixedAssets)
+    expect(CAPABILITY.organizationEmployees).toBe(ORGANIZATION_CAPABILITY.employees)
   })
 
   it('mounts every ROUTE the lane declares, and nothing that is only a control', () => {
@@ -78,6 +79,7 @@ describe('shell ↔ Organization lane capability ids', () => {
       [CAPABILITY.organizationCompanyTaxId, ORGANIZATION_CAPABILITY.companyTaxId],
       [CAPABILITY.organizationCompanyTaxIdWorkDecision, ORGANIZATION_CAPABILITY.companyTaxIdWorkDecision],
       [CAPABILITY.organizationFixedAssets, ORGANIZATION_CAPABILITY.fixedAssets],
+      [CAPABILITY.organizationEmployees, ORGANIZATION_CAPABILITY.employees],
     ] as const) {
       expect(CAPABILITY_ROUTE[shellId]).toBe(ORGANIZATION_ROUTE[laneId])
       expect(CAPABILITY_NAV_LABEL[shellId]).toBe(ORGANIZATION_NAV_LABEL[laneId])
