@@ -20,5 +20,11 @@ public static class PrintingPermissionNamesV1
     /// <summary>Record the physical outcome of a sent job (printed / not printed) seen at the printer.</summary>
     public const string JobsConfirm = "printing.jobs.confirm";
 
-    public static readonly IReadOnlyList<string> Names = [JobsRead, JobsRetry, JobsReprint, JobsConfirm];
+    /// <summary>
+    /// Sinan R8 (5): "Belgeyi bas" — the reasoned, separately authorized FIRST print of an original verified after its
+    /// submission (no automatic job printed it). Proposed name for the shared list; neither a reprint nor a retry.
+    /// </summary>
+    public const string DocumentsPrintFirst = "printing.documents.print-first";
+
+    public static readonly IReadOnlyList<string> Names = [JobsRead, JobsRetry, JobsReprint, JobsConfirm, DocumentsPrintFirst];
 }

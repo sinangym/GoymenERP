@@ -25,6 +25,7 @@ public sealed record PrintJobViewV1(
     DateTimeOffset? SentAtUtc,
     DateTimeOffset? PrintedAtUtc,
     DateTimeOffset? FailedAtUtc,
+    DateTimeOffset? CancelledAtUtc,
     string Version);
 
 /// <summary>One append-only history step.</summary>
@@ -45,6 +46,13 @@ public sealed record RetryPrintJobRequestV1(Guid JobId, string ExpectedVersion);
 
 /// <summary>A reprint names the job it repeats, its current version and why (required).</summary>
 public sealed record ReprintPrintJobRequestV1(Guid JobId, string ExpectedVersion, string Reason);
+
+/// <summary>
+/// R8 (5) "Belgeyi bas": the first print of an original document version that was linked and verified after its record's
+/// submission. Names the record it belongs to (an allowed Finance record kind), the vault document and version, and why.
+/// </summary>
+public sealed record ManualFirstPrintRequestV1(string SourceKind, Guid SourceId, Guid DocumentId, string DocumentVersion,
+    string Reason);
 
 /// <summary>What was seen at the printer for a sent job: printed, or not printed.</summary>
 public sealed record RecordPhysicalOutcomeRequestV1(Guid JobId, string ExpectedVersion, bool Printed);
@@ -91,6 +99,15 @@ public static class PrintCommandCodesV1
     public const string NotSent = "print_job_not_sent";
     public const string VersionConflict = "version_conflict";
     public const string ConcurrentChange = "concurrent_change";
+
+    /// <summary>R8 (5): a job of the same document is queued or sent without a physical outcome; resolve it first.</summary>
+    public const string DocumentPending = "print_document_pending";
+
+    /// <summary>R8 (5): the document already has a job; a further print is a reprint, not a first print.</summary>
+    public const string DocumentAlreadyPrinted = "print_document_already_printed";
+
+    /// <summary>R8 (5): the original could not be verified now (owner, company, version, scan, access).</summary>
+    public const string DocumentNotVerified = "print_document_not_verified";
 }
 
 /// <summary>AG-112: the queue, the history and the human commands. Every method fences company and authority afresh.</summary>
@@ -108,7 +125,45 @@ public interface IPrintJobServiceV1
 
     Task<PrintCommandResultV1> RecordPhysicalOutcomeAsync(PrintCommandMetadataV1 metadata,
         RecordPhysicalOutcomeRequestV1 request, CancellationToken cancellationToken);
+
+    /// <summary>R8 (5) "Belgeyi bas" (<see cref="PrintingPermissionNamesV1.DocumentsPrintFirst"/>).</summary>
+    Task<PrintCommandResultV1> PrintDocumentFirstAsync(PrintCommandMetadataV1 metadata, ManualFirstPrintRequestV1 request,
+        CancellationToken cancellationToken);
 }
+
+public enum PrintDocumentVerificationV1
+{
+    Verified = 1,
+    NotFound = 2,
+    Denied = 3,
+    NotVerified = 4,
+    Unavailable = 5,
+}
+
+/// <summary>
+/// R8 (4)/(5): verifies, for the CURRENT actor and context company, that a vault document version is the current, clean,
+/// downloadable original (PDF/PNG/JPEG) the actor may read. Implemented by the host over the vault's own read; the print
+/// module never reads document tables.
+/// </summary>
+public interface IPrintDocumentVerificationPortV1
+{
+    Task<PrintDocumentVerificationV1> VerifyOriginalAsync(Guid documentId, string documentVersion,
+        CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// R8 (4): the submission the automatic job belonged to is no longer current (the draft or its document changed). Only a
+/// queued job whose dispatch was never claimed is stopped; claimed, sent, printed and failed jobs keep their trace.
+/// </summary>
+public sealed record CancelQueuedPrintRequestV1(
+    Guid CompanyId,
+    string SourceKind,
+    Guid SourceId,
+    Guid SourceEventId,
+    string CorrelationId,
+    string? CausationId);
+
+public sealed record CancelQueuedPrintResultV1(int Cancelled, int KeptUncertain);
 
 /// <summary>
 /// AG-113: the automatic intake. Called only by the module's own inbox consumer, in the event's company context, as the
@@ -132,6 +187,9 @@ public enum AutomaticPrintIntakeOutcomeV1
 {
     Queued = 1,
     AlreadyQueued = 2,
+
+    /// <summary>R8 (5): another job of the document is open (queued or sent without outcome); no automatic job is added.</summary>
+    DocumentBusy = 3,
 }
 
 public sealed record AutomaticPrintIntakeResultV1(AutomaticPrintIntakeOutcomeV1 Outcome, Guid JobId);
@@ -145,5 +203,9 @@ public interface IAutomaticPrintIntakeV1
     /// nothing is thrown for a printer answer. Returns false when the job was not dispatchable (already claimed, sent…).
     /// </summary>
     Task<bool> DispatchIfQueuedAsync(Guid jobId, string actorId, string correlationId, string? causationId,
+        CancellationToken cancellationToken);
+
+    /// <summary>R8 (4): stops the record's queued, unclaimed automatic jobs. Called by the system; idempotent.</summary>
+    Task<CancelQueuedPrintResultV1> CancelQueuedForSourceAsync(CancelQueuedPrintRequestV1 request,
         CancellationToken cancellationToken);
 }

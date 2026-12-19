@@ -83,6 +83,18 @@ public static class PrintingEndpoints
                 new(jobId, body.ExpectedVersion, body.Printed), token);
             return Command(http, result);
         }).WithName("RecordPrintJobPhysicalOutcomeV1").Accepts<PhysicalOutcomeBodyV1>("application/json"));
+        // Sinan R8 (5) "Belgeyi bas": reasoned, separately authorized first print of an original verified afterwards.
+        CommandProblems(endpoints.MapPost("/api/v1/printing/documents/{documentId:guid}/print-first", async (Guid documentId,
+            IPrintJobServiceV1 service, ICorrelationContext correlation, HttpContext http, CancellationToken token) =>
+        {
+            SetPrivateNoStore(http);
+            if (!TryReadIdempotencyKey(http.Request.Headers, out var key)) return Results.Problem(statusCode: 400);
+            if (await ReadBodyAsync<FirstPrintBodyV1>(http, token) is not { } body)
+                return http.Request.HasJsonContentType() ? Results.Problem(statusCode: 400) : Results.StatusCode(415);
+            var result = await service.PrintDocumentFirstAsync(Metadata(key, correlation),
+                new(body.SourceKind, body.SourceId, documentId, body.DocumentVersion, body.Reason), token);
+            return Command(http, result);
+        }).WithName("PrintDocumentFirstV1").Accepts<FirstPrintBodyV1>("application/json"));
         return endpoints;
     }
 
@@ -170,3 +182,6 @@ public sealed record ReprintBodyV1(string ExpectedVersion, string Reason);
 
 /// <summary>Physical outcome body: printed (true) or not printed (false), seen at the printer.</summary>
 public sealed record PhysicalOutcomeBodyV1(string ExpectedVersion, bool Printed);
+
+/// <summary>"Belgeyi bas" body: the record the original belongs to, the vault version and why it is printed now.</summary>
+public sealed record FirstPrintBodyV1(string SourceKind, Guid SourceId, string DocumentVersion, string Reason);

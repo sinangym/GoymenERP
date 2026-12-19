@@ -75,6 +75,9 @@ internal sealed class PrintJobRow : IPrintingTenantRow
 
     public DateTimeOffset? FailedAtUtc { get; set; }
 
+    /// <summary>R8 (4): when a queued, never-dispatched job was stopped because its submission is no longer current.</summary>
+    public DateTimeOffset? CancelledAtUtc { get; set; }
+
     public string CorrelationId { get; set; } = string.Empty;
 
     public string? CausationId { get; set; }

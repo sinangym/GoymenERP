@@ -36,11 +36,16 @@ public sealed class PrintJobService(
     IPrinterDispatchPortV1 printer,
     PrintingOptionsV1 options,
     TimeProvider clock,
-    IAuditTransactionWriterV1? auditOwner = null) : IPrintJobServiceV1, IAutomaticPrintIntakeV1
+    IAuditTransactionWriterV1? auditOwner = null,
+    IPrintDocumentVerificationPortV1? documents = null) : IPrintJobServiceV1, IAutomaticPrintIntakeV1
 {
     public const string RetryCommand = "printing.job.retry";
     public const string ReprintCommand = "printing.job.reprint";
     public const string PhysicalOutcomeCommand = "printing.job.physical-outcome";
+    public const string FirstPrintCommand = "printing.document.print-first";
+
+    /// <summary>A manual first print is not bound to a source version (the record may have moved on since).</summary>
+    public const string UnpinnedSourceVersion = "unpinned";
     public const string SystemActorType = "System";
     public const string UserActorType = "User";
     public const int PageSize = 50;
@@ -107,6 +112,9 @@ public sealed class PrintJobService(
         if (!PrintJobTransitions.CanRetry((PrintJobStatus)row.Status, row.DispatchClaimedAtUtc is not null))
             return await TerminalAsync(scope, metadata, RetryCommand, keyHash, payloadHash, row.Id,
                 Refused(metadata, PrintCommandOutcomeV1.ValidationFailed, PrintCommandCodesV1.NotRetryable), cancellationToken);
+        // R8 (5): another open job of the same document must be resolved first (a failed job re-queued would be a second).
+        if (row.Status == (int)PrintJobStatus.Failed && await OpenJobExistsAsync(scope, row.DocumentId, row.Id, cancellationToken))
+            return Refused(metadata, PrintCommandOutcomeV1.ValidationFailed, PrintCommandCodesV1.DocumentPending);
 
         var now = clock.GetUtcNow();
         var before = AuditJson(row);
@@ -142,6 +150,9 @@ public sealed class PrintJobService(
         var (scope, keyHash, payloadHash, original) = (start.Scope!, start.KeyHash!, start.PayloadHash!, start.Row!);
         if (PrintReprintReason.Normalize(request.Reason) is not { } reason)
             return Refused(metadata, PrintCommandOutcomeV1.ValidationFailed, PrintCommandCodesV1.ReasonRequired);
+        // R8 (5): no second print while a job of the same document is queued or sent without an outcome.
+        if (await OpenJobExistsAsync(scope, original.DocumentId, null, cancellationToken))
+            return Refused(metadata, PrintCommandOutcomeV1.ValidationFailed, PrintCommandCodesV1.DocumentPending);
 
         var now = clock.GetUtcNow();
         var row = new PrintJobRow
@@ -229,6 +240,162 @@ public sealed class PrintJobService(
             ?? result;
     }
 
+    public async Task<PrintCommandResultV1> PrintDocumentFirstAsync(PrintCommandMetadataV1 metadata,
+        ManualFirstPrintRequestV1 request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(metadata);
+        ArgumentNullException.ThrowIfNull(request);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!ValidMetadata(metadata))
+            return Refused(metadata, PrintCommandOutcomeV1.ValidationFailed, PrintCommandCodesV1.IdempotencyKeyInvalid);
+        if (request.DocumentId == Guid.Empty || request.SourceId == Guid.Empty || request.SourceKind is null
+            || !PrintingReceiptInboxContractV1.SourceKinds.Contains(request.SourceKind) || !Text(request.DocumentVersion, MaximumVersionLength))
+            return Refused(metadata, PrintCommandOutcomeV1.ValidationFailed, PrintCommandCodesV1.RequestInvalid);
+        var scope = await RequireAsync(PrintingPermissionNamesV1.DocumentsPrintFirst, cancellationToken);
+        if (scope is null) return Refused(metadata, PrintCommandOutcomeV1.Denied, null);
+        var keyHash = Sha256(metadata.IdempotencyKey);
+        var payloadHash = Sha256(JsonSerializer.Serialize(request, Json));
+        if (await PriorAsync(scope, metadata, FirstPrintCommand, keyHash, payloadHash, cancellationToken) is { } prior) return prior;
+        if (PrintReprintReason.Normalize(request.Reason) is not { } reason)
+            return Refused(metadata, PrintCommandOutcomeV1.ValidationFailed, PrintCommandCodesV1.ReasonRequired);
+
+        var statuses = await database.Jobs.AsNoTracking().Where(job => job.DocumentId == request.DocumentId)
+            .Select(job => job.Status).ToListAsync(cancellationToken);
+        if (await RequireStillAsync(scope, PrintingPermissionNamesV1.DocumentsPrintFirst, cancellationToken) is false)
+            return Refused(metadata, PrintCommandOutcomeV1.Denied, null);
+        if (statuses.Any(status => PrintJobTransitions.BlocksAnotherPrint((PrintJobStatus)status)))
+            return Refused(metadata, PrintCommandOutcomeV1.ValidationFailed, PrintCommandCodesV1.DocumentPending);
+        // Only jobs stopped before any dispatch (Cancelled) leave the document unprinted; anything else needs a reprint.
+        if (statuses.Any(status => status != (int)PrintJobStatus.Cancelled))
+            return Refused(metadata, PrintCommandOutcomeV1.ValidationFailed, PrintCommandCodesV1.DocumentAlreadyPrinted);
+
+        // R8 (4)/(5): the original is verified NOW with the actor's own vault read (owner, company, version, scan, access).
+        if (documents is null) return Refused(metadata, PrintCommandOutcomeV1.Unavailable, null);
+        PrintDocumentVerificationV1 verified;
+        try
+        {
+            verified = await documents.VerifyOriginalAsync(request.DocumentId, request.DocumentVersion, cancellationToken);
+        }
+        catch (Exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            verified = PrintDocumentVerificationV1.Unavailable;
+        }
+
+        if (await RequireStillAsync(scope, PrintingPermissionNamesV1.DocumentsPrintFirst, cancellationToken) is false)
+            return Refused(metadata, PrintCommandOutcomeV1.Denied, null);
+        switch (verified)
+        {
+            case PrintDocumentVerificationV1.Verified:
+                break;
+            case PrintDocumentVerificationV1.NotFound:
+                return Refused(metadata, PrintCommandOutcomeV1.NotFound, null);
+            case PrintDocumentVerificationV1.Denied:
+                return Refused(metadata, PrintCommandOutcomeV1.Denied, null);
+            case PrintDocumentVerificationV1.NotVerified:
+                return Refused(metadata, PrintCommandOutcomeV1.ValidationFailed, PrintCommandCodesV1.DocumentNotVerified);
+            default:
+                return Refused(metadata, PrintCommandOutcomeV1.Unavailable, null);
+        }
+
+        var now = clock.GetUtcNow();
+        var row = new PrintJobRow
+        {
+            CompanyId = scope.CompanyId,
+            Id = Guid.NewGuid(),
+            Version = 1,
+            Status = (int)PrintJobStatus.Queued,
+            Origin = (int)PrintJobOrigin.ManualFirstPrint,
+            Trigger = PrintTriggers.ManualFirstPrint,
+            TriggerKey = null,
+            SourceKind = request.SourceKind,
+            SourceId = request.SourceId,
+            SourceVersion = UnpinnedSourceVersion,
+            SourceEventId = null,
+            DocumentId = request.DocumentId,
+            DocumentVersion = request.DocumentVersion,
+            ContentMode = (int)PrintContentMode.OriginalOnly,
+            Copies = 1,
+            PrinterKey = Target(),
+            AttemptCount = 0,
+            ReprintOfJobId = null,
+            ReprintReason = reason,
+            RequestedBy = scope.ActorId,
+            RequestedByType = UserActorType,
+            QueuedAtUtc = now,
+            CorrelationId = metadata.CorrelationId,
+            CausationId = metadata.CausationId,
+        };
+        database.Jobs.Add(row);
+        database.JobEvents.Add(NewEvent(row, 1, PrintJobEventKind.FirstPrintRequested, UserActorType, scope.ActorId, now, reason,
+            metadata.CorrelationId));
+        Audit(row, "printing.job.first-print-requested.v1", "PrintFirst", null, "{}", UserActorType, scope.ActorId,
+            PrintingPermissionNamesV1.DocumentsPrintFirst, scope.RoleCodes, reason, metadata.CorrelationId, metadata.CausationId,
+            metadata.IdempotencyKey);
+        var result = Succeeded(metadata, row);
+        AddCommand(scope, FirstPrintCommand, keyHash, payloadHash, row.Id, result, now);
+        // UX_PrintJobs_OpenPerDocument refuses a concurrent second open job of the document at save.
+        if (await SaveCommandAsync(scope, metadata, FirstPrintCommand, keyHash, payloadHash, cancellationToken) is { } conflict)
+            return conflict;
+        await DispatchIfQueuedAsync(row.Id, scope.ActorId, UserActorType, metadata.CorrelationId, metadata.CausationId,
+            cancellationToken);
+        return await FreshAsync(result, row.Id, cancellationToken);
+    }
+
+    public async Task<CancelQueuedPrintResultV1> CancelQueuedForSourceAsync(CancelQueuedPrintRequestV1 request,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!companyContext.IsResolved || companyContext.CompanyId == Guid.Empty || request.CompanyId != companyContext.CompanyId
+            || request.SourceId == Guid.Empty || request.SourceEventId == Guid.Empty || !Text(request.SourceKind, 100)
+            || !Text(request.CorrelationId, MaximumCorrelationLength) || request.CausationId is { Length: > MaximumCorrelationLength })
+            throw new InvalidOperationException("Baskı durdurma isteği geçersiz veya şirket bağlamı dışında.");
+        var companyId = request.CompanyId;
+        var rows = await database.Jobs.Where(job => job.SourceKind == request.SourceKind && job.SourceId == request.SourceId
+            && job.Origin == (int)PrintJobOrigin.Automatic && job.Status == (int)PrintJobStatus.Queued).ToListAsync(cancellationToken);
+        Fence(companyId);
+        var actor = "inbox." + PrintingReceiptInboxContractV1.ConsumerName;
+        var now = clock.GetUtcNow();
+        var cancelled = 0;
+        var kept = 0;
+        foreach (var row in rows)
+        {
+            if (!PrintJobTransitions.CanCancel((PrintJobStatus)row.Status, row.DispatchClaimedAtUtc is not null))
+            {
+                // A claimed dispatch may already be on paper: its trace stays and a person resolves it.
+                kept++;
+                continue;
+            }
+
+            var before = AuditJson(row);
+            var versionBefore = row.Version;
+            row.Status = (int)PrintJobStatus.Cancelled;
+            row.CancelledAtUtc = now;
+            row.FailureCode = PrintFailureCodes.SubmissionSuperseded;
+            row.Version = checked(row.Version + 1);
+            await AddEventAsync(row, PrintJobEventKind.Cancelled, SystemActorType, actor, now, PrintFailureCodes.SubmissionSuperseded,
+                request.CorrelationId, cancellationToken);
+            Audit(row, "printing.job.cancelled.v1", "Cancel", versionBefore, before, SystemActorType, actor, actor, [],
+                "Gönderim güncelliğini yitirdi; gönderilmemiş baskı işi durduruldu.", request.CorrelationId,
+                request.CausationId ?? request.SourceEventId.ToString("D"), request.SourceEventId.ToString("D") + ":" + row.Id.ToString("D"));
+            cancelled++;
+        }
+
+        if (cancelled == 0) return new(0, kept);
+        try
+        {
+            Fence(companyId);
+            await database.SaveChangesAsync(cancellationToken);
+            return new(cancelled, kept);
+        }
+        catch
+        {
+            // A concurrent dispatch claimed a job in between: nothing is stopped; the inbox retries and re-measures.
+            Reset();
+            throw;
+        }
+    }
+
     public async Task<AutomaticPrintIntakeResultV1> EnqueueAsync(AutomaticPrintRequestV1 request,
         CancellationToken cancellationToken)
     {
@@ -247,6 +414,11 @@ public sealed class PrintJobService(
             .Select(row => (Guid?)row.Id).SingleOrDefaultAsync(cancellationToken);
         Fence(companyId);
         if (existing is { } known) return new(AutomaticPrintIntakeOutcomeV1.AlreadyQueued, known);
+        var open = await database.Jobs.AsNoTracking().Where(job => job.DocumentId == request.DocumentId
+                && (job.Status == (int)PrintJobStatus.Queued || job.Status == (int)PrintJobStatus.Sent))
+            .Select(job => (Guid?)job.Id).FirstOrDefaultAsync(cancellationToken);
+        Fence(companyId);
+        if (open is { } busy) return new(AutomaticPrintIntakeOutcomeV1.DocumentBusy, busy);
 
         var now = clock.GetUtcNow();
         var row = new PrintJobRow
@@ -295,6 +467,12 @@ public sealed class PrintJobService(
                 .Select(job => (Guid?)job.Id).SingleOrDefaultAsync(cancellationToken);
             Fence(companyId);
             if (winner is { } id) return new(AutomaticPrintIntakeOutcomeV1.AlreadyQueued, id);
+            // Or a concurrent manual print of the same document won the open-job index: no automatic job is added.
+            var busyNow = await database.Jobs.AsNoTracking().Where(job => job.DocumentId == request.DocumentId
+                    && (job.Status == (int)PrintJobStatus.Queued || job.Status == (int)PrintJobStatus.Sent))
+                .Select(job => (Guid?)job.Id).FirstOrDefaultAsync(cancellationToken);
+            Fence(companyId);
+            if (busyNow is { } other) return new(AutomaticPrintIntakeOutcomeV1.DocumentBusy, other);
             throw;
         }
         catch
@@ -489,6 +667,15 @@ public sealed class PrintJobService(
         }
     }
 
+    private async Task<bool> OpenJobExistsAsync(Scope scope, Guid documentId, Guid? except, CancellationToken cancellationToken)
+    {
+        var open = await database.Jobs.AsNoTracking().AnyAsync(job => job.DocumentId == documentId
+            && (except == null || job.Id != except)
+            && (job.Status == (int)PrintJobStatus.Queued || job.Status == (int)PrintJobStatus.Sent), cancellationToken);
+        Fence(scope.CompanyId);
+        return open;
+    }
+
     private async Task<PrintCommandResultV1> FreshAsync(PrintCommandResultV1 result, Guid jobId,
         CancellationToken cancellationToken)
     {
@@ -636,6 +823,7 @@ public sealed class PrintJobService(
         row.SentAtUtc,
         row.PrintedAtUtc,
         row.FailedAtUtc,
+        row.CancelledAtUtc,
         VersionText(row.Version));
 
     private static PrintJobEventViewV1 EventView(PrintJobEventRow row) => new(

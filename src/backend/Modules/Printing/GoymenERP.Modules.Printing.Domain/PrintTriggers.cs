@@ -13,6 +13,9 @@ public static class PrintTriggers
     /// <summary>The original dekont of a finance record that its preparer sent to approval.</summary>
     public const string ReceiptSubmittedForApproval = "finance.receipt.submitted-for-approval";
 
+    /// <summary>R8 (5): a person's reasoned first print of an original verified after the submission (never automatic).</summary>
+    public const string ManualFirstPrint = "printing.document.manual-first-print";
+
     public static bool IsKnown(string? trigger) => string.Equals(trigger, ReceiptSubmittedForApproval, StringComparison.Ordinal);
 }
 
@@ -71,8 +74,11 @@ public static class PrintFailureCodes
     public const string DispatchError = "dispatch_error";
     public const string ReportedNotPrinted = "reported_not_printed";
 
+    /// <summary>R8 (4): the submission the job belonged to is no longer current (draft or document changed).</summary>
+    public const string SubmissionSuperseded = "submission_superseded";
+
     public static readonly IReadOnlySet<string> All = new HashSet<string>(StringComparer.Ordinal)
     {
-        PrinterTargetMissing, PrinterUnavailable, PrinterRejected, DispatchError, ReportedNotPrinted,
+        PrinterTargetMissing, PrinterUnavailable, PrinterRejected, DispatchError, ReportedNotPrinted, SubmissionSuperseded,
     };
 }

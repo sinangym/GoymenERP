@@ -7,7 +7,9 @@ namespace GoymenERP.Modules.Printing.Infrastructure.Persistence.Migrations;
 
 /// <summary>
 /// AG-112: the print module's first schema — print jobs (one automatic job per company + trigger + document by the
-/// filtered unique index <c>UX_PrintJobs_AutomaticTrigger</c>; reprints carry the job they repeat and a reason), the
+/// filtered unique index <c>UX_PrintJobs_AutomaticTrigger</c>; at most one OPEN job per document by
+/// <c>UX_PrintJobs_OpenPerDocument</c> (Sinan R8 (5)); reprints carry the job they repeat and a reason; a manual first print
+/// carries a reason; a stopped queued job is Cancelled (R8 (4))), the
 /// append-only job history (baskı geçmişi) and the ADR-011 command attempts. All are tenant tables keyed company-first;
 /// companies are Organization's, referenced by key only, so this runs after Organization's migrations. Hand-written like
 /// <c>InitialDocuments</c> (no <c>dotnet-ef</c> in the authoring environment): it must be compared with a generated one
@@ -59,6 +61,7 @@ public sealed class InitialPrinting : Migration
                 SentAtUtc = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: true),
                 PrintedAtUtc = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: true),
                 FailedAtUtc = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: true),
+                CancelledAtUtc = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: true),
                 CorrelationId = table.Column<string>(type: "nvarchar(128)", maxLength: 128, nullable: false),
                 CausationId = table.Column<string>(type: "nvarchar(128)", maxLength: 128, nullable: true)
             },
@@ -73,12 +76,14 @@ public sealed class InitialPrinting : Migration
                     + " AND LEN([RequestedBy]) > 0 AND LEN([CorrelationId]) > 0 AND [Version] >= 1 AND [AttemptCount] >= 0");
                 table.CheckConstraint("CK_PrintJobs_Origin",
                     "([Origin] = 1 AND [TriggerKey] IS NOT NULL AND LEN([TriggerKey]) = 64 AND [ReprintOfJobId] IS NULL AND [ReprintReason] IS NULL) "
-                    + "OR ([Origin] = 2 AND [TriggerKey] IS NULL AND [ReprintOfJobId] IS NOT NULL AND LEN([ReprintReason]) >= 3)");
+                    + "OR ([Origin] = 2 AND [TriggerKey] IS NULL AND [ReprintOfJobId] IS NOT NULL AND LEN([ReprintReason]) >= 3) "
+                    + "OR ([Origin] = 3 AND [TriggerKey] IS NULL AND [ReprintOfJobId] IS NULL AND LEN([ReprintReason]) >= 3)");
                 table.CheckConstraint("CK_PrintJobs_RequestedByType", "[RequestedByType] IN ('User', 'System')");
-                table.CheckConstraint("CK_PrintJobs_Status", "[Status] IN (1, 2, 3, 4)");
+                table.CheckConstraint("CK_PrintJobs_Status", "[Status] IN (1, 2, 3, 4, 5)");
                 table.CheckConstraint("CK_PrintJobs_StatusFacts",
                     "([Status] <> 2 OR [SentAtUtc] IS NOT NULL) AND ([Status] <> 3 OR ([SentAtUtc] IS NOT NULL AND [PrintedAtUtc] IS NOT NULL)) "
-                    + "AND ([Status] <> 4 OR ([FailedAtUtc] IS NOT NULL AND [FailureCode] IS NOT NULL))");
+                    + "AND ([Status] <> 4 OR ([FailedAtUtc] IS NOT NULL AND [FailureCode] IS NOT NULL)) "
+                    + "AND ([Status] <> 5 OR ([CancelledAtUtc] IS NOT NULL AND [FailureCode] IS NOT NULL AND [SentAtUtc] IS NULL))");
                 table.ForeignKey(
                     name: "FK_PrintJobs_Companies_CompanyId",
                     column: x => x.CompanyId,
@@ -142,7 +147,7 @@ public sealed class InitialPrinting : Migration
             constraints: table =>
             {
                 table.PrimaryKey("PK_PrintJobEvents", x => new { x.CompanyId, x.JobId, x.Sequence });
-                table.CheckConstraint("CK_PrintJobEvents_Kind", "[Kind] IN (1, 2, 3, 4, 5, 6) AND [StatusAfter] IN (1, 2, 3, 4)");
+                table.CheckConstraint("CK_PrintJobEvents_Kind", "[Kind] IN (1, 2, 3, 4, 5, 6, 7, 8) AND [StatusAfter] IN (1, 2, 3, 4, 5)");
                 table.CheckConstraint("CK_PrintJobEvents_Text",
                     "[Sequence] >= 1 AND LEN([ActorType]) > 0 AND LEN([ActorId]) > 0 AND LEN([CorrelationId]) > 0");
                 table.ForeignKey(
@@ -161,6 +166,14 @@ public sealed class InitialPrinting : Migration
             columns: new[] { "CompanyId", "TriggerKey" },
             unique: true,
             filter: "[TriggerKey] IS NOT NULL");
+
+        migrationBuilder.CreateIndex(
+            name: "UX_PrintJobs_OpenPerDocument",
+            schema: "printing",
+            table: "PrintJobs",
+            columns: new[] { "CompanyId", "DocumentId" },
+            unique: true,
+            filter: "[Status] IN (1, 2)");
 
         migrationBuilder.CreateIndex(
             name: "IX_PrintJobs_CompanyId_Number",

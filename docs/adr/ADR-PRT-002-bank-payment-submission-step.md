@@ -1,6 +1,7 @@
 # ADR-PRT-002: Banka ödemesinde "Kontrol ettim ve onaya gönder" adımı ve dekont otomatik baskısı (öneri)
 
-- Durum: **Öneri**. Kod yazılmadı; Finance durum geçişleri değiştirilmedi (Sinan R7, OPEN-PRINT-03).
+- Durum: **Öneri; iş kuralları Sinan R8 ile karara bağlandı (20 Aralık 2026).** Finance kodu yazılmadı; Finance durum
+  geçişleri değiştirilmedi. Uygulamayı, atanacak Finance dosya sahibi yapar.
 - Tarih: 2026-12-20
 - Karar sahibi: Sinan Göymen. Yazan: Claude Code oturumu (belge-yazdirma şeridi). Bu belge sunum içindir.
 - İlgili kararlar: K-05; Sinan R6 ve R7 (OPEN-PRINT-03); FNS-D87, FNS-D118, FNS-D206, FNS-D208, FNS-D216; R47 (manuel
@@ -25,25 +26,26 @@
 
 ## 1. Dosya sahibi ve dosya listesi
 
-Kural: Finance durum geçişleri, migration ve onay kuralı **Finance backend şeridinin (Codex)** işidir. Ekranlar
+Kural: Finance durum geçişleri, migration ve onay kuralı **mevcut yetkili Finance dosya sahibinin** işidir. Bu sahibi
+**koordinatör atayacak; atama bekliyor** (K-02: Codex yalnız bağımsız incelemecidir, yazar değildir). Ekranlar
 **Claude ön yüz şerididir**. İzin, yetenek, OpenAPI, KAPSAM ve pin'ler koordinatörün tren adımındadır. Printing tarafı
 **bu şerittir (belge-yazdirma)**. Gönderim adımı migration ve para onay kuralı içerdiği için **K3** sınıfındadır: iki
 bağımsız exact-head inceleme ve gerçek SQL kanıtı gerekir.
 
 | Parça | Dosya | Şerit |
 |---|---|---|
-| Satır alanları | `Finance.Infrastructure/Persistence/FinanceRows.cs` (`ManualBankPaymentRow`: `SubmittedBy`, `SubmittedAtUtc`, `SubmittedVersion`) | Finance backend |
-| Model ve check | `Finance.Infrastructure/Persistence/FinanceDbContext.cs`: `CK_ManualBankPayments_Submission`. Alanların üçü birlikte ya dolu ya boştur; `SubmittedVersion = Version` ancak durum `Draft` ise anlamlıdır. | Finance backend |
-| Migration | `Finance.Infrastructure/Persistence/Migrations/<ts>_AddManualBankPaymentSubmission.cs` + Designer + Snapshot. `Down`, gönderilmiş taslak varken `THROW 5xxxx` verir (ileri düzeltme). | Finance backend |
-| Sözleşme | `Finance.Contracts/ManualBankPaymentV1.cs`: `SubmitManualBankPaymentRequest(PaymentId, ExpectedVersion, CheckedConfirmed)`, `IManualBankPaymentService.SubmitAsync`, view'da `SubmittedBy/SubmittedAtUtc`. `ManualBankPaymentValidator.CanApprove` gönderilmiş güncel sürümü ister. | Finance backend |
-| Komut | `Finance.Infrastructure/ManualBankPaymentService.cs` (`SubmitAsync`; `DraftSaveAsync` gönderimi düşürür; `ApproveAsync` kontrolü) | Finance backend |
-| Onay güvenliği | `Finance.Infrastructure/ManualBankPaymentService.ApprovalSafety.cs` ve `GuardedManualBankPaymentService` (gönderim de aynı sahip sınırında) | Finance backend |
-| İş kutusu | `Finance.Infrastructure/WorkInbox/FinanceManualBankPaymentWorkInboxSourceV1.cs` (`:57`; yalnız gönderilmiş taslak) ve `.Decision.cs` (`:30-33`) | Finance backend |
-| Eylem ve izin | `Finance.Contracts/ManualReceiptV1.cs` `FinanceAction.SubmitManualBankPayment`; `FinancePermissionNames.cs`; `FinancePermissionPort.cs`. İzin adı önerisi: yeni ad yok, gönderim taslak kaydetme izniyle yapılır. Ayrı ad istenirse insan kararıdır. | Finance backend + koordinatör (`ErpPermissions`) |
-| Olay | `Finance.Infrastructure/FinanceReceiptDocumentOutboxV1.cs` (hazır), `Finance.Contracts/FinanceReceiptDocumentEventsV1.cs` (`FinanceReceiptAutoPrintTriggerV1.ManualBankPaymentSubmitted` eklenir) | Finance backend; Printing tarafı bu şerit |
+| Satır alanları | `Finance.Infrastructure/Persistence/FinanceRows.cs` (`ManualBankPaymentRow`: `SubmittedBy`, `SubmittedAtUtc`, `SubmittedVersion`) | Finance dosya sahibi (atama bekliyor) |
+| Model ve check | `Finance.Infrastructure/Persistence/FinanceDbContext.cs`: `CK_ManualBankPayments_Submission`. Alanların üçü birlikte ya dolu ya boştur; `SubmittedVersion = Version` ancak durum `Draft` ise anlamlıdır. | Finance dosya sahibi (atama bekliyor) |
+| Migration | `Finance.Infrastructure/Persistence/Migrations/<ts>_AddManualBankPaymentSubmission.cs` + Designer + Snapshot. `Down`, gönderilmiş taslak varken `THROW 5xxxx` verir (ileri düzeltme). | Finance dosya sahibi (atama bekliyor) |
+| Sözleşme | `Finance.Contracts/ManualBankPaymentV1.cs`: `SubmitManualBankPaymentRequest(PaymentId, ExpectedVersion, CheckedConfirmed)`, `IManualBankPaymentService.SubmitAsync`, view'da `SubmittedBy/SubmittedAtUtc`. `ManualBankPaymentValidator.CanApprove` gönderilmiş güncel sürümü ister. | Finance dosya sahibi (atama bekliyor) |
+| Komut | `Finance.Infrastructure/ManualBankPaymentService.cs` (`SubmitAsync`; `DraftSaveAsync` gönderimi düşürür; `ApproveAsync` kontrolü) | Finance dosya sahibi (atama bekliyor) |
+| Onay güvenliği | `Finance.Infrastructure/ManualBankPaymentService.ApprovalSafety.cs` ve `GuardedManualBankPaymentService` (gönderim de aynı sahip sınırında) | Finance dosya sahibi (atama bekliyor) |
+| İş kutusu | `Finance.Infrastructure/WorkInbox/FinanceManualBankPaymentWorkInboxSourceV1.cs` (`:57`; yalnız gönderilmiş taslak) ve `.Decision.cs` (`:30-33`) | Finance dosya sahibi (atama bekliyor) |
+| Eylem ve izin | `Finance.Contracts/ManualReceiptV1.cs` `FinanceAction.SubmitManualBankPayment`; `FinancePermissionNames.cs`; `FinancePermissionPort.cs`. **R8 (1): yeni ad yok.** Gönderim mevcut taslak kaydetme izniyle yapılır; yalnız yetkili hazırlayan kendi güncel taslağını gönderir. | Finance dosya sahibi (atama bekliyor) + koordinatör (`ErpPermissions`) |
+| Olay | `Finance.Infrastructure/FinanceReceiptDocumentOutboxV1.cs` (hazır), `Finance.Contracts/FinanceReceiptDocumentEventsV1.cs` (`FinanceReceiptAutoPrintTriggerV1.ManualBankPaymentSubmitted` eklenir) | Finance dosya sahibi (atama bekliyor); Printing tarafı bu şerit |
 | Bileşim | `FinanceModuleExtensions.cs` `CreateManualBankPaymentService`: `receiptAutoPrint: FinanceReceiptAutoPrintRegistration.Resolve(provider)`; `TrainCompletionHostComposition` yayın listesi | Koordinatör (tren) |
-| HTTP | `GoymenERP.Api/Endpoints/FinanceEndpoints.cs`: `POST /api/v1/finance/manual-bank-payments/{id}/submit`; OpenAPI pin'i | Finance backend + koordinatör |
-| Work karar host'u | `GoymenERP.Api/WorkRuntime/WorkDecisionHostV1.ManualBankPayment.cs` (karar yalnız gönderilmiş güncel sürüme) | Finance backend |
+| HTTP | `GoymenERP.Api/Endpoints/FinanceEndpoints.cs`: `POST /api/v1/finance/manual-bank-payments/{id}/submit`; OpenAPI pin'i | Finance dosya sahibi (atama bekliyor) + koordinatör |
+| Work karar host'u | `GoymenERP.Api/WorkRuntime/WorkDecisionHostV1.ManualBankPayment.cs` (karar yalnız gönderilmiş güncel sürüme) | Finance dosya sahibi (atama bekliyor) |
 | Ekran | `src/frontend/goymen-erp-web/src/finance/ManualBankPaymentPages.tsx`, `manualBankPaymentContract.ts`, `manualBankPaymentText.ts`, `port.ts`/`httpPort.ts`; "Kontrol ettim ve onaya gönder" düğmesi ile onay kutusu | Claude ön yüz |
 | Yetenek | `src/frontend/.../shell/capabilities.ts`, `FinanceShellCapabilityProvider.cs`, `ShellCapabilityRegistryAuthorities` | Koordinatör (Oturum A sırası) |
 | Kasa doğrulaması | `GoymenERP.Api/DocumentsRuntime/DocumentVaultManualBankPaymentDocumentValidationPortV1.cs` (hazır, bağlanmadı) | Bu şerit (yazıldı) |
@@ -141,11 +143,77 @@ bir onay kademesi değildir.
   - Onay adımı yoktur; otomatik baskı kapalıdır.
   - Tahsilat işlevi aynen sürer. Dekont kasa bağıyla (`finance.manual-receipt`) eklenebilir.
 
-## Karar bekleyen noktalar (NEEDS-SINAN)
+## Sinan R8 kararları (20 Aralık 2026)
 
-1. Gönderim için yeni izin adı gerekli mi, yoksa taslak kaydetme izni yeterli mi? (Öneri: yeterli.)
-2. Eski bekleyen taslaklar "gönderilmemiş" sayılsın mı? (Öneri: evet.) Açılıştan önce kaç tane olduğu raporlanacak.
-3. Doğrulanmamış dekontla gönderim reddedilsin mi, yoksa dekontsuz gönderim gibi baskısız mı ilerlesin? (Öneri: reddet.)
-4. Onay anında dekont sürümü yeniden doğrulansın mı? (Öneri: evet.)
-5. Sonradan gelen dekont için "Belgeyi bas" eylemi ve yetkisi.
-6. Masraf ödemesinde gönderim adımının önce-kayıt sırasındaki yeri.
+Bunlar iş kuralıdır. Finance tarafını atanacak Finance dosya sahibi uygular; bu şerit Finance geçişlerine ve ortak
+kayıtlara yazmaz.
+
+1. **Yetki.** Mevcut taslak kaydetme yetkisi yeterlidir; yeni izin adı yoktur.
+   - Yalnız yetkili hazırlayan **kendi güncel** taslağını açık teyitle gönderir. Onaycı farklı bir kişidir.
+   - "Onaylarım" (Work kararı) ve doğrudan onay yalnız gönderilmiş güncel sürümü kabul eder.
+2. **Önceki bekleyen taslaklar** gönderilmemiş sayılır.
+   - Kendiliğinden gönderim, onay veya geriye dönük baskı yoktur.
+   - Kullanıcıya tekrar gönderim gerektiği gösterilir.
+   - Onaylanmış ya da kaydedilmiş ödemelerin durumu değişmez.
+3. **Dekont.**
+   - Dekont sonradan oluşacaksa dekontsuz gönderime **açık uyarıyla** izin verilir; baskı oluşmaz.
+   - Bağlı ama doğrulanamayan bir belge varsa gönderim **reddedilir**. Bağlantı kullanıcıdan habersiz kaldırılmaz.
+   - Başarılı dekontsuz gönderim de denetim izi bırakır.
+4. **Onayda yeniden doğrulama.**
+   - Onay anında belge sahipliği, şirket, özgün sürüm, içerik özeti (SHA-256), erişim ve tarama durumu yeniden doğrulanır.
+   - Taslak veya bağlı belge değişirse eski gönderimle onay verilemez; tekrar kontrol ve gönderim istenir.
+   - Eski sürümün **bekleyen** baskısı güvenle durdurulur. **Gönderilmiş** baskının izi silinmez.
+   - Şirket ve belge başına en çok bir otomatik iş kuralı korunur.
+5. **"Belgeyi bas".** Sonradan eklenen, doğrulanmış orijinal için gerekçeli ve ayrı yetkili manuel ilk baskı kapsamdadır.
+   - Tekrar baskı ayrı bir işlemdir.
+   - Aynı belgeye ait bekleyen veya sonucu belirsiz iş çözülmeden ikinci baskı yapılmaz.
+   - ERP özeti, boş belge ve otomatik yeniden basma yoktur.
+6. **Masraf ödemesi.** Mevcut sıra (önce kayıt, sonra bağımsız karar) korunur; **yeni gönderim adımı eklenmez**.
+   - Banka masrafına dekont bağlanabilir. Kasa masrafına banka dekontu şartı yoktur.
+   - Masraf ödemesinde ve banka tahsilatında otomatik baskı kapalıdır. İki işlev de kapsamda kalır.
+
+**Banka ödemesinde tek otomatik tetik:** hazırlayanın "Kontrol ettim ve onaya gönder" işleminin, doğrulanmış orijinal
+dekontla başarıyla kalıcılaşması.
+- Olay aynı işlemde yazılır; işlem geri alınırsa olay da oluşmaz.
+- Baskı arızası başarılı finans kaydını bozmaz.
+- "Kuyruğa alındı", "gönderildi" ve "basıldı" ayrı kalır.
+- **Fiziksel yazıcı kanıtı gelene kadar otomatik baskı AÇILMAZ** (`Finance:ReceiptAutoPrint:Trigger = None`).
+
+### R8'in öneriye yansıması (Finance tarafı, uygulanmadı)
+- **§2 `Submit`.**
+  - Bağlı dekont varsa ve kasa doğrulaması `Found` dönmezse **422**
+    (`finance_manual_bank_payment_document_unverified`) döner.
+  - Dekontsuz gönderim izinlidir; yanıt `receiptAbsent=true` taşır ve ekran uyarı gösterir.
+  - `finance.manual-bank-payment.submitted.v1` audit kaydı iki durumda da yazılır.
+  - Olay yalnız doğrulanmış dekontla yazılır. Gönderimde dekontun SHA-256 özeti de saklanır (`SubmittedDocumentSha256`).
+- **§2 `Approve` ve Work kararı** (`WorkDecisionHostV1.ManualBankPayment.cs`): gönderilmiş güncel sürüm aranır. Dekontun
+  sahipliği, şirketi, sürümü, özeti (gönderimde saklananla), erişimi ve tarama durumu yeniden doğrulanır.
+- **R8 (4) durdurma.**
+  - `DraftSave` gönderimi düşürdüğünde Finance, aynı işlemde yeni bir olay yazar:
+    `finance.receipt-document.submission-withdrawn.v1` (sözleşmesi Finance dosya sahibinde).
+  - Printing bu olayı alınca `IAutomaticPrintIntakeV1.CancelQueuedForSourceAsync` çağırır. Bu metot bu şeritte yazıldı;
+    tüketici aboneliği olay tanımlanınca eklenecek.
+- **R8 (2) ekran:** gönderilmemiş eski taslaklarda "Tekrar kontrol edip onaya gönderin" bilgisi (Claude ön yüz).
+
+### Printing tarafında yazılanlar (bu şerit; derlenmedi, çalıştırılmadı)
+- **Durdurma.** `Cancelled` durumu ve `CancelQueuedForSourceAsync` eklendi.
+  - Yalnız kuyrukta bekleyen ve gönderimi hiç sahiplenilmemiş otomatik iş durdurulur.
+  - Sahiplenilmiş (sonucu belirsiz), gönderilmiş, basılmış ve hatalı işlerin izi kalır.
+- **Belge başına tek açık iş.** `UX_PrintJobs_OpenPerDocument`: şirket ve belge başına en çok bir açık iş (kuyrukta, ya da
+  gönderilmiş ama sonucu teyit edilmemiş).
+  - Açık iş varken tekrar baskı, yeniden deneme ve "Belgeyi bas" `print_document_pending` ile reddedilir.
+  - Açık iş varken otomatik iş eklenmez (`DocumentBusy`).
+- **"Belgeyi bas"** (`PrintDocumentFirstAsync`, `POST /api/v1/printing/documents/{documentId}/print-first`).
+  - Yetki önerisi: `printing.documents.print-first`.
+  - Gerekçe 3–500 karakter.
+  - Yalnız belge daha önce hiç basılmamışsa izinlidir; durdurulmuş iş basılmış sayılmaz.
+  - Kasa doğrulaması `DocumentVaultPrintDocumentVerificationPortV1` ile yapılır: güncel sürüm, temiz, indirilebilir
+    PDF/PNG/JPEG ve aktörün kendi okuması.
+- **Testler.** `PrintJobServiceTests`, `PrintJobDomainTests`, `PrintingPersistenceModelTests`,
+  `AutomaticReceiptPrintInboxConsumerTests` ve ön yüzde `printContract.test.ts`.
+
+## Kalan karar noktası
+R8 altı noktayı cevapladı; yeni karar noktası yok. Kalan işler uygulamadır:
+- Finance dosya sahibinin atanması,
+- fiziksel yazıcı (OPEN-PRINT-01),
+- çalışırlık kanıtı.

@@ -33,6 +33,7 @@ public static class PrintingHostComposition
             configuration,
             (provider, options) => options.AddInterceptors(provider.GetRequiredService<AuditSaveChangesInterceptor>()),
             allowDevelopmentPrinter: environment.IsDevelopment() || environment.IsEnvironment("Testing"));
+        services.AddScoped<IPrintDocumentVerificationPortV1, DocumentVaultPrintDocumentVerificationPortV1>();
         services.AddWorkInboxConsumer<AutomaticReceiptPrintInboxConsumerV1>(PrintingReceiptInboxContractV1.ConsumerName,
             PrintingReceiptInboxContractV1.Subscriptions.ToArray());
         return services;

@@ -9,7 +9,7 @@ const job = {
   sourceKind: 'finance.manual-bank-payment', sourceId: '58000000-0000-4000-8000-0000000000b1',
   documentId: '58000000-0000-4000-8000-0000000000c1', documentVersion: '4', printerKey: 'muhasebe', attemptCount: 1,
   dispatchPending: false, failureCode: null, reprintOfJobId: null, reprintReason: null, requestedBy: 'SENTETIK-maker',
-  queuedAtUtc: '2026-12-20T09:00:00+00:00', sentAtUtc: '2026-12-20T09:00:01+00:00', printedAtUtc: null, failedAtUtc: null, version: '3',
+  queuedAtUtc: '2026-12-20T09:00:00+00:00', sentAtUtc: '2026-12-20T09:00:01+00:00', printedAtUtc: null, failedAtUtc: null, cancelledAtUtc: null, version: '3',
 }
 
 describe('print queue contract', () => {
@@ -32,6 +32,17 @@ describe('print queue contract', () => {
     expect(decodePrintJob({ ...job, status: 'Failed', failedAtUtc: '2026-12-20T09:00:02Z' }, company)).toBeNull()
     expect(decodePrintJob({ ...job, reprintReason: 'Kâğıt sıkıştı' }, company)).toBeNull()
     expect(decodePrintJob({ ...job, origin: 'ManualReprint' }, company)).toBeNull()
+  })
+  it('accepts a stopped job only with its moment and code and never as sent', () => {
+    const queued = { ...job, status: 'Queued', sentAtUtc: null }
+    expect(decodePrintJob({ ...queued, status: 'Cancelled', cancelledAtUtc: '2026-12-20T09:05:00Z', failureCode: 'submission_superseded' }, company)?.status).toBe('Cancelled')
+    expect(decodePrintJob({ ...queued, status: 'Cancelled', cancelledAtUtc: null, failureCode: 'submission_superseded' }, company)).toBeNull()
+    expect(decodePrintJob({ ...job, status: 'Cancelled', cancelledAtUtc: '2026-12-20T09:05:00Z', failureCode: 'submission_superseded' }, company)).toBeNull()
+  })
+  it('accepts a manual first print with a reason and without a repeated job', () => {
+    expect(decodePrintJob({ ...job, origin: 'ManualFirstPrint', reprintReason: 'Dekont sonradan geldi' }, company)?.origin).toBe('ManualFirstPrint')
+    expect(decodePrintJob({ ...job, origin: 'ManualFirstPrint' }, company)).toBeNull()
+    expect(decodePrintJob({ ...job, origin: 'ManualFirstPrint', reprintReason: 'x y z', reprintOfJobId: jobId }, company)).toBeNull()
   })
   it('decodes a page without duplicates and a canonical cursor', () => {
     expect(decodePrintJobPage({ companyId: company, items: [job], nextCursor: '17' }, company)?.items).toHaveLength(1)

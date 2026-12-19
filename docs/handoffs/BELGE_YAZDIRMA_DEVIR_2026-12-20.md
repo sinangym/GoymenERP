@@ -105,18 +105,22 @@ yazıcı belirsiz sonuç), açık karar noktaları. Erken derleme kapsamı `b0c5
 - `printing.jobs.retry` — başarısız / yanıtsız işi yeniden kuyruğa alma
 - `printing.jobs.reprint` — gerekçeli tekrar baskı (ayrı yetki; DEC-LBL-005 deseni: hangi role verileceği insan kararı)
 - `printing.jobs.confirm` — gönderilen iş için "basıldı / basılmadı" kaydı
+- `printing.documents.print-first` — **Sinan R8 (5) "Belgeyi bas"**: sonradan eklenen doğrulanmış orijinalin gerekçeli,
+  ayrı yetkili manuel ilk baskısı (tekrar baskıdan ayrı ad; ortak listeye öneri)
   (kaynak: `src/backend/Modules/Printing/GoymenERP.Modules.Printing.Application/Contracts/PrintingPermissionNamesV1.cs`)
 
 ### Yetenekler ve rota (Oturum A: `shell/capabilities.ts`, `ShellCapabilityRegistryAuthorities`)
 - Yetenek kimlikleri (öneri, `src/print/printContract.ts` `PRINT_CAPABILITY`): `printing.jobs.read`, `printing.jobs.retry`,
-  `printing.jobs.reprint`, `printing.jobs.confirm` — her biri aynı adlı izinden türetilir.
+  `printing.jobs.reprint`, `printing.jobs.confirm`, `printing.documents.print-first` — her biri aynı adlı izinden türetilir.
+  ("Belgeyi bas" düğmesi banka ödemesi ekranında; ekran işi Claude ön yüz şeridine, bu şeritte yalnız sözleşme/çözücü var.)
 - Rota önerisi: `/baski-kuyrugu` → `PrintQueuePage` (`src/frontend/goymen-erp-web/src/print/PrintQueuePage.tsx`), menü:
   Belgeler altında "Baskı kuyruğu".
 
 ### KAPSAM.csv + sürüm notu (AI-D86)
 - Yeni ekran: Baskı kuyruğu ve geçmişi (`/baski-kuyrugu`).
 - Yeni uç noktalar: `GET /api/v1/printing/jobs`, `GET /api/v1/printing/jobs/{jobId}`,
-  `POST /api/v1/printing/jobs/{jobId}/retry`, `POST …/reprint`, `POST …/physical-outcome`.
+  `POST /api/v1/printing/jobs/{jobId}/retry`, `POST …/reprint`, `POST …/physical-outcome`,
+  `POST /api/v1/printing/documents/{documentId}/print-first` (R8 (5)).
 - AI aracı: bilerek yok (`-`; K-01 AI kapalı).
 
 ### Ortak kayıt dosyaları ve bileşim kökü (sırayla; bu oturum yazmadı)
@@ -183,10 +187,26 @@ yazıcı belirsiz sonuç), açık karar noktaları. Erken derleme kapsamı `b0c5
 - E2E: başarısız işi yeniden dene; tekrar baskı gerekçe ile.
 - İki bağımsız exact-head inceleme (K3).
 
-## NEEDS-SINAN (koordinatöre iletildi)
-- Banka ödemesi: ayrı hazırlayan gönderim komutu eklensin mi; onay ve iş kutusu yalnız gönderilmiş taslağı mı görsün;
-  gönderimden sonra düzenleme gönderimi düşürsün mü? (Analiz §1.)
-- Masraf ödemesi: dekont referansı eklensin mi; banka çıkışlı masraf ödemesinde kayıt anında dekont + hazırlayan teyidi
-  zorunlu mu? (Analiz §2.)
-- Banka tahsilatı: onay adımı olmadığı için kapsam dışı; değişiklik ayrı karar ister. (Analiz §3.)
-- OPEN-PRINT-01/02/04/05/06: ADR-PRT-001'de.
+## Sinan R8 (20 Aralık) — cevaplar ve durum
+ADR-PRT-002'nin altı karar noktası cevaplandı (ayrıntı: `docs/adr/ADR-PRT-002-bank-payment-submission-step.md`,
+"Sinan R8 kararları"). Bu şerit Finance geçişlerine ve ortak kayıtlara yazmadı; kendi baskı tarafında şunları yazdı (derlenmedi,
+çalıştırılmadı): `Cancelled` durumu + `CancelQueuedForSourceAsync`, `UX_PrintJobs_OpenPerDocument`, "Belgeyi bas"
+(`PrintDocumentFirstAsync` + uç + kasa doğrulama adaptörü), açık iş varken tekrar baskı/yeniden deneme/otomatik iş reddi, testler.
+Otomatik baskı açılmadı: `Finance:ReceiptAutoPrint:Trigger = None` (fiziksel yazıcı kanıtı gelene kadar).
+
+## Tek yazar, tam dosya listesi ve çakışma sırası (R8 uygulaması)
+Her satırın tek yazarı vardır; satırlar bu sırayla uygulanır (öncekinin pin'i sonrakini etkiler).
+
+| Sıra | Yazar | Dosyalar | Bağımlılık / çakışma |
+|---|---|---|---|
+| 1 | **Finance dosya sahibi (koordinatör atayacak; atama bekliyor)** | `Finance.Infrastructure/Persistence/FinanceRows.cs`, `FinanceDbContext.cs`, yeni migration `<ts>_AddManualBankPaymentSubmission` (+Designer, Snapshot; Down THROW), `Finance.Contracts/ManualBankPaymentV1.cs`, `Finance.Contracts/ManualReceiptV1.cs` (`FinanceAction`), `FinancePermissionNames.cs`, `FinancePermissionPort.cs`, `ManualBankPaymentService.cs`, `ManualBankPaymentService.ApprovalSafety.cs`, `Finance.Contracts/FinanceReceiptDocumentEventsV1.cs` (`ManualBankPaymentSubmitted` + `submission-withdrawn` olayı), `FinanceReceiptDocumentOutboxV1.cs` | `FinanceModuleExtensions.cs` açık FX dallarında (fns-d201-dbs, fns-d201-company-cards) değişiyor → o dallardan sonra. `ManualBankPaymentService.cs` mimari parmak izi değişir. K3. |
+| 2 | Finance dosya sahibi | `Finance.Infrastructure/WorkInbox/FinanceManualBankPaymentWorkInboxSourceV1.cs` + `.Decision.cs`; `GoymenERP.Api/WorkRuntime/WorkDecisionHostV1.ManualBankPayment.cs` | Work karar host'u ortak; Work dosyalarının tek yazarı bu satır. 1'den sonra. |
+| 3 | Finance dosya sahibi | `GoymenERP.Api/Endpoints/FinanceEndpoints.cs` (`/submit`) | OpenAPI pin'i 7'de. |
+| 4 | **Bu şerit (belge-yazdirma)** | Printing tüketicisine `submission-withdrawn` aboneliği (`PrintingReceiptInboxContractV1`, `AutomaticReceiptPrintInboxConsumerV1`); `FinanceReceiptAutoPrintTriggerV1` değerinin Printing tarafındaki sözleşme testi | 1'deki olay adı kesinleşince. |
+| 5 | Claude ön yüz | `src/frontend/.../finance/ManualBankPaymentPages.tsx`, `manualBankPaymentContract.ts`, `manualBankPaymentText.ts`, `port.ts`/`httpPort.ts` ("Kontrol ettim ve onaya gönder", dekontsuz uyarı, "tekrar gönderin", "Belgeyi bas") | 3'ten sonra (sözleşme). |
+| 6 | Koordinatör (Oturum A sırası) | `ErpPermissions.cs` (`printing.*` 5 ad), `shell/capabilities.ts`, `FinanceShellCapabilityProvider.cs`, `ShellCapabilityRegistryAuthorities`, `KAPSAM.csv` + RK notu | A'nın açık işlerinden sonra. |
+| 7 | Koordinatör (tren) | `GoymenERP.slnx`, `GoymenERP.Api.csproj`, `FinanceModuleExtensions.cs` (`receiptAutoPrint:` argümanı), `TrainCompletionHostComposition` (iki olay), `Program.cs` (yukarıdaki 1–10), OpenAPI, kurtarma envanteri, mimari parmak izleri, `tools/relational_inventory/*`, test grubu pin'i | En son; tek seferde. |
+| 8 | İnsan kapısı | Fiziksel yazıcı/aracı (OPEN-PRINT-01), `Trigger` değerinin açılması, izin grant'ları | Yazıcı kanıtı gelmeden otomatik baskı açılmaz. |
+
+## NEEDS-SINAN
+- Yok (R6, R7, R8 cevaplandı). Açık: Finance dosya sahibi ataması (koordinatör), OPEN-PRINT-01/02/04/06 (ADR-PRT-001).

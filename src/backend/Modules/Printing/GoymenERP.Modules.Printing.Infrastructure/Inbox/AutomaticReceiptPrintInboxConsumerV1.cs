@@ -35,6 +35,8 @@ public sealed class AutomaticReceiptPrintInboxConsumerV1(ICompanyContext company
             PrintTriggers.ReceiptSubmittedForApproval, payload.SourceKind, payload.SourceId, payload.SourceVersion,
             payload.DocumentId, payload.DocumentVersion, payload.SubmittedBy, payload.EventId, inboxEvent.CorrelationId,
             inboxEvent.CausationId ?? inboxEvent.EventId.ToString("D")), cancellationToken);
+        // R8 (5): a busy document (another open job) gets no automatic job and nothing is sent for it here.
+        if (intakeResult.Outcome == AutomaticPrintIntakeOutcomeV1.DocumentBusy) return;
         await intake.DispatchIfQueuedAsync(intakeResult.JobId, actor, inboxEvent.CorrelationId,
             inboxEvent.EventId.ToString("D"), cancellationToken);
     }

@@ -16,6 +16,9 @@ public sealed class PrintJobDomainTests
     [InlineData(PrintJobStatus.Sent, PrintJobStatus.Printed, true)]
     [InlineData(PrintJobStatus.Sent, PrintJobStatus.Failed, true)]
     [InlineData(PrintJobStatus.Failed, PrintJobStatus.Queued, true)]
+    [InlineData(PrintJobStatus.Queued, PrintJobStatus.Cancelled, true)]
+    [InlineData(PrintJobStatus.Sent, PrintJobStatus.Cancelled, false)]
+    [InlineData(PrintJobStatus.Cancelled, PrintJobStatus.Queued, false)]
     [InlineData(PrintJobStatus.Queued, PrintJobStatus.Printed, false)]
     [InlineData(PrintJobStatus.Printed, PrintJobStatus.Queued, false)]
     [InlineData(PrintJobStatus.Printed, PrintJobStatus.Failed, false)]
@@ -32,6 +35,24 @@ public sealed class PrintJobDomainTests
     [InlineData(PrintJobStatus.Printed, false, false)]
     public void Only_a_failed_or_an_unanswered_queued_job_is_retryable(PrintJobStatus status, bool claimed, bool retryable) =>
         Assert.Equal(retryable, PrintJobTransitions.CanRetry(status, claimed));
+
+    [Theory]
+    [InlineData(PrintJobStatus.Queued, false, true)]
+    [InlineData(PrintJobStatus.Queued, true, false)]
+    [InlineData(PrintJobStatus.Sent, false, false)]
+    [InlineData(PrintJobStatus.Failed, false, false)]
+    [InlineData(PrintJobStatus.Printed, false, false)]
+    public void Only_a_queued_never_claimed_job_is_stopped(PrintJobStatus status, bool claimed, bool cancellable) =>
+        Assert.Equal(cancellable, PrintJobTransitions.CanCancel(status, claimed));
+
+    [Theory]
+    [InlineData(PrintJobStatus.Queued, true)]
+    [InlineData(PrintJobStatus.Sent, true)]
+    [InlineData(PrintJobStatus.Printed, false)]
+    [InlineData(PrintJobStatus.Failed, false)]
+    [InlineData(PrintJobStatus.Cancelled, false)]
+    public void A_queued_or_unconfirmed_sent_job_blocks_another_print_of_the_document(PrintJobStatus status, bool blocks) =>
+        Assert.Equal(blocks, PrintJobTransitions.BlocksAnotherPrint(status));
 
     [Fact]
     public void The_trigger_key_is_the_same_for_the_same_company_trigger_and_document_only()

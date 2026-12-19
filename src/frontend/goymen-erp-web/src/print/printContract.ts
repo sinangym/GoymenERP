@@ -9,13 +9,15 @@ export const PRINT_CAPABILITY = {
   retry: 'printing.jobs.retry',
   reprint: 'printing.jobs.reprint',
   confirm: 'printing.jobs.confirm',
+  printFirst: 'printing.documents.print-first',
 } as const
 
-export const PRINT_STATUSES = ['Queued', 'Sent', 'Printed', 'Failed'] as const
+export const PRINT_STATUSES = ['Queued', 'Sent', 'Printed', 'Failed', 'Cancelled'] as const
 export type PrintStatus = (typeof PRINT_STATUSES)[number]
-export const PRINT_ORIGINS = ['Automatic', 'ManualReprint'] as const
+export const PRINT_ORIGINS = ['Automatic', 'ManualReprint', 'ManualFirstPrint'] as const
 export type PrintOrigin = (typeof PRINT_ORIGINS)[number]
-export const PRINT_EVENT_KINDS = ['Queued', 'Sent', 'Printed', 'Failed', 'RetryRequested', 'ReprintRequested'] as const
+export const PRINT_EVENT_KINDS = ['Queued', 'Sent', 'Printed', 'Failed', 'RetryRequested', 'ReprintRequested', 'Cancelled',
+  'FirstPrintRequested'] as const
 export type PrintEventKind = (typeof PRINT_EVENT_KINDS)[number]
 export const PRINT_COMMAND_OUTCOMES = ['Succeeded', 'Denied', 'NotFound', 'ValidationFailed', 'VersionConflict',
   'IdempotencyConflict', 'Unavailable'] as const
@@ -41,6 +43,7 @@ export interface PrintJob {
   readonly sentAtUtc: string | null
   readonly printedAtUtc: string | null
   readonly failedAtUtc: string | null
+  readonly cancelledAtUtc: string | null
   readonly version: string
 }
 
@@ -66,7 +69,7 @@ export interface PrintCommandResult {
 
 const JOB_KEYS = ['id', 'companyId', 'status', 'origin', 'trigger', 'sourceKind', 'sourceId', 'documentId', 'documentVersion',
   'printerKey', 'attemptCount', 'dispatchPending', 'failureCode', 'reprintOfJobId', 'reprintReason', 'requestedBy', 'queuedAtUtc',
-  'sentAtUtc', 'printedAtUtc', 'failedAtUtc', 'version'] as const
+  'sentAtUtc', 'printedAtUtc', 'failedAtUtc', 'cancelledAtUtc', 'version'] as const
 const EVENT_KEYS = ['sequence', 'kind', 'statusAfter', 'actorType', 'actorId', 'atUtc', 'detail'] as const
 const PAGE_KEYS = ['companyId', 'items', 'nextCursor'] as const
 const DETAIL_KEYS = ['job', 'history'] as const
@@ -97,13 +100,16 @@ export function decodePrintJob(v: unknown, company: string): PrintJob | null {
     || typeof v.dispatchPending !== 'boolean' || !optionalText(v.failureCode, 64)
     || !(v.reprintOfJobId === null || printGuid(v.reprintOfJobId)) || !optionalText(v.reprintReason, 500)
     || !text(v.requestedBy, 128) || !instant(v.queuedAtUtc) || !optionalInstant(v.sentAtUtc) || !optionalInstant(v.printedAtUtc)
-    || !optionalInstant(v.failedAtUtc) || !printVersion(v.version)) return null
+    || !optionalInstant(v.failedAtUtc) || !optionalInstant(v.cancelledAtUtc) || !printVersion(v.version)) return null
   // The server's own invariants: an automatic job has no reprint data; a reprint names its job and reason; a sent or
   // printed job has its moment; a failed job has its code. Anything else is not this contract.
-  if (v.origin === 'Automatic' ? v.reprintOfJobId !== null || v.reprintReason !== null : v.reprintOfJobId === null || v.reprintReason === null) return null
+  if (v.origin === 'Automatic' ? v.reprintOfJobId !== null || v.reprintReason !== null
+    : v.origin === 'ManualReprint' ? v.reprintOfJobId === null || v.reprintReason === null
+      : v.reprintOfJobId !== null || v.reprintReason === null) return null
   if ((v.status === 'Sent' || v.status === 'Printed') && v.sentAtUtc === null) return null
   if (v.status === 'Printed' && v.printedAtUtc === null) return null
   if (v.status === 'Failed' && (v.failedAtUtc === null || v.failureCode === null)) return null
+  if (v.status === 'Cancelled' && (v.cancelledAtUtc === null || v.failureCode === null || v.sentAtUtc !== null)) return null
   return v as unknown as PrintJob
 }
 

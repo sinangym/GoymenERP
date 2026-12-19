@@ -102,6 +102,18 @@ public sealed class AutomaticReceiptPrintInboxConsumerTests
         Assert.Equal(new[] { intake.JobId }, intake.Dispatched.ToArray());
     }
 
+    [Fact]
+    public async Task A_busy_document_gets_no_automatic_job_and_nothing_is_sent()
+    {
+        var intake = new RecordingIntake { Outcome = AutomaticPrintIntakeOutcomeV1.DocumentBusy };
+        var consumer = new AutomaticReceiptPrintInboxConsumerV1(Context(Company), intake);
+
+        await consumer.HandleAsync(Envelope(JsonSerializer.Serialize(Produced(), Json)), CancellationToken.None);
+
+        Assert.Single(intake.Requests);
+        Assert.Empty(intake.Dispatched);
+    }
+
     private static FinanceReceiptDocumentSubmittedV1 Produced() => new(EventId, Company,
         FinanceReceiptDocumentEventsV1.ManualBankPaymentSourceKind, Payment, "2", Document, "4", "maker",
         new DateTimeOffset(2026, 12, 20, 9, 0, 0, TimeSpan.Zero));
@@ -125,10 +137,12 @@ public sealed class AutomaticReceiptPrintInboxConsumerTests
 
         public List<Guid> Dispatched { get; } = [];
 
+        public AutomaticPrintIntakeOutcomeV1 Outcome { get; init; } = AutomaticPrintIntakeOutcomeV1.Queued;
+
         public Task<AutomaticPrintIntakeResultV1> EnqueueAsync(AutomaticPrintRequestV1 request, CancellationToken cancellationToken)
         {
             Requests.Add(request);
-            return Task.FromResult(new AutomaticPrintIntakeResultV1(AutomaticPrintIntakeOutcomeV1.Queued, JobId));
+            return Task.FromResult(new AutomaticPrintIntakeResultV1(Outcome, JobId));
         }
 
         public Task<bool> DispatchIfQueuedAsync(Guid jobId, string actorId, string correlationId, string? causationId,
@@ -137,5 +151,8 @@ public sealed class AutomaticReceiptPrintInboxConsumerTests
             Dispatched.Add(jobId);
             return Task.FromResult(true);
         }
+
+        public Task<CancelQueuedPrintResultV1> CancelQueuedForSourceAsync(CancelQueuedPrintRequestV1 request,
+            CancellationToken cancellationToken) => Task.FromResult(new CancelQueuedPrintResultV1(0, 0));
     }
 }

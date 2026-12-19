@@ -189,9 +189,15 @@ public sealed class PrintJobServiceTests
         var queued = await system.Service.EnqueueAsync(Request(Payment, "2"), CancellationToken.None);
         await system.Service.DispatchIfQueuedAsync(queued.JobId, "inbox.printing.receipt-auto-print", "corr-1", null,
             CancellationToken.None);
+        await using var reprinter = run.Scope("chief", PrintingPermissionNamesV1.JobsReprint, PrintingPermissionNamesV1.JobsConfirm);
+        var sent = await Job(run);
+        // R8 (5): while the sent job's outcome is uncertain, no second print of the same document starts.
+        var uncertain = await reprinter.Service.ReprintAsync(Metadata("reprint-uncertain"),
+            new(queued.JobId, Version(sent), "Kâğıt sıkıştı"), CancellationToken.None);
+        await reprinter.Service.RecordPhysicalOutcomeAsync(Metadata("confirm-before-reprint"), new(queued.JobId, Version(sent), true),
+            CancellationToken.None);
         var original = await Job(run);
         await using var retryOnly = run.Scope("clerk", PrintingPermissionNamesV1.JobsRetry, PrintingPermissionNamesV1.JobsRead);
-        await using var reprinter = run.Scope("chief", PrintingPermissionNamesV1.JobsReprint);
 
         var denied = await retryOnly.Service.ReprintAsync(Metadata("reprint-denied"),
             new(queued.JobId, Version(original), "Kâğıt sıkıştı"), CancellationToken.None);
@@ -200,6 +206,8 @@ public sealed class PrintJobServiceTests
         var reprinted = await reprinter.Service.ReprintAsync(Metadata("reprint-ok"),
             new(queued.JobId, Version(original), "Kâğıt sıkıştı"), CancellationToken.None);
 
+        Assert.Equal(PrintCommandOutcomeV1.ValidationFailed, uncertain.Outcome);
+        Assert.Equal(PrintCommandCodesV1.DocumentPending, uncertain.Code);
         Assert.Equal(PrintCommandOutcomeV1.Denied, denied.Outcome);
         Assert.Equal(PrintCommandOutcomeV1.ValidationFailed, noReason.Outcome);
         Assert.Equal(PrintCommandCodesV1.ReasonRequired, noReason.Code);
@@ -308,6 +316,174 @@ public sealed class PrintJobServiceTests
         Assert.Equal(new[] { 1, 2, 3, 4 }, detail.Resource.History.Select(step => step.Sequence).ToArray());
     }
 
+    [Fact]
+    public async Task A_superseded_submission_stops_only_its_queued_unclaimed_automatic_job()
+    {
+        var run = new Run();
+        await using var system = run.Scope();
+        var waiting = await system.Service.EnqueueAsync(Request(Payment, "2"), CancellationToken.None);
+        var other = await system.Service.EnqueueAsync(Request(OtherPayment, "1", OtherDocument), CancellationToken.None);
+        await system.Service.DispatchIfQueuedAsync(other.JobId, "inbox.printing.receipt-auto-print", "corr-1", null,
+            CancellationToken.None);
+
+        var stopped = await system.Service.CancelQueuedForSourceAsync(Cancel(Payment), CancellationToken.None);
+        var again = await system.Service.CancelQueuedForSourceAsync(Cancel(Payment), CancellationToken.None);
+        var sentUntouched = await system.Service.CancelQueuedForSourceAsync(Cancel(OtherPayment), CancellationToken.None);
+
+        Assert.Equal(new CancelQueuedPrintResultV1(1, 0), stopped);
+        Assert.Equal(new CancelQueuedPrintResultV1(0, 0), again);
+        Assert.Equal(new CancelQueuedPrintResultV1(0, 0), sentUntouched);
+        await using var verify = run.Database();
+        var cancelled = await verify.Jobs.SingleAsync(job => job.Id == waiting.JobId);
+        Assert.Equal((int)PrintJobStatus.Cancelled, cancelled.Status);
+        Assert.Equal(PrintFailureCodes.SubmissionSuperseded, cancelled.FailureCode);
+        Assert.NotNull(cancelled.CancelledAtUtc);
+        Assert.Equal((int)PrintJobStatus.Sent, (await verify.Jobs.SingleAsync(job => job.Id == other.JobId)).Status);
+        Assert.False(await system.Service.DispatchIfQueuedAsync(waiting.JobId, "inbox.printing.receipt-auto-print", "corr-1",
+            null, CancellationToken.None));
+        Assert.Single(run.Printer.Requests);
+        // One automatic job per document stays: the same document submitted again gets no second automatic job.
+        Assert.Equal(AutomaticPrintIntakeOutcomeV1.AlreadyQueued,
+            (await system.Service.EnqueueAsync(Request(Payment, "4"), CancellationToken.None)).Outcome);
+        Assert.Equal(2, await verify.Jobs.CountAsync());
+    }
+
+    [Fact]
+    public async Task A_claimed_dispatch_is_not_stopped_its_trace_stays()
+    {
+        var run = new Run();
+        await using var system = run.Scope();
+        var queued = await system.Service.EnqueueAsync(Request(Payment, "2"), CancellationToken.None);
+        await using (var claim = run.Database())
+        {
+            var row = await claim.Jobs.SingleAsync();
+            row.DispatchClaimedAtUtc = DateTimeOffset.UtcNow;
+            row.AttemptCount = 1;
+            row.Version++;
+            await claim.SaveChangesAsync();
+        }
+
+        var result = await system.Service.CancelQueuedForSourceAsync(Cancel(Payment), CancellationToken.None);
+
+        Assert.Equal(new CancelQueuedPrintResultV1(0, 1), result);
+        await using var verify = run.Database();
+        Assert.Equal((int)PrintJobStatus.Queued, (await verify.Jobs.SingleAsync(job => job.Id == queued.JobId)).Status);
+    }
+
+    [Fact]
+    public async Task Print_first_needs_its_own_permission_a_reason_and_a_verified_original()
+    {
+        var run = new Run();
+        await using var reprintOnly = run.Scope("chief", PrintingPermissionNamesV1.JobsReprint);
+        await using var printer = run.Scope("clerk", PrintingPermissionNamesV1.DocumentsPrintFirst);
+
+        var denied = await reprintOnly.Service.PrintDocumentFirstAsync(Metadata("first-denied"), First("Dekont sonradan geldi"),
+            CancellationToken.None);
+        var noReason = await printer.Service.PrintDocumentFirstAsync(Metadata("first-empty"), First(" "), CancellationToken.None);
+        run.Verification = PrintDocumentVerificationV1.NotVerified;
+        var unverified = await printer.Service.PrintDocumentFirstAsync(Metadata("first-unverified"), First("Dekont sonradan geldi"),
+            CancellationToken.None);
+        run.Verification = PrintDocumentVerificationV1.Verified;
+        var printed = await printer.Service.PrintDocumentFirstAsync(Metadata("first-ok"), First("Dekont sonradan geldi"),
+            CancellationToken.None);
+
+        Assert.Equal(PrintCommandOutcomeV1.Denied, denied.Outcome);
+        Assert.Equal(PrintCommandCodesV1.ReasonRequired, noReason.Code);
+        Assert.Equal(PrintCommandCodesV1.DocumentNotVerified, unverified.Code);
+        Assert.Equal(PrintCommandOutcomeV1.Succeeded, printed.Outcome);
+        Assert.Equal(PrintJobOrigin.ManualFirstPrint, printed.Job!.Origin);
+        Assert.Equal(PrintJobStatus.Sent, printed.Job.Status);
+        Assert.Null(printed.Job.ReprintOfJobId);
+        Assert.Equal("Dekont sonradan geldi", printed.Job.ReprintReason);
+        Assert.Single(run.Printer.Requests);
+        Assert.Single(run.Audit, audit => audit.EventType == "printing.job.first-print-requested.v1");
+    }
+
+    [Fact]
+    public async Task Print_first_is_refused_while_a_job_of_the_document_is_open_or_after_it_was_printed()
+    {
+        var run = new Run();
+        await using var system = run.Scope();
+        var auto = await system.Service.EnqueueAsync(Request(Payment, "2"), CancellationToken.None);
+        await using var printer = run.Scope("clerk", PrintingPermissionNamesV1.DocumentsPrintFirst);
+
+        var pending = await printer.Service.PrintDocumentFirstAsync(Metadata("first-pending"), First("Dekont sonradan geldi"),
+            CancellationToken.None);
+        await system.Service.DispatchIfQueuedAsync(auto.JobId, "inbox.printing.receipt-auto-print", "corr-1", null,
+            CancellationToken.None);
+        var uncertain = await printer.Service.PrintDocumentFirstAsync(Metadata("first-uncertain"), First("Dekont sonradan geldi"),
+            CancellationToken.None);
+
+        Assert.Equal(PrintCommandCodesV1.DocumentPending, pending.Code);
+        Assert.Equal(PrintCommandCodesV1.DocumentPending, uncertain.Code);
+        await using var confirmer = run.Scope("chief", PrintingPermissionNamesV1.JobsConfirm);
+        await confirmer.Service.RecordPhysicalOutcomeAsync(Metadata("confirm-auto"), new(auto.JobId, Version(await Job(run)), true),
+            CancellationToken.None);
+        var already = await printer.Service.PrintDocumentFirstAsync(Metadata("first-already"), First("Dekont sonradan geldi"),
+            CancellationToken.None);
+        Assert.Equal(PrintCommandCodesV1.DocumentAlreadyPrinted, already.Code);
+        Assert.Single(run.Printer.Requests);
+    }
+
+    [Fact]
+    public async Task Print_first_is_allowed_after_the_automatic_job_was_stopped_and_blocks_a_late_automatic_job()
+    {
+        var run = new Run();
+        await using var system = run.Scope();
+        await system.Service.EnqueueAsync(Request(Payment, "2"), CancellationToken.None);
+        await system.Service.CancelQueuedForSourceAsync(Cancel(Payment), CancellationToken.None);
+        await using var printer = run.Scope("clerk", PrintingPermissionNamesV1.DocumentsPrintFirst);
+        run.Printer.NextOutcome = PrintDispatchOutcomeV1.Accepted;
+
+        var printed = await printer.Service.PrintDocumentFirstAsync(Metadata("first-after-stop"), First("Dekont sonradan geldi"),
+            CancellationToken.None);
+        var lateOther = await system.Service.EnqueueAsync(Request(OtherPayment, "1"), CancellationToken.None);
+
+        Assert.Equal(PrintCommandOutcomeV1.Succeeded, printed.Outcome);
+        // The same document under another record: one automatic job per document already exists (stopped) — nothing new.
+        Assert.Equal(AutomaticPrintIntakeOutcomeV1.AlreadyQueued, lateOther.Outcome);
+        Assert.Single(run.Printer.Requests);
+    }
+
+    [Fact]
+    public async Task An_automatic_job_is_not_added_while_a_manual_print_of_the_document_is_open()
+    {
+        var run = new Run(printerKey: null);
+        await using var printer = run.Scope("clerk", PrintingPermissionNamesV1.DocumentsPrintFirst);
+        await using var system = run.Scope();
+        // No printer target: the manual first print fails visibly; make it open again by seeding a queued manual job.
+        await using (var seed = run.Database())
+        {
+            seed.Jobs.Add(new PrintJobRow
+            {
+                CompanyId = Company, Id = Guid.NewGuid(), Version = 1, Status = (int)PrintJobStatus.Queued,
+                Origin = (int)PrintJobOrigin.ManualFirstPrint, Trigger = PrintTriggers.ManualFirstPrint, SourceKind = "finance.manual-bank-payment",
+                SourceId = Payment, SourceVersion = PrintJobService.UnpinnedSourceVersion, DocumentId = Document, DocumentVersion = "4",
+                ContentMode = 1, Copies = 1, ReprintReason = "Dekont sonradan geldi", RequestedBy = "clerk", RequestedByType = "User",
+                QueuedAtUtc = DateTimeOffset.UtcNow, CorrelationId = "corr-seed",
+            });
+            await seed.SaveChangesAsync();
+        }
+
+        var busy = await system.Service.EnqueueAsync(Request(Payment, "2"), CancellationToken.None);
+
+        Assert.Equal(AutomaticPrintIntakeOutcomeV1.DocumentBusy, busy.Outcome);
+        await using var verify = run.Database();
+        Assert.Equal(1, await verify.Jobs.CountAsync());
+        Assert.Null(await verify.Jobs.Select(job => job.TriggerKey).SingleAsync());
+    }
+
+    private static readonly Guid OtherDocument = Guid.Parse("44444444-4444-4444-8444-444444444444");
+
+    private static CancelQueuedPrintRequestV1 Cancel(Guid source) => new(Company, "finance.manual-bank-payment", source,
+        Guid.NewGuid(), "corr-cancel", null);
+
+    private static ManualFirstPrintRequestV1 First(string reason) => new("finance.manual-bank-payment", Payment, Document, "4", reason);
+
+    private static AutomaticPrintRequestV1 Request(Guid source, string sourceVersion, Guid document) => new(Company,
+        PrintTriggers.ReceiptSubmittedForApproval, "finance.manual-bank-payment", source, sourceVersion, document, "4",
+        "maker", Guid.NewGuid(), "corr-" + sourceVersion, null);
+
     private static AutomaticPrintRequestV1 Request(Guid source, string sourceVersion) => new(Company,
         PrintTriggers.ReceiptSubmittedForApproval, "finance.manual-bank-payment", source, sourceVersion, Document, "4",
         "maker", Guid.NewGuid(), "corr-" + sourceVersion, null);
@@ -324,6 +500,8 @@ public sealed class PrintJobServiceTests
 
     private sealed class Run(IPrinterDispatchPortV1? printer = null, string? printerKey = Run.PrinterKey)
     {
+        public PrintDocumentVerificationV1 Verification { get; set; } = PrintDocumentVerificationV1.Verified;
+
         public const string PrinterKey = "muhasebe";
         private readonly string databaseName = $"printing-{Guid.NewGuid():N}";
 
@@ -356,7 +534,7 @@ public sealed class PrintJobServiceTests
                 .AddInterceptors(new AuditSaveChangesInterceptor(collector, company)).Options, company);
             var service = new PrintJobService(database, company, new User(actor, companyId), new Authority(permissions),
                 new RecordingCollector(collector, Audit), printer ?? Printer, new PrintingOptionsV1(printerKey),
-                TimeProvider.System);
+                TimeProvider.System, documents: new Verifier(this));
             return new ServiceScope(database, service);
         }
     }
@@ -396,6 +574,12 @@ public sealed class PrintJobServiceTests
             ? new PermissionScope(true, true, new HashSet<string>(StringComparer.Ordinal) { "SENTETIK-PRINT" }, new HashSet<Guid>(),
                 new HashSet<Guid>(), new HashSet<Guid>())
             : PermissionScope.Denied);
+    }
+
+    private sealed class Verifier(Run run) : IPrintDocumentVerificationPortV1
+    {
+        public Task<PrintDocumentVerificationV1> VerifyOriginalAsync(Guid documentId, string documentVersion,
+            CancellationToken cancellationToken) => Task.FromResult(run.Verification);
     }
 
     private sealed class ThrowingPrinter : IPrinterDispatchPortV1

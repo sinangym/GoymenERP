@@ -23,7 +23,7 @@ const base: PrintJob = {
   trigger: 'finance.receipt.submitted-for-approval', sourceKind: 'finance.manual-bank-payment',
   sourceId: '58000000-0000-4000-8000-0000000000b1', documentId: '58000000-0000-4000-8000-0000000000c1', documentVersion: '4',
   printerKey: 'muhasebe', attemptCount: 0, dispatchPending: false, failureCode: null, reprintOfJobId: null, reprintReason: null,
-  requestedBy: 'SENTETIK-maker', queuedAtUtc: '2026-12-20T09:00:00Z', sentAtUtc: null, printedAtUtc: null, failedAtUtc: null, version: '1',
+  requestedBy: 'SENTETIK-maker', queuedAtUtc: '2026-12-20T09:00:00Z', sentAtUtc: null, printedAtUtc: null, failedAtUtc: null, cancelledAtUtc: null, version: '1',
 }
 const failed: PrintJob = { ...base, status: 'Failed', attemptCount: 1, failureCode: 'printer_unavailable', failedAtUtc: '2026-12-20T09:00:01Z', version: '3' }
 const sent: PrintJob = { ...base, status: 'Sent', attemptCount: 1, sentAtUtc: '2026-12-20T09:00:01Z', version: '3' }

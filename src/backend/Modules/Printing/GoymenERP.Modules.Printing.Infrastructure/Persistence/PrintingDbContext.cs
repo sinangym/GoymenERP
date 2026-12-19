@@ -25,12 +25,24 @@ public sealed class PrintingDbContext(DbContextOptions<PrintingDbContext> option
 
     internal const string AutomaticTriggerFilter = "[TriggerKey] IS NOT NULL";
 
-    internal const string StatusCheck = "[Status] IN (1, 2, 3, 4)";
+    /// <summary>
+    /// R8 (5): at most one OPEN job (queued or sent without an outcome) per company and document — no second print of a
+    /// document starts while one is pending or uncertain, whatever its origin.
+    /// </summary>
+    internal const string OpenPerDocumentIndex = "UX_PrintJobs_OpenPerDocument";
 
-    /// <summary>An automatic job has a trigger key and no reprint data; a reprint has the job it repeats and a reason.</summary>
+    internal const string OpenPerDocumentFilter = "[Status] IN (1, 2)";
+
+    internal const string StatusCheck = "[Status] IN (1, 2, 3, 4, 5)";
+
+    /// <summary>
+    /// An automatic job has a trigger key and no reason; a reprint has the job it repeats and a reason; a manual first print
+    /// (R8 (5)) has a reason and neither a trigger key nor a repeated job. <c>ReprintReason</c> holds the manual reason.
+    /// </summary>
     internal const string OriginCheck =
         "([Origin] = 1 AND [TriggerKey] IS NOT NULL AND LEN([TriggerKey]) = 64 AND [ReprintOfJobId] IS NULL AND [ReprintReason] IS NULL) "
-        + "OR ([Origin] = 2 AND [TriggerKey] IS NULL AND [ReprintOfJobId] IS NOT NULL AND LEN([ReprintReason]) >= 3)";
+        + "OR ([Origin] = 2 AND [TriggerKey] IS NULL AND [ReprintOfJobId] IS NOT NULL AND LEN([ReprintReason]) >= 3) "
+        + "OR ([Origin] = 3 AND [TriggerKey] IS NULL AND [ReprintOfJobId] IS NULL AND LEN([ReprintReason]) >= 3)";
 
     /// <summary>The only content mode is the original document (no cover, summary or watermark), one copy.</summary>
     internal const string ContentCheck = "[ContentMode] = 1 AND [Copies] = 1";
@@ -38,9 +50,10 @@ public sealed class PrintingDbContext(DbContextOptions<PrintingDbContext> option
     /// <summary>Sent/printed/failed carry their own moment; a failed job carries its code.</summary>
     internal const string StatusFactsCheck =
         "([Status] <> 2 OR [SentAtUtc] IS NOT NULL) AND ([Status] <> 3 OR ([SentAtUtc] IS NOT NULL AND [PrintedAtUtc] IS NOT NULL)) "
-        + "AND ([Status] <> 4 OR ([FailedAtUtc] IS NOT NULL AND [FailureCode] IS NOT NULL))";
+        + "AND ([Status] <> 4 OR ([FailedAtUtc] IS NOT NULL AND [FailureCode] IS NOT NULL)) "
+        + "AND ([Status] <> 5 OR ([CancelledAtUtc] IS NOT NULL AND [FailureCode] IS NOT NULL AND [SentAtUtc] IS NULL))";
 
-    internal const string EventKindCheck = "[Kind] IN (1, 2, 3, 4, 5, 6) AND [StatusAfter] IN (1, 2, 3, 4)";
+    internal const string EventKindCheck = "[Kind] IN (1, 2, 3, 4, 5, 6, 7, 8) AND [StatusAfter] IN (1, 2, 3, 4, 5)";
 
     internal DbSet<PrintJobRow> Jobs => Set<PrintJobRow>();
 
@@ -110,9 +123,12 @@ public sealed class PrintingDbContext(DbContextOptions<PrintingDbContext> option
         entity.Property(x => x.CausationId).HasMaxLength(128);
         entity.HasIndex(x => new { x.CompanyId, x.TriggerKey }).IsUnique().HasFilter(AutomaticTriggerFilter)
             .HasDatabaseName(AutomaticTriggerIndex);
+        // Two indexes on the same columns: each is NAMED so EF keeps them apart (an unnamed HasIndex on the same
+        // properties would return and overwrite one index).
+        entity.HasIndex(x => new { x.CompanyId, x.DocumentId }, OpenPerDocumentIndex).IsUnique().HasFilter(OpenPerDocumentFilter);
         entity.HasIndex(x => new { x.CompanyId, x.Number }).HasDatabaseName("IX_PrintJobs_CompanyId_Number");
         entity.HasIndex(x => new { x.CompanyId, x.Status, x.Number }).HasDatabaseName("IX_PrintJobs_CompanyId_Status_Number");
-        entity.HasIndex(x => new { x.CompanyId, x.DocumentId }).HasDatabaseName("IX_PrintJobs_CompanyId_DocumentId");
+        entity.HasIndex(x => new { x.CompanyId, x.DocumentId }, "IX_PrintJobs_CompanyId_DocumentId");
         entity.HasOne<OrganizationCompanyReference>().WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.Restrict);
         entity.HasOne<PrintJobRow>().WithMany().HasForeignKey(x => new { x.CompanyId, x.ReprintOfJobId })
             .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict);

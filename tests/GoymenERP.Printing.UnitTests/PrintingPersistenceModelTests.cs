@@ -28,6 +28,20 @@ public sealed class PrintingPersistenceModelTests
     }
 
     [Fact]
+    public void At_most_one_open_job_per_company_and_document_is_a_filtered_unique_index()
+    {
+        using var context = Context();
+        var jobs = context.Model.FindEntityType(typeof(PrintJobRow))!;
+        var index = Assert.Single(jobs.GetIndexes(), candidate => candidate.GetDatabaseName() == PrintingDbContext.OpenPerDocumentIndex);
+
+        Assert.True(index.IsUnique);
+        Assert.Equal(PrintingDbContext.OpenPerDocumentFilter, index.GetFilter());
+        Assert.Equal(new[] { nameof(PrintJobRow.CompanyId), nameof(PrintJobRow.DocumentId) },
+            index.Properties.Select(property => property.Name).ToArray());
+        Assert.Single(jobs.GetIndexes(), candidate => candidate.GetDatabaseName() == "IX_PrintJobs_CompanyId_DocumentId" && !candidate.IsUnique);
+    }
+
+    [Fact]
     public void The_checks_hold_the_status_origin_and_original_only_rules()
     {
         using var context = Context();
