@@ -250,6 +250,7 @@ public static class FinanceModuleExtensions
                 provider.GetRequiredService<FinancePermissionPort>()));
         // FX-F (FNS-D157/D144): the approved party offset (cari mahsup); no money movement, maker-checker.
         services.AddScoped<IFinancePartyOffsetServiceV1>(CreatePartyOffsetService);
+        services.AddScoped<IFinanceDbsServiceV1>(CreateDbsService);
         // FIN-T05: the Record's period gate. K1 (#66 5748258299) answered it — occurredOn decides — but the rule
         // that maps the date reads Accounting's period port, which this module cannot see. So the HOST registers
         // OccurredOnFinanceRecordPeriodRule before calling this method and the TryAdd below then does nothing;
@@ -521,6 +522,27 @@ public static class FinanceModuleExtensions
             new FinancePartyOffsetEnvelopes(
                 Envelope(provider, FinancePartyOffsetPermissionsV1.Propose, permissions, FinanceAction.ProposePartyOffset),
                 Envelope(provider, FinancePartyOffsetPermissionsV1.Approve, permissions, FinanceAction.ApprovePartyOffset)),
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetService<IAuditTransactionWriterV1>());
+    }
+
+    private static FinanceDbsServiceV1 CreateDbsService(IServiceProvider provider)
+    {
+        var permissions = provider.GetRequiredService<FinancePermissionPort>();
+        var companyContext = provider.GetRequiredService<ICompanyContext>();
+        var currentUser = provider.GetRequiredService<ICurrentUser>();
+        return new FinanceDbsServiceV1(
+            provider.GetRequiredService<FinanceDbContext>(),
+            companyContext,
+            currentUser,
+            permissions,
+            provider.GetService<ISettingsMoneyCandidateReaderV2>()
+                ?? new UnavailableSettingsPrerequisiteProvider(companyContext, currentUser),
+            provider.GetService<IFinanceCreditLenderPortV1>(),
+            provider.GetRequiredService<IAuditEventCollector>(),
+            new FinanceDbsEnvelopes(
+                Envelope(provider, FinanceDbsPermissionsV1.Propose, permissions, FinanceAction.ProposeDbs),
+                Envelope(provider, FinanceDbsPermissionsV1.Approve, permissions, FinanceAction.ApproveDbs)),
             provider.GetRequiredService<TimeProvider>(),
             provider.GetService<IAuditTransactionWriterV1>());
     }

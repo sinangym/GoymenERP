@@ -831,6 +831,16 @@ public static class ErpPermissions
     public const string FinancePartyOffsetsApprove = "finance.party-offsets.approve";
 
     /// <summary>
+    /// FNS-D201 (E-41, FNS-D3, DEC-FIN-008): DBS lines (both directions) and their assignments. Read shows lines, usage and
+    /// assignments; propose opens / re-limits / closes a line and assigns, settles or cancels an open item on it; approve
+    /// decides a line proposal (the proposer never approves). No money movement. Registered, not granted. Company-wide
+    /// only; not Critical; no seeded assignment.
+    /// </summary>
+    public const string FinanceDbsRead = "finance.dbs.read";
+    public const string FinanceDbsPropose = "finance.dbs.propose";
+    public const string FinanceDbsApprove = "finance.dbs.approve";
+
+    /// <summary>
     /// WP12 (FNS-D13/D52): reserve a bank statement import for a Finance bank account and parse its uploaded file into
     /// control lines (a line never creates a movement). Registered, not granted. Company-wide only; not Critical.
     /// </summary>
@@ -2178,6 +2188,9 @@ public static class ErpPermissions
         FinancePartyBalanceTransfersRecord,
         FinancePartyOffsetsPropose,
         FinancePartyOffsetsApprove,
+        FinanceDbsRead,
+        FinanceDbsPropose,
+        FinanceDbsApprove,
         FinanceBankStatementsImport,
         FinanceBankStatementsRead,
         FinanceBankStatementsMatch,
@@ -2522,6 +2535,9 @@ public static class ErpPermissions
         FinancePartyBalanceTransfersRecord,
         FinancePartyOffsetsPropose,
         FinancePartyOffsetsApprove,
+        FinanceDbsRead,
+        FinanceDbsPropose,
+        FinanceDbsApprove,
         FinanceBankStatementsImport,
         FinanceBankStatementsRead,
         FinanceBankStatementsMatch,

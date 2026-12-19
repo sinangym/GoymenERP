@@ -165,7 +165,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
         // tren-8 combined tree (Program.cs OpenAPI startup): re-fingerprinted on the train head (8f7d37ef -> b9023a46).
         // #1189 7657376509 item 7: passes the Finance risk port to the Sales reference read handler (DI only); no generation,
         // network or hosted-service change (b9023a46 -> 355a9c75).
-        "355a9c75e02cf8a24e23d3edb4bee44636f8dc4a12c99fb29ab612043474c231";
+        // FNS-D201 (E-41): maps the DBS endpoints (app.MapFinanceDbsV1); no generation, network or hosted-service change
+        // (355a9c75 -> 35d54839).
+        "35d548393fc12a71ca0428ad4ed2c6d1851d0e5d8c427b42f3d547eaf926f5ad";
     private const string ReviewedOpenApiGenerationModeFingerprint =
         "74ff9d4e8033732b06b8b6639699ce97781a967b3a3f658da4c8571d7573da50";
     private const string ReviewedProductManufacturingTechnicalRegistrationPath =
@@ -415,7 +417,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // E-35 #1414 review: +2 cash receipt SQL facts (late-fence rollback, dated cash balance guard), ordinal-sorted
                 // (2a6e595e -> 48f499e4); with the cash receipt facts re-measured on the tren-12 combined tree (c57a5091 -> 45c4b688).
                 // FNS-D214 review: +1 cash receipt SQL fact (day covered, latest balance short), ordinal-sorted (45c4b688 -> 919ab6da).
-                "919ab6da42e4e8e0ceeb129334876b968402c7ae55607985c2afb199cb9433f0",
+                // FNS-D201 (E-41): +1 DBS payment line SQL fact, ordinal-sorted (919ab6da -> b140d25f).
+                "b140d25f79331d1a335d22287c5854e215b1f0a3d8e76ebd4d5c861c66043b38",
 
             // identity
             // SY-01/SY-02: +2 IdentityAccessViewSqlServerRelationalAcceptanceTests facts (b159330c… -> a521143a…).
@@ -1199,7 +1202,11 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
             // E-35: TreasuryKind checks on the five money tables, the cash receipt approval check and pending-approval index,
             // and the recorded cash receipt's approve/reject transition in the immutability guard (a564a6f5 -> 8dedab6b).
             // E-35 #1414 review: comment-only (the rejection's row holds the rejecter and reason) (ddbe0b6e -> f2c95a6f).
-            "f2c95a6fd92f3885711516e9618597cccc66fbbfce332e3349eb3aa93996f5b2",
+            // FNS-D201 (E-41): DbsLines / DbsProposals / DbsAssignments / DbsCommands carry the CompanyId filter, company-leading
+            // keys and FKs (assignment → line, assignment → open item), the live-line / pending-proposal / open-assignment /
+            // settling-allocation filtered unique indexes and a single-decision / single-closure / no-delete write guard; measured
+            // on the tren-13 tree with guard_fingerprint.py (f2c95a6f -> 157e32c1; the tren-13 base already measured defdb5c9).
+            "157e32c135be04c7475e3c9f63f429d67aed890514731ff86f7e38ce171e0070",
             // ACC-3 (#298): company-scoped like Organization; every tenant row and AuditEvent
             // carries the CompanyId filter. A standard entry, not an exception.
             // Re-measured for ACC-V0a: the ADR-011 command log (Commands) is mapped here, company-scoped with the
@@ -2655,7 +2662,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // tren-8 combined tree (FinanceModuleExtensions): re-fingerprinted on the train head (dd1a498e -> 0ee08b30).
                         // tren-9 combined tree (FinanceModuleExtensions, #1307/#1317/#1325/#1326/#1333): re-fingerprinted on the train head (0ee08b30 -> 7d2e45ae).
                         // E-35 Onaylarım: registers FinanceCashReceiptWorkInboxSourceV1; no database API added (5f03863d -> 566b7e2e).
-                        "566b7e2ebe072dbd87c3d7ea4f09306384a94b146318dc3ec090051d3efdcc48",
+                        // FNS-D201 (E-41): registers FinanceDbsServiceV1 (Settings currency candidates, the Counterparty party
+                        // port); no database API added; measured on the tren-13 tree (566b7e2e -> 859657cd; base 8c810af3).
+                        "859657cd600618029180efbc753937056ec39a9b5074debb39b7309a2b3061a4",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["EnsureCreatedAsync"] = 1,
@@ -2722,6 +2731,22 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                  + "GoymenERP.Modules.Finance.Infrastructure/GivenInstrumentService.cs"] =
                     new(
                         "a225e56851d4ecfb53cbc5574424964d16a533416936869d359aff03d12aea26",
+                        new Dictionary<string, int>(StringComparer.Ordinal)
+                        {
+                            ["Microsoft.Data.SqlClient"] = 1
+                        }),
+                // FNS-D201 (E-41): the DBS service references SqlException only to classify a 2601/2627 unique-key race after
+                // SaveChanges (a live line, a pending proposal, an open assignment of an item or a settling allocation stored by a
+                // concurrent command, or a replayed receipt), like FinancePartyOffsetServiceV1. No connection, command, raw SQL or
+                // DbContext construction; its target-typed news are spelled out.
+                ["src/backend/Modules/Finance/"
+                 + "GoymenERP.Modules.Finance.Infrastructure/FinanceDbsServiceV1.cs"] =
+                    new(
+                        // #1470 review A/B: the settling allocation must follow the assignment and come from a bank movement;
+                        // a released settling allocation uses the limit again; SqlClient count unchanged (3aa5b57a -> 9dfd392a).
+                        // #1470 review A (86725de) P2: a settled assignment whose allocation was released re-settles or cancels;
+                        // the item is not assigned twice meanwhile; SqlClient count unchanged (9dfd392a -> 4387a77c).
+                        "4387a77c56aff22f44e74d670f76fba44cee862def91df5f8417917f45c327dc",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1
@@ -7300,6 +7325,10 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // refuses (52585, used by no other migration) while an offset leg fact exists (forward fix).
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261210073544_WidenRealizedExchangeSourcesForOffsets.cs"] =
                     new("426ceece178c8912c00f5f7ab0083a1ad1bdd658551bdffa4067d03474d6bee9", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
+                // FNS-D201 (E-41): DBS lines, proposals, assignments and receipts (pure DDL Up); the Down refuses (52591, used by
+                // no other migration) while any of their rows exists (forward fix).
+                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261219173401_AddDbsLines.cs"] =
+                    new("05240ffd391d31ff92719b59c31e74bc8c93118e0a040e45423669a7dd692bbc", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // FX-F3: party offset reversals (pure DDL Up); the Down refuses (52586, used by no other migration) while a
                 // reversal exists (forward fix).
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261212131622_AddPartyOffsetReversals.cs"] =

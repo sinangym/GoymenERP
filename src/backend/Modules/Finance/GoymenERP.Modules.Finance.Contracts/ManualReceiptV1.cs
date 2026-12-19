@@ -190,6 +190,8 @@ public enum FinanceAction
     SetBankAccountCode,
     // E-35 / FNS-D210: approving or rejecting a RECORDED receipt (FNS-D207/D211); finance.manual-receipt.approve.
     ApproveRecordedReceipt,
+    // FNS-D201 (E-41): DBS lines and assignments; reading, proposing and approving are separate names.
+    ReadDbs, ProposeDbs, ApproveDbs,
 }
 public enum PermissionDecision { Unavailable, Denied, Allowed }
 
