@@ -133,3 +133,17 @@ DEĞİLSE kabul edilir. Sipariş onayının domain'inde onaylayan ≠ hazırlaya
   mı düşer?). Stok tahsisi: Sales yalnız okunabilirliği arar; rezervasyon sınırı Stok sahibinin değişmezidir (kg; bağlantı birimi
   değil); artış tahsisi değiştirmez.
 - C9 (bekleyen revizyonu hazırlayanın geri çekmesi): YAZILMADI — ayrı bir durum makinesi işi; tasarım devir notunda.
+
+## R9 (Sinan, 20 Aralık) — kod durumu
+
+| # | Konu | Durum |
+|---|---|---|
+| C9-A | Hazırlayan kendi bekleyen revizyonunu gerekçe + beklenen sürümle geri çeker; son onaylı içerik Approved olarak geri gelir; revizyon sayacı geri alınmaz; arşiv ve bekleyen değerlerin izi (denetim olayı) kalır | YAZILDI (domain + servis + store + `POST /api/v1/sales/drafts/{id}/revision-withdrawal`); domain testi `SalesOrderDraftRevisionWithdrawalTests` (çalıştırılmadı). Şema/migration YOK: yalnız miktar/ticari/vergi ve onay ekseni sütunları yazılır. |
+| C9-kapsam dışı | Revizyon başlığı ya da satır kümesini değiştirdiyse, müşteri kabulü gerekiyorsa | 422 `sales_revision_withdrawal_unsupported` (gerekçe adıyla), hiçbir şey değişmez — onay yetkilisi reddeder. Tam kapsam şema/tetikleyici incelemesi ister (sınır). |
+| C9-taban | Son onaylı miktar sevk/yükleme/faturanın altındaysa | 422 `sales_revision_withdrawal_below_floor`; sahip okunamazsa 503 |
+| C9-tekrar/yarış | Aynı anahtar ikinci etki doğurmaz; onayla yarışta sürüm belirteci tek kazanan seçer | UYGULANDI (store) |
+| C9-ret/iptal | Geri çekme ret değildir; iptal ayrı karardır (geri çekme sonrası Approved sipariş kendi iptal kontrolleriyle iptal edilebilir) | UYGULANDI (ayrı komut) |
+| R9-2 | Kısmi bağlı satır: tek bağlantı + serbest pay, başka dağılım yoksa önce bağlı pay (30/20/21 → bağlı kalan 0, serbest 9); tam bağlı 20 t'de 21 t gerçek aşım | UYGULANDI (gösterim min(tahsis,sevk) = bağlı pay önce; onay ham satır sevkini kontrol eder). Bir satır yalnız bir bağlantıya bağlanabilir (tekil indeks), çoklu bağlantı paylaştırması doğmaz. Açık sevk dağılım kaydı YOK; tersine işlem özgün payı ayrıca izlemez (yeni şema ister — sınır). |
+| R9-3 | Kapsam yoksa metin gerçek ekran ve komutu adıyla söyler | UYGULANDI ('Revizyon oluştur', `POST .../quantity-revision`, 'Onaya gönder') |
+| R9-4 | C5 bağlantısı | BULGU: `SalesDraftService.cs:1072` çağırıyor; `SalesDraftService.RevisionRequestFit.cs:38` bağımlılık yoksa erken dönüyor; `SalesModuleExtensions.cs:74` fabrika zincirinde `WithRevisionRequestFit` YOK → kontrol üretimde ETKİN DEĞİL. |
+| R9-5 | 99/100/101/200/201 sipariş | UYGULANDI: 100'lük gruplar, her grup ve sipariş doğrulanır; boş liste geçerli, eksik cevap değil; herhangi bir grup hatasında kısmi onay/bırakma yok. Test: `SalesContractCommitmentDeliveryBatchTests`. |

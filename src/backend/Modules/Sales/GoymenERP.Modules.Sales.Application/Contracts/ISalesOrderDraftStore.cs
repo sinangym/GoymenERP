@@ -65,6 +65,12 @@ public static class SalesDraftCommands
     /// <summary>D2 (Sinan 5749046401): POST /api/v1/sales/drafts/{id}/withdrawal — Preparing/PendingApproval/Rejected → Withdrawn (terminal; nothing deleted).</summary>
     public const string WithdrawV1 = "sales.order-draft.withdraw.v1";
 
+    /// <summary>
+    /// C9 (Sinan R9, 20 Dec 2026): POST /api/v1/sales/drafts/{id}/revision-withdrawal — the preparer withdraws their own pending
+    /// revision of an approved order; the last approved content comes back Approved (the revision counter is not moved back).
+    /// </summary>
+    public const string WithdrawRevisionV1 = "sales.order-draft.revision-withdraw.v1";
+
     /// <summary>DEC-SAL-003: the delivery-schedule update (dates only, no re-approval, audited).</summary>
     public const string RescheduleDeliveryV1 = "sales.order-draft.reschedule-delivery.v1";
 
@@ -475,6 +481,17 @@ public interface ISalesOrderDraftStore
     Task<SalesDraftStateResult?> ChangeRemainderAsync(SalesDraftWriteEnvelope envelope, string requestHash, string commandName,
         Guid draftId, Func<SalesOrderDraft, DateTimeOffset, RemainderChangeFacts> mutate, SalesDraftStateAudit audit,
         Func<SalesOrderDraft, CancellationToken, Task> beforeWrite, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// C9: the revision withdrawal in one save — the domain's restoration (<paramref name="mutate"/>), the header's approval axis,
+    /// the restored line quantity/commercial/tax columns, the attempt and the audit event (the pending values in its before-state).
+    /// <paramref name="beforeWrite"/> reads the owners' floors on the restored draft under the caller's fence. Default: not
+    /// supported by a store that does not implement it (test doubles).
+    /// </summary>
+    Task<SalesDraftStateResult?> WithdrawPendingRevisionAsync(SalesDraftWriteEnvelope envelope, string requestHash, Guid draftId,
+        Func<SalesOrderDraft, DateTimeOffset, RevisionWithdrawalFacts> mutate, SalesDraftStateAudit audit,
+        Func<SalesOrderDraft, CancellationToken, Task> beforeWrite, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("Bu mağaza revizyon geri çekmeyi desteklemiyor.");
 
     Task<SalesOrderDraft?> FindDraftAsync(Guid draftId, CancellationToken cancellationToken = default);
 

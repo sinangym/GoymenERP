@@ -4,6 +4,14 @@ namespace GoymenERP.Modules.Sales.Application.Contracts;
 // Every call, including replay, re-reads current authorization. No runtime here.
 public interface ISalesDraftService
 {
+    /// <summary>
+    /// C9 (Sinan R9, 20 Dec 2026): the preparer withdraws their own pending revision of an approved order with the expected version
+    /// and a reason; the last approved content comes back Approved. Default for doubles that do not implement it.
+    /// </summary>
+    Task<SalesOrderDraftResponse> WithdrawPendingRevisionAsync(Guid draftId, SalesDraftStateCommandRequest request,
+        SalesCommandMetadata metadata, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("Revizyon geri çekme bu serviste yok.");
+
     Task<SalesOrderDraftResponse> CreateDraftAsync(CreateSalesOrderDraftRequest request,
         SalesCommandMetadata metadata, CancellationToken cancellationToken = default);
     Task<SalesOrderDraftDetailView> GetDraftDetailAsync(Guid draftId,

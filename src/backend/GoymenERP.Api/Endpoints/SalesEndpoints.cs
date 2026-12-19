@@ -309,6 +309,7 @@ public static partial class SalesEndpoints
         MapContractEndpoints(endpoints);
         MapContractCommitmentEndpoints(endpoints);
         MapShipmentRequestEndpoints(endpoints);
+        MapRevisionWithdrawalEndpoint(endpoints);
         // API-37 (plan §3.3, Kontrol Merkezi): the read-only sales follow-up list.
         MapControlCenterEndpoints(endpoints);
         // API-41 / API-42 (plan §3.4, UI-80): the read-only Sales reports.

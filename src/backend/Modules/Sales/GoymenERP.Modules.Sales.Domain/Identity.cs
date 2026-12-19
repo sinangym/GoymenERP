@@ -577,6 +577,18 @@ public static class SalesRuleCodes
     /// </summary>
     public const string ContractAllocationNeedsIndependentApproval = "sales_contract_allocation_needs_independent_approval";
 
+    /// <summary>
+    /// C9 (Sinan R9, 20 Dec 2026): the pending revision cannot be withdrawn by this path — it changed the header or the line set, or the
+    /// order needs a customer acceptance (the restored approval would not carry one). The message names which; nothing moves.
+    /// </summary>
+    public const string RevisionWithdrawalUnsupported = "sales_revision_withdrawal_unsupported";
+
+    /// <summary>C9: restoring the last approved quantity would go below what was already shipped, loaded or invoiced on a line.</summary>
+    public const string RevisionWithdrawalBelowFloor = "sales_revision_withdrawal_below_floor";
+
+    /// <summary>C9: only the person who opened the pending revision withdraws it.</summary>
+    public const string RevisionWithdrawalNotPreparer = "sales_revision_withdrawal_not_preparer";
+
     /// <summary>AG-079: the allocation is not one of this bağlantı (or of the named order line).</summary>
     public const string ContractAllocationNotFound = "sales_contract_allocation_not_found";
 
