@@ -12,7 +12,8 @@ namespace GoymenERP.Logistics.UnitTests;
 /// YOL-D143 / S-22, the Logistics side without a database: the module registers the report centre's period read of issued dispatch
 /// notes, and an unresolved context or another company is Denied before any connection is opened (never an unscoped read, never an
 /// empty "found"); a reversed or too long window is refused before any connection. What it reads on real rows — approved,
-/// unreleased lines of the context company only, inclusive start and exclusive end of the approval window — is proven on SQL Server
+/// unreleased lines of a sale instruction (never a subcontract delivery's note) of the context company only, inclusive start and
+/// exclusive end of the approval window — is proven on SQL Server
 /// (<c>LogisticsInstructionSqlServerRelationalAcceptanceTests.DispatchPeriodQuantities</c>). SENTETIK / NOT_ENV.
 /// </summary>
 public sealed class LogisticsDispatchPeriodQuantityReadPortTests

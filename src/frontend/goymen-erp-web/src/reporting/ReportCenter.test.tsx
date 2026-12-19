@@ -508,6 +508,9 @@ describe('report centre', () => {
     const user = userEvent.setup()
     await screen.findByRole('heading', { level: 1, name: 'İrsaliye satış/alış/fark' })
     expect(screen.getByText(T.descriptions['dispatch-difference'])).toBeTruthy()
+    // #1482 review: the note says subcontract (fason) deliveries are not counted as sales, and that unordered receipts are not read yet.
+    expect(T.descriptions['dispatch-difference']).toContain('fason teslim irsaliyeleri (karşı tarafın kendi malı; satış değildir) bu rapora girmez')
+    expect(T.descriptions['dispatch-difference']).toContain('Siparişsiz mal kabuller henüz bu rapora dahil değildir')
     await user.type(screen.getByLabelText(/Başlangıç/), '2026-12-01')
     await user.type(screen.getByLabelText(/Bitiş/), '2026-12-31')
     await user.click(screen.getByRole('button', { name: T.run }))
