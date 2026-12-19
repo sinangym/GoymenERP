@@ -74,6 +74,7 @@ public static class FinanceCompanyCardCodesV1
     public const string PaymentExceedsBalance = "finance_company_card_payment_exceeds_balance";
     public const string PaymentBankAccountNotAvailable = "finance_company_card_payment_bank_account_not_available";
     public const string PaymentFromOtherAccount = "finance_company_card_payment_from_other_account";
+    public const string PaymentAwaitingApproval = "finance_company_card_payment_awaiting_approval";
     public const string SpendDateInvalid = "finance_company_card_spend_date_invalid";
     public const string StatementExists = "finance_company_card_statement_exists";
     public const string VersionConflict = "version_conflict";

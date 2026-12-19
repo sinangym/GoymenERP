@@ -477,6 +477,9 @@ public sealed class FinanceCompanyCardServiceV1(
             return Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.PaymentNotBankRecorded);
         if (payment.RecordedAtUtc is not { } recordedAt)
             return Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.PaymentNotBankRecorded);
+        // #1479 review A P2: a record-first payment counts only once its four-eyes record approval is given (E-35).
+        if (payment.RecordApproval is not null && payment.RecordApproval != ExpensePaymentRecordApprovals.Approved)
+            return Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.PaymentAwaitingApproval);
         if (payment.CurrencyId != card.CurrencyId)
             return Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.PaymentCurrencyMismatch);
         // #1479 review B P2-1: only an outflow from the card's approved payment account pays its statement.
@@ -533,6 +536,7 @@ public sealed class FinanceCompanyCardServiceV1(
         var bank = (int)ExpensePaymentSourceKind.Bank;
         var effective = await database.ExpensePayments.AsNoTracking().Where(x => paymentIds.Contains(x.Id)
                 && x.Status == ExpensePaymentStatuses.Recorded && x.SourceKind == bank
+                && (x.RecordApproval == null || x.RecordApproval == ExpensePaymentRecordApprovals.Approved)
                 && !database.ExpensePaymentRejections.Any(r => r.PaymentId == x.Id))
             .Select(x => x.Id).ToListAsync(cancellationToken);
         return new Ledger(spends, statements, payments, effective.ToHashSet());
@@ -791,7 +795,38 @@ public sealed class FinanceCompanyCardServiceV1(
     private static bool Key(CommandMetadata? metadata) => metadata is not null && Text(metadata.IdempotencyKey, IdentityMaximumLength);
 
     private static bool Text(string? value, int maximum) =>
-        !string.IsNullOrWhiteSpace(value) && value.Length <= maximum && value == value.Trim();
+        !string.IsNullOrWhiteSpace(value) && value.Length <= maximum && value == value.Trim() && !HoldsCardNumber(value);
+
+    /// <summary>
+    /// #1479 review A P3: only the last four digits of a card are ever stored, so a free text that carries a whole card number
+    /// (15-19 digits, spaces or dashes allowed between them, passing the Luhn check) is refused. Shorter runs (an e-invoice
+    /// number's 13 digits, a slip's authorisation code) are not card numbers and pass.
+    /// </summary>
+    internal static bool HoldsCardNumber(string value)
+    {
+        var digits = new List<int>();
+        for (var i = 0; i <= value.Length; i++)
+        {
+            var c = i < value.Length ? value[i] : '\0';
+            if (char.IsAsciiDigit(c)) { digits.Add(c - '0'); continue; }
+            if ((c == ' ' || c == '-') && digits.Count > 0 && i + 1 < value.Length && char.IsAsciiDigit(value[i + 1])) continue;
+            if (digits.Count >= 15 && digits.Count <= 19 && Luhn(digits)) return true;
+            digits.Clear();
+        }
+        return false;
+    }
+
+    private static bool Luhn(List<int> digits)
+    {
+        var sum = 0;
+        for (var i = 0; i < digits.Count; i++)
+        {
+            var d = digits[digits.Count - 1 - i];
+            if (i % 2 == 1) { d *= 2; if (d > 9) d -= 9; }
+            sum += d;
+        }
+        return sum % 10 == 0;
+    }
 
     private static bool Amount(string? value) =>
         value is { Length: > 0 and <= AmountMaximumLength } && FinanceExactDecimalText.TryParsePositive(value, out _);

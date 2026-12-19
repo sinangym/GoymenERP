@@ -2762,7 +2762,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 ["src/backend/Modules/Finance/"
                  + "GoymenERP.Modules.Finance.Infrastructure/FinanceCompanyCardServiceV1.cs"] =
                     new(
-                        "88cec96eb175ff7e638d0a1d60f6e26f40635e159e0f5ccd9160fc4f66acee65",
+                        "f323a394fa70d406d6b3f66f112cee1b84a94cda721be9927522b9d0603aba9f",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1

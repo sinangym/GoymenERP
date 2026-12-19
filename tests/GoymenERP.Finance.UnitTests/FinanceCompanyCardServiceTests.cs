@@ -74,6 +74,7 @@ public sealed class FinanceCompanyCardServiceTests
     [InlineData("exceeds")]
     [InlineData("missing")]
     [InlineData("other-account")]
+    [InlineData("awaiting-approval")]
     public async Task Only_a_later_recorded_bank_expense_payment_in_the_card_currency_within_the_open_balance_pays_a_statement(string fault)
     {
         await using var run = new Run();
@@ -89,6 +90,7 @@ public sealed class FinanceCompanyCardServiceTests
             "before" => await run.SeedExpensePaymentAsync("100.00", before: true),
             "exceeds" => await run.SeedExpensePaymentAsync("100.01"),
             "other-account" => await run.SeedExpensePaymentAsync("100.00", account: Guid.NewGuid()),
+            "awaiting-approval" => await run.SeedExpensePaymentAsync("100.00", recordApproval: ExpensePaymentRecordApprovals.Pending),
             _ => Guid.NewGuid(),
         };
         var expected = fault switch
@@ -98,6 +100,7 @@ public sealed class FinanceCompanyCardServiceTests
             "before" => FinanceCompanyCardCodesV1.PaymentBeforeStatement,
             "exceeds" => FinanceCompanyCardCodesV1.PaymentExceedsBalance,
             "other-account" => FinanceCompanyCardCodesV1.PaymentFromOtherAccount,
+            "awaiting-approval" => FinanceCompanyCardCodesV1.PaymentAwaitingApproval,
             _ => FinanceCompanyCardCodesV1.PaymentNotFound,
         };
 
@@ -148,6 +151,18 @@ public sealed class FinanceCompanyCardServiceTests
             (await run.Proposer.ProposeAsync(run.ProposerContext, new("change-2"), run.Change(card, "2", "900.00"), default)).Proposal!.Id,
             new("1", null), default);
         Assert.Equal((CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.RequestInvalid), (rejected.Outcome, rejected.Code));
+    }
+
+    [Theory]
+    [InlineData("SENTETIK 4111 1111 1111 1111", false)]
+    [InlineData("SENTETIK 4111-1111-1111-1111", false)]
+    [InlineData("SENTETIK e-fatura ABC2026000000123", true)]
+    [InlineData("SENTETIK provizyon 123456", true)]
+    public async Task A_free_text_never_carries_a_whole_card_number(string label, bool accepted)
+    {
+        await using var run = new Run();
+        var result = await run.Proposer.ProposeAsync(run.ProposerContext, new("label"), run.OpenRequest("10.00") with { Label = label }, default);
+        Assert.Equal(accepted ? CommandOutcome.Succeeded : CommandOutcome.ValidationFailed, result.Outcome);
     }
 
     [Theory]
@@ -366,7 +381,7 @@ public sealed class FinanceCompanyCardServiceTests
 
         public async Task<Guid> SeedExpensePaymentAsync(string amount, ExpensePaymentSourceKind sourceKind = ExpensePaymentSourceKind.Bank,
             int status = ExpensePaymentStatuses.Recorded, Guid? currency = null, bool before = false, bool rejected = false,
-            Guid? account = null)
+            Guid? account = null, int? recordApproval = null)
         {
             var id = Guid.NewGuid();
             var at = before ? DateTimeOffset.UnixEpoch : DateTimeOffset.UtcNow.AddMinutes(1);
@@ -376,7 +391,7 @@ public sealed class FinanceCompanyCardServiceTests
                 ExpenseItemId = ExpenseItem, CurrencyId = currency ?? Lira, AmountText = amount, ProfileId = "SENTETIK",
                 ProfileVersion = "1", OccurredOn = DueDay, Description = "SENTETIK kart ekstresi ödemesi", Status = status,
                 PreparedBy = RecorderId, PreparedAtUtc = at, RecordedBy = status == ExpensePaymentStatuses.Recorded ? RecorderId : null,
-                RecordedAtUtc = status == ExpensePaymentStatuses.Recorded ? at : null, PaymentConfirmed = true,
+                RecordedAtUtc = status == ExpensePaymentStatuses.Recorded ? at : null, PaymentConfirmed = true, RecordApproval = recordApproval,
             });
             await Db.SaveChangesAsync(); Db.ChangeTracker.Clear();
             if (rejected) await RejectExpensePaymentAsync(id);
