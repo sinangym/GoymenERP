@@ -1,10 +1,10 @@
-# Tamamlama panosu — 70 zorunlu görev
+# Tamamlama panosu — 71 zorunlu görev
 
 Güncelleme: 19 Aralık 2026. Kaynak: tamamlama planı v2 envanteri ve kullanıcı kararları (`KARARLAR.md`).
 
-Bu pano 175 ana görevdeki **70 zorunlu görevi** izler. 70 işletme kabul maddesi ayrı listededir ve bu panoyla karıştırılmaz.
+Bu pano **71 zorunlu görevi** izler (70 + AG-080, Sinan 19 Aralık). 70 işletme kabul maddesi ayrı listededir ve bu panoyla karıştırılmaz.
 
-- Kesime kadar (25 Aralık): 62
+- Kesime kadar (25 Aralık): 63 (AG-080 dahil)
 - Kesim sonrası planlı: 8
 
 Durum yalnız kanıtla değişir. Kanıtı olmayan iş “tamamlandı” sayılmaz. Erişilemeyen iş “doğrulanamadı” yazılır.
@@ -81,6 +81,7 @@ Durum yalnız kanıtla değişir. Kanıtı olmayan iş “tamamlandı” sayılm
 | [AG-111](kartlar/AG-111.md) | Yeni belge türleri: dekont, irsaliye, sertifika, çek, kantar fişi | Belge ve yazdırma oturumu B (20 Ara açıldı; dal claude/belge-yazdirma-20261220, henüz push yok) | Kesime kadar (25 Aralık) | N | — | Açık |
 | [AG-112](kartlar/AG-112.md) | Yazdırma işi kaydı, kuyruk ve baskı geçmişi | Belge ve yazdırma oturumu B (20 Ara açıldı; dal claude/belge-yazdirma-20261220, henüz push yok) | Kesime kadar (25 Aralık) | N | — | Açık |
 | [AG-113](kartlar/AG-113.md) | Otomatik baskı tetikleyicisi: hazırlayan 'onaya sun' dediğinde özgün dekont kuyruğa girer | Belge ve yazdırma oturumu B (20 Ara açıldı; dal claude/belge-yazdirma-20261220, henüz push yok) | Kesime kadar (25 Aralık) | N | — | Açık |
+| [AG-080](kartlar/AG-080.md) | Tedarikçi iadesinin cari, finans ve muhasebe etkisi | Satın alma oturumu G (pay: C, Finans) | Kesime kadar (25 Aralık) | N | — | Açık |
 
 ## Korunan çalışma (O-1, 19 Aralık 2026)
 
@@ -103,3 +104,28 @@ Doğrulanamadı: iki yerel bilgisayar; kapalı ekran devri oturumunun gönderilm
 ## Devir kuralı
 
 Her görevin tek sahibi vardır. İki oturum aynı ortak dosyaya yazmaz. Devirde dal ve son SHA doğrulanır, kart güncellenir, yarım iş yarım olarak kalır.
+
+## Oturumlar (19 Aralık 2026 kararları)
+
+| Oturum | Görevler | Durum |
+|---|---|---|
+| A Bağlantı ve talepler | AG-079, 108, 109, 110 (Seçenek 3) | Açık, çalışıyor |
+| B Belge ve yazdırma | AG-112, 113, 111 (AI'sız kısım) | Açık, çalışıyor |
+| C Muhasebe köprüsü | AG-007, 067, 078, 022 + AG-080 fiş payı | 21 Aralık açılacak (onaylı) |
+| D Platform ve yetkilendirme | AG-006, 064 (yalnız test), 046, 034, 039 | 21 Aralık açılacak (onaylı) |
+| E Satış, sevkiyat, fatura | AG-062, 081, 049 | 21 Aralık açılacak (onaylı) |
+| G Satın alma | AG-010/031 arka uç, AG-080; ön yüz bekler | 22 Aralık açılacak (onaylı) |
+| H Üretim, fason, stok | AG-041; AG-020 ve AG-042 karar bekler | 22 Aralık açılacak (onaylı, yalnız bağımsız iş) |
+| F Kapalı ekranlar | #1450–#1455 | O-4 bekliyor |
+
+Bu onay test, derleme, CI, PR, birleştirme, migration uygulama, kurulum, yetki atama, ücretli kaynak ve canlı işlem içermez.
+
+## Veri teslim tarihleri (teslim teyidi DEĞİL)
+
+| Veri | Son tarih | Teslim durumu |
+|---|---|---|
+| Prova-2 için gerçek Mikro dökümleri | 23 Aralık 2026 (SINAN_KARARLARI_2026-12-06) | Teslim edilmedi / doğrulanmadı |
+| 31 Aralık kapanış verisi (açılış bakiyeleri) | 31 Aralık akşamı – 3 Ocak yükleme | Ayrı izlenir; teslim edilmedi |
+| Mali müşavir onaylı hesap eşlemesi | Prova-2'den önce | Teslim edilmedi |
+
+Gerçek kayıtlar, hesap planı ve doldurulmuş eşlemeler yalnız yetkili şirket ortamında kalır; GitHub'a ve AI oturumlarına gönderilmez.

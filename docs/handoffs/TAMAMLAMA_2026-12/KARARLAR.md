@@ -43,3 +43,10 @@ K-08: #1450–#1455 tek yeni oturuma devir hazırlanır, başlatılmaz. K-09: pa
 - 19 Aralık onayı yalnız O-1, O-2, O-5 ve O-9 içindir. Genel START-GO verilmedi.
 - 19 Aralık ikinci onay: O-3 kademeli — yalnız 20 Aralık A (AG-079, AG-108, AG-109, AG-110) ve B (AG-111, AG-112, AG-113) oturumları; ayrı görev dalı ve dosya sınırı; birleştirme, yeni test yürütme, canlı değişiklik, migration uygulama ve ücretli kaynak yetkisi içermez. O-8: yalnız prova-1 hazırlığı; yürütme ayrı onay. O-4, O-6, O-7 bekler; CC-005 bekler. #1468 taslak kalır.
 - Codex kullanıcının kendi hesabından ayrı oturumda başlatılır; Claude ortamında Codex kurulumu veya oturum açma yapılmaz.
+
+## 19 Aralık 2026 — üçüncü karar seti
+- **O-3 kademeli:** 21 Aralık C, D, E; 22 Aralık G ve H — yalnız bağımlılıkları hazır işler. F kapsam dışı (O-4). En fazla 13 oturum; kapasite yetmezse daha az. Yetki: yalnız kod ve test yazma, kendi görev dalına commit/push. Test, derleme, CI, PR, birleştirme, migration uygulama, kurulum, rol/yetki atama, ücretli kaynak, canlı işlem yok. Ortak kayıt dosyaları doğrudan değişmez.
+- **AG-110 = Seçenek 3:** yalnız etkilenen satırlar bekler; ortak koşul değişirse etkilenen bütün satırlar bekler; onayda son durum yeniden kontrol edilir, çakışmada otomatik kabul yok; sevk edilenin altına düşen revizyon reddedilir; yalnız fark bir kez işlenir; rette eski satır aynen geçerli. Miktarlar ayrı gösterilir: T−Ü (ürün belirlenmemiş), Ü−S (belirlenmiş, sevk edilmemiş), T−S (toplam sevk edilmemiş); açık talep ve tahsis ayrı, ikinci kez düşülmez. Talep ürün belirlemeyi aşarsa ek ürün belirleme açık onay ister.
+- **AG-080 = A:** tam çözüm canlı öncesi zorunlu; toplam 71 zorunlu görev. Sahip G; fiş C; cari/ödeme planı Finans tek dosya sahibi.
+- Gerçek prova dökümleri son tarihi 23 Aralık izlenir; 31 Aralık kapanış verisi ayrı tutulur.
+- Codex bağımsız ve çevrimdışı; yeni Codex oturumu başlatılmaz. CC-005 bekler, AI kapalı. O-4, O-6, O-7 bekler. Prova yürütme ve test DB migration'ı iki ayrı onay ister. Canlıya geçiş ayrıca onaylanır.
