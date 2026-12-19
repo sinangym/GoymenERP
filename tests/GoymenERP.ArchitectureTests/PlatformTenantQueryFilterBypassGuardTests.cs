@@ -478,7 +478,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Re-fingerprinted for B5a: +1 stock opening v2 SQL fact, ordinal-sorted (2ba504b4… -> 28a7a4ab…).
                 // B5 review fixes: +1 supplier-owned opening SQL fact, ordinal-sorted (28a7a4ab… -> 7d3cf981…).
                 // YOL-D144: +1 ready-stock SQL fact, ordinal-sorted (7d3cf981… -> 4171eab4…).
-                "4171eab4b4f94db9605e988aaac29d1bfd2126a9b17394a458ce719a295807cb",
+                // YOL-D144 R2b: comment only (the ready-stock fact ran on real SQL); same facts (4171eab4… -> 80369c36…).
+                "80369c36849d1546dbd7b2ffd3825b120e223db1b4aeb3e44cbcc8a5782ca98a",
 
             // logistics
             // AT-053: +4 weighbridge SQL facts (81c1ff0b… -> 264898d7…).
@@ -1854,7 +1855,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // tren-10 (#1345 receivable-aging-summary: ReceivableAgingSummaryAsync + shared AgingGroupsAsync read helper): re-fingerprinted 3ef45976 -> 4b7aa9b2; .Find stays 8, ReportingDbContext result sites 26 -> 27 (see the construction entry); the added code only reads through the existing IReportingPartyAgingSourceV1 port (no SaveChanges, no raw SQL).
                 // YOL-D143 (party-balances: PartyBalancesAsync + row shape check): re-fingerprinted 4b7aa9b2 -> 0217552c; .Find stays 8, ReportingDbContext result sites stay 27 (the summary items are explicit ReportingSummaryItemV1 constructions); the added code only reads through the new IReportingPartyBalanceSourceV1 port (no SaveChanges, no raw SQL).
                 // YOL-D144 (ready-stock: ReadyStockAsync + row/piece shape check): re-fingerprinted 0217552c -> 4f9f633b; .Find stays 8, ReportingDbContext result sites stay 27 (explicit ReportingSummaryItemV1 constructions); no database call added.
-                ["src/backend/Modules/Reporting/GoymenERP.Modules.Reporting.Infrastructure/ReportingServiceV1.cs"] = new("4f9f633b04f56621287ccd64a77324b09fb77e84cdf8675505a7ccb66992b3dd", new Dictionary<string, int>(StringComparer.Ordinal) { [".Find"] = 8 }),
+                // YOL-D144 R2b (ready-stock base-unit rows and per-unit cards, shared demand shape check): re-fingerprinted 4f9f633b -> b158839a; .Find stays 8, ReportingDbContext result sites stay 27 (explicit ReportingSummaryItemV1 constructions); no database call added.
+                ["src/backend/Modules/Reporting/GoymenERP.Modules.Reporting.Infrastructure/ReportingServiceV1.cs"] = new("b158839a46888c4d4833f00d0659fecfb276f6efa6c888b44125afd0c6c08190", new Dictionary<string, int>(StringComparer.Ordinal) { [".Find"] = 8 }),
                 // Native owner target-typed result constructions only; empty direct API set, no raw SQL/owned connection; K3 pending.
                 // Two packaged-catalog Find calls and DbException fail-closed mapping, no generic database read; K3 pending.
                 // A11: fresh authority after SaveChanges, before native commit; same two Find calls and DbCommon import.

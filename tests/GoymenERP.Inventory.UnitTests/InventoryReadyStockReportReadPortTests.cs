@@ -7,12 +7,15 @@ using GoymenERP.Modules.Inventory.Domain.Lots;
 using GoymenERP.Modules.Inventory.Domain.Quantities;
 using GoymenERP.Modules.Inventory.Domain.Stock;
 using GoymenERP.Modules.Inventory.Infrastructure;
+using GoymenERP.Modules.Settings.Application;
+using GoymenERP.Modules.Settings.Application.Contracts.V1;
 
 namespace GoymenERP.Inventory.UnitTests;
 
 /// <summary>
 /// SENTETIK data only. YOL-D144 (Sinan, S-18 / E-23): the Inventory read behind the "Hazır stok" report reuses the stock-position
-/// screen's capture and component rule, so the same records give the same numbers on both.
+/// screen's capture and component rule, so the same records give the same numbers on both; base-unit labels (metres, pieces)
+/// are listed in their own unit with cards per unit.
 /// </summary>
 public sealed class InventoryReadyStockReportReadPortTests
 {
@@ -36,7 +39,8 @@ public sealed class InventoryReadyStockReportReadPortTests
         Assert.Equal(("12.125", "2", "4.5", "5.625"), (allocated.Position.PhysicalKg, allocated.Position.BlockedPhysicalKg,
             allocated.Position.ActiveAllocationKg, allocated.Position.AvailableKg));
         Assert.Equal(new InventoryReadyStockTotalsV1("19.125", "2", "4.5", "12.625", 0, 0, 0, 0, 0, 0), report.Totals);
-        Assert.Equal(3, report.BaseUnitLabelsNotListed);
+        Assert.Empty(report.BaseUnitLabels);
+        Assert.Empty(report.BaseUnitTotals);
     }
 
     [Fact]
@@ -92,7 +96,7 @@ public sealed class InventoryReadyStockReportReadPortTests
         var reader = new WindowReader(Record("SYN-RS-001", freeKg: 7m));
         Assert.Equal(InventoryReadyStockReportOutcomeV1.Denied, (await Port(reader).ReadAsync(Other)).Outcome);
         Assert.Equal(InventoryReadyStockReportOutcomeV1.Denied,
-            (await new InventoryReadyStockReportReadPortV1(new Context { CompanyId = Guid.Empty }, reader, reader).ReadAsync(Company)).Outcome);
+            (await new InventoryReadyStockReportReadPortV1(new Context { CompanyId = Guid.Empty }, reader, reader, Units).ReadAsync(Company)).Outcome);
         Assert.Equal(0, reader.Reads);
 
         // A record of another company, a label with no stock left (KLN-D146 lists only stocked labels), a capture without
@@ -112,7 +116,7 @@ public sealed class InventoryReadyStockReportReadPortTests
         Assert.Equal(InventoryReadyStockReportOutcomeV1.Unavailable,
             (await Port(new WindowReader(Record("SYN-RS-001", freeKg: 7m)) { Fail = true }).ReadAsync(Company)).Outcome);
         Assert.Equal(InventoryReadyStockReportOutcomeV1.Unavailable,
-            (await new InventoryReadyStockReportReadPortV1(new Context(), null, null).ReadAsync(Company)).Outcome);
+            (await new InventoryReadyStockReportReadPortV1(new Context(), null, null, Units).ReadAsync(Company)).Outcome);
     }
 
     [Fact]
@@ -128,9 +132,106 @@ public sealed class InventoryReadyStockReportReadPortTests
         var over = new WindowReader(Enumerable.Range(0, bound + 1).Select(index => Record($"SYN-RS-{index:D5}", freeKg: 1m)).ToArray());
         var refused = await Port(over).ReadAsync(Company);
         Assert.Equal((InventoryReadyStockReportOutcomeV1.TooManyLabels, 0, null), (refused.Outcome, refused.Labels.Count, refused.Totals));
+
+        // The bound counts kilogram and base-unit labels together.
+        var mixed = new WindowReader(Enumerable.Range(0, bound - 1).Select(index => Record($"SYN-RS-{index:D5}", freeKg: 1m)).ToArray())
+        {
+            BaseRecords = [BaseRecord("SYN-RS-M-1", SettingsUnitIdentitiesV1.Metre, 2, free: 1m), BaseRecord("SYN-RS-M-2", SettingsUnitIdentitiesV1.Metre, 2, free: 1m)],
+        };
+        var mixedAnswer = await Port(mixed).ReadAsync(Company);
+        Assert.Equal((InventoryReadyStockReportOutcomeV1.TooManyLabels, 0, 0), (mixedAnswer.Outcome, mixedAnswer.Labels.Count, mixedAnswer.BaseUnitLabels.Count));
     }
 
-    private static InventoryReadyStockReportReadPortV1 Port(WindowReader reader) => new(new Context(), reader, reader);
+    [Fact]
+    public async Task Base_unit_labels_are_listed_in_their_own_unit_with_allocations_and_cards_per_unit_never_converted_or_added()
+    {
+        var reader = new WindowReader(Record("SYN-RS-001", freeKg: 7m))
+        {
+            BaseRecords =
+            [
+                BaseRecord("SYN-RS-M-1", SettingsUnitIdentitiesV1.Metre, 2, free: 12.5m, blocked: 2.5m,
+                    allocations: [BaseAllocation(4m, InventoryAllocationDemandKindsV1.SalesOrderLine)]),
+                BaseRecord("SYN-RS-P-1", SettingsUnitIdentitiesV1.Piece, 0, free: 10m, allocations: [BaseAllocation(3m, InventoryAllocationDemandKindsV1.SalesOrderLine)]),
+                BaseRecord("SYN-RS-M-2", SettingsUnitIdentitiesV1.Metre, 2, free: 5.25m),
+                BaseRecord("SYN-RS-M-3", SettingsUnitIdentitiesV1.Metre, 2, blocked: 1m),
+            ],
+        };
+        var report = await Port(reader).ReadAsync(Company);
+
+        Assert.Equal(InventoryReadyStockReportOutcomeV1.Found, report.Outcome);
+        Assert.Equal(new (string, string, string, string, string, string, int)[]
+        {
+            ("SYN-RS-M-1", "m", "15", "2.5", "4", "8.5", 1),
+            ("SYN-RS-M-2", "m", "5.25", "0", "0", "5.25", 0),
+            ("SYN-RS-M-3", "m", "1", "1", "0", "0", 0),
+            ("SYN-RS-P-1", "adet", "10", "0", "3", "7", 1),
+        }, report.BaseUnitLabels.Select(label => (label.LabelCode, label.UnitCode, label.Physical, label.Blocked, label.Allocated, label.Available,
+            label.Allocations.Count)).ToArray());
+        Assert.All(report.BaseUnitLabels, label => Assert.Equal(Company, label.CompanyId));
+        var allocation = report.BaseUnitLabels[0].Allocations.Single();
+        Assert.Equal(("4", InventoryAllocationDemandKindsV1.SalesOrderLine, (Guid?)Order, (Guid?)OrderLine),
+            (allocation.RemainingQuantity, allocation.DemandKind, allocation.SalesOrderId, allocation.SalesOrderLineId));
+        // Cards per unit, in unit-code order; metres and pieces are never added together, and nothing reaches the kilogram cards.
+        Assert.Equal(new InventoryReadyStockBaseUnitTotalsV1[]
+        {
+            new(SettingsUnitIdentitiesV1.Piece, "adet", 1, "10", "0", "3", "7"),
+            new(SettingsUnitIdentitiesV1.Metre, "m", 3, "21.25", "3.5", "4", "13.75"),
+        }, report.BaseUnitTotals.ToArray());
+        Assert.Equal(new InventoryReadyStockTotalsV1("7", "0", "0", "7", 0, 0, 0, 0, 0, 0), report.Totals);
+        Assert.Equal(new[] { "SYN-RS-001" }, report.Labels.Select(label => label.Position.LabelCode).ToArray());
+    }
+
+    [Fact]
+    public async Task A_broken_base_unit_capture_an_unknown_unit_or_another_company_is_unavailable_never_a_partial_list()
+    {
+        var good = BaseRecord("SYN-RS-M-1", SettingsUnitIdentitiesV1.Metre, 2, free: 5m);
+        foreach (var broken in new[]
+        {
+            BaseRecord("SYN-RS-M-9", SettingsUnitIdentitiesV1.Metre, 2, free: 5m, company: Other),
+            BaseRecord("SYN-RS-M-9", SettingsUnitIdentitiesV1.Metre, 2),
+            BaseRecord("SYN-RS-M-9", Guid.NewGuid(), 2, free: 5m),
+            BaseRecord("SYN-RS-M-9", SettingsUnitIdentitiesV1.Kilogram, 3, free: 5m),
+            BaseRecord("SYN-RS-M-9", SettingsUnitIdentitiesV1.Metre, 2, free: 5m, allocations: [BaseAllocation(6m)]),
+            BaseRecord("SYN-RS-M-9", SettingsUnitIdentitiesV1.Metre, 2, free: 5m, allocations: [BaseAllocation(1m) with { Block = "Blocked" }]),
+            BaseRecord("SYN-RS-M-9", SettingsUnitIdentitiesV1.Metre, 2, free: 5m, allocations: [BaseAllocation(1m) with { UnitProfileVersion = 9 }]),
+            BaseRecord("SYN-RS-M-9", SettingsUnitIdentitiesV1.Metre, 2, free: 5m, allocations: [BaseAllocation(1.005m)]),
+            BaseRecord("SYN-RS-M-9", SettingsUnitIdentitiesV1.Metre, 2, free: 5m, allocations: [BaseAllocation(1m) with { LocationId = Guid.NewGuid() }]),
+            BaseRecord("SYN-RS-M-9", SettingsUnitIdentitiesV1.Metre, 2, free: 5m,
+                allocations: [BaseAllocation(1m, InventoryAllocationDemandKindsV1.SalesOrderLine) with { DemandLineId = null }]),
+        })
+        {
+            var answer = await Port(new WindowReader(Record("SYN-RS-001", freeKg: 7m)) { BaseRecords = [good, broken] }).ReadAsync(Company);
+            Assert.Equal((InventoryReadyStockReportOutcomeV1.Unavailable, 0, 0, null),
+                (answer.Outcome, answer.Labels.Count, answer.BaseUnitLabels.Count, answer.Totals));
+        }
+
+        // A label listed as both kilogram and base-unit stock, or base-unit stock without Settings' unit identities.
+        var twice = new WindowReader(Record("SYN-RS-M-1", freeKg: 7m, labelId: good.Physical.Label.Id)) { BaseRecords = [good] };
+        Assert.Equal(InventoryReadyStockReportOutcomeV1.Unavailable, (await Port(twice).ReadAsync(Company)).Outcome);
+        var noUnits = new WindowReader { BaseRecords = [good] };
+        Assert.Equal(InventoryReadyStockReportOutcomeV1.Unavailable,
+            (await new InventoryReadyStockReportReadPortV1(new Context(), noUnits, noUnits, null).ReadAsync(Company)).Outcome);
+        Assert.Equal(InventoryReadyStockReportOutcomeV1.Found,
+            (await new InventoryReadyStockReportReadPortV1(new Context(), new WindowReader(), new WindowReader(), null).ReadAsync(Company)).Outcome);
+    }
+
+    [Fact]
+    public async Task A_label_written_between_the_first_and_the_last_window_makes_the_whole_answer_unavailable()
+    {
+        var steady = new WindowReader(Record("SYN-RS-001", freeKg: 7m)) { BaseRecords = [BaseRecord("SYN-RS-M-1", SettingsUnitIdentitiesV1.Metre, 2, free: 5m)] };
+        Assert.Equal(InventoryReadyStockReportOutcomeV1.Found, (await Port(steady).ReadAsync(Company)).Outcome);
+        Assert.Equal(2, steady.FingerprintReads);
+
+        // A write between the windows bumps a label version (or adds a label): the fingerprint after differs from the one before.
+        foreach (var moved in new[] { new InventoryReadyStockFingerprint(5, 41), new InventoryReadyStockFingerprint(6, 40) })
+        {
+            var changing = new WindowReader(Record("SYN-RS-001", freeKg: 7m)) { Fingerprints = [new(5, 40), moved] };
+            var answer = await Port(changing).ReadAsync(Company);
+            Assert.Equal((InventoryReadyStockReportOutcomeV1.Unavailable, 0, null), (answer.Outcome, answer.Labels.Count, answer.Totals));
+        }
+    }
+
+    private static InventoryReadyStockReportReadPortV1 Port(WindowReader reader) => new(new Context(), reader, reader, Units);
 
     private static InventoryActiveAllocationRecord Allocation(decimal kg, int? pieces = null, string? demand = null, Guid? demandId = null,
         Guid? demandLineId = null) =>
@@ -168,8 +269,37 @@ public sealed class InventoryReadyStockReportReadPortTests
             pieces);
     }
 
+    private static readonly ISettingsUnitIdentityCatalogV1 Units = new ApprovedSettingsUnitIdentityCatalog();
+    private static readonly Guid BaseLocation = Guid.Parse("30000000-0000-4000-8000-000000000001");
+
+    private static InventoryBaseUnitActiveAllocationRecord BaseAllocation(decimal quantity, string? demand = null) =>
+        new(Guid.NewGuid(), "Company", Company, "Company", Company, BaseLocation, "Free", Guid.Empty, Guid.Empty, 0, 0, quantity, demand,
+            demand is null ? null : Order, demand is null ? null : OrderLine);
+
+    private static InventoryBaseUnitStockRecord BaseRecord(string code, Guid unit, int scale, decimal free = 0m, decimal blocked = 0m,
+        InventoryBaseUnitActiveAllocationRecord[]? allocations = null, Guid? company = null)
+    {
+        var owningCompany = company ?? Company;
+        var binding = new StockBaseUnitBindingV1(owningCompany, unit, Guid.Parse("40000000-0000-4000-8000-000000000001"), 1, scale);
+        var label = MaterialLabel.InBaseUnit(Guid.NewGuid(), owningCompany, code, Guid.NewGuid(), Guid.NewGuid(), "1", binding);
+        var owner = new StockOwner(StockPartyKind.Company, owningCompany);
+        var custodian = new StockCustodian(StockPartyKind.Company, owningCompany);
+        var balances = new List<StockBalance>();
+        if (free > 0m || blocked == 0m) balances.Add(StockBalance.InBaseUnit(new StockPosition(owningCompany, owner, custodian, BaseLocation, label, BlockState.Free), binding, free));
+        if (blocked > 0m) balances.Add(StockBalance.InBaseUnit(new StockPosition(owningCompany, owner, custodian, BaseLocation, label, BlockState.Blocked), binding, blocked));
+        return new InventoryBaseUnitStockRecord(new InventoryLabelPhysicalRecordV2(3, label, balances),
+            (allocations ?? []).Select(allocation => allocation with
+            {
+                OwnerId = owningCompany, CustodianId = owningCompany,
+                UnitId = allocation.UnitId == Guid.Empty ? unit : allocation.UnitId,
+                UnitProfileId = allocation.UnitProfileId == Guid.Empty ? binding.ProfileId : allocation.UnitProfileId,
+                UnitProfileVersion = allocation.UnitProfileVersion == 0 ? 1 : allocation.UnitProfileVersion,
+                QuantityScale = scale,
+            }).ToArray());
+    }
+
     /// <summary>The capture in label-code order, answered window by window after the last position (as the SQL reader pages).</summary>
-    private sealed class WindowReader(params InventoryStockPositionRecord[] records) : IInventoryStockPositionReader, IInventoryBaseUnitStockLabelCounter
+    private sealed class WindowReader(params InventoryStockPositionRecord[] records) : IInventoryStockPositionReader, IInventoryReadyStockReader
     {
         private readonly InventoryStockPositionRecord[] ordered = records.OrderBy(record => record.Label.Code, StringComparer.Ordinal)
             .ThenBy(record => record.Label.Id).ToArray();
@@ -192,7 +322,26 @@ public sealed class InventoryReadyStockReportReadPortTests
                 page.Length == 0 ? null : new(page[^1].Label.Code, page[^1].Label.Id)));
         }
 
-        public Task<int> CountBaseUnitStockLabelsAsync(Guid companyId, CancellationToken cancellationToken) => Task.FromResult(3);
+        public IReadOnlyList<InventoryBaseUnitStockRecord> BaseRecords { get; init; } = [];
+        public IReadOnlyList<InventoryReadyStockFingerprint> Fingerprints { get; init; } = [];
+        public int FingerprintReads { get; private set; }
+
+        public Task<InventoryBaseUnitStockWindow> SearchBaseUnitStockAsync(Guid companyId, InventoryStockPositionPosition? after, int limit,
+            CancellationToken cancellationToken)
+        {
+            var rest = BaseRecords.OrderBy(record => record.Physical.Label.Code, StringComparer.Ordinal).ThenBy(record => record.Physical.Label.Id)
+                .Where(record => after is null || string.CompareOrdinal(record.Physical.Label.Code, after.LabelCode) > 0
+                    || (record.Physical.Label.Code == after.LabelCode && record.Physical.Label.Id.CompareTo(after.LabelId) > 0)).ToArray();
+            var page = rest.Take(limit).ToArray();
+            return Task.FromResult(new InventoryBaseUnitStockWindow(page, rest.Length > limit,
+                page.Length == 0 ? null : new(page[^1].Physical.Label.Code, page[^1].Physical.Label.Id)));
+        }
+
+        public Task<InventoryReadyStockFingerprint> ReadStockFingerprintAsync(Guid companyId, CancellationToken cancellationToken)
+        {
+            var read = FingerprintReads++;
+            return Task.FromResult(Fingerprints.Count == 0 ? new InventoryReadyStockFingerprint(1, 1) : Fingerprints[Math.Min(read, Fingerprints.Count - 1)]);
+        }
     }
 
     private sealed class Context : ICompanyContext

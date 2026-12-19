@@ -80,29 +80,74 @@ public sealed record InventoryReadyStockTotalsV1(
     int AllocatedPieces,
     int AvailablePieces);
 
-/// <param name="BaseUnitLabelsNotListed">
-/// Labels whose stock is held in a base unit (pieces, metres…, not kilograms). The stock-position rule covers kilogram stock
-/// only, so they are not listed and not converted; the owner names how many it left out (YOL-D45 precedent). Zero on a
-/// non-Found answer.
+/// <summary>
+/// One active allocation of a base-unit label, in the label's own unit (<see cref="InventoryReadyStockBaseUnitLabelV1.UnitId"/>):
+/// its remaining quantity and what it is held for, as <see cref="InventoryReadyStockAllocationV1"/>.
+/// </summary>
+public sealed record InventoryReadyStockBaseUnitAllocationV1(
+    Guid AllocationId,
+    string RemainingQuantity,
+    string? DemandKind,
+    Guid? SalesOrderId,
+    Guid? SalesOrderLineId);
+
+/// <summary>
+/// YOL-D144 ("birimi olan ailelerde adet/metre"): one stocked label held in a base unit (pieces, metres…), in its own recorded
+/// unit only — never converted to kilograms and never added to another unit. The components follow the label detail's
+/// base-unit physical rule (physical = free + blocked over the label's one physical place) and the base-unit allocation
+/// writer's rule (allocated = the remaining quantity of the active allocations on the free position; available = free −
+/// allocated). <paramref name="UnitCode"/> is Settings' unit identity code (e.g. <c>m</c>, <c>adet</c>).
+/// </summary>
+public sealed record InventoryReadyStockBaseUnitLabelV1(
+    Guid CompanyId,
+    Guid LabelId,
+    string LabelVersion,
+    string LabelCode,
+    Guid ProductId,
+    Guid LocationId,
+    Guid UnitId,
+    string UnitCode,
+    string Physical,
+    string Blocked,
+    string Allocated,
+    string Available,
+    IReadOnlyList<InventoryReadyStockBaseUnitAllocationV1> Allocations);
+
+/// <summary>The four cards of one base unit: sums over the listed labels of that unit only (units are never added together).</summary>
+public sealed record InventoryReadyStockBaseUnitTotalsV1(
+    Guid UnitId,
+    string UnitCode,
+    int Labels,
+    string Physical,
+    string Blocked,
+    string Allocated,
+    string Available);
+
+/// <param name="BaseUnitLabels">
+/// Labels whose stock is held in a base unit (pieces, metres…), each in its own unit (YOL-D144); <paramref name="BaseUnitTotals"/>
+/// are their cards per unit, in unit-code order. Empty on a non-Found answer.
 /// </param>
 public sealed record InventoryReadyStockReportV1(
     InventoryReadyStockReportOutcomeV1 Outcome,
     Guid CompanyId,
     IReadOnlyList<InventoryReadyStockLabelV1> Labels,
     InventoryReadyStockTotalsV1? Totals,
-    int BaseUnitLabelsNotListed);
+    IReadOnlyList<InventoryReadyStockBaseUnitLabelV1> BaseUnitLabels,
+    IReadOnlyList<InventoryReadyStockBaseUnitTotalsV1> BaseUnitTotals);
 
 /// <summary>
 /// YOL-D144 (Sinan, S-18 / E-23): the Inventory-owned read behind the report centre's "Hazır stok" report. Every stocked label
-/// of the context company (labels without a non-zero balance are not listed, KLN-D146) with the stock-position screen's own
-/// components, its piece counts where recorded and its active allocations. The owner answers from its own company-filtered
+/// of the context company (labels without a non-zero balance are not listed, KLN-D146): kilogram labels with the stock-position
+/// screen's own components, their piece counts where recorded and their active allocations; base-unit labels (pieces,
+/// metres…) in their own unit with their active allocations. The owner answers from its own company-filtered
 /// tables only; it carries NO authority (the consumer measures its own permissions before and after asking) and it CREATES
 /// NOTHING. Labels are in label-code order.
 /// </summary>
 public interface IInventoryReadyStockReportReadPortV1
 {
     /// <summary>
-    /// ASSUMPTION-INV-READY-STOCK-LABELS (technical, reversible): the most stocked labels one report run reads. More is
+    /// ASSUMPTION-INV-READY-STOCK-LABELS (technical, reversible): the most stocked labels (kilogram and base-unit together) one
+    /// report run reads. More is
     /// answered <see cref="InventoryReadyStockReportOutcomeV1.TooManyLabels"/> (refused, never cut).
     /// </summary>
     const int MaximumLabels = 5000;

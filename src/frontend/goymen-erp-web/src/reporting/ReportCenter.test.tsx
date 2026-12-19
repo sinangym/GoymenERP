@@ -294,7 +294,7 @@ describe('report centre', () => {
     expect(screen.queryByRole('table')).toBeNull()
   })
 
-  it('YOL-D144: shows the ready stock with the four server cards in kg and pieces, highlighted allocated rows and a link to the order', async () => {
+  it('YOL-D144: shows the ready stock with the server cards in kg, pieces and per base unit, highlighted allocated rows and a named link to each order', async () => {
     const LABEL_A = '56000000-0000-4000-8000-000000000101'
     const LABEL_B = '56000000-0000-4000-8000-000000000102'
     const PRODUCT = '56000000-0000-4000-8000-000000000201'
@@ -302,27 +302,41 @@ describe('report centre', () => {
     const ORDER = '56000000-0000-4000-8000-000000000501'
     const LINE = '56000000-0000-4000-8000-000000000601'
     const ALLOCATION = '56000000-0000-4000-8000-000000000401'
+    const LABEL_M = '56000000-0000-4000-8000-000000000103'
+    const LABEL_P = '56000000-0000-4000-8000-000000000104'
+    const ORDER_M = '56000000-0000-4000-8000-000000000502'
+    const ALLOCATION_M = '56000000-0000-4000-8000-000000000402'
     const ids = ['rowKind', 'labelCode', 'labelId', 'productId', 'locationId', 'allocated', 'physicalKg', 'allocatedKg', 'availableKg', 'blockedKg',
-      'pieceState', 'physicalPieces', 'allocatedPieces', 'availablePieces', 'blockedPieces', 'demandKind', 'salesOrderId', 'salesOrderLineId', 'allocationId']
+      'pieceState', 'physicalPieces', 'allocatedPieces', 'availablePieces', 'blockedPieces', 'unitCode', 'physicalQuantity', 'allocatedQuantity',
+      'availableQuantity', 'blockedQuantity', 'demandKind', 'salesOrderId', 'salesOrderLineId', 'allocationId']
     const kinds: Record<string, string> = { labelId: 'identifier', productId: 'identifier', locationId: 'identifier', allocated: 'flag',
-      salesOrderId: 'identifier', salesOrderLineId: 'identifier', allocationId: 'identifier', rowKind: 'text', labelCode: 'text', pieceState: 'text', demandKind: 'text' }
+      salesOrderId: 'identifier', salesOrderLineId: 'identifier', allocationId: 'identifier', rowKind: 'text', labelCode: 'text', pieceState: 'text',
+      demandKind: 'text', unitCode: 'text' }
+    const none5 = [null, null, null, null, null]
     const readyDefinition = { id: 'ready-stock', ownerModule: 'inventory', canExport: true, parameters: [],
       columns: ids.map((id) => ({ id, kind: kinds[id] ?? 'number' })) }
     const readyTable = {
       companyId: COMPANY_A, reportId: 'ready-stock', parameters: {}, columns: ids,
       rows: [
-        ['Label', 'SENTETIK-RS-001', LABEL_A, PRODUCT, LOCATION, 'false', '7', '0', '7', '0', 'NotTracked', null, null, null, null, null, null, null, null],
-        ['Label', 'SENTETIK-RS-002', LABEL_B, PRODUCT, LOCATION, 'true', '12.125', '4.5', '5.625', '2', 'Tracked', '10', '3', '5', '2', null, null, null, null],
-        ['Allocation', 'SENTETIK-RS-002', LABEL_B, PRODUCT, LOCATION, 'true', null, '4.5', null, null, null, null, '3', null, null, 'sales.order-line', ORDER, LINE, ALLOCATION],
+        ['Label', 'SENTETIK-RS-001', LABEL_A, PRODUCT, LOCATION, 'false', '7', '0', '7', '0', 'NotTracked', null, null, null, null, ...none5, null, null, null, null],
+        ['Label', 'SENTETIK-RS-002', LABEL_B, PRODUCT, LOCATION, 'true', '12.125', '4.5', '5.625', '2', 'Tracked', '10', '3', '5', '2', ...none5, null, null, null, null],
+        ['Allocation', 'SENTETIK-RS-002', LABEL_B, PRODUCT, LOCATION, 'true', null, '4.5', null, null, null, null, '3', null, null, ...none5, 'sales.order-line', ORDER, LINE, ALLOCATION],
+        ['BaseUnitLabel', 'SENTETIK-RS-002M', LABEL_M, PRODUCT, LOCATION, 'true', null, null, null, null, null, null, null, null, null, 'm', '15', '4', '8.5', '2.5', null, null, null, null],
+        ['Allocation', 'SENTETIK-RS-002M', LABEL_M, PRODUCT, LOCATION, 'true', null, null, null, null, null, null, null, null, null, 'm', null, '4', null, null, 'sales.order-line', ORDER_M, LINE, ALLOCATION_M],
+        ['BaseUnitLabel', 'SENTETIK-RS-004', LABEL_P, PRODUCT, LOCATION, 'false', null, null, null, null, null, null, null, null, null, 'adet', '10', '0', '10', '0', null, null, null, null],
       ],
       page: 1, pageSize: 50, hasMore: false,
       summary: [
         { id: 'readyPhysicalKg', value: '19.125' }, { id: 'readyAllocatedKg', value: '4.5' }, { id: 'readyAvailableKg', value: '12.625' },
         { id: 'readyBlockedKg', value: '2' }, { id: 'readyPhysicalPieces', value: '10' }, { id: 'readyAllocatedPieces', value: '3' },
-        { id: 'readyAvailablePieces', value: '5' }, { id: 'readyBlockedPieces', value: '2' }, { id: 'labels', value: '2' },
-        { id: 'allocatedLabels', value: '1' }, { id: 'pieceTrackedLabels', value: '1' }, { id: 'pieceIncompleteLabels', value: '0' }, { id: 'pageRows', value: '3' },
+        { id: 'readyAvailablePieces', value: '5' }, { id: 'readyBlockedPieces', value: '2' },
+        { id: 'readyPhysicalBase:adet', value: '10' }, { id: 'readyAllocatedBase:adet', value: '0' }, { id: 'readyAvailableBase:adet', value: '10' },
+        { id: 'readyBlockedBase:adet', value: '0' }, { id: 'readyPhysicalBase:m', value: '15' }, { id: 'readyAllocatedBase:m', value: '4' },
+        { id: 'readyAvailableBase:m', value: '8.5' }, { id: 'readyBlockedBase:m', value: '2.5' }, { id: 'labels', value: '4' },
+        { id: 'allocatedLabels', value: '2' }, { id: 'pieceTrackedLabels', value: '1' }, { id: 'pieceIncompleteLabels', value: '0' },
+        { id: 'baseUnitLabels', value: '2' }, { id: 'pageRows', value: '6' },
       ],
-      sourceStatuses: [{ id: 'baseUnitLabelsNotListed', value: '2' }], generatedAtUtc: '2026-12-19T09:00:00Z',
+      sourceStatuses: [], generatedAtUtc: '2026-12-19T09:00:00Z',
     }
     const calls = installFetch({ capabilities: [], respond: (url) => {
       if (url.endsWith('/reporting/reports')) return json(catalog([readyDefinition]))
@@ -334,37 +348,53 @@ describe('report centre', () => {
     const user = userEvent.setup()
     await screen.findByRole('heading', { level: 1, name: 'Hazır stok' })
     expect(screen.getByText(T.descriptions['ready-stock'])).toBeTruthy()
+    // The description says what is listed: kilogram labels and base-unit labels in their own units, never converted.
+    expect(T.descriptions['ready-stock']).toContain('kendi birimleriyle')
+    expect(T.descriptions['ready-stock']).toContain('çevrilmez')
     await user.click(screen.getByRole('button', { name: T.run }))
     await screen.findByText('SENTETIK-RS-001')
 
-    // The four cards in kg, then in pieces: the server's values, in card order, as a list of cards (not recomputed).
+    // The four cards in kg, then in pieces, then per base unit (the unit the server names): the server's values, in card order,
+    // as a list of cards (not recomputed, units never added together).
     const cards = screen.getByRole('list', { name: T.summary }).querySelectorAll('li')
     expect([...cards].map((card) => card.textContent)).toEqual([
       'Fiziksel (kg) 19.125', 'Tahsisli (kg) 4.5', 'Kullanılabilir (kg) 12.625', 'Bloklu (kg) 2',
       'Fiziksel (adet) 10', 'Tahsisli (adet) 3', 'Kullanılabilir (adet) 5', 'Bloklu (adet) 2',
+      'Fiziksel (adet, temel birimli) 10', 'Tahsisli (adet, temel birimli) 0', 'Kullanılabilir (adet, temel birimli) 10', 'Bloklu (adet, temel birimli) 0',
+      'Fiziksel (m, temel birimli) 15', 'Tahsisli (m, temel birimli) 4', 'Kullanılabilir (m, temel birimli) 8.5', 'Bloklu (m, temel birimli) 2.5',
     ])
     // The cards are the whole report's: the page-only note is replaced; the other counts stay a list.
     expect(screen.getByText(T.summaryScope['ready-stock'])).toBeTruthy()
     expect(screen.queryByText(T.pageOnly)).toBeNull()
     expect(screen.getByText(T.summaryLabels.pieceIncompleteLabels)).toBeTruthy()
-    expect(screen.getByText(T.summaryLabels.baseUnitLabelsNotListed)).toBeTruthy()
+    expect(T.summaryScope['ready-stock']).toContain('Sayfadaki satır hariç')
+    expect(screen.getByText(T.summaryLabels.baseUnitLabels)).toBeTruthy()
+    expect(screen.queryByText(T.sourceStatus)).toBeNull()
 
     // Allocated rows are highlighted and say so in text; a free row is not.
     const rows = screen.getAllByRole('row').slice(1)
-    expect(rows.map((row) => row.getAttribute('data-highlighted'))).toEqual([null, 'true', 'true'])
-    expect(screen.getAllByText(T.rowHighlights['ready-stock'].text, { selector: 'strong' })).toHaveLength(2)
+    expect(rows.map((row) => row.getAttribute('data-highlighted'))).toEqual([null, 'true', 'true', 'true', 'true', null])
+    expect(screen.getAllByText(T.rowHighlights['ready-stock'].text, { selector: 'strong' })).toHaveLength(4)
     expect(rows[0].textContent).toContain(T.flagFalse)
-    // The allocation row links to its sales order, on the allocation tab with the label searched.
-    const link = screen.getByRole('link', { name: T.cellLinks['ready-stock'].salesOrderId })
+    // Each allocation row links to its sales order, on the allocation tab with the label searched; each link's accessible name
+    // carries its label code, so the links are told apart.
+    const link = screen.getByRole('link', { name: T.cellLinkName(T.cellLinks['ready-stock'].salesOrderId, 'SENTETIK-RS-002') })
     expect(link.getAttribute('href')).toBe(`/satis/siparisler/${ORDER}?sekme=tahsis&etiket=SENTETIK-RS-002`)
-    expect(screen.getAllByRole('link', { name: T.cellLinks['ready-stock'].salesOrderId })).toHaveLength(1)
-    expect(screen.getByText(T.cellValueLabels['ready-stock'].rowKind.Allocation)).toBeTruthy()
-    expect(screen.getByText(T.cellValueLabels['ready-stock'].demandKind['sales.order-line'])).toBeTruthy()
+    const metreLink = screen.getByRole('link', { name: `${T.cellLinks['ready-stock'].salesOrderId} — SENTETIK-RS-002M` })
+    expect(metreLink.getAttribute('href')).toBe(`/satis/siparisler/${ORDER_M}?sekme=tahsis&etiket=SENTETIK-RS-002M`)
+    expect(screen.getAllByRole('link').filter((item) => item.textContent === T.cellLinks['ready-stock'].salesOrderId)).toHaveLength(2)
+    // A base-unit label shows its own unit and quantities; its kilogram cells stay empty (never converted).
+    expect(rows[3].textContent).toContain(T.cellValueLabels['ready-stock'].rowKind.BaseUnitLabel)
+    expect([...rows[3].querySelectorAll('td')].map((cell) => cell.textContent).slice(15, 20)).toEqual(['m', '15', '4', '8.5', '2.5'])
+    expect([...rows[3].querySelectorAll('td')].map((cell) => cell.textContent).slice(6, 10)).toEqual(['—', '—', '—', '—'])
+    expect(screen.getAllByText(T.cellValueLabels['ready-stock'].rowKind.Allocation)).toHaveLength(2)
+    expect(screen.getAllByText(T.cellValueLabels['ready-stock'].demandKind['sales.order-line'])).toHaveLength(2)
     expect(screen.getByText(T.cellValueLabels['ready-stock'].pieceState.NotTracked)).toBeTruthy()
     // Empty by design (no order on a label row, no pieces on a kg-only label), never "bilinmiyor".
     expect(screen.queryByText(T.unknownCell)).toBeNull()
     expect(screen.getAllByText(T.emptyCellLabels['ready-stock']).length).toBeGreaterThan(0)
-    for (const id of ['rowKind', 'labelId', 'allocationId']) {
+    // The highlight flag is a required column: it cannot be hidden, so a highlighted row always shows its text.
+    for (const id of ['rowKind', 'labelId', 'allocated', 'allocationId']) {
       expect(screen.getByRole('checkbox', { name: T.columnLabels[id] })).toHaveProperty('disabled', true)
     }
     expect(calls.filter((call) => call.method === 'POST')).toHaveLength(0)

@@ -17,6 +17,9 @@ public sealed class ReportingReadyStockSourceTests
     private static readonly Guid Allocation = Guid.Parse("56000000-0000-4000-8000-000000000401");
     private static readonly Guid Order = Guid.Parse("56000000-0000-4000-8000-000000000501");
     private static readonly Guid OrderLine = Guid.Parse("56000000-0000-4000-8000-000000000601");
+    private static readonly Guid BaseLabel = Guid.Parse("56000000-0000-4000-8000-000000000102");
+    private static readonly Guid BaseAllocation = Guid.Parse("56000000-0000-4000-8000-000000000402");
+    private static readonly Guid Metre = Guid.Parse("564b68b4-02a8-5e72-af2a-4f5cb9b91702");
 
     [Fact]
     public async Task The_owner_rows_allocations_and_cards_are_passed_on_unchanged_for_the_context_company()
@@ -25,8 +28,7 @@ public sealed class ReportingReadyStockSourceTests
         var answer = await Source(owner).ReadAsync(Company);
 
         Assert.Equal(new[] { Company }, owner.Asked.ToArray());
-        Assert.Equal((ReportingSourceOutcomeV1.Found, Company, false, 2), (answer.Outcome, answer.CompanyId, answer.TooManyLabels,
-            answer.BaseUnitLabelsNotListed));
+        Assert.Equal((ReportingSourceOutcomeV1.Found, Company, false), (answer.Outcome, answer.CompanyId, answer.TooManyLabels));
         var label = Assert.Single(answer.Labels);
         Assert.Equal((Label, "SYN-RS-001", Product, Location, "12.125", "2", "4.5", "5.625", "Tracked", 10, 2, 3, 5),
             (label.LabelId, label.LabelCode, label.ProductId, label.LocationId, label.PhysicalKg, label.BlockedKg, label.AllocatedKg,
@@ -34,6 +36,13 @@ public sealed class ReportingReadyStockSourceTests
         Assert.Equal(new ReportingReadyStockSourceAllocationV1(Allocation, "4.5", 3, InventoryAllocationDemandKindsV1.SalesOrderLine, Order, OrderLine),
             Assert.Single(label.Allocations));
         Assert.Equal(new ReportingReadyStockTotalsV1("12.125", "2", "4.5", "5.625", 1, 0, 10, 2, 3, 5), answer.Totals);
+        // The base-unit label in its own unit, its allocation and its unit's cards: passed on unchanged, never converted.
+        var metre = Assert.Single(answer.BaseUnitLabels);
+        Assert.Equal((BaseLabel, "SYN-RS-M-1", Product, Location, Metre, "m", "15", "2.5", "4", "8.5"), (metre.LabelId, metre.LabelCode, metre.ProductId,
+            metre.LocationId, metre.UnitId, metre.UnitCode, metre.Physical, metre.Blocked, metre.Allocated, metre.Available));
+        Assert.Equal(new ReportingReadyStockSourceBaseUnitAllocationV1(BaseAllocation, "4", InventoryAllocationDemandKindsV1.SalesOrderLine, Order,
+            OrderLine), Assert.Single(metre.Allocations));
+        Assert.Equal(new ReportingReadyStockBaseUnitTotalsV1(Metre, "m", 1, "15", "2.5", "4", "8.5"), Assert.Single(answer.BaseUnitTotals));
     }
 
     [Fact]
@@ -55,11 +64,15 @@ public sealed class ReportingReadyStockSourceTests
         Assert.Equal(ReportingSourceOutcomeV1.Unavailable,
             (await Source(new FakeOwner(Found(Position(Company)) with { CompanyId = Other })).ReadAsync(Company)).Outcome);
         Assert.Equal(ReportingSourceOutcomeV1.Unavailable, (await Source(new FakeOwner(Found(Position(Other)))).ReadAsync(Company)).Outcome);
+        // A base-unit label of another company is never passed on.
+        var foreignBase = Found(Position(Company));
+        foreignBase = foreignBase with { BaseUnitLabels = [foreignBase.BaseUnitLabels[0] with { CompanyId = Other }] };
+        Assert.Equal(ReportingSourceOutcomeV1.Unavailable, (await Source(new FakeOwner(foreignBase)).ReadAsync(Company)).Outcome);
         Assert.Equal(ReportingSourceOutcomeV1.Unavailable, (await Source(new FakeOwner(new InventoryReadyStockReportV1(
-            InventoryReadyStockReportOutcomeV1.Unavailable, Company, [], null, 0))).ReadAsync(Company)).Outcome);
+            InventoryReadyStockReportOutcomeV1.Unavailable, Company, [], null, [], []))).ReadAsync(Company)).Outcome);
         Assert.Equal(ReportingSourceOutcomeV1.Denied, (await Source(new FakeOwner(new InventoryReadyStockReportV1(
-            InventoryReadyStockReportOutcomeV1.Denied, Company, [], null, 0))).ReadAsync(Company)).Outcome);
-        var tooMany = await Source(new FakeOwner(new InventoryReadyStockReportV1(InventoryReadyStockReportOutcomeV1.TooManyLabels, Company, [], null, 0)))
+            InventoryReadyStockReportOutcomeV1.Denied, Company, [], null, [], []))).ReadAsync(Company)).Outcome);
+        var tooMany = await Source(new FakeOwner(new InventoryReadyStockReportV1(InventoryReadyStockReportOutcomeV1.TooManyLabels, Company, [], null, [], [])))
             .ReadAsync(Company);
         Assert.Equal((ReportingSourceOutcomeV1.Found, true, 0), (tooMany.Outcome, tooMany.TooManyLabels, tooMany.Labels.Count));
         var unwired = new ReportingInventoryReadyStockSourceV1(new ServiceCollection().BuildServiceProvider(), Context());
@@ -73,7 +86,10 @@ public sealed class ReportingReadyStockSourceTests
     private static InventoryReadyStockReportV1 Found(InventoryStockPositionV1 position) => new(InventoryReadyStockReportOutcomeV1.Found, Company,
         [new InventoryReadyStockLabelV1(position, InventoryReadyStockPieceStatesV1.Tracked, 10, 2, 3, 5,
             [new InventoryReadyStockAllocationV1(Allocation, "4.5", 3, InventoryAllocationDemandKindsV1.SalesOrderLine, Order, OrderLine)])],
-        new InventoryReadyStockTotalsV1("12.125", "2", "4.5", "5.625", 1, 0, 10, 2, 3, 5), 2);
+        new InventoryReadyStockTotalsV1("12.125", "2", "4.5", "5.625", 1, 0, 10, 2, 3, 5),
+        [new InventoryReadyStockBaseUnitLabelV1(Company, BaseLabel, "2", "SYN-RS-M-1", Product, Location, Metre, "m", "15", "2.5", "4", "8.5",
+            [new InventoryReadyStockBaseUnitAllocationV1(BaseAllocation, "4", InventoryAllocationDemandKindsV1.SalesOrderLine, Order, OrderLine)])],
+        [new InventoryReadyStockBaseUnitTotalsV1(Metre, "m", 1, "15", "2.5", "4", "8.5")]);
 
     private static MutableContext Context() => new() { CompanyId = Company };
 

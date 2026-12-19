@@ -267,14 +267,15 @@ internal sealed class FakeReadyStock : IReportingReadyStockSourceV1
     public List<Guid> Asked { get; } = [];
     public List<ReportingReadyStockSourceLabelV1> Labels { get; } = [];
     public ReportingReadyStockTotalsV1? Totals { get; set; }
-    public int BaseUnitLabelsNotListed { get; set; }
+    public List<ReportingReadyStockSourceBaseUnitLabelV1> BaseUnitLabels { get; } = [];
+    public List<ReportingReadyStockBaseUnitTotalsV1> BaseUnitTotals { get; set; } = [];
     public bool TooManyLabels { get; set; }
     public Guid? AnswerAs { get; set; }
 
     public Task<ReportingReadyStockSourceV1> ReadAsync(Guid companyId, CancellationToken cancellationToken = default)
     {
         Asked.Add(companyId);
-        return Task.FromResult(new ReportingReadyStockSourceV1(Outcome, AnswerAs ?? companyId, Labels, Totals, BaseUnitLabelsNotListed,
-            TooManyLabels));
+        return Task.FromResult(new ReportingReadyStockSourceV1(Outcome, AnswerAs ?? companyId, Labels, Totals, BaseUnitLabels,
+            BaseUnitTotals, TooManyLabels));
     }
 }
