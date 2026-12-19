@@ -199,14 +199,21 @@ Her satırın tek yazarı vardır; satırlar bu sırayla uygulanır (öncekinin 
 
 | Sıra | Yazar | Dosyalar | Bağımlılık / çakışma |
 |---|---|---|---|
-| 1 | **Finance dosya sahibi (koordinatör atayacak; atama bekliyor)** | `Finance.Infrastructure/Persistence/FinanceRows.cs`, `FinanceDbContext.cs`, yeni migration `<ts>_AddManualBankPaymentSubmission` (+Designer, Snapshot; Down THROW), `Finance.Contracts/ManualBankPaymentV1.cs`, `Finance.Contracts/ManualReceiptV1.cs` (`FinanceAction`), `FinancePermissionNames.cs`, `FinancePermissionPort.cs`, `ManualBankPaymentService.cs`, `ManualBankPaymentService.ApprovalSafety.cs`, `Finance.Contracts/FinanceReceiptDocumentEventsV1.cs` (`ManualBankPaymentSubmitted` + `submission-withdrawn` olayı), `FinanceReceiptDocumentOutboxV1.cs` | `FinanceModuleExtensions.cs` açık FX dallarında (fns-d201-dbs, fns-d201-company-cards) değişiyor → o dallardan sonra. `ManualBankPaymentService.cs` mimari parmak izi değişir. K3. |
-| 2 | Finance dosya sahibi | `Finance.Infrastructure/WorkInbox/FinanceManualBankPaymentWorkInboxSourceV1.cs` + `.Decision.cs`; `GoymenERP.Api/WorkRuntime/WorkDecisionHostV1.ManualBankPayment.cs` | Work karar host'u ortak; Work dosyalarının tek yazarı bu satır. 1'den sonra. |
-| 3 | Finance dosya sahibi | `GoymenERP.Api/Endpoints/FinanceEndpoints.cs` (`/submit`) | OpenAPI pin'i 7'de. |
+| 1 | **Finans (FX/DBS/kart) oturumu** (R9: atandı; kabul ve yazma onayı bekliyor) | `Finance.Infrastructure/Persistence/FinanceRows.cs`, `FinanceDbContext.cs`, yeni migration `<ts>_AddManualBankPaymentSubmission` (+Designer, Snapshot; Down THROW), `Finance.Contracts/ManualBankPaymentV1.cs`, `Finance.Contracts/ManualReceiptV1.cs` (`FinanceAction`), `FinancePermissionNames.cs`, `FinancePermissionPort.cs`, `ManualBankPaymentService.cs`, `ManualBankPaymentService.ApprovalSafety.cs`, `Finance.Contracts/FinanceReceiptDocumentEventsV1.cs` (`ManualBankPaymentSubmitted` + `submission-withdrawn` olayı), `FinanceReceiptDocumentOutboxV1.cs` | `FinanceModuleExtensions.cs` açık FX dallarında (fns-d201-dbs, fns-d201-company-cards) değişiyor → o dallardan sonra. `ManualBankPaymentService.cs` mimari parmak izi değişir. K3. |
+| 2 | Finans (FX/DBS/kart) oturumu | `Finance.Infrastructure/WorkInbox/FinanceManualBankPaymentWorkInboxSourceV1.cs` + `.Decision.cs`; `GoymenERP.Api/WorkRuntime/WorkDecisionHostV1.ManualBankPayment.cs` | Work karar host'u ortak; Work dosyalarının tek yazarı bu satır. 1'den sonra. |
+| 3 | Finans (FX/DBS/kart) oturumu | `GoymenERP.Api/Endpoints/FinanceEndpoints.cs` (`/submit`) | OpenAPI pin'i 7'de. |
 | 4 | **Bu şerit (belge-yazdirma)** | Printing tüketicisine `submission-withdrawn` aboneliği (`PrintingReceiptInboxContractV1`, `AutomaticReceiptPrintInboxConsumerV1`); `FinanceReceiptAutoPrintTriggerV1` değerinin Printing tarafındaki sözleşme testi | 1'deki olay adı kesinleşince. |
 | 5 | Claude ön yüz | `src/frontend/.../finance/ManualBankPaymentPages.tsx`, `manualBankPaymentContract.ts`, `manualBankPaymentText.ts`, `port.ts`/`httpPort.ts` ("Kontrol ettim ve onaya gönder", dekontsuz uyarı, "tekrar gönderin", "Belgeyi bas") | 3'ten sonra (sözleşme). |
 | 6 | Koordinatör (Oturum A sırası) | `ErpPermissions.cs` (`printing.*` 5 ad), `shell/capabilities.ts`, `FinanceShellCapabilityProvider.cs`, `ShellCapabilityRegistryAuthorities`, `KAPSAM.csv` + RK notu | A'nın açık işlerinden sonra. |
 | 7 | Koordinatör (tren) | `GoymenERP.slnx`, `GoymenERP.Api.csproj`, `FinanceModuleExtensions.cs` (`receiptAutoPrint:` argümanı), `TrainCompletionHostComposition` (iki olay), `Program.cs` (yukarıdaki 1–10), OpenAPI, kurtarma envanteri, mimari parmak izleri, `tools/relational_inventory/*`, test grubu pin'i | En son; tek seferde. |
 | 8 | İnsan kapısı | Fiziksel yazıcı/aracı (OPEN-PRINT-01), `Trigger` değerinin açılması, izin grant'ları | Yazıcı kanıtı gelmeden otomatik baskı açılmaz. |
 
+## Sinan R9 (20 Aralık) — bu şeritte yapılan
+- `PrintJobService.EnqueueAsync`: belge durdurulmamış bir işle zaten basılmışsa geç otomatik olay iş açmaz → yeni sonuç
+  `AutomaticPrintIntakeOutcomeV1.DocumentAlreadyPrinted`; `AutomaticReceiptPrintInboxConsumerV1.HandleAsync` bu durumda göndermez.
+- Altı güvence durumu ayrı test örneği: `PrintJobServiceTests.Guarantees.cs` (`PrintJobServiceTests` partial yapıldı).
+- ADR-PRT-002: Finance yazarı "Finans (FX/DBS/kart) oturumu — atandı, kabul ve yazma onayı bekliyor"; R9 bölümü.
+- Derlenmedi/çalıştırılmadı; `Metadata` importu dahil sonraki tek çalıştırma talebine (tüm Printing birim testleri) girer.
+
 ## NEEDS-SINAN
-- Yok (R6, R7, R8 cevaplandı). Açık: Finance dosya sahibi ataması (koordinatör), OPEN-PRINT-01/02/04/06 (ADR-PRT-001).
+- Yok (R6, R7, R8 cevaplandı). Açık: Finans (FX/DBS/kart) oturumunun kabulü ve yazma onayı (koordinatör), OPEN-PRINT-01/02/04/06 (ADR-PRT-001).

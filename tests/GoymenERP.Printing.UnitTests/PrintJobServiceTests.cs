@@ -16,7 +16,7 @@ namespace GoymenERP.Printing.UnitTests;
 /// AG-112/AG-113 service behaviour in memory (SENTETIK / NOT_ENV; not SQL evidence — the filtered unique index and the
 /// check constraints need the real-SQL facts listed in the hand-off). Written in the belge-yazdirma slice; NOT RUN there.
 /// </summary>
-public sealed class PrintJobServiceTests
+public sealed partial class PrintJobServiceTests
 {
     private static readonly Guid Company = Guid.Parse("11111111-1111-4111-8111-111111111111");
     private static readonly Guid OtherCompany = Guid.Parse("99999999-9999-4999-8999-999999999999");

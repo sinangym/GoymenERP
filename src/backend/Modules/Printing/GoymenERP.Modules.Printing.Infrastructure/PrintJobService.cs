@@ -419,6 +419,13 @@ public sealed class PrintJobService(
             .Select(job => (Guid?)job.Id).FirstOrDefaultAsync(cancellationToken);
         Fence(companyId);
         if (open is { } busy) return new(AutomaticPrintIntakeOutcomeV1.DocumentBusy, busy);
+        // R9: a document that a person already printed (manual first print or reprint, sent/printed/failed) gets no
+        // automatic job from a late event — no second physical copy is produced on its own.
+        var handled = await database.Jobs.AsNoTracking().Where(job => job.DocumentId == request.DocumentId
+                && job.Status != (int)PrintJobStatus.Cancelled)
+            .Select(job => (Guid?)job.Id).FirstOrDefaultAsync(cancellationToken);
+        Fence(companyId);
+        if (handled is { } earlier) return new(AutomaticPrintIntakeOutcomeV1.DocumentAlreadyPrinted, earlier);
 
         var now = clock.GetUtcNow();
         var row = new PrintJobRow

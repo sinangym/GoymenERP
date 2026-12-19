@@ -190,6 +190,12 @@ public enum AutomaticPrintIntakeOutcomeV1
 
     /// <summary>R8 (5): another job of the document is open (queued or sent without outcome); no automatic job is added.</summary>
     DocumentBusy = 3,
+
+    /// <summary>
+    /// R9: the document already has a job that is not a stopped one (e.g. a completed manual first print); a late
+    /// automatic event adds no job and no second physical copy.
+    /// </summary>
+    DocumentAlreadyPrinted = 4,
 }
 
 public sealed record AutomaticPrintIntakeResultV1(AutomaticPrintIntakeOutcomeV1 Outcome, Guid JobId);

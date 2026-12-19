@@ -1,7 +1,7 @@
 # ADR-PRT-002: Banka ödemesinde "Kontrol ettim ve onaya gönder" adımı ve dekont otomatik baskısı (öneri)
 
 - Durum: **Öneri; iş kuralları Sinan R8 ile karara bağlandı (20 Aralık 2026).** Finance kodu yazılmadı; Finance durum
-  geçişleri değiştirilmedi. Uygulamayı, atanacak Finance dosya sahibi yapar.
+  geçişleri değiştirilmedi. Uygulamayı Finans (FX/DBS/kart) oturumu yapar (R9: atandı; kabul ve yazma onayı bekliyor).
 - Tarih: 2026-12-20
 - Karar sahibi: Sinan Göymen. Yazan: Claude Code oturumu (belge-yazdirma şeridi). Bu belge sunum içindir.
 - İlgili kararlar: K-05; Sinan R6 ve R7 (OPEN-PRINT-03); FNS-D87, FNS-D118, FNS-D206, FNS-D208, FNS-D216; R47 (manuel
@@ -26,26 +26,26 @@
 
 ## 1. Dosya sahibi ve dosya listesi
 
-Kural: Finance durum geçişleri, migration ve onay kuralı **mevcut yetkili Finance dosya sahibinin** işidir. Bu sahibi
-**koordinatör atayacak; atama bekliyor** (K-02: Codex yalnız bağımsız incelemecidir, yazar değildir). Ekranlar
+Kural: Finance durum geçişleri, migration ve onay kuralı **Finans (FX/DBS/kart) oturumunun** işidir (Sinan R9, 20 Aralık: **atandı; sorumluluk kabulü ve sınırlı yazma onayı
+bekliyor** — atama tek başına yazma izni vermez, koordinatör işler) (K-02: Codex yalnız bağımsız incelemecidir, yazar değildir). Ekranlar
 **Claude ön yüz şerididir**. İzin, yetenek, OpenAPI, KAPSAM ve pin'ler koordinatörün tren adımındadır. Printing tarafı
 **bu şerittir (belge-yazdirma)**. Gönderim adımı migration ve para onay kuralı içerdiği için **K3** sınıfındadır: iki
 bağımsız exact-head inceleme ve gerçek SQL kanıtı gerekir.
 
 | Parça | Dosya | Şerit |
 |---|---|---|
-| Satır alanları | `Finance.Infrastructure/Persistence/FinanceRows.cs` (`ManualBankPaymentRow`: `SubmittedBy`, `SubmittedAtUtc`, `SubmittedVersion`) | Finance dosya sahibi (atama bekliyor) |
-| Model ve check | `Finance.Infrastructure/Persistence/FinanceDbContext.cs`: `CK_ManualBankPayments_Submission`. Alanların üçü birlikte ya dolu ya boştur; `SubmittedVersion = Version` ancak durum `Draft` ise anlamlıdır. | Finance dosya sahibi (atama bekliyor) |
-| Migration | `Finance.Infrastructure/Persistence/Migrations/<ts>_AddManualBankPaymentSubmission.cs` + Designer + Snapshot. `Down`, gönderilmiş taslak varken `THROW 5xxxx` verir (ileri düzeltme). | Finance dosya sahibi (atama bekliyor) |
-| Sözleşme | `Finance.Contracts/ManualBankPaymentV1.cs`: `SubmitManualBankPaymentRequest(PaymentId, ExpectedVersion, CheckedConfirmed)`, `IManualBankPaymentService.SubmitAsync`, view'da `SubmittedBy/SubmittedAtUtc`. `ManualBankPaymentValidator.CanApprove` gönderilmiş güncel sürümü ister. | Finance dosya sahibi (atama bekliyor) |
-| Komut | `Finance.Infrastructure/ManualBankPaymentService.cs` (`SubmitAsync`; `DraftSaveAsync` gönderimi düşürür; `ApproveAsync` kontrolü) | Finance dosya sahibi (atama bekliyor) |
-| Onay güvenliği | `Finance.Infrastructure/ManualBankPaymentService.ApprovalSafety.cs` ve `GuardedManualBankPaymentService` (gönderim de aynı sahip sınırında) | Finance dosya sahibi (atama bekliyor) |
-| İş kutusu | `Finance.Infrastructure/WorkInbox/FinanceManualBankPaymentWorkInboxSourceV1.cs` (`:57`; yalnız gönderilmiş taslak) ve `.Decision.cs` (`:30-33`) | Finance dosya sahibi (atama bekliyor) |
-| Eylem ve izin | `Finance.Contracts/ManualReceiptV1.cs` `FinanceAction.SubmitManualBankPayment`; `FinancePermissionNames.cs`; `FinancePermissionPort.cs`. **R8 (1): yeni ad yok.** Gönderim mevcut taslak kaydetme izniyle yapılır; yalnız yetkili hazırlayan kendi güncel taslağını gönderir. | Finance dosya sahibi (atama bekliyor) + koordinatör (`ErpPermissions`) |
-| Olay | `Finance.Infrastructure/FinanceReceiptDocumentOutboxV1.cs` (hazır), `Finance.Contracts/FinanceReceiptDocumentEventsV1.cs` (`FinanceReceiptAutoPrintTriggerV1.ManualBankPaymentSubmitted` eklenir) | Finance dosya sahibi (atama bekliyor); Printing tarafı bu şerit |
+| Satır alanları | `Finance.Infrastructure/Persistence/FinanceRows.cs` (`ManualBankPaymentRow`: `SubmittedBy`, `SubmittedAtUtc`, `SubmittedVersion`) | Finans (FX/DBS/kart) oturumu — atandı, kabul ve yazma onayı bekliyor |
+| Model ve check | `Finance.Infrastructure/Persistence/FinanceDbContext.cs`: `CK_ManualBankPayments_Submission`. Alanların üçü birlikte ya dolu ya boştur; `SubmittedVersion = Version` ancak durum `Draft` ise anlamlıdır. | Finans (FX/DBS/kart) oturumu — atandı, kabul ve yazma onayı bekliyor |
+| Migration | `Finance.Infrastructure/Persistence/Migrations/<ts>_AddManualBankPaymentSubmission.cs` + Designer + Snapshot. `Down`, gönderilmiş taslak varken `THROW 5xxxx` verir (ileri düzeltme). | Finans (FX/DBS/kart) oturumu — atandı, kabul ve yazma onayı bekliyor |
+| Sözleşme | `Finance.Contracts/ManualBankPaymentV1.cs`: `SubmitManualBankPaymentRequest(PaymentId, ExpectedVersion, CheckedConfirmed)`, `IManualBankPaymentService.SubmitAsync`, view'da `SubmittedBy/SubmittedAtUtc`. `ManualBankPaymentValidator.CanApprove` gönderilmiş güncel sürümü ister. | Finans (FX/DBS/kart) oturumu — atandı, kabul ve yazma onayı bekliyor |
+| Komut | `Finance.Infrastructure/ManualBankPaymentService.cs` (`SubmitAsync`; `DraftSaveAsync` gönderimi düşürür; `ApproveAsync` kontrolü) | Finans (FX/DBS/kart) oturumu — atandı, kabul ve yazma onayı bekliyor |
+| Onay güvenliği | `Finance.Infrastructure/ManualBankPaymentService.ApprovalSafety.cs` ve `GuardedManualBankPaymentService` (gönderim de aynı sahip sınırında) | Finans (FX/DBS/kart) oturumu — atandı, kabul ve yazma onayı bekliyor |
+| İş kutusu | `Finance.Infrastructure/WorkInbox/FinanceManualBankPaymentWorkInboxSourceV1.cs` (`:57`; yalnız gönderilmiş taslak) ve `.Decision.cs` (`:30-33`) | Finans (FX/DBS/kart) oturumu — atandı, kabul ve yazma onayı bekliyor |
+| Eylem ve izin | `Finance.Contracts/ManualReceiptV1.cs` `FinanceAction.SubmitManualBankPayment`; `FinancePermissionNames.cs`; `FinancePermissionPort.cs`. **R8 (1): yeni ad yok.** Gönderim mevcut taslak kaydetme izniyle yapılır; yalnız yetkili hazırlayan kendi güncel taslağını gönderir. | Finans (FX/DBS/kart) oturumu — atandı, kabul ve yazma onayı bekliyor + koordinatör (`ErpPermissions`) |
+| Olay | `Finance.Infrastructure/FinanceReceiptDocumentOutboxV1.cs` (hazır), `Finance.Contracts/FinanceReceiptDocumentEventsV1.cs` (`FinanceReceiptAutoPrintTriggerV1.ManualBankPaymentSubmitted` eklenir) | Finans (FX/DBS/kart) oturumu — atandı, kabul ve yazma onayı bekliyor; Printing tarafı bu şerit |
 | Bileşim | `FinanceModuleExtensions.cs` `CreateManualBankPaymentService`: `receiptAutoPrint: FinanceReceiptAutoPrintRegistration.Resolve(provider)`; `TrainCompletionHostComposition` yayın listesi | Koordinatör (tren) |
-| HTTP | `GoymenERP.Api/Endpoints/FinanceEndpoints.cs`: `POST /api/v1/finance/manual-bank-payments/{id}/submit`; OpenAPI pin'i | Finance dosya sahibi (atama bekliyor) + koordinatör |
-| Work karar host'u | `GoymenERP.Api/WorkRuntime/WorkDecisionHostV1.ManualBankPayment.cs` (karar yalnız gönderilmiş güncel sürüme) | Finance dosya sahibi (atama bekliyor) |
+| HTTP | `GoymenERP.Api/Endpoints/FinanceEndpoints.cs`: `POST /api/v1/finance/manual-bank-payments/{id}/submit`; OpenAPI pin'i | Finans (FX/DBS/kart) oturumu — atandı, kabul ve yazma onayı bekliyor + koordinatör |
+| Work karar host'u | `GoymenERP.Api/WorkRuntime/WorkDecisionHostV1.ManualBankPayment.cs` (karar yalnız gönderilmiş güncel sürüme) | Finans (FX/DBS/kart) oturumu — atandı, kabul ve yazma onayı bekliyor |
 | Ekran | `src/frontend/goymen-erp-web/src/finance/ManualBankPaymentPages.tsx`, `manualBankPaymentContract.ts`, `manualBankPaymentText.ts`, `port.ts`/`httpPort.ts`; "Kontrol ettim ve onaya gönder" düğmesi ile onay kutusu | Claude ön yüz |
 | Yetenek | `src/frontend/.../shell/capabilities.ts`, `FinanceShellCapabilityProvider.cs`, `ShellCapabilityRegistryAuthorities` | Koordinatör (Oturum A sırası) |
 | Kasa doğrulaması | `GoymenERP.Api/DocumentsRuntime/DocumentVaultManualBankPaymentDocumentValidationPortV1.cs` (hazır, bağlanmadı) | Bu şerit (yazıldı) |
@@ -145,7 +145,7 @@ bir onay kademesi değildir.
 
 ## Sinan R8 kararları (20 Aralık 2026)
 
-Bunlar iş kuralıdır. Finance tarafını atanacak Finance dosya sahibi uygular; bu şerit Finance geçişlerine ve ortak
+Bunlar iş kuralıdır. Finance tarafını Finans (FX/DBS/kart) oturumu uygular (R9: atandı; kabul ve yazma onayı bekliyor); bu şerit Finance geçişlerine ve ortak
 kayıtlara yazmaz.
 
 1. **Yetki.** Mevcut taslak kaydetme yetkisi yeterlidir; yeni izin adı yoktur.
@@ -190,7 +190,7 @@ dekontla başarıyla kalıcılaşması.
   sahipliği, şirketi, sürümü, özeti (gönderimde saklananla), erişimi ve tarama durumu yeniden doğrulanır.
 - **R8 (4) durdurma.**
   - `DraftSave` gönderimi düşürdüğünde Finance, aynı işlemde yeni bir olay yazar:
-    `finance.receipt-document.submission-withdrawn.v1` (sözleşmesi Finance dosya sahibinde).
+    `finance.receipt-document.submission-withdrawn.v1` (sözleşmesi Finans (FX/DBS/kart) oturumunda).
   - Printing bu olayı alınca `IAutomaticPrintIntakeV1.CancelQueuedForSourceAsync` çağırır. Bu metot bu şeritte yazıldı;
     tüketici aboneliği olay tanımlanınca eklenecek.
 - **R8 (2) ekran:** gönderilmemiş eski taslaklarda "Tekrar kontrol edip onaya gönderin" bilgisi (Claude ön yüz).
@@ -214,6 +214,21 @@ dekontla başarıyla kalıcılaşması.
 
 ## Kalan karar noktası
 R8 altı noktayı cevapladı; yeni karar noktası yok. Kalan işler uygulamadır:
-- Finance dosya sahibinin atanması,
+- Finans (FX/DBS/kart) oturumunun sorumluluk kabulü ve yazma onayı,
 - fiziksel yazıcı (OPEN-PRINT-01),
 - çalışırlık kanıtı.
+
+## Sinan R9 (20 Aralık 2026) — aktarım
+- Finance sorumlusu: Finans (FX/DBS/kart) oturumu — atandı; sorumluluk kabulü ve sınırlı yazma onayı koordinatörde. Codex
+  yalnız bağımsız incelemeci.
+- Tek tetik: yalnız başarılı ve kalıcı "Kontrol ettim ve onaya gönder". Taslak kaydı, Work "Arrived", ekranın açılması ve
+  olayın tekrar teslimi baskı üretmez. R8'deki dekontsuz uyarılı/baskısız gönderim, doğrulanamayan bağlı belgede ret ve eski
+  sürümle onay reddi aynen. Masraf ödemesi ve banka tahsilatına otomatik baskı eklenmez.
+- İki ayrı güvence: **belge başına tek otomatik iş** (`UX_PrintJobs_AutomaticTrigger`) ve **aynı anda tek açık iş**
+  (`UX_PrintJobs_OpenPerDocument`). Ek olarak, belge daha önce bir kişi tarafından basılmışsa (durdurulmamış herhangi bir iş)
+  geç gelen otomatik olay iş açmaz (`DocumentAlreadyPrinted`). İkinci fiziksel kopya yalnız gerekçeli tekrar baskıyla oluşur;
+  yalnız hiç sahiplenilmemiş kuyruktaki iş iptal edilir.
+- Altı durum ayrı test örneği: `tests/GoymenERP.Printing.UnitTests/PrintJobServiceTests.Guarantees.cs`
+  (`Guarantee_1`…`Guarantee_6`: otomatik ilk iş; iptal edilmiş sahipsiz iş; tamamlanan manuel ilk baskıya geç otomatik olay;
+  sonucu belirsiz gönderim; değişen belge sürümü; gerekçeli tekrar baskı).
+- `printing.documents.print-first` öneri olarak kalır. Rol atama, gerçek yazıcı ve otomatik baskıyı açma yok (`Trigger = None`).

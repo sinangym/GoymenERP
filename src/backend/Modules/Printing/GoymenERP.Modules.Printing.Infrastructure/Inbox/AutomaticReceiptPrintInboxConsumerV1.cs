@@ -36,7 +36,9 @@ public sealed class AutomaticReceiptPrintInboxConsumerV1(ICompanyContext company
             payload.DocumentId, payload.DocumentVersion, payload.SubmittedBy, payload.EventId, inboxEvent.CorrelationId,
             inboxEvent.CausationId ?? inboxEvent.EventId.ToString("D")), cancellationToken);
         // R8 (5): a busy document (another open job) gets no automatic job and nothing is sent for it here.
-        if (intakeResult.Outcome == AutomaticPrintIntakeOutcomeV1.DocumentBusy) return;
+        // R9: an already printed document gets nothing either (no second physical copy on its own).
+        if (intakeResult.Outcome is AutomaticPrintIntakeOutcomeV1.DocumentBusy or AutomaticPrintIntakeOutcomeV1.DocumentAlreadyPrinted)
+            return;
         await intake.DispatchIfQueuedAsync(intakeResult.JobId, actor, inboxEvent.CorrelationId,
             inboxEvent.EventId.ToString("D"), cancellationToken);
     }
