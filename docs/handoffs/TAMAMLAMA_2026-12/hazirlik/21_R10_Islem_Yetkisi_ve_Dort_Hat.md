@@ -249,6 +249,22 @@ eksik hat açılmaz). Karar isteği §10/2.
   dolar ve korunur. 26,40 L teorik; fiilî 28,04 → +1,64; 27,00'ye düzeltme → +0,60, asla 55,04. Litre kg dengesine
   girmez. Maliyet dışlaması görünür kalır.
 
+### 6.6 AG-179 ilerlemesi ve yeni sunucu bulgusu (19 Ara 23.47 UTC)
+
+- UX/menü: `claude/ux-menu-20261208-ag179` @ `6a8af55d991007186fba1460a1a33586c700f3c9` (taban 7040b66c, tek commit;
+  `git ls-remote` ile doğrulandı). Dosyalar: `usePlanPreview.ts` (yalnız dilme istek kurucusu), `PlanCreatePage.tsx`,
+  `PlanEditForm.tsx` (revizyonda net en salt okunur), `manufacturingText.ts`, üç test dosyası. Test, tsc ve lint koşulmadı;
+  kanıt seviyesi "yazılmış test".
+- **Yeni bulgu (bu oturum kaynakta doğruladı; test koşulmadı):** Dilme planı dilme tanımı olmadan oluşturulabilir
+  (`ProductionPlan.cs`:67 `SlittingSpec? spec = null`). `SlittingApproval.Require` tanım yoksa erken döner
+  (`SlittingApproval.cs`:102–105). Yani **tanımsız dilme planı dilme onay kapısından geçebilir**. "Tanım yok" senaryosunda
+  ekran eksikliği gösterir, ama sunucu onayı engellemez. Bu tasarım gereği mi, açık mı: belirsiz.
+- Ek gözlem (UX): önizleme net eni parametre profilinden alabiliyor (`spec?.NetUsableWidthMm ?? P("netUsableWidthMm")`),
+  onay alamıyor. Önizleme hesaplar, onay reddedebilir.
+- Sahip: sunucu tarafı onay kuralı Manufacturing'de; H'nin AG-180 dosya sınırına (onay yolu) en yakın iş. Yazma izni yok;
+  §10'a dördüncü karar eklenmedi. AG-180 kapsamına alınması H açılırken önerilir ve karar kaydına yazılır.
+- 4 Ocak etkisi: bu kapanmadan DİLME hattında "tanımsız plan onaylanmaz" kabulü sağlanmaz; hat kanıtı eksik.
+
 ## 7. H — tahsisli parça (karar 4) ve salt okuma sorusu
 
 ### 7.1 İzin (karar 4)

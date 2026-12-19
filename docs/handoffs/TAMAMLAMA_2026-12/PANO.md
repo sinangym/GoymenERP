@@ -89,7 +89,7 @@ Durum yalnız kanıtla değişir. Kanıtı olmayan iş “tamamlandı” sayılm
 | [AG-176](kartlar/AG-176.md) | Müşteri iadesi ve fatura kuruş bütünlüğü (3 alt görev) | E oturumu (koordinatör; pay: Finans) | Kesime kadar (25 Aralık) | P1 | — (E 21 Aralık) | Açık |
 | [AG-177](kartlar/AG-177.md) | Tekil ve toplu mal kabulünde fazla teslim (AG-058-11, MRK-161) | G oturumu (22 Aralık) | Kesime kadar (25 Aralık) | K3 | — (G 22 Aralık) | Açık |
 | [AG-178](kartlar/AG-178.md) | 101. fiziksel tahsisin kesin sevki (AG-058-12, MRK-057) | E oturumu (21 Aralık) | Kesime kadar (25 Aralık) | K3 | — (E 21 Aralık) | Açık |
-| [AG-179](kartlar/AG-179.md) | Dilme: net en girişi ve eksiklik gösterimi (MRK-231) | UX/menü oturumu (tek ön yüz yazarı) | Kesime kadar (25 Aralık) | K2 | — | Açık |
+| [AG-179](kartlar/AG-179.md) | Dilme: net en girişi ve eksiklik gösterimi (MRK-231) | UX/menü oturumu (tek ön yüz yazarı) | Kesime kadar (25 Aralık) | K2 | claude/ux-menu-20261208-ag179 @ 6a8af55d99 (koşulmadı) | Açık |
 | [AG-180](kartlar/AG-180.md) | Boy kesme: ilk onay ve yeniden onayda motor reddi (MRK-235) | H oturumu | Kesime kadar (25 Aralık) | K3 | — | Açık |
 | [AG-181](kartlar/AG-181.md) | Boyama: dört sayısal alanın doldurulması ve korunması | UX/menü oturumu (tek ön yüz yazarı) | Kesime kadar (25 Aralık) | K2 | — | Açık |
 | [AG-182](kartlar/AG-182.md) | Boru/profil: TUB-004 birim kg hassasiyeti | H oturumu (yedek yok: `hazirlik/21` §6.4) | Kesime kadar (25 Aralık) | K3 | — | Açık |
