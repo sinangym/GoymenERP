@@ -9,7 +9,7 @@
 
 import { randomUUID } from 'node:crypto'
 import { expect, request, type APIRequestContext } from '@playwright/test'
-import type { MfgEnvironment, MfgRollSeed } from './env.js'
+import type { MfgEnvironment, MfgProcess, MfgRollSeed } from './env.js'
 
 export interface ArrangedOrder {
   readonly orderId: string
@@ -80,11 +80,48 @@ export async function readParentRollCandidate(
   }
 }
 
+/**
+ * URT-D25: a paint-line plan is approved only with a paint product from Product's membership list and a Cari supplier,
+ * read from the same catalog the plan form uses. MfgBrowserSeed lists SAC-1 and opens the "Boya tedarikcisi" supplier.
+ */
+async function paintProcessSpec(api: APIRequestContext): Promise<Record<string, unknown>> {
+  const response = await api.get('/api/v1/manufacturing/references/paint-selections')
+  const text = await response.text()
+  expect(response.status(), text).toBe(200)
+  const catalog = JSON.parse(text) as {
+    products: Array<{ productId: string; productVersion: string; membershipVersion: string; sourceVersion: string; code: string }>
+    suppliers: Array<{ partyId: string; companyAccountId: string; partyVersion: string; accountVersion: string; name: string }>
+  }
+  const products = catalog.products.filter((item) => item.code === 'SAC-1')
+  const suppliers = catalog.suppliers.filter((item) => item.name.includes('Boya tedarikcisi'))
+  expect(products).toHaveLength(1)
+  expect(suppliers).toHaveLength(1)
+  const [product] = products
+  const [supplier] = suppliers
+  return {
+    packageCount: null, piecesPerPackage: null, pieceLengthMm: null, unitKg: null, perimeterMm: null,
+    targetThicknessMm: null, paintDescription: null, paintColorCode: null,
+    paintSelection: {
+      productId: product.productId,
+      productVersion: product.productVersion,
+      membershipVersion: product.membershipVersion,
+      productSourceVersion: product.sourceVersion,
+      supplierPartyId: supplier.partyId,
+      supplierCompanyAccountId: supplier.companyAccountId,
+      supplierPartyVersion: supplier.partyVersion,
+      supplierAccountVersion: supplier.accountVersion,
+      colorId: null,
+      colorVersion: null,
+    },
+  }
+}
+
 /** An approved plan of one 1000 kg parent roll and its open order at the named Organization work center. */
 export async function arrangeOpenOrder(
   env: MfgEnvironment,
   roll: MfgRollSeed,
   workCenterId = env.seed.workCenterId,
+  process?: MfgProcess,
 ): Promise<ArrangedOrder> {
   const api = await apiAs(env, env.seed.recorderActor)
   try {
@@ -96,6 +133,7 @@ export async function arrangeOpenOrder(
       workCenterId,
       inputs: [{ parentRollId: rollId, plannedKg: '1000', expectedLabelVersion: candidate.labelVersion }],
       target: null,
+      ...(process === 'Paint' ? { processSpec: await paintProcessSpec(api) } : {}),
     }, 201)
     // URT-D66 / URT-D70: a plan is approved only with a termin not before the Istanbul business day; the recorder keeps it.
     await post(api, `/plans/${planId}/due-date`, {

@@ -11,6 +11,9 @@ import { expect, request, test, type APIRequestContext, type BrowserContext, typ
 import { apiAs, readOrder, readParentRollCandidate } from '../src/arrange.js'
 import { readEnvironment, type MfgRollSeed } from '../src/env.js'
 
+// URT-D2 (U2-d): the note the plan detail shows its own preparer instead of the approve and reject actions.
+const SELF_APPROVAL_NOTE =
+  'Bu sürümü siz hazırladınız; hazırlayan onaylayamaz veya reddedemez. Kararı başka bir kullanıcı vermelidir.'
 const env = readEnvironment()
 const OTHER_COMPANY = '10000000-0000-0000-0000-000000000002'
 const PLAN_POST_RE = /\/api\/v1\/manufacturing\/plans$/
@@ -82,14 +85,14 @@ const PROCESS_PREVIEW_CONTRACT: Readonly<Record<CanonicalProcess, {
 }>> = {
   Slitting: {
     formulas: ['SLT-001…007', 'SLT-010'],
+    // URT-D9: steel density (7850 kg/m³) ships in the approved Settings profile catalog, so it is no longer missing.
     missingParameters: [
-      'densityKgPerCubicMetre', 'lineSpeedMetresPerMinute', 'lines[0].bandWidthMm',
-      'lines[0].count', 'netUsableWidthMm',
+      'lineSpeedMetresPerMinute', 'lines[0].bandWidthMm', 'lines[0].count', 'netUsableWidthMm',
     ],
   },
   ColdRolling: {
     formulas: ['CR-001…005'],
-    missingParameters: ['densityKgPerCubicMetre', 'scrapKg', 'targetThicknessMm'],
+    missingParameters: ['scrapKg', 'targetThicknessMm'],
   },
   TubeProfile: {
     formulas: ['TUB-001…003', 'TUB-004'],
@@ -100,15 +103,15 @@ const PROCESS_PREVIEW_CONTRACT: Readonly<Record<CanonicalProcess, {
   },
   Paint: {
     formulas: ['PNT-001…004', 'PNT-005', 'PNT-006'],
+    // URT-D9: the paint line's speed (20 m/min), film (80 µm), solids ratio (0,55), loss factor (1,10) and three
+    // simultaneous profiles ship in the approved Settings profile catalog, so only the plan's own figures are missing.
     missingParameters: [
-      'areaSquareMetres', 'filmMicrons', 'lineSpeedMetresPerMinute', 'packageCount',
-      'perimeterMm', 'pieces', 'piecesPerPackage', 'profileLengthMm', 'scrapFactor',
-      'simultaneousProfiles', 'solidsRatio',
+      'areaSquareMetres', 'packageCount', 'perimeterMm', 'pieces', 'piecesPerPackage', 'profileLengthMm',
     ],
   },
   CutToLength: {
     formulas: ['CUT-001…006'],
-    missingParameters: ['densityKgPerCubicMetre', 'lines[0].count', 'lines[0].targetLengthMm'],
+    missingParameters: ['lines[0].count', 'lines[0].targetLengthMm'],
   },
 }
 
@@ -286,6 +289,22 @@ async function approveAsSeparateApprover(
 
 function storedPlanInputRows(page: Page) {
   return page.getByRole('region', { name: 'Planlanan ana rulolar' })
+}
+
+/**
+ * URT-D25: a paint-line plan names its paint product from Product's explicit company membership list and its supplier
+ * from Cari; the form previews and saves only after both are chosen. MfgBrowserSeed puts SAC-1 on that list and opens
+ * the SENTETIK "Boya tedarikcisi" supplier.
+ */
+async function choosePaintSelection(page: Page): Promise<void> {
+  const product = page.getByRole('combobox', { name: 'Kullanılacak boya ürünü', exact: true })
+  const productOption = product.locator('option', { hasText: 'SAC-1' })
+  await expect(productOption).toHaveCount(1)
+  await product.selectOption((await productOption.getAttribute('value'))!)
+  const supplier = page.getByRole('combobox', { name: 'Boya tedarikçisi', exact: true })
+  const supplierOption = supplier.locator('option', { hasText: 'Boya tedarikcisi' })
+  await expect(supplierOption).toHaveCount(1)
+  await supplier.selectOption((await supplierOption.getAttribute('value'))!)
 }
 
 async function openPlanForm(
@@ -583,6 +602,7 @@ test.describe('MFG plan create and reopen (real Inventory parent roll)', () => {
       for (const process of CANONICAL_PROCESSES) {
         const workCenter = workCenters.get(process)!
         const candidate = await openPlanForm(page, env.seed.rolls.planCreate, workCenter.id)
+        if (process === 'Paint') await choosePaintSelection(page)
         const sentPlan = page.waitForRequest((request) => PLAN_POST_RE.test(request.url()) && request.method() === 'POST')
         await page.getByRole('button', { name: 'Taslak planı kaydet', exact: true }).click()
         const sent = await sentPlan
@@ -725,7 +745,7 @@ test.describe('MFG plan create and reopen (real Inventory parent roll)', () => {
     const identity = await asSessionActor(context, env.seed.recorderActor)
     const rewritten = identity.rewritten
     const answered = watchAnswers(page)
-    const candidate = await openPlanForm(page, env.seed.rolls.planCreate)
+    const candidate = await openPlanForm(page, env.seed.rolls.planClosed)
 
     const sentPlan = page.waitForRequest((request) => PLAN_POST_RE.test(request.url()) && request.method() === 'POST')
     await page.getByRole('button', { name: 'Taslak planı kaydet', exact: true }).click()
@@ -1014,9 +1034,10 @@ test.describe('MFG plan create and reopen (real Inventory parent roll)', () => {
     await expect(rows.nth(2)).toContainText('240.5 mm')
     await expect(rows.nth(2)).toContainText('3')
     await expect(spec.getByText('Sarım hedefi: 2000 kg', { exact: true })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Planı düzenle', exact: true })).toHaveCount(0)
-    await expect(page.getByText('Dilme ayrıntısı taşıyan plan düzenlenmez; ana ruloyla dengesi iş kararı bekliyor (AT-044).', { exact: true }))
-      .toBeVisible()
+    // AT-044 is answered (URT-D37, URT-D111): a slitting Draft is revised like any Draft, its raw kg capped by the
+    // label's physical kg on the server, so the edit action is offered and the old "waits for a decision" note is gone.
+    await expect(page.getByRole('button', { name: 'Planı düzenle', exact: true })).toBeVisible()
+    await expect(page.getByText(/AT-044/)).toHaveCount(0)
     expectEveryAnswerRewritten(answered, rewritten)
   })
 
@@ -1051,14 +1072,17 @@ test.describe('MFG plan create and reopen (real Inventory parent roll)', () => {
         target: null,
         hasRefusal: false,
       })
-      // OPEN-007: no density, speed or width is decided or wired, so the engine names them; nothing is defaulted.
+      // URT-D9: density comes from the approved Settings profile (7850 kg/m³). Slitting line speed is entered on the
+      // plan and the net usable width and band lines are not typed yet, so the engine names exactly those; nothing is
+      // defaulted (OPEN-007 for what is still undecided).
       const missing = preview.missingParameters as string[]
-      expect(missing).toContain('densityKgPerCubicMetre')
+      expect(missing).toEqual(['lineSpeedMetresPerMinute', 'lines[0].bandWidthMm', 'lines[0].count', 'netUsableWidthMm'])
 
       const panel = page.getByTestId('plan-preview')
       await expect(panel.getByText(/Önizleme güncel/)).toBeVisible()
       await expect(panel.getByText('1000 kg', { exact: true })).toBeVisible()
-      await expect(panel.getByRole('list', { name: 'Eksik parametreler' })).toContainText('densityKgPerCubicMetre')
+      await expect(panel.getByRole('list', { name: 'Eksik parametreler' })).toContainText('lineSpeedMetresPerMinute')
+      await expect(panel.getByRole('list', { name: 'Eksik parametreler' })).not.toContainText('densityKgPerCubicMetre')
       await expect(panel).toContainText('varsayılan değer kullanmaz')
 
       // AT-062: an invalid content is refused with its reason and field; the earlier answer is not shown as current.
@@ -1158,6 +1182,7 @@ test.describe('MFG plan create and reopen (real Inventory parent roll)', () => {
         })
 
         await openPlanForm(page, env.seed.rolls.planCreate, workCenter.id)
+        if (process === 'Paint') await choosePaintSelection(page)
         const response = await previewAnswer
         expect(response.status()).toBe(200)
         const preview = await response.json() as {
@@ -1333,7 +1358,9 @@ test.describe('MFG plan create and reopen (real Inventory parent roll)', () => {
       }).revisions).toMatchObject([{ revision: 0, cutToLengthSpec: storedSpec }])
       await expect(page.getByRole('heading', { name: 'Plan yeniden açıldı' })).toBeVisible()
       await expectCutToLengthLines(page)
-      await expect(page.getByRole('button', { name: 'Planı onayla', exact: true })).toBeVisible()
+      // URT-D2 (U2-d): the recorder prepared this Draft, so the screen withholds the approve action and says why.
+      await expect(page.getByRole('button', { name: 'Planı onayla', exact: true })).toHaveCount(0)
+      await expect(page.getByText(SELF_APPROVAL_NOTE, { exact: true })).toBeVisible()
 
       await page.getByRole('button', { name: 'Planı düzenle', exact: true }).click()
       await expect(page.getByRole('heading', { name: 'Taslak planı düzenle' })).toBeVisible()
@@ -1436,7 +1463,9 @@ test.describe('MFG plan create and reopen (real Inventory parent roll)', () => {
       }
       expect(reopenedHistory.revisions.map((entry) => entry.cutToLengthSpec)).toEqual([storedSpec, storedSpec])
       await expectCutToLengthLines(page)
-      await expect(page.getByRole('button', { name: 'Planı onayla', exact: true })).toBeVisible()
+      // URT-D2 (U2-d): the recorder prepared this Draft, so the screen withholds the approve action and says why.
+      await expect(page.getByRole('button', { name: 'Planı onayla', exact: true })).toHaveCount(0)
+      await expect(page.getByText(SELF_APPROVAL_NOTE, { exact: true })).toBeVisible()
     } finally {
       await api.dispose()
     }
@@ -2029,7 +2058,7 @@ test.describe('MFG plan create and reopen (real Inventory parent roll)', () => {
     const identity = await asSessionActor(context, env.seed.recorderActor)
     const rewritten = identity.rewritten
     const answered = watchAnswers(page)
-    const candidate = await openPlanForm(page, env.seed.rolls.planCreate)
+    const candidate = await openPlanForm(page, env.seed.rolls.planEdited)
 
     const sentPlan = page.waitForRequest((request) => PLAN_POST_RE.test(request.url()) && request.method() === 'POST')
     const createdAnswer = page.waitForResponse(
@@ -2311,7 +2340,7 @@ test.describe('AT-063 "Üretim planla" from an ST-01 stock row (real Inventory p
     await expect(row).toBeVisible({ timeout: 30_000 })
     await row.getByRole('button', { name: `${roll.labelCode} işlemleri`, exact: true }).click()
     const menu = page.getByRole('list', { name: `${roll.labelCode} için işlemler`, exact: true })
-    await expect(menu.getByRole('link')).toHaveText(['Etiket 360’ı aç', 'Üretim planla', 'Etiket / lot soy ağacı'])
+    await expect(menu.getByRole('link')).toHaveText(['Etiket 360’ı aç', 'Etiket bas', 'Üretim planla', 'Etiket / lot soy ağacı'])
 
     // The action names the label; the form finds it through the SAME Inventory candidate read a manual search uses.
     const candidatesAnswer = page.waitForResponse(

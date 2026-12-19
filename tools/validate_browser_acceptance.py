@@ -299,6 +299,8 @@ SUITE_IDENTITY_PERMISSIONS = {
         "inventory.opening-stock.record",
         "product.operational-selection.read",
         "counterparty.parties.read",
+        # URT-D25 / BS-10: the seed-only mfg-paint-membership persona imports the SENTETIK paint list.
+        "product.paint-memberships.manage",
     ),
     # The Finance names and the Cari owner's authorized party read. The list is the complete
     # union of the disposable Finance actors plus the Work acceptance's Sales preparer,

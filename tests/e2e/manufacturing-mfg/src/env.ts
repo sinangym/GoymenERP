@@ -55,6 +55,8 @@ export interface MfgRolls {
   readonly planRefusal: MfgRollSeed
   readonly outputUi: MfgRollSeed
   readonly slittingSpec: MfgRollSeed
+  readonly planClosed: MfgRollSeed
+  readonly planEdited: MfgRollSeed
   readonly process: Readonly<Record<MfgProcess, MfgRollSeed>>
 }
 
@@ -175,6 +177,16 @@ export function readEnvironment(): MfgEnvironment {
       slittingSpec: {
         labelId: 'c3000000-0000-4000-8000-000000000017',
         labelCode: 'SYN-MFG-ROLL-17',
+      },
+      // Like slittingSpec: MfgBrowserSeed opens one roll per approving plan journey, because an approval reserves
+      // its roll and a later approval on the same roll is refused (409) by Inventory.
+      planClosed: {
+        labelId: 'c3000000-0000-4000-8000-000000000018',
+        labelCode: 'SYN-MFG-ROLL-18',
+      },
+      planEdited: {
+        labelId: 'c3000000-0000-4000-8000-000000000019',
+        labelCode: 'SYN-MFG-ROLL-19',
       },
       process: {
         Slitting: processRoll('Slitting'),

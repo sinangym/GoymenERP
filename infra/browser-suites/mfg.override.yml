@@ -128,3 +128,24 @@ services:
       IdentitySeed__Assignments__10__ValidFromUtc: "2026-01-01T00:00:00+00:00"
       IdentitySeed__Assignments__10__Scopes__0__Type: Company
       IdentitySeed__Assignments__10__Scopes__0__Id: 10000000-0000-0000-0000-000000000001
+      # Seed-only (URT-D25 / BS-10): imports the SENTETIK paint membership list (SAC-1) through Product's real
+      # validate-then-apply path. No browser test signs in as this persona.
+      BootstrapIdentity__Users__6__UserId: mfg-paint-membership
+      BootstrapIdentity__Users__6__DisplayName: SENTETIK MFG Paint Membership (seed only)
+      IdentitySeed__Users__10__Id: b2000000-0000-4000-8000-00000000f005
+      IdentitySeed__Users__10__DisplayName: SENTETIK MFG Paint Membership (seed only)
+      IdentitySeed__Users__10__ExternalIdentities__0__Id: b2100000-0000-4000-8000-00000000f005
+      IdentitySeed__Users__10__ExternalIdentities__0__Issuer: "urn:goymen:development-bootstrap"
+      IdentitySeed__Users__10__ExternalIdentities__0__Subject: mfg-paint-membership
+      IdentitySeed__Roles__9__Id: b3000000-0000-4000-8000-00000000f005
+      IdentitySeed__Roles__9__Code: BROWSER_MFG_PAINT_MEMBERSHIP
+      IdentitySeed__Roles__9__Name: SENTETIK MFG Paint Membership (seed)
+      IdentitySeed__Roles__9__IsSystem: "false"
+      IdentitySeed__Roles__9__Permissions__0: product.paint-memberships.manage
+      IdentitySeed__Assignments__11__Id: b4000000-0000-4000-8000-00000000f005
+      IdentitySeed__Assignments__11__UserId: b2000000-0000-4000-8000-00000000f005
+      IdentitySeed__Assignments__11__RoleId: b3000000-0000-4000-8000-00000000f005
+      IdentitySeed__Assignments__11__CompanyId: 10000000-0000-0000-0000-000000000001
+      IdentitySeed__Assignments__11__ValidFromUtc: "2026-01-01T00:00:00+00:00"
+      IdentitySeed__Assignments__11__Scopes__0__Type: Company
+      IdentitySeed__Assignments__11__Scopes__0__Id: 10000000-0000-0000-0000-000000000001

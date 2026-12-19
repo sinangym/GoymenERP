@@ -599,6 +599,7 @@ class WorkflowTests(unittest.TestCase):
                 "inventory.opening-stock.record",
                 "product.operational-selection.read",
                 "counterparty.parties.read",
+                "product.paint-memberships.manage",
             ),
             validator.SUITE_IDENTITY_PERMISSIONS["mfg"],
         )
