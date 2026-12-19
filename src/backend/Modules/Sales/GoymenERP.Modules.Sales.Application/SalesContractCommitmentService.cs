@@ -226,10 +226,50 @@ public sealed class SalesContractCommitmentService(
             throw Unavailable("businessDate");
         }
 
-        var figures = await FiguresAsync(scope, permission, commitment, cancellationToken);
-        if (figures.Shipped is not { } shipped)
+        // R8: the RAW per-line facts (never the display's capped S): the current line quantity (Sales order) and the net definite
+        // shipment of the line (Logistics). Any line that cannot be read refuses the approval.
+        var boundFacts = new List<SalesContractBoundLineFacts>();
+        var boundAllocations = commitment.Allocations.Where(item => item.Quantity > 0m).ToArray();
+        if (boundAllocations.Length > 0)
         {
-            throw Unavailable("shippedQuantity");
+            if (deliveries is null)
+            {
+                throw Unavailable("shippedQuantity");
+            }
+
+            IReadOnlyList<SalesOrderDeliveryReadAnswerV1> answers;
+            try
+            {
+                answers = await deliveries.ReadOrdersDeliveriesAsync(
+                    [.. boundAllocations.Select(item => item.OrderId).Distinct()], cancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception)
+            {
+                await RequireStillAsync(scope, permission, cancellationToken);
+                throw Unavailable("shippedQuantity");
+            }
+
+            await RequireStillAsync(scope, permission, cancellationToken);
+            if (answers.Any(answer => answer.CompanyId != scope.CompanyId))
+            {
+                throw Unavailable("shippedQuantity");
+            }
+
+            foreach (var allocation in boundAllocations)
+            {
+                var draft = await StoreAsync(scope, permission, () => orders.FindDraftAsync(allocation.OrderId, cancellationToken),
+                    cancellationToken) ?? throw Unavailable("orderLine");
+                var line = draft.AllLines.FirstOrDefault(item => item.Id == allocation.OrderLineId) ?? throw Unavailable("orderLine");
+                var shippedRaw = answers.Where(answer => answer.OrderId == allocation.OrderId).SelectMany(answer => answer.Lines)
+                    .Where(item => item.OrderLineId == allocation.OrderLineId && item.UnitId == commitment.UnitId)
+                    .Sum(item => item.ShippedQuantity);
+                boundFacts.Add(new SalesContractBoundLineFacts(allocation.OrderLineId, line.Quantity.Value, allocation.Quantity,
+                    shippedRaw));
+            }
         }
 
         var bound = commitment.Allocations.Where(item => item.Quantity > 0m).ToArray();
@@ -272,7 +312,7 @@ public sealed class SalesContractCommitmentService(
             await RequireStillAsync(scope, permission, cancellationToken);
         }
 
-        return new SalesContractIncreaseApprovalFacts(contract.IsInEffectOn(today), shipped, allocationCount);
+        return new SalesContractIncreaseApprovalFacts(contract.IsInEffectOn(today), boundFacts, allocationCount);
     }
 
     private static SalesDraftServiceException Unavailable(string what) =>

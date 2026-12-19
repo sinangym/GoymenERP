@@ -83,6 +83,8 @@ namespace GoymenERP.Modules.Sales.Infrastructure.Persistence.Migrations
                     RecordedBy = table.Column<string>(type: "nvarchar(128)", maxLength: 128, nullable: false),
                     RecordedAtUtc = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: false),
                     Reason = table.Column<string>(type: "nvarchar(4000)", maxLength: 4000, nullable: true),
+                    CoveredByOrderRevision = table.Column<int>(type: "int", nullable: true),
+                    CoveredByApprover = table.Column<string>(type: "nvarchar(128)", maxLength: 128, nullable: true),
                     CorrelationId = table.Column<string>(type: "nvarchar(128)", maxLength: 128, nullable: false)
                 },
                 constraints: table =>

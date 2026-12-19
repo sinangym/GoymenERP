@@ -49,6 +49,13 @@ internal sealed class ContractAllocationRevisionRow : ISalesTenantRow
     public string RecordedBy { get; set; } = string.Empty;
     public DateTimeOffset RecordedAtUtc { get; set; }
     public string? Reason { get; set; }
+
+    /// <summary>R8: the order revision whose independent approval covered an increase (null on a decrease/withdrawal/release).</summary>
+    public int? CoveredByOrderRevision { get; set; }
+
+    /// <summary>R8: who approved that covering revision (never the increase's actor).</summary>
+    public string? CoveredByApprover { get; set; }
+
     public string CorrelationId { get; set; } = string.Empty;
 }
 
@@ -103,7 +110,11 @@ public sealed partial class SalesDbContext
         "[Revision] >= 1 AND [Sequence] >= 1 AND [Quantity] >= 0 AND [Delta] <> 0 AND [Change] IN (1, 2, 3, 4) "
         + "AND (([Revision] = 1 AND [Change] = 1 AND [Quantity] > 0 AND [Delta] = [Quantity]) OR ([Revision] > 1 AND [Change] <> 1)) "
         + "AND ([Change] <> 3 OR [Quantity] = 0) "
-        + "AND ([Reason] IS NULL OR LEN([Reason]) > 0) AND LEN([RecordedBy]) > 0 AND LEN([CorrelationId]) > 0";
+        + "AND ([Reason] IS NULL OR LEN([Reason]) > 0) AND LEN([RecordedBy]) > 0 AND LEN([CorrelationId]) > 0 "
+        // R8: an increase names the covering order revision and its approver (never the actor); nothing else names one.
+        + "AND (([CoveredByOrderRevision] IS NULL AND [CoveredByApprover] IS NULL) "
+        + "OR ([Delta] > 0 AND [CoveredByOrderRevision] >= 0 AND LEN([CoveredByApprover]) > 0 "
+        + "AND [CoveredByApprover] COLLATE Latin1_General_100_BIN2 <> [RecordedBy] COLLATE Latin1_General_100_BIN2))";
 
     /// <summary>CK_ContractCommitmentAttempts_Command: only the commitment's own versioned commands record here.</summary>
     internal const string ContractCommitmentAttemptCommandConstraint =
@@ -179,6 +190,7 @@ public sealed partial class SalesDbContext
         revision.Property(x => x.Delta).HasPrecision(18, SalesContractCommitment.MaximumQuantityScale);
         revision.Property(x => x.RecordedBy).HasMaxLength(SalesContractCommitment.MaximumActorLength).IsRequired();
         revision.Property(x => x.Reason).HasMaxLength(SalesContractCommitment.MaximumReasonLength);
+        revision.Property(x => x.CoveredByApprover).HasMaxLength(SalesContractCommitment.MaximumActorLength);
         revision.Property(x => x.CorrelationId).HasMaxLength(128).IsRequired();
         revision.HasIndex(x => new { x.CompanyId, x.ContractId, x.Sequence }).IsUnique()
             .HasDatabaseName("UX_ContractAllocationRevisions_Sequence");

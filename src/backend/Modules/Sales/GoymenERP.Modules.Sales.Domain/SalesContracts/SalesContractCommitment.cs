@@ -53,12 +53,21 @@ public sealed record SalesContractIncreaseProposal(
 /// caller says why) — nothing is guessed.
 /// <list type="bullet">
 /// <item><see cref="ContractInEffect"/>: the contract's commercial terms are in force today (Active and inside its validity).</item>
-/// <item><see cref="ShippedOnBoundLines"/>: the net definite shipment of the bound lines (each capped at its allocation).</item>
-/// <item><see cref="ActiveAllocationCount"/>: the Inventory owner's active allocations (reservations) on the bound lines, read so the
-/// approval stands on a readable allocation picture; the increase never moves them.</item>
+/// <item><see cref="Lines"/>: per bound order line its CURRENT approved line quantity, its allocation and its RAW net definite
+/// shipment (never capped). R8 verification: the displayed S caps each line at its allocation (bound share shipped first,
+/// ASSUMPTION), so a check against that capped figure could never fire; the approval therefore checks the raw figures — a line
+/// shipped above its line quantity (over-shipment; for a fully bound line that is also above its allocation) or an allocation above
+/// its line refuses the approval.</item>
+/// <item><see cref="ActiveAllocationCount"/>: the Inventory owner's active allocations (reservations) on the bound lines. Sales only
+/// requires the picture to be READABLE: the reservation limit is the allocation owner's invariant (its quantities are kilograms,
+/// not the bağlantı unit, and an increase never moves them), so no reservation bound is checked here.</item>
 /// </list>
 /// </summary>
-public sealed record SalesContractIncreaseApprovalFacts(bool ContractInEffect, decimal ShippedOnBoundLines, int ActiveAllocationCount);
+public sealed record SalesContractIncreaseApprovalFacts(bool ContractInEffect, IReadOnlyList<SalesContractBoundLineFacts> Lines,
+    int ActiveAllocationCount);
+
+/// <summary>R8: one bound order line at the increase approval — its approved line quantity, its allocation and its RAW net shipment.</summary>
+public sealed record SalesContractBoundLineFacts(Guid OrderLineId, decimal LineQuantity, decimal Allocated, decimal Shipped);
 
 /// <summary>
 /// One revision of one allocation. The allocation's identity (<see cref="AllocationId"/>) never changes; every change appends the
@@ -77,7 +86,9 @@ public sealed record SalesContractAllocationRevision(
     SalesContractAllocationChange Change,
     string RecordedBy,
     DateTimeOffset RecordedAtUtc,
-    string? Reason);
+    string? Reason,
+    int? CoveredByOrderRevision = null,
+    string? CoveredByApprover = null);
 
 /// <summary>
 /// AG-079 / AG-108 — the bağlantı (SAT-D524; K-04): the committed quantity a sales contract (SAT-D28) carries and the order lines
@@ -205,10 +216,20 @@ public sealed class SalesContractCommitment
                 "Sözleşmenin ticari koşulları bugün geçerli değil (etkin değil ya da geçerlilik dışında); artış onaylanmaz.");
         }
 
-        if (facts.ShippedOnBoundLines < 0m || facts.ShippedOnBoundLines > AllocatedQuantity || facts.ActiveAllocationCount < 0)
+        var active = Allocations.Where(item => item.Quantity > 0m).ToArray();
+        if (facts.Lines is null || facts.ActiveAllocationCount < 0
+            || active.Any(item => facts.Lines.All(line => line.OrderLineId != item.OrderLineId))
+            || facts.Lines.Any(line => active.FirstOrDefault(item => item.OrderLineId == line.OrderLineId) is not { } bound
+                || bound.Quantity != line.Allocated))
         {
             throw new SalesRuleException(SalesRuleCodes.StateConflict,
-                "Kesin sevk ya da tahsis tablosu bağlantıyla uyuşmuyor; otomatik kabul yok, durum incelenmeli.");
+                "Artış onayı bağlı satırların güncel olgularını eksiksiz görmeden verilmez; otomatik kabul yok.");
+        }
+
+        if (facts.Lines.Any(line => line.Shipped < 0m || line.Shipped > line.LineQuantity || line.Allocated > line.LineQuantity))
+        {
+            throw new SalesRuleException(SalesRuleCodes.StateConflict,
+                "Bağlı bir satır onaylı miktarının üstünde sevk edilmiş ya da tahsisi satırı aşıyor; otomatik kabul yok, durum incelenmeli.");
         }
 
         if (pending.FromQuantity != CommittedQuantity || AllocatedQuantity > pending.ToQuantity)
@@ -388,7 +409,7 @@ public sealed class SalesContractCommitment
         var amount = RequireAllocationQuantity(quantity, line, allowZero: false);
         RequireIndependentCover(line, actor);
         return Append(new SalesContractAllocationRevision(allocationId, 1, line.OrderId, line.OrderLineId, line.ProductId, amount,
-            amount, SalesContractAllocationChange.Bound, actor, now.ToUniversalTime(), null), now);
+            amount, SalesContractAllocationChange.Bound, actor, now.ToUniversalTime(), null, line.ApprovedRevision, line.ApprovedBy), now);
     }
 
     /// <summary>
@@ -416,7 +437,8 @@ public sealed class SalesContractCommitment
             throw new SalesRuleException(SalesRuleCodes.ContractAllocationUnchanged, "Yeni sürüm aynı miktarı taşıyor; kaydedilecek fark yok.");
         }
 
-        if (amount > current.Quantity)
+        var increase = amount > current.Quantity;
+        if (increase)
         {
             RequireIndependentCover(line, actor);
         }
@@ -431,6 +453,8 @@ public sealed class SalesContractCommitment
             RecordedBy = actor,
             RecordedAtUtc = now.ToUniversalTime(),
             Reason = RequireReason(reason, required: false),
+            CoveredByOrderRevision = increase ? line.ApprovedRevision : null,
+            CoveredByApprover = increase ? line.ApprovedBy : null,
         }, now);
     }
 
@@ -454,6 +478,8 @@ public sealed class SalesContractCommitment
             Quantity = 0m,
             Delta = -current.Quantity,
             Change = SalesContractAllocationChange.Withdrawn,
+            CoveredByOrderRevision = null,
+            CoveredByApprover = null,
             RecordedBy = actor,
             RecordedAtUtc = now.ToUniversalTime(),
             Reason = text,
@@ -489,6 +515,8 @@ public sealed class SalesContractCommitment
             Quantity = keptQuantity,
             Delta = keptQuantity - current.Quantity,
             Change = SalesContractAllocationChange.Released,
+            CoveredByOrderRevision = null,
+            CoveredByApprover = null,
             RecordedBy = actor,
             RecordedAtUtc = now.ToUniversalTime(),
             Reason = text,
@@ -600,11 +628,18 @@ public sealed class SalesContractCommitment
     /// </summary>
     private static void RequireIndependentCover(SalesContractBindableLine line, string actor)
     {
-        if (line.ApprovedBy is not { Length: > 0 } approver || string.Equals(approver, actor, StringComparison.Ordinal))
+        // R8: the proof is the approval of the revision IN FORCE whose line quantity covers the new total (the caller's line is open
+        // only when it is that revision's unchanged line; RequireAllocationQuantity caps the total at it) — given by someone who
+        // neither submitted that revision nor makes this increase. An old approval from another person alone is not enough.
+        if (line.ApprovedRevision is null
+            || line.ApprovedBy is not { Length: > 0 } approver
+            || string.Equals(approver, actor, StringComparison.Ordinal)
+            || (line.SubmittedBy is { Length: > 0 } submitter && string.Equals(approver, submitter, StringComparison.Ordinal)))
         {
             throw new SalesRuleException(SalesRuleCodes.ContractAllocationNeedsIndependentApproval,
-                "Ürün belirleme artışı, hazırlayandan farklı bir kişinin onayını ister: siparişin bu miktarı kapsayan onayı başka bir "
-                + "kişi tarafından verilmiş olmalı (sipariş revizyonu). Ayrı ürün belirleme onay adımı henüz yok.");
+                "Ürün belirleme artışı, geçerli sipariş revizyonunun bu miktarı kapsayan bağımsız onayını ister (onaylayan ne artışı "
+                + "yapan ne de revizyonu hazırlayan olabilir). Yol: sipariş revizyonunu başlatın ve satış sipariş onay yetkilisine "
+                + "onaylatın; onaydan sonra yalnız fark bir kez işlenir.");
         }
     }
 
@@ -731,6 +766,12 @@ public sealed record SalesContractBindableLine(
     /// </summary>
     public string? ApprovedBy { get; init; }
 
+    /// <summary>R8: who submitted the approved revision in force (the covering approval must not be theirs).</summary>
+    public string? SubmittedBy { get; init; }
+
+    /// <summary>R8: the order revision in force whose approval covers the line (null = no approved revision covers it).</summary>
+    public int? ApprovedRevision { get; init; }
+
     /// <summary>The facts of <paramref name="lineId"/> on <paramref name="draft"/>, or null when the draft has no such line.</summary>
     public static SalesContractBindableLine? Of(SalesOrderDraft draft, Guid lineId)
     {
@@ -744,13 +785,25 @@ public sealed record SalesContractBindableLine(
         // R7 / AG-110 Option 3: only a line of the approved revision in force — approved and not changed by a pending revision —
         // is open, so its quantity IS the approved quantity (the order approval chain's word) and caps the determination.
         var open = ShipmentRequests.SalesShipmentRequestLine.HoldOf(draft, line) == ShipmentRequests.SalesShipmentRequestHold.None;
-        var approvedBy = draft.ApprovalState == InternalApprovalState.Approved
-            ? draft.Approval.DecidedBy
-            : draft.ArchivedRevisions.LastOrDefault()?.Approval.DecidedBy;
+        var inForceApproval = ApprovalFacts.None;
+        int? inForceRevision = null;
+        if (draft.ApprovalState == InternalApprovalState.Approved)
+        {
+            inForceApproval = draft.Approval;
+            inForceRevision = draft.Revision;
+        }
+        else if (draft.ArchivedRevisions.LastOrDefault() is { } archived)
+        {
+            inForceApproval = archived.Approval;
+            inForceRevision = archived.Revision;
+        }
+
         return new SalesContractBindableLine(draft.CompanyId, draft.Id, line.Id, draft.Header.PartyId, draft.Header.CompanyAccountId,
             line.Product.ProductId, line.OrderUnit.UnitId, line.Quantity.Value, SalesOrderDraft.AppliedScale(line.OrderUnit), open)
         {
-            ApprovedBy = approvedBy,
+            ApprovedBy = open ? inForceApproval.DecidedBy : null,
+            SubmittedBy = open ? inForceApproval.SubmittedBy : null,
+            ApprovedRevision = open ? inForceRevision : null,
         };
     }
 }

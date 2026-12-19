@@ -190,6 +190,8 @@ public sealed partial class SalesStore : ISalesContractCommitmentStore
                 RecordedBy = revision.RecordedBy,
                 RecordedAtUtc = revision.RecordedAtUtc,
                 Reason = revision.Reason,
+                CoveredByOrderRevision = revision.CoveredByOrderRevision,
+                CoveredByApprover = revision.CoveredByApprover,
                 CorrelationId = envelope.CorrelationId.Trim(),
             });
         }
@@ -294,7 +296,8 @@ public sealed partial class SalesStore : ISalesContractCommitmentStore
             row.CommittedQuantity, row.AllocatedQuantity, row.CreatedBy, row.CreatedAtUtc, row.Version, row.UpdatedAtUtc,
             [.. revisions.Select(candidate => new SalesContractAllocationRevision(candidate.AllocationId, candidate.Revision,
                 candidate.OrderId, candidate.OrderLineId, candidate.ProductId, candidate.Quantity, candidate.Delta,
-                (SalesContractAllocationChange)candidate.Change, candidate.RecordedBy, candidate.RecordedAtUtc, candidate.Reason))]);
+                (SalesContractAllocationChange)candidate.Change, candidate.RecordedBy, candidate.RecordedAtUtc, candidate.Reason,
+                candidate.CoveredByOrderRevision, candidate.CoveredByApprover))]);
         var increases = await dbContext.ContractCommitmentIncreases.AsNoTracking()
             .Where(candidate => candidate.ContractId == row.ContractId)
             .OrderBy(candidate => candidate.ProposalNo)
@@ -430,6 +433,8 @@ public sealed partial class SalesStore : ISalesContractCommitmentStore
             delta = SalesContractCommitmentJson.Text(revision.Delta),
             change = revision.Change.ToString(),
             revision.Reason,
+            revision.CoveredByOrderRevision,
+            revision.CoveredByApprover,
         }),
     }, Json);
 }

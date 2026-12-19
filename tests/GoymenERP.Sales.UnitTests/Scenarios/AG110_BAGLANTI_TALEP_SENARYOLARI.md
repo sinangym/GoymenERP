@@ -116,3 +116,20 @@ DEĞİLSE kabul edilir. Sipariş onayının domain'inde onaylayan ≠ hazırlaya
 | R7-6 | Eşzamanlı: iki kişi aynı bağlantıda artış yapar | Aynı sürümle iki komut | Biri kaydedilir; diğeri sürüm çakışması (409), terminal ret kaydı; onay anında yeniden doğrulama | UYGULANDI (sürüm belirteci); gerçek SQL testi YAZILMADI |
 | R7-7 | Eşzamanlı: sipariş revizyonu onaylanırken satırda talep/Ü artışı | — | Revizyon onayı talep/Ü yeni miktara sığmıyorsa reddedilir (C5) | UYGULANDI (kapalı: `WithRevisionRequestFit` trende) |
 | R7-8 | Talep 22, yükleme ve Stok tahsisi var | Kontrol | Net sevk, diğer açık talepler, yüklemeler, tahsisler aynı miktarı iki kez düşmez | KISMİ: talep satır toplamı + Ü sınırı var; yükleme/Stok tahsisi kontrolü Lojistik/Stok tarafında (devir) |
+
+## R8 (Sinan, 20 Aralık)
+
+- Onay mercii: mevcut satış sipariş onay yetkilisi. Kapsam kanıtı: artışı karşılayan onay, GEÇERLİ revizyonun (satır bekleyen
+  revizyonda değişmemiş) onayıdır; onaylı satır miktarı yeni toplamı kapsar; onaylayan ne artışı yapan ne de o revizyonu hazırlayan
+  kişidir. Kanıt (revizyon no + onaylayan) tahsis sürümüne yazılır (`CoveredByOrderRevision`, `CoveredByApprover`; SQL kontrolü:
+  yalnız artışta, onaylayan ≠ kaydeden). Kapsam yoksa 422 metni yolu söyler: sipariş revizyonunu başlat ve sipariş onay
+  yetkilisine onaylat; onaydan sonra yalnız fark bir kez işlenir. Ayrı ürün belirleme onay adımı GEREKMEDİ (sipariş revizyonu yolu
+  her zaman var); `sales.contracts.allocation.increase.approve` önerisi yalnız bu yol yetmezse kullanılmak üzere listede kalır.
+- Doğrulama (R8-2): gösterilen S satır başına `min(tahsis, sevk)` (bağlı pay önce sevk edilir varsayımı); bu yüzden eski onay
+  kontrolü `S > Ü` hiç tetiklenemezdi (ölü kontrol). DÜZELTİLDİ: artış onayı her bağlı satır için HAM sevki satır miktarıyla
+  karşılaştırır (satır üstü sevk veya satırı aşan tahsis → ret); bağlı satırlardan birinin olgusu eksikse ret.
+  Örnek 1: tamamı bağlı 20 t satır, 21 t sevk → ONAY REDDEDİLİR (test). Örnek 2: 30 t satır, 20 t bağlı, 21 t sevk → satır aşılmadı,
+  onay sürer; gösterilen S=20 hangi payın sevk edildiğine dair VARSAYIMDIR (NEEDS-SINAN: kısmi bağlı satırda sevk önce bağlı paydan
+  mı düşer?). Stok tahsisi: Sales yalnız okunabilirliği arar; rezervasyon sınırı Stok sahibinin değişmezidir (kg; bağlantı birimi
+  değil); artış tahsisi değiştirmez.
+- C9 (bekleyen revizyonu hazırlayanın geri çekmesi): YAZILMADI — ayrı bir durum makinesi işi; tasarım devir notunda.

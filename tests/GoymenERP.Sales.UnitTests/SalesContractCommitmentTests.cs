@@ -38,9 +38,13 @@ public sealed class SalesContractCommitmentTests
     private static SalesContractBindableLine Line(decimal quantity = 60m, Guid? lineId = null, bool open = true, Guid? party = null,
         Guid? unit = null, Guid? orderId = null, string? approvedBy = OrderApprover) =>
         new(Company, orderId ?? Guid.NewGuid(), lineId ?? Guid.NewGuid(), party ?? Party, Account, Product, unit ?? Ton, quantity, 3,
-            open) { ApprovedBy = approvedBy };
+            open) { ApprovedBy = approvedBy, SubmittedBy = "synthetic-order-preparer", ApprovedRevision = approvedBy is null ? null : 0 };
 
-    private static SalesContractIncreaseApprovalFacts Facts(bool inEffect = true, decimal shipped = 0m) => new(inEffect, shipped, 0);
+    /// <summary>R8: the facts of every bound line of <paramref name="commitment"/> (line quantity = allocation unless given).</summary>
+    private static SalesContractIncreaseApprovalFacts Facts(SalesContractCommitment commitment, bool inEffect = true, decimal shipped = 0m,
+        decimal? lineQuantity = null) =>
+        new(inEffect, [.. commitment.Allocations.Where(item => item.Quantity > 0m).Select(item =>
+            new SalesContractBoundLineFacts(item.OrderLineId, lineQuantity ?? item.Quantity, item.Quantity, shipped))], 0);
 
     private static string CodeOf(Action action) => Assert.Throws<SalesRuleException>(action).Code;
 
@@ -217,22 +221,22 @@ public sealed class SalesContractCommitmentTests
         Assert.Equal(SalesRuleCodes.ContractCommitmentExceeded,
             CodeOf(() => commitment.Bind(3, Guid.NewGuid(), Line(10m), 5m, Seller, T0)));
         Assert.Equal(SalesRuleCodes.ContractSelfDecision,
-            CodeOf(() => commitment.ApproveIncrease(3, proposal.ProposalId, Seller, Facts(), T0)));
+            CodeOf(() => commitment.ApproveIncrease(3, proposal.ProposalId, Seller, Facts(commitment), T0)));
         Assert.Equal(SalesRuleCodes.StateConflict,
             CodeOf(() => commitment.ProposeIncrease(3, Guid.NewGuid(), 130m, Seller, null, T0)));
 
         Assert.Equal(SalesRuleCodes.StateConflict,
-            CodeOf(() => commitment.ApproveIncrease(3, proposal.ProposalId, Planner, Facts(inEffect: false), T0)));
+            CodeOf(() => commitment.ApproveIncrease(3, proposal.ProposalId, Planner, Facts(commitment, inEffect: false), T0)));
         Assert.Equal(SalesRuleCodes.StateConflict,
-            CodeOf(() => commitment.ApproveIncrease(3, proposal.ProposalId, Planner, Facts(shipped: 101m), T0)));
+            CodeOf(() => commitment.ApproveIncrease(3, proposal.ProposalId, Planner, Facts(commitment, shipped: 101m), T0)));
         Assert.Equal(100m, commitment.CommittedQuantity);
 
-        commitment.ApproveIncrease(3, proposal.ProposalId, Planner, Facts(shipped: 15m), T0);
+        commitment.ApproveIncrease(3, proposal.ProposalId, Planner, Facts(commitment, shipped: 15m), T0);
 
         Assert.Equal(120m, commitment.CommittedQuantity);
         Assert.Equal(20m, commitment.Remaining);
         Assert.Equal(SalesRuleCodes.StateConflict,
-            CodeOf(() => commitment.ApproveIncrease(4, proposal.ProposalId, Planner, Facts(), T0)));
+            CodeOf(() => commitment.ApproveIncrease(4, proposal.ProposalId, Planner, Facts(commitment), T0)));
     }
 
     [Fact]
@@ -287,5 +291,61 @@ public sealed class SalesContractCommitmentTests
         // A decrease needs no commercial cover.
         commitment.Revise(3, allocation, Line(22m, lineId, orderId: orderId, approvedBy: Seller), 21m, Seller, null, T0);
         Assert.Equal(79m, commitment.Remaining);
+    }
+
+    [Fact]
+    public void R8_a_fully_bound_20_t_line_shipped_21_t_refuses_the_increase_approval_although_the_display_caps_it_at_20()
+    {
+        var commitment = Commitment();
+        commitment.Bind(1, Guid.NewGuid(), Line(20m), 20m, Seller, T0);
+        var proposal = commitment.ProposeIncrease(2, Guid.NewGuid(), 120m, Seller, null, T0);
+
+        // The display S is min(allocation, shipped) = 20 (bound share first); the approval checks the RAW 21 t against the line.
+        Assert.Equal(SalesRuleCodes.StateConflict,
+            CodeOf(() => commitment.ApproveIncrease(3, proposal.ProposalId, Planner, Facts(commitment, shipped: 21m, lineQuantity: 20m), T0)));
+        Assert.Equal(100m, commitment.CommittedQuantity);
+    }
+
+    [Fact]
+    public void R8_a_30_t_line_with_20_t_bound_and_21_t_shipped_is_within_its_line_and_does_not_block_the_increase()
+    {
+        var commitment = Commitment();
+        commitment.Bind(1, Guid.NewGuid(), Line(30m), 20m, Seller, T0);
+        var proposal = commitment.ProposeIncrease(2, Guid.NewGuid(), 120m, Seller, null, T0);
+
+        // 21 t of a 30 t line: which share it consumed is not decided (display ASSUMPTION: bound share first → S = 20); the line
+        // itself is not over-shipped, so the approval goes on and only +20 is applied once.
+        commitment.ApproveIncrease(3, proposal.ProposalId, Planner, Facts(commitment, shipped: 21m, lineQuantity: 30m), T0);
+        Assert.Equal(120m, commitment.CommittedQuantity);
+    }
+
+    [Fact]
+    public void R8_an_increase_approval_without_the_facts_of_every_bound_line_is_refused()
+    {
+        var commitment = Commitment();
+        commitment.Bind(1, Guid.NewGuid(), Line(20m), 20m, Seller, T0);
+        var proposal = commitment.ProposeIncrease(2, Guid.NewGuid(), 120m, Seller, null, T0);
+
+        Assert.Equal(SalesRuleCodes.StateConflict,
+            CodeOf(() => commitment.ApproveIncrease(3, proposal.ProposalId, Planner, new SalesContractIncreaseApprovalFacts(true, [], 0), T0)));
+    }
+
+    [Fact]
+    public void R8_the_covering_approval_must_be_independent_of_the_revision_preparer_and_is_recorded_as_evidence()
+    {
+        var commitment = Commitment();
+        var lineId = Guid.NewGuid();
+        var orderId = Guid.NewGuid();
+        var independentlyApproved = Line(22m, lineId, orderId: orderId);
+        var preparerApproved = new SalesContractBindableLine(Company, orderId, lineId, Party, Account, Product, Ton, 22m, 3, true)
+        {
+            ApprovedBy = "synthetic-order-preparer", SubmittedBy = "synthetic-order-preparer", ApprovedRevision = 1,
+        };
+
+        Assert.Equal(SalesRuleCodes.ContractAllocationNeedsIndependentApproval,
+            CodeOf(() => commitment.Bind(1, Guid.NewGuid(), preparerApproved, 22m, Seller, T0)));
+
+        var bound = commitment.Bind(1, Guid.NewGuid(), independentlyApproved, 22m, Seller, T0);
+        Assert.Equal((0, OrderApprover), (bound.CoveredByOrderRevision, bound.CoveredByApprover));
     }
 }
