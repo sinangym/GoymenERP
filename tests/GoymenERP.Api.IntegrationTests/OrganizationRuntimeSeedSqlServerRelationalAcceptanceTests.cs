@@ -30,6 +30,7 @@ public sealed partial class OrganizationRuntimeSeedSqlServerRelationalAcceptance
         "20261116185536_AddCompanySetupLifecycleAndMessaging",
         "20261116205304_AddAuthorizedCompanyOpening",
         "20261219203049_AddFixedAssets",
+        "20261219212408_AddEmployees",
     ];
     private const string GdcLegalName =
         "Göymen Demir Çelik İnş. San. ve Tic. Ltd. Şti.";
@@ -469,7 +470,7 @@ public sealed partial class OrganizationRuntimeSeedSqlServerRelationalAcceptance
             migrations.Add(reader.GetString(0));
         }
 
-        Assert.Equal(12, migrations.Count);
+        Assert.Equal(13, migrations.Count);
         Assert.Equal(ExpectedOrganizationMigrations, migrations);
     }
 

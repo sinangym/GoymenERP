@@ -26,8 +26,11 @@ public sealed class OrganizationShellCapabilityProvider : IShellCapabilityProvid
     // 1.6 (WP8): standalone company VKN decisions reuse only the existing company-wide approval permission.
     // 1.7 (İP-15, FNS-D146): the fixed asset card screen (ORG-06, /ayarlar/organizasyon/demirbaslar), company-wide on
     // organization.fixed-assets.manage alone; granted to no role here.
-    public const string OwnerContractVersion = "1.7";
+    // 1.8 (İP-15, FNS-D142; Sinan #1189 7874130749): the employee list screen (ORG-07, /ayarlar/organizasyon/calisanlar),
+    // company-wide on organization.employees.manage alone; granted to no role here.
+    public const string OwnerContractVersion = "1.8";
     public const string FixedAssetsCapabilityId = OrganizationFixedAssetPermissionManifestV1.Manage;
+    public const string EmployeesCapabilityId = OrganizationEmployeePermissionManifestV1.Manage;
     public const string ListCapabilityId = "organization.sites.list";
     public const string DetailCapabilityId = "organization.locations.detail";
     public const string SitesReadCapabilityId = "organization.sites.read";
@@ -111,6 +114,10 @@ public sealed class OrganizationShellCapabilityProvider : IShellCapabilityProvid
             new(FixedAssetsCapabilityId, "organization.fixed-assets", "/ayarlar/organizasyon/demirbaslar", "ORG-06",
                 ShellCapabilityRoutePrecedence.Static, ShellCapabilityContextRequirement.SingleCompany,
                 ShellCapabilityScopeRequirement.CompanyWide, [OrganizationFixedAssetPermissionManifestV1.Manage],
+                ImplementationAvailable: true),
+            new(EmployeesCapabilityId, "organization.employees", "/ayarlar/organizasyon/calisanlar", "ORG-07",
+                ShellCapabilityRoutePrecedence.Static, ShellCapabilityContextRequirement.SingleCompany,
+                ShellCapabilityScopeRequirement.CompanyWide, [OrganizationEmployeePermissionManifestV1.Manage],
                 ImplementationAvailable: true),
             new(CompanyTaxIdWorkDecisionCapabilityId, CompanyTaxIdWorkDecisionRouteId, CompanyTaxIdWorkDecisionRoutePath,
                 CompanyTaxIdWorkDecisionScreenId, ShellCapabilityRoutePrecedence.ParameterizedAfterStatic,

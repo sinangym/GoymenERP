@@ -67,6 +67,11 @@ public static class OrganizationModuleExtensions
         services.AddScoped<IOrganizationFixedAssetServiceV1, OrganizationFixedAssetService>();
         services.TryAddScoped<IOrganizationFixedAssetClassSourceV1, UnavailableOrganizationFixedAssetClassSourceV1>();
         services.TryAddScoped<IOrganizationFixedAssetMoneySourceV1, UnavailableOrganizationFixedAssetMoneySourceV1>();
+        // İP-15 (Sinan #1189 7874130749): the minimal employee list and its read port; the user link source is fail-closed
+        // until the host wires Identity.
+        services.AddScoped<IOrganizationEmployeeServiceV1, OrganizationEmployeeService>();
+        services.AddScoped<IOrganizationEmployeeReaderV1, OrganizationEmployeeReaderV1>();
+        services.TryAddScoped<IOrganizationEmployeeUserSourceV1, UnavailableOrganizationEmployeeUserSourceV1>();
         services.AddScoped<IOrganizationTransferDestinationSourceV1, OrganizationTransferDestinationSourceV1>();
         // The module read for other modules' commands: company-scoped, no user permission gate.
         services.AddScoped<IOrganizationLocationStatusReaderV1, OrganizationLocationStatusReader>();

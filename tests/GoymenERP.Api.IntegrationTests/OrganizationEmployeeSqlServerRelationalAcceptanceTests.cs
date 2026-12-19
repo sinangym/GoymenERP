@@ -1,0 +1,228 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
+using GoymenERP.Api.Endpoints;
+using GoymenERP.Api.Security;
+using GoymenERP.BuildingBlocks.Multitenancy;
+using GoymenERP.BuildingBlocks.Security;
+using GoymenERP.Modules.Identity.Domain.Assignments;
+using GoymenERP.Modules.Identity.Domain.Roles;
+using GoymenERP.Modules.Identity.Domain.Users;
+using GoymenERP.Modules.Identity.Infrastructure.Persistence;
+using GoymenERP.Modules.Organization.Application.Contracts;
+using GoymenERP.Modules.Organization.Infrastructure.Persistence;
+using GoymenERP.Modules.Organization.Infrastructure.Persistence.Migrations;
+using GoymenERP.Modules.Settings.Application.Contracts.V1;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Migrations.Operations;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace GoymenERP.Api.IntegrationTests;
+
+/// <summary>İP-15 / FNS-D142 (Sinan #1189 7874130749): real host/SQL evidence for the minimal employee list (SENTETIK only).</summary>
+public sealed class OrganizationEmployeeSqlServerRelationalAcceptanceTests
+{
+    private static readonly Guid CompanyA = TestCompanyIds.CompanyA;
+    private static readonly Guid CompanyB = TestCompanyIds.CompanyB;
+    private const string Root = OrganizationEmployeeEndpoints.EmployeesPath;
+    private const string Manage = OrganizationEmployeePermissionManifestV1.Manage;
+    private const string AuditCount = "SELECT COUNT(*) FROM [audit].[AuditEvents] WHERE [EntityType] = N'Organization.Employee'";
+
+    [SqlServerFact]
+    public async Task Employees_keep_code_versions_user_link_company_and_audit_on_real_sql()
+    {
+        await using var run = await HostRun.StartAsync();
+        var editorSubject = await run.GrantAsync(TestUsers.CompanyA, CompanyA, Manage);
+        var viewerSubject = await run.GrantAsync(TestUsers.CompanyAViewer, CompanyA, ErpPermissions.SalesDraftsRead);
+        var otherSubject = await run.GrantAsync(TestUsers.CompanyB, CompanyB, Manage);
+        using var editor = run.Client(editorSubject, CompanyA);
+        using var viewer = run.Client(viewerSubject, CompanyA);
+        using var other = run.Client(otherSubject, CompanyB);
+        var member = await run.UserIdAsync(viewerSubject);
+
+        var choices = await run.GetAsync<OrganizationEmployeeUserChoicesViewV1>(editor, OrganizationEmployeeEndpoints.UserChoicesPath);
+        Assert.Contains(choices.Users, user => user.Id == member);
+        using (var deniedChoices = await viewer.GetAsync(OrganizationEmployeeEndpoints.UserChoicesPath)) Assert.Equal(HttpStatusCode.Forbidden, deniedChoices.StatusCode);
+        using (var badQuery = await editor.GetAsync(OrganizationEmployeeEndpoints.UserChoicesPath + "?companyId=" + CompanyB))
+            await ProblemAsync(badQuery, HttpStatusCode.BadRequest, OrganizationEmployeeProblemCodesV1.RequestInvalid);
+        using (var longQuery = await editor.GetAsync(OrganizationEmployeeEndpoints.UserChoicesPath + "?query=" + new string('a', 101)))
+            await ProblemAsync(longQuery, HttpStatusCode.BadRequest, OrganizationEmployeeProblemCodesV1.RequestInvalid);
+        Assert.DoesNotContain((await run.GetAsync<OrganizationEmployeeUserChoicesViewV1>(other, OrganizationEmployeeEndpoints.UserChoicesPath)).Users,
+            user => user.Id == member);
+
+        var driver = new CreateOrganizationEmployeeRequestV1("SOF-01", "SENTETIK Şoför", null, "SENTETIK işe giriş");
+        using (var denied = await viewer.GetAsync(Root)) Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+        using (var denied = await viewer.SendAsync(Json(Root, "denied", driver))) Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+        using (var badCode = await editor.SendAsync(Json(Root, "bad-code", driver with { Code = "sof 1" })))
+            await ProblemAsync(badCode, HttpStatusCode.BadRequest, OrganizationEmployeeProblemCodesV1.RequestInvalid);
+        using (var stranger = await editor.SendAsync(Json(Root, "stranger", driver with { Code = "X-1", UserId = Guid.NewGuid() })))
+            await ProblemAsync(stranger, HttpStatusCode.Conflict, OrganizationEmployeeProblemCodesV1.UserInvalid);
+        Assert.Equal(0, await run.CountAsync("SELECT COUNT(*) FROM [organization].[Employees]"));
+
+        await run.CommandAsync(editor, Root, "driver", driver);
+        await run.CommandAsync(editor, Root, "driver", driver, replay: true);
+        using (var changed = await editor.SendAsync(Json(Root, "driver", driver with { Name = "SENTETIK başka" })))
+            await ProblemAsync(changed, HttpStatusCode.Conflict, OrganizationEmployeeProblemCodesV1.IdempotencyConflict);
+        using (var duplicate = await editor.SendAsync(Json(Root, "duplicate", driver)))
+            await ProblemAsync(duplicate, HttpStatusCode.Conflict, OrganizationEmployeeProblemCodesV1.CodeConflict);
+        await run.CommandAsync(editor, Root, "clerk", new CreateOrganizationEmployeeRequestV1("MUH-01", "SENTETIK Muhasebe", member, "SENTETIK"));
+        using (var twice = await editor.SendAsync(Json(Root, "twice", new CreateOrganizationEmployeeRequestV1("MUH-02", "SENTETIK İkinci", member, "SENTETIK"))))
+            await ProblemAsync(twice, HttpStatusCode.Conflict, OrganizationEmployeeProblemCodesV1.UserAlreadyLinked);
+
+        var list = (await run.ReadAsync(editor)).Employees;
+        Assert.Equal(["MUH-01", "SOF-01"], list.Select(row => row.Code));
+        Assert.Equal((member, true, "1"), (list[0].UserId!.Value, list[0].Active, list[0].Version));
+        Assert.Equal(choices.Users.Single(user => user.Id == member).DisplayName, list[0].UserDisplayName);
+        Assert.Null(list[1].UserDisplayName);
+        var versions = $"{Root}/{list[1].Id:D}/versions";
+        var leave = new RecordOrganizationEmployeeRequestV1("1", "SENTETIK Şoför", null, false, "SENTETIK ayrılış");
+        await run.CommandAsync(editor, versions, "leave", leave);
+        await run.CommandAsync(editor, versions, "leave", leave, replay: true);
+        using (var stale = await editor.SendAsync(Json(versions, "stale", leave)))
+            await ProblemAsync(stale, HttpStatusCode.Conflict, OrganizationEmployeeProblemCodesV1.VersionConflict);
+        await run.CommandAsync(editor, versions, "noop", leave with { ExpectedVersion = "2" });
+        Assert.Equal(2, await run.CountAsync("SELECT COUNT(*) FROM [organization].[Employees]"));
+        Assert.Equal(3, await run.CountAsync("SELECT COUNT(*) FROM [organization].[EmployeeVersions]"));
+        Assert.Equal(3, await run.CountAsync(AuditCount));
+
+        Assert.Equal(1, await run.CountAsync("SELECT COUNT(*) FROM [organization].[EmployeeVersions] WHERE [Active] = 0"));
+        Assert.Equal(1, await run.CountAsync("SELECT COUNT(*) FROM [organization].[EmployeeVersions] WHERE [UserId] IS NOT NULL"));
+
+        Assert.Empty((await run.ReadAsync(other)).Employees);
+        using (var foreign = await other.SendAsync(Json(versions, "foreign", leave with { ExpectedVersion = "2", Active = true })))
+            await ProblemAsync(foreign, HttpStatusCode.NotFound, OrganizationEmployeeProblemCodesV1.NotFound);
+    }
+
+    [SqlServerFact]
+    public async Task The_employee_migration_Down_passes_on_an_empty_store_and_refuses_while_an_employee_exists()
+    {
+        await using var run = await HostRun.StartAsync();
+        var guard = Assert.IsType<SqlOperation>(new AddEmployees().DownOperations[0]).Sql;
+        await run.ExecuteAsync(guard);
+        var subject = await run.GrantAsync(TestUsers.CompanyA, CompanyA, Manage);
+        using var client = run.Client(subject, CompanyA);
+        await run.CommandAsync(client, Root, "guard", new CreateOrganizationEmployeeRequestV1("SENTETIK", "SENTETIK", null, "SENTETIK"));
+        var refused = await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(guard));
+        Assert.Equal(52613, refused.Number);
+        Assert.Equal(1, await run.CountAsync("SELECT COUNT(*) FROM [organization].[Employees]"));
+        Assert.Equal(1, await run.CountAsync("SELECT COUNT(*) FROM [organization].[EmployeeVersions]"));
+    }
+
+    private static HttpRequestMessage Json(string path, string key, object body)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, path)
+        {
+            Content = new StringContent(JsonSerializer.Serialize(body, JsonSerializerOptions.Web), Encoding.UTF8, "application/json"),
+        };
+        request.Headers.Add("Idempotency-Key", key);
+        request.Headers.Add("X-Correlation-Id", $"employee-{key}");
+        return request;
+    }
+
+    private static async Task ProblemAsync(HttpResponseMessage response, HttpStatusCode status, string code)
+    {
+        Assert.Equal(status, response.StatusCode);
+        Assert.Equal(code, (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+    }
+
+    private sealed class HostRun(string baseConnectionString, SqlServerRelationalApiFactory factory) : IAsyncDisposable
+    {
+        public static async Task<HostRun> StartAsync()
+        {
+            var connection = Environment.GetEnvironmentVariable(SqlServerRelationalAcceptanceTests.ConnectionStringEnvironmentVariable)!;
+            var run = new HostRun(connection, new SqlServerRelationalApiFactory(connection));
+            using var client = run.Client(TestUsers.CompanyA, CompanyA);
+            using var health = await client.GetAsync("/health/live");
+            health.EnsureSuccessStatusCode();
+            return run;
+        }
+
+        public HttpClient Client(string subject, Guid company)
+        {
+            var client = factory.CreateClientFor(subject, company);
+            client.DefaultRequestHeaders.Remove("Idempotency-Key");
+            client.DefaultRequestHeaders.Remove("X-Correlation-Id");
+            return client;
+        }
+
+        public Task<OrganizationEmployeeListViewV1> ReadAsync(HttpClient client) => GetAsync<OrganizationEmployeeListViewV1>(client, Root);
+
+        public async Task<Guid> UserIdAsync(string subject)
+        {
+            await using var scope = factory.Services.CreateAsyncScope();
+            var database = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+            return (await database.ExternalIdentities.SingleAsync(row => row.Issuer == BootstrapIdentityOptions.Issuer && row.Subject == subject)).UserId;
+        }
+
+        public async Task CommandAsync(HttpClient client, string path, string key, object body, bool replay = false)
+        {
+            using var response = await client.SendAsync(Json(path, key, body));
+            Assert.True(response.StatusCode == HttpStatusCode.NoContent, $"{response.StatusCode}: {await response.Content.ReadAsStringAsync()}");
+            Assert.Equal(replay, response.Headers.Contains("Idempotency-Replayed"));
+        }
+
+        public async Task<T> GetAsync<T>(HttpClient client, string path)
+        {
+            using var response = await client.GetAsync(path);
+            Assert.True(response.IsSuccessStatusCode, $"{response.StatusCode}: {await response.Content.ReadAsStringAsync()}");
+            return (await response.Content.ReadFromJsonAsync<T>())!;
+        }
+
+        public async Task<string> GrantAsync(string subject, Guid company, string permission)
+        {
+            await using var scope = factory.Services.CreateAsyncScope();
+            var database = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+            var link = await database.ExternalIdentities.SingleOrDefaultAsync(row => row.Issuer == BootstrapIdentityOptions.Issuer && row.Subject == subject);
+            var actor = link?.UserId ?? Guid.NewGuid();
+            if (link is null)
+            {
+                database.Users.Add(new UserAccount(actor, "SENTETIK çalışan kullanıcısı", null));
+                database.ExternalIdentities.Add(new ExternalIdentityLink(Guid.NewGuid(), actor, BootstrapIdentityOptions.Issuer, subject));
+            }
+            var roleId = Guid.NewGuid();
+            var role = new RoleDefinition(roleId, $"CLS-{roleId:N}", "SENTETIK çalışan rolü", true);
+            role.AddPermission(permission);
+            var assignment = new RoleAssignment(Guid.NewGuid(), actor, roleId, company, DateTimeOffset.UtcNow.AddMinutes(-1), null, approvedByUserId: null);
+            assignment.AddScope(AccessScopeType.Company, company);
+            database.Roles.Add(role);
+            database.RoleAssignments.Add(assignment);
+            await database.SaveChangesAsync();
+            return subject;
+        }
+
+        public async Task<int> CountAsync(string sql)
+        {
+            await using var connection = new SqlConnection(factory.DatabaseConnectionString);
+            await connection.OpenAsync();
+            await using var command = new SqlCommand(sql, connection);
+            return (int)(await command.ExecuteScalarAsync())!;
+        }
+
+        public async Task ExecuteAsync(string sql)
+        {
+            await using var connection = new SqlConnection(factory.DatabaseConnectionString);
+            await connection.OpenAsync();
+            await using var command = new SqlCommand(sql, connection);
+            await command.ExecuteNonQueryAsync();
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            await factory.DisposeAsync();
+            SqlConnection.ClearAllPools();
+            await using var connection = new SqlConnection(baseConnectionString);
+            await connection.OpenAsync();
+            await using var command = connection.CreateCommand();
+            command.CommandText = $"""
+                IF DB_ID(N'{factory.DatabaseName}') IS NOT NULL
+                BEGIN
+                    ALTER DATABASE [{factory.DatabaseName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE;
+                    DROP DATABASE [{factory.DatabaseName}];
+                END;
+                """;
+            await command.ExecuteNonQueryAsync();
+        }
+    }
+}

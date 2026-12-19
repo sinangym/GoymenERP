@@ -168,7 +168,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
         // İP-15 (FNS-D145): maps the Settings cost center endpoints; no generation, network or hosted-service change
         // (355a9c75 -> 05e22871).
         // İP-15 (FNS-D146): maps the Organization fixed asset endpoints; no generation, network or hosted-service change (05e22871 -> e0c41c06).
-        "e0c41c067e0ae5c2680f4bf6bf4252321f95f15eef907995f5fea11c90e97a73";
+        // İP-15 (FNS-D142): maps the Organization employee endpoints; no generation, network or hosted-service change (e0c41c06 -> 5868cf6b).
+        "5868cf6ba7b737e88eab8cd6f7e15bf9ba72cfd296a79230f655f8525aad2562";
     private const string ReviewedOpenApiGenerationModeFingerprint =
         "74ff9d4e8033732b06b8b6639699ce97781a967b3a3f658da4c8571d7573da50";
     private const string ReviewedProductManufacturingTechnicalRegistrationPath =
@@ -567,7 +568,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Source candidate cf039b3eb: measured ad7c6aa0 -> 24c2a0a3; semantic K3 acceptance remains pending.
                 // İP-15 (FNS-D146): +3 Organization fixed asset SQL facts (numbering, versions and company; migration Down guard; store checks), ordinal sorted (24c2a0a3… -> 044dd0e1…).
                 // İP-15 (Sinan #1189 7874116494): +1 fixed asset acquisition-amount SQL fact, ordinal sorted (044dd0e1… -> ece45769…).
-                "ece4576922d6b089a54370ca7d0c71a60a3fa3b5fed27b0e70f33618ff384535",
+                // İP-15 / FNS-D142: +2 Organization employee SQL facts (code, versions, user link, company, audit; migration Down guard), ordinal sorted (ece45769… -> a4b03d14…).
+                "a4b03d144f75257f6021dd0c3d93f152fd8545b4309499aad24844347ec65a6c",
 
             // platform
             // AT-002: +2 GlobalSearchSqlServerRelationalAcceptanceTests facts (5bc60202… -> a5df5046…).
@@ -935,7 +937,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Re-fingerprinted for tren-1 W5 (integration): the seven team merges combined; value from the guard output (6881862d… -> 440ed323…).
                 // Re-fingerprinted for tren-1 W7: owner append-only schema changes; company filters retained; K3 review pending.
                 // Re-fingerprinted for İP-15 (FNS-D146): ConfigureFixedAssets is called; the two insert-only card tables carry the company in every key/foreign key and the company filter (6b49a254… -> 1a9b26e6…).
-                "1a9b26e65e31251a6cb4d5a43e1fb4e779d1d5a35fcab6f827f5f0fee6dc6e66",
+                // Re-fingerprinted for İP-15 / FNS-D142: ConfigureEmployees is called; the two insert-only employee tables carry the company in every key/foreign key and the company filter (1a9b26e6… -> b0f41d5e…).
+                "b0f41d5e8c6ef4f05521305e37dd0c70bbb0ef893542b416033e1357007744ed",
             ["src/backend/Modules/Settings/GoymenERP.Modules.Settings.Infrastructure/"
              + "Persistence/SettingsDbContext.cs"] =
                 // Re-fingerprinted for SAT-D61…D70: the company-filtered discount limit group, limit record and binding
@@ -2401,6 +2404,16 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         {
                         ["Microsoft.Data.SqlClient"] = 1
                         }),
+                // İP-15 / FNS-D142: SqlClient is used ONLY to tell a unique-key race (2601/2627: code or same key) from an
+                // unavailable store; every read goes through the company-filtered Organization context. No SQL or filter bypass. K3 review pending.
+                ["src/backend/Modules/Organization/GoymenERP.Modules.Organization.Infrastructure/"
+                 + "Persistence/OrganizationEmployeeService.cs"] =
+                    new(
+                        "71ec6eb03efa635013d09b5bc3e2ac61e14dfb4100a00c0ff7e82a5a92c21a0c",
+                        new Dictionary<string, int>(StringComparer.Ordinal)
+                        {
+                        ["Microsoft.Data.SqlClient"] = 1
+                        }),
                 ["src/backend/Modules/Organization/"
                  + "GoymenERP.Modules.Organization.Infrastructure/"
                  + "OrganizationModuleExtensions.cs"] =
@@ -2412,7 +2425,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // P2-b (YOL-D51): registers the location code reader for the opening batch; value from guard_fingerprint.py (907d650a -> a679d603).
                         // İP-15 (FNS-D146): registers the fixed asset service and its fail-closed class source (DI-only); counts unchanged (a679d603 -> 53272e75).
                         // Sinan #1189 7874116494: registers the fail-closed acquisition money source (DI-only); counts unchanged (53272e75 -> b07182d2).
-                        "b07182d235f284cf8e6859f16de6ae42e93e14d540a4d72be8f195c02109fd9a",
+                        // İP-15 / FNS-D142 (Sinan #1189 7874130749): registers the employee service, reader and fail-closed user source (DI-only); counts unchanged (b07182d2 -> 7f3359fc).
+                        "7f3359fc52a880e5a9e4143688ed3883990716bd6e49f1764344fab3c54c9976",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["EnsureCreatedAsync"] = 1,
@@ -7509,6 +7523,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                     new("d8188f063f4bbf7428c75ec9f5245e146ca27925d88de187a13219bfd53a6a0c", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // İP-15 (FNS-D146): pure DDL Up (two fixed asset tables); the Down refuses (52612, used by no other migration)
                 // while any card exists (forward fix). One SQL call.
+                // İP-15 / FNS-D142: Down refuses (52613, used by no other migration) while any employee exists; AddEmployees is not rolled back (forward fix). 1 lexical Sql call(s).
+                ["src/backend/Modules/Organization/GoymenERP.Modules.Organization.Infrastructure/Persistence/Migrations/20261219212408_AddEmployees.cs"] =
+                    new("dcfd2f2893ecba5d11d40f372f609348e1e2230d6f6a3a2375a89182eaf17c22", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 ["src/backend/Modules/Organization/GoymenERP.Modules.Organization.Infrastructure/Persistence/Migrations/20261219203049_AddFixedAssets.cs"] =
                 // Regenerated with the optional acquisition date/amount/profile snapshot columns (Sinan #1189 7874116494); same one Down guard (3acc4a72 -> c61327be).
                     new("c61327bef31577558c16ac9e9a42cd2009c19906e866827a4a8918a7730b78b0", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),

@@ -80,6 +80,8 @@ public static class TrainCompletionHostComposition
         services.AddScoped<GoymenERP.Modules.Organization.Application.Contracts.IOrganizationFixedAssetClassSourceV1, GoymenERP.Api.SettingsRuntime.OrganizationFixedAssetClassSourceV1>();
         // İP-15 (Sinan #1189 7874116494): the acquisition amount's scale is the Settings money profile of its own operation.
         services.AddScoped<GoymenERP.Modules.Organization.Application.Contracts.IOrganizationFixedAssetMoneySourceV1, GoymenERP.Api.SettingsRuntime.OrganizationFixedAssetMoneySourceV1>();
+        // İP-15 (Sinan #1189 7874130749): an employee's ERP user link is checked against Identity company membership.
+        services.AddScoped<GoymenERP.Modules.Organization.Application.Contracts.IOrganizationEmployeeUserSourceV1, GoymenERP.Api.OrganizationRuntime.OrganizationEmployeeUserSourceV1>();
         services.AddScoped<PurchaseReceiptAdjustmentParticipantFactoryV1>(provider => (connection, transaction, company, token) =>
             PurchaseReceiptAdjustmentParticipant.EnlistAsync(connection, transaction, company,
                 provider.GetRequiredService<IAuditEventCollector>(), provider.GetRequiredService<IAuditTransactionWriterV1>(), token));
