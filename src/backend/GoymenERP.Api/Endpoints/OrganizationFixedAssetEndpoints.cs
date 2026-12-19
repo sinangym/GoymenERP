@@ -90,6 +90,7 @@ public static class OrganizationFixedAssetEndpoints
                 OrganizationFixedAssetProblemCodesV1.IdempotencyConflict,
                 OrganizationFixedAssetProblemCodesV1.LocationInvalid,
                 OrganizationFixedAssetProblemCodesV1.ClassInvalid,
+                OrganizationFixedAssetProblemCodesV1.MoneyProfileUnavailable,
                 OrganizationFixedAssetProblemCodesV1.NumberExhausted)
             .ProducesErpServiceUnavailable(OrganizationFixedAssetProblemCodesV1.Unavailable)
             .ProducesErpAuthenticatedProblems();
@@ -120,7 +121,8 @@ public static class OrganizationFixedAssetEndpoints
                 OrganizationFixedAssetProblemCodesV1.IdempotencyConflict,
                 OrganizationFixedAssetProblemCodesV1.VersionConflict,
                 OrganizationFixedAssetProblemCodesV1.LocationInvalid,
-                OrganizationFixedAssetProblemCodesV1.ClassInvalid)
+                OrganizationFixedAssetProblemCodesV1.ClassInvalid,
+                OrganizationFixedAssetProblemCodesV1.MoneyProfileUnavailable)
             .ProducesErpServiceUnavailable(OrganizationFixedAssetProblemCodesV1.Unavailable)
             .ProducesErpAuthenticatedProblems();
 

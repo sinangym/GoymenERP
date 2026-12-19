@@ -18,6 +18,19 @@ public sealed partial class OrganizationDbContext
         "[Sequence] BETWEEN 1 AND 999999 AND LEN([Number]) = 10 AND LEFT([Number], 4) = 'DMB-' "
         + "AND RIGHT([Number], 6) NOT LIKE '%[^0-9]%' AND TRY_CAST(RIGHT([Number], 6) AS int) = [Sequence]";
 
+    /// <summary>The acquisition amount, its currency and its money profile snapshot are all present or all absent; an amount
+    /// is a positive plain decimal text and needs its date.</summary>
+    internal const string FixedAssetAcquisitionCheck =
+        "([AcquisitionAmountText] IS NULL AND [AcquisitionCurrencyId] IS NULL AND [AcquisitionCurrencyCode] IS NULL "
+        + "AND [MoneyProfileId] IS NULL AND [MoneyProfileVersion] IS NULL) OR ([AcquisitionAmountText] IS NOT NULL "
+        + "AND [AcquisitionCurrencyId] IS NOT NULL AND [AcquisitionCurrencyId] <> '00000000-0000-0000-0000-000000000000' "
+        + "AND LEN([AcquisitionCurrencyCode]) = 3 AND [MoneyProfileId] IS NOT NULL AND [MoneyProfileVersion] > 0 "
+        + "AND [AcquiredOn] IS NOT NULL AND LEN([AcquisitionAmountText]) BETWEEN 1 AND 64 "
+        + "AND [AcquisitionAmountText] NOT LIKE '%[^0-9.]%' AND LEFT([AcquisitionAmountText], 1) <> '.' "
+        + "AND RIGHT([AcquisitionAmountText], 1) <> '.' "
+        + "AND LEN([AcquisitionAmountText]) - LEN(REPLACE([AcquisitionAmountText], '.', '')) <= 1 "
+        + "AND [AcquisitionAmountText] LIKE '%[1-9]%')";
+
     internal DbSet<FixedAssetRow> FixedAssets => Set<FixedAssetRow>();
 
     internal DbSet<FixedAssetVersionRow> FixedAssetVersions => Set<FixedAssetVersionRow>();
@@ -53,6 +66,7 @@ public sealed partial class OrganizationDbContext
                 "([Custodian] IS NULL OR LEN(LTRIM(RTRIM([Custodian]))) > 0) "
                 + "AND ([SerialNumber] IS NULL OR LEN(LTRIM(RTRIM([SerialNumber]))) > 0) "
                 + "AND ([MikroCode] IS NULL OR LEN(LTRIM(RTRIM([MikroCode]))) > 0)");
+            table.HasCheckConstraint("CK_FixedAssetVersions_Acquisition", FixedAssetAcquisitionCheck);
             table.HasCheckConstraint("CK_FixedAssetVersions_Recorded",
                 "LEN(LTRIM(RTRIM([RecordedBy]))) > 0 AND LEN(LTRIM(RTRIM([Reason]))) > 0");
         });
@@ -63,6 +77,9 @@ public sealed partial class OrganizationDbContext
         version.Property(x => x.SerialNumber).HasMaxLength(OrganizationFixedAssetInputLimitsV1.SerialNumberMaximumLength);
         version.Property(x => x.MikroCode).HasMaxLength(OrganizationFixedAssetInputLimitsV1.MikroCodeMaximumLength);
         version.Property(x => x.Status).HasMaxLength(16).IsUnicode(false).UseCollation(binaryCollation);
+        version.Property(x => x.AcquisitionAmountText).HasMaxLength(OrganizationFixedAssetAcquisitionV1.AmountMaximumLength)
+            .IsUnicode(false).UseCollation(binaryCollation);
+        version.Property(x => x.AcquisitionCurrencyCode).HasMaxLength(3).IsUnicode(false).UseCollation(binaryCollation);
         version.Property(x => x.RecordedBy).HasMaxLength(128);
         version.Property(x => x.Reason).HasMaxLength(OrganizationFixedAssetInputLimitsV1.ReasonMaximumLength);
         version.HasIndex(x => new { x.CompanyId, x.LocationId });

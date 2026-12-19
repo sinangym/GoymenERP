@@ -60,10 +60,23 @@ public static class OrganizationFixedAssetProblemCodesV1
     public const string LocationInvalid = "organization_fixed_asset_location_invalid";
     public const string ClassInvalid = "organization_fixed_asset_class_invalid";
     public const string ClassUnavailable = "organization_fixed_asset_class_unavailable";
+    public const string MoneyProfileUnavailable = "organization_fixed_asset_money_profile_unavailable";
     public const string NumberExhausted = "organization_fixed_asset_number_exhausted";
     public const string IdempotencyConflict = "organization_fixed_asset_idempotency_conflict";
     public const string VersionConflict = "organization_fixed_asset_version_conflict";
     public const string Unavailable = "organization_fixed_asset_unavailable";
+}
+
+/// <summary>
+/// İP-15 (Sinan #1189 7874116494): the optional acquisition date and amount of a card. The amount is a Money: a positive
+/// decimal text in the currency <c>AcquisitionCurrencyId</c> (Settings currency identity), exact at the scale of the Settings
+/// money profile of <see cref="OperationV1"/> on the acquisition date (never rounded). ASSUMPTION-IP15-FA-3 (reversible): an
+/// amount needs its date. There is no invoice link yet (after go-live).
+/// </summary>
+public static class OrganizationFixedAssetAcquisitionV1
+{
+    public const string OperationV1 = "organization.fixed-asset-acquisition.v1";
+    public const int AmountMaximumLength = 64;
 }
 
 /// <summary>
@@ -79,7 +92,10 @@ public sealed record CreateOrganizationFixedAssetRequestV1(
     string? Custodian,
     string? SerialNumber,
     string? MikroCode,
-    string? Reason);
+    string? Reason,
+    DateOnly? AcquiredOn = null,
+    string? AcquisitionAmount = null,
+    Guid? AcquisitionCurrencyId = null);
 
 /// <summary>
 /// A new version of a card: every editable field as it should now stand, the status and the expected version (decimal text).
@@ -94,7 +110,10 @@ public sealed record RecordOrganizationFixedAssetRequestV1(
     string? SerialNumber,
     string? MikroCode,
     string? Status,
-    string? Reason);
+    string? Reason,
+    DateOnly? AcquiredOn = null,
+    string? AcquisitionAmount = null,
+    Guid? AcquisitionCurrencyId = null);
 
 /// <summary>One card as the screen shows it (its latest version). <c>Version</c> is decimal text.</summary>
 public sealed record OrganizationFixedAssetViewV1(
@@ -109,6 +128,10 @@ public sealed record OrganizationFixedAssetViewV1(
     string? SerialNumber,
     string? MikroCode,
     string Status,
+    DateOnly? AcquiredOn,
+    string? AcquisitionAmount,
+    Guid? AcquisitionCurrencyId,
+    string? AcquisitionCurrencyCode,
     string Version,
     string RecordedBy,
     DateTimeOffset RecordedAtUtc);
@@ -126,7 +149,8 @@ public sealed record OrganizationFixedAssetChoiceV1(Guid Id, string Code, string
 public sealed record OrganizationFixedAssetChoicesViewV1(
     IReadOnlyList<OrganizationFixedAssetChoiceV1> Locations,
     bool ClassesAvailable,
-    IReadOnlyList<OrganizationFixedAssetChoiceV1> Classes);
+    IReadOnlyList<OrganizationFixedAssetChoiceV1> Classes,
+    IReadOnlyList<OrganizationFixedAssetChoiceV1> Currencies);
 
 /// <summary>A command's terminal answer (stored for replay). <c>Code</c> is null for a success.</summary>
 public sealed record OrganizationFixedAssetCommandAnswerV1(int StatusCode, string? Code, string Title, string Detail);
@@ -186,6 +210,23 @@ public interface IOrganizationFixedAssetClassSourceV1
 
     /// <summary>The active classes by code, or null when the list cannot be read (fail closed).</summary>
     Task<IReadOnlyList<OrganizationFixedAssetChoiceV1>?> ListActiveAsync(Guid companyId, CancellationToken cancellationToken);
+}
+
+/// <summary>The Settings money profile a card's acquisition amount is exact at (fail closed: <c>null</c> when unavailable).</summary>
+public sealed record OrganizationFixedAssetMoneyProfileV1(Guid CurrencyId, string CurrencyCode, int Scale, Guid ProfileId, long Version);
+
+/// <summary>
+/// The consumer port Organization asks for the money profile of <see cref="OrganizationFixedAssetAcquisitionV1.OperationV1"/>
+/// in one currency on one date. The host adapts the Settings prerequisite provider; the module default and every failure
+/// answer <c>null</c> (fail closed). It carries no authority.
+/// </summary>
+public interface IOrganizationFixedAssetMoneySourceV1
+{
+    Task<OrganizationFixedAssetMoneyProfileV1?> GetAsync(Guid companyId, Guid currencyId, DateOnly effectiveOn,
+        CancellationToken cancellationToken);
+
+    /// <summary>The Settings currency identities an amount may be entered in (Id, ISO code, name); empty when unwired.</summary>
+    IReadOnlyList<OrganizationFixedAssetChoiceV1> Currencies { get; }
 }
 
 /// <summary>The store could not be read or written (503); never a business answer and never consumes the command key.</summary>

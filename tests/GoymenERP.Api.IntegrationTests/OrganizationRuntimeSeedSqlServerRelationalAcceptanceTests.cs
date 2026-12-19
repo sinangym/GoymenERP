@@ -29,7 +29,7 @@ public sealed partial class OrganizationRuntimeSeedSqlServerRelationalAcceptance
         "20261116111056_StageCompanyTaxIdCorrections",
         "20261116185536_AddCompanySetupLifecycleAndMessaging",
         "20261116205304_AddAuthorizedCompanyOpening",
-        "20261219185839_AddFixedAssets",
+        "20261219203049_AddFixedAssets",
     ];
     private const string GdcLegalName =
         "Göymen Demir Çelik İnş. San. ve Tic. Ltd. Şti.";

@@ -31,6 +31,7 @@ export const FIXED_ASSET_PROBLEM = {
   locationInvalid: 'organization_fixed_asset_location_invalid',
   classInvalid: 'organization_fixed_asset_class_invalid',
   numberExhausted: 'organization_fixed_asset_number_exhausted',
+  moneyProfileUnavailable: 'organization_fixed_asset_money_profile_unavailable',
   idempotencyConflict: 'organization_fixed_asset_idempotency_conflict',
   versionConflict: 'organization_fixed_asset_version_conflict',
   unavailable: 'organization_fixed_asset_unavailable',
@@ -45,6 +46,7 @@ export const FIXED_ASSET_INPUT = {
   serialNumberMaximumLength: 100,
   mikroCodeMaximumLength: 64,
   reasonMaximumLength: 4000,
+  amountMaximumLength: 64,
 } as const
 
 export interface FixedAsset {
@@ -59,6 +61,10 @@ export interface FixedAsset {
   readonly serialNumber: string | null
   readonly mikroCode: string | null
   readonly status: FixedAssetStatus
+  readonly acquiredOn: string | null
+  readonly acquisitionAmount: string | null
+  readonly acquisitionCurrencyId: string | null
+  readonly acquisitionCurrencyCode: string | null
   readonly version: string
   readonly recordedBy: string
   readonly recordedAtUtc: string
@@ -74,6 +80,7 @@ export interface FixedAssetChoices {
   readonly locations: readonly FixedAssetChoice[]
   readonly classesAvailable: boolean
   readonly classes: readonly FixedAssetChoice[]
+  readonly currencies: readonly FixedAssetChoice[]
 }
 
 export interface CreateFixedAssetBody {
@@ -84,6 +91,9 @@ export interface CreateFixedAssetBody {
   readonly serialNumber: string | null
   readonly mikroCode: string | null
   readonly reason: string
+  readonly acquiredOn: string | null
+  readonly acquisitionAmount: string | null
+  readonly acquisitionCurrencyId: string | null
 }
 
 export interface RecordFixedAssetBody extends CreateFixedAssetBody {
@@ -92,13 +102,17 @@ export interface RecordFixedAssetBody extends CreateFixedAssetBody {
 }
 
 const NUMBER = /^DMB-[0-9]{6}$/
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/
+const AMOUNT = /^[0-9]+(\.[0-9]+)?$/
+const CURRENCY_CODE = /^[A-Z]{3}$/
 const POSITIVE_VERSION = /^[1-9][0-9]*$/
 const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/
 // eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/
 
 const ROW_FIELDS = ['id', 'number', 'name', 'locationId', 'locationCode', 'locationName', 'classId', 'custodian',
-  'serialNumber', 'mikroCode', 'status', 'version', 'recordedBy', 'recordedAtUtc'] as const
+  'serialNumber', 'mikroCode', 'status', 'acquiredOn', 'acquisitionAmount', 'acquisitionCurrencyId', 'acquisitionCurrencyCode',
+  'version', 'recordedBy', 'recordedAtUtc'] as const
 const CHOICE_FIELDS = ['id', 'code', 'name'] as const
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -129,6 +143,17 @@ export function normalizeFixedAssetText(text: string, maximum: number, required:
   return trimmed.length > maximum || CONTROL.test(trimmed) ? undefined : trimmed
 }
 
+function isDateOnly(value: unknown): value is string {
+  if (typeof value !== 'string' || !DATE_ONLY.test(value)) return false
+  const parsed = new Date(`${value}T00:00:00Z`)
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value
+}
+
+/** A positive plain decimal text as the server accepts it; never converted to a Number (money stays text). */
+export function isFixedAssetAmount(value: unknown): value is string {
+  return typeof value === 'string' && value.length <= FIXED_ASSET_INPUT.amountMaximumLength && AMOUNT.test(value) && /[1-9]/.test(value)
+}
+
 function decodeRow(raw: unknown): FixedAsset | null {
   if (!isRecord(raw) || !hasExactKeys(raw, ROW_FIELDS)) return null
   const r = raw
@@ -140,6 +165,12 @@ function decodeRow(raw: unknown): FixedAsset | null {
   if (!isOptionalText(r.serialNumber, FIXED_ASSET_INPUT.serialNumberMaximumLength)) return null
   if (!isOptionalText(r.mikroCode, FIXED_ASSET_INPUT.mikroCodeMaximumLength)) return null
   if (!FIXED_ASSET_STATUS.includes(r.status as FixedAssetStatus)) return null
+  if (r.acquiredOn !== null && !isDateOnly(r.acquiredOn)) return null
+  const hasAmount = r.acquisitionAmount !== null
+  if (hasAmount) {
+    if (!isFixedAssetAmount(r.acquisitionAmount) || !isGuid(r.acquisitionCurrencyId) || r.acquiredOn === null) return null
+    if (typeof r.acquisitionCurrencyCode !== 'string' || !CURRENCY_CODE.test(r.acquisitionCurrencyCode)) return null
+  } else if (r.acquisitionCurrencyId !== null || r.acquisitionCurrencyCode !== null) return null
   if (typeof r.version !== 'string' || !POSITIVE_VERSION.test(r.version)) return null
   if (typeof r.recordedBy !== 'string' || r.recordedBy.trim().length === 0) return null
   if (typeof r.recordedAtUtc !== 'string' || !INSTANT.test(r.recordedAtUtc) || Number.isNaN(Date.parse(r.recordedAtUtc))) return null
@@ -155,6 +186,10 @@ function decodeRow(raw: unknown): FixedAsset | null {
     serialNumber: r.serialNumber,
     mikroCode: r.mikroCode,
     status: r.status as FixedAssetStatus,
+    acquiredOn: r.acquiredOn as string | null,
+    acquisitionAmount: r.acquisitionAmount as string | null,
+    acquisitionCurrencyId: typeof r.acquisitionCurrencyId === 'string' ? r.acquisitionCurrencyId.toLowerCase() : null,
+    acquisitionCurrencyCode: r.acquisitionCurrencyCode as string | null,
     version: r.version,
     recordedBy: r.recordedBy,
     recordedAtUtc: r.recordedAtUtc,
@@ -190,10 +225,12 @@ function decodeChoices(raw: unknown): FixedAssetChoice[] | null {
 }
 
 export function decodeFixedAssetChoices(raw: unknown): FixedAssetChoices | null {
-  if (!isRecord(raw) || !hasExactKeys(raw, ['locations', 'classesAvailable', 'classes'])) return null
+  if (!isRecord(raw) || !hasExactKeys(raw, ['locations', 'classesAvailable', 'classes', 'currencies'])) return null
   const locations = decodeChoices(raw.locations)
   const classes = decodeChoices(raw.classes)
-  if (locations === null || classes === null || typeof raw.classesAvailable !== 'boolean') return null
+  const currencies = decodeChoices(raw.currencies)
+  if (locations === null || classes === null || currencies === null || typeof raw.classesAvailable !== 'boolean') return null
   if (!raw.classesAvailable && classes.length > 0) return null
-  return { locations, classesAvailable: raw.classesAvailable, classes }
+  if (currencies.some((currency) => !CURRENCY_CODE.test(currency.code))) return null
+  return { locations, classesAvailable: raw.classesAvailable, classes, currencies }
 }

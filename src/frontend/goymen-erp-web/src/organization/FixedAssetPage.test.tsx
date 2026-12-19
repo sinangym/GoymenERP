@@ -24,6 +24,7 @@ const PATH = '/ayarlar/organizasyon/demirbaslar'
 const CARD = 'cccccccc-0000-4000-8000-00000000002a'
 const LOCATION = 'cccccccc-0000-4000-8000-00000000002b'
 const CLASS = 'cccccccc-0000-4000-8000-00000000002c'
+const TRY_ID = 'cccccccc-0000-4000-8000-00000000002d'
 
 function reset() {
   vi.unstubAllGlobals()
@@ -62,6 +63,10 @@ const card = () => ({
   serialNumber: 'SN-1',
   mikroCode: null,
   status: 'InUse',
+  acquiredOn: '2026-12-01',
+  acquisitionAmount: '1250.5',
+  acquisitionCurrencyId: TRY_ID,
+  acquisitionCurrencyCode: 'TRY',
   version: '2',
   recordedBy: IDENTITY.userId,
   recordedAtUtc: '2026-12-19T09:00:00+00:00',
@@ -70,6 +75,7 @@ const choices = () => ({
   locations: [{ id: LOCATION, code: 'SYN-DEPO', name: 'SENTETIK depo' }],
   classesAvailable: true,
   classes: [{ id: CLASS, code: 'TASIT', name: 'SENTETIK Taşıt' }],
+  currencies: [{ id: TRY_ID, code: 'TRY', name: 'Türk lirası' }],
 })
 
 function install(respond: (url: string, init: RequestInit | undefined) => Response | Promise<Response> | undefined) {
@@ -94,6 +100,7 @@ describe('Fixed assets — reads', () => {
     expect(within(row).getByText('SENTETIK Taşıt')).toBeTruthy()
     expect(within(row).getByText('SYN-DEPO — SENTETIK depo')).toBeTruthy()
     expect(within(row).getByText(FIXED_ASSET_STATUS_LABEL.InUse)).toBeTruthy()
+    expect(within(row).getByText('2026-12-01 · 1250.5 TRY')).toBeTruthy()
     const reads = recorded.filter((request) => request.url.includes('/organization/fixed-assets'))
     expect(reads).toHaveLength(2)
     for (const read of reads) expect(read.headers['X-Company-Id']).toBe(COMPANY_A)
@@ -127,6 +134,9 @@ describe('Fixed assets — reads', () => {
       { fixedAssets: [{ ...good, amount: '100' }] },
       { fixedAssets: [good, { ...good, number: 'DMB-000002' }] },
       { fixedAssets: [{ ...good, version: 2 }] },
+      { fixedAssets: [{ ...good, acquisitionAmount: 1250.5 }] },
+      { fixedAssets: [{ ...good, acquisitionCurrencyId: null }] },
+      { fixedAssets: [{ ...good, acquiredOn: null }] },
     ]) {
       install((url, init) => (isList(url, init) ? json(body) : undefined))
       renderAt(PATH)
@@ -145,6 +155,20 @@ describe('Fixed assets — reads', () => {
 })
 
 describe('Fixed assets — commands', () => {
+  it('holds back an amount without a currency or date', async () => {
+    const user = userEvent.setup()
+    const recorded = install((url, init) => (isList(url, init) ? json({ fixedAssets: [] }) : undefined))
+    renderAt(PATH)
+    await user.click(await screen.findByRole('button', { name: T.add }))
+    await user.type(screen.getByLabelText(T.nameLabel, { exact: false }), 'SENTETIK')
+    await user.selectOptions(screen.getByLabelText(T.locationLabel, { exact: false }), LOCATION)
+    await user.type(screen.getByLabelText(T.amountLabel, { exact: false }), '100')
+    await user.type(screen.getByLabelText(T.reasonLabel, { exact: false }), 'SENTETIK')
+    await user.click(screen.getByRole('button', { name: T.save }))
+    expect(await screen.findByText(T.amountInvalid)).toBeTruthy()
+    expect(commands(recorded)).toEqual([])
+  })
+
   it('opens a card from empty fields and sends exactly what was chosen', async () => {
     const user = userEvent.setup()
     const recorded = install((url, init) => (isList(url, init) ? json({ fixedAssets: [] }) : isCreate(url, init) ? noContent() : undefined))
@@ -156,6 +180,9 @@ describe('Fixed assets — commands', () => {
     await user.selectOptions(screen.getByLabelText(T.locationLabel, { exact: false }), LOCATION)
     await user.selectOptions(screen.getByLabelText(T.classLabel, { exact: false }), CLASS)
     await user.type(screen.getByLabelText(T.custodianLabel, { exact: false }), ' SENTETIK Kişi ')
+    await user.type(screen.getByLabelText(T.acquiredOnLabel, { exact: false }), '2026-12-10')
+    await user.type(screen.getByLabelText(T.amountLabel, { exact: false }), '1250.50')
+    await user.selectOptions(screen.getByLabelText(T.currencyLabel, { exact: false }), TRY_ID)
     await user.type(screen.getByLabelText(T.reasonLabel, { exact: false }), 'SENTETIK alış')
     await user.click(screen.getByRole('button', { name: T.save }))
 
@@ -170,6 +197,9 @@ describe('Fixed assets — commands', () => {
       serialNumber: null,
       mikroCode: null,
       reason: 'SENTETIK alış',
+      acquiredOn: '2026-12-10',
+      acquisitionAmount: '1250.50',
+      acquisitionCurrencyId: TRY_ID,
     })
     expect(command.headers['X-Company-Id']).toBe(COMPANY_A)
     expect(command.headers['Idempotency-Key']).toMatch(/.+/)
@@ -220,6 +250,9 @@ describe('Fixed assets — commands', () => {
       serialNumber: 'SN-1',
       mikroCode: null,
       reason: 'SENTETIK elden çıkarma',
+      acquiredOn: '2026-12-01',
+      acquisitionAmount: '1250.5',
+      acquisitionCurrencyId: TRY_ID,
       expectedVersion: '2',
       status: 'Disposed',
     })

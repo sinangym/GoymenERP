@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using GoymenERP.BuildingBlocks.Monetary;
 using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Audit.Application.Contracts;
@@ -37,6 +38,7 @@ internal sealed class OrganizationFixedAssetService(
     IErpAuthorityRevalidationService revalidation,
     IAuditEventCollector auditEvents,
     IOrganizationFixedAssetClassSourceV1 classes,
+    IOrganizationFixedAssetMoneySourceV1 money,
     TimeProvider timeProvider,
     ILogger<OrganizationFixedAssetService> logger) : IOrganizationFixedAssetServiceV1
 {
@@ -66,7 +68,8 @@ internal sealed class OrganizationFixedAssetService(
             var latest = Latest(snapshot);
             var location = locations.GetValueOrDefault(latest.LocationId) ?? throw new OrganizationFixedAssetUnavailableException();
             return new OrganizationFixedAssetViewV1(snapshot.Card.Id, snapshot.Card.Number, latest.Name, latest.LocationId,
-                location.Code, location.Name, latest.ClassId, latest.Custodian, latest.SerialNumber, latest.MikroCode, latest.Status, Text(latest.Version),
+                location.Code, location.Name, latest.ClassId, latest.Custodian, latest.SerialNumber, latest.MikroCode, latest.Status,
+                latest.AcquiredOn, latest.AcquisitionAmountText, latest.AcquisitionCurrencyId, latest.AcquisitionCurrencyCode, Text(latest.Version),
                 latest.RecordedBy, latest.RecordedAtUtc);
         }).ToArray());
     }
@@ -91,7 +94,7 @@ internal sealed class OrganizationFixedAssetService(
         }
 
         await RequireStillAsync(Permission, companyId, cancellationToken);
-        return new OrganizationFixedAssetChoicesViewV1(locations, active is not null, active ?? []);
+        return new OrganizationFixedAssetChoicesViewV1(locations, active is not null, active ?? [], money.Currencies);
     }
 
     public async Task<OrganizationFixedAssetCommandResultV1> CreateAsync(CreateOrganizationFixedAssetRequestV1 request,
@@ -102,7 +105,8 @@ internal sealed class OrganizationFixedAssetService(
         var companyId = RequireContextCompany();
         var scope = await RequireAsync(Permission, companyId, cancellationToken);
         if (Shape(request.Name, request.LocationId, request.ClassId, request.Custodian, request.SerialNumber, request.MikroCode,
-                OrganizationFixedAssetStatusesV1.InUse, request.Reason, out var card) is { } refusal)
+                OrganizationFixedAssetStatusesV1.InUse, request.Reason, request.AcquiredOn, request.AcquisitionAmount,
+                request.AcquisitionCurrencyId, out var card) is { } refusal)
         {
             return Unstored(refusal, metadata);
         }
@@ -118,6 +122,13 @@ internal sealed class OrganizationFixedAssetService(
         if (await ReferenceRefusalAsync(companyId, card, cancellationToken) is { } referenceRefusal)
         {
             return Done("create", metadata, null, await StoreRefusalAsync(CreateCommandName, referenceRefusal, keyHash,
+                requestHash, metadata, Permission, companyId, cancellationToken));
+        }
+
+        var (moneyRefusal, profile) = await ResolveMoneyAsync(companyId, card, null, cancellationToken);
+        if (moneyRefusal is not null)
+        {
+            return Done("create", metadata, null, await StoreRefusalAsync(CreateCommandName, moneyRefusal, keyHash,
                 requestHash, metadata, Permission, companyId, cancellationToken));
         }
 
@@ -142,7 +153,7 @@ internal sealed class OrganizationFixedAssetService(
                 CreatedAtUtc = now,
                 CreatedBy = metadata.ActorId,
             };
-            var version = card.ToRow(companyId, row.Id, 1, now, metadata.ActorId);
+            var version = card.ToRow(companyId, row.Id, 1, now, metadata.ActorId, profile);
             dbContext.FixedAssets.Add(row);
             dbContext.FixedAssetVersions.Add(version);
             Audit(CreatedEvent, "Create", companyId, row.Id, null, 1, scope, "{}", Image(row, version), card.Reason,
@@ -198,7 +209,8 @@ internal sealed class OrganizationFixedAssetService(
         }
 
         if (Shape(request.Name, request.LocationId, request.ClassId, request.Custodian, request.SerialNumber, request.MikroCode,
-                request.Status, request.Reason, out var card) is { } refusal)
+                request.Status, request.Reason, request.AcquiredOn, request.AcquisitionAmount, request.AcquisitionCurrencyId,
+                out var card) is { } refusal)
         {
             return Unstored(refusal, metadata);
         }
@@ -244,7 +256,15 @@ internal sealed class OrganizationFixedAssetService(
                 keyHash, requestHash, metadata, Permission, companyId, cancellationToken));
         }
 
-        var next = card.ToRow(companyId, fixedAssetId, checked(current.Version + 1), timeProvider.GetUtcNow(), metadata.ActorId);
+        var (moneyRefusal, profile) = await ResolveMoneyAsync(companyId, card, current, cancellationToken);
+        if (moneyRefusal is not null)
+        {
+            return Done("record", metadata, fixedAssetId, await StoreRefusalAsync(RecordCommandName, moneyRefusal,
+                keyHash, requestHash, metadata, Permission, companyId, cancellationToken));
+        }
+
+        var next = card.ToRow(companyId, fixedAssetId, checked(current.Version + 1), timeProvider.GetUtcNow(), metadata.ActorId,
+            profile);
         dbContext.FixedAssetVersions.Add(next);
         Audit(RecordedEvent, "RecordVersion", companyId, fixedAssetId, current.Version, next.Version, scope,
             JsonSerializer.Serialize(Image(snapshot.Card, current), Json), Image(snapshot.Card, next), card.Reason,
@@ -263,10 +283,20 @@ internal sealed class OrganizationFixedAssetService(
         string? SerialNumber,
         string? MikroCode,
         string Status,
-        string Reason)
+        string Reason,
+        DateOnly? AcquiredOn,
+        string? AcquisitionAmount,
+        Guid? AcquisitionCurrencyId)
     {
-        public FixedAssetVersionRow ToRow(Guid companyId, Guid fixedAssetId, long version, DateTimeOffset now, string actor) => new FixedAssetVersionRow
+        public FixedAssetVersionRow ToRow(Guid companyId, Guid fixedAssetId, long version, DateTimeOffset now, string actor,
+            OrganizationFixedAssetMoneyProfileV1? profile) => new FixedAssetVersionRow
         {
+            AcquiredOn = AcquiredOn,
+            AcquisitionAmountText = AcquisitionAmount,
+            AcquisitionCurrencyId = AcquisitionAmount is null ? null : AcquisitionCurrencyId,
+            AcquisitionCurrencyCode = AcquisitionAmount is null ? null : profile!.CurrencyCode,
+            MoneyProfileId = AcquisitionAmount is null ? null : profile!.ProfileId,
+            MoneyProfileVersion = AcquisitionAmount is null ? null : profile!.Version,
             CompanyId = companyId,
             FixedAssetId = fixedAssetId,
             Version = version,
@@ -287,13 +317,36 @@ internal sealed class OrganizationFixedAssetService(
             && string.Equals(Custodian, row.Custodian, StringComparison.Ordinal)
             && string.Equals(SerialNumber, row.SerialNumber, StringComparison.Ordinal)
             && string.Equals(MikroCode, row.MikroCode, StringComparison.Ordinal)
-            && string.Equals(Status, row.Status, StringComparison.Ordinal);
+            && string.Equals(Status, row.Status, StringComparison.Ordinal)
+            && AcquiredOn == row.AcquiredOn
+            && string.Equals(AcquisitionAmount, row.AcquisitionAmountText, StringComparison.Ordinal)
+            && (AcquisitionAmount is null || AcquisitionCurrencyId == row.AcquisitionCurrencyId);
     }
 
     private static OrganizationFixedAssetCommandAnswerV1? Shape(string? name, Guid? locationId, Guid? classId, string? custodian,
-        string? serialNumber, string? mikroCode, string? status, string? reason, out CardInput card)
+        string? serialNumber, string? mikroCode, string? status, string? reason, DateOnly? acquiredOn, string? acquisitionAmount,
+        Guid? acquisitionCurrencyId, out CardInput card)
     {
         card = null!;
+        string? amountText = null;
+        if (acquisitionAmount is not null || acquisitionCurrencyId is not null)
+        {
+            if (acquisitionAmount is null || acquisitionCurrencyId is not { } currency || currency == Guid.Empty)
+            {
+                return Answers.Invalid("Alış tutarı ve para birimi birlikte verilir; ikisi de boş bırakılabilir.");
+            }
+
+            if (acquiredOn is null)
+            {
+                return Answers.Invalid("Alış tutarı verildiğinde alış tarihi de zorunludur.");
+            }
+
+            if (!TryAmount(acquisitionAmount, out amountText))
+            {
+                return Answers.Invalid("Alış tutarı sıfırdan büyük, işaretsiz ve noktalı ondalık bir sayı metni olmalıdır.");
+            }
+        }
+
         if (!TryText(name, OrganizationFixedAssetInputLimitsV1.NameMaximumLength, required: true, out var normalizedName))
         {
             return Answers.Invalid($"Ad zorunludur: 1-{Text(OrganizationFixedAssetInputLimitsV1.NameMaximumLength)} karakter, kontrol karakteri içermez.");
@@ -334,8 +387,65 @@ internal sealed class OrganizationFixedAssetService(
         }
 
         card = new CardInput(normalizedName!, location, classId, normalizedCustodian, normalizedSerial, normalizedMikro, status!,
-            trimmedReason);
+            trimmedReason, acquiredOn, amountText, amountText is null ? null : acquisitionCurrencyId);
         return null;
+    }
+
+    /// <summary>A positive plain decimal text ("1250.50"); normalized without trailing zeros ("1250.5"). Never rounded.</summary>
+    private static bool TryAmount(string text, out string? normalized)
+    {
+        normalized = null;
+        if (text.Length is 0 or > OrganizationFixedAssetAcquisitionV1.AmountMaximumLength
+            || !System.Text.RegularExpressions.Regex.IsMatch(text, "^[0-9]+(\\.[0-9]+)?$")
+            || !decimal.TryParse(text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value)
+            || value <= 0m)
+        {
+            return false;
+        }
+
+        normalized = (value / 1.0000000000000000000000000000m).ToString(CultureInfo.InvariantCulture);
+        return true;
+    }
+
+    /// <summary>
+    /// The money profile an amount is exact at. No amount: nothing to resolve. An amount, currency and date unchanged on the
+    /// card keep the stored snapshot; anything new is asked from Settings (fail closed) and must fit its scale exactly.
+    /// </summary>
+    private async Task<(OrganizationFixedAssetCommandAnswerV1? Refusal, OrganizationFixedAssetMoneyProfileV1? Profile)> ResolveMoneyAsync(
+        Guid companyId, CardInput card, FixedAssetVersionRow? current, CancellationToken cancellationToken)
+    {
+        if (card.AcquisitionAmount is null)
+        {
+            return (null, null);
+        }
+
+        if (current is { AcquisitionAmountText: { } storedAmount, AcquisitionCurrencyId: { } storedCurrency,
+                AcquisitionCurrencyCode: { } storedCode, MoneyProfileId: { } storedProfile, MoneyProfileVersion: { } storedVersion }
+            && string.Equals(storedAmount, card.AcquisitionAmount, StringComparison.Ordinal)
+            && storedCurrency == card.AcquisitionCurrencyId && current.AcquiredOn == card.AcquiredOn)
+        {
+            return (null, new OrganizationFixedAssetMoneyProfileV1(storedCurrency, storedCode, 0, storedProfile, storedVersion));
+        }
+
+        OrganizationFixedAssetMoneyProfileV1? profile;
+        try
+        {
+            profile = await money.GetAsync(companyId, card.AcquisitionCurrencyId!.Value, card.AcquiredOn!.Value, cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException and not UnauthorizedAccessException)
+        {
+            profile = null;
+        }
+
+        if (profile is null || profile.CurrencyId != card.AcquisitionCurrencyId)
+        {
+            return (Answers.MoneyProfileUnavailable(), null);
+        }
+
+        var amount = decimal.Parse(card.AcquisitionAmount, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture);
+        return Money.TryOf(amount, profile.CurrencyId, profile.Scale, out _)
+            ? (null, profile)
+            : (Answers.Invalid($"Alış tutarı bu para biriminde en fazla {Text(profile.Scale)} ondalık taşıyabilir; yuvarlanmaz."), null);
     }
 
     private static bool TryText(string? value, int maximumLength, bool required, out string? normalized)
@@ -434,6 +544,11 @@ internal sealed class OrganizationFixedAssetService(
         version.SerialNumber,
         version.MikroCode,
         version.Status,
+        version.AcquiredOn,
+        version.AcquisitionAmountText,
+        version.AcquisitionCurrencyId,
+        version.MoneyProfileId,
+        version.MoneyProfileVersion,
     };
 
     /// <summary>The latest version of a stored card; one without a well-formed version is malformed data (503).</summary>
@@ -725,6 +840,10 @@ internal sealed class OrganizationFixedAssetService(
         public static OrganizationFixedAssetCommandAnswerV1 ClassInvalid() =>
             Problem(409, OrganizationFixedAssetProblemCodesV1.ClassInvalid, "Sınıf geçersiz.",
                 "Sınıf bu şirketin demirbaş sınıfları listesinde aktif bir kayıt olmalıdır.");
+
+        public static OrganizationFixedAssetCommandAnswerV1 MoneyProfileUnavailable() =>
+            Problem(409, OrganizationFixedAssetProblemCodesV1.MoneyProfileUnavailable, "Para profili yok.",
+                "Bu para birimi ve tarih için demirbaş alış tutarı para profili Ayarlar'da tanımlı değil; tutarı boş bırakın veya profili tanımlatın.");
 
         public static OrganizationFixedAssetCommandAnswerV1 NumberExhausted() =>
             Problem(409, OrganizationFixedAssetProblemCodesV1.NumberExhausted, "Numara aralığı doldu.",

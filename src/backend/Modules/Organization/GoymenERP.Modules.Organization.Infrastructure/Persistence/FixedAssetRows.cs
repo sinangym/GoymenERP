@@ -29,6 +29,12 @@ internal sealed class FixedAssetVersionRow : ICompanyOwnedRecord
     public string? SerialNumber { get; set; }
     public string? MikroCode { get; set; }
     public string Status { get; set; } = string.Empty;
+    public DateOnly? AcquiredOn { get; set; }
+    public string? AcquisitionAmountText { get; set; }
+    public Guid? AcquisitionCurrencyId { get; set; }
+    public string? AcquisitionCurrencyCode { get; set; }
+    public Guid? MoneyProfileId { get; set; }
+    public long? MoneyProfileVersion { get; set; }
     public DateTimeOffset RecordedAtUtc { get; set; }
     public string RecordedBy { get; set; } = string.Empty;
     public string Reason { get; set; } = string.Empty;

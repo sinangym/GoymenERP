@@ -3,7 +3,7 @@
  "schema": "contracts/ai/release-knowledge-v1.schema.json",
  "generator": "tools/generate_ai_release_knowledge.py",
  "source_root": "docs/release-knowledge",
- "source_set_sha256": "4d9cd5e71565a57d731e27c1d97d3b299c4d7a9f3b4a5c31c22f4307691325e2",
+ "source_set_sha256": "cb410997bf1ffdcf8917ea8e075f65db2d32614d859a69f937d3c8171a900c7b",
  "sources": [
   {
    "path": "docs/release-knowledge/RK-AI-BELGEDEN-TASLAK-DIS-MODEL.md",
@@ -31,7 +31,7 @@
   },
   {
    "path": "docs/release-knowledge/RK-ORGANIZASYON-DEMIRBAS-KARTI.md",
-   "sha256": "ccd7a6d2b6c8fd3b44ac9bc5031eed777e3a4a8b1251ee89b196bd7894a6c879"
+   "sha256": "5253ec67a633a0914b149a56ef0124df2cd5b92397baaf56f63cf845958d6264"
   },
   {
    "path": "docs/release-knowledge/RK-WORK-IS-KUTUSU.md",
@@ -141,8 +141,8 @@
   },
   {
    "id": "RK-ORGANIZASYON-DEMIRBAS-KARTI",
-   "title": "Demirbaş kartı: numara, ad, sınıf, konum, zimmet",
-   "text": "Ayarlar > Organizasyon > Demirbaş kartları ekranında şirketin demirbaşları tutulur. Yeni kart açılırken numarayı sistem verir (DMB- ve altı haneli sıra numarası); numara sonradan değişmez ve etikete basılabilir. Kartta ad, konum (şirketin aktif lokasyonlarından biri), isteğe bağlı sınıf (Demirbaş sınıfları listesinden), zimmetli kişi, seri no ve Mikro sabit kıymet kodu bulunur.\n\nKart silinmez. Değişiklikler gerekçeyle yeni sürüm olarak kaydedilir ve denetim kaydına geçer. Durum kullanımda, arızalı ya da elden çıkarıldı olabilir; kullanılmayan demirbaş \"elden çıkarıldı\" olarak kaydedilir. Amortisman, tutar ve resmî defter Mikro'da kalır; kartta tutar alanı yoktur. Alış faturası bağı, alış tarihi ve tutarı bu sürümde yoktur.\n\nEkranı yalnız `organization.fixed-assets.manage` iznine sahip kişi açar; bu izin hiçbir role hazır verilmez.",
+   "title": "Demirbaş kartı: numara, ad, sınıf, konum, zimmet, alış bilgisi",
+   "text": "Ayarlar > Organizasyon > Demirbaş kartları ekranında şirketin demirbaşları tutulur. Yeni kart açılırken numarayı sistem verir (DMB- ve altı haneli sıra numarası); numara sonradan değişmez ve etikete basılabilir. Kartta ad, konum (şirketin aktif lokasyonlarından biri), isteğe bağlı sınıf (Demirbaş sınıfları listesinden), zimmetli kişi, seri no ve Mikro sabit kıymet kodu bulunur.\n\nAlış tarihi ve alış tutarı isteğe bağlıdır. Tutar girilirse para birimi ve alış tarihi de girilir. Tutar, Ayarlar > Para profilleri'ndeki \"Demirbaş alış tutarı\" profilinin ondalık sayısına tam uymalıdır; yuvarlanmaz. O para birimi ve tarih için profil tanımlı değilse tutar kabul edilmez, kart tutarsız kaydedilebilir. Alış faturası bağlantısı canlıdan sonra gelecektir.\n\nKart silinmez. Değişiklikler gerekçeyle yeni sürüm olarak kaydedilir ve denetim kaydına geçer. Durum kullanımda, arızalı ya da elden çıkarıldı olabilir; kullanılmayan demirbaş \"elden çıkarıldı\" olarak kaydedilir. Amortisman ve resmî defter Mikro'da kalır.\n\nEkranı yalnız `organization.fixed-assets.manage` iznine sahip kişi açar; bu izin hiçbir role hazır verilmez.",
    "required_permissions": [
     "organization.fixed-assets.manage"
    ],

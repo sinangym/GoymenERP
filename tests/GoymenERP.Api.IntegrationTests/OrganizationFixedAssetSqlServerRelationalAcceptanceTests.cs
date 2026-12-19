@@ -66,6 +66,7 @@ public sealed class OrganizationFixedAssetSqlServerRelationalAcceptanceTests
         await run.CommandAsync(editor, Classes + "/entries", "class", new CreateSettingsReferenceListEntryRequestV1("TASIT", "SENTETIK Taşıt", "SENTETIK"));
         var choices = await run.GetAsync<OrganizationFixedAssetChoicesViewV1>(editor, Root + "/choices");
         Assert.True(choices.ClassesAvailable);
+        Assert.Equal(["EUR", "TRY", "USD"], choices.Currencies.Select(currency => currency.Code).Order(StringComparer.Ordinal));
         var vehicle = Assert.Single(choices.Classes);
         Assert.Contains(choices.Locations, choice => choice.Id == location);
         Assert.DoesNotContain(choices.Locations, choice => choice.Id == foreignLocation);
@@ -107,6 +108,60 @@ public sealed class OrganizationFixedAssetSqlServerRelationalAcceptanceTests
         var otherLocation = await run.LocationAsync(CompanyB, "OSM-H0");
         await run.CommandAsync(other, Root, "b-first", card with { LocationId = otherLocation });
         Assert.Equal("DMB-000001", Assert.Single((await run.ReadAsync(other)).FixedAssets).Number);
+    }
+
+    [SqlServerFact]
+    public async Task An_acquisition_amount_is_refused_without_its_money_profile_and_kept_exact_at_the_authored_scale()
+    {
+        await using var run = await HostRun.StartAsync();
+        var subject = await run.GrantAsync(TestUsers.CompanyA, CompanyA, Manage);
+        await run.GrantAsync(TestUsers.CompanyA, CompanyA, SettingsMoneyProfilePermissionManifestV1.Manage);
+        using var client = run.Client(subject, CompanyA);
+        var location = await run.LocationAsync(CompanyA, "OSM-H0");
+        var profiles = await run.GetAsync<MoneyProfileViewV1>(client, SettingsMoneyProfileEndpoints.MoneyProfilesPath);
+        var target = Assert.Single(profiles.Profiles, series => series.Operation == OrganizationFixedAssetAcquisitionV1.OperationV1
+            && series.CurrencyCode == "TRY");
+        Assert.Equal("0", target.Version);
+        var card = new CreateOrganizationFixedAssetRequestV1("SENTETIK Pres", location, null, null, null, null, "SENTETIK alış",
+            profiles.Today, "1250.50", target.CurrencyId);
+
+        using (var noDate = await client.SendAsync(Json(Root, "no-date", card with { AcquiredOn = null })))
+            await ProblemAsync(noDate, HttpStatusCode.BadRequest, OrganizationFixedAssetProblemCodesV1.RequestInvalid);
+        using (var noCurrency = await client.SendAsync(Json(Root, "no-currency", card with { AcquisitionCurrencyId = null })))
+            await ProblemAsync(noCurrency, HttpStatusCode.BadRequest, OrganizationFixedAssetProblemCodesV1.RequestInvalid);
+        using (var negative = await client.SendAsync(Json(Root, "negative", card with { AcquisitionAmount = "-5" })))
+            await ProblemAsync(negative, HttpStatusCode.BadRequest, OrganizationFixedAssetProblemCodesV1.RequestInvalid);
+        using (var noProfile = await client.SendAsync(Json(Root, "no-profile", card)))
+            await ProblemAsync(noProfile, HttpStatusCode.Conflict, OrganizationFixedAssetProblemCodesV1.MoneyProfileUnavailable);
+        Assert.Equal(0, await run.CountAsync("SELECT COUNT(*) FROM [organization].[FixedAssets]"));
+
+        await run.CommandAsync(client, SettingsMoneyProfileEndpoints.MoneyProfilesPath + "/versions", "profile",
+            new RecordMoneyProfileRequestV1("0", target.CurrencyId, OrganizationFixedAssetAcquisitionV1.OperationV1, 2, null, true,
+                "SENTETIK demirbaş alış tutarı profili"));
+        using (var tooPrecise = await client.SendAsync(Json(Root, "precise", card with { AcquisitionAmount = "1250.555" })))
+            await ProblemAsync(tooPrecise, HttpStatusCode.BadRequest, OrganizationFixedAssetProblemCodesV1.RequestInvalid);
+        await run.CommandAsync(client, Root, "with-amount", card);
+        await run.CommandAsync(client, Root, "without-amount", card with { Name = "SENTETIK Masa", AcquisitionAmount = null,
+            AcquisitionCurrencyId = null });
+
+        var rows = (await run.ReadAsync(client)).FixedAssets;
+        Assert.Equal((profiles.Today, "1250.5", target.CurrencyId, "TRY"),
+            (rows[0].AcquiredOn, rows[0].AcquisitionAmount, rows[0].AcquisitionCurrencyId, rows[0].AcquisitionCurrencyCode));
+        Assert.Equal((profiles.Today, (string?)null, (string?)null), (rows[1].AcquiredOn, rows[1].AcquisitionAmount, rows[1].AcquisitionCurrencyCode));
+        Assert.Equal(1, await run.CountAsync(
+            "SELECT COUNT(*) FROM [organization].[FixedAssetVersions] WHERE [MoneyProfileId] IS NOT NULL AND [MoneyProfileVersion] = 1"));
+
+        // An unchanged amount keeps its stored snapshot on a new version; a half-filled amount is refused by the store too.
+        var versions = $"{Root}/{rows[0].Id:D}/versions";
+        await run.CommandAsync(client, versions, "fault", new RecordOrganizationFixedAssetRequestV1("1", "SENTETIK Pres", location, null,
+            null, null, null, "Faulty", "SENTETIK arıza", profiles.Today, "1250.50", target.CurrencyId));
+        Assert.Equal(2, await run.CountAsync(
+            "SELECT COUNT(*) FROM [organization].[FixedAssetVersions] WHERE [AcquisitionAmountText] = '1250.5'"));
+        var halfFilled = await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync($"""
+            INSERT INTO [organization].[FixedAssetVersions] ([CompanyId], [FixedAssetId], [Version], [Name], [LocationId], [Status], [AcquisitionAmountText], [RecordedAtUtc], [RecordedBy], [Reason])
+            VALUES ('{CompanyA:D}', '{rows[1].Id:D}', 2, N'SENTETIK', '{location:D}', 'InUse', '10', SYSDATETIMEOFFSET(), N'SENTETIK', N'SENTETIK');
+            """));
+        Assert.Equal(547, halfFilled.Number);
     }
 
     [SqlServerFact]

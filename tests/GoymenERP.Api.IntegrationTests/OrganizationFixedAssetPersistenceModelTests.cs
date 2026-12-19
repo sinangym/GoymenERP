@@ -44,9 +44,18 @@ public sealed class OrganizationFixedAssetPersistenceModelTests
         Assert.Equal([("FixedAssetRow", "CompanyId,FixedAssetId", DeleteBehavior.Restrict), ("Location", "CompanyId,LocationId", DeleteBehavior.Restrict)], keys);
         Assert.Equal(OrganizationDbContext.FixedAssetStatusCheck,
             version.GetCheckConstraints().Single(check => check.Name == "CK_FixedAssetVersions_Status").Sql);
+        // Sinan #1189 7874116494: the optional acquisition amount is the only money column; no depreciation or book value (YOL-D3).
         Assert.DoesNotContain(version.GetProperties(), property =>
-            property.Name.Contains("Amount", StringComparison.Ordinal) || property.Name.Contains("Depreciation", StringComparison.Ordinal));
+            property.Name.Contains("Depreciation", StringComparison.Ordinal) || property.Name.Contains("BookValue", StringComparison.Ordinal));
+        Assert.Equal([nameof(FixedAssetVersionRow.AcquisitionAmountText)],
+            version.GetProperties().Where(property => property.Name.Contains("Amount", StringComparison.Ordinal)).Select(property => property.Name));
         Assert.True(version.FindProperty(nameof(FixedAssetVersionRow.ClassId))!.IsNullable);
+        Assert.Equal(OrganizationDbContext.FixedAssetAcquisitionCheck,
+            version.GetCheckConstraints().Single(check => check.Name == "CK_FixedAssetVersions_Acquisition").Sql);
+        foreach (var optional in new[] { nameof(FixedAssetVersionRow.AcquiredOn), nameof(FixedAssetVersionRow.AcquisitionAmountText),
+                     nameof(FixedAssetVersionRow.AcquisitionCurrencyId), nameof(FixedAssetVersionRow.MoneyProfileId),
+                     nameof(FixedAssetVersionRow.MoneyProfileVersion) })
+            Assert.True(version.FindProperty(optional)!.IsNullable, optional);
         Assert.False(version.FindProperty(nameof(FixedAssetVersionRow.LocationId))!.IsNullable);
         Assert.Single(version.GetDeclaredQueryFilters());
         Assert.All(version.GetProperties().Concat(Entity<FixedAssetRow>(context).GetProperties()), property =>
@@ -60,7 +69,7 @@ public sealed class OrganizationFixedAssetPersistenceModelTests
     public void The_fixed_asset_migration_is_registered_pure_DDL_and_its_Down_refuses_first_with_52612()
     {
         using var context = CreateDbContext();
-        Assert.Contains("20261219185839_AddFixedAssets", context.Database.GetMigrations());
+        Assert.Contains("20261219203049_AddFixedAssets", context.Database.GetMigrations());
         Assert.False(context.Database.HasPendingModelChanges());
         var migration = new AddFixedAssets();
         Assert.DoesNotContain(migration.UpOperations, operation => operation is SqlOperation);

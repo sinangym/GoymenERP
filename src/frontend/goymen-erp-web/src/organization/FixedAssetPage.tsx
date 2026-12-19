@@ -26,6 +26,7 @@ import {
   FIXED_ASSET_INPUT,
   FIXED_ASSET_STALE_CODES,
   FIXED_ASSET_STATUS,
+  isFixedAssetAmount,
   normalizeFixedAssetText,
   type FixedAsset,
   type FixedAssetChoices,
@@ -132,6 +133,7 @@ function ListBody({
               <th scope="col">{T.columnClass}</th>
               <th scope="col">{T.columnLocation}</th>
               <th scope="col">{T.columnCustodian}</th>
+              <th scope="col">{T.columnAcquired}</th>
               <th scope="col">{T.columnStatus}</th>
               <th scope="col">{T.columnVersion}</th>
               <th scope="col">{T.columnActions}</th>
@@ -145,6 +147,13 @@ function ListBody({
                 <td>{row.classId === null ? T.noValue : (classes.get(row.classId)?.name ?? T.unknownClass)}</td>
                 <td>{`${row.locationCode} — ${row.locationName}`}</td>
                 <td>{row.custodian ?? T.noValue}</td>
+                <td>
+                  {row.acquiredOn === null && row.acquisitionAmount === null
+                    ? T.noValue
+                    : [row.acquiredOn, row.acquisitionAmount === null ? null : `${row.acquisitionAmount} ${row.acquisitionCurrencyCode ?? ''}`]
+                        .filter((part) => part !== null)
+                        .join(' · ')}
+                </td>
                 <td>{FIXED_ASSET_STATUS_LABEL[row.status]}</td>
                 <td>{row.version}</td>
                 <td>
@@ -197,6 +206,10 @@ function CardForm({
   const [serial, setSerial] = useState(row?.serialNumber ?? '')
   const [mikro, setMikro] = useState(row?.mikroCode ?? '')
   const [status, setStatus] = useState<FixedAssetStatus>(row?.status ?? 'InUse')
+  const [acquiredOn, setAcquiredOn] = useState(row?.acquiredOn ?? '')
+  const [amount, setAmount] = useState(row?.acquisitionAmount ?? '')
+  const [currencyId, setCurrencyId] = useState(row?.acquisitionCurrencyId ?? '')
+  const [amountInvalid, setAmountInvalid] = useState(false)
   const [reason, setReason] = useState('')
   const [invalid, setInvalid] = useState(false)
   const attempt = useCommandAttempt<true>()
@@ -222,6 +235,13 @@ function CardForm({
     }
 
     setInvalid(false)
+    const trimmedAmount = amount.trim()
+    if ((trimmedAmount !== '' || currencyId !== '')
+      && (!isFixedAssetAmount(trimmedAmount) || currencyId === '' || acquiredOn === '')) {
+      setAmountInvalid(true)
+      return
+    }
+    setAmountInvalid(false)
     const card = {
       name: normalizedName,
       locationId,
@@ -230,6 +250,9 @@ function CardForm({
       serialNumber: normalizedSerial,
       mikroCode: normalizedMikro,
       reason: reason.trim(),
+      acquiredOn: acquiredOn === '' ? null : acquiredOn,
+      acquisitionAmount: trimmedAmount === '' ? null : trimmedAmount,
+      acquisitionCurrencyId: trimmedAmount === '' ? null : currencyId,
     }
     const outcome = row === null
       ? await attempt.run(card, (idempotencyKey) => createFixedAsset({ companyId, idempotencyKey }, card))
@@ -272,6 +295,25 @@ function CardForm({
       <TextInput label={T.custodianLabel} value={custodian} onChange={setCustodian} max={FIXED_ASSET_INPUT.custodianMaximumLength} />
       <TextInput label={T.serialLabel} value={serial} onChange={setSerial} max={FIXED_ASSET_INPUT.serialNumberMaximumLength} />
       <TextInput label={T.mikroLabel} value={mikro} onChange={setMikro} max={FIXED_ASSET_INPUT.mikroCodeMaximumLength} />
+      <Field label={T.acquiredOnLabel}>
+        {(control) => <input {...control} type="date" value={acquiredOn} onChange={(event) => setAcquiredOn(event.target.value)} />}
+      </Field>
+      <TextInput label={T.amountLabel} help={T.amountHelp} value={amount} onChange={setAmount} max={FIXED_ASSET_INPUT.amountMaximumLength} />
+      <Field label={T.currencyLabel}>
+        {(control) => (
+          <select {...control} value={currencyId} onChange={(event) => setCurrencyId(event.target.value)}>
+            <option value="">{T.currencyNone}</option>
+            {choices.currencies.map((currency) => (
+              <option key={currency.id} value={currency.id}>{`${currency.code} — ${currency.name}`}</option>
+            ))}
+          </select>
+        )}
+      </Field>
+      {amountInvalid ? (
+        <p role="alert" className={styles.error}>
+          {T.amountInvalid}
+        </p>
+      ) : null}
       {row !== null ? (
         <Field label={T.statusLabel}>
           {(control) => (

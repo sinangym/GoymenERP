@@ -46,6 +46,12 @@ namespace GoymenERP.Modules.Organization.Infrastructure.Persistence.Migrations
                     SerialNumber = table.Column<string>(type: "nvarchar(100)", maxLength: 100, nullable: true),
                     MikroCode = table.Column<string>(type: "nvarchar(64)", maxLength: 64, nullable: true),
                     Status = table.Column<string>(type: "varchar(16)", unicode: false, maxLength: 16, nullable: false, collation: "Latin1_General_100_BIN2"),
+                    AcquiredOn = table.Column<DateOnly>(type: "date", nullable: true),
+                    AcquisitionAmountText = table.Column<string>(type: "varchar(64)", unicode: false, maxLength: 64, nullable: true, collation: "Latin1_General_100_BIN2"),
+                    AcquisitionCurrencyId = table.Column<Guid>(type: "uniqueidentifier", nullable: true),
+                    AcquisitionCurrencyCode = table.Column<string>(type: "varchar(3)", unicode: false, maxLength: 3, nullable: true, collation: "Latin1_General_100_BIN2"),
+                    MoneyProfileId = table.Column<Guid>(type: "uniqueidentifier", nullable: true),
+                    MoneyProfileVersion = table.Column<long>(type: "bigint", nullable: true),
                     RecordedAtUtc = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: false),
                     RecordedBy = table.Column<string>(type: "nvarchar(128)", maxLength: 128, nullable: false),
                     Reason = table.Column<string>(type: "nvarchar(4000)", maxLength: 4000, nullable: false)
@@ -53,6 +59,7 @@ namespace GoymenERP.Modules.Organization.Infrastructure.Persistence.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_FixedAssetVersions", x => new { x.CompanyId, x.FixedAssetId, x.Version });
+                    table.CheckConstraint("CK_FixedAssetVersions_Acquisition", "([AcquisitionAmountText] IS NULL AND [AcquisitionCurrencyId] IS NULL AND [AcquisitionCurrencyCode] IS NULL AND [MoneyProfileId] IS NULL AND [MoneyProfileVersion] IS NULL) OR ([AcquisitionAmountText] IS NOT NULL AND [AcquisitionCurrencyId] IS NOT NULL AND [AcquisitionCurrencyId] <> '00000000-0000-0000-0000-000000000000' AND LEN([AcquisitionCurrencyCode]) = 3 AND [MoneyProfileId] IS NOT NULL AND [MoneyProfileVersion] > 0 AND [AcquiredOn] IS NOT NULL AND LEN([AcquisitionAmountText]) BETWEEN 1 AND 64 AND [AcquisitionAmountText] NOT LIKE '%[^0-9.]%' AND LEFT([AcquisitionAmountText], 1) <> '.' AND RIGHT([AcquisitionAmountText], 1) <> '.' AND LEN([AcquisitionAmountText]) - LEN(REPLACE([AcquisitionAmountText], '.', '')) <= 1 AND [AcquisitionAmountText] LIKE '%[1-9]%')");
                     table.CheckConstraint("CK_FixedAssetVersions_Identity", "[CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [FixedAssetId] <> '00000000-0000-0000-0000-000000000000' AND [LocationId] <> '00000000-0000-0000-0000-000000000000' AND ([ClassId] IS NULL OR [ClassId] <> '00000000-0000-0000-0000-000000000000') AND [Version] > 0");
                     table.CheckConstraint("CK_FixedAssetVersions_Name", "LEN(LTRIM(RTRIM([Name]))) > 0");
                     table.CheckConstraint("CK_FixedAssetVersions_Optional", "([Custodian] IS NULL OR LEN(LTRIM(RTRIM([Custodian]))) > 0) AND ([SerialNumber] IS NULL OR LEN(LTRIM(RTRIM([SerialNumber]))) > 0) AND ([MikroCode] IS NULL OR LEN(LTRIM(RTRIM([MikroCode]))) > 0)");

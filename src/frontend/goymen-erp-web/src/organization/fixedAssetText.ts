@@ -42,6 +42,13 @@ export const FIXED_ASSET_TEXT = {
   serialLabel: 'Seri no (isteğe bağlı)',
   mikroLabel: 'Mikro sabit kıymet kodu (isteğe bağlı)',
   statusLabel: 'Durum',
+  acquiredOnLabel: 'Alış tarihi (isteğe bağlı)',
+  amountLabel: 'Alış tutarı (isteğe bağlı)',
+  amountHelp: 'Nokta ile ondalık, örn. 1250.50. Tutar girilirse para birimi ve alış tarihi de gerekir; tutar yuvarlanmaz.',
+  currencyLabel: 'Para birimi',
+  currencyNone: 'Para birimi seçin',
+  amountInvalid: 'Tutar girildiyse sıfırdan büyük bir sayı (nokta ile ondalık), para birimi ve alış tarihi gerekir.',
+  columnAcquired: 'Alış',
   reasonLabel: 'Gerekçe',
   reasonHelp: `Zorunlu; en çok ${FIXED_ASSET_INPUT.reasonMaximumLength} karakter.`,
   invalid: 'Alanları kontrol edin: ad ve konum zorunlu, metinler sınırı aşmamalı.',
@@ -77,6 +84,8 @@ export function fixedAssetRefusalText(status: number, code: string | null): stri
       return 'Konum bu şirketin aktif bir lokasyonu olmalıdır.'
     case FIXED_ASSET_PROBLEM.classInvalid:
       return 'Sınıf demirbaş sınıfları listesinde aktif olmalıdır.'
+    case FIXED_ASSET_PROBLEM.moneyProfileUnavailable:
+      return 'Bu para birimi ve tarih için demirbaş alış tutarı para profili Ayarlar\'da tanımlı değil; tutarı boş bırakın veya profili tanımlatın.'
     case FIXED_ASSET_PROBLEM.numberExhausted:
       return 'Demirbaş numara aralığı doldu; sistem yöneticisine bildirin.'
     case FIXED_ASSET_PROBLEM.idempotencyConflict:

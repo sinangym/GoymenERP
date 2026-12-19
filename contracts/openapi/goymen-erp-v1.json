@@ -322113,6 +322113,7 @@
               "organization_fixed_asset_class_invalid",
               "organization_fixed_asset_idempotency_conflict",
               "organization_fixed_asset_location_invalid",
+              "organization_fixed_asset_money_profile_unavailable",
               "organization_fixed_asset_number_exhausted"
             ]
           },
@@ -322642,6 +322643,7 @@
               "organization_fixed_asset_class_invalid",
               "organization_fixed_asset_idempotency_conflict",
               "organization_fixed_asset_location_invalid",
+              "organization_fixed_asset_money_profile_unavailable",
               "organization_fixed_asset_version_conflict"
             ]
           },
@@ -347479,6 +347481,26 @@
               "null",
               "string"
             ]
+          },
+          "acquiredOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "acquisitionAmount": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "acquisitionCurrencyId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         }
       },
@@ -377067,7 +377089,8 @@
         "required": [
           "locations",
           "classesAvailable",
-          "classes"
+          "classes",
+          "currencies"
         ],
         "type": "object",
         "properties": {
@@ -377081,6 +377104,12 @@
             "type": "boolean"
           },
           "classes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrganizationFixedAssetChoiceV1"
+            }
+          },
+          "currencies": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/OrganizationFixedAssetChoiceV1"
@@ -377115,6 +377144,10 @@
           "serialNumber",
           "mikroCode",
           "status",
+          "acquiredOn",
+          "acquisitionAmount",
+          "acquisitionCurrencyId",
+          "acquisitionCurrencyCode",
           "version",
           "recordedBy",
           "recordedAtUtc"
@@ -377168,6 +377201,32 @@
           },
           "status": {
             "type": "string"
+          },
+          "acquiredOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "acquisitionAmount": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "acquisitionCurrencyId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "acquisitionCurrencyCode": {
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "version": {
             "type": "string"
@@ -398381,6 +398440,26 @@
               "null",
               "string"
             ]
+          },
+          "acquiredOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "acquisitionAmount": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "acquisitionCurrencyId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         }
       },

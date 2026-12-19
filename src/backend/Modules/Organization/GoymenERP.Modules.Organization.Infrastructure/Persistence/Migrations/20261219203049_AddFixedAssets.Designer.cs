@@ -12,7 +12,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace GoymenERP.Modules.Organization.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(OrganizationDbContext))]
-    [Migration("20261219185839_AddFixedAssets")]
+    [Migration("20261219203049_AddFixedAssets")]
     partial class AddFixedAssets
     {
         /// <inheritdoc />
@@ -953,6 +953,24 @@ namespace GoymenERP.Modules.Organization.Infrastructure.Persistence.Migrations
                     b.Property<long>("Version")
                         .HasColumnType("bigint");
 
+                    b.Property<DateOnly?>("AcquiredOn")
+                        .HasColumnType("date");
+
+                    b.Property<string>("AcquisitionAmountText")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("AcquisitionCurrencyCode")
+                        .HasMaxLength(3)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(3)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<Guid?>("AcquisitionCurrencyId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<Guid?>("ClassId")
                         .HasColumnType("uniqueidentifier");
 
@@ -966,6 +984,12 @@ namespace GoymenERP.Modules.Organization.Infrastructure.Persistence.Migrations
                     b.Property<string>("MikroCode")
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
+
+                    b.Property<Guid?>("MoneyProfileId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long?>("MoneyProfileVersion")
+                        .HasColumnType("bigint");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -1002,6 +1026,8 @@ namespace GoymenERP.Modules.Organization.Infrastructure.Persistence.Migrations
 
                     b.ToTable("FixedAssetVersions", "organization", t =>
                         {
+                            t.HasCheckConstraint("CK_FixedAssetVersions_Acquisition", "([AcquisitionAmountText] IS NULL AND [AcquisitionCurrencyId] IS NULL AND [AcquisitionCurrencyCode] IS NULL AND [MoneyProfileId] IS NULL AND [MoneyProfileVersion] IS NULL) OR ([AcquisitionAmountText] IS NOT NULL AND [AcquisitionCurrencyId] IS NOT NULL AND [AcquisitionCurrencyId] <> '00000000-0000-0000-0000-000000000000' AND LEN([AcquisitionCurrencyCode]) = 3 AND [MoneyProfileId] IS NOT NULL AND [MoneyProfileVersion] > 0 AND [AcquiredOn] IS NOT NULL AND LEN([AcquisitionAmountText]) BETWEEN 1 AND 64 AND [AcquisitionAmountText] NOT LIKE '%[^0-9.]%' AND LEFT([AcquisitionAmountText], 1) <> '.' AND RIGHT([AcquisitionAmountText], 1) <> '.' AND LEN([AcquisitionAmountText]) - LEN(REPLACE([AcquisitionAmountText], '.', '')) <= 1 AND [AcquisitionAmountText] LIKE '%[1-9]%')");
+
                             t.HasCheckConstraint("CK_FixedAssetVersions_Identity", "[CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [FixedAssetId] <> '00000000-0000-0000-0000-000000000000' AND [LocationId] <> '00000000-0000-0000-0000-000000000000' AND ([ClassId] IS NULL OR [ClassId] <> '00000000-0000-0000-0000-000000000000') AND [Version] > 0");
 
                             t.HasCheckConstraint("CK_FixedAssetVersions_Name", "LEN(LTRIM(RTRIM([Name]))) > 0");
