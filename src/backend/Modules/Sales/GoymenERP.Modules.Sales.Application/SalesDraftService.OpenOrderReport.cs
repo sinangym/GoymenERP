@@ -55,12 +55,33 @@ public sealed partial class SalesDraftService
         var filter = new SalesOpenOrderReportFilter(query.From, query.To, query.CompanyAccountId);
         var after = query.Cursor is null ? null : OpenOrderCursor.Decode(query.Cursor, scope.CompanyId, filter);
 
-        var run = new OpenOrderRun(scope, permission, store, filter);
+        var page = await OpenOrderPageAsync(new OpenOrderRun(scope, permission, store, filter), after, query.PageSize, cancellationToken);
+        var (results, position) = (page.Results, page.Position);
+        var customers = await ReportCustomersAsync(scope, permission, results.Select(result => result.Key.PartyId), cancellationToken);
+        var views = results.Select(result => result.View(ReportCustomer(customers, result.Key.PartyId, result.Key.CompanyAccountId)))
+            .ToArray();
+        var next = page.Exhausted || position is null ? null : OpenOrderCursor.Encode(scope.CompanyId, filter, position);
+        return new SalesOpenOrderReportResponse(SalesOpenOrderMeasureView.ApprovedMinusShipped, views, next);
+    }
+
+    /// <summary>One page of API-41 groups (results in key order), the last scanned key and whether the scan reached the end.</summary>
+    private sealed record OpenOrderPage(IReadOnlyList<GroupResult> Results, SalesOpenOrderGroupKey? Position, bool Exhausted);
+
+    /// <summary>
+    /// The one API-41 page computation, shared by the HTTP report (<see cref="GetOpenOrderReportAsync"/>) and the report centre's
+    /// shipment report read (<see cref="ReadShipmentReportAsync"/>): from <paramref name="after"/>, at most
+    /// <paramref name="pageSize"/> groups with something to show, under the run's fence, store and filter and the request's budgets.
+    /// </summary>
+    private async Task<OpenOrderPage> OpenOrderPageAsync(OpenOrderRun run, SalesOpenOrderGroupKey? after, int pageSize,
+        CancellationToken cancellationToken)
+    {
+        var store = run.Store;
+        var filter = run.Filter;
         var results = new List<GroupResult>();
         var scanned = 0;
         var exhausted = false;
         var position = after;
-        while (results.Count < query.PageSize && scanned < SalesReportApiV1.MaximumGroupsScannedPerRequest)
+        while (results.Count < pageSize && scanned < SalesReportApiV1.MaximumGroupsScannedPerRequest)
         {
             var take = Math.Min(GroupKeysPerScan, SalesReportApiV1.MaximumGroupsScannedPerRequest - scanned);
             var keyFrom = position;
@@ -76,7 +97,7 @@ public sealed partial class SalesDraftService
             var alone = false;
             while (index < groups.Count && !stopped)
             {
-                if (results.Count >= query.PageSize)
+                if (results.Count >= pageSize)
                 {
                     stopped = true;
                     break;
@@ -99,7 +120,7 @@ public sealed partial class SalesDraftService
                 alone = false;
                 foreach (var (group, result) in outcome.Groups)
                 {
-                    if (results.Count >= query.PageSize)
+                    if (results.Count >= pageSize)
                     {
                         // Measured with its batch but not taken: the next page measures it again (the position stays before it).
                         stopped = true;
@@ -129,11 +150,7 @@ public sealed partial class SalesDraftService
             }
         }
 
-        var customers = await ReportCustomersAsync(scope, permission, results.Select(result => result.Key.PartyId), cancellationToken);
-        var views = results.Select(result => result.View(ReportCustomer(customers, result.Key.PartyId, result.Key.CompanyAccountId)))
-            .ToArray();
-        var next = exhausted || position is null ? null : OpenOrderCursor.Encode(scope.CompanyId, filter, position);
-        return new SalesOpenOrderReportResponse(SalesOpenOrderMeasureView.ApprovedMinusShipped, views, next);
+        return new OpenOrderPage(results, position, exhausted);
     }
 
     /// <summary>One request's state: its work budgets (order batches, orders) and the SAT-D130 tolerances it read.</summary>
@@ -736,16 +753,31 @@ public sealed partial class SalesDraftService
                 remaining,
                 awaiting,
                 Complete: State == SalesOpenOrderGroupStateView.Measured && Unmeasured.Count == 0,
-                [.. Lines
-                    .OrderBy(line => line.Order.Header.BusinessDate).ThenBy(line => line.Order.DocumentNo, StringComparer.Ordinal)
-                    .ThenBy(line => line.Line.LineNo)
-                    .Select(line => new SalesOpenOrderLineView(line.Order.Id, line.Order.DocumentNo, line.Order.Header.BusinessDate,
-                        line.Line.RequestedDeliveryDate ?? line.Order.Header.RequestedDeliveryDate, line.AcceptedRevision, line.Line.Id,
-                        line.Line.LineNo, QuantityText(line.Accepted), QuantityText(line.Shipped), QuantityText(line.Remaining),
-                        line.CompletedWithinTolerance, QuantityText(line.Awaiting), line.AwaitingRevision,
-                        HeaderRevisionPending(line.Order)))],
+                LineViews(),
                 Unmeasured);
         }
+
+        /// <summary>
+        /// YOL-D143 (Sevkiyat raporu): the same group for the report centre — its identities, the order line snapshot's product and
+        /// unit texts, and exactly the line views and unmeasured lines <see cref="View"/> answers (no sums: the centre never adds
+        /// lines of different units). Only a measured group is a report group (a too-large group is refused by the caller).
+        /// </summary>
+        public SalesShipmentReportGroupV1 ReportGroup()
+        {
+            var sample = Sample ?? throw new SalesDraftServiceException(503, "service_unavailable");
+            return new SalesShipmentReportGroupV1(Key.CompanyAccountId, Key.PartyId, Key.ProductId, sample.Product.Code, sample.Product.Name,
+                Key.UnitId, sample.OrderUnit.UnitCode, LineViews(), Unmeasured);
+        }
+
+        private SalesOpenOrderLineView[] LineViews() =>
+            [.. Lines
+                .OrderBy(line => line.Order.Header.BusinessDate).ThenBy(line => line.Order.DocumentNo, StringComparer.Ordinal)
+                .ThenBy(line => line.Line.LineNo)
+                .Select(line => new SalesOpenOrderLineView(line.Order.Id, line.Order.DocumentNo, line.Order.Header.BusinessDate,
+                    line.Line.RequestedDeliveryDate ?? line.Order.Header.RequestedDeliveryDate, line.AcceptedRevision, line.Line.Id,
+                    line.Line.LineNo, QuantityText(line.Accepted), QuantityText(line.Shipped), QuantityText(line.Remaining),
+                    line.CompletedWithinTolerance, QuantityText(line.Awaiting), line.AwaitingRevision,
+                    HeaderRevisionPending(line.Order)))];
     }
 
     // ---- cursor -----------------------------------------------------------------------------------------------------------------

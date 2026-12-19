@@ -687,7 +687,7 @@ public sealed partial class ReportingServiceTests
         Assert.Equal((503, ReportingProblemCodesV1.SourceNotConnected), await Code(() => new ReportingServiceV1(notConnected.Database(),
             new FixedCompany(ReportingHarness.Company), new FakeUser(Reader, ReportingHarness.Company), new FakeAuthority(ReturnRead) { ActorId = Reader.ToString("D") },
             notConnected.StockAging, notConnected.NotConnected, notConnected.Recall, notConnected.Intercompany, notConnected.TrialBalance,
-            notConnected.PartyAging, notConnected.NotConnected, notConnected.PartyBalances, notConnected.ReadyStock, notConnected.Audit, new FakeCorrelation(), new FixedTime())
+            notConnected.PartyAging, notConnected.NotConnected, notConnected.PartyBalances, notConnected.ReadyStock, notConnected.Shipments, notConnected.Audit, new FakeCorrelation(), new FixedTime())
             .RunAsync("customer-returns", ReturnPeriod(), null, null)));
 
         async Task<(int, string)> RunWith(Action<FakeCustomerReturns> arrange)
@@ -764,8 +764,9 @@ public sealed partial class ReportingServiceTests
     public void Only_the_decided_wire_enum_columns_have_export_value_texts_and_an_other_column_or_report_keeps_its_value()
     {
         // KLN-D126: the customer return state; YOL-D143: the party balance list's sides and states; YOL-D144: the ready stock's
-        // row kinds, piece states and allocation kinds.
-        Assert.Equal(new[] { "customer-returns", "party-balances", "ready-stock" }, ReportingTextsTrV1.CellValueLabels.Keys.ToArray());
+        // row kinds, piece states and allocation kinds; YOL-D143: the shipment report's allocation and measurement states.
+        Assert.Equal(new[] { "customer-returns", "party-balances", "ready-stock", "shipments" }, ReportingTextsTrV1.CellValueLabels.Keys.ToArray());
+        Assert.Equal(new[] { "readyState", "measureState" }, ReportingTextsTrV1.CellValueLabels["shipments"].Keys.ToArray());
         Assert.Equal(new[] { "rowKind", "pieceState", "demandKind" }, ReportingTextsTrV1.CellValueLabels["ready-stock"].Keys.ToArray());
         Assert.Equal(new[] { "balanceSide", "tryEquivalentSide", "tryEquivalentState", "calculation" },
             ReportingTextsTrV1.CellValueLabels["party-balances"].Keys.ToArray());

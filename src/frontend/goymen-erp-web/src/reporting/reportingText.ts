@@ -64,6 +64,7 @@ export const REPORTING_TEXT = {
     'receivable-aging-summary': 'Müşteri alacak yaşlandırması (para birimine göre)',
     'party-balances': 'Cari bakiye listesi',
     'ready-stock': 'Hazır stok',
+    shipments: 'Sevkiyat raporu',
   } as Record<string, string>,
   /** A report's one-line note under its title (where the decision gives one). */
   descriptions: {
@@ -71,6 +72,7 @@ export const REPORTING_TEXT = {
     'receivable-aging-summary': 'Açık müşteri alacakları her para birimi için ayrı toplanır; para birimleri birbirine çevrilmez ve toplanmaz.',
     'party-balances': 'Salt okunur: şirketin tüm cari hesapları (hareketi olmayanlar dahil) listelenir; tüm kayıtlı hareketlerin toplam borcu, toplam alacağı ve bakiyesi her para birimi için ayrı satırdadır. Para birimleri birbirine çevrilmez ve toplanmaz. TL karşılığı yalnız bilgi amaçlıdır: kur tarihindeki TCMB döviz satış kuruyla hesaplanır, kur yoksa boş kalır.',
     'ready-stock': 'Salt okunur: stoğu olan tüm etiketler stok pozisyon ekranının aynı kuralıyla listelenir (biten etiketler listelenmez). Her etiketin altında etkin tahsisleri ayrı satırdadır; tahsisli satırlar vurgulanır ve siparişe bağlantı verir. Adet yalnız adedi kayıtlı etiketlerde gösterilir; kilogramdan adede çevrilmez.',
+    shipments: 'Salt okunur: açık satış siparişlerinin her satırı için sipariş (onaylı) miktarı, sevk edilen ve kalan miktar açık sipariş raporunun aynı kuralıyla gösterilir; tamamen sevk edilen satırlar listelenmez. Hazır, siparişe ayrılan (tahsisli) stoktur ve kilogram olarak ayrı sütundadır; sipariş birimine çevrilmez.',
   } as Record<string, string>,
   parameterLabels: {
     asOf: 'Ölçüm tarihi', productId: 'Ürün kimliği',
@@ -99,6 +101,9 @@ export const REPORTING_TEXT = {
     rowKind: 'Satır türü', allocated: 'Tahsisli', allocatedKg: 'Tahsisli kg', availableKg: 'Kullanılabilir kg', blockedKg: 'Bloklu kg',
     pieceState: 'Adet bilgisi', physicalPieces: 'Fiziksel adet', allocatedPieces: 'Tahsisli adet', availablePieces: 'Kullanılabilir adet',
     blockedPieces: 'Bloklu adet', demandKind: 'Tahsis türü', salesOrderId: 'Sipariş', salesOrderLineId: 'Sipariş satırı', allocationId: 'Tahsis kimliği',
+    orderDate: 'Sipariş tarihi', requestedDeliveryDate: 'İstenen teslim tarihi', productCode: 'Ürün kodu', productName: 'Ürün adı',
+    remainingQuantity: 'Kalan miktar', readyKg: 'Hazır (tahsisli) kg', readyAllocationCount: 'Tahsis sayısı', readyState: 'Hazır bilgisi',
+    awaitingAcceptanceQuantity: 'Müşteri onayı bekleyen miktar', completedWithinTolerance: 'Tolerans içinde tamamlandı', measureState: 'Ölçüm durumu',
   } as Record<string, string>,
   /** Display texts of a report's wire enum cells (report id → column id → wire value → text); unknown values show as sent. */
   cellValueLabels: {
@@ -125,6 +130,16 @@ export const REPORTING_TEXT = {
         'manufacturing.plan-input': 'Üretim planı girdisi',
       },
     },
+    // YOL-D143: the shipment report's allocation and measurement states (the export uses the same texts).
+    shipments: {
+      readyState: { Allocated: 'Tahsisli stok var', None: 'Tahsisli stok yok', Unreadable: 'Okunamadı (tahsis bilgisi alınamadı)' },
+      measureState: {
+        Measured: 'Ölçüldü',
+        PendingReapproval: 'Ölçülemedi (revizyon karşılaştırılamıyor)',
+        TolerancePolicyUnavailable: 'Ölçülemedi (teslim toleransı okunamadı)',
+        DeliveryAnswerInvalid: 'Ölçülemedi (sevk bilgisi okunamadı)',
+      },
+    },
   } as Record<string, Record<string, Record<string, string>>>,
   /**
    * A report's text for an empty cell where "bilinmiyor" would mislead (report id → text). YOL-D143: a party balance row without a
@@ -134,6 +149,8 @@ export const REPORTING_TEXT = {
     'party-balances': '—',
     // YOL-D144: a label row has no order and an allocation row no label total; a kg-only label has no piece figure.
     'ready-stock': '—',
+    // YOL-D143: an unmeasured line has no quantity and an unreadable allocation no figure (the state column says why).
+    shipments: '—',
   } as Record<string, string>,
   /**
    * YOL-D144: summary items a report shows as cards (report id → summary ids in card order); the rest stay a list. The values are
@@ -146,6 +163,7 @@ export const REPORTING_TEXT = {
   /** A report whose summary is the whole report's, not the page's (report id → note shown instead of `pageOnly`). */
   summaryScope: {
     'ready-stock': 'Kartlar ve sayılar tüm raporun toplamıdır; yalnız bu sayfanın değil.',
+    shipments: 'Sayılar tüm raporun toplamıdır; yalnız bu sayfanın değil. Sipariş miktarları farklı birimlerde olabileceği için toplanmaz.',
   } as Record<string, string>,
   /**
    * YOL-D144: a flag column that marks a row to highlight (report id → column and the text shown in that cell, so the mark is
@@ -157,6 +175,7 @@ export const REPORTING_TEXT = {
   /** YOL-D144: an identifier cell shown as a link to its record (report id → column id → link text). */
   cellLinks: {
     'ready-stock': { salesOrderId: 'Siparişi aç' },
+    shipments: { orderId: 'Siparişi aç' },
   } as Record<string, Record<string, string>>,
   summaryLabels: {
     pageTotalKg: 'Sayfa toplamı kg', unknownAgeKg: 'Yaşı bilinmeyen kg', pageLines: 'Sayfadaki satır', groups: 'Cari hesap / para birimi grubu', currencies: 'Para birimi', unmeasuredLines: 'Miktarı belirlenemeyen satır', otifLines: 'Zamanında ve tam satır', otifPercent: 'OTIF oranı (%)', events: 'Hareket', labels: 'Etiket',
@@ -168,6 +187,8 @@ export const REPORTING_TEXT = {
     readyBlockedPieces: 'Bloklu (adet)', allocatedLabels: 'Tahsisli etiket', pieceTrackedLabels: 'Adedi kayıtlı etiket (adet kartlarına dahil)',
     pieceIncompleteLabels: 'Adet bilgisi eksik etiket (adet kartlarına dahil değil)',
     baseUnitLabelsNotListed: 'Listeye alınmayan temel birimli (adet, metre vb.) stok etiketi',
+    shipmentOrders: 'Açık sipariş', shipmentLines: 'Açık sipariş satırı', readyLines: 'Tahsisli stoğu olan satır',
+    readyKgTotal: 'Hazır (tahsisli) toplam kg', readyUnreadableLines: 'Tahsis bilgisi okunamayan satır',
   } as Record<string, string>,
   bucketPrefix: 'Yaş aralığı kg: ',
   problems: {
@@ -181,6 +202,7 @@ export const REPORTING_TEXT = {
     reporting_source_window_full: 'Açık kalem sayısı okuma sınırını aştı; eksik liste bütün gibi gösterilmez.',
     reporting_source_too_many_accounts: 'Cari hesap sayısı bir raporun okuyabileceği sınırı aştı; eksik liste bütün gibi gösterilmez.',
     reporting_source_too_many_labels: 'Stoklu etiket sayısı bir raporun okuyabileceği sınırı aştı; eksik liste bütün gibi gösterilmez.',
+    reporting_source_too_many_lines: 'Açık sipariş satırı sayısı bir raporun okuyabileceği sınırı aştı; eksik liste bütün gibi gösterilmez.',
     reporting_time_zone_unavailable: 'İş günü saat dilimi okunamadı.',
     reporting_saved_view_invalid: 'Görünüm bilgisi geçersiz.',
     reporting_saved_view_name_taken: 'Bu adla etkin bir görünümünüz var.',
