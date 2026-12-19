@@ -213,8 +213,16 @@ public sealed partial class AiExternalStructuredModelV1(
                 continue;
             }
 
-            var inspection = await imageInspector.InspectAsync(image.Content, image.MediaType!, cancellationToken);
-            if (clearance.TryAdmitImage(inspection)) images.Add(new AiExternalImagePartV1(image.MediaType!, image.Content));
+            // AI-D78: metadata (EXIF/GPS, XMP, ICC, comments) never leaves; an image that cannot be cleaned is withheld, and
+            // the inspector judges exactly the bytes that would be sent.
+            if (AiImageMetadataStripperV1.Strip(image.Content, image.MediaType) is not { } stripped)
+            {
+                withheld++;
+                continue;
+            }
+
+            var inspection = await imageInspector.InspectAsync(stripped, image.MediaType!, cancellationToken);
+            if (clearance.TryAdmitImage(inspection)) images.Add(new AiExternalImagePartV1(image.MediaType!, stripped));
             else withheld++;
         }
 

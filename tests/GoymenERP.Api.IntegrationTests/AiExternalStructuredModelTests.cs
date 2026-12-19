@@ -110,10 +110,15 @@ public sealed class AiExternalStructuredModelTests
         using var session = Session();
 
         var result = await harness.Model().ExtractAsync(
-            Request("SENTETIK", new AiStructuredImageInputV1("image/png", new byte[] { 1, 2, 3 })), session);
+            Request("SENTETIK", new AiStructuredImageInputV1("image/png", AiSyntheticImagesV1.PngWithMetadata())), session);
 
         Assert.Equal(AiStructuredExtractionStatusV1.Extracted, result.Status);
-        Assert.Contains("\"type\":\"image\"", Assert.Single(harness.Transport.Requests).JsonBody, StringComparison.Ordinal);
+        var body = Assert.Single(harness.Transport.Requests).JsonBody;
+        Assert.Contains("\"type\":\"image\"", body, StringComparison.Ordinal);
+        // AI-D78: the image leaves without its metadata, byte for byte the same file written without it.
+        var strings = JsonStrings(JsonDocument.Parse(body).RootElement).ToArray();
+        Assert.Contains(Convert.ToBase64String(AiSyntheticImagesV1.Png()), strings);
+        Assert.DoesNotContain(Convert.ToBase64String(AiSyntheticImagesV1.PngWithMetadata()), strings);
     }
 
     [Fact]
@@ -617,6 +622,14 @@ public sealed class AiExternalStructuredModelTests
     {
         public ErpSecretV1? TryRead(string secretName) => secretName == SecretName ? new ErpSecretV1(secretName, ApiKey) : null;
     }
+
+    private static IEnumerable<string> JsonStrings(JsonElement element) => element.ValueKind switch
+    {
+        JsonValueKind.Object => element.EnumerateObject().SelectMany(property => JsonStrings(property.Value)),
+        JsonValueKind.Array => element.EnumerateArray().SelectMany(JsonStrings),
+        JsonValueKind.String => [element.GetString()!],
+        _ => [],
+    };
 
     private sealed class FixedImageInspector(AiImageInspectionOutcomeV1 outcome) : IAiImagePersonalDataInspectorV1
     {

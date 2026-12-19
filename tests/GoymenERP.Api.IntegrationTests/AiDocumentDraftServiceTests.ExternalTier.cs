@@ -220,7 +220,7 @@ public sealed partial class AiDocumentDraftServiceTests
             new ExternalPolicy(switches: switches), new ExternalDictionary(new AiPersonalDataDictionaryV1([], [])));
 
         var reading = await reader.ReadAsync(new AiDocumentExternalInputV1(AiDocumentDraftKindsV1.SalesOrder, null,
-            new AiStructuredImageInputV1("image/png", new byte[] { 137, 80, 78, 71, 1 })));
+            new AiStructuredImageInputV1("image/png", AiSyntheticImagesV1.Png())));
 
         Assert.NotNull(reading);
         Assert.Contains("image", Assert.Single(transport.Requests).JsonBody, StringComparison.Ordinal);
