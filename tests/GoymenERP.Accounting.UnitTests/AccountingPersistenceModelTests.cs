@@ -236,7 +236,7 @@ public sealed class AccountingPersistenceModelTests
         var migration = new GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations.AddMikroExport();
         Assert.DoesNotContain(migration.UpOperations, x => x is SqlOperation);
         var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]);
-        Assert.Contains("THROW 52610", guard.Sql, StringComparison.Ordinal);
+        Assert.Contains("THROW 52672", guard.Sql, StringComparison.Ordinal);
         Assert.Contains("[accounting].[MikroExportRows]", guard.Sql, StringComparison.Ordinal);
         Assert.Single(migration.DownOperations, x => x is SqlOperation);
         Assert.Equal(3, migration.DownOperations.OfType<DropTableOperation>().Count());

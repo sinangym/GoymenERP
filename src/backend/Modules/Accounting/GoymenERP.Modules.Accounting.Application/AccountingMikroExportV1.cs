@@ -178,7 +178,12 @@ public sealed record ReprepareAccountingMikroExportRowRequestV1(
 public sealed record AccountingMikroExportOwnerViewV1(string SourceKind, string Owner, DateOnly EffectiveFrom, string Version,
     string UpdatedBy, DateTimeOffset UpdatedAtUtc, string Reason);
 
-public sealed record AccountingMikroExportOwnerListV1(IReadOnlyList<AccountingMikroExportOwnerViewV1> Items);
+/// <summary>
+/// The owner table and the source kinds already seen on export rows (ordinal order), so a mistyped kind in the owner table
+/// is visible next to the kinds the journals really carry. It lists facts, it chooses no owner.
+/// </summary>
+public sealed record AccountingMikroExportOwnerListV1(IReadOnlyList<AccountingMikroExportOwnerViewV1> Items,
+    IReadOnlyList<string> ObservedSourceKinds);
 
 public sealed record AccountingMikroExportRowViewV1(Guid JournalId, string SourceKind, string JournalKind, Guid? LinkedJournalId,
     DateOnly AccountingDate, string Status, string? QueueReason, Guid? BatchId, string? MikroVoucherNo, string? RejectionReason,
@@ -188,7 +193,15 @@ public sealed record AccountingMikroExportRowPageV1(IReadOnlyList<AccountingMikr
 
 public sealed record AccountingMikroExportRowListV1(IReadOnlyList<AccountingMikroExportRowViewV1> Items);
 
-public sealed record AccountingMikroExportPrepareResultV1(int Created, int Ready, int Queued, int Reevaluated, bool HasMore);
+/// <summary>
+/// One preparation step. Open (Ready/Queued) rows are re-evaluated in journal id order after the request's
+/// <c>afterJournalId</c> cursor; <see cref="NextAfterJournalId"/> is the cursor of the next step while the window was
+/// full, null when the sweep reached the end. <see cref="HasMore"/> is true while new journals remain or the cursor is
+/// set; a client repeats with <c>afterJournalId = NextAfterJournalId</c> until it is false (the new journals shrink by up
+/// to <see cref="AccountingMikroExportRulesV1.PrepareBatchSize"/> per step and the cursor only moves forward).
+/// </summary>
+public sealed record AccountingMikroExportPrepareResultV1(int Created, int Ready, int Queued, int Reevaluated, bool HasMore,
+    Guid? NextAfterJournalId);
 
 /// <summary>One canonical voucher line. Amounts are functional-currency invariant decimal text; one side is "0".</summary>
 public sealed record AccountingMikroExportCanonicalLineV1(int LineNumber, string AccountCode, string Debit, string Credit,
@@ -243,6 +256,15 @@ public static class AccountingMikroExportRulesV1
     public const int MaximumMikroVoucherNoLength = 64;
     public const int MaximumBatchRows = 500;
     public const int PrepareBatchSize = 200;
+
+    /// <summary>Open rows re-evaluated in one preparation step (keyset window; the cursor moves past them).</summary>
+    public const int ReevaluationWindow = 1000;
+
+    /// <summary>Parties one Cari code read carries; a larger set is read in parts of this size, never refused.</summary>
+    public const int MaximumPartyCodeRead = 500;
+
+    /// <summary>A technical bound on the reversal/correction chain walked back to its original journal.</summary>
+    public const int MaximumLinkDepth = 64;
 
     /// <summary>The Cari role the counterparty code is taken from: sales documents use the sales code, purchase the purchase code.</summary>
     public const string SalesPartyRole = "sales";
@@ -388,7 +410,9 @@ public static class AccountingMikroExportRulesV1
 /// <summary>
 /// The Cari's Mikro codes for the export (KIM-D92): sales documents go out with the account's Mikro sales code, purchase
 /// documents with its Mikro purchase code. Declared by Accounting, implemented by the host over the Counterparty owner.
-/// It carries no authority of its own and answers <c>Unavailable</c> (fail-closed) rather than a guessed empty code.
+/// It carries no authority of its own and answers <c>Unavailable</c> (fail-closed) rather than a guessed empty code. A
+/// caller sends at most <see cref="AccountingMikroExportRulesV1.MaximumPartyCodeRead"/> parties per read; a larger set is
+/// a capacity answer (<c>Unavailable</c>), never <c>Denied</c>.
 /// </summary>
 public interface IAccountingMikroPartyCodeSourceV1
 {
@@ -432,7 +456,7 @@ public interface IAccountingMikroExportStoreV1
 
     Task<AccountingApiResult<AccountingMikroExportOwnerViewV1>> SetOwnerAsync(SetAccountingMikroExportOwnerRequestV1 request,
         string payloadJson, AccountingCommandMetadata metadata, Func<CancellationToken, Task> fence, CancellationToken token = default);
-    Task<AccountingApiResult<AccountingMikroExportPrepareResultV1>> PrepareAsync(string payloadJson,
+    Task<AccountingApiResult<AccountingMikroExportPrepareResultV1>> PrepareAsync(Guid? afterJournalId, string payloadJson,
         AccountingCommandMetadata metadata, Func<CancellationToken, Task> fence, CancellationToken token = default);
     Task<AccountingApiResult<AccountingMikroExportBatchViewV1>> CreateBatchAsync(CreateAccountingMikroExportBatchRequestV1 request,
         string payloadJson, AccountingCommandMetadata metadata, Func<CancellationToken, Task> fence, CancellationToken token = default);
@@ -451,6 +475,10 @@ public interface IAccountingMikroExportStoreV1
     /// Records a terminal refusal under (command, key) in its own transaction. When the key is already recorded (a racing
     /// attempt), the stored answer is returned instead and nothing new is written; null means this refusal was recorded.
     /// </summary>
+    /// <summary>The stored answer under (command, key), if any: a racing attempt's loser answers the winner's result.</summary>
+    Task<AccountingMikroExportStoredAnswerV1?> FindStoredAsync(string commandName, AccountingCommandMetadata metadata,
+        CancellationToken token = default);
+
     Task<AccountingMikroExportStoredAnswerV1?> RecordRefusalAsync(string commandName, string payloadJson, string resultJson, AccountingCommandMetadata metadata,
         Func<CancellationToken, Task> fence, CancellationToken token = default);
 }

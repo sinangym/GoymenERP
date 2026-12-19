@@ -36,7 +36,7 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         await using var export = new MikroExportScope(run);
         Assert.Equal(AccountingApiStatus.Ok, (await export.Service.SetOwnerAsync(new(AccountingMikroExportSourceKindsV1.SalesInvoice,
             "Erp", new(2026, 11, 1), "0", "SENTETIK satış faturası ERP'den gider"), Key("ip17-owner"))).Status);
-        var prepared = await export.Service.PrepareAsync(Key("ip17-prepare"));
+        var prepared = await export.Service.PrepareAsync(null, Key("ip17-prepare"));
         Assert.Equal((1, 1), (prepared.Resource!.Created, prepared.Resource.Ready));
         Assert.Equal(1, await run.ScalarAsync<int>(
             "SELECT Status FROM accounting.MikroExportRows WHERE CompanyId=@c AND JournalId=@j", ("@c", CompanyA), ("@j", journal)));
@@ -82,7 +82,7 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         await using var export = new MikroExportScope(run);
         await export.Service.SetOwnerAsync(new(AccountingMikroExportSourceKindsV1.SalesInvoice, "Erp", new(2026, 11, 1), "0",
             "SENTETIK sahip"), Key("ip17-owner"));
-        await export.Service.PrepareAsync(Key("ip17-prepare"));
+        await export.Service.PrepareAsync(null, Key("ip17-prepare"));
         await export.Service.CreateBatchAsync(new(Guid.NewGuid(), [new(first, "1"), new(second, "1")]), Key("ip17-batch"));
         Assert.Equal(AccountingApiStatus.Ok,
             (await export.Service.RecordNumbersAsync(new([new(first, "2", "SENTETIK-MAH-1")]), Key("ip17-first"))).Status);
@@ -103,6 +103,54 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
     }
 
     [SqlServerFact]
+    public async Task Two_concurrent_number_write_backs_of_one_mikro_number_to_two_journals_leave_one_holder()
+    {
+        await using var run = await Run.StartAsync(true);
+        await OpenVoucherPeriod(run);
+        var first = await PostedInvoiceAsync(run, Request(CompanyA));
+        var second = await PostedInvoiceAsync(run, Request(CompanyA) with
+        {
+            IdempotencyKey = AccountingSourceDocumentKindsV1.SalesInvoiceKey(SecondInvoice, 1), InvoiceId = SecondInvoice,
+            SourceDocumentId = SecondSourceDocument,
+        });
+        await using (var export = new MikroExportScope(run))
+        {
+            await export.Service.SetOwnerAsync(new(AccountingMikroExportSourceKindsV1.SalesInvoice, "Erp", new(2026, 11, 1), "0",
+                "SENTETIK sahip"), Key("ip17-owner"));
+            var prepared = await export.Service.PrepareAsync(null, Key("ip17-prepare"));
+            Assert.Equal((2, 2, false, null), (prepared.Resource!.Created, prepared.Resource.Ready, prepared.Resource.HasMore,
+                prepared.Resource.NextAfterJournalId));
+
+            // The keyset cursor compares in SQL Server's uniqueidentifier order: after the larger id nothing is left.
+            var larger = await run.ScalarAsync<Guid>(
+                "SELECT MAX(JournalId) FROM accounting.MikroExportRows WHERE CompanyId=@c", ("@c", CompanyA));
+            var after = await export.Service.PrepareAsync(larger, Key("ip17-after"));
+            Assert.Equal((AccountingApiStatus.Ok, 0, false), (after.Status, after.Resource!.Reevaluated, after.Resource.HasMore));
+            await export.Service.CreateBatchAsync(new(Guid.NewGuid(), [new(first, "1"), new(second, "1")]), Key("ip17-batch"));
+        }
+
+        await using var left = new MikroExportScope(run);
+        await using var right = new MikroExportScope(run);
+        var answers = await Task.WhenAll(
+            Task.Run(() => left.Service.RecordNumbersAsync(new([new(first, "2", "SENTETIK-MAH-RACE")]), Key("ip17-left"))),
+            Task.Run(() => right.Service.RecordNumbersAsync(new([new(second, "2", "SENTETIK-MAH-RACE")]), Key("ip17-right"))));
+
+        // One wins; the other is refused as a taken number (it read after the commit) or a concurrent change (the
+        // serializable read or the filtered unique index lost the race). Never two holders.
+        Assert.Single(answers, x => x.Status == AccountingApiStatus.Ok);
+        var loser = Assert.Single(answers, x => x.Status != AccountingApiStatus.Ok);
+        Assert.Equal(AccountingApiStatus.Conflict, loser.Status);
+        Assert.Contains(loser.Code, new[] { AccountingMikroExportCodesV1.NumberTaken, AccountingStoreCodes.ConcurrentChange });
+        Assert.Equal(1, await run.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM accounting.MikroExportRows WHERE CompanyId=@c AND MikroVoucherNo=N'SENTETIK-MAH-RACE'", ("@c", CompanyA)));
+        Assert.Equal(1, await run.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM accounting.MikroExportRows WHERE CompanyId=@c AND Status=3", ("@c", CompanyA)));
+        Assert.Equal(1, await run.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM audit.AuditEvents WHERE CompanyId=@c AND EventType=N'accounting.mikro-export.row.in-mikro.v1'",
+            ("@c", CompanyA)));
+    }
+
+    [SqlServerFact]
     public async Task The_mikro_export_migrations_Down_passes_while_empty_and_refuses_while_an_export_row_exists()
     {
         await using var run = await Run.StartAsync(true);
@@ -112,11 +160,11 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         var journal = await PostedInvoiceAsync(run, Request(CompanyA));
         await using (var export = new MikroExportScope(run))
         {
-            Assert.Equal(AccountingApiStatus.Ok, (await export.Service.PrepareAsync(Key("ip17-prepare"))).Status);
+            Assert.Equal(AccountingApiStatus.Ok, (await export.Service.PrepareAsync(null, Key("ip17-prepare"))).Status);
         }
 
         var error = await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(guard));
-        Assert.Equal(52610, error.Number);
+        Assert.Equal(52672, error.Number);
         Assert.Equal(AccountingMikroExportQueueReasonsV1.OwnerUndefined, await run.ScalarAsync<string>(
             "SELECT QueueReason FROM accounting.MikroExportRows WHERE CompanyId=@c AND JournalId=@j", ("@c", CompanyA), ("@j", journal)));
     }

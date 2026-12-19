@@ -75,10 +75,18 @@ public sealed class AccountingMikroExportServiceV1(
             (metadata, payload, fence) => store.SetOwnerAsync(request, payload, metadata, fence, token), token);
     }
 
-    public Task<AccountingApiResult<AccountingMikroExportPrepareResultV1>> PrepareAsync(string idempotencyKey,
-        CancellationToken token = default) =>
-        Write(AccountingMikroExportPermissionNamesV1.Manage, AccountingMikroExportCommandNamesV1.Prepare, idempotencyKey, new { },
-            (metadata, payload, fence) => store.PrepareAsync(payload, metadata, fence, token), token);
+    /// <summary>
+    /// One preparation step: new journals get their row and the open rows after <paramref name="afterJournalId"/> (the
+    /// previous step's <c>nextAfterJournalId</c>; null starts the sweep) are re-evaluated. The cursor is in the payload hash.
+    /// </summary>
+    public Task<AccountingApiResult<AccountingMikroExportPrepareResultV1>> PrepareAsync(Guid? afterJournalId, string idempotencyKey,
+        CancellationToken token = default)
+    {
+        if (afterJournalId == Guid.Empty) return Task.FromResult(Invalid<AccountingMikroExportPrepareResultV1>("afterJournalId"));
+        return Write(AccountingMikroExportPermissionNamesV1.Manage, AccountingMikroExportCommandNamesV1.Prepare, idempotencyKey,
+            new { afterJournalId },
+            (metadata, payload, fence) => store.PrepareAsync(afterJournalId, payload, metadata, fence, token), token);
+    }
 
     public Task<AccountingApiResult<AccountingMikroExportBatchViewV1>> CreateBatchAsync(
         CreateAccountingMikroExportBatchRequestV1? request, string idempotencyKey, CancellationToken token = default)
@@ -253,7 +261,7 @@ public sealed class AccountingMikroExportServiceV1(
         }
         catch (AccountingStoreException error) when (error.Code == AccountingStoreCodes.ConcurrentChange)
         {
-            return new(AccountingApiStatus.Conflict, null, false, AccountingStoreCodes.ConcurrentChange);
+            return await WinnerOrConflictAsync<T>(commandName, metadata, payloadJson, fence, token);
         }
         catch (AccountingStoreException error) when (error.Code == AccountingStoreCodes.CompanyContextMismatch)
         {
@@ -271,6 +279,34 @@ public sealed class AccountingMikroExportServiceV1(
                 JsonSerializer.Serialize(refusal, Json), metadata, fence, token);
             await fence(token);
             return stored is null ? refusal : Answer<T>(stored, metadata.ActorId, payloadJson);
+        }
+        catch (DeniedException)
+        {
+            return Denied<T>();
+        }
+        catch (AccountingStoreException error) when (error.Code == AccountingStoreCodes.CompanyContextMismatch)
+        {
+            return Denied<T>();
+        }
+        catch (AccountingStoreException)
+        {
+            return Unavailable<T>();
+        }
+    }
+
+    // A lost race: when the same key's winner is recorded, its answer is this request's answer (a replay, or an
+    // idempotency conflict for another actor/payload); otherwise the change was concurrent (409, nothing recorded).
+    private async Task<AccountingApiResult<T>> WinnerOrConflictAsync<T>(string commandName, AccountingCommandMetadata metadata,
+        string payloadJson, Func<CancellationToken, Task> fence, CancellationToken token) where T : class
+    {
+        try
+        {
+            await fence(token);
+            var stored = await store.FindStoredAsync(commandName, metadata, token);
+            await fence(token);
+            return stored is null
+                ? new(AccountingApiStatus.Conflict, null, false, AccountingStoreCodes.ConcurrentChange)
+                : Answer<T>(stored, metadata.ActorId, payloadJson);
         }
         catch (DeniedException)
         {

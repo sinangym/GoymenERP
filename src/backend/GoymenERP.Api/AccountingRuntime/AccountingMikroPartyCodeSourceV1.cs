@@ -8,8 +8,11 @@ namespace GoymenERP.Api.AccountingRuntime;
 /// <summary>
 /// İP-17 / K1 host adapter: Accounting's Mikro export reads the Cari's Mikro sales and purchase codes (KIM-D92) through
 /// the Counterparty owner's authorized party read, never its tables. The owner measures <c>counterparty.parties.read</c>
-/// for the caller (a denial answers Denied); any failure answers Unavailable (fail-closed). A party without an account in
-/// the server-resolved company, or an empty code, answers null codes and the export row is queued, never guessed.
+/// for the caller company-wide (a denial or a narrower scope answers Denied, so an unreadable Cari is never mistaken for an
+/// empty code); any failure answers Unavailable (fail-closed). More parties than one read carries is a capacity answer
+/// (Unavailable), never a denial: the store reads in parts of <see cref="AccountingMikroExportRulesV1.MaximumPartyCodeRead"/>.
+/// A party without an account in the server-resolved company, or an empty code, answers null codes and the export row is
+/// queued, never guessed.
 /// </summary>
 public sealed class AccountingMikroPartyCodeSourceV1(
     ICounterpartyReadService counterparties,
@@ -17,21 +20,24 @@ public sealed class AccountingMikroPartyCodeSourceV1(
     ICurrentUser currentUser,
     IErpAuthorityRevalidationService authority) : IAccountingMikroPartyCodeSourceV1
 {
-    private const int MaximumParties = 500;
-
     public async Task<AccountingMikroPartyCodeAnswerV1> ReadAsync(Guid companyId, IReadOnlyCollection<Guid> partyIds,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(partyIds);
-        if (!Current(companyId) || partyIds.Count > MaximumParties || partyIds.Any(id => id == Guid.Empty))
+        if (!Current(companyId))
         {
             return new(AccountingMikroPartyCodeOutcomeV1.Denied, []);
+        }
+
+        if (partyIds.Count > AccountingMikroExportRulesV1.MaximumPartyCodeRead || partyIds.Any(id => id == Guid.Empty))
+        {
+            return new(AccountingMikroPartyCodeOutcomeV1.Unavailable, []);
         }
 
         // The owner read hides an unauthorized company as "no account"; measure the read name first so a missing grant is
         // a denial, never a silently empty Cari code.
         var scope = await authority.RevalidatePermissionScopeAsync(ErpPermissions.CounterpartyPartiesRead, companyId, cancellationToken);
-        if (scope is not { IsGranted: true } || !Current(companyId))
+        if (scope is not { IsGranted: true, IsCompanyWide: true } || !Current(companyId))
         {
             return new(AccountingMikroPartyCodeOutcomeV1.Denied, []);
         }

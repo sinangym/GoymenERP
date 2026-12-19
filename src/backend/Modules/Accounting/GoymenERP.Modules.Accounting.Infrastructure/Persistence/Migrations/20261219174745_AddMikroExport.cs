@@ -137,7 +137,7 @@ namespace GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations
                     OR EXISTS (SELECT 1 FROM [accounting].[MikroExportBatches] WITH (UPDLOCK, HOLDLOCK))
                     OR EXISTS (SELECT 1 FROM [accounting].[MikroExportOwners] WITH (UPDLOCK, HOLDLOCK))
                 BEGIN
-                    THROW 52610, 'Mikro export rows, batches or owners exist; AddMikroExport is not rolled back (forward fix).', 1;
+                    THROW 52672, 'Mikro export rows, batches or owners exist; AddMikroExport is not rolled back (forward fix).', 1;
                 END;
                 """);
             migrationBuilder.DropTable(

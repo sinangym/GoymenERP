@@ -51,12 +51,15 @@ public static partial class AccountingEndpoints
         }).RequireAuthorization(AccountingMikroExportPermissionNamesV1.Read).WithName("ListAccountingMikroExportRowsV1")
             .Produces<AccountingMikroExportRowPageV1>().WithMikroExportProblems();
 
-        group.MapPost("/rows/preparation", async (HttpContext http, AccountingMikroExportServiceV1 service, CancellationToken token) =>
+        // One preparation step; afterJournalId is the previous step's nextAfterJournalId (keyset cursor, in the key's hash).
+        group.MapPost("/rows/preparation", async (Guid? afterJournalId, HttpContext http, AccountingMikroExportServiceV1 service,
+            CancellationToken token) =>
         {
             SetPrivateNoStore(http.Response.Headers);
-            if (http.Request.Query.Count != 0 || http.Request.ContentLength is > 0)
+            if (http.Request.Query.Keys.Any(name => name != "afterJournalId") || http.Request.Query["afterJournalId"].Count > 1
+                || http.Request.ContentLength is > 0)
                 return Problem(400, AccountingApiCodes.RequestInvalid, "request");
-            return await WriteAsync(http, key => service.PrepareAsync(key, token));
+            return await WriteAsync(http, key => service.PrepareAsync(afterJournalId, key, token));
         }).RequireAuthorization(AccountingMikroExportPermissionNamesV1.Manage).WithName("PrepareAccountingMikroExportRowsV1")
             .Produces<AccountingMikroExportPrepareResultV1>().WithIdempotencyContract(200, 409)
             .WithMikroExportProblems(conflicts: [AccountingStoreCodes.ConcurrentChange, AccountingApiCodes.IdempotencyConflict]);

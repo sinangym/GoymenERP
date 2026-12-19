@@ -25,8 +25,13 @@ public sealed class AccountingMikroExportStoreV1(
     TimeProvider clock) : IAccountingMikroExportStoreV1
 {
     private const int PageSize = 50;
-    private const int ReevaluationLimit = 1000;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    /// <summary>Open rows re-evaluated per preparation step (a test lowers it to prove the cursor).</summary>
+    internal int ReevaluationLimit { get; init; } = AccountingMikroExportRulesV1.ReevaluationWindow;
+
+    /// <summary>Parties per Cari code read (a test lowers it to prove the parts).</summary>
+    internal int PartyReadLimit { get; init; } = AccountingMikroExportRulesV1.MaximumPartyCodeRead;
 
     // ---- reads ---------------------------------------------------------------------------------------------------------
 
@@ -34,8 +39,11 @@ public sealed class AccountingMikroExportStoreV1(
     {
         Company();
         var rows = await db.MikroExportOwners.AsNoTracking().OrderBy(x => x.SourceKind).ToListAsync(token);
+        var observed = await db.MikroExportRows.AsNoTracking().Where(x => x.SourceKind != null).Select(x => x.SourceKind!)
+            .Distinct().ToListAsync(token);
         await fence(token);
-        return new([.. rows.Select(OwnerView)]);
+        return new([.. rows.OrderBy(x => x.SourceKind, StringComparer.Ordinal).Select(OwnerView)],
+            [.. observed.Order(StringComparer.Ordinal)]);
     }
 
     public async Task<AccountingMikroExportRowPageV1> ListRowsAsync(AccountingMikroExportRowStatusV1? status, int offset,
@@ -88,22 +96,38 @@ public sealed class AccountingMikroExportStoreV1(
             return view;
         }, token);
 
-    public Task<AccountingApiResult<AccountingMikroExportPrepareResultV1>> PrepareAsync(string payloadJson,
-        AccountingCommandMetadata metadata, Func<CancellationToken, Task> fence, CancellationToken token = default) =>
-        Run(AccountingMikroExportCommandNamesV1.Prepare, payloadJson, metadata, fence, AccountingApiStatus.Ok, async (actor, now) =>
+    public async Task<AccountingApiResult<AccountingMikroExportPrepareResultV1>> PrepareAsync(Guid? afterJournalId,
+        string payloadJson, AccountingCommandMetadata metadata, Func<CancellationToken, Task> fence, CancellationToken token = default)
+    {
+        // The window (new journals + the next open rows after the cursor) and the Cari codes are read before the
+        // serializable transaction, fenced; inside it only these keys are read again, so no long range lock is held on the
+        // journals while the Cari owner answers. A replayed key skips the pre-read and the skeleton answers it.
+        Company();
+        RequireMetadata(metadata);
+        RequireClean();
+        PrepareWindow? window = null;
+        IReadOnlyDictionary<Guid, AccountingMikroPartyCodeV1>? parties = null;
+        if (await StoredAsync(AccountingMikroExportCommandNamesV1.Prepare, metadata, token) is null)
         {
-            var batchSize = AccountingMikroExportRulesV1.PrepareBatchSize;
-            var fresh = await db.Journals.AsNoTracking()
-                .Where(journal => !db.MikroExportRows.Any(row => row.JournalId == journal.Id))
-                .OrderBy(journal => journal.AccountingDate).ThenBy(journal => journal.Id)
-                .Select(journal => journal.Id).Take(batchSize + 1).ToListAsync(token);
+            window = await PrepareWindowAsync(afterJournalId, token);
+            parties = (await EvaluationContextAsync([.. window.Fresh, .. window.Open], null, token)).Parties;
+            await fence(token);
+        }
+
+        return await Run(AccountingMikroExportCommandNamesV1.Prepare, payloadJson, metadata, fence, AccountingApiStatus.Ok, async (actor, now) =>
+        {
+            var keys = window ?? await PrepareWindowAsync(afterJournalId, token);
+            var freshIds = keys.Fresh;
+            var openIds = keys.Open;
+            var taken = await db.MikroExportRows.AsNoTracking().Where(row => freshIds.Contains(row.JournalId))
+                .Select(row => row.JournalId).ToListAsync(token);
+            var fresh = freshIds.Except(taken).ToArray();
             var open = await db.MikroExportRows
-                .Where(row => row.Status == (int)AccountingMikroExportRowStatusV1.Ready || row.Status == (int)AccountingMikroExportRowStatusV1.Queued)
-                .OrderBy(row => row.JournalId).Take(ReevaluationLimit + 1).ToListAsync(token);
-            var hasMore = fresh.Count > batchSize || open.Count > ReevaluationLimit;
-            fresh = [.. fresh.Take(batchSize)];
-            open = [.. open.Take(ReevaluationLimit)];
-            var context = await EvaluationContextAsync([.. fresh, .. open.Select(row => row.JournalId)], token);
+                .Where(row => openIds.Contains(row.JournalId)
+                    && (row.Status == (int)AccountingMikroExportRowStatusV1.Ready || row.Status == (int)AccountingMikroExportRowStatusV1.Queued))
+                .ToListAsync(token);
+            open = [.. open.OrderBy(row => openIds.IndexOf(row.JournalId))];
+            var context = await EvaluationContextAsync([.. fresh, .. open.Select(row => row.JournalId)], parties, token);
             await fence(token);
             int created = 0, ready = 0, queued = 0, reevaluated = 0;
             foreach (var journalId in fresh)
@@ -138,8 +162,30 @@ public sealed class AccountingMikroExportStoreV1(
                     "Prepare", row.Version - 1, row.Version, before, RowView(row), evaluation.QueueReason ?? "Hazır");
             }
 
-            return new AccountingMikroExportPrepareResultV1(created, ready, queued, reevaluated, hasMore);
+            return new AccountingMikroExportPrepareResultV1(created, ready, queued, reevaluated,
+                keys.FreshHasMore || keys.NextAfterJournalId is not null, keys.NextAfterJournalId);
         }, token);
+    }
+
+    private sealed record PrepareWindow(List<Guid> Fresh, bool FreshHasMore, List<Guid> Open, Guid? NextAfterJournalId);
+
+    // New journals (no export row yet) in accounting-date order, and the open (Ready/Queued) rows after the cursor in
+    // journal id order. Both orders are the database's; the cursor compares in the same engine, so it only moves forward.
+    private async Task<PrepareWindow> PrepareWindowAsync(Guid? afterJournalId, CancellationToken token)
+    {
+        var batchSize = AccountingMikroExportRulesV1.PrepareBatchSize;
+        var fresh = await db.Journals.AsNoTracking()
+            .Where(journal => !db.MikroExportRows.Any(row => row.JournalId == journal.Id))
+            .OrderBy(journal => journal.AccountingDate).ThenBy(journal => journal.Id)
+            .Select(journal => journal.Id).Take(batchSize + 1).ToListAsync(token);
+        var openQuery = db.MikroExportRows.AsNoTracking()
+            .Where(row => row.Status == (int)AccountingMikroExportRowStatusV1.Ready || row.Status == (int)AccountingMikroExportRowStatusV1.Queued);
+        if (afterJournalId is { } cursor) openQuery = openQuery.Where(row => row.JournalId > cursor);
+        var open = await openQuery.OrderBy(row => row.JournalId).Select(row => row.JournalId).Take(ReevaluationLimit + 1).ToListAsync(token);
+        var full = open.Count > ReevaluationLimit;
+        open = [.. open.Take(ReevaluationLimit)];
+        return new([.. fresh.Take(batchSize)], fresh.Count > batchSize, open, full ? open[^1] : null);
+    }
 
     public Task<AccountingApiResult<AccountingMikroExportBatchViewV1>> CreateBatchAsync(CreateAccountingMikroExportBatchRequestV1 request,
         string payloadJson, AccountingCommandMetadata metadata, Func<CancellationToken, Task> fence, CancellationToken token = default) =>
@@ -159,7 +205,7 @@ public sealed class AccountingMikroExportStoreV1(
                     throw new AccountingMikroExportRefusalException(AccountingMikroExportCodesV1.StateConflict, $"rows[{index}].journalId");
             }
 
-            var context = await EvaluationContextAsync(ids, token);
+            var context = await EvaluationContextAsync(ids, null, token);
             var entries = new List<AccountingMikroExportCanonicalEntryV1>(ids.Length);
             for (var index = 0; index < request.Rows.Count; index++)
             {
@@ -277,7 +323,7 @@ public sealed class AccountingMikroExportStoreV1(
             RequireVersion(row, request.ExpectedVersion);
             if (row.Status != (int)AccountingMikroExportRowStatusV1.Rejected)
                 throw new AccountingMikroExportRefusalException(AccountingMikroExportCodesV1.StateConflict, "journalId");
-            var context = await EvaluationContextAsync([journalId], token);
+            var context = await EvaluationContextAsync([journalId], null, token);
             var evaluation = context.Evaluate(context.Facts[journalId]);
             await fence(token);
             var before = RowView(row);
@@ -290,6 +336,15 @@ public sealed class AccountingMikroExportStoreV1(
                 "Reprepare", row.Version - 1, row.Version, before, after, evaluation.QueueReason ?? "Hazır");
             return after;
         }, token);
+
+    public async Task<AccountingMikroExportStoredAnswerV1?> FindStoredAsync(string commandName, AccountingCommandMetadata metadata,
+        CancellationToken token = default)
+    {
+        Company();
+        RequireMetadata(metadata);
+        db.ChangeTracker.Clear();
+        return await StoredAsync(commandName, metadata, token);
+    }
 
     public async Task<AccountingMikroExportStoredAnswerV1?> RecordRefusalAsync(string commandName, string payloadJson, string resultJson,
         AccountingCommandMetadata metadata, Func<CancellationToken, Task> fence, CancellationToken token = default)
@@ -469,6 +524,7 @@ public sealed class AccountingMikroExportStoreV1(
         Dictionary<Guid, AccountingMikroPartyCodeV1> parties)
     {
         public Dictionary<Guid, AccountingMikroExportJournalFactsV1> Facts { get; } = facts;
+        public IReadOnlyDictionary<Guid, AccountingMikroPartyCodeV1> Parties { get; } = parties;
         public Func<Guid, string?>? AccountCode { get; } = accountCode;
 
         public string? CounterpartyCode(AccountingMikroExportJournalFactsV1 journal) =>
@@ -483,15 +539,17 @@ public sealed class AccountingMikroExportStoreV1(
                 AccountCode, CounterpartyCode(journal));
     }
 
-    private async Task<EvaluationContext> EvaluationContextAsync(IReadOnlyCollection<Guid> journalIds, CancellationToken token)
+    // Cari codes already read for this command (the preparation's pre-read) are reused; only the rest is read.
+    private async Task<EvaluationContext> EvaluationContextAsync(IReadOnlyCollection<Guid> journalIds,
+        IReadOnlyDictionary<Guid, AccountingMikroPartyCodeV1>? known, CancellationToken token)
     {
         var companyId = Company();
         var ids = journalIds.Distinct().ToArray();
         var journals = await db.Journals.AsNoTracking().Where(x => ids.Contains(x.Id)).ToListAsync(token);
         if (journals.Count != ids.Length) throw Conflict();
         var lines = await db.JournalLines.AsNoTracking().Where(x => ids.Contains(x.JournalId)).ToListAsync(token);
-        var invoiceKeys = journals.Where(x => x.PostingPurpose == AccountingSourceDocumentPostingPurposesV1.InvoiceSource)
-            .Select(x => x.LinkedJournalId ?? x.Id).Distinct().ToArray();
+        var roots = await InvoiceRootsAsync(journals, token);
+        var invoiceKeys = roots.Values.Distinct().ToArray();
         var drafts = await db.SourceDocumentVoucherDrafts.AsNoTracking()
             .Where(x => x.JournalId != null && invoiceKeys.Contains(x.JournalId.Value)).ToListAsync(token);
         var draftIds = drafts.Select(x => x.Id).ToArray();
@@ -503,9 +561,8 @@ public sealed class AccountingMikroExportStoreV1(
         foreach (var journal in journals)
         {
             AccountingSourceDocumentVoucherDraftRow? draft = null;
-            if (journal.PostingPurpose == AccountingSourceDocumentPostingPurposesV1.InvoiceSource)
+            if (roots.TryGetValue(journal.Id, out var key))
             {
-                var key = journal.LinkedJournalId ?? journal.Id;
                 var candidates = drafts.Where(x => x.JournalId == key).ToArray();
                 draft = candidates.Length == 1 ? candidates[0] : null;
             }
@@ -538,14 +595,21 @@ public sealed class AccountingMikroExportStoreV1(
         var partyIds = facts.Values.Where(x => x.PartyId is not null && x.Lines.Any(line => line.IsCounterpartyLine))
             .Select(x => x.PartyId!.Value).Distinct().ToArray();
         var parties = new Dictionary<Guid, AccountingMikroPartyCodeV1>();
-        if (partyIds.Length > 0)
+        var missing = new List<Guid>(partyIds.Length);
+        foreach (var partyId in partyIds)
         {
-            var answer = await partyCodes.ReadAsync(companyId, partyIds, token);
+            if (known is not null && known.TryGetValue(partyId, out var item)) parties[partyId] = item; else missing.Add(partyId);
+        }
+
+        // Read in parts the source carries: a large window is a longer read, never a refusal.
+        foreach (var part in missing.Chunk(Math.Max(1, PartyReadLimit)))
+        {
+            var answer = await partyCodes.ReadAsync(companyId, part, token);
             if (Company() != companyId) throw Conflict();
             switch (answer.Outcome)
             {
                 case AccountingMikroPartyCodeOutcomeV1.Found:
-                    foreach (var item in answer.Items.Where(x => partyIds.Contains(x.PartyId))) parties[item.PartyId] = item;
+                    foreach (var item in answer.Items.Where(x => part.Contains(x.PartyId))) parties[item.PartyId] = item;
                     break;
                 case AccountingMikroPartyCodeOutcomeV1.Denied:
                     throw new AccountingStoreException(AccountingStoreCodes.CompanyContextMismatch, "Cari kodu okunamadı (yetki).");
@@ -555,6 +619,44 @@ public sealed class AccountingMikroExportStoreV1(
         }
 
         return new EvaluationContext(facts, owners, accountCode, parties);
+    }
+
+    // An invoice journal's frozen voucher belongs to the original journal: a reversal or correction (of a reversal or
+    // correction, ...) walks its links back to the original. A broken or too long chain has no root, so the row is
+    // queued as unclassified, never guessed.
+    private async Task<Dictionary<Guid, Guid>> InvoiceRootsAsync(IReadOnlyCollection<JournalRow> journals, CancellationToken token)
+    {
+        var invoices = journals.Where(x => x.PostingPurpose == AccountingSourceDocumentPostingPurposesV1.InvoiceSource).ToArray();
+        var links = journals.ToDictionary(x => x.Id, x => x.LinkedJournalId);
+        var pending = invoices.Where(x => x.LinkedJournalId is { } linked && !links.ContainsKey(linked))
+            .Select(x => x.LinkedJournalId!.Value).Distinct().ToArray();
+        for (var depth = 0; pending.Length > 0 && depth < AccountingMikroExportRulesV1.MaximumLinkDepth; depth++)
+        {
+            var found = await db.Journals.AsNoTracking().Where(x => pending.Contains(x.Id))
+                .Select(x => new { x.Id, x.LinkedJournalId }).ToListAsync(token);
+            foreach (var item in found) links[item.Id] = item.LinkedJournalId;
+            pending = [.. found.Where(x => x.LinkedJournalId is { } linked && !links.ContainsKey(linked))
+                .Select(x => x.LinkedJournalId!.Value).Distinct()];
+        }
+
+        var roots = new Dictionary<Guid, Guid>();
+        foreach (var invoice in invoices)
+        {
+            var current = invoice.Id;
+            for (var depth = 0; depth <= AccountingMikroExportRulesV1.MaximumLinkDepth; depth++)
+            {
+                if (!links.TryGetValue(current, out var next)) break;
+                if (next is null)
+                {
+                    roots[invoice.Id] = current;
+                    break;
+                }
+
+                current = next.Value;
+            }
+        }
+
+        return roots;
     }
 
     // ---- views ---------------------------------------------------------------------------------------------------------

@@ -280813,6 +280813,14 @@
         "operationId": "PrepareAccountingMikroExportRowsV1",
         "parameters": [
           {
+            "name": "afterJournalId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
             "name": "X-Correlation-Id",
             "in": "header",
             "description": "Optional client correlation identifier; the server creates one when absent.",
@@ -335506,7 +335514,8 @@
       },
       "AccountingMikroExportOwnerListV1": {
         "required": [
-          "items"
+          "items",
+          "observedSourceKinds"
         ],
         "type": "object",
         "properties": {
@@ -335514,6 +335523,12 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/AccountingMikroExportOwnerViewV1"
+            }
+          },
+          "observedSourceKinds": {
+            "type": "array",
+            "items": {
+              "type": "string"
             }
           }
         }
@@ -335561,7 +335576,8 @@
           "ready",
           "queued",
           "reevaluated",
-          "hasMore"
+          "hasMore",
+          "nextAfterJournalId"
         ],
         "type": "object",
         "properties": {
@@ -335599,6 +335615,13 @@
           },
           "hasMore": {
             "type": "boolean"
+          },
+          "nextAfterJournalId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         }
       },
