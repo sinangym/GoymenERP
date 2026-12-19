@@ -841,6 +841,17 @@ public static class ErpPermissions
     public const string FinanceDbsApprove = "finance.dbs.approve";
 
     /// <summary>
+    /// FNS-D201 (E-42, FNS-D9, DEC-FIN-015): company credit cards. Read shows cards, usage, spends and statements; propose
+    /// opens / re-limits / closes a card; approve decides a card proposal (the proposer never approves); record enters a
+    /// spend, cancels it, creates a statement and links a recorded bank expense payment to it. No money movement of its
+    /// own. Registered, not granted. Company-wide only; not Critical; no seeded assignment.
+    /// </summary>
+    public const string FinanceCompanyCardsRead = "finance.company-cards.read";
+    public const string FinanceCompanyCardsPropose = "finance.company-cards.propose";
+    public const string FinanceCompanyCardsApprove = "finance.company-cards.approve";
+    public const string FinanceCompanyCardsRecord = "finance.company-cards.record";
+
+    /// <summary>
     /// WP12 (FNS-D13/D52): reserve a bank statement import for a Finance bank account and parse its uploaded file into
     /// control lines (a line never creates a movement). Registered, not granted. Company-wide only; not Critical.
     /// </summary>
@@ -2191,6 +2202,10 @@ public static class ErpPermissions
         FinanceDbsRead,
         FinanceDbsPropose,
         FinanceDbsApprove,
+        FinanceCompanyCardsRead,
+        FinanceCompanyCardsPropose,
+        FinanceCompanyCardsApprove,
+        FinanceCompanyCardsRecord,
         FinanceBankStatementsImport,
         FinanceBankStatementsRead,
         FinanceBankStatementsMatch,
@@ -2538,6 +2553,10 @@ public static class ErpPermissions
         FinanceDbsRead,
         FinanceDbsPropose,
         FinanceDbsApprove,
+        FinanceCompanyCardsRead,
+        FinanceCompanyCardsPropose,
+        FinanceCompanyCardsApprove,
+        FinanceCompanyCardsRecord,
         FinanceBankStatementsImport,
         FinanceBankStatementsRead,
         FinanceBankStatementsMatch,

@@ -195,6 +195,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         ConfigurePartyBalanceTransfers(modelBuilder);
         ConfigurePartyOffsets(modelBuilder);
         ConfigureDbs(modelBuilder);
+        ConfigureCompanyCards(modelBuilder);
         ConfigurePeriodCarry(modelBuilder);
         ConfigureBankStatements(modelBuilder);
         ConfigureDocumentNumbers(modelBuilder);
@@ -2665,6 +2666,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         GuardGivenInstrumentFacts();
         GuardPartyOffsets();
         GuardDbs();
+        GuardCompanyCards();
         if (ChangeTracker.Entries<FinancePeriodCarryVoucherRow>().Any(x => x.State is EntityState.Modified or EntityState.Deleted)
             || ChangeTracker.Entries<FinancePeriodCarryReversalRow>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("Dönem devir ve ters devir fişleri değişmez; para hareketi değildir.");
@@ -3139,6 +3141,28 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
                     [
                         nameof(FinanceDbsProposalRow.Status), nameof(FinanceDbsProposalRow.DecidedBy),
                         nameof(FinanceDbsProposalRow.DecidedAtUtc), nameof(FinanceDbsProposalRow.DecisionReason),
+                    ],
+                    // FNS-D201 (E-42): a card changes only its limit or closes; a proposal only its single decision; a spend
+                    // joins one statement or is cancelled; a statement only steps its version when a payment links.
+                    FinanceCompanyCardRow =>
+                    [
+                        nameof(FinanceCompanyCardRow.LimitAmountText), nameof(FinanceCompanyCardRow.Status),
+                        nameof(FinanceCompanyCardRow.UpdatedBy), nameof(FinanceCompanyCardRow.UpdatedAtUtc),
+                    ],
+                    FinanceCompanyCardProposalRow =>
+                    [
+                        nameof(FinanceCompanyCardProposalRow.Status), nameof(FinanceCompanyCardProposalRow.DecidedBy),
+                        nameof(FinanceCompanyCardProposalRow.DecidedAtUtc), nameof(FinanceCompanyCardProposalRow.DecisionReason),
+                    ],
+                    FinanceCompanyCardSpendRow =>
+                    [
+                        nameof(FinanceCompanyCardSpendRow.StatementId), nameof(FinanceCompanyCardSpendRow.Status),
+                        nameof(FinanceCompanyCardSpendRow.CancelReason), nameof(FinanceCompanyCardSpendRow.ClosedBy),
+                        nameof(FinanceCompanyCardSpendRow.ClosedAtUtc),
+                    ],
+                    FinanceCompanyCardStatementRow =>
+                    [
+                        nameof(FinanceCompanyCardStatementRow.LastPaymentBy), nameof(FinanceCompanyCardStatementRow.LastPaymentAtUtc),
                     ],
                     FinanceDbsAssignmentRow =>
                     [

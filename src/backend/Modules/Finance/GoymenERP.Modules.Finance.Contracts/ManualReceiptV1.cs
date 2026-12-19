@@ -192,6 +192,8 @@ public enum FinanceAction
     ApproveRecordedReceipt,
     // FNS-D201 (E-41): DBS lines and assignments; reading, proposing and approving are separate names.
     ReadDbs, ProposeDbs, ApproveDbs,
+    // FNS-D201 (E-42): company credit cards; reading, proposing, approving and recording (spends, statements, payments).
+    ReadCompanyCards, ProposeCompanyCard, ApproveCompanyCard, RecordCompanyCard,
 }
 public enum PermissionDecision { Unavailable, Denied, Allowed }
 

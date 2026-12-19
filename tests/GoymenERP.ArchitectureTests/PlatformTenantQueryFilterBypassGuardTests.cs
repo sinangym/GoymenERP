@@ -167,7 +167,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
         // network or hosted-service change (b9023a46 -> 355a9c75).
         // FNS-D201 (E-41): maps the DBS endpoints (app.MapFinanceDbsV1); no generation, network or hosted-service change
         // (355a9c75 -> 35d54839).
-        "35d548393fc12a71ca0428ad4ed2c6d1851d0e5d8c427b42f3d547eaf926f5ad";
+        // FNS-D201 (E-42): MapFinanceCompanyCardsV1 mapped after the DBS endpoints; no startup change (35d54839 -> 42f30b29).
+        "42f30b291c9b3e2abf1de47baaea765722c455c71411c08e7106ccd60cf0332e";
     private const string ReviewedOpenApiGenerationModeFingerprint =
         "74ff9d4e8033732b06b8b6639699ce97781a967b3a3f658da4c8571d7573da50";
     private const string ReviewedProductManufacturingTechnicalRegistrationPath =
@@ -418,7 +419,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // (2a6e595e -> 48f499e4); with the cash receipt facts re-measured on the tren-12 combined tree (c57a5091 -> 45c4b688).
                 // FNS-D214 review: +1 cash receipt SQL fact (day covered, latest balance short), ordinal-sorted (45c4b688 -> 919ab6da).
                 // FNS-D201 (E-41): +1 DBS payment line SQL fact, ordinal-sorted (919ab6da -> b140d25f).
-                "b140d25f79331d1a335d22287c5854e215b1f0a3d8e76ebd4d5c861c66043b38",
+                // FNS-D201 (E-42): +1 company card statement payment SQL fact, ordinal-sorted (b140d25f -> 1efb2d8d).
+                "1efb2d8d77a158e491fde3b9b07aa065619bb0525e324fc29f20c21353c68e8e",
 
             // identity
             // SY-01/SY-02: +2 IdentityAccessViewSqlServerRelationalAcceptanceTests facts (b159330c… -> a521143a…).
@@ -1206,7 +1208,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
             // keys and FKs (assignment → line, assignment → open item), the live-line / pending-proposal / open-assignment /
             // settling-allocation filtered unique indexes and a single-decision / single-closure / no-delete write guard; measured
             // on the tren-13 tree with guard_fingerprint.py (f2c95a6f -> 157e32c1; the tren-13 base already measured defdb5c9).
-            "157e32c135be04c7475e3c9f63f429d67aed890514731ff86f7e38ce171e0070",
+            // FNS-D201 (E-42): company cards, proposals, spends, statements, payment links and receipts carry the CompanyId filter,
+            // company-leading keys and an append-only/single-step write guard (157e32c1 -> 72723779).
+            "72723779f1502f98cae997d991dbbed6255acf0153e94ca12f49bbf42f5079b1",
             // ACC-3 (#298): company-scoped like Organization; every tenant row and AuditEvent
             // carries the CompanyId filter. A standard entry, not an exception.
             // Re-measured for ACC-V0a: the ADR-011 command log (Commands) is mapped here, company-scoped with the
@@ -2664,7 +2668,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // E-35 Onaylarım: registers FinanceCashReceiptWorkInboxSourceV1; no database API added (5f03863d -> 566b7e2e).
                         // FNS-D201 (E-41): registers FinanceDbsServiceV1 (Settings currency candidates, the Counterparty party
                         // port); no database API added; measured on the tren-13 tree (566b7e2e -> 859657cd; base 8c810af3).
-                        "859657cd600618029180efbc753937056ec39a9b5074debb39b7309a2b3061a4",
+                        // FNS-D201 (E-42): the company card service registration (expense item catalog port); no database API added (859657cd -> 2bf65870).
+                        "2bf658707618dff8176a7619b94fbca8d568acb883f2370bc097971b6e610682",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["EnsureCreatedAsync"] = 1,
@@ -2747,6 +2752,17 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // #1470 review A (86725de) P2: a settled assignment whose allocation was released re-settles or cancels;
                         // the item is not assigned twice meanwhile; SqlClient count unchanged (9dfd392a -> 4387a77c).
                         "4387a77c56aff22f44e74d670f76fba44cee862def91df5f8417917f45c327dc",
+                        new Dictionary<string, int>(StringComparer.Ordinal)
+                        {
+                            ["Microsoft.Data.SqlClient"] = 1
+                        }),
+                // FNS-D201 (E-42): the company card service references SqlException only to classify a 2601/2627 unique-key race
+                // after SaveChanges (a live card, a pending proposal, a payment linked twice or a replayed receipt), like
+                // FinanceDbsServiceV1. No connection, command, raw SQL or DbContext construction; its target-typed news are spelled out.
+                ["src/backend/Modules/Finance/"
+                 + "GoymenERP.Modules.Finance.Infrastructure/FinanceCompanyCardServiceV1.cs"] =
+                    new(
+                        "fecf0e5566bf3e0a89942b81a2d5d66c98faf6b3f1ce2f30aecf856a373ac16a",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1
@@ -7329,6 +7345,10 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // no other migration) while any of their rows exists (forward fix).
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261219173401_AddDbsLines.cs"] =
                     new("05240ffd391d31ff92719b59c31e74bc8c93118e0a040e45423669a7dd692bbc", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
+                // FNS-D201 (E-42): company cards, proposals, spends, statements, payment links and receipts (pure DDL Up); the Down
+                // refuses (52592, used by no other migration) while any of their rows exists (forward fix).
+                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261219194744_AddCompanyCards.cs"] =
+                    new("b6aaf658da427c0703485b5371025912da2bcead0a81fe9e7c1dc06a1f6cf960", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // FX-F3: party offset reversals (pure DDL Up); the Down refuses (52586, used by no other migration) while a
                 // reversal exists (forward fix).
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261212131622_AddPartyOffsetReversals.cs"] =
