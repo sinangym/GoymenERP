@@ -570,7 +570,8 @@ public static class FinanceModuleExtensions
             provider.GetRequiredService<IAuditTransactionWriterV1>(),
             new SettingsFinanceDocumentNumberReservationV1(provider.GetRequiredService<FinanceDbContext>(),
                 provider.GetService<ISettingsDocumentNumberSeriesV1>()),
-            bankEvidence: provider.GetService<IFinanceBankTransactionEvidenceV1>());
+            bankEvidence: provider.GetService<IFinanceBankTransactionEvidenceV1>(),
+            receiptAutoPrint: provider.GetService<FinanceReceiptAutoPrintOptionsV1>());
         return new GuardedManualBankPaymentService(core, provider.GetRequiredService<FinanceDbContext>(),
             provider.GetRequiredService<IAuditTransactionWriterV1>());
     }

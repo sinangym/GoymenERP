@@ -44,7 +44,8 @@ public sealed partial class ManualBankPaymentService(
     IFinanceTreasuryBalanceGuard balanceGuard,
     IAuditTransactionWriterV1? auditOwner = null,
     IFinanceDocumentNumberReservationV1? documentNumbers = null,
-    IFinanceBankTransactionEvidenceV1? bankEvidence = null) : IManualBankPaymentService
+    IFinanceBankTransactionEvidenceV1? bankEvidence = null,
+    FinanceReceiptAutoPrintOptionsV1? receiptAutoPrint = null) : IManualBankPaymentService
 {
     public const string DraftCommand = "finance.manual-bank-payment.draft.save";
     public const string ApproveCommand = "finance.manual-bank-payment.approve";
@@ -147,6 +148,7 @@ public sealed partial class ManualBankPaymentService(
         var now = timeProvider.GetUtcNow();
         var before = row is null ? "{}" : AuditJson(row);
         var versionBefore = row?.Version;
+        var documentBefore = row?.LinkedDocumentId;
         if (row is null)
         {
             row = new ManualBankPaymentRow
@@ -172,6 +174,12 @@ public sealed partial class ManualBankPaymentService(
         Audit(context, metadata, row, envelopes.Draft,
             versionBefore is null ? "finance.manual-bank-payment.created.v1" : "finance.manual-bank-payment.updated.v1",
             versionBefore is null ? "Create" : "Update", versionBefore, before);
+        // K-05 / AG-113: the preparer's draft names its original dekont and waits for another person's approval. Only a
+        // newly named document is published (same save, rolled back with the command); a re-save of the same document
+        // publishes nothing, and the print module prints one document automatically at most once anyway.
+        if (receiptAutoPrint is { Enabled: true } && linked.Reference is { } dekont && documentBefore != dekont.DocumentId)
+            FinanceReceiptDocumentOutboxV1.Submitted(dbContext, context, FinanceReceiptDocumentEventsV1.ManualBankPaymentSourceKind,
+                row.Id, row.Version, row.CompanyId, dekont, now);
         if (await FenceAsync(context, FinanceAction.SaveManualBankPaymentDraft, row.Id, cancellationToken)
             is { } beforeSave) return beforeSave;
         return await SaveAsync(context, DraftCommand, FinanceAction.SaveManualBankPaymentDraft, keyHash, payloadHash,
