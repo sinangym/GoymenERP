@@ -1,6 +1,7 @@
 using System.Text.Json;
 using GoymenERP.Api.Ai.DocumentDrafts;
 using GoymenERP.Api.Ai.External;
+using GoymenERP.Api.Ai.Gateway;
 using GoymenERP.BuildingBlocks.Ai;
 using GoymenERP.BuildingBlocks.Security.SecretStore;
 using Microsoft.Extensions.FileProviders;
@@ -118,10 +119,10 @@ public sealed partial class AiDocumentDraftServiceTests
             },
         });
         var dictionary = new AiPersonalDataDictionaryV1([], [new AiCounterpartyDictionaryEntryV1(Supplier, "Sentetik Örnek Metal A.Ş.", false, null)]);
-        var reader = new ExternalModelAiDocumentReader(ExternalModel(transport),
+        var reader = NewExternalReader(ExternalModel(transport),
             new ExternalPolicy(), new ExternalDictionary(dictionary));
 
-        var reading = await reader.ReadAsync(new AiDocumentExternalInputV1(AiDocumentDraftKindsV1.SalesOrder,
+        var reading = await ReadAsTestCallerAsync(reader, new AiDocumentExternalInputV1(AiDocumentDraftKindsV1.SalesOrder,
             "Sentetik Örnek Metal A.Ş. 10 ADET KUTU-40", null));
 
         Assert.NotNull(reading);
@@ -136,14 +137,14 @@ public sealed partial class AiDocumentDraftServiceTests
     public async Task The_real_reader_returns_nothing_and_sends_nothing_when_it_may_not_read(string refusal)
     {
         var transport = new ExternalTransport { Body = AnswerBody() };
-        var reader = new ExternalModelAiDocumentReader(ExternalModel(transport),
+        var reader = NewExternalReader(ExternalModel(transport),
             new ExternalPolicy(enabled: refusal != "policy-closed", switches: refusal == "free-text-closed"
                 ? new AiEgressContentSwitchesV1([AiEgressContentTypeV1.FreeText], "SENTETIK-POLICY")
                 : null),
             new ExternalDictionary(refusal == "no-dictionary" ? null : new AiPersonalDataDictionaryV1([], [])));
         var text = refusal == "empty" ? "   " : "SENTETIK 10 ADET KUTU-40";
 
-        var reading = await reader.ReadAsync(new AiDocumentExternalInputV1(AiDocumentDraftKindsV1.SalesOrder, text, null));
+        var reading = await ReadAsTestCallerAsync(reader, new AiDocumentExternalInputV1(AiDocumentDraftKindsV1.SalesOrder, text, null));
 
         Assert.Null(reading);
         Assert.Empty(transport.Requests);
@@ -158,9 +159,9 @@ public sealed partial class AiDocumentDraftServiceTests
             new AiCounterpartyDictionaryEntryV1(Supplier, "Sentetik Örnek Metal A.Ş.", false, null),
             new AiCounterpartyDictionaryEntryV1(Guid.Parse("7a9f0000-0000-4000-8000-000000000099"), "Sentetik Örnek Metal A.Ş.", false, null),
         ]);
-        var reader = new ExternalModelAiDocumentReader(ExternalModel(transport), new ExternalPolicy(), new ExternalDictionary(dictionary));
+        var reader = NewExternalReader(ExternalModel(transport), new ExternalPolicy(), new ExternalDictionary(dictionary));
 
-        var reading = await reader.ReadAsync(new AiDocumentExternalInputV1(AiDocumentDraftKindsV1.SalesOrder,
+        var reading = await ReadAsTestCallerAsync(reader, new AiDocumentExternalInputV1(AiDocumentDraftKindsV1.SalesOrder,
             "Sentetik Örnek Metal A.Ş. 10 ADET KUTU-40", null));
 
         Assert.NotNull(reading);
@@ -176,10 +177,10 @@ public sealed partial class AiDocumentDraftServiceTests
             Body = AnswerBody(documentNumber: "[[kisi:9]]", counterpartyName: "CARI-9",
                 questions: [new { field = AiDraftFieldCodesV1.Currency, lineNumber = (int?)null, options = new[] { "TRY", "[[telefon:4]]" } }]),
         };
-        var reader = new ExternalModelAiDocumentReader(ExternalModel(transport), new ExternalPolicy(),
+        var reader = NewExternalReader(ExternalModel(transport), new ExternalPolicy(),
             new ExternalDictionary(new AiPersonalDataDictionaryV1([], [])));
 
-        var reading = await reader.ReadAsync(new AiDocumentExternalInputV1(AiDocumentDraftKindsV1.SalesOrder, "SENTETIK 10 ADET", null));
+        var reading = await ReadAsTestCallerAsync(reader, new AiDocumentExternalInputV1(AiDocumentDraftKindsV1.SalesOrder, "SENTETIK 10 ADET", null));
 
         Assert.Single(transport.Requests);
         Assert.NotNull(reading);
@@ -216,10 +217,10 @@ public sealed partial class AiDocumentDraftServiceTests
         var transport = new ExternalTransport { Body = AnswerBody() };
         var switches = new AiEgressContentSwitchesV1(
             [AiEgressContentTypeV1.Amount, AiEgressContentTypeV1.Product, AiEgressContentTypeV1.Quantity], "SENTETIK-POLICY");
-        var reader = new ExternalModelAiDocumentReader(ExternalModel(transport, new ClearingInspector(), switches),
+        var reader = NewExternalReader(ExternalModel(transport, new ClearingInspector(), switches),
             new ExternalPolicy(switches: switches), new ExternalDictionary(new AiPersonalDataDictionaryV1([], [])));
 
-        var reading = await reader.ReadAsync(new AiDocumentExternalInputV1(AiDocumentDraftKindsV1.SalesOrder, null,
+        var reading = await ReadAsTestCallerAsync(reader, new AiDocumentExternalInputV1(AiDocumentDraftKindsV1.SalesOrder, null,
             new AiStructuredImageInputV1("image/png", new byte[] { 137, 80, 78, 71, 1 })));
 
         Assert.NotNull(reading);
@@ -231,7 +232,7 @@ public sealed partial class AiDocumentDraftServiceTests
     {
         var transport = new ExternalTransport();
         var dictionary = new AiPersonalDataDictionaryV1([], []);
-        var reader = new ExternalModelAiDocumentReader(ExternalModel(transport), new ExternalPolicy(), new ExternalDictionary(dictionary));
+        var reader = NewExternalReader(ExternalModel(transport), new ExternalPolicy(), new ExternalDictionary(dictionary));
         var harness = ExternalHarness(reader);
 
         var result = await harness.Service().DraftAsync(File(AiDocumentDraftKindsV1.SalesOrder, AiDocumentMediaTypesV1.Png, [137, 80, 78, 71, 1]));
@@ -274,6 +275,93 @@ public sealed partial class AiDocumentDraftServiceTests
         foreach (var forbidden in new[] { "tool", "recipient", "approve", "permission" })
             Assert.DoesNotContain(forbidden, schema, StringComparison.OrdinalIgnoreCase);
     }
+
+    /// <summary>The caller every direct reader call is made for (AI-T6: the budget is reserved for it).</summary>
+    private static readonly AiGatewayCallerV1 TestCaller = new(Company, Actor.ToString(), "sentetik-korelasyon", null);
+
+    /// <summary>A reader over an open SENTETIK gateway policy (document feature on, Extract × Internal on cloud).</summary>
+    private static ExternalModelAiDocumentReader NewExternalReader(AiExternalStructuredModelV1 model,
+        IAiExternalEgressPolicySourceV1 policy, IAiPersonalDataDictionarySourceV1 dictionary, InMemoryAiGatewayStore? store = null)
+    {
+        store ??= new InMemoryAiGatewayStore(Company);
+        return new ExternalModelAiDocumentReader(model, policy, dictionary, store, store);
+    }
+
+    [Fact]
+    public async Task The_external_reading_is_reserved_in_the_budget_ledger_and_settled_with_what_it_used()
+    {
+        var transport = new ExternalTransport { Body = AnswerBody() };
+        var store = new InMemoryAiGatewayStore(Company);
+        var reader = NewExternalReader(ExternalModel(transport), new ExternalPolicy(),
+            new ExternalDictionary(new AiPersonalDataDictionaryV1([], [])), store);
+
+        var reading = await ReadAsTestCallerAsync(reader, new AiDocumentExternalInputV1(AiDocumentDraftKindsV1.SalesOrder, "SENTETIK 10 ADET", null));
+
+        Assert.NotNull(reading);
+        var reservation = Assert.Single(store.Reservations);
+        Assert.Equal((Company, AiFeatureV1.Document, AiTaskKindV1.Extract, AiModelPlacementV1.Cloud, TestCaller.ActorId, TestCaller.CorrelationId),
+            (reservation.CompanyId, reservation.Feature, reservation.TaskKind, reservation.Placement, reservation.ActorId, reservation.CorrelationId));
+        Assert.Equal(store.Policy.Version, reservation.PolicyVersion);
+        Assert.Equal(reading.UsageUnits, Assert.Single(store.Entries).Value.Used);
+    }
+
+    [Theory]
+    [InlineData("budget-closed")]
+    [InlineData("ceiling-reached")]
+    [InlineData("feature-off")]
+    [InlineData("no-route")]
+    [InlineData("local-route")]
+    [InlineData("policy-unreadable")]
+    [InlineData("no-caller")]
+    public async Task Without_a_reservation_nothing_leaves_and_the_tier_gives_nothing(string shape)
+    {
+        var transport = new ExternalTransport { Body = AnswerBody() };
+        var store = new InMemoryAiGatewayStore(Company);
+        var open = store.Policy;
+        var extract = open.Routes.Single(route => route.TaskKind == AiTaskKindV1.Extract && route.DataClass == AiDataClassV1.Internal);
+        switch (shape)
+        {
+            case "budget-closed": store.Policy = open with { MonthlyUsageCeiling = null }; break;
+            case "ceiling-reached": store.CommittedUnits = open.MonthlyUsageCeiling!.Value; break;
+            case "feature-off": store.Policy = open with { EnabledFeatures = open.EnabledFeatures.Where(feature => feature != AiFeatureV1.Document).ToHashSet() }; break;
+            case "no-route": store.Policy = open with { Routes = open.Routes.Where(route => route != extract).ToArray() }; break;
+            case "local-route":
+                store.Policy = open with { Routes = [.. open.Routes.Where(route => route != extract), extract with { Placement = AiModelPlacementV1.OnPremises }] };
+                break;
+            case "policy-unreadable": store.FailPolicyRead = true; break;
+            case "no-caller": break;
+            default: throw new ArgumentOutOfRangeException(nameof(shape), shape, null);
+        }
+
+        var reader = NewExternalReader(ExternalModel(transport), new ExternalPolicy(),
+            new ExternalDictionary(new AiPersonalDataDictionaryV1([], [])), store);
+        var input = new AiDocumentExternalInputV1(AiDocumentDraftKindsV1.SalesOrder, "SENTETIK 10 ADET", null);
+
+        var reading = shape == "no-caller" ? await reader.ReadAsync(input) : await ReadAsTestCallerAsync(reader, input);
+
+        Assert.Null(reading);
+        Assert.Empty(transport.Requests);
+        Assert.All(store.Entries.Values, entry => Assert.Equal(0, entry.Used));
+    }
+
+    [Fact]
+    public async Task A_provider_failure_closes_the_reservation_with_zero()
+    {
+        var transport = new ExternalTransport { Throw = true };
+        var store = new InMemoryAiGatewayStore(Company);
+        var reader = NewExternalReader(ExternalModel(transport), new ExternalPolicy(),
+            new ExternalDictionary(new AiPersonalDataDictionaryV1([], [])), store);
+
+        var reading = await ReadAsTestCallerAsync(reader, new AiDocumentExternalInputV1(AiDocumentDraftKindsV1.SalesOrder, "SENTETIK 10 ADET", null));
+
+        Assert.Null(reading);
+        Assert.Single(transport.Requests);
+        Assert.Equal(0, Assert.Single(store.Entries).Value.Used);
+        Assert.Equal(0, store.CommittedUnits);
+    }
+
+    private static Task<AiDocumentExternalReadingV1?> ReadAsTestCallerAsync(IAiDocumentExternalReaderV1 reader,
+        AiDocumentExternalInputV1 input) => reader.ReadAsync(input with { Caller = TestCaller });
 
     private static Harness ExternalHarness(IAiDocumentExternalReaderV1 reader)
     {
@@ -342,9 +430,12 @@ public sealed partial class AiDocumentDraftServiceTests
         public bool EgressAvailable => true;
         public List<AiExternalHttpRequestV1> Requests { get; } = [];
 
+        public bool Throw { get; set; }
+
         public Task<AiExternalHttpResponseV1> SendAsync(AiExternalHttpRequestV1 request, CancellationToken cancellationToken)
         {
             Requests.Add(request);
+            if (Throw) throw new HttpRequestException("SENTETIK");
             return Task.FromResult(new AiExternalHttpResponseV1(200, Body));
         }
     }

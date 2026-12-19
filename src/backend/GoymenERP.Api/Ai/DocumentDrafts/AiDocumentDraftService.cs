@@ -147,7 +147,8 @@ public sealed class AiDocumentDraftService(
             var photo = input.MediaType is AiDocumentMediaTypesV1.Png or AiDocumentMediaTypesV1.Jpeg;
             var external = photo && ExternalTierOn(limits)
                 ? await ExternalReadAsync(new AiDocumentExternalInputV1(kind, null,
-                    new External.AiStructuredImageInputV1(input.MediaType, input.Bytes)), Fence, cancellationToken)
+                    new External.AiStructuredImageInputV1(input.MediaType, input.Bytes),
+                    new Gateway.AiGatewayCallerV1(companyId, actorId, receiptCorrelationId, null)), Fence, cancellationToken)
                 : null;
             if (external is null)
             {
@@ -190,7 +191,8 @@ public sealed class AiDocumentDraftService(
             && (reading.Document.OpenHeaderFields().Count > 0 || reading.Document.Lines.Count == 0))
         {
             externalReading = await ExternalReadAsync(
-                new AiDocumentExternalInputV1(kind, externalText.ReadAsData(), null), Fence, cancellationToken);
+                new AiDocumentExternalInputV1(kind, externalText.ReadAsData(), null,
+                    new Gateway.AiGatewayCallerV1(companyId, actorId, receiptCorrelationId, null)), Fence, cancellationToken);
             if (externalReading is not null)
             {
                 foreach (var field in reading.Document.OpenHeaderFields())

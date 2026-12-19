@@ -1,11 +1,17 @@
 using System.Text.Json.Nodes;
 using GoymenERP.Api.Ai.External;
+using GoymenERP.Api.Ai.Gateway;
 using GoymenERP.BuildingBlocks.Ai;
+using GoymenERP.Modules.Settings.Application;
+using GoymenERP.Modules.Settings.Application.Contracts.V1;
 
 namespace GoymenERP.Api.Ai.DocumentDrafts;
 
-/// <summary>What the external tier receives: the draft kind, the document text (external data) and/or one image.</summary>
-public sealed record AiDocumentExternalInputV1(string DraftKind, string? Text, AiStructuredImageInputV1? Image)
+/// <summary>
+/// What the external tier receives: the draft kind, the document text (external data) and/or one image, and the caller
+/// the budget is reserved for (AI-T6). Without a caller nothing is sent.
+/// </summary>
+public sealed record AiDocumentExternalInputV1(string DraftKind, string? Text, AiStructuredImageInputV1? Image, AiGatewayCallerV1? Caller = null)
 {
     public override string ToString() => $"{nameof(AiDocumentExternalInputV1)}({DraftKind}, text: redacted, image: {Image is not null})";
 }
@@ -44,11 +50,22 @@ public interface IAiDocumentExternalReaderV1
 /// recipient and no approval field (AI-D34 c), and the answer is restored on the server. Counterparty matching stays
 /// inside the company: the restored title is compared with the company's own list.
 /// </summary>
+/// <remarks>
+/// AI-T6: the call is budgeted like every gateway call. The company's Settings policy must have the document feature on and
+/// a cloud route for extraction of masked (Internal) content; the usage is reserved in the Settings ledger before anything
+/// leaves and settled with the units the provider reported (zero when nothing was sent). A closed budget, a reached
+/// ceiling, a missing route or an unreadable policy sends nothing.
+/// </remarks>
 public sealed partial class ExternalModelAiDocumentReader(
     AiExternalStructuredModelV1 model,
     IAiExternalEgressPolicySourceV1 policySource,
-    IAiPersonalDataDictionarySourceV1 dictionarySource) : IAiDocumentExternalReaderV1
+    IAiPersonalDataDictionarySourceV1 dictionarySource,
+    ISettingsAiGatewayPolicyProviderV1 gatewayPolicies,
+    ISettingsAiBudgetLedgerV1 ledger) : IAiDocumentExternalReaderV1
 {
+    /// <summary>Masked document content is Internal (AI-D78): the route that may carry it to a cloud model.</summary>
+    private const AiDataClassV1 MaskedContentDataClass = AiDataClassV1.Internal;
+
     public const string SchemaName = "document_draft";
 
     internal const string SystemInstruction =
@@ -76,11 +93,66 @@ public sealed partial class ExternalModelAiDocumentReader(
     {
         ArgumentNullException.ThrowIfNull(input);
         var policy = policySource.Current();
-        if (!policy.ExternalEnabled) return null;
+        if (!policy.ExternalEnabled || input.Caller is not { } caller) return null;
         var dictionary = await dictionarySource.ReadAsync(cancellationToken);
         if (dictionary is null) return null;
-        using var session = new AiPersonalDataMaskingSessionV1(dictionary, policy.ContentSwitches);
+        if (await ReserveAsync(caller, cancellationToken) is not { } entryId) return null;
+        var settled = false;
+        try
+        {
+            using var session = new AiPersonalDataMaskingSessionV1(dictionary, policy.ContentSwitches);
+            var reading = await ReadReservedAsync(input, dictionary, session, cancellationToken);
+            await SettleAsync(caller.CompanyId, entryId, reading.UsageUnits);
+            settled = true;
+            return reading.Reading;
+        }
+        finally
+        {
+            // Nothing reported: the reservation closes with zero (the provider failed before answering, or was cancelled).
+            if (!settled) await SettleAsync(caller.CompanyId, entryId, 0);
+        }
+    }
 
+    private async Task<Guid?> ReserveAsync(AiGatewayCallerV1 caller, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var gateway = await gatewayPolicies.GetAiGatewayPolicyAsync(caller.CompanyId, cancellationToken);
+            if (gateway is null || gateway.CompanyId != caller.CompanyId || !gateway.EnabledFeatures.Contains(AiFeatureV1.Document))
+                return null;
+            var route = gateway.Routes.SingleOrDefault(candidate =>
+                candidate.TaskKind == AiTaskKindV1.Extract && candidate.DataClass == MaskedContentDataClass);
+            if (route is not { Placement: AiModelPlacementV1.Cloud }
+                || !AiGatewayPlacementRulesV1.PlacementAllows(route.Placement, MaskedContentDataClass))
+                return null;
+            var deployment = model.PlannedServedBy() is { Length: > 0 } planned ? planned : route.ModelDeployment;
+            var reservation = await ledger.ReserveAsync(new SettingsAiBudgetReservationRequestV1(caller.CompanyId, gateway.Version,
+                AiFeatureV1.Document, AiTaskKindV1.Extract, route.Placement, deployment, caller.ActorId, caller.CorrelationId),
+                cancellationToken);
+            return reservation is { Outcome: SettingsAiBudgetReservationOutcomeV1.Reserved, EntryId: { } entryId } ? entryId : null;
+        }
+        catch (SettingsPrerequisiteException)
+        {
+            return null;
+        }
+    }
+
+    private async Task SettleAsync(Guid companyId, Guid entryId, int units)
+    {
+        try
+        {
+            // Settlement is not cancelled with the request: the reservation must be closed with what was used.
+            await ledger.SettleAsync(companyId, entryId, Math.Max(0, units), CancellationToken.None);
+        }
+        catch (SettingsPrerequisiteException)
+        {
+            // The reservation stays counted in full (conservative).
+        }
+    }
+
+    private async Task<(AiDocumentExternalReadingV1? Reading, int UsageUnits)> ReadReservedAsync(AiDocumentExternalInputV1 input,
+        AiPersonalDataDictionaryV1 dictionary, AiPersonalDataMaskingSessionV1 session, CancellationToken cancellationToken)
+    {
         // Only document content leaves: with no text the request carries the image alone, so an image the inspector
         // withholds leaves nothing to send and nothing is called (no answer from an empty request).
         var documentText = string.IsNullOrWhiteSpace(input.Text) ? string.Empty : $"Taslak türü: {input.DraftKind}\n{input.Text}";
@@ -90,9 +162,9 @@ public sealed partial class ExternalModelAiDocumentReader(
             input.Image is { } image ? [image] : [],
             SchemaName,
             Schema()), session, cancellationToken);
-        if (result.Status != AiStructuredExtractionStatusV1.Extracted || result.Answer is not { } answer) return null;
+        if (result.Status != AiStructuredExtractionStatusV1.Extracted || result.Answer is not { } answer) return (null, result.UsageUnits);
         // A withheld image means the model did not see the whole document: nothing it says is used.
-        if (result.ImagesWithheld > 0) return null;
+        if (result.ImagesWithheld > 0) return (null, result.UsageUnits);
 
         var document = new AiExtractedDocumentV1();
         foreach (var field in HeaderFields)
@@ -143,7 +215,7 @@ public sealed partial class ExternalModelAiDocumentReader(
             }
         }
 
-        return new AiDocumentExternalReadingV1(document, partyId, questions, result.UsageUnits);
+        return (new AiDocumentExternalReadingV1(document, partyId, questions, result.UsageUnits), result.UsageUnits);
     }
 
     private static AiExtractedValueV1 Value(string text) => new(text.Trim(), AiDocumentReadingTiersV1.ExternalModel);
