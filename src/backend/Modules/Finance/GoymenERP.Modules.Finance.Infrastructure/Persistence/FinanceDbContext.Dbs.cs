@@ -232,10 +232,15 @@ public sealed partial class FinanceDbContext
         }
         foreach (var entry in ChangeTracker.Entries<FinanceDbsAssignmentRow>().Where(x => x.State == EntityState.Modified))
         {
-            if (entry.Property(x => x.Status).OriginalValue != FinanceDbsStates.AssignmentOpen
+            // Open → Settled / Cancelled, or (the service proves the settling allocation was released) Settled → Settled with a
+            // new allocation / Cancelled; a cancelled assignment never changes again.
+            var from = entry.Property(x => x.Status).OriginalValue;
+            if (from is not (FinanceDbsStates.AssignmentOpen or FinanceDbsStates.AssignmentSettled)
                 || entry.Entity.Status is not (FinanceDbsStates.AssignmentSettled or FinanceDbsStates.AssignmentCancelled)
+                || (from == FinanceDbsStates.AssignmentSettled && entry.Entity.Status == FinanceDbsStates.AssignmentSettled
+                    && entry.Entity.SettlementAllocationId == entry.Property(x => x.SettlementAllocationId).OriginalValue)
                 || entry.Entity.Version != entry.Property(x => x.Version).OriginalValue + 1)
-                throw new InvalidOperationException("DBS yansıtması bir kez kapanır; kapanış değiştirilemez.");
+                throw new InvalidOperationException("DBS yansıtması kapandıktan sonra yalnız dağıtımı geri alınmışsa yeniden kapanır veya iptal edilir.");
         }
         foreach (var entry in ChangeTracker.Entries<FinanceDbsLineRow>().Where(x => x.State == EntityState.Modified))
         {

@@ -348,8 +348,12 @@ public sealed class FinanceDbsServiceV1(
             return Refused(context, CommandOutcome.ValidationFailed, FinanceDbsCodesV1.AmountExceedsOutstanding);
         if (item.EconomicDate is { } itemDay && request.DueDate < itemDay)
             return Refused(context, CommandOutcome.ValidationFailed, FinanceDbsCodesV1.DueBeforeItem);
+        // One live assignment per item: an open one, or a settled one whose settling allocation was released (review A P2).
         if (await database.DbsAssignments.AsNoTracking().AnyAsync(x => x.OpenItemId == item.Id
-                && x.Status == FinanceDbsStates.AssignmentOpen, cancellationToken))
+                && (x.Status == FinanceDbsStates.AssignmentOpen || (x.Status == FinanceDbsStates.AssignmentSettled
+                    && !database.Allocations.Any(a => a.Id == x.SettlementAllocationId && a.Status == FinanceAllocationStatuses.Active)
+                    && !database.PaymentAllocations.Any(a => a.Id == x.SettlementAllocationId && a.Status == FinanceAllocationStatuses.Active))),
+                cancellationToken))
             return Refused(context, CommandOutcome.ValidationFailed, FinanceDbsCodesV1.ItemAlreadyAssigned);
         var now = clock.GetUtcNow();
         var row = new FinanceDbsAssignmentRow
@@ -382,7 +386,9 @@ public sealed class FinanceDbsServiceV1(
         if (row.Version != expected)
             return await TerminalAsync(context, metadata, command, payload, FinanceAction.ProposeDbs,
                 Refused(context, CommandOutcome.VersionConflict, FinanceDbsCodesV1.VersionConflict), cancellationToken);
-        if (row.Status != FinanceDbsStates.AssignmentOpen)
+        // Review A (#1470 86725de) P2: a settled assignment whose settling allocation was released is open again: a new bank
+        // allocation re-settles it, or it is cancelled. Any other closed assignment stays closed.
+        if (row.Status != FinanceDbsStates.AssignmentOpen && !await StaleSettlementAsync(row, cancellationToken))
             return await TerminalAsync(context, metadata, command, payload, FinanceAction.ProposeDbs,
                 Refused(context, CommandOutcome.VersionConflict, FinanceDbsCodesV1.AssignmentNotOpen), cancellationToken);
         var line = await database.DbsLines.AsNoTracking().SingleOrDefaultAsync(x => x.Id == row.LineId, cancellationToken);
@@ -487,6 +493,14 @@ public sealed class FinanceDbsServiceV1(
     private static bool LineFieldsAbsent(ProposeFinanceDbsLineV1 request) => request.Direction is null && request.BankPartyId is null
         && request.BankCompanyAccountId is null && request.CounterpartyPartyId is null && request.CounterpartyCompanyAccountId is null
         && request.CurrencyId is null;
+
+    /// <summary>A settled assignment whose settling allocation is no longer active (released or cancelled afterwards).</summary>
+    private async Task<bool> StaleSettlementAsync(FinanceDbsAssignmentRow row, CancellationToken cancellationToken) =>
+        row.Status == FinanceDbsStates.AssignmentSettled && row.SettlementAllocationId is { } allocation
+        && !await database.Allocations.AsNoTracking().AnyAsync(a => a.Id == allocation && a.Status == FinanceAllocationStatuses.Active,
+            cancellationToken)
+        && !await database.PaymentAllocations.AsNoTracking().AnyAsync(a => a.Id == allocation
+            && a.Status == FinanceAllocationStatuses.Active, cancellationToken);
 
     /// <summary>
     /// The assignments that use a line's limit: the open ones and (review A/B P2) a settled one whose settling allocation was

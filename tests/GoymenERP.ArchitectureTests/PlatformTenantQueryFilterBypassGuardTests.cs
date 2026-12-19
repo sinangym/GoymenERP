@@ -2744,7 +2744,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                     new(
                         // #1470 review A/B: the settling allocation must follow the assignment and come from a bank movement;
                         // a released settling allocation uses the limit again; SqlClient count unchanged (3aa5b57a -> 9dfd392a).
-                        "9dfd392a79b8c3d6553159f82bf8b48e9e076b81ed36fc9d403152aff16b025d",
+                        // #1470 review A (86725de) P2: a settled assignment whose allocation was released re-settles or cancels;
+                        // the item is not assigned twice meanwhile; SqlClient count unchanged (9dfd392a -> 4387a77c).
+                        "4387a77c56aff22f44e74d670f76fba44cee862def91df5f8417917f45c327dc",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1

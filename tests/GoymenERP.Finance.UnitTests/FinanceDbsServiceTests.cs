@@ -196,6 +196,27 @@ public sealed class FinanceDbsServiceTests
         var close = await run.Proposer.ProposeAsync(run.ProposerContext, new("close"), run.Close(line, "1"), default);
         var blocked = await run.Approver.ApproveAsync(run.ApproverContext, new("close-ok"), close.Proposal!.Id, new("1", null), default);
         Assert.Equal((CommandOutcome.ValidationFailed, FinanceDbsCodesV1.LineHasOpenAssignments), (blocked.Outcome, blocked.Code));
+
+        // Review A (#1470 86725de) P2: the item cannot be assigned twice meanwhile; a new bank allocation re-settles it.
+        var twice = await run.Proposer.AssignAsync(run.ProposerContext, new("twice"), run.Assign(line, item, "400.00"), default);
+        Assert.Equal((CommandOutcome.ValidationFailed, FinanceDbsCodesV1.ItemAlreadyAssigned), (twice.Outcome, twice.Code));
+        var paidAgain = await run.SeedAllocationAsync(item, "400.00");
+        var resettled = await run.Proposer.SettleAsync(run.ProposerContext, new("resettle"), assigned.Assignment.Id,
+            new("2", paidAgain), default);
+        Assert.Equal((FinanceDbsAssignmentStatusV1.Settled, (Guid?)paidAgain, "3"),
+            (resettled.Assignment!.Status, resettled.Assignment.SettlementAllocationId, resettled.Assignment.Version));
+        Assert.Equal("0", resettled.Line!.UsedAmount);
+        // Settled by an active allocation, it is closed again.
+        var cancelLive = await run.Proposer.CancelAsync(run.ProposerContext, new("cancel-live"), assigned.Assignment.Id,
+            new("3", "SENTETIK"), default);
+        Assert.Equal((CommandOutcome.VersionConflict, FinanceDbsCodesV1.AssignmentNotOpen), (cancelLive.Outcome, cancelLive.Code));
+        // Released again, it can be cancelled instead (the bank rejected the item), and the line then closes.
+        await run.ReleaseAllocationAsync(paidAgain);
+        var cancelled = await run.Proposer.CancelAsync(run.ProposerContext, new("cancel-stale"), assigned.Assignment.Id,
+            new("3", "SENTETIK banka reddetti"), default);
+        Assert.Equal((FinanceDbsAssignmentStatusV1.Cancelled, (Guid?)null), (cancelled.Assignment!.Status, cancelled.Assignment.SettlementAllocationId));
+        var closed = await run.Approver.ApproveAsync(run.ApproverContext, new("close-ok-2"), close.Proposal.Id, new("1", null), default);
+        Assert.Equal(FinanceDbsLineStatusV1.Closed, closed.Line!.Status);
     }
 
     [Fact]
