@@ -123,6 +123,10 @@ public sealed class FinancePermissionPort(
         // FX-F (FNS-D157/D144): the party offset's own names (company-wide; not Critical; no grant).
         FinanceAction.ProposePartyOffset => FinancePartyOffsetPermissionsV1.Propose,
         FinanceAction.ApprovePartyOffset => FinancePartyOffsetPermissionsV1.Approve,
+        // FNS-D201 (E-41): the DBS names (company-wide; not Critical; no grant).
+        FinanceAction.ReadDbs => FinanceDbsPermissionsV1.Read,
+        FinanceAction.ProposeDbs => FinanceDbsPermissionsV1.Propose,
+        FinanceAction.ApproveDbs => FinanceDbsPermissionsV1.Approve,
         // WP12 (FNS-D13/D52): the statement import's own names, registered centrally (company-wide; not Critical; no grant).
         FinanceAction.ImportBankStatement => FinanceBankStatementPermissionsV1.Import,
         FinanceAction.ReadBankStatements => FinanceBankStatementPermissionsV1.Read,

@@ -194,6 +194,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         ConfigureCreditLimits(modelBuilder);
         ConfigurePartyBalanceTransfers(modelBuilder);
         ConfigurePartyOffsets(modelBuilder);
+        ConfigureDbs(modelBuilder);
         ConfigurePeriodCarry(modelBuilder);
         ConfigureBankStatements(modelBuilder);
         ConfigureDocumentNumbers(modelBuilder);
@@ -2663,6 +2664,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         GuardBankTransactionClaims();
         GuardGivenInstrumentFacts();
         GuardPartyOffsets();
+        GuardDbs();
         if (ChangeTracker.Entries<FinancePeriodCarryVoucherRow>().Any(x => x.State is EntityState.Modified or EntityState.Deleted)
             || ChangeTracker.Entries<FinancePeriodCarryReversalRow>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("Dönem devir ve ters devir fişleri değişmez; para hareketi değildir.");
@@ -3125,6 +3127,24 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
                     [
                         nameof(FinancePartyOffsetRow.Status), nameof(FinancePartyOffsetRow.DecidedBy),
                         nameof(FinancePartyOffsetRow.DecidedAtUtc), nameof(FinancePartyOffsetRow.DecisionReason),
+                    ],
+                    // FNS-D201: a DBS line changes only its limit or closes; a proposal only its single decision; an
+                    // assignment only its single closure (settled by an allocation or cancelled with a reason).
+                    FinanceDbsLineRow =>
+                    [
+                        nameof(FinanceDbsLineRow.LimitAmountText), nameof(FinanceDbsLineRow.Status),
+                        nameof(FinanceDbsLineRow.UpdatedBy), nameof(FinanceDbsLineRow.UpdatedAtUtc),
+                    ],
+                    FinanceDbsProposalRow =>
+                    [
+                        nameof(FinanceDbsProposalRow.Status), nameof(FinanceDbsProposalRow.DecidedBy),
+                        nameof(FinanceDbsProposalRow.DecidedAtUtc), nameof(FinanceDbsProposalRow.DecisionReason),
+                    ],
+                    FinanceDbsAssignmentRow =>
+                    [
+                        nameof(FinanceDbsAssignmentRow.Status), nameof(FinanceDbsAssignmentRow.SettlementAllocationId),
+                        nameof(FinanceDbsAssignmentRow.CancelReason), nameof(FinanceDbsAssignmentRow.ClosedBy),
+                        nameof(FinanceDbsAssignmentRow.ClosedAtUtc),
                     ],
                     // FX-F3: a reversal's facts never change; only its single decision is written.
                     FinancePartyOffsetReversalRow =>

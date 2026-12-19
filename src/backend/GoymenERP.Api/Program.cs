@@ -701,6 +701,7 @@ app.MapProductCogsClassificationEndpoints();
 app.MapFinanceEndpoints();
 app.MapFinancePartyBalanceTransfersV1();
 app.MapFinancePartyOffsetsV1();
+app.MapFinanceDbsV1();
 app.MapFinanceBankStatementImportsV1();
 app.MapFinanceCashExchangeBookValuesV1();
 app.MapFinanceOpenItemReadEndpoints();
