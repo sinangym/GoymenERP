@@ -65,6 +65,7 @@ export const REPORTING_TEXT = {
     'party-balances': 'Cari bakiye listesi',
     'ready-stock': 'Hazır stok',
     shipments: 'Sevkiyat raporu',
+    'dispatch-difference': 'İrsaliye satış/alış/fark',
   } as Record<string, string>,
   /** A report's one-line note under its title (where the decision gives one). */
   descriptions: {
@@ -73,6 +74,7 @@ export const REPORTING_TEXT = {
     'party-balances': 'Salt okunur: şirketin tüm cari hesapları (hareketi olmayanlar dahil) listelenir; tüm kayıtlı hareketlerin toplam borcu, toplam alacağı ve bakiyesi her para birimi için ayrı satırdadır. Para birimleri birbirine çevrilmez ve toplanmaz. TL karşılığı yalnız bilgi amaçlıdır: kur tarihindeki TCMB döviz satış kuruyla hesaplanır, kur yoksa boş kalır.',
     'ready-stock': 'Salt okunur: stoğu olan tüm etiketler stok pozisyon ekranının aynı kuralıyla listelenir (biten etiketler listelenmez). Her etiketin altında etkin tahsisleri ayrı satırdadır; tahsisli satırlar vurgulanır ve siparişe bağlantı verir. Adet yalnız adedi kayıtlı etiketlerde gösterilir; kilogramdan adede çevrilmez.',
     shipments: 'Salt okunur: açık satış siparişlerinin her satırı için sipariş (onaylı) miktarı, sevk edilen ve kalan miktar açık sipariş raporunun aynı kuralıyla gösterilir; tamamen sevk edilen satırlar listelenmez. Hazır, siparişe ayrılan (tahsisli) stoktur ve kilogram olarak ayrı sütundadır; sipariş birimine çevrilmez.',
+    'dispatch-difference': 'Salt okunur: seçilen dönemde onaylanan (iptal edilmemiş) satış irsaliyeleri ile mal kabul tarihine göre alış (mal kabul) miktarları her birim için ayrı satırda gösterilir. KG, Adet ve Metre her zaman ayrı satırdır; birimler birbirine çevrilmez ve toplanmaz. Mal kabul düzeltmeleri kaydedildikleri dönemde düşülür; tedarikçiye ve müşteriden iadeler ile fason teslim irsaliyeleri (karşı tarafın kendi malı; satış değildir) bu rapora girmez. Fark = Net alış − Satış. Kayıtlı kg yalnız bilgi amaçlıdır (kg satırında miktarın kendisi, adet satırında tartılan kg); kg kaydı olmayan satırlar ayrıca sayılır. Siparişsiz mal kabuller henüz bu rapora dahil değildir.',
   } as Record<string, string>,
   parameterLabels: {
     asOf: 'Ölçüm tarihi', productId: 'Ürün kimliği',
@@ -104,6 +106,11 @@ export const REPORTING_TEXT = {
     orderDate: 'Sipariş tarihi', requestedDeliveryDate: 'İstenen teslim tarihi', productCode: 'Ürün kodu', productName: 'Ürün adı',
     remainingQuantity: 'Kalan miktar', readyKg: 'Hazır (tahsisli) kg', readyAllocationCount: 'Tahsis sayısı', readyState: 'Hazır bilgisi',
     awaitingAcceptanceQuantity: 'Müşteri onayı bekleyen miktar', completedWithinTolerance: 'Tolerans içinde tamamlandı', measureState: 'Ölçüm durumu',
+    unitKind: 'Birim türü', unitId: 'Birim kimliği', salesQuantity: 'Satış irsaliyesi miktarı', purchaseAcceptedQuantity: 'Alış (mal kabul) miktarı',
+    purchaseCorrectedQuantity: 'Mal kabul düzeltmesi (geri alınan)', purchaseNetQuantity: 'Net alış miktarı', differenceQuantity: 'Fark (Alış − Satış)',
+    salesLines: 'Satış irsaliyesi satırı', purchaseReceiptLines: 'Mal kabul satırı', purchaseCorrectionLines: 'Düzeltme satırı',
+    salesRecordedKg: 'Satış kayıtlı kg', salesKgMissingLines: "Satış kg'si kayıtlı olmayan satır", purchaseRecordedKg: 'Mal kabul kayıtlı kg',
+    purchaseKgMissingLines: "Mal kabul kg'si kayıtlı olmayan satır",
   } as Record<string, string>,
   /** Display texts of a report's wire enum cells (report id → column id → wire value → text); unknown values show as sent. */
   cellValueLabels: {
@@ -140,6 +147,10 @@ export const REPORTING_TEXT = {
         DeliveryAnswerInvalid: 'Ölçülemedi (sevk bilgisi okunamadı)',
       },
     },
+    // YOL-D143: the dispatch matrix's unit kinds (the export uses the same texts).
+    'dispatch-difference': {
+      unitKind: { Kilogram: 'KG', Piece: 'Adet', Metre: 'Metre', Other: 'Diğer birim' },
+    },
   } as Record<string, Record<string, Record<string, string>>>,
   /**
    * A report's text for an empty cell where "bilinmiyor" would mislead (report id → text). YOL-D143: a party balance row without a
@@ -164,6 +175,7 @@ export const REPORTING_TEXT = {
   summaryScope: {
     'ready-stock': 'Kartlar ve sayılar tüm raporun toplamıdır; yalnız bu sayfanın değil.',
     shipments: 'Sayılar tüm raporun toplamıdır; yalnız bu sayfanın değil. Sipariş miktarları farklı birimlerde olabileceği için toplanmaz.',
+    'dispatch-difference': 'Sayılar seçilen dönemin tamamıdır; yalnız bu sayfanın değil. Farklı birimlerin miktarları toplanmaz; kayıtlı kg toplamları yalnız bilgi amaçlıdır.',
   } as Record<string, string>,
   /**
    * YOL-D144: a flag column that marks a row to highlight (report id → column and the text shown in that cell, so the mark is
@@ -189,6 +201,10 @@ export const REPORTING_TEXT = {
     baseUnitLabelsNotListed: 'Listeye alınmayan temel birimli (adet, metre vb.) stok etiketi',
     shipmentOrders: 'Açık sipariş', shipmentLines: 'Açık sipariş satırı', readyLines: 'Tahsisli stoğu olan satır',
     readyKgTotal: 'Hazır (tahsisli) toplam kg', readyUnreadableLines: 'Tahsis bilgisi okunamayan satır',
+    salesNotes: 'Satış irsaliyesi (dönem)', salesLines: 'Satış irsaliyesi satırı (dönem)', purchaseReceiptLines: 'Mal kabul satırı (dönem)',
+    purchaseCorrectionLines: 'Mal kabul düzeltme satırı (dönem)', salesRecordedKgTotal: 'Satış kayıtlı toplam kg (dönem)',
+    salesKgMissingLines: "Satış kg'si kayıtlı olmayan satır (dönem)", purchaseRecordedKgTotal: 'Mal kabul kayıtlı toplam kg (dönem)',
+    purchaseKgMissingLines: "Mal kabul kg'si kayıtlı olmayan satır (dönem)",
   } as Record<string, string>,
   bucketPrefix: 'Yaş aralığı kg: ',
   problems: {
@@ -202,7 +218,7 @@ export const REPORTING_TEXT = {
     reporting_source_window_full: 'Açık kalem sayısı okuma sınırını aştı; eksik liste bütün gibi gösterilmez.',
     reporting_source_too_many_accounts: 'Cari hesap sayısı bir raporun okuyabileceği sınırı aştı; eksik liste bütün gibi gösterilmez.',
     reporting_source_too_many_labels: 'Stoklu etiket sayısı bir raporun okuyabileceği sınırı aştı; eksik liste bütün gibi gösterilmez.',
-    reporting_source_too_many_lines: 'Açık sipariş satırı sayısı bir raporun okuyabileceği sınırı aştı; eksik liste bütün gibi gösterilmez.',
+    reporting_source_too_many_lines: 'Satır sayısı (açık sipariş satırı veya dönemin irsaliye / mal kabul satırı) bir raporun okuyabileceği sınırı aştı; eksik liste bütün gibi gösterilmez.',
     reporting_time_zone_unavailable: 'İş günü saat dilimi okunamadı.',
     reporting_saved_view_invalid: 'Görünüm bilgisi geçersiz.',
     reporting_saved_view_name_taken: 'Bu adla etkin bir görünümünüz var.',

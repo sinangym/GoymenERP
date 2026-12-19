@@ -5,9 +5,12 @@ using GoymenERP.Modules.Finance.Contracts;
 using GoymenERP.Modules.Accounting.Application;
 using GoymenERP.Modules.Counterparty.Application.Contracts;
 using GoymenERP.Modules.Inventory.Application;
+using GoymenERP.Modules.Logistics.Application.Contracts;
+using GoymenERP.Modules.Purchasing.Application.Contracts;
 using GoymenERP.Modules.Reporting.Domain;
 using GoymenERP.Modules.Reporting.Infrastructure;
 using GoymenERP.Modules.Sales.Application.Contracts;
+using GoymenERP.Modules.Settings.Application.Contracts.V1;
 
 namespace GoymenERP.Api.ReportingRuntime;
 
@@ -631,13 +634,117 @@ internal sealed class ReportingSalesShipmentSourceV1(IServiceProvider services, 
     private static ReportingShipmentSourceV1 Empty(ReportingSourceOutcomeV1 outcome, Guid companyId) => new(outcome, companyId, [], false);
 }
 
+/// <summary>
+/// YOL-D143 / S-22 (E-31): "İrsaliye satış/alış/fark". Logistics answers the issued sales dispatch-note lines (approved, not
+/// cancelled notes) whose approval time falls in the period; Purchasing answers the goods receipt shares by their receipt time
+/// (#1189 7871425141: the purchase side starts from the mal kabul date) and the receipt corrections recorded in the period; Settings
+/// names each unit (code) — the KG, Adet and Metre identities always, any other recorded unit as itself. The business period is the
+/// Europe/Istanbul days [from, to]: the owners are asked for the instants from the first day's local midnight to the midnight after
+/// the last day, and each fact carries its own business day. Neither owner reads the other's tables; nothing is converted or summed
+/// here (the report centre sums per unit). The company is checked before and after every owner call (a change is Denied); an owner
+/// answer for another company, an unknown unit or a failure is Unavailable; more facts than an owner reads in one run is
+/// TooManyLines (refused, never cut). A host without an owner port answers NotConnected.
+/// </summary>
+internal sealed class ReportingLogisticsPurchasingDispatchSourceV1(IServiceProvider services, ICompanyContext company) : IReportingDispatchDifferenceSourceV1
+{
+    internal const string BusinessTimeZoneId = "Europe/Istanbul";
+    private const string NumberFormat = "0.############################";
+
+    public async Task<ReportingDispatchDifferenceSourceV1> ReadAsync(Guid companyId, DateOnly from, DateOnly to, CancellationToken cancellationToken = default)
+    {
+        if (!Current(companyId)) return Empty(ReportingSourceOutcomeV1.Denied, companyId);
+        if (services.GetService(typeof(ILogisticsDispatchPeriodQuantityReadPortV1)) is not ILogisticsDispatchPeriodQuantityReadPortV1 dispatches
+            || services.GetService(typeof(IPurchaseGoodsReceiptPeriodQuantityReadPortV1)) is not IPurchaseGoodsReceiptPeriodQuantityReadPortV1 receipts
+            || services.GetService(typeof(ISettingsUnitIdentityCatalogV1)) is not ISettingsUnitIdentityCatalogV1 catalog)
+            return Empty(ReportingSourceOutcomeV1.NotConnected, companyId);
+        if (to < from || !TimeZoneInfo.TryFindSystemTimeZoneById(BusinessTimeZoneId, out var zone))
+            return Empty(ReportingSourceOutcomeV1.Unavailable, companyId);
+        var fromUtc = new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(from.ToDateTime(TimeOnly.MinValue), zone), TimeSpan.Zero);
+        var toUtc = new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(to.AddDays(1).ToDateTime(TimeOnly.MinValue), zone), TimeSpan.Zero);
+
+        var sales = await dispatches.ReadAsync(companyId, fromUtc, toUtc, cancellationToken);
+        if (!Current(companyId)) return Empty(ReportingSourceOutcomeV1.Denied, companyId);
+        switch (sales.Outcome)
+        {
+            case LogisticsDispatchPeriodQuantityOutcomeV1.Denied:
+                return Empty(ReportingSourceOutcomeV1.Denied, companyId);
+            case LogisticsDispatchPeriodQuantityOutcomeV1.TooManyLines when sales.CompanyId == companyId:
+                return new(ReportingSourceOutcomeV1.Found, companyId, [], [], true);
+            case LogisticsDispatchPeriodQuantityOutcomeV1.Found when sales.CompanyId == companyId && sales.Lines is not null
+                && sales.Lines.All(line => line is not null && line.ApprovedAtUtc >= fromUtc && line.ApprovedAtUtc < toUtc):
+                break;
+            default:
+                return Empty(ReportingSourceOutcomeV1.Unavailable, companyId);
+        }
+
+        var purchases = await receipts.ReadAsync(companyId, fromUtc, toUtc, cancellationToken);
+        if (!Current(companyId)) return Empty(ReportingSourceOutcomeV1.Denied, companyId);
+        switch (purchases.Outcome)
+        {
+            case PurchaseGoodsReceiptPeriodQuantityOutcomeV1.Denied:
+                return Empty(ReportingSourceOutcomeV1.Denied, companyId);
+            case PurchaseGoodsReceiptPeriodQuantityOutcomeV1.TooManyLines when purchases.CompanyId == companyId:
+                return new(ReportingSourceOutcomeV1.Found, companyId, [], [], true);
+            case PurchaseGoodsReceiptPeriodQuantityOutcomeV1.Found when purchases.CompanyId == companyId && purchases.Lines is not null
+                && purchases.Lines.All(line => line is not null && line.OccurredAtUtc >= fromUtc && line.OccurredAtUtc < toUtc):
+                break;
+            default:
+                return Empty(ReportingSourceOutcomeV1.Unavailable, companyId);
+        }
+
+        var facts = new List<ReportingDispatchDifferenceFactV1>(sales.Lines.Count + purchases.Lines.Count);
+        facts.AddRange(sales.Lines.Select(line => new ReportingDispatchDifferenceFactV1("Sales", line.DispatchNoteId, line.LineNo,
+            ReportingServiceDay(line.ApprovedAtUtc, zone), line.UnitId, Text(line.Quantity), line.QuantityKg is { } kg ? Text(kg) : null)));
+        foreach (var line in purchases.Lines)
+        {
+            var side = line.Kind switch
+            {
+                PurchaseGoodsReceiptPeriodQuantityKindV1.Accepted => "PurchaseAccepted",
+                PurchaseGoodsReceiptPeriodQuantityKindV1.Corrected => "PurchaseCorrected",
+                _ => null,
+            };
+            if (side is null) return Empty(ReportingSourceOutcomeV1.Unavailable, companyId);
+            facts.Add(new ReportingDispatchDifferenceFactV1(side, line.FactId, 1, ReportingServiceDay(line.OccurredAtUtc, zone), line.UnitId,
+                Text(line.Quantity), line.QuantityKg is { } kg ? Text(kg) : null));
+        }
+
+        // The named units always, then every other unit a fact was recorded in; Settings names each (an unknown unit fails closed).
+        var named = new Dictionary<Guid, string>
+        {
+            [SettingsUnitIdentitiesV1.Kilogram] = "Kilogram", [SettingsUnitIdentitiesV1.Piece] = "Piece", [SettingsUnitIdentitiesV1.Metre] = "Metre",
+        };
+        var unitIds = named.Keys.Concat(facts.Select(fact => fact.UnitId).Distinct().Where(unitId => !named.ContainsKey(unitId))).ToArray();
+        var units = new List<ReportingDispatchDifferenceUnitV1>(unitIds.Length);
+        foreach (var unitId in unitIds)
+        {
+            var identity = await catalog.ReadAsync(unitId, cancellationToken);
+            if (identity is null || identity.UnitId != unitId || string.IsNullOrWhiteSpace(identity.Code))
+                return Empty(ReportingSourceOutcomeV1.Unavailable, companyId);
+            units.Add(new ReportingDispatchDifferenceUnitV1(unitId, identity.Code, named.TryGetValue(unitId, out var kind) ? kind : "Other"));
+        }
+
+        if (!Current(companyId)) return Empty(ReportingSourceOutcomeV1.Denied, companyId);
+        return new(ReportingSourceOutcomeV1.Found, companyId, units, facts, false);
+    }
+
+    private static DateOnly ReportingServiceDay(DateTimeOffset instant, TimeZoneInfo zone) =>
+        DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(instant, zone).DateTime);
+
+    private static string Text(decimal value) => value.ToString(NumberFormat, System.Globalization.CultureInfo.InvariantCulture);
+
+    private bool Current(Guid companyId) => company.IsResolved && company.CompanyId == companyId;
+
+    private static ReportingDispatchDifferenceSourceV1 Empty(ReportingSourceOutcomeV1 outcome, Guid companyId) => new(outcome, companyId, [], [], false);
+}
+
 public static class ReportingRuntimeServiceCollectionExtensions
 {
     /// <summary>
     /// WP14: the report centre with its connected owner sources: stock aging and recall (Inventory), mizan (Accounting),
     /// receivable/payable aging (Finance), OTIF (Sales Ã— Logistics), the intercompany dump (Counterparty links Ã— Finance), the
     /// customer returns (Sales, KLN-D126), the party balance list (Counterparty accounts Ã— Finance, YOL-D143), the ready stock
-    /// (Inventory, YOL-D144) and the shipment report (Sales x Inventory allocations x Counterparty names, YOL-D143).
+    /// (Inventory, YOL-D144), the shipment report (Sales x Inventory allocations x Counterparty names, YOL-D143) and the dispatch
+    /// sales/purchase/difference matrix (Logistics dispatch notes x Purchasing goods receipts x Settings units, YOL-D143).
     /// </summary>
     public static IServiceCollection AddReportingRuntimeV1(this IServiceCollection services)
     {
@@ -651,6 +758,7 @@ public static class ReportingRuntimeServiceCollectionExtensions
         services.AddScoped<IReportingPartyBalanceSourceV1, ReportingCounterpartyFinancePartyBalanceSourceV1>();
         services.AddScoped<IReportingReadyStockSourceV1, ReportingInventoryReadyStockSourceV1>();
         services.AddScoped<IReportingShipmentSourceV1, ReportingSalesShipmentSourceV1>();
+        services.AddScoped<IReportingDispatchDifferenceSourceV1, ReportingLogisticsPurchasingDispatchSourceV1>();
         return services;
     }
 }

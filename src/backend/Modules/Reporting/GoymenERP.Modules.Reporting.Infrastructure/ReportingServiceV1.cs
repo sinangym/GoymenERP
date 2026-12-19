@@ -36,6 +36,7 @@ public sealed class ReportingServiceV1(
     IReportingPartyBalanceSourceV1 partyBalances,
     IReportingReadyStockSourceV1 readyStock,
     IReportingShipmentSourceV1 shipments,
+    IReportingDispatchDifferenceSourceV1 dispatchDifference,
     IAuditEventCollector audit,
     ICorrelationContext correlation,
     TimeProvider time) : IReportingServiceV1
@@ -119,6 +120,7 @@ public sealed class ReportingServiceV1(
             ReportingCatalogV1.PartyBalances => await PartyBalancesAsync(actor, report, set, page, pageSize, cancellationToken),
             ReportingCatalogV1.ReadyStock => await ReadyStockAsync(actor, report, set, page, pageSize, cancellationToken),
             ReportingCatalogV1.Shipments => await ShipmentsAsync(actor, report, set, page, pageSize, cancellationToken),
+            ReportingCatalogV1.DispatchDifference => await DispatchDifferenceAsync(actor, report, set, page, pageSize, cancellationToken),
             _ => throw new ReportingException(404, "not_found"),
         };
 
@@ -586,6 +588,123 @@ public sealed class ReportingServiceV1(
             ShipmentReadyUnreadable => line.ReadyKg is null && line.ReadyAllocationCount is null,
             _ => false,
         };
+    }
+
+    /// <summary>
+    /// YOL-D143 / S-22 (E-31): "İrsaliye satış/alış/fark" — for the business period, one row per unit: the issued sales dispatch-note
+    /// quantity, the goods receipt quantity, the receipt corrections, the net receipt (receipts − corrections) and the difference
+    /// "Alış − Satış" (net receipt − sales; the sign convention is the label's, no decision fixes another). KG, Adet and Metre are
+    /// always rows (zero when nothing was recorded in them); any other unit a fact was recorded in is its own row after them, by code.
+    /// Quantities are summed only within one unit, never converted; the recorded kilograms (a kilogram line's own quantity, a piece
+    /// line's weighed kilograms) are separate informational columns, with the lines that recorded none counted (never guessed).
+    /// Every fact is checked (its side, a positive invariant quantity, positive kilograms, a business day inside the period, a listed
+    /// unit, no repeated document line); any malformed owner answer fails the whole report (503) and more facts than one run may read
+    /// is refused (never a cut matrix). The page is a slice of the whole matrix; the summary is the whole period's.
+    /// </summary>
+    private async Task<ReportingTableV1> DispatchDifferenceAsync(Actor actor, ReportingReportDefinitionV1 report, ReportingParameterSetV1 set,
+        int page, int pageSize, CancellationToken cancellationToken)
+    {
+        var from = set.Date("from");
+        var to = set.Date("to");
+        var answer = await dispatchDifference.ReadAsync(actor.CompanyId, from, to, cancellationToken);
+        RequireStill(actor);
+        RequireFound(answer.Outcome, answer.CompanyId, actor);
+        if (answer.TooManyLines) throw new ReportingException(503, ReportingProblemCodesV1.SourceTooManyLines);
+        var units = new Dictionary<Guid, DispatchUnitTotals>();
+        var codes = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var unit in answer.Units)
+        {
+            if (unit is null || unit.UnitId == Guid.Empty || string.IsNullOrWhiteSpace(unit.UnitCode) || !DispatchUnitKinds.Contains(unit.Kind, StringComparer.Ordinal)
+                || !codes.Add(unit.UnitCode) || !units.TryAdd(unit.UnitId, new DispatchUnitTotals(unit)))
+                throw new ReportingException(503, ReportingProblemCodesV1.SourceUnavailable);
+        }
+
+        // The three named units are always rows, each exactly once.
+        foreach (var kind in DispatchNamedUnitKinds)
+        {
+            if (units.Values.Count(unit => unit.Unit.Kind == kind) != 1) throw new ReportingException(503, ReportingProblemCodesV1.SourceUnavailable);
+        }
+
+        var seen = new HashSet<(string Side, Guid Document, int Line)>();
+        var salesNotes = new HashSet<Guid>();
+        foreach (var fact in answer.Facts)
+        {
+            if (fact is null || fact.DocumentId == Guid.Empty || fact.LineNo < 1 || fact.BusinessDate < from || fact.BusinessDate > to
+                || !units.TryGetValue(fact.UnitId, out var totals) || !seen.Add((fact.Side, fact.DocumentId, fact.LineNo))
+                || (fact.Side != DispatchSideSales && fact.LineNo != 1))
+                throw new ReportingException(503, ReportingProblemCodesV1.SourceUnavailable);
+            var quantity = OwnerNumber(fact.Quantity);
+            decimal? kg = fact.Kg is { } kgText ? OwnerNumber(kgText) : null;
+            // A kilogram line's kilograms are its quantity; it never carries a second kilogram figure.
+            if (quantity <= 0 || kg <= 0 || (totals.Unit.Kind == DispatchKindKilogram && kg is not null))
+                throw new ReportingException(503, ReportingProblemCodesV1.SourceUnavailable);
+            var recordedKg = totals.Unit.Kind == DispatchKindKilogram ? quantity : kg;
+            switch (fact.Side)
+            {
+                case DispatchSideSales:
+                    totals.Sales += quantity;
+                    totals.SalesLines++;
+                    if (recordedKg is { } salesKg) totals.SalesKg += salesKg;
+                    else totals.SalesKgMissing++;
+                    salesNotes.Add(fact.DocumentId);
+                    break;
+                case DispatchSidePurchaseAccepted:
+                    totals.Accepted += quantity;
+                    totals.ReceiptLines++;
+                    if (recordedKg is { } receiptKg) totals.ReceiptKg += receiptKg;
+                    else totals.ReceiptKgMissing++;
+                    break;
+                case DispatchSidePurchaseCorrected:
+                    totals.Corrected += quantity;
+                    totals.CorrectionLines++;
+                    break;
+                default:
+                    throw new ReportingException(503, ReportingProblemCodesV1.SourceUnavailable);
+            }
+        }
+
+        var ordered = units.Values
+            .OrderBy(unit => Array.IndexOf(DispatchUnitKinds, unit.Unit.Kind)).ThenBy(unit => unit.Unit.UnitCode, StringComparer.Ordinal)
+            .ToArray();
+        var rows = ordered.Select(unit => (IReadOnlyList<string?>)
+        [
+            unit.Unit.Kind, unit.Unit.UnitCode, unit.Unit.UnitId.ToString("D"), Number(unit.Sales), Number(unit.Accepted), Number(unit.Corrected),
+            Number(unit.Accepted - unit.Corrected), Number(unit.Accepted - unit.Corrected - unit.Sales), Count(unit.SalesLines),
+            Count(unit.ReceiptLines), Count(unit.CorrectionLines), Number(unit.SalesKg), Count(unit.SalesKgMissing), Number(unit.ReceiptKg),
+            Count(unit.ReceiptKgMissing),
+        ]).ToArray();
+        var skip = (long)(page - 1) * pageSize;
+        var slice = rows.Skip((int)Math.Min(skip, int.MaxValue)).Take(pageSize).ToArray();
+        return Table(actor, report, set, slice, page, pageSize, skip + slice.Length < rows.Length,
+        [
+            new ReportingSummaryItemV1("salesNotes", Count(salesNotes.Count)), new ReportingSummaryItemV1("salesLines", Count(ordered.Sum(unit => unit.SalesLines))),
+            new ReportingSummaryItemV1("purchaseReceiptLines", Count(ordered.Sum(unit => unit.ReceiptLines))),
+            new ReportingSummaryItemV1("purchaseCorrectionLines", Count(ordered.Sum(unit => unit.CorrectionLines))),
+            new ReportingSummaryItemV1("salesRecordedKgTotal", Number(ordered.Sum(unit => unit.SalesKg))),
+            new ReportingSummaryItemV1("salesKgMissingLines", Count(ordered.Sum(unit => unit.SalesKgMissing))),
+            new ReportingSummaryItemV1("purchaseRecordedKgTotal", Number(ordered.Sum(unit => unit.ReceiptKg))),
+            new ReportingSummaryItemV1("purchaseKgMissingLines", Count(ordered.Sum(unit => unit.ReceiptKgMissing))),
+            new ReportingSummaryItemV1("pageRows", Count(slice.Length)),
+        ], []);
+
+        static string Count(int value) => value.ToString(CultureInfo.InvariantCulture);
+    }
+
+    private const string DispatchSideSales = "Sales";
+    private const string DispatchSidePurchaseAccepted = "PurchaseAccepted";
+    private const string DispatchSidePurchaseCorrected = "PurchaseCorrected";
+    private const string DispatchKindKilogram = "Kilogram";
+
+    /// <summary>The matrix's unit kinds in row order: the three named units (YOL-D143 "KG/Adet/Metre"), then any other unit.</summary>
+    private static readonly string[] DispatchUnitKinds = [DispatchKindKilogram, "Piece", "Metre", "Other"];
+    private static readonly string[] DispatchNamedUnitKinds = [DispatchKindKilogram, "Piece", "Metre"];
+
+    /// <summary>One unit's running totals over the period's facts (never mixed with another unit's).</summary>
+    private sealed class DispatchUnitTotals(ReportingDispatchDifferenceUnitV1 unit)
+    {
+        public ReportingDispatchDifferenceUnitV1 Unit { get; } = unit;
+        public decimal Sales, Accepted, Corrected, SalesKg, ReceiptKg;
+        public int SalesLines, ReceiptLines, CorrectionLines, SalesKgMissing, ReceiptKgMissing;
     }
 
     private const string ReadyStockLabelRow = "Label";

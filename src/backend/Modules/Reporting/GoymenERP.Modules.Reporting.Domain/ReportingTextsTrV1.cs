@@ -113,6 +113,21 @@ public static class ReportingTextsTrV1
         ["awaitingAcceptanceQuantity"] = "Müşteri onayı bekleyen miktar",
         ["completedWithinTolerance"] = "Tolerans içinde tamamlandı",
         ["measureState"] = "Ölçüm durumu",
+        // YOL-D143: the dispatch sales/purchase/difference matrix.
+        ["unitKind"] = "Birim türü",
+        ["unitId"] = "Birim kimliği",
+        ["salesQuantity"] = "Satış irsaliyesi miktarı",
+        ["purchaseAcceptedQuantity"] = "Alış (mal kabul) miktarı",
+        ["purchaseCorrectedQuantity"] = "Mal kabul düzeltmesi (geri alınan)",
+        ["purchaseNetQuantity"] = "Net alış miktarı",
+        ["differenceQuantity"] = "Fark (Alış − Satış)",
+        ["salesLines"] = "Satış irsaliyesi satırı",
+        ["purchaseReceiptLines"] = "Mal kabul satırı",
+        ["purchaseCorrectionLines"] = "Düzeltme satırı",
+        ["salesRecordedKg"] = "Satış kayıtlı kg",
+        ["salesKgMissingLines"] = "Satış kg'si kayıtlı olmayan satır",
+        ["purchaseRecordedKg"] = "Mal kabul kayıtlı kg",
+        ["purchaseKgMissingLines"] = "Mal kabul kg'si kayıtlı olmayan satır",
     };
 
     /// <summary>Source status labels; the same texts the report screen shows (reportingText.ts summaryLabels).</summary>
@@ -206,6 +221,17 @@ public static class ReportingTextsTrV1
                     ["PendingReapproval"] = "Ölçülemedi (revizyon karşılaştırılamıyor)",
                     ["TolerancePolicyUnavailable"] = "Ölçülemedi (teslim toleransı okunamadı)",
                     ["DeliveryAnswerInvalid"] = "Ölçülemedi (sevk bilgisi okunamadı)",
+                },
+            },
+            // YOL-D143: the dispatch matrix's unit kinds, as the report screen shows them.
+            [ReportingCatalogV1.DispatchDifference] = new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.Ordinal)
+            {
+                ["unitKind"] = new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["Kilogram"] = "KG",
+                    ["Piece"] = "Adet",
+                    ["Metre"] = "Metre",
+                    ["Other"] = "Diğer birim",
                 },
             },
         };

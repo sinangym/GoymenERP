@@ -64,6 +64,7 @@ public static class ReportingCatalogV1
     public const string PartyBalances = "party-balances";
     public const string ReadyStock = "ready-stock";
     public const string Shipments = "shipments";
+    public const string DispatchDifference = "dispatch-difference";
 
     public const string DirectionReceivable = "receivable";
     public const string DirectionPayable = "payable";
@@ -239,6 +240,27 @@ public static class ReportingCatalogV1
             Col("awaitingAcceptanceQuantity", ReportingColumnKindV1.Number),
             Col("completedWithinTolerance", ReportingColumnKindV1.Flag), Col("measureState", ReportingColumnKindV1.Text),
         ]),
+        // YOL-D143 / S-22 (E-31): "İrsaliye satış/alış/fark" — for a business period, one row per unit (KG, Adet, Metre always; any
+        // other unit a document line was recorded in as its own row): the issued sales dispatch notes' quantity (Logistics: approved,
+        // not cancelled notes of a sale instruction by their approval day; a subcontract delivery, fason teslim, is not a sale and is
+        // not counted), the goods receipts' quantity (Purchasing: mal kabul shares by their receipt day,
+        // #1189 7871425141), the receipt corrections recorded in the period, the net receipt and the difference "Alış − Satış". Each
+        // unit is its own row from quantities recorded in that unit; nothing is converted between kg, pieces and metres. The recorded
+        // kilograms (a kg line's quantity, a piece line's weighed kg) are separate informational columns. No money. Gated by the
+        // existing report read of the sales side and the purchase order read (goods receipts are read under it); no new permission.
+        new(DispatchDifference, "logistics", [ErpPermissions.SalesReportsRead, ErpPermissions.PurchasingOrdersRead],
+        [
+            Date("from"), Date("to"),
+        ],
+        [
+            Col("unitKind", ReportingColumnKindV1.Text), Col("unitCode", ReportingColumnKindV1.Text), Col("unitId", ReportingColumnKindV1.Identifier),
+            Col("salesQuantity", ReportingColumnKindV1.Number), Col("purchaseAcceptedQuantity", ReportingColumnKindV1.Number),
+            Col("purchaseCorrectedQuantity", ReportingColumnKindV1.Number), Col("purchaseNetQuantity", ReportingColumnKindV1.Number),
+            Col("differenceQuantity", ReportingColumnKindV1.Number), Col("salesLines", ReportingColumnKindV1.Number),
+            Col("purchaseReceiptLines", ReportingColumnKindV1.Number), Col("purchaseCorrectionLines", ReportingColumnKindV1.Number),
+            Col("salesRecordedKg", ReportingColumnKindV1.Number), Col("salesKgMissingLines", ReportingColumnKindV1.Number),
+            Col("purchaseRecordedKg", ReportingColumnKindV1.Number), Col("purchaseKgMissingLines", ReportingColumnKindV1.Number),
+        ]),
     ];
 
     /// <summary>
@@ -257,6 +279,8 @@ public static class ReportingCatalogV1
         ReadyStock => ["rowKind", "labelId", "allocationId"],
         // YOL-D143 (Sevkiyat raporu): a row is one order line.
         Shipments => ["orderId", "salesOrderLineId"],
+        // YOL-D143 (İrsaliye satış/alış/fark): a row is one unit.
+        DispatchDifference => ["unitKind", "unitId"],
         _ => [],
     };
 

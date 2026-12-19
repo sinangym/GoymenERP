@@ -135,6 +135,8 @@ const REQUIRED_COLUMNS: Readonly<Record<string, readonly string[]>> = {
   'ready-stock': ['rowKind', 'labelId', 'allocationId'],
   // YOL-D143: a shipment report row is one order line.
   shipments: ['orderId', 'salesOrderLineId'],
+  // YOL-D143: a dispatch matrix row is one unit.
+  'dispatch-difference': ['unitKind', 'unitId'],
 }
 
 export function requiredColumns(reportId: string): readonly string[] {

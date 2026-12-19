@@ -18,7 +18,7 @@ public sealed class ReportingDomainTests
         Assert.All(ReportingCatalogV1.Reports.SelectMany(report => report.RequiredPermissions),
             permission => Assert.True(ErpPermissions.IsKnown(permission)));
         Assert.Equal(new[] { "stock-aging", "otif", "recall", "intercompany", "party-aging", "customer-returns",
-            "receivable-aging-summary", "party-balances", "ready-stock", "shipments" },
+            "receivable-aging-summary", "party-balances", "ready-stock", "shipments", "dispatch-difference" },
             ReportingCatalogV1.Reports.Select(report => report.Id).ToArray());
         // ROL-D15: the separate intercompany permission, plus Finance's own reads (the dump shows sub-ledger money).
         Assert.Equal(new[] { ErpPermissions.ReportingIntercompanyRead, ErpPermissions.FinanceOpenItemsRead, ErpPermissions.FinanceOpenItemsAmountRead },
@@ -169,6 +169,47 @@ public sealed class ReportingDomainTests
                 ReportingTextsTrV1.Header("readyKg")));
         Assert.Equal(("Tahsisli stok var", "Tahsisli stok yok", "Ölçüldü"), (ReportingTextsTrV1.CellValue(report.Id, "readyState", "Allocated"),
             ReportingTextsTrV1.CellValue(report.Id, "readyState", "None"), ReportingTextsTrV1.CellValue(report.Id, "measureState", "Measured")));
+    }
+
+    [Fact]
+    public void The_dispatch_difference_matrix_is_gated_by_existing_reads_takes_a_bounded_period_and_keeps_one_row_per_unit()
+    {
+        // YOL-D143 / S-22 (E-31): no new permission; the sales report read and the purchase order read (goods receipts).
+        var report = ReportingCatalogV1.Find(ReportingCatalogV1.DispatchDifference)!;
+        Assert.Equal("logistics", report.OwnerModule);
+        Assert.Equal(new[] { ErpPermissions.SalesReportsRead, ErpPermissions.PurchasingOrdersRead }, report.RequiredPermissions.ToArray());
+        Assert.Equal(new[] { ("from", ReportingParameterKindV1.Date, true), ("to", ReportingParameterKindV1.Date, true) },
+            report.Parameters.Select(parameter => (parameter.Id, parameter.Kind, parameter.Required)).ToArray());
+        // The period is required, ordered and at most the catalogue's period bound (366 days: a full year, never more).
+        var missing = Assert.Throws<ReportingException>(() => ReportingParameterSetV1.Parse(report, new Dictionary<string, string?> { ["from"] = "2026-12-01" }));
+        Assert.Equal((422, ReportingProblemCodesV1.ParameterRequired), (missing.StatusCode, missing.Code));
+        var reversed = Assert.Throws<ReportingException>(() => ReportingParameterSetV1.Parse(report,
+            new Dictionary<string, string?> { ["from"] = "2026-12-02", ["to"] = "2026-12-01" }));
+        Assert.Equal((422, ReportingProblemCodesV1.ParameterInvalid), (reversed.StatusCode, reversed.Code));
+        var tooLong = Assert.Throws<ReportingException>(() => ReportingParameterSetV1.Parse(report,
+            new Dictionary<string, string?> { ["from"] = "2026-01-01", ["to"] = "2027-01-02" }));
+        Assert.Equal((422, ReportingProblemCodesV1.ParameterInvalid), (tooLong.StatusCode, tooLong.Code));
+        var year = ReportingParameterSetV1.Parse(report, new Dictionary<string, string?> { ["from"] = "2026-01-01", ["to"] = "2027-01-01" });
+        Assert.Equal((new DateOnly(2026, 1, 1), new DateOnly(2027, 1, 1)), (year.Date("from"), year.Date("to")));
+        Assert.Equal(new[]
+        {
+            ("unitKind", ReportingColumnKindV1.Text), ("unitCode", ReportingColumnKindV1.Text), ("unitId", ReportingColumnKindV1.Identifier),
+            ("salesQuantity", ReportingColumnKindV1.Number), ("purchaseAcceptedQuantity", ReportingColumnKindV1.Number),
+            ("purchaseCorrectedQuantity", ReportingColumnKindV1.Number), ("purchaseNetQuantity", ReportingColumnKindV1.Number),
+            ("differenceQuantity", ReportingColumnKindV1.Number), ("salesLines", ReportingColumnKindV1.Number),
+            ("purchaseReceiptLines", ReportingColumnKindV1.Number), ("purchaseCorrectionLines", ReportingColumnKindV1.Number),
+            ("salesRecordedKg", ReportingColumnKindV1.Number), ("salesKgMissingLines", ReportingColumnKindV1.Number),
+            ("purchaseRecordedKg", ReportingColumnKindV1.Number), ("purchaseKgMissingLines", ReportingColumnKindV1.Number),
+        }, report.Columns.Select(column => (column.Id, column.Kind)).ToArray());
+        Assert.Equal(["unitKind", "unitId"], ReportingCatalogV1.RequiredColumns(ReportingCatalogV1.DispatchDifference));
+        Assert.All(report.Columns, column => Assert.NotEqual(column.Id, ReportingTextsTrV1.Header(column.Id)));
+        // The difference names its sign convention in its header (no decision fixes another).
+        Assert.Equal(("Satış irsaliyesi miktarı", "Alış (mal kabul) miktarı", "Fark (Alış − Satış)"),
+            (ReportingTextsTrV1.Header("salesQuantity"), ReportingTextsTrV1.Header("purchaseAcceptedQuantity"),
+                ReportingTextsTrV1.Header("differenceQuantity")));
+        Assert.Equal(("KG", "Adet", "Metre", "Diğer birim"), (ReportingTextsTrV1.CellValue(report.Id, "unitKind", "Kilogram"),
+            ReportingTextsTrV1.CellValue(report.Id, "unitKind", "Piece"), ReportingTextsTrV1.CellValue(report.Id, "unitKind", "Metre"),
+            ReportingTextsTrV1.CellValue(report.Id, "unitKind", "Other")));
     }
 
     [Theory]

@@ -1110,6 +1110,11 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
         public ILogisticsSalesOrderPlannedQuantityReadPortV1 PlannedQuantity { get; } =
             new LogisticsSalesOrderPlannedQuantityReadPort(dbContext, company);
 
+        /// <summary>The scope's company-filtered context and its company (YOL-D143: the dispatch period read is built over them).</summary>
+        public LogisticsDbContext DbContext => dbContext;
+
+        public CompanyContext Company => company;
+
         public ValueTask DisposeAsync() => dbContext.DisposeAsync();
     }
 
