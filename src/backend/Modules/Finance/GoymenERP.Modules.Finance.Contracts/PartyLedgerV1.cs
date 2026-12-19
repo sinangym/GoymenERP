@@ -136,6 +136,15 @@ public enum PartyLedgerEntryKind
     /// opening date (credit), closed at once by the instrument's issue row (<see cref="GivenInstrumentIssue"/>).
     /// </summary>
     OpeningGivenInstrumentDebt = 29,
+
+    /// <summary>
+    /// KK-1b (FNS-D201 E-42; SINAN-CEVAP Issue #1189 7872683579 item 2): the supplier's invoice paid by the company card — the
+    /// supplier's debt closes and becomes card debt (no money moves) — debit, on the card payment's day.
+    /// </summary>
+    CompanyCardPayment = 30,
+
+    /// <summary>KK-1b: a cancelled company card payment — the supplier's debt returns on the cancellation day — credit.</summary>
+    CompanyCardPaymentCancellation = 31,
 }
 
 /// <summary>The column a row is written in, from the company's view of the party's account: borç / alacak.</summary>

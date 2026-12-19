@@ -80,6 +80,8 @@ public static class FinanceCompanyCardCodesV1
     public const string PayableNotEligible = "finance_company_card_payable_not_eligible";
     public const string PayableExceedsOutstanding = "finance_company_card_payable_exceeds_outstanding";
     public const string PayableBusy = "finance_company_card_payable_busy";
+    /// <summary>KK-1b: an invoice cancellation or a balance transfer refuses an item a company card payment ever touched.</summary>
+    public const string OpenItemHasCardPayment = "finance_open_item_has_card_payment";
     public const string SpendDateInvalid = "finance_company_card_spend_date_invalid";
     public const string StatementExists = "finance_company_card_statement_exists";
     public const string VersionConflict = "version_conflict";

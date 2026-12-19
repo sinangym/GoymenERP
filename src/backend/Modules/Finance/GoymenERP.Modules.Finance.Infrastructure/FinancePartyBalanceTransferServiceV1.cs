@@ -105,6 +105,10 @@ public sealed class FinancePartyBalanceTransferServiceV1(FinanceDbContext databa
         if (await database.PartyOffsets.AsNoTracking().AnyAsync(x => x.Status != FinancePartyOffsetStatuses.Rejected
                 && (openItemIds.Contains(x.ReceivableOpenItemId) || openItemIds.Contains(x.PayableOpenItemId)), cancellationToken))
             return Refused(CommandOutcome.ValidationFailed, FinancePartyOffsetCodesV1.TransferHasOffset);
+        // KK-1b: nor an item a company card payment touched (its dated read could not prove both).
+        if (await database.CompanyCardSpends.AsNoTracking().AnyAsync(x => x.PayableOpenItemId != null
+                && openItemIds.Contains(x.PayableOpenItemId.Value), cancellationToken))
+            return Refused(CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.OpenItemHasCardPayment);
         var now = clock.GetUtcNow();
         var period = await periods.CheckAsync(context, request.OccurredOn, null, now, cancellationToken);
         if (period.Outcome != RecordPeriodOutcome.Open)
