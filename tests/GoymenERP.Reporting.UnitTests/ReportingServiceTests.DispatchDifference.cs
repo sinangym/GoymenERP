@@ -7,8 +7,8 @@ namespace GoymenERP.Reporting.UnitTests;
 
 /// <summary>
 /// SENTETIK data only. YOL-D143 / S-22 (E-31): the read-only "İrsaliye satış/alış/fark" matrix; #1189 7874171352: customer returns
-/// and supplier returns in their own columns, deducted from net sales and net purchase (ASSUMPTION-R4-FARK-NET: the difference is
-/// net purchase − net sales).
+/// and supplier returns in their own columns, deducted from net sales and net purchase; the difference is net purchase − net sales
+/// (#1189 7874171352 / 7875190992); a supplier return without a quantity in its line's unit is its own kilogram row (7875190992).
 /// </summary>
 public sealed partial class ReportingServiceTests
 {
@@ -41,11 +41,11 @@ public sealed partial class ReportingServiceTests
         source.Facts.Add(DispatchFact("PurchaseAccepted", 7, 1, TonneUnit, "2"));
         source.Units.Add(new ReportingDispatchDifferenceUnitV1(TonneUnit, "t", "Other"));
         // Returns (#1189 7874171352): a kg and a piece customer return; a kg and a piece supplier return; a metre supplier return that
-        // recorded no metres (a non-adjusting return: only its stock kilograms) — counted apart, never guessed.
+        // recorded no metres (a non-adjusting return: only its stock kilograms) — shown apart in kilograms, never converted (7875190992).
         source.Facts.Add(DispatchFact("CustomerReturn", 8, 1, FakeDispatchDifference.Kilogram, "50.5", day: DispatchTo));
         source.Facts.Add(DispatchFact("SupplierReturn", 9, 1, FakeDispatchDifference.Kilogram, "150"));
         source.Facts.Add(DispatchFact("SupplierReturn", 10, 1, FakeDispatchDifference.Piece, "5", day: DispatchFrom));
-        source.Facts.Add(DispatchFact("SupplierReturn", 11, 1, FakeDispatchDifference.Metre, null));
+        source.Facts.Add(DispatchFact("SupplierReturn", 11, 1, FakeDispatchDifference.Metre, null, "12.5"));
         source.Facts.Add(DispatchFact("CustomerReturn", 12, 1, FakeDispatchDifference.Piece, "4"));
         return harness;
     }
@@ -79,32 +79,37 @@ public sealed partial class ReportingServiceTests
         Assert.Equal(new[] { (ReportingHarness.Company, DispatchFrom, DispatchTo) }, harness.DispatchDifference.Asked.ToArray());
         Assert.Equal(ReportingCatalogV1.Find("dispatch-difference")!.Columns.Select(column => column.Id), table.Columns);
         // KG, Adet, Metre always and in that order; another recorded unit after them as its own row.
-        Assert.Equal(new[] { "Kilogram", "Piece", "Metre", "Other" }, table.Rows.Select(row => row[0]).ToArray());
+        // #1189 7875190992: the supplier returns without a quantity in their line's unit follow the unit rows as their own kg row.
+        Assert.Equal(new[] { "Kilogram", "Piece", "Metre", "Other", "UnmeasuredSupplierReturn" }, table.Rows.Select(row => row[0]).ToArray());
         // KG: sales 1250.5 − customer return 50.5 = net sales 1200; receipts 1500 − correction 100 − supplier return 150 = net purchase
         // 1250; difference (net purchase − net sales) 50. The recorded kg stays gross (returns and corrections are not deducted).
         Assert.Equal(new string?[]
         {
             "Kilogram", "kg", FakeDispatchDifference.Kilogram.ToString("D"), "1250.5", "50.5", "1200", "1500", "100", "150", "1250", "50", "1", "1",
-            "2", "1", "1", "0", "1250.5", "0", "1500", "0",
+            "2", "1", "1", "1250.5", "0", "1500", "0",
         }, table.Rows[0].ToArray());
         // Adet: the piece quantities only (never the kilograms): 50 − 4 = 46 net sales, 30 − 5 = 25 net purchase, difference −21; the
         // recorded kg apart, the line without kg counted, not guessed.
         Assert.Equal(new string?[]
         {
-            "Piece", "adet", FakeDispatchDifference.Piece.ToString("D"), "50", "4", "46", "30", "0", "5", "25", "-21", "2", "1", "1", "0", "1", "0",
+            "Piece", "adet", FakeDispatchDifference.Piece.ToString("D"), "50", "4", "46", "30", "0", "5", "25", "-21", "2", "1", "1", "0", "1",
             "812.25", "1", "600", "0",
         }, table.Rows[1].ToArray());
-        // Metre: nothing measured in metres — zeros; the supplier return without a metre quantity deducts nothing and is counted.
-        Assert.Equal(new string?[]
-        {
-            "Metre", "m", FakeDispatchDifference.Metre.ToString("D"), "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "1", "1", "0", "0",
-            "0", "0",
-        }, table.Rows[2].ToArray());
+        // Metre: nothing measured in metres — zeros; the supplier return without a metre quantity deducts nothing from this row.
+        Assert.Equal("Metre", table.Rows[2][0]);
+        Assert.All(table.Rows[2].Skip(3), cell => Assert.Equal("0", cell));
         // A tonne receipt stays in tonnes in its own row (never added to KG); without a recorded kg it is counted as missing.
         Assert.Equal(new string?[]
         {
-            "Other", "t", TonneUnit.ToString("D"), "0", "0", "0", "2", "0", "0", "2", "2", "0", "0", "1", "0", "0", "0", "0", "0", "0", "1",
+            "Other", "t", TonneUnit.ToString("D"), "0", "0", "0", "2", "0", "0", "2", "2", "0", "0", "1", "0", "0", "0", "0", "0", "1",
         }, table.Rows[3].ToArray());
+        // The unmeasured supplier returns' row (in the KG unit's identity): their exact recorded kg in the supplier return column and
+        // their count; every other figure empty, never zero, and in no net or difference.
+        Assert.Equal(new string?[]
+        {
+            "UnmeasuredSupplierReturn", "kg", FakeDispatchDifference.Kilogram.ToString("D"), null, null, null, null, null, "12.5", null, null, null,
+            null, null, null, "1", null, null, null, null,
+        }, table.Rows[4].ToArray());
         Assert.Equal(new[]
         {
             new ReportingSummaryItemV1("salesNotes", "2"), new ReportingSummaryItemV1("salesLines", "3"),
@@ -113,13 +118,13 @@ public sealed partial class ReportingServiceTests
             new ReportingSummaryItemV1("supplierReturnUnmeasuredLines", "1"),
             new ReportingSummaryItemV1("salesRecordedKgTotal", "2062.75"), new ReportingSummaryItemV1("salesKgMissingLines", "1"),
             new ReportingSummaryItemV1("purchaseRecordedKgTotal", "2100"), new ReportingSummaryItemV1("purchaseKgMissingLines", "1"),
-            new ReportingSummaryItemV1("pageRows", "4"),
+            new ReportingSummaryItemV1("pageRows", "5"),
         }, table.Summary.ToArray());
         Assert.Empty(table.SourceStatuses);
 
         // A page is a slice of the whole matrix; the summary stays the whole period's.
         var second = await RunDispatchDifference(harness, 2, 3);
-        Assert.Equal(new[] { "Other" }, second.Rows.Select(row => row[0]).ToArray());
+        Assert.Equal(new[] { "Other", "UnmeasuredSupplierReturn" }, second.Rows.Select(row => row[0]).ToArray());
         Assert.Contains(new ReportingSummaryItemV1("salesRecordedKgTotal", "2062.75"), second.Summary);
 
         // Nothing issued or received in the period: the three units with zeros (a recorded empty period, not an error).
@@ -174,6 +179,11 @@ public sealed partial class ReportingServiceTests
         // Returns (#1189 7874171352): a return carrying kilograms, a missing quantity on anything but a supplier return, a zero or
         // non-invariant return quantity, a return line number above 1, a return outside the period or repeated.
         Assert.Equal(unavailable, await RunWith(source => source.Facts[9] = source.Facts[9] with { Kg = "40" }));
+        // #1189 7875190992: a supplier return with neither a unit quantity nor kilograms, or with non-positive or malformed kilograms.
+        Assert.Equal(unavailable, await RunWith(source => source.Facts[11] = source.Facts[11] with { Kg = null }));
+        Assert.Equal(unavailable, await RunWith(source => source.Facts[11] = source.Facts[11] with { Kg = "0" }));
+        Assert.Equal(unavailable, await RunWith(source => source.Facts[11] = source.Facts[11] with { Kg = "-12.5" }));
+        Assert.Equal(unavailable, await RunWith(source => source.Facts[11] = source.Facts[11] with { Kg = "12,5" }));
         Assert.Equal(unavailable, await RunWith(source => source.Facts[8] = source.Facts[8] with { Kg = "50.5" }));
         Assert.Equal(unavailable, await RunWith(source => source.Facts[8] = source.Facts[8] with { Quantity = null }));
         Assert.Equal(unavailable, await RunWith(source => source.Facts[0] = source.Facts[0] with { Quantity = null }));
@@ -215,12 +225,13 @@ public sealed partial class ReportingServiceTests
         var csv = await harness.Service(Reader, [.. DispatchRead, ErpPermissions.ReportingExport]).ExportAsync("dispatch-difference",
             request with { Format = "csv" });
         var lines = Encoding.UTF8.GetString(csv.Content, 3, csv.Content.Length - 3).Split("\r\n");
-        Assert.Equal("Birim türü,Satış irsaliyesi miktarı,Müşteri iadesi miktarı,Net satış miktarı,Tedarikçiye iade miktarı,Net alış miktarı,"
+        Assert.Equal("Birim türü,Satış irsaliyesi miktarı,Müşteri iadesi miktarı,Net satış miktarı (iade düşülmüş),Tedarikçiye iade miktarı,Net alış miktarı (iade düşülmüş),"
             + "Fark (Net alış − Net satış),Birim kimliği", lines[0]);
         Assert.Equal($"KG,1250.5,50.5,1200,150,1250,50,{FakeDispatchDifference.Kilogram:D}", lines[1]);
         Assert.Equal($"Adet,50,4,46,5,25,-21,{FakeDispatchDifference.Piece:D}", lines[2]);
-        Assert.Equal(4, csv.RowCount);
+        Assert.Equal($"Birim miktarı olmayan tedarikçiye iade (kg),,,,12.5,,,{FakeDispatchDifference.Kilogram:D}", lines[5]);
+        Assert.Equal(5, csv.RowCount);
         var xlsx = await harness.Service(Reader, [.. DispatchRead, ErpPermissions.ReportingExport]).ExportAsync("dispatch-difference", request);
-        Assert.Equal(4, xlsx.RowCount);
+        Assert.Equal(5, xlsx.RowCount);
     }
 }

@@ -594,9 +594,11 @@ public sealed class ReportingServiceV1(
     /// YOL-D143 / S-22 (E-31): "İrsaliye satış/alış/fark" — for the business period, one row per unit: the issued sales dispatch-note
     /// quantity, the approved customer returns and the net sales (sales − customer returns), the goods receipt quantity, the receipt
     /// corrections, the recorded supplier returns and the net receipt (receipts − corrections − supplier returns), and the difference
-    /// (#1189 7874171352: "Fark = Alış − Satış", returns in their own columns and deducted from the nets; ASSUMPTION-R4-FARK-NET: the
-    /// direction applied to the netted totals, net receipt − net sales). A supplier return that recorded no quantity in its line's unit
-    /// deducts nothing and is counted in its own column (never guessed from kilograms). KG, Adet and Metre are
+    /// (#1189 7874171352 / 7875190992: "Fark = Alış − Satış" on the netted totals, net receipt − net sales; returns in their own
+    /// columns and deducted from the nets). A supplier return that recorded no quantity in its line's unit (a stock-exit-only return of
+    /// a piece or metre line) deducts nothing from any net and is shown apart in its own row after the unit rows, as the owner's exact
+    /// recorded kilograms (#1189 7875190992: never converted to the line's unit); such a return without kilograms fails closed. KG, Adet
+    /// and Metre are
     /// always rows (zero when nothing was recorded in them); any other unit a fact was recorded in is its own row after them, by code.
     /// Quantities are summed only within one unit, never converted; the recorded kilograms (a kilogram line's own quantity, a piece
     /// line's weighed kilograms) are separate informational columns, with the lines that recorded none counted (never guessed).
@@ -630,19 +632,25 @@ public sealed class ReportingServiceV1(
 
         var seen = new HashSet<(string Side, Guid Document, int Line)>();
         var salesNotes = new HashSet<Guid>();
+        var unmeasuredReturnKg = 0m;
+        var unmeasuredReturnLines = 0;
         foreach (var fact in answer.Facts)
         {
             if (fact is null || fact.DocumentId == Guid.Empty || fact.LineNo < 1 || fact.BusinessDate < from || fact.BusinessDate > to
                 || !units.TryGetValue(fact.UnitId, out var totals) || !seen.Add((fact.Side, fact.DocumentId, fact.LineNo))
                 || (fact.Side != DispatchSideSales && fact.LineNo != 1)
-                // A return carries no kilogram figure; only a supplier return may lack a quantity in its unit.
-                || (fact.Side is DispatchSideCustomerReturn or DispatchSideSupplierReturn && fact.Kg is not null)
-                || (fact.Quantity is null && fact.Side != DispatchSideSupplierReturn))
+                // Only a supplier return may lack a quantity in its unit, and then it carries its kilograms; any other return carries
+                // no kilogram figure.
+                || (fact.Quantity is null && (fact.Side != DispatchSideSupplierReturn || fact.Kg is null))
+                || (fact.Side is DispatchSideCustomerReturn or DispatchSideSupplierReturn && fact.Quantity is not null && fact.Kg is not null))
                 throw new ReportingException(503, ReportingProblemCodesV1.SourceUnavailable);
-            if (fact.Side == DispatchSideSupplierReturn && fact.Quantity is null)
+            if (fact.Quantity is null)
             {
-                totals.SupplierReturnLines++;
-                totals.SupplierReturnUnmeasured++;
+                // #1189 7875190992: shown apart in kilograms, never converted, deducted from no net.
+                var returnedKg = OwnerNumber(fact.Kg!);
+                if (returnedKg <= 0) throw new ReportingException(503, ReportingProblemCodesV1.SourceUnavailable);
+                unmeasuredReturnKg += returnedKg;
+                unmeasuredReturnLines++;
                 continue;
             }
 
@@ -692,19 +700,31 @@ public sealed class ReportingServiceV1(
             unit.Unit.Kind, unit.Unit.UnitCode, unit.Unit.UnitId.ToString("D"), Number(unit.Sales), Number(unit.CustomerReturned),
             Number(unit.SalesNet), Number(unit.Accepted), Number(unit.Corrected), Number(unit.SupplierReturned), Number(unit.PurchaseNet),
             Number(unit.PurchaseNet - unit.SalesNet), Count(unit.SalesLines), Count(unit.CustomerReturnLines), Count(unit.ReceiptLines),
-            Count(unit.CorrectionLines), Count(unit.SupplierReturnLines), Count(unit.SupplierReturnUnmeasured), Number(unit.SalesKg),
-            Count(unit.SalesKgMissing), Number(unit.ReceiptKg), Count(unit.ReceiptKgMissing),
-        ]).ToArray();
+            Count(unit.CorrectionLines), Count(unit.SupplierReturnLines), Number(unit.SalesKg), Count(unit.SalesKgMissing),
+            Number(unit.ReceiptKg), Count(unit.ReceiptKgMissing),
+        ]).ToList();
+        if (unmeasuredReturnLines > 0)
+        {
+            // The row after the unit rows: the kilograms of the supplier returns without a quantity in their line's unit, in the KG
+            // unit's identity; every other figure is empty (not zero) and no net includes it.
+            var kilogram = ordered.Single(unit => unit.Unit.Kind == DispatchKindKilogram).Unit;
+            rows.Add(
+            [
+                DispatchKindUnmeasuredSupplierReturn, kilogram.UnitCode, kilogram.UnitId.ToString("D"), null, null, null, null, null,
+                Number(unmeasuredReturnKg), null, null, null, null, null, null, Count(unmeasuredReturnLines), null, null, null, null,
+            ]);
+        }
+
         var skip = (long)(page - 1) * pageSize;
         var slice = rows.Skip((int)Math.Min(skip, int.MaxValue)).Take(pageSize).ToArray();
-        return Table(actor, report, set, slice, page, pageSize, skip + slice.Length < rows.Length,
+        return Table(actor, report, set, slice, page, pageSize, skip + slice.Length < rows.Count,
         [
             new ReportingSummaryItemV1("salesNotes", Count(salesNotes.Count)), new ReportingSummaryItemV1("salesLines", Count(ordered.Sum(unit => unit.SalesLines))),
             new ReportingSummaryItemV1("purchaseReceiptLines", Count(ordered.Sum(unit => unit.ReceiptLines))),
             new ReportingSummaryItemV1("purchaseCorrectionLines", Count(ordered.Sum(unit => unit.CorrectionLines))),
             new ReportingSummaryItemV1("customerReturnLines", Count(ordered.Sum(unit => unit.CustomerReturnLines))),
-            new ReportingSummaryItemV1("supplierReturnLines", Count(ordered.Sum(unit => unit.SupplierReturnLines))),
-            new ReportingSummaryItemV1("supplierReturnUnmeasuredLines", Count(ordered.Sum(unit => unit.SupplierReturnUnmeasured))),
+            new ReportingSummaryItemV1("supplierReturnLines", Count(ordered.Sum(unit => unit.SupplierReturnLines) + unmeasuredReturnLines)),
+            new ReportingSummaryItemV1("supplierReturnUnmeasuredLines", Count(unmeasuredReturnLines)),
             new ReportingSummaryItemV1("salesRecordedKgTotal", Number(ordered.Sum(unit => unit.SalesKg))),
             new ReportingSummaryItemV1("salesKgMissingLines", Count(ordered.Sum(unit => unit.SalesKgMissing))),
             new ReportingSummaryItemV1("purchaseRecordedKgTotal", Number(ordered.Sum(unit => unit.ReceiptKg))),
@@ -722,6 +742,9 @@ public sealed class ReportingServiceV1(
     private const string DispatchSideSupplierReturn = "SupplierReturn";
     private const string DispatchKindKilogram = "Kilogram";
 
+    /// <summary>#1189 7875190992: the row of the supplier returns without a quantity in their line's unit (kilograms only).</summary>
+    private const string DispatchKindUnmeasuredSupplierReturn = "UnmeasuredSupplierReturn";
+
     /// <summary>The matrix's unit kinds in row order: the three named units (YOL-D143 "KG/Adet/Metre"), then any other unit.</summary>
     private static readonly string[] DispatchUnitKinds = [DispatchKindKilogram, "Piece", "Metre", "Other"];
     private static readonly string[] DispatchNamedUnitKinds = [DispatchKindKilogram, "Piece", "Metre"];
@@ -731,8 +754,7 @@ public sealed class ReportingServiceV1(
     {
         public ReportingDispatchDifferenceUnitV1 Unit { get; } = unit;
         public decimal Sales, CustomerReturned, Accepted, Corrected, SupplierReturned, SalesKg, ReceiptKg;
-        public int SalesLines, CustomerReturnLines, ReceiptLines, CorrectionLines, SupplierReturnLines, SupplierReturnUnmeasured, SalesKgMissing,
-            ReceiptKgMissing;
+        public int SalesLines, CustomerReturnLines, ReceiptLines, CorrectionLines, SupplierReturnLines, SalesKgMissing, ReceiptKgMissing;
 
         /// <summary>#1189 7874171352: net sales = sales − approved customer returns.</summary>
         public decimal SalesNet => Sales - CustomerReturned;

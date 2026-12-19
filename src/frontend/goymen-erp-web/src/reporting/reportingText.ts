@@ -74,7 +74,7 @@ export const REPORTING_TEXT = {
     'party-balances': 'Salt okunur: şirketin tüm cari hesapları (hareketi olmayanlar dahil) listelenir; tüm kayıtlı hareketlerin toplam borcu, toplam alacağı ve bakiyesi her para birimi için ayrı satırdadır. Para birimleri birbirine çevrilmez ve toplanmaz. TL karşılığı yalnız bilgi amaçlıdır: kur tarihindeki TCMB döviz satış kuruyla hesaplanır, kur yoksa boş kalır.',
     'ready-stock': 'Salt okunur: stoğu olan tüm etiketler stok pozisyon ekranının aynı kuralıyla listelenir (biten etiketler listelenmez). Her etiketin altında etkin tahsisleri ayrı satırdadır; tahsisli satırlar vurgulanır ve siparişe bağlantı verir. Adet yalnız adedi kayıtlı etiketlerde gösterilir; kilogramdan adede çevrilmez.',
     shipments: 'Salt okunur: açık satış siparişlerinin her satırı için sipariş (onaylı) miktarı, sevk edilen ve kalan miktar açık sipariş raporunun aynı kuralıyla gösterilir; tamamen sevk edilen satırlar listelenmez. Hazır, siparişe ayrılan (tahsisli) stoktur ve kilogram olarak ayrı sütundadır; sipariş birimine çevrilmez.',
-    'dispatch-difference': 'Salt okunur: seçilen dönemde onaylanan (iptal edilmemiş) satış irsaliyeleri ile mal kabul tarihine göre alış (mal kabul) miktarları her birim için ayrı satırda gösterilir. KG, Adet ve Metre her zaman ayrı satırdır; birimler birbirine çevrilmez ve toplanmaz. İadeler ayrı sütundadır: müşteri iadeleri onay tarihine göre (yalnız onaylı iadeler), tedarikçiye iadeler kayıt tarihine göre (stoktan çıkmış iadeler) sayılır; bekleyen ve reddedilen iadeler girmez. Satış tarafında fason teslim irsaliyeleri (karşı tarafın kendi malı; satış değildir) bu rapora girmez; fason teslimlerin iadeleri de müşteri iadesi sayılmaz. Net satış = Satış − Müşteri iadesi. Net alış = Alış − Mal kabul düzeltmesi − Tedarikçiye iade; düzeltmeler kaydedildikleri dönemde düşülür. Fark = Net alış − Net satış. Satır biriminde miktarı kayıtlı olmayan tedarikçiye iade (yalnız kg ile kaydedilmiş adet/metre satırı iadesi) net alıştan düşülmez, ayrıca sayılır; kg\'den çevrilmez. Kayıtlı kg yalnız bilgi amaçlıdır ve brüttür (kg satırında miktarın kendisi, adet satırında tartılan kg): düzeltmeler ve iadeler kayıtlı kg\'den düşülmez; kg kaydı olmayan satırlar ayrıca sayılır. Siparişsiz mal kabuller henüz bu rapora dahil değildir.',
+    'dispatch-difference': 'Salt okunur: seçilen dönemde onaylanan (iptal edilmemiş) satış irsaliyeleri ile mal kabul tarihine göre alış (mal kabul) miktarları her birim için ayrı satırda gösterilir. KG, Adet ve Metre her zaman ayrı satırdır; birimler birbirine çevrilmez ve toplanmaz. İadeler ayrı sütundadır: müşteri iadeleri onay tarihine göre (yalnız onaylı iadeler), tedarikçiye iadeler kayıt tarihine göre (stoktan çıkmış iadeler) sayılır; bekleyen ve reddedilen iadeler girmez. Satış tarafında fason teslim irsaliyeleri (karşı tarafın kendi malı; satış değildir) bu rapora girmez; fason teslimlerin iadeleri de müşteri iadesi sayılmaz. Net satış = Satış − Müşteri iadesi. Net alış = Alış − Mal kabul düzeltmesi − Tedarikçiye iade; düzeltmeler kaydedildikleri dönemde düşülür. Fark = Net alış − Net satış. Satır biriminde miktarı kayıtlı olmayan tedarikçiye iade (yalnız kg ile kaydedilmiş adet/metre satırı iadesi) birim satırlarından sonra ayrı satırda kayıtlı kg\'si ile görünür ve net alıştan düşülmez; tahminle birim çevrimi yapılmaz. Kayıtlı kg yalnız bilgi amaçlıdır ve brüttür (kg satırında miktarın kendisi, adet satırında tartılan kg): düzeltmeler ve iadeler kayıtlı kg\'den düşülmez; kg kaydı olmayan satırlar ayrıca sayılır. Siparişsiz mal kabuller henüz bu rapora dahil değildir.',
   } as Record<string, string>,
   parameterLabels: {
     asOf: 'Ölçüm tarihi', productId: 'Ürün kimliği',
@@ -107,10 +107,10 @@ export const REPORTING_TEXT = {
     remainingQuantity: 'Kalan miktar', readyKg: 'Hazır (tahsisli) kg', readyAllocationCount: 'Tahsis sayısı', readyState: 'Hazır bilgisi',
     awaitingAcceptanceQuantity: 'Müşteri onayı bekleyen miktar', completedWithinTolerance: 'Tolerans içinde tamamlandı', measureState: 'Ölçüm durumu',
     unitKind: 'Birim türü', unitId: 'Birim kimliği', salesQuantity: 'Satış irsaliyesi miktarı', purchaseAcceptedQuantity: 'Alış (mal kabul) miktarı',
-    purchaseCorrectedQuantity: 'Mal kabul düzeltmesi (geri alınan)', purchaseNetQuantity: 'Net alış miktarı',
-    customerReturnQuantity: 'Müşteri iadesi miktarı', salesNetQuantity: 'Net satış miktarı', supplierReturnQuantity: 'Tedarikçiye iade miktarı',
+    purchaseCorrectedQuantity: 'Mal kabul düzeltmesi (geri alınan)', purchaseNetQuantity: 'Net alış miktarı (iade düşülmüş)',
+    customerReturnQuantity: 'Müşteri iadesi miktarı', salesNetQuantity: 'Net satış miktarı (iade düşülmüş)', supplierReturnQuantity: 'Tedarikçiye iade miktarı',
     customerReturnLines: 'Müşteri iadesi satırı', supplierReturnLines: 'Tedarikçiye iade satırı',
-    supplierReturnUnmeasuredLines: 'Birim miktarı kayıtlı olmayan tedarikçiye iade', differenceQuantity: 'Fark (Net alış − Net satış)',
+    differenceQuantity: 'Fark (Net alış − Net satış)',
     salesLines: 'Satış irsaliyesi satırı', purchaseReceiptLines: 'Mal kabul satırı', purchaseCorrectionLines: 'Düzeltme satırı',
     salesRecordedKg: 'Satış kayıtlı kg (brüt)', salesKgMissingLines: "Satış kg'si kayıtlı olmayan satır", purchaseRecordedKg: 'Mal kabul kayıtlı kg (brüt)',
     purchaseKgMissingLines: "Mal kabul kg'si kayıtlı olmayan satır",
@@ -152,7 +152,11 @@ export const REPORTING_TEXT = {
     },
     // YOL-D143: the dispatch matrix's unit kinds (the export uses the same texts).
     'dispatch-difference': {
-      unitKind: { Kilogram: 'KG', Piece: 'Adet', Metre: 'Metre', Other: 'Diğer birim' },
+      unitKind: {
+        Kilogram: 'KG', Piece: 'Adet', Metre: 'Metre', Other: 'Diğer birim',
+        // #1189 7875190992: the supplier returns without a quantity in their line's unit, in kilograms.
+        UnmeasuredSupplierReturn: 'Birim miktarı olmayan tedarikçiye iade (kg)',
+      },
     },
   } as Record<string, Record<string, Record<string, string>>>,
   /**
@@ -165,6 +169,8 @@ export const REPORTING_TEXT = {
     'ready-stock': '—',
     // YOL-D143: an unmeasured line has no quantity and an unreadable allocation no figure (the state column says why).
     shipments: '—',
+    // #1189 7875190992: the unmeasured supplier returns' kg row has no sales, receipt, net or difference figure.
+    'dispatch-difference': '—',
   } as Record<string, string>,
   /**
    * YOL-D144: summary items a report shows as cards (report id → summary ids in card order); the rest stay a list. The values are
@@ -207,8 +213,8 @@ export const REPORTING_TEXT = {
     salesNotes: 'Satış irsaliyesi (dönem)', salesLines: 'Satış irsaliyesi satırı (dönem)', purchaseReceiptLines: 'Mal kabul satırı (dönem)',
     purchaseCorrectionLines: 'Mal kabul düzeltme satırı (dönem)', salesRecordedKgTotal: 'Satış kayıtlı toplam kg (brüt, dönem)',
     salesKgMissingLines: "Satış kg'si kayıtlı olmayan satır (dönem)", purchaseRecordedKgTotal: 'Mal kabul kayıtlı toplam kg (brüt, dönem)',
-    customerReturnLines: 'Müşteri iadesi (dönem)', supplierReturnLines: 'Tedarikçiye iade (dönem)',
-    supplierReturnUnmeasuredLines: 'Birim miktarı kayıtlı olmayan tedarikçiye iade (dönem)',
+    customerReturnLines: 'Müşteri iadesi satırı (dönem)', supplierReturnLines: 'Tedarikçiye iade satırı (dönem)',
+    supplierReturnUnmeasuredLines: 'Birim miktarı olmayan tedarikçiye iade satırı (dönem)',
     purchaseKgMissingLines: "Mal kabul kg'si kayıtlı olmayan satır (dönem)",
   } as Record<string, string>,
   bucketPrefix: 'Yaş aralığı kg: ',

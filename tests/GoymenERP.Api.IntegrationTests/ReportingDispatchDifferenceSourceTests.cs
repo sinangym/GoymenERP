@@ -53,11 +53,11 @@ public sealed class ReportingDispatchDifferenceSourceTests
             new ReportingDispatchDifferenceFactV1("Sales", NoteA, 2, To, SettingsUnitIdentitiesV1.Piece, "40", "812.25"),
             new ReportingDispatchDifferenceFactV1("PurchaseAccepted", Receipt, 1, new DateOnly(2026, 12, 10), SettingsUnitIdentitiesV1.Tonne, "2", null),
             new ReportingDispatchDifferenceFactV1("PurchaseCorrected", Correction, 1, new DateOnly(2026, 12, 11), SettingsUnitIdentitiesV1.Tonne, "0.5", null),
-            // Returns: their own facts by their own business day, in their own unit, never with kilograms; a supplier return without a
-            // quantity in its line's unit stays without one (never guessed from its kilograms).
+            // Returns: their own facts by their own business day, in their own unit, without kilograms; a supplier return without a
+            // quantity in its line's unit stays without one and carries its recorded kilograms instead (#1189 7875190992: never converted).
             new ReportingDispatchDifferenceFactV1("CustomerReturn", CustomerReturn, 1, From, SettingsUnitIdentitiesV1.Piece, "4", null),
             new ReportingDispatchDifferenceFactV1("SupplierReturn", SupplierReturn, 1, To, SettingsUnitIdentitiesV1.Tonne, "0.25", null),
-            new ReportingDispatchDifferenceFactV1("SupplierReturn", UnmeasuredReturn, 1, new DateOnly(2026, 12, 12), SettingsUnitIdentitiesV1.Metre, null, null),
+            new ReportingDispatchDifferenceFactV1("SupplierReturn", UnmeasuredReturn, 1, new DateOnly(2026, 12, 12), SettingsUnitIdentitiesV1.Metre, null, "250"),
         }, answer.Facts.ToArray());
         // KG, Adet and Metre always (Settings' codes), then every other unit a fact was recorded in.
         Assert.Equal(new[]

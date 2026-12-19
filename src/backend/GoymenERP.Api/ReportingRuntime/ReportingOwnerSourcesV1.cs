@@ -639,7 +639,8 @@ internal sealed class ReportingSalesShipmentSourceV1(IServiceProvider services, 
 /// cancelled notes) whose approval time falls in the period; Purchasing answers the goods receipt shares by their receipt time
 /// (#1189 7871425141: the purchase side starts from the mal kabul date) and the receipt corrections recorded in the period; #1189
 /// 7874171352: Logistics also answers its approved customer returns by their approval time and Purchasing its recorded supplier
-/// returns by their recording time (each in its own unit, a supplier return without a quantity in its line's unit as such); Settings
+/// returns by their recording time (each in its own unit; a supplier return without a quantity in its line's unit carries its
+/// recorded kilograms instead, #1189 7875190992); Settings
 /// names each unit (code) — the KG, Adet and Metre identities always, any other recorded unit as itself. The business period is the
 /// Europe/Istanbul days [from, to]: the owners are asked for the instants from the first day's local midnight to the midnight after
 /// the last day, and each fact carries its own business day. Neither owner reads the other's tables; nothing is converted or summed
@@ -744,7 +745,9 @@ internal sealed class ReportingLogisticsPurchasingDispatchSourceV1(IServiceProvi
         facts.AddRange(customerReturns.Lines.Select(line => new ReportingDispatchDifferenceFactV1("CustomerReturn", line.CustomerReturnId, 1,
             ReportingServiceDay(line.ApprovedAtUtc, zone), line.UnitId, Text(line.Quantity), null)));
         facts.AddRange(supplierReturns.Lines.Select(line => new ReportingDispatchDifferenceFactV1("SupplierReturn", line.ReturnId, 1,
-            ReportingServiceDay(line.RecordedAtUtc, zone), line.UnitId, line.Quantity is { } quantity ? Text(quantity) : null, null)));
+            ReportingServiceDay(line.RecordedAtUtc, zone), line.UnitId, line.Quantity is { } quantity ? Text(quantity) : null,
+            // #1189 7875190992: a return without a quantity in its line's unit is shown by its recorded kilograms (never converted).
+            line.Quantity is null ? Text(line.QuantityKg) : null)));
 
         // The named units always, then every other unit a fact was recorded in; Settings names each (an unknown unit fails closed).
         var named = new Dictionary<Guid, string>

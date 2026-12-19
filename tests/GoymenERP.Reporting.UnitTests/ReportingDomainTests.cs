@@ -200,18 +200,18 @@ public sealed class ReportingDomainTests
             ("purchaseNetQuantity", ReportingColumnKindV1.Number), ("differenceQuantity", ReportingColumnKindV1.Number),
             ("salesLines", ReportingColumnKindV1.Number), ("customerReturnLines", ReportingColumnKindV1.Number),
             ("purchaseReceiptLines", ReportingColumnKindV1.Number), ("purchaseCorrectionLines", ReportingColumnKindV1.Number),
-            ("supplierReturnLines", ReportingColumnKindV1.Number), ("supplierReturnUnmeasuredLines", ReportingColumnKindV1.Number),
+            ("supplierReturnLines", ReportingColumnKindV1.Number),
             ("salesRecordedKg", ReportingColumnKindV1.Number), ("salesKgMissingLines", ReportingColumnKindV1.Number),
             ("purchaseRecordedKg", ReportingColumnKindV1.Number), ("purchaseKgMissingLines", ReportingColumnKindV1.Number),
         }, report.Columns.Select(column => (column.Id, column.Kind)).ToArray());
         Assert.Equal(["unitKind", "unitId"], ReportingCatalogV1.RequiredColumns(ReportingCatalogV1.DispatchDifference));
         Assert.All(report.Columns, column => Assert.NotEqual(column.Id, ReportingTextsTrV1.Header(column.Id)));
-        // The difference names its sign convention in its header: #1189 7874171352 "Alış − Satış" on the netted totals
-        // (ASSUMPTION-R4-FARK-NET); returns have their own columns; the recorded kg columns say they are gross.
+        // The difference names its sign convention in its header: #1189 7874171352 / 7875190992 "Alış − Satış" on the netted
+        // totals; returns have their own columns; the recorded kg columns say they are gross.
         Assert.Equal(("Satış irsaliyesi miktarı", "Alış (mal kabul) miktarı", "Fark (Net alış − Net satış)"),
             (ReportingTextsTrV1.Header("salesQuantity"), ReportingTextsTrV1.Header("purchaseAcceptedQuantity"),
                 ReportingTextsTrV1.Header("differenceQuantity")));
-        Assert.Equal(("Müşteri iadesi miktarı", "Net satış miktarı", "Tedarikçiye iade miktarı", "Net alış miktarı"),
+        Assert.Equal(("Müşteri iadesi miktarı", "Net satış miktarı (iade düşülmüş)", "Tedarikçiye iade miktarı", "Net alış miktarı (iade düşülmüş)"),
             (ReportingTextsTrV1.Header("customerReturnQuantity"), ReportingTextsTrV1.Header("salesNetQuantity"),
                 ReportingTextsTrV1.Header("supplierReturnQuantity"), ReportingTextsTrV1.Header("purchaseNetQuantity")));
         Assert.Equal(("Satış kayıtlı kg (brüt)", "Mal kabul kayıtlı kg (brüt)"),
@@ -219,6 +219,8 @@ public sealed class ReportingDomainTests
         Assert.Equal(("KG", "Adet", "Metre", "Diğer birim"), (ReportingTextsTrV1.CellValue(report.Id, "unitKind", "Kilogram"),
             ReportingTextsTrV1.CellValue(report.Id, "unitKind", "Piece"), ReportingTextsTrV1.CellValue(report.Id, "unitKind", "Metre"),
             ReportingTextsTrV1.CellValue(report.Id, "unitKind", "Other")));
+        // #1189 7875190992: the row of the supplier returns without a quantity in their line's unit says it is kilograms.
+        Assert.Equal("Birim miktarı olmayan tedarikçiye iade (kg)", ReportingTextsTrV1.CellValue(report.Id, "unitKind", "UnmeasuredSupplierReturn"));
     }
 
     [Theory]

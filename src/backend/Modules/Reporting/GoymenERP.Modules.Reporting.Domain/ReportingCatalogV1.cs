@@ -249,9 +249,11 @@ public static class ReportingCatalogV1
         // line's quantity, a piece line's weighed kg) are separate informational columns (gross: corrections and returns are not
         // deducted from them). No money. #1189 7874171352 (Sinan): returns enter in their own columns — the approved customer returns
         // (Logistics, by their approval day) and the recorded returns to supplier (Purchasing, by their recording day); net sales =
-        // sales − customer returns, net purchase = receipts − corrections − supplier returns, and ASSUMPTION-R4-FARK-NET: the difference
-        // keeps the decided "Alış − Satış" direction on the netted totals (net purchase − net sales). A supplier return that recorded no
-        // quantity in its line's unit is counted apart, never guessed. Gated by the existing report read of the sales side (dispatch
+        // sales − customer returns, net purchase = receipts − corrections − supplier returns, and the difference keeps the decided
+        // "Alış − Satış" direction on the netted totals (net purchase − net sales; #1189 7874171352 / 7875190992). #1189 7875190992: a
+        // supplier return that recorded no quantity in its line's unit (a stock-exit-only return of a piece or metre line) is its own
+        // row after the unit rows (unitKind UnmeasuredSupplierReturn), its recorded kilograms in the supplier return column, every other
+        // figure empty, deducted from no net, never converted. Gated by the existing report read of the sales side (dispatch
         // notes and customer returns, as quantities only) and the purchase order read (goods receipts and supplier returns are read
         // under it); no new permission.
         new(DispatchDifference, "logistics", [ErpPermissions.SalesReportsRead, ErpPermissions.PurchasingOrdersRead],
@@ -266,7 +268,7 @@ public static class ReportingCatalogV1
             Col("purchaseNetQuantity", ReportingColumnKindV1.Number), Col("differenceQuantity", ReportingColumnKindV1.Number),
             Col("salesLines", ReportingColumnKindV1.Number), Col("customerReturnLines", ReportingColumnKindV1.Number),
             Col("purchaseReceiptLines", ReportingColumnKindV1.Number), Col("purchaseCorrectionLines", ReportingColumnKindV1.Number),
-            Col("supplierReturnLines", ReportingColumnKindV1.Number), Col("supplierReturnUnmeasuredLines", ReportingColumnKindV1.Number),
+            Col("supplierReturnLines", ReportingColumnKindV1.Number),
             Col("salesRecordedKg", ReportingColumnKindV1.Number), Col("salesKgMissingLines", ReportingColumnKindV1.Number),
             Col("purchaseRecordedKg", ReportingColumnKindV1.Number), Col("purchaseKgMissingLines", ReportingColumnKindV1.Number),
         ]),
@@ -288,7 +290,7 @@ public static class ReportingCatalogV1
         ReadyStock => ["rowKind", "labelId", "allocationId"],
         // YOL-D143 (Sevkiyat raporu): a row is one order line.
         Shipments => ["orderId", "salesOrderLineId"],
-        // YOL-D143 (İrsaliye satış/alış/fark): a row is one unit.
+        // YOL-D143 (İrsaliye satış/alış/fark): a row is one unit (or, #1189 7875190992, the unmeasured supplier returns' kg row).
         DispatchDifference => ["unitKind", "unitId"],
         _ => [],
     };

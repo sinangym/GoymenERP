@@ -119,14 +119,13 @@ public static class ReportingTextsTrV1
         ["salesQuantity"] = "Satış irsaliyesi miktarı",
         ["purchaseAcceptedQuantity"] = "Alış (mal kabul) miktarı",
         ["purchaseCorrectedQuantity"] = "Mal kabul düzeltmesi (geri alınan)",
-        ["purchaseNetQuantity"] = "Net alış miktarı",
-        // #1189 7874171352: returns in their own columns; ASSUMPTION-R4-FARK-NET: the difference on the netted totals.
+        ["purchaseNetQuantity"] = "Net alış miktarı (iade düşülmüş)",
+        // #1189 7874171352 / 7875190992: returns in their own columns; the difference on the netted totals.
         ["customerReturnQuantity"] = "Müşteri iadesi miktarı",
-        ["salesNetQuantity"] = "Net satış miktarı",
+        ["salesNetQuantity"] = "Net satış miktarı (iade düşülmüş)",
         ["supplierReturnQuantity"] = "Tedarikçiye iade miktarı",
         ["customerReturnLines"] = "Müşteri iadesi satırı",
         ["supplierReturnLines"] = "Tedarikçiye iade satırı",
-        ["supplierReturnUnmeasuredLines"] = "Birim miktarı kayıtlı olmayan tedarikçiye iade",
         ["differenceQuantity"] = "Fark (Net alış − Net satış)",
         ["salesLines"] = "Satış irsaliyesi satırı",
         ["purchaseReceiptLines"] = "Mal kabul satırı",
@@ -239,6 +238,8 @@ public static class ReportingTextsTrV1
                     ["Piece"] = "Adet",
                     ["Metre"] = "Metre",
                     ["Other"] = "Diğer birim",
+                    // #1189 7875190992: the supplier returns without a quantity in their line's unit, in kilograms.
+                    ["UnmeasuredSupplierReturn"] = "Birim miktarı olmayan tedarikçiye iade (kg)",
                 },
             },
         };

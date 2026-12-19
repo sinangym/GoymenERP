@@ -285,8 +285,9 @@ public sealed record ReportingDispatchDifferenceUnitV1(Guid UnitId, string UnitC
 /// recorded return to supplier, Purchasing; the document is the return). Every fact but a sales line carries line number 1.
 /// <paramref name="BusinessDate"/> is the Europe/Istanbul day of the approval / receipt / correction / return time.
 /// <paramref name="Quantity"/> is the owner's exact positive quantity in the unit — null only on a supplier return that recorded no
-/// quantity in its line's unit (counted apart, never guessed); <paramref name="Kg"/> the recorded kilograms of a piece sales or
-/// receipt line (null when none is recorded; a kilogram line's own quantity is its kilograms; always null on a return).
+/// quantity in its line's unit (shown apart by its kilograms, never guessed); <paramref name="Kg"/> the recorded kilograms of a piece
+/// sales or receipt line (null when none is recorded; a kilogram line's own quantity is its kilograms), and on a return only the
+/// returned kilograms of a supplier return without a quantity (#1189 7875190992; otherwise null on a return).
 /// </summary>
 public sealed record ReportingDispatchDifferenceFactV1(
     string Side,
