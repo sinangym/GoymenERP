@@ -28,6 +28,8 @@ public sealed class AccountingPermissionRegistrationTests
     [InlineData(AccountingPostingAccountMappingPermissionNamesV1.Activate, ErpPermissions.AccountingPostingMappingsActivate)]
     [InlineData(AccountingFiscalClassificationPermissionNamesV1.Manage, ErpPermissions.AccountingFiscalClassificationsManage)]
     [InlineData(AccountPlanPermissionNamesV1.Read, ErpPermissions.AccountingAccountPlanRead)]
+    [InlineData(AccountingSubledgerReconciliationPermissionNamesV1.Read, ErpPermissions.AccountingSubledgerReconciliationRead)]
+    [InlineData(AccountingSubledgerReconciliationPermissionNamesV1.Manage, ErpPermissions.AccountingSubledgerReconciliationManage)]
     public void The_owner_name_is_the_registered_central_name(string ownerName, string centralName)
     {
         Assert.Equal(ownerName, centralName);
@@ -51,6 +53,7 @@ public sealed class AccountingPermissionRegistrationTests
                 ])
                 .Concat(AccountingPostingAccountMappingPermissionNamesV1.All)
                 .Concat(AccountPlanPermissionNamesV1.All)
+                .Concat(AccountingSubledgerReconciliationPermissionNamesV1.All)
                 .Order(StringComparer.Ordinal),
             ErpPermissions.All.Where(name => name.StartsWith("accounting.", StringComparison.Ordinal)).Order(StringComparer.Ordinal));
     }

@@ -708,3 +708,31 @@ Missing frozen source-line proof, missing mapping or a posted voucher remains cl
 consumption/posting, actual-audit rollback, approval race and a tiny positive NET with zero-money quantity portions; not yet executed here.
 
 CORRECTION-MIN: `20261129111600_AddAccountingFiscalCorrections` adds company-scoped frozen proposals and native journal provenance. Down refuses with **THROW 52420** before any drop while a correction row exists; empty stores may roll back. No automatic Mikro export or verified external reconciliation is inferred. Migration generated locally; actual SQL acceptance is pending.
+
+## İP-08 / M1: mizan ↔ alt defter mutabakat çekirdeği (P33-10, P20-10; YOL-D64, YOL-D92, FNS-D139/D140)
+
+- **Kontrol hesabı tablosu** `accounting.SubledgerControlAccounts`: şirket bazında, etkin onaylı hesap planındaki bir
+  hesap → alt defter türü (`Receivable`, `Payable`, `Bank`, `Cash`, `Stock`), isteğe bağlı kapsam (yalnız `Bank`/`Cash`
+  için zorunlu: tek bir hazine hesabı) ve isteğe bağlı para birimi süzgeci. Bir hesabın tek etkin satırı vardır
+  (`UX_SubledgerControlAccounts_ActiveAccount`, `[IsActive] = 1`). Satır yalnız etkin/pasif olur; tür, kapsam veya para
+  birimi değişikliği yeni satırdır. Seed yoktur; değerleri muhasebe seçer (**NEEDS-SINAN: eşleme değerleri**).
+- **Yazma** `POST /api/v1/accounting/subledger-control-accounts` ve `POST …/{id}/state`: K3 iskeleti (dar şirket
+  geneli yetki `accounting.subledger-reconciliation.manage`, expected version, ADR-011 idempotency + replay, tek save'de
+  satır + command attempt + audit, terminal ret kaydı). Hazırlayan ≠ onaylayan adımı eklenmedi: bu tablo para/stok
+  yazmaz ve hiçbir karar onay istemez (YOL-D62); gerekirse ayrı karar.
+- **Okuma** `GET /api/v1/accounting/reconciliation?asOf=yyyy-MM-dd` (`accounting.subledger-reconciliation.read`) ve
+  `GET /api/v1/accounting/subledger-control-accounts`. Mizan tarafı mevcut trial-balance aggregate'idir (asOf dahil bütün
+  muhasebe tarihleri, borç − alacak, hesap × para birimi). Alt defter tarafı yalnız sahibinin sözleşmesinden okunur:
+  Finance tarihli açık kalem pozisyonları (`ListPositionsAsOfAuthorizedAsync`) ve hazine bakiyesi
+  (`IFinanceTreasuryBalanceReadV1`, `throughDate = asOf`); Finance kendi okuma/tutar yetkilerini ölçer. Satır
+  (tür, kapsam) × para birimidir; para birimleri çevrilmez/toplanmaz. Fark tam olarak 0 ise `Equal`, değilse
+  `Difference` (tolerans 0, YOL-D64/YOL-D92; tolerans sabiti yok). Okunamayan alt defter `Unavailable` + neden döner,
+  tahmin edilmez. Eşlenmemiş ve pasif hesap rapora girmez. Kanıt: `sha256:` içerik özeti (trial-balance receipt deseni).
+- **Stok:** güncel değer; tarihli değer Ocak (#1189 7871442056). Inventory'de toplam stok değeri okuma portu yok
+  (yalnız ürün başı ortalama maliyet), bu yüzden stok satırı her zaman `Unavailable`
+  (`stock_value_read_unavailable`); burada değerleme formülü yazılmadı.
+- Rapor yazmaz ve hiçbir yazma yolunu durdurmaz (otomatik durdurma M3'ün işi). Ekran M2'de.
+- **Migration** `20261219173625_AddSubledgerControlAccounts`: Up saf DDL. Down, herhangi bir satır varken her drop'tan
+  önce **THROW 52611** ile reddeder (forward fix); boş tablo geri alınabilir.
+- Açık noktalar (NEEDS-SINAN, ayarlanabilir): eşleme değerleri; rol/grant (iki ad kayıtlı, kimseye verilmedi);
+  FNS-D136 limiti (bu dilimde kullanılmıyor).

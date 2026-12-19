@@ -97,6 +97,12 @@ public static class AccountingModuleExtensions
         // FIN-S16 (M-05): the read-only active account plan; no bypass, no permission granted here.
         services.AddScoped<IActiveAccountPlanReaderV1, ApprovedActiveAccountPlanReaderV1>();
         services.AddScoped<AccountPlanReadServiceV1>();
+        // İP-08 / M1: control accounts and the ledger ↔ sub-ledger reconciliation. Sub-ledger figures come only through
+        // Finance's own authorized contracts (absent ones answer Unavailable); stock has no owner value read yet.
+        services.AddScoped<IAccountingSubledgerControlAccountStoreV1, AccountingSubledgerControlAccountStoreV1>();
+        services.AddScoped<AccountingSubledgerControlAccountServiceV1>();
+        services.TryAddScoped<IAccountingSubledgerBalanceReadPortV1, FinanceAccountingSubledgerBalanceReadPortV1>();
+        services.AddScoped<AccountingSubledgerReconciliationServiceV1>();
         // B-04a: the posting account mapping catalog and its read port for the invoice voucher draft.
         services.AddScoped<AccountingPostingAccountMappingStoreV1>();
         services.AddScoped<IAccountingPostingAccountMappingStoreV1>(serviceProvider =>

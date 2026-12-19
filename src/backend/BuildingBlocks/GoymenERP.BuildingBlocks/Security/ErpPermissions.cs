@@ -1557,6 +1557,19 @@ public static class ErpPermissions
     public const string AccountingAccountPlanRead = "accounting.account-plan.read";
 
     /// <summary>
+    /// İP-08 / M1 (P33-10, P20-10; YOL-D64, FNS-D139): the Accounting owner's read of the ledger ↔ sub-ledger
+    /// reconciliation report and of the company's control-account rows. Registered, not granted: which persona reads the
+    /// reconciliation is a human grant decision (NEEDS-SINAN). Company-wide only; not Critical.
+    /// </summary>
+    public const string AccountingSubledgerReconciliationRead = "accounting.subledger-reconciliation.read";
+
+    /// <summary>
+    /// İP-08 / M1: adding a control-account row (account → sub-ledger kind) and switching it active/passive. Registered,
+    /// not granted (NEEDS-SINAN: who edits the table). Company-wide only; not Critical. It posts nothing and stops nothing.
+    /// </summary>
+    public const string AccountingSubledgerReconciliationManage = "accounting.subledger-reconciliation.manage";
+
+    /// <summary>
     /// SAT-D65/D68/D69/D70 (Sinan, 2026-10-27, <c>SINAN_KARARLARI_2026-10-27_SATIS_EK11.md</c>): ONE separate name for editing
     /// the Sales discount limit groups, their limits (fixed, or linked group + extra points) and the person → limit group
     /// bindings, and for reading them — the Settings owner's name (<c>SettingsPermissionManifestV1.SalesDiscountLimitsManage</c>).
@@ -2116,6 +2129,8 @@ public static class ErpPermissions
             AccountingPostingMappingsActivate,
             AccountingFiscalClassificationsManage,
             AccountingAccountPlanRead,
+            AccountingSubledgerReconciliationRead,
+            AccountingSubledgerReconciliationManage,
             FinanceBankAccountRead,
             FinanceBankAccountPropose,
             FinanceBankAccountApprove,
@@ -2460,6 +2475,8 @@ public static class ErpPermissions
             AccountingPostingMappingsActivate,
             AccountingFiscalClassificationsManage,
             AccountingAccountPlanRead,
+            AccountingSubledgerReconciliationRead,
+            AccountingSubledgerReconciliationManage,
             FinanceBankAccountRead,
             FinanceBankAccountPropose,
             FinanceBankAccountApprove,

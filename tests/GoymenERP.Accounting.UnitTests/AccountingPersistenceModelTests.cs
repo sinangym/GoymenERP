@@ -34,6 +34,7 @@ public sealed class AccountingPersistenceModelTests
         typeof(ManufacturingCostAttributionRow), typeof(ManufacturingCostAttributionShareRow), typeof(InvoiceCogsEconomicClaimRow),
         typeof(InvoiceCogsEconomicClaimSuccessionRow),
         typeof(PurchaseCostAttributionSourceRow), typeof(PurchaseCostAttributionCandidateRow), typeof(PurchaseCostAttributionApprovalRow),
+        typeof(AccountingSubledgerControlAccountRow),
     ];
 
     [Fact]
@@ -203,8 +204,8 @@ public sealed class AccountingPersistenceModelTests
                 "20261117205436_AddPostedPurchaseCostAttribution", "20261117213704_AllowCashExchangeJournalSources",
                 "20261117223234_AddInventoryCostComponentCancellations", "20261117232712_AddInvoiceCogsClaimSuccessions",
                 "20261126223339_AddStaleCostProposalClosure", "20261128190952_AddAccountingFiscalClassificationRevisions",
-                "20261129111600_AddAccountingFiscalCorrections"],
-            context.Database.GetMigrations().TakeLast(16));
+                "20261129111600_AddAccountingFiscalCorrections", "20261219173625_AddSubledgerControlAccounts"],
+            context.Database.GetMigrations().TakeLast(17));
         Assert.False(context.Database.HasPendingModelChanges());
     }
 
@@ -339,6 +340,54 @@ public sealed class AccountingPersistenceModelTests
         Assert.Contains("$.preparation.rounding", guard.Sql);
         Assert.Contains("$.component.recordedRounding", guard.Sql);
         Assert.Single(migration.DownOperations.OfType<SqlOperation>());
+    }
+
+    [Fact]
+    public void Subledger_control_accounts_keep_one_active_row_per_account_and_a_forward_fix_down()
+    {
+        using var context = Context();
+        var row = context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(AccountingSubledgerControlAccountRow))!;
+        Assert.Equal(("accounting", "SubledgerControlAccounts"), (row.GetSchema(), row.GetTableName()));
+        Assert.Equal(["CompanyId", "Id"], row.FindPrimaryKey()!.Properties.Select(property => property.Name));
+        Assert.Single(row.GetDeclaredQueryFilters());
+        var active = Assert.Single(row.GetIndexes(), index => index.GetDatabaseName() == "UX_SubledgerControlAccounts_ActiveAccount");
+        Assert.True(active.IsUnique);
+        Assert.Equal(["CompanyId", "AccountId"], active.Properties.Select(property => property.Name));
+        Assert.Equal("[IsActive] = 1", active.GetFilter());
+        Assert.True(row.FindProperty(nameof(AccountingSubledgerControlAccountRow.Version))!.IsConcurrencyToken);
+        Assert.True(row.FindProperty(nameof(AccountingSubledgerControlAccountRow.ScopeId))!.IsNullable);
+        Assert.True(row.FindProperty(nameof(AccountingSubledgerControlAccountRow.CurrencyId))!.IsNullable);
+        var checks = row.GetCheckConstraints().ToDictionary(check => check.Name!, check => check.Sql);
+        Assert.Equal(2, checks.Count);
+        Assert.Equal(AccountingDbContext.SubledgerControlAccountKindCheck, checks["CK_SubledgerControlAccounts_Kind"]);
+        Assert.Equal(AccountingDbContext.SubledgerControlAccountIdentityCheck, checks["CK_SubledgerControlAccounts_Identity"]);
+
+        var migration = new GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations.AddSubledgerControlAccounts();
+        Assert.DoesNotContain(migration.UpOperations, operation => operation is SqlOperation);
+        Assert.Equal("SubledgerControlAccounts", Assert.Single(migration.UpOperations.OfType<CreateTableOperation>()).Name);
+        var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]);
+        Assert.Single(migration.DownOperations.OfType<SqlOperation>());
+        Assert.Contains("THROW 52611", guard.Sql, StringComparison.Ordinal);
+        Assert.Contains("[accounting].[SubledgerControlAccounts]", guard.Sql, StringComparison.Ordinal);
+        Assert.Equal("SubledgerControlAccounts", Assert.IsType<DropTableOperation>(migration.DownOperations[1]).Name);
+    }
+
+    [Fact]
+    public void A_subledger_control_account_changes_only_its_active_flag_and_update_trace()
+    {
+        using var context = Context();
+        var row = Attach(context, new AccountingSubledgerControlAccountRow
+        {
+            CompanyId = CompanyA, Id = Guid.NewGuid(), AccountId = Guid.NewGuid(), AccountCode = "120.SENTETIK",
+            SubledgerKind = "Receivable", IsActive = true, Version = 1, CreatedByUserId = Guid.NewGuid(), CreatedAtUtc = At,
+            UpdatedByUserId = Guid.NewGuid(), UpdatedAtUtc = At,
+        });
+        row.SubledgerKind = "Payable";
+        Assert.Throws<InvalidOperationException>(() => context.SaveChanges());
+        context.Entry(row).Property(x => x.SubledgerKind).IsModified = false;
+        row.SubledgerKind = "Receivable";
+        context.SubledgerControlAccounts.Remove(row);
+        Assert.Throws<InvalidOperationException>(() => context.SaveChanges());
     }
 
     [Fact]

@@ -154,6 +154,7 @@ public sealed partial class AccountingDbContext(DbContextOptions<AccountingDbCon
         ConfigureCreditMovementProposals(modelBuilder);
         ConfigureFinanceJournalSources(modelBuilder);
         ConfigureInvoiceLineCogs(modelBuilder);
+        ConfigureSubledgerControlAccounts(modelBuilder);
         modelBuilder.ConfigureAuditEvent(excludeFromMigrations: true);
         modelBuilder.Entity<AuditEvent>()
             .HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);
@@ -795,6 +796,10 @@ public sealed partial class AccountingDbContext(DbContextOptions<AccountingDbCon
                         nameof(AccountingSourceDocumentAdmissionRow.LastAttemptedAtUtc),
                         nameof(AccountingSourceDocumentAdmissionRow.CorrelationId),
                         nameof(AccountingSourceDocumentAdmissionRow.UpdatedAtUtc)],
+                    // İP-08 / M1: a control-account row is only switched active/passive; kind, scope and currency never change.
+                    AccountingSubledgerControlAccountRow => [nameof(AccountingSubledgerControlAccountRow.IsActive),
+                        nameof(AccountingSubledgerControlAccountRow.UpdatedByUserId),
+                        nameof(AccountingSubledgerControlAccountRow.UpdatedAtUtc)],
                     _ => [],
                 };
                 var changed = entry.Properties
