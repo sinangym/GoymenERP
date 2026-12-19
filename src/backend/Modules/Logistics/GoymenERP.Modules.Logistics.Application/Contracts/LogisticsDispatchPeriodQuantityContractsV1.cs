@@ -37,8 +37,9 @@ public static class LogisticsDispatchPeriodQuantityRulesV1
 
 /// <summary>
 /// YOL-D143 / S-22: the company's SALES dispatch-note (irsaliye) lines issued in an instant window — the lines of APPROVED, not
-/// cancelled notes (a cancelled note's released lines are never counted; a draft is not issued) whose approval (the moment the
-/// note got its system number) falls in [<c>fromInclusiveUtc</c>, <c>toExclusiveUtc</c>). Each line carries its recorded
+/// cancelled notes of a sale instruction (a cancelled note's released lines are never counted; a draft is not issued; a subcontract
+/// delivery's note — fason teslim, LOJ-D1, the counterparty's own goods — is not a sale and is never returned) whose approval (the
+/// moment the note got its system number) falls in [<c>fromInclusiveUtc</c>, <c>toExclusiveUtc</c>). Each line carries its recorded
 /// quantity in the instruction line's unit and, on a piece line, the recorded physical kilograms of its shipment (null on a
 /// kilogram line and on earlier rows). Nothing is converted, priced or summed here.
 /// <para>

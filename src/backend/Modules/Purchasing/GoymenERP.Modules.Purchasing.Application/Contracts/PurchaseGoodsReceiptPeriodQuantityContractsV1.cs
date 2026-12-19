@@ -54,7 +54,8 @@ public static class PurchaseGoodsReceiptPeriodQuantityRulesV1
 /// recorded in the same window, each in its order line's unit with the recorded weighed kilograms of a piece receipt (null on a
 /// kilogram line, on a correction and on earlier rows). Nothing is converted, priced or summed here. Supplier returns are not
 /// facts of this read (their own outgoing document); the supplier's dispatch-note number/date (E-38/ALS-D152) is not in the
-/// schema yet.
+/// schema yet. Unordered receipts (siparişsiz mal kabul, <c>UnorderedAcceptances</c>, DEC-PUR-001) are not read yet: only receipts
+/// against a purchase order line are facts of this read.
 /// <para>
 /// A company-scoped system read for the report centre: NO authority of its own (the consumer measures its own names before and
 /// after asking), creates nothing and reads only Purchasing's own company-filtered tables. The asked company must be the

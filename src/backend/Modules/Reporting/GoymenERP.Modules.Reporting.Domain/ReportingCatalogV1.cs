@@ -242,7 +242,8 @@ public static class ReportingCatalogV1
         ]),
         // YOL-D143 / S-22 (E-31): "İrsaliye satış/alış/fark" — for a business period, one row per unit (KG, Adet, Metre always; any
         // other unit a document line was recorded in as its own row): the issued sales dispatch notes' quantity (Logistics: approved,
-        // not cancelled notes by their approval day), the goods receipts' quantity (Purchasing: mal kabul shares by their receipt day,
+        // not cancelled notes of a sale instruction by their approval day; a subcontract delivery, fason teslim, is not a sale and is
+        // not counted), the goods receipts' quantity (Purchasing: mal kabul shares by their receipt day,
         // #1189 7871425141), the receipt corrections recorded in the period, the net receipt and the difference "Alış − Satış". Each
         // unit is its own row from quantities recorded in that unit; nothing is converted between kg, pieces and metres. The recorded
         // kilograms (a kg line's quantity, a piece line's weighed kg) are separate informational columns. No money. Gated by the

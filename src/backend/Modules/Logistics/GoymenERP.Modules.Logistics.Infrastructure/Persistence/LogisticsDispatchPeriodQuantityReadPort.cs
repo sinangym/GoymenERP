@@ -7,9 +7,10 @@ namespace GoymenERP.Modules.Logistics.Infrastructure.Persistence;
 
 /// <summary>
 /// YOL-D143 / S-22: the issued sales dispatch-note lines of an instant window over Logistics' OWN company-filtered tables (the
-/// note header and its lines; every set carries the company query filter, the statement names the company again and the join keeps
-/// it). Only APPROVED notes' unreleased lines count: a draft is not issued and a cancelled note's lines are released. The window is
-/// the approval time. Untracked; nothing is created, audited or versioned; no other module's table is read. A stored line that
+/// instruction header, the note header and its lines; every set carries the company query filter, the statement names the company
+/// again and the joins keep it). Only APPROVED notes' unreleased lines of a SALE instruction count: a draft is not issued, a
+/// cancelled note's lines are released and a subcontract delivery (fason teslim, LOJ-D1) returns the counterparty's own goods, so it
+/// is not a sale. The window is the approval time. Untracked; nothing is created, audited or versioned; no other module's table is read. A stored line that
 /// breaks the owner's own shape (an approved note without its number, a non-positive quantity or kilograms) fails the whole answer
 /// closed; more than <see cref="LogisticsDispatchPeriodQuantityRulesV1.MaximumLines"/> lines is refused, never cut.
 /// </summary>
@@ -31,11 +32,14 @@ internal sealed class LogisticsDispatchPeriodQuantityReadPort(LogisticsDbContext
         }
 
         const int approved = (int)DispatchNoteStatus.Approved;
+        const int sale = (int)LoadingInstructionShipmentKind.Sale;
         var rows = await (from note in dbContext.DispatchNotes.AsNoTracking()
+                          join instruction in dbContext.Instructions.AsNoTracking()
+                              on new { note.CompanyId, Id = note.InstructionId } equals new { instruction.CompanyId, instruction.Id }
                           join line in dbContext.DispatchNoteLines.AsNoTracking()
                               on new { note.CompanyId, note.InstructionId, note.DispatchNoteId }
                               equals new { line.CompanyId, line.InstructionId, line.DispatchNoteId }
-                          where note.CompanyId == companyId && note.Status == approved && !line.Released
+                          where note.CompanyId == companyId && note.Status == approved && !line.Released && instruction.ShipmentKind == sale
                               && note.ApprovedAtUtc >= fromInclusiveUtc && note.ApprovedAtUtc < toExclusiveUtc
                           orderby note.ApprovedAtUtc, note.DispatchNoteId, line.LineNo
                           select new
