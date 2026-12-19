@@ -41,12 +41,14 @@ public sealed class FinanceCompanyCardServiceV1(
     IAuditEventCollector audit,
     FinanceCompanyCardEnvelopes envelopes,
     TimeProvider clock,
-    IAuditTransactionWriterV1? auditOwner = null) : IFinanceCompanyCardServiceV1
+    IAuditTransactionWriterV1? auditOwner = null,
+    IFinanceRecordPeriodRule? periods = null) : IFinanceCompanyCardServiceV1
 {
     public const string ProposeCommand = "finance.company-cards.propose";
     public const string ApproveCommand = "finance.company-cards.approve";
     public const string RejectCommand = "finance.company-cards.reject";
     public const string SpendCommand = "finance.company-cards.spend";
+    public const string PayableSpendCommand = "finance.company-cards.payable-spend";
     public const string CancelSpendCommand = "finance.company-cards.spend-cancel";
     public const string StatementCommand = "finance.company-cards.statement";
     public const string PayCommand = "finance.company-cards.statement-pay";
@@ -131,6 +133,19 @@ public sealed class FinanceCompanyCardServiceV1(
             || (request.Description is not null && !FreeText(request.Description, DescriptionMaximumLength)))
             return Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.RequestInvalid);
         return await RunAsync(context, () => SpendCoreAsync(context, metadata, request, cancellationToken), cancellationToken);
+    }
+
+    public async Task<FinanceCompanyCardCommandResultV1> RecordPayableSpendAsync(FinanceContext context, CommandMetadata metadata,
+        RecordFinanceCompanyCardPayableSpendV1 request, CancellationToken cancellationToken)
+    {
+        if (await FenceAsync(context, FinanceAction.RecordCompanyCard, cancellationToken) is { } refusal) return Refused(context, refusal);
+        if (!Key(metadata) || request is null || request.SpendId == Guid.Empty || request.CardId == Guid.Empty
+            || request.SpentOn == default || !Amount(request.Amount) || !FreeText(request.DocumentReference, ReferenceMaximumLength)
+            || !Text(request.SpenderUserId, IdentityMaximumLength) || request.PayableOpenItemId == Guid.Empty
+            || !Version(request.PayableExpectedVersion, out _)
+            || (request.Description is not null && !FreeText(request.Description, DescriptionMaximumLength)))
+            return Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.RequestInvalid);
+        return await RunAsync(context, () => PayableSpendCoreAsync(context, metadata, request, cancellationToken), cancellationToken);
     }
 
     public async Task<FinanceCompanyCardCommandResultV1> CancelSpendAsync(FinanceContext context, CommandMetadata metadata, Guid spendId,
@@ -362,6 +377,99 @@ public sealed class FinanceCompanyCardServiceV1(
         return await SaveAsync(context, metadata, SpendCommand, payload, FinanceAction.RecordCompanyCard, result, cancellationToken);
     }
 
+    /// <summary>
+    /// KK-1b (SINAN-CEVAP Issue #1189 7872683579 item 2): a supplier invoice paid by the card. The payable item closes by the
+    /// amount in the same save (as an approved offset does: outstanding down, version +1) and the spend is the card debt; no money
+    /// event is written. Refused for a transferred item (the amount belongs to an assignment position) and for an item with an
+    /// open DBS assignment (that line awaits the bank's payment of the same item).
+    /// </summary>
+    private async Task<FinanceCompanyCardCommandResultV1> PayableSpendCoreAsync(FinanceContext context, CommandMetadata metadata,
+        RecordFinanceCompanyCardPayableSpendV1 request, CancellationToken cancellationToken)
+    {
+        var payload = PayloadHash(PayableSpendCommand, request);
+        if (await PriorAsync(context, metadata, PayableSpendCommand, payload, FinanceAction.RecordCompanyCard, cancellationToken) is { } prior)
+            return prior;
+        if (await database.CompanyCardSpends.AsNoTracking().AnyAsync(x => x.Id == request.SpendId, cancellationToken))
+            return Refused(context, CommandOutcome.VersionConflict, FinanceCompanyCardCodesV1.VersionConflict);
+        var card = await database.CompanyCards.AsNoTracking().SingleOrDefaultAsync(x => x.Id == request.CardId, cancellationToken);
+        if (card is null) return Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.CardNotFound);
+        if (card.Status != FinanceCompanyCardStates.CardActive)
+            return Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.CardNotActive);
+        var item = await database.OpenItems.SingleOrDefaultAsync(x => x.Id == request.PayableOpenItemId, cancellationToken);
+        if (item is null) return Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.PayableNotFound);
+        Version(request.PayableExpectedVersion, out var expected);
+        if (item.Version != expected)
+            return await TerminalAsync(context, metadata, PayableSpendCommand, payload, FinanceAction.RecordCompanyCard,
+                Refused(context, CommandOutcome.VersionConflict, FinanceCompanyCardCodesV1.VersionConflict), cancellationToken);
+        if (item.Direction != FinanceOpenItemDirectionCodes.Payable || item.Status != FinanceOpenItemStatuses.Open
+            || item.CurrencyId != card.CurrencyId || item.EconomicDate is not { } itemDay || request.SpentOn < itemDay)
+            return Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.PayableNotEligible);
+        var amount = Parsed(request.Amount);
+        if (!FinanceExactDecimalText.TryParseNonNegative(item.OutstandingAmountText, out var outstanding))
+            return Refused(context, CommandOutcome.Unavailable, FinanceCompanyCardCodesV1.Unavailable);
+        if (amount.CompareTo(outstanding) > 0)
+            return Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.PayableExceedsOutstanding);
+        if (await database.PartyBalanceAssignments.AsNoTracking().AnyAsync(x => x.Kind == FinanceBalanceAssignmentKinds.OpenItem
+                && x.SourceId == item.Id, cancellationToken)
+            || await database.DbsAssignments.AsNoTracking().AnyAsync(x => x.OpenItemId == item.Id
+                && x.Status == FinanceDbsStates.AssignmentOpen, cancellationToken))
+            return Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.PayableBusy);
+        var now = clock.GetUtcNow();
+        if (request.SpentOn > DateOnly.FromDateTime(now.UtcDateTime))
+            return Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.SpendDateInvalid);
+        if (await PeriodAsync(context, request.SpentOn, now, cancellationToken) is { } closed) return closed;
+        var itemVersionBefore = item.Version;
+        var itemBefore = item.OutstandingAmountText;
+        Adjust(item, outstanding.Subtract(amount), context.ActorId, now);
+        var row = new FinanceCompanyCardSpendRow
+        {
+            Id = request.SpendId, CompanyId = context.CompanyId, CardId = card.Id, SpentOn = request.SpentOn, AmountText = amount.Text,
+            DocumentReference = request.DocumentReference, SpenderUserId = request.SpenderUserId, PayableOpenItemId = item.Id,
+            Description = request.Description, Status = FinanceCompanyCardStates.SpendRecorded, CreatedBy = context.ActorId,
+            CreatedAtUtc = now, Version = 1,
+        };
+        database.CompanyCardSpends.Add(row);
+        var ledger = await LedgerAsync([card.Id], cancellationToken);
+        ledger.Spends.Add(row);
+        if (CardView(card, ledger) is not { } cardView) return Refused(context, CommandOutcome.Unavailable, FinanceCompanyCardCodesV1.Unavailable);
+        var result = new FinanceCompanyCardCommandResultV1(CommandOutcome.Succeeded, null, null, cardView, SpendView(row),
+            OriginalCorrelationId: context.CorrelationId);
+        AddCommand(context, metadata, PayableSpendCommand, payload, result);
+        Audit(context, metadata, envelopes.Record, SpendEntity, row.Id, "finance.company-card.payable-spend-recorded.v1", "Record", null,
+            row.Version, "{}", Serialize(new { Spend = SpendView(row), OpenItemId = item.Id, ItemVersionBefore = itemVersionBefore,
+                ItemVersionAfter = item.Version, OutstandingBefore = itemBefore, OutstandingAfter = item.OutstandingAmountText }), null,
+            cardView.ExceedsLimit
+                ? "Tedarikçi faturası kartla ödendi; borç karta geçti, para hareketi yok; kart limiti aşıldı (uyarı)"
+                : "Tedarikçi faturası kartla ödendi; borç karta geçti, para hareketi yok");
+        return await SaveAsync(context, metadata, PayableSpendCommand, payload, FinanceAction.RecordCompanyCard, result, cancellationToken);
+    }
+
+    /// <summary>The item's new outstanding amount, its open/closed state and one version step (as an approved offset does).</summary>
+    private static void Adjust(FinanceOpenItemRow item, FinanceExactDecimalText left, string actor, DateTimeOffset now)
+    {
+        item.OutstandingAmountText = left.Text;
+        item.Status = left.IsZero ? FinanceOpenItemStatuses.Closed : FinanceOpenItemStatuses.Open;
+        item.Version = checked(item.Version + 1);
+        item.UpdatedBy = actor;
+        item.UpdatedAtUtc = now;
+    }
+
+    private static FinanceExactDecimalText Parsed(string amount)
+    {
+        FinanceExactDecimalText.TryParsePositive(amount, out var parsed);
+        return parsed;
+    }
+
+    private async Task<FinanceCompanyCardCommandResultV1?> PeriodAsync(FinanceContext context, DateOnly occurredOn, DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        if (periods is null) return Refused(context, CommandOutcome.Unavailable, "finance_period_rule_unavailable");
+        var period = await periods.CheckAsync(context, occurredOn, null, now, cancellationToken);
+        if (period.Outcome == RecordPeriodOutcome.Open) return null;
+        return Refused(context, period.Outcome == RecordPeriodOutcome.NotOpen ? CommandOutcome.ValidationFailed
+            : CommandOutcome.Unavailable, period.Code ?? "finance_period_rule_unavailable");
+    }
+
     private async Task<FinanceCompanyCardCommandResultV1> CancelSpendCoreAsync(FinanceContext context, CommandMetadata metadata,
         Guid spendId, CancelFinanceCompanyCardSpendV1 request, CancellationToken cancellationToken)
     {
@@ -383,6 +491,21 @@ public sealed class FinanceCompanyCardServiceV1(
         var now = clock.GetUtcNow();
         var before = Serialize(SpendView(row));
         var versionBefore = row.Version;
+        if (row.PayableOpenItemId is { } payableId)
+        {
+            // KK-1b: the supplier's payable returns by the amount from the cancellation's business day (one version step).
+            var today = DateOnly.FromDateTime(now.UtcDateTime);
+            var item = await database.OpenItems.SingleOrDefaultAsync(x => x.Id == payableId, cancellationToken);
+            if (item is null || item.Status is not (FinanceOpenItemStatuses.Open or FinanceOpenItemStatuses.Closed)
+                || !FinanceExactDecimalText.TryParseNonNegative(item.OutstandingAmountText, out var left)
+                || !FinanceExactDecimalText.TryParsePositive(item.OriginalAmountText, out var original))
+                return Refused(context, CommandOutcome.Unavailable, FinanceCompanyCardCodesV1.Unavailable);
+            var restored = left.Add(Parsed(row.AmountText));
+            if (restored.CompareTo(original) > 0) return Refused(context, CommandOutcome.Unavailable, FinanceCompanyCardCodesV1.Unavailable);
+            if (await PeriodAsync(context, today, now, cancellationToken) is { } closed) return closed;
+            Adjust(item, restored, context.ActorId, now);
+            row.CancelledOn = today;
+        }
         row.Status = FinanceCompanyCardStates.SpendCancelled;
         row.CancelReason = request.Reason;
         row.ClosedBy = context.ActorId;
@@ -598,6 +721,7 @@ public sealed class FinanceCompanyCardServiceV1(
 
     internal static FinanceCompanyCardSpendViewV1 SpendView(FinanceCompanyCardSpendRow row) => new FinanceCompanyCardSpendViewV1(row.Id,
         row.CompanyId, row.CardId, row.SpentOn, row.AmountText, row.DocumentReference, row.SpenderUserId, row.ExpenseItemId,
+        row.PayableOpenItemId,
         row.Description, row.StatementId, (FinanceCompanyCardSpendStatusV1)row.Status, row.CancelReason,
         row.Version.ToString(CultureInfo.InvariantCulture));
 

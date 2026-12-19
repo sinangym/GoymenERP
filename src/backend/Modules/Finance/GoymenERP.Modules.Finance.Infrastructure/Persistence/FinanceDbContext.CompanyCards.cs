@@ -60,7 +60,10 @@ internal sealed class FinanceCompanyCardSpendRow : IFinanceTenantRow
     public required string AmountText { get; set; }
     public required string DocumentReference { get; set; }
     public required string SpenderUserId { get; set; }
-    public Guid ExpenseItemId { get; set; }
+    // KK-1b: exactly one of the two — an expense slip names its Settings expense type; a supplier invoice paid by card names
+    // the supplier's payable open item it closes (SINAN-CEVAP Issue #1189 7872683579 item 2: the supplier debt becomes card debt).
+    public Guid? ExpenseItemId { get; set; }
+    public Guid? PayableOpenItemId { get; set; }
     public string? Description { get; set; }
     public Guid? StatementId { get; set; }
     public int Status { get; set; }
@@ -69,6 +72,8 @@ internal sealed class FinanceCompanyCardSpendRow : IFinanceTenantRow
     public DateTimeOffset CreatedAtUtc { get; set; }
     public string? ClosedBy { get; set; }
     public DateTimeOffset? ClosedAtUtc { get; set; }
+    // KK-1b: the business day a supplier invoice card payment was cancelled (the payable item's amount returns from it).
+    public DateOnly? CancelledOn { get; set; }
     public long Version { get; set; }
 }
 
@@ -150,7 +155,10 @@ public sealed partial class FinanceDbContext
         + "AND ([LimitAmountText] IS NULL OR (" + DbsPositiveAmount("LimitAmountText") + "))";
 
     internal static readonly string CompanyCardSpendCheck = "[Id] <> " + DbsEmptyGuid + " AND [CardId] <> " + DbsEmptyGuid
-        + " AND [ExpenseItemId] <> " + DbsEmptyGuid + " AND [Version] >= 1 AND LEN([DocumentReference]) > 0 "
+        + " AND (([ExpenseItemId] IS NOT NULL AND [ExpenseItemId] <> " + DbsEmptyGuid + " AND [PayableOpenItemId] IS NULL) "
+        + "OR ([ExpenseItemId] IS NULL AND [PayableOpenItemId] IS NOT NULL AND [PayableOpenItemId] <> " + DbsEmptyGuid + "))"
+        + " AND ([CancelledOn] IS NULL OR [Status] = 2) AND ([PayableOpenItemId] IS NULL OR [Status] = 1 OR [CancelledOn] IS NOT NULL)"
+        + " AND [Version] >= 1 AND LEN([DocumentReference]) > 0 "
         + "AND LEN([SpenderUserId]) > 0 AND LEN([CreatedBy]) > 0 AND " + DbsPositiveAmount("AmountText")
         + " AND (([Status] = 1 AND [CancelReason] IS NULL AND [ClosedBy] IS NULL AND [ClosedAtUtc] IS NULL) "
         + "OR ([Status] = 2 AND [StatementId] IS NULL AND [CancelReason] IS NOT NULL AND LEN([CancelReason]) > 0 "
@@ -216,6 +224,12 @@ public sealed partial class FinanceDbContext
         spend.Property(x => x.Version).IsConcurrencyToken();
         spend.HasIndex(x => new { x.CompanyId, x.CardId, x.Status, x.SpentOn });
         spend.HasIndex(x => new { x.CompanyId, x.StatementId });
+        spend.Property(x => x.CancelledOn).HasColumnType("date");
+        // KK-1b: the supplier payable a card payment closes (company-leading, never deleted).
+        spend.HasIndex(x => new { x.CompanyId, x.PayableOpenItemId }).HasFilter("[PayableOpenItemId] IS NOT NULL")
+            .HasDatabaseName("IX_CompanyCardSpends_PayableOpenItem");
+        spend.HasOne<FinanceOpenItemRow>().WithMany().HasForeignKey(x => new { x.CompanyId, x.PayableOpenItemId })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict);
         spend.HasOne<OrganizationCompanyReference>().WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.Restrict);
         spend.HasOne<FinanceCompanyCardRow>().WithMany().HasForeignKey(x => new { x.CompanyId, x.CardId })
             .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict);

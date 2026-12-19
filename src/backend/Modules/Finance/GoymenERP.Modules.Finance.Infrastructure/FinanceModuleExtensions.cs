@@ -547,7 +547,9 @@ public static class FinanceModuleExtensions
                 Envelope(provider, FinanceCompanyCardPermissionsV1.Approve, permissions, FinanceAction.ApproveCompanyCard),
                 Envelope(provider, FinanceCompanyCardPermissionsV1.Record, permissions, FinanceAction.RecordCompanyCard)),
             provider.GetRequiredService<TimeProvider>(),
-            provider.GetService<IAuditTransactionWriterV1>());
+            provider.GetService<IAuditTransactionWriterV1>(),
+            // KK-1b: a supplier invoice paid by card closes a payable on its day; the host's period rule decides the day.
+            provider.GetRequiredService<IFinanceRecordPeriodRule>());
     }
 
     private static FinanceDbsServiceV1 CreateDbsService(IServiceProvider provider)
