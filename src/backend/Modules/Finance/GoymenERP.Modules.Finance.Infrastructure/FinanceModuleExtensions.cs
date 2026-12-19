@@ -240,6 +240,13 @@ public static class FinanceModuleExtensions
         // B-05 / M-03 (FNS-D14, KLN-D3): the party-account read port (Cari Hesaplar list, one account's summary and open
         // items) over the same sub-ledger and the same two ledger authorities; no writer, no new master.
         services.AddScoped<IPartyLedgerReadServiceV1>(CreatePartyLedgerReadService);
+        // İP-08 / M1 (#1189 7873792060): the company's party balance through a date, from the party ledger's own boundary
+        // read of every party account with a recorded fact; the same two ledger authorities; read-only.
+        services.AddScoped<IFinancePartyBalanceAsOfReadV1>(provider => new FinancePartyBalanceAsOfReadService(
+            provider.GetRequiredService<FinanceDbContext>(),
+            provider.GetRequiredService<ICompanyContext>(),
+            provider.GetRequiredService<ICurrentUser>(),
+            provider.GetRequiredService<FinancePermissionPort>()));
         services.AddScoped<IFinanceFxValuationServiceV1>(CreateFxValuationService);
         // FX-E (FNS-D162): the realized exchange difference report and invoice candidates over the stored facts; read-only.
         services.AddScoped<IFinanceRealizedExchangeDifferenceReportServiceV1>(provider =>

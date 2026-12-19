@@ -1557,6 +1557,29 @@ public static class ErpPermissions
     public const string AccountingAccountPlanRead = "accounting.account-plan.read";
 
     /// <summary>
+    /// İP-08 / M1 (P33-10, P20-10; YOL-D64, FNS-D139): the Accounting owner's read of the ledger ↔ sub-ledger
+    /// reconciliation report and of the company's control-account rows. Registered, not granted: which persona reads the
+    /// reconciliation is a human grant decision (NEEDS-SINAN). Company-wide only; not Critical. The report shows the ledger
+    /// balance of every mapped control account (a part of the trial balance) without <c>accounting.journals.read</c>, so a
+    /// grant of this name opens those amounts too (#1476 review P3; for the ROL-D30 grant package).
+    /// </summary>
+    public const string AccountingSubledgerReconciliationRead = "accounting.subledger-reconciliation.read";
+
+    /// <summary>
+    /// İP-08 / M1: preparing a control-account row (account → sub-ledger kind) and requesting it active/passive (the maker,
+    /// FNS-D140). Registered, not granted (NEEDS-SINAN: who edits the table). Company-wide only; not Critical. It posts
+    /// nothing and stops nothing; a prepared change is effective only after <see cref="AccountingSubledgerReconciliationApprove"/>.
+    /// </summary>
+    public const string AccountingSubledgerReconciliationManage = "accounting.subledger-reconciliation.manage";
+
+    /// <summary>
+    /// İP-08 / M1 (FNS-D140, SINAN-CEVAP #1189 7873792060 item 2): approving a prepared control-account change (the
+    /// checker; e.g. the financial advisor). The preparer of a change can never approve it. Registered, not granted (who
+    /// approves is a human grant decision). Company-wide only; not Critical.
+    /// </summary>
+    public const string AccountingSubledgerReconciliationApprove = "accounting.subledger-reconciliation.approve";
+
+    /// <summary>
     /// SAT-D65/D68/D69/D70 (Sinan, 2026-10-27, <c>SINAN_KARARLARI_2026-10-27_SATIS_EK11.md</c>): ONE separate name for editing
     /// the Sales discount limit groups, their limits (fixed, or linked group + extra points) and the person → limit group
     /// bindings, and for reading them — the Settings owner's name (<c>SettingsPermissionManifestV1.SalesDiscountLimitsManage</c>).
@@ -2116,6 +2139,9 @@ public static class ErpPermissions
             AccountingPostingMappingsActivate,
             AccountingFiscalClassificationsManage,
             AccountingAccountPlanRead,
+            AccountingSubledgerReconciliationRead,
+            AccountingSubledgerReconciliationManage,
+            AccountingSubledgerReconciliationApprove,
             FinanceBankAccountRead,
             FinanceBankAccountPropose,
             FinanceBankAccountApprove,
@@ -2460,6 +2486,9 @@ public static class ErpPermissions
             AccountingPostingMappingsActivate,
             AccountingFiscalClassificationsManage,
             AccountingAccountPlanRead,
+            AccountingSubledgerReconciliationRead,
+            AccountingSubledgerReconciliationManage,
+            AccountingSubledgerReconciliationApprove,
             FinanceBankAccountRead,
             FinanceBankAccountPropose,
             FinanceBankAccountApprove,

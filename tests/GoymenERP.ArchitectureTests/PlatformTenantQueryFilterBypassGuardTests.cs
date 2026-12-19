@@ -165,7 +165,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
         // tren-8 combined tree (Program.cs OpenAPI startup): re-fingerprinted on the train head (8f7d37ef -> b9023a46).
         // #1189 7657376509 item 7: passes the Finance risk port to the Sales reference read handler (DI only); no generation,
         // network or hosted-service change (b9023a46 -> 355a9c75).
-        "355a9c75e02cf8a24e23d3edb4bee44636f8dc4a12c99fb29ab612043474c231";
+        // İP-08/M1 (#1476): maps the reconciliation endpoints (DI/route only); no generation, network or hosted-service
+        // change (355a9c75 -> 979bdc85).
+        "979bdc85b5f7b47738ac60f24b300da98a3f88dc8daa62d943a2c11ec6601c04";
     private const string ReviewedOpenApiGenerationModeFingerprint =
         "74ff9d4e8033732b06b8b6639699ce97781a967b3a3f658da4c8571d7573da50";
     private const string ReviewedProductManufacturingTechnicalRegistrationPath =
@@ -297,7 +299,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
             // W8 source repairs: producer-recomputed fingerprint; existing review scope retained.
             ["tools/relational_inventory/accounting.txt"] =
                 // Source candidate cf039b3eb: measured 745e8991 -> 317dab3a; semantic K3 acceptance remains pending.
-                "70863c0d310f95fa6d56dd5a7e8b1a79a8f11511ce69aefd507a831938c70b45",
+                // İP-08/M1 (#1476): +3 sub-ledger reconciliation SQL facts (party group, Down, HTTP writes) (70863c0d… -> b8134742…).
+                "b81347427cc77e0bda9273e5b7da7faa0a4d84b66f5b7f42f37f6d6c2ee7d457",
 
             // counterparty
             // AT-009: +2 real-SQL fresh-authority interleavings (duplicate read and same-key winner replay).
@@ -1212,7 +1215,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Re-measured for B-04b: the source document admission rows (company-scoped with the CompanyId
                 // filter and company-leading keys); the write guard admits only the status facts of the admission.
                 // Source candidate cf039b3eb: measured f880ce05 -> bcaf7d0b; semantic K3 acceptance remains pending.
-                "bcaf7d0b3e2551dc581067ad7af7163ae027e81a9958299fdc3834fad9cc3fea",
+                // İP-08/M1 (#1476): the company-scoped SubledgerControlAccounts table (CompanyId filter, company-leading
+                // key, maker-checker check); the write guard admits only its state/approval facts (bcaf7d0b -> 56c230e6).
+                "56c230e681be593468181defd7e40463c2a04193a030b4ff7e391160f8ffb691",
             // INV-2 (#293, ADR-INV-001 option A): company-scoped like Organization; every tenant
             // row and AuditEvent carries the CompanyId filter. A standard entry, not an exception.
             // Re-measured for AT-037: StockCounts and StockCountDecisions, each with the CompanyId query filter and a
@@ -2054,6 +2059,11 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                     // PR #1210: a wrapped bounded lease wait (SQL1222) is the same 409 concurrent change; counts unchanged (ca10679b -> 46ebccc4).
                     new("46ebccc4bcafab1089cec195de812db1adafe42fadd90b423d210d8a7ea75714",
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["CreateCommand"] = 6, ["Microsoft.Data.SqlClient"] = 1 }),
+                // İP-08/M1 (#1476): SqlClient classifies the unique-index race (2601/2627) of the one active control-account
+                // row as a concurrent change only; no connection creation, raw command, filter bypass or tenant-scope change.
+                ["src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/AccountingSubledgerControlAccountStoreV1.cs"] =
+                    new("d6f01b03a1249227056ea5aa8761b6dcc22b4f0d32f500522434cb74d30b38cc",
+                        new Dictionary<string, int>(StringComparer.Ordinal) { ["Microsoft.Data.SqlClient"] = 1 }),
                 // W8 provider-error repair; K3 review pending. SqlClient classifies provider errors only;
                 // no connection creation, raw command, filter bypass or tenant-scope change.
                 ["src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/AccountingPostingAccountMappingStoreV1.cs"] =
@@ -2587,7 +2597,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                  + "AccountingModuleExtensions.cs"] =
                     new(
                 // Source candidate cf039b3eb: measured b7b0655e -> 08235548; semantic K3 acceptance remains pending.
-                        "082355487e842367b727dc6c2303773e33e71acf7023b0908ee00695da02cdbe",
+                // İP-08/M1 (#1476): registers the control-account store/service, the Finance sub-ledger read port and the
+                // reconciliation service; no database API added (08235548 -> 2ace06ff).
+                        "2ace06ffd12cd6228e8c345d2b9975f3886e1f8d327535c8da9c6d1cdf99ecc0",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["EnsureCreatedAsync"] = 1,
@@ -2655,7 +2667,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // tren-8 combined tree (FinanceModuleExtensions): re-fingerprinted on the train head (dd1a498e -> 0ee08b30).
                         // tren-9 combined tree (FinanceModuleExtensions, #1307/#1317/#1325/#1326/#1333): re-fingerprinted on the train head (0ee08b30 -> 7d2e45ae).
                         // E-35 Onaylarım: registers FinanceCashReceiptWorkInboxSourceV1; no database API added (5f03863d -> 566b7e2e).
-                        "566b7e2ebe072dbd87c3d7ea4f09306384a94b146318dc3ec090051d3efdcc48",
+                        // İP-08/M1 (#1476): registers the read-only dated party balance (IFinancePartyBalanceAsOfReadV1); no
+                        // database API added (566b7e2e -> 04d19680).
+                        "04d19680fbfe09086e5df9b99ed6177650a98a4d56b68cf944368b2e362f86cb",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["EnsureCreatedAsync"] = 1,
@@ -4532,7 +4546,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Source candidate cf039b3eb: measured 32a68cfa -> 5b23057c; semantic K3 acceptance remains pending.
                     // Re-fingerprinted: #1293 A P2-2: re-derived on the B2c-2 head after the tren-6/tren-7 merges (train-side source change); API count unchanged (5b23057c… -> 67e570e3…).
                     // tren-9 combined tree (FinancePeriodCarryForwardSession, tren-9 combined): re-fingerprinted on the train head (67e570e3 -> 8c10f2dc).
-                    new("8c10f2dc9a0c73ccc81b2b8dc443e851b5fdfd20aba54b956fb6767b375eeec1",
+                    // İP-08/M1 (#1476): the party-account list moved unchanged into PartyLedgerService.ListAccountsWithFactsAsync
+                    // (shared with the dated party balance); one context construction, API counts unchanged (8c10f2dc -> 08a628a0).
+                    new("08a628a089b0da2b942a7e58af0c703cb0f3f1cdd8783fe5692a3ff217d380d5",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["DbConnection"] = 3,
@@ -5156,6 +5172,11 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Train-2 source pin only; K3/real-SQL acceptance pending. Down retains quantity revisions and consumed voucher provenance; THROW 52367.
                 ["src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/Migrations/20261128190952_AddAccountingFiscalClassificationRevisions.cs"] =
                     new("c18d0c868003a26f6ded4b48315cc1c4ea7823494fdc0e649eadaf8648d76420",
+                        new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
+                // İP-08/M1 (#1476): Down first locks and refuses while any sub-ledger control-account row exists; THROW 52671
+                // (used by no other migration); the empty table is dropped (real-SQL Down fact).
+                ["src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/Migrations/20261219173625_AddSubledgerControlAccounts.cs"] =
+                    new("65ea4da91bbd341d965cbed3dd3f410b26b73c6efe40882a5636624f878110ec",
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // Train-2 source pin only; K3/real-SQL acceptance pending. Down first locks and refuses any fiscal correction history; THROW 52420.
                 ["src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/Migrations/20261129111600_AddAccountingFiscalCorrections.cs"] =

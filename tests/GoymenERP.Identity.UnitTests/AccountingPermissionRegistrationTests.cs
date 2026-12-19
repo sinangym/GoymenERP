@@ -35,6 +35,9 @@ public sealed class AccountingPermissionRegistrationTests
         ErpPermissions.AccountingJournalReversePropose,
         ErpPermissions.AccountingJournalReverseApprove,
         ErpPermissions.AccountingAccountPlanRead,
+        ErpPermissions.AccountingSubledgerReconciliationRead,
+        ErpPermissions.AccountingSubledgerReconciliationManage,
+        ErpPermissions.AccountingSubledgerReconciliationApprove,
     };
 
     [Fact]
@@ -52,6 +55,9 @@ public sealed class AccountingPermissionRegistrationTests
         Assert.Equal("accounting.journal.reverse.propose", ErpPermissions.AccountingJournalReversePropose);
         Assert.Equal("accounting.journal.reverse.approve", ErpPermissions.AccountingJournalReverseApprove);
         Assert.Equal("accounting.account-plan.read", ErpPermissions.AccountingAccountPlanRead);
+        Assert.Equal("accounting.subledger-reconciliation.read", ErpPermissions.AccountingSubledgerReconciliationRead);
+        Assert.Equal("accounting.subledger-reconciliation.manage", ErpPermissions.AccountingSubledgerReconciliationManage);
+        Assert.Equal("accounting.subledger-reconciliation.approve", ErpPermissions.AccountingSubledgerReconciliationApprove);
     }
 
     [Theory]

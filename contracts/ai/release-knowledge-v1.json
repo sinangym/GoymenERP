@@ -3,7 +3,7 @@
  "schema": "contracts/ai/release-knowledge-v1.schema.json",
  "generator": "tools/generate_ai_release_knowledge.py",
  "source_root": "docs/release-knowledge",
- "source_set_sha256": "dc82fbbb2c98a8324fa8d24fde674d81de2d612c4d122217297f465c65a531f1",
+ "source_set_sha256": "9bbe10ad7646357d62b023fb75af7d2c6301ceb0a0b6a9156aad0a381e5b4986",
  "sources": [
   {
    "path": "docs/release-knowledge/RK-AI-BELGEDEN-TASLAK-DIS-MODEL.md",
@@ -22,6 +22,10 @@
    "sha256": "a7613de622a0fb2e7d75c1d4fe4ad9d49078da2928747711d52dc5686027bec3"
   },
   {
+   "path": "docs/release-knowledge/RK-MUHASEBE-MIZAN-ALT-DEFTER-MUTABAKATI.md",
+   "sha256": "89461d07badaaba8a0e91b80449bd8db05e12444a626e9cd0d3469234458c1d2"
+  },
+  {
    "path": "docs/release-knowledge/RK-WORK-IS-KUTUSU.md",
    "sha256": "4c4596146da08538ebaf1e6db6aea4ddaac8c62742e7ba7b5dc17f10494875c5"
   },
@@ -34,11 +38,11 @@
  "mask_policy": "ai-d36-person-name-mask-at-generation@1",
  "cloud_eligibility_basis": "AI-D78, AI-D93, AI-D94: kişisel veri üretimde maskelenir; maskeli kayıt ve para tutarı içeren kayıt bulut adayıdır, kapalı veri türünün tanınan değeri dış çıkışta maskelenir; yalnız maskelenmemiş kişisel veri sinyali taşıyan kayıt yerel kalır; belge adı kullanılmaz",
  "statistics": {
-  "note_count": 3,
+  "note_count": 4,
   "excluded_count": 3,
   "masked_note_count": 0,
   "cloud_eligibility_counts": {
-   "bulut_uygun_aday": 3,
+   "bulut_uygun_aday": 4,
    "yerel_kalir": 0
   }
  },
@@ -63,6 +67,38 @@
    "source": {
     "path": "docs/release-knowledge/RK-FINANS-MASRAF-ODEMESI-DORT-GOZ.md",
     "line": 9
+   },
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal"
+  },
+  {
+   "id": "RK-MUHASEBE-MIZAN-ALT-DEFTER-MUTABAKATI",
+   "title": "Mizan ile alt defter mutabakatı (kontrol hesapları)",
+   "text": "Mutabakat raporu, seçilen tarihe kadar kesinleşmiş fişlerden gelen mizan bakiyesini (borç eksi alacak) alt defterle karşılaştırır. Yalnız kontrol hesabı olarak eşlenmiş, onaylanmış ve etkin hesaplar rapora girer; eşlenmemiş ya da henüz onaylanmamış hesap gösterilmez. Alt defter türleri: cari, banka, kasa ve stok.\n\nCari hesaplar (alıcılar, satıcılar, verilen ve alınan avanslar gibi eşlenmiş bütün cari kontrol hesapları) tek bir \"cari\" grubu olarak karşılaştırılır: bu hesapların mizandaki toplamı, cari defterdeki bütün carilerin o tarihe kadarki net bakiyelerinin toplamıyla karşılaştırılır. Tahsil edilip fişi kesilmiş ama faturaya henüz dağıtılmamış bir tahsilat fark yaratmaz; fişi kesilmemiş bir tahsilat ise tutarı kadar fark gösterir. Fark çıkarsa hangi hesapta olduğu ayrıca incelenir. Cari defter, açık kalemi sisteme kabul edildiği güne yazar. Banka ve kasa satırı tek bir banka ya da kasa hesabının o tarihe kadarki hareket bakiyesini gösterir.\n\nHer satır bir para birimidir; farklı para birimleri toplanmaz ve çevrilmez. Bir hesap belirli bir para birimiyle sınırlı olsa bile başka para birimindeki bakiyesi kaybolmaz, o para biriminin satırında hesabıyla birlikte görünür. Fark sıfırsa satır \"Eşit\", sıfır değilse \"Fark\" olur; tolerans yoktur. Alt defter okunamıyorsa (yetki yoksa ya da kaynak bağlı değilse) satır \"Okunamadı\" olur ve tahmini bir tutar gösterilmez. Stok değeri için bu sürümde okuma yoktur; stok satırı her zaman \"Okunamadı\" görünür (prova-2 güncel değerle, tarihli değer Ocak'ta).\n\nRaporu okuma yetkisi, eşlenen kontrol hesaplarının mizan tutarlarını da gösterir (mizan okuma yetkisi ayrıca aranmaz).\n\nKontrol hesabı satırını yetkili kişi hazırlar; satır, başka bir yetkili kişi (örneğin mali müşavir) onaylayınca etkin olur. Pasife alma ve yeniden etkinleştirme de onayla geçerli olur; onay bekleyen isteği hazırlayan geri çekebilir. Hazırlayan kendi isteğini onaylayamaz. Hesap, etkin onaylı hesap planında olmalıdır. Bir hesabın tek etkin satırı olur ve bir defter hesabı tek bir banka ya da kasa hesabına bağlanabilir. Rapor kayıt yazmaz ve hiçbir işlemi durdurmaz. Ekran sonraki sürümde gelecektir.",
+   "required_permissions": [
+    "accounting.subledger-reconciliation.read"
+   ],
+   "evidence": [
+    {
+     "path": "src/backend/GoymenERP.Api/Endpoints/AccountingEndpoints.SubledgerReconciliation.cs",
+     "token": "\"/api/v1/accounting/reconciliation\""
+    },
+    {
+     "path": "src/backend/GoymenERP.Api/Endpoints/AccountingEndpoints.SubledgerReconciliation.cs",
+     "token": "\"/api/v1/accounting/subledger-control-accounts\""
+    },
+    {
+     "path": "src/backend/GoymenERP.Api/Endpoints/AccountingEndpoints.SubledgerReconciliation.cs",
+     "token": "\"/{id:guid}/approval\""
+    }
+   ],
+   "source": {
+    "path": "docs/release-knowledge/RK-MUHASEBE-MIZAN-ALT-DEFTER-MUTABAKATI.md",
+    "line": 10
    },
    "data_class_candidate": "kisisel_veri_isareti_yok",
    "personal_data_signals": [],
