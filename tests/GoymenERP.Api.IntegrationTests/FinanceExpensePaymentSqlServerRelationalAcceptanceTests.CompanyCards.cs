@@ -117,6 +117,18 @@ public sealed partial class FinanceExpensePaymentSqlServerRelationalAcceptanceTe
                 FinanceCreditLenderStatusV1.Available, "SENTETIK Banka", 1, 1));
     }
 
+    /// <summary>SENTETIK: the one expense type is the Settings-marked card statement payment (SINAN-CEVAP #1189 7874145060).</summary>
+    private sealed class StatementPaymentCatalog : IFinanceExpenseItemCatalog
+    {
+        public IReadOnlyList<ExpenseItemView> Items { get; } =
+        [
+            new ExpenseItemView(SingleExpenseItemCatalog.GeneralExpenseId, SingleExpenseItemCatalog.GeneralExpenseCode)
+            {
+                IsCardStatementPayment = true,
+            },
+        ];
+    }
+
     private sealed class CardCurrencies : ISettingsMoneyCandidateReaderV2
     {
         public Task<IReadOnlyList<MoneyCurrencyCandidateV1>> GetMoneyCurrencyCandidatesAsync(string operation,
@@ -141,7 +153,7 @@ public sealed partial class FinanceExpensePaymentSqlServerRelationalAcceptanceTe
             var envelopes = new FinanceCompanyCardEnvelopes(Envelope(FinanceCompanyCardPermissionsV1.Propose),
                 Envelope(FinanceCompanyCardPermissionsV1.Approve), Envelope(FinanceCompanyCardPermissionsV1.Record));
             var cards = new FinanceCompanyCardServiceV1(dbContext, companyContext, new FixedCurrentUser(actor, CompanyA),
-                new SyntheticPermissions(), new CardCurrencies(), new CardParties(), new SingleExpenseItemCatalog(), collector,
+                new SyntheticPermissions(), new CardCurrencies(), new CardParties(), new StatementPaymentCatalog(), collector,
                 envelopes, TimeProvider.System);
             return await call(cards, new FinanceContext(CompanyA, actor, $"card-{Guid.NewGuid():N}", null));
         }

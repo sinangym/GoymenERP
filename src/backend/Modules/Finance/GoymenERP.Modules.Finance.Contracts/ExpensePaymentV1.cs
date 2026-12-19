@@ -154,6 +154,12 @@ public sealed record ExpenseItemView(Guid Id, string Code)
 {
     // Settings names are owner data, not translation keys. Keep the legacy two-argument constructor/deconstruction/wire.
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? DisplayName { get; init; }
+
+    /// <summary>
+    /// FNS-D201 (E-42; SINAN-CEVAP Issue #1189 7874145060): the one expense type Settings marks as the company card statement
+    /// payment; only an expense payment of this type pays a card statement.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool IsCardStatementPayment { get; init; }
 }
 
 /// <summary>The active expense types the company's payments may choose today (FNS-D51/KIM-D49; no seed).</summary>

@@ -10,6 +10,8 @@ internal sealed class ReferenceListEntryRow
     public Guid EntryId { get; set; }
     public string Kind { get; set; } = string.Empty;
     public string Code { get; set; } = string.Empty;
+    // FNS-D201 (E-42): the reserved use set at creation (immutable like the code), or null.
+    public string? Purpose { get; set; }
     public DateTimeOffset CreatedAtUtc { get; set; }
     public string CreatedBy { get; set; } = string.Empty;
 }

@@ -64,4 +64,15 @@ describe('reference list contract', () => {
     ).toBeNull()
     expect(decodeReferenceListView('expenseType', { kind: 'ExpenseType', entries: [], extra: 1 })).toBeNull()
   })
+
+  it('keeps the card statement payment mark and refuses an unknown one', () => {
+    const marked = { ...ENTRY, purpose: 'CardStatementPayment' }
+    expect(decodeReferenceListView('expenseType', { kind: 'ExpenseType', entries: [marked] })?.entries[0].purpose).toBe(
+      'CardStatementPayment',
+    )
+    expect(decodeReferenceListView('expenseType', { kind: 'ExpenseType', entries: [ENTRY] })?.entries[0]).not.toHaveProperty('purpose')
+    expect(decodeReferenceListView('serviceType', { kind: 'ServiceType', entries: [marked] })).toBeNull()
+    for (const purpose of ['Other', null, ''])
+      expect(decodeReferenceListView('expenseType', { kind: 'ExpenseType', entries: [{ ...ENTRY, purpose }] })).toBeNull()
+  })
 })

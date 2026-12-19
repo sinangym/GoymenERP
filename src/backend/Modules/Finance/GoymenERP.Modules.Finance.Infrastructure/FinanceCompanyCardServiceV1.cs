@@ -483,6 +483,9 @@ public sealed class FinanceCompanyCardServiceV1(
         // #1479 review B P2-1: only an outflow from the card's approved payment account pays its statement.
         if (payment.TreasuryAccountId != card.PaymentBankAccountId)
             return Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.PaymentFromOtherAccount);
+        // SINAN-CEVAP Issue #1189 7874145060 (option A): only an expense payment of the one expense type Settings marks as the
+        // card statement payment links; the expense itself stays on the slips (no double expense).
+        if (await StatementPaymentItemAsync(context, payment.ExpenseItemId, cancellationToken) is { } item) return item;
         if (recordedAt < row.CreatedAtUtc)
             return Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.PaymentBeforeStatement);
         if (await database.CompanyCardStatementPayments.AsNoTracking().AnyAsync(x => x.ExpensePaymentId == payment.Id, cancellationToken))
@@ -635,7 +638,18 @@ public sealed class FinanceCompanyCardServiceV1(
         return parsed.Text;
     }
 
-    private async Task<FinanceCompanyCardCommandResultV1?> ExpenseItemAsync(FinanceContext context, Guid itemId, CancellationToken cancellationToken)
+    private Task<FinanceCompanyCardCommandResultV1?> ExpenseItemAsync(FinanceContext context, Guid itemId,
+        CancellationToken cancellationToken) =>
+        CatalogAsync(context, x => x.Id == itemId, FinanceCompanyCardCodesV1.ExpenseItemInvalid, cancellationToken);
+
+    /// <summary>SINAN-CEVAP Issue #1189 7874145060: the Settings expense type marked as the card statement payment.</summary>
+    private Task<FinanceCompanyCardCommandResultV1?> StatementPaymentItemAsync(FinanceContext context, Guid itemId,
+        CancellationToken cancellationToken) =>
+        CatalogAsync(context, x => x.Id == itemId && x.IsCardStatementPayment, FinanceCompanyCardCodesV1.PaymentNotStatementItem,
+            cancellationToken);
+
+    private async Task<FinanceCompanyCardCommandResultV1?> CatalogAsync(FinanceContext context, Func<ExpenseItemView, bool> match,
+        string missing, CancellationToken cancellationToken)
     {
         ReadResult<ExpenseItemCatalogView> catalog;
         try { catalog = await expenseItems.ReadAsync(context, cancellationToken); }
@@ -645,8 +659,7 @@ public sealed class FinanceCompanyCardServiceV1(
         if (catalog.Outcome == ReadOutcome.Denied) return Refused(context, CommandOutcome.Denied);
         if (catalog.Outcome != ReadOutcome.Found || catalog.Resource is null)
             return Refused(context, CommandOutcome.Unavailable, FinanceCompanyCardCodesV1.Unavailable);
-        return catalog.Resource.Items.Any(x => x.Id == itemId) ? null
-            : Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.ExpenseItemInvalid);
+        return catalog.Resource.Items.Any(match) ? null : Refused(context, CommandOutcome.ValidationFailed, missing);
     }
 
     private async Task<FinanceCompanyCardCommandResultV1?> CurrencyAsync(FinanceContext context, Guid currencyId,
