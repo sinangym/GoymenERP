@@ -457,6 +457,63 @@ describe('plan edit on the detail screen', () => {
       .toBe(paint.paintSelection.supplierCompanyAccountId)
   })
 
+  it('AG-181 R11: an invalid paint quantity blocks the edit preview and the revision with a reason until it is fixed', async () => {
+    const user = userEvent.setup()
+    const paint = {
+      packageCount: 12, piecesPerPackage: 25, pieceLengthMm: '6000', unitKg: null, perimeterMm: '160.5',
+      targetThicknessMm: null, paintDescription: null, paintColorCode: null,
+      paintSelection: {
+        productId: '20000000-0000-0000-0000-000000000002', productVersion: '12',
+        membershipVersion: '3', productSourceVersion: 'source:3',
+        supplierPartyId: '30000000-0000-0000-0000-000000000003',
+        supplierCompanyAccountId: '40000000-0000-0000-0000-000000000004',
+        supplierPartyVersion: '4', supplierAccountVersion: '5', colorId: null, colorVersion: null,
+      },
+    }
+    const fake = server(undefined, [planRevision({ processSpec: paint })], plan({ process: 'Paint', processSpec: paint }))
+    const recorded = installFetch({ capabilities: EDITOR_CAPABILITIES, respond: (url, init) => {
+      if (url.includes('/manufacturing/references/paint-selections')) return json({
+        companyId: COMPANY_A,
+        products: [{ productId: paint.paintSelection.productId, productVersion: '12', membershipVersion: '3',
+          sourceVersion: 'source:3', code: 'SENTETIK-PNT', name: 'SENTETIK Boya' }],
+        suppliers: [{ partyId: paint.paintSelection.supplierPartyId,
+          companyAccountId: paint.paintSelection.supplierCompanyAccountId, partyVersion: '4', accountVersion: '5',
+          code: 'SENTETIK-TED', name: 'SENTETIK Tedarikçi' }],
+        colors: [], supplierSearchWindowFull: false,
+      })
+      return fake.respond(url, init)
+    } })
+    renderAt(`/uretim/plan/${PLAN}`)
+    await openEditForm(user)
+    await screen.findByRole('combobox', { name: PAINT_SELECTION_TEXT.product })
+    const box = (name: string) => screen.getByRole('textbox', { name }) as HTMLInputElement
+
+    await user.clear(box(PAINT_SELECTION_TEXT.perimeterMm))
+    await user.type(box(PAINT_SELECTION_TEXT.perimeterMm), '6.000')
+    const previewsSoFar = previews(recorded).length
+    await user.type(screen.getByRole('textbox', { name: 'Düzenleme gerekçesi' }), 'Çevre düzeltildi')
+    await user.click(screen.getByRole('button', { name: 'Değişikliği kaydet' }))
+    expect((await screen.findAllByText(PAINT_SELECTION_TEXT.invalidQuantities)).length).toBeGreaterThan(0)
+    expect(requestsFor(recorded, `/manufacturing/plans/${PLAN}/revision`, 'POST')).toHaveLength(0)
+    expect(previews(recorded)).toHaveLength(previewsSoFar)
+
+    await user.clear(box(PAINT_SELECTION_TEXT.perimeterMm))
+    await user.type(box(PAINT_SELECTION_TEXT.perimeterMm), '170')
+    await user.clear(box(PAINT_SELECTION_TEXT.piecesPerPackage))
+    await user.type(box(PAINT_SELECTION_TEXT.piecesPerPackage), '0')
+    await user.click(screen.getByRole('button', { name: 'Değişikliği kaydet' }))
+    expect((await screen.findAllByText(PAINT_SELECTION_TEXT.invalidQuantities)).length).toBeGreaterThan(0)
+    expect(requestsFor(recorded, `/manufacturing/plans/${PLAN}/revision`, 'POST')).toHaveLength(0)
+
+    await user.clear(box(PAINT_SELECTION_TEXT.piecesPerPackage))
+    await user.type(box(PAINT_SELECTION_TEXT.piecesPerPackage), '25')
+    await waitFor(() => expect(previews(recorded).at(-1)?.processSpec).toEqual({ ...paint, perimeterMm: '170' }))
+    await user.click(screen.getByRole('button', { name: 'Değişikliği kaydet' }))
+    expect(await screen.findByText('Plan güncellendi (sürüm 2); güncel kayıt ve geçmiş yeniden okundu.')).toBeTruthy()
+    const [sent] = requestsFor(recorded, `/manufacturing/plans/${PLAN}/revision`, 'POST')
+    expect((sent.body as RevisePlanRequest).processSpec).toEqual({ ...paint, perimeterMm: '170' })
+  })
+
   it('keeps the stored line speed unchanged when only a planned kg is edited', async () => {
     const user = userEvent.setup()
     const fake = server(

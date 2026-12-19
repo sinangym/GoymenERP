@@ -527,6 +527,50 @@ describe('AG-181: paint quantities on create', () => {
     expect((screen.getByRole('combobox', { name: PAINT_SELECTION_TEXT.supplier }) as HTMLSelectElement).value)
       .toBe(PAINT_CATALOG.suppliers[0].companyAccountId)
   })
+
+  // R11: an invalid typed quantity blocks preview and save with a reason; fixing it saves; nothing half-valid is sent.
+  it('blocks preview and save while a paint quantity is invalid, says why, and saves once it is fixed', async () => {
+    const user = userEvent.setup()
+    const recorded = installPlanApi({ paint: true, preview: (body) => json({ ...previewAnswer(body), process: 'Paint' }) })
+    renderAt('/uretim/plan/yeni')
+    await screen.findByRole('option', { name: 'PNT-01 — Boya Hattı' })
+    await user.selectOptions(screen.getByLabelText('İş merkezi'), PAINT_WORK_CENTER)
+    await user.click(screen.getByRole('button', { name: 'Ara' }))
+    const own = await screen.findByRole('row', { name: /LBL-0007/ })
+    await user.click(within(own).getByRole('button', { name: 'Ekle' }))
+    await user.type(screen.getByLabelText('LBL-0007 planlanan kg'), '900.50')
+    await user.selectOptions(await screen.findByRole('combobox', { name: PAINT_SELECTION_TEXT.product }), PAINT_CATALOG.products[0].productId)
+    await user.selectOptions(screen.getByRole('combobox', { name: PAINT_SELECTION_TEXT.supplier }), PAINT_CATALOG.suppliers[0].companyAccountId)
+    const box = (name: string) => screen.getByRole('textbox', { name }) as HTMLInputElement
+    await user.type(box(PAINT_SELECTION_TEXT.packageCount), '10')
+    await user.type(box(PAINT_SELECTION_TEXT.piecesPerPackage), '50')
+    await user.type(box(PAINT_SELECTION_TEXT.pieceLengthMm), '6.000')
+    await user.type(box(PAINT_SELECTION_TEXT.perimeterMm), '200')
+    // While the typed value is invalid no further preview is sent (no spec with the member silently null).
+    const previewsSoFar = requestsFor(recorded, '/manufacturing/plans/preview', 'POST').length
+    await user.click(screen.getByRole('button', { name: 'Taslak planı kaydet' }))
+    expect((await screen.findAllByText(PAINT_SELECTION_TEXT.invalidQuantities)).length).toBeGreaterThan(0)
+    expect(saveRequests(recorded)).toHaveLength(0)
+    expect(requestsFor(recorded, '/manufacturing/plans/preview', 'POST')).toHaveLength(previewsSoFar)
+
+    await user.clear(box(PAINT_SELECTION_TEXT.pieceLengthMm))
+    await user.type(box(PAINT_SELECTION_TEXT.pieceLengthMm), '6000')
+    await user.clear(box(PAINT_SELECTION_TEXT.packageCount))
+    await user.type(box(PAINT_SELECTION_TEXT.packageCount), '0')
+    await user.click(screen.getByRole('button', { name: 'Taslak planı kaydet' }))
+    expect((await screen.findAllByText(PAINT_SELECTION_TEXT.invalidQuantities)).length).toBeGreaterThan(0)
+    expect(saveRequests(recorded)).toHaveLength(0)
+
+    await user.clear(box(PAINT_SELECTION_TEXT.packageCount))
+    await user.type(box(PAINT_SELECTION_TEXT.packageCount), '10')
+    await waitFor(() => expect(screen.queryAllByText(PAINT_SELECTION_TEXT.invalidQuantities)).toHaveLength(0))
+    await user.click(screen.getByRole('button', { name: 'Taslak planı kaydet' }))
+    await screen.findByText('Taslak plan kaydedildi')
+    const [saved] = saveRequests(recorded)
+    expect((saved.body as { processSpec?: unknown }).processSpec).toMatchObject({
+      packageCount: 10, piecesPerPackage: 50, pieceLengthMm: '6000', perimeterMm: '200',
+    })
+  })
 })
 
 describe('M01.3: authoring ordered cut lines on create', () => {

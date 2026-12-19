@@ -19,13 +19,18 @@ const EMPTY_SPEC: PlanProcessSpecView = { packageCount: null, piecesPerPackage: 
   perimeterMm: null, targetThicknessMm: null, paintDescription: null, paintColorCode: null }
 type Parsed = { ok: true; value: number | string | null } | { ok: false }
 
-/** A whole count from 1; empty is none. */
+// The server's bounds (read from source, not chosen here): counts are `int?` (`PlanProcessSpecRequestV1`, ≥ 1);
+// millimetres are at most 3 decimals (`PlanProcessSpec.MeasureScale`, `EngineInputs.MeasureScale`) and below 10^12
+// (`ManufacturingStore.RequireProcessSpecFits`, decimal(18, 3) columns), i.e. at most 12 integer digits.
+const COUNT_MAXIMUM = 2_147_483_647
+
+/** A whole count from 1 up to the server's int; empty is none. */
 function parseCount(raw: string): Parsed {
   const text = raw.trim()
   if (text === '') return { ok: true, value: null }
-  if (!/^[1-9][0-9]*$/.test(text)) return { ok: false }
+  if (!/^[1-9][0-9]{0,9}$/.test(text)) return { ok: false }
   const value = Number(text)
-  return Number.isSafeInteger(value) ? { ok: true, value } : { ok: false }
+  return value <= COUNT_MAXIMUM ? { ok: true, value } : { ok: false }
 }
 
 /**
@@ -35,7 +40,7 @@ function parseCount(raw: string): Parsed {
 function parseMeasure(raw: string): Parsed {
   const text = raw.trim()
   if (text === '') return { ok: true, value: null }
-  const match = /^(0|[1-9][0-9]*)(?:,([0-9]{0,3}))?$/.exec(text)
+  const match = /^(0|[1-9][0-9]{0,11})(?:,([0-9]{0,3}))?$/.exec(text)
   if (match === null) return { ok: false }
   const fraction = (match[2] ?? '').replace(/0+$/, '')
   const value = fraction === '' ? match[1] : `${match[1]}.${fraction}`
@@ -50,8 +55,13 @@ function shownQuantity(value: number | string | null | undefined): string {
   return value === null || value === undefined ? '' : String(value).replace('.', ',')
 }
 
-export function PaintSelectionEditor({ companyId, value, disabled, onChange }: {
+export function PaintSelectionEditor({ companyId, value, disabled, onChange, onValidityChange }: {
   companyId: string | null; value: PlanProcessSpecView | null; disabled: boolean; onChange: (value: PlanProcessSpecView) => void
+  /**
+   * AG-181 R11: false while a typed quantity is not valid (its member is held as null, so the spec alone cannot tell).
+   * The page must then neither preview nor save: a half-valid spec is never sent. True again on unmount.
+   */
+  onValidityChange?: (valid: boolean) => void
 }) {
   const { capture, report } = useAuthBoundary()
   const [readState, setState] = useState<State>({ type: 'loading' })
@@ -120,6 +130,11 @@ export function PaintSelectionEditor({ companyId, value, disabled, onChange }: {
     // Only this field changes; the selection, the other quantities and every other member are carried over as held.
     onChange({ ...EMPTY_SPEC, ...value, [field]: parsed.ok ? parsed.value : null })
   }
+  const quantitiesValid = QUANTITY_FIELDS.every(field => parseQuantity(field, quantityText(field)).ok)
+  useEffect(() => {
+    onValidityChange?.(quantitiesValid)
+    return () => onValidityChange?.(true)
+  }, [onValidityChange, quantitiesValid])
   const current = value?.paintSelection
   const stale = state.type === 'ready' && current !== undefined && (!state.data.products.some(p => p.productId === current.productId
     && p.productVersion === current.productVersion && p.membershipVersion === current.membershipVersion && p.sourceVersion === current.productSourceVersion)
@@ -135,7 +150,7 @@ export function PaintSelectionEditor({ companyId, value, disabled, onChange }: {
       <p>{T.quantitiesHelp}</p>
       {QUANTITY_FIELDS.map(field => {
         const text = quantityText(field)
-        const invalid = text.trim() !== '' && !parseQuantity(field, text).ok
+        const invalid = !parseQuantity(field, text).ok
         const errorId = `paint-quantity-${field}-error`
         return <div key={field}>
           <label>{T[field]}<input value={text} inputMode={COUNT_FIELDS.has(field) ? 'numeric' : 'decimal'} maxLength={24}

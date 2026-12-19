@@ -10,8 +10,9 @@ export const PAINT_SELECTION_TEXT = {
   pieceLengthMm: 'Parça boyu (mm)', perimeterMm: 'Parça çevresi (mm)',
   quantitiesHelp: 'Parça, alan ve teorik litre sunucuda hesaplanır; ekran hesap yapmaz. Hat hızı ve aynı anda geçen profil sayısı onaylı parametre profilinden okunur.',
   litresNote: 'Boya litresi kg dengesine girmez; boya bedeli ilk sürüm ürün maliyetine eklenmez.',
-  invalidCount: 'Pozitif tam sayı girin. Geçersiz değer gönderilmez; alan boş sayılır.',
-  invalidMeasure: 'Pozitif ölçü girin (ondalık için virgül, en fazla 3 hane; binlik ayırıcı yazmayın). Geçersiz değer gönderilmez; alan boş sayılır.',
+  invalidCount: 'Pozitif tam sayı girin. Geçersiz değer gönderilmez.',
+  invalidMeasure: 'Pozitif ölçü girin (ondalık için virgül, en fazla 3 hane; binlik ayırıcı yazmayın). Geçersiz değer gönderilmez.',
+  invalidQuantities: 'Boyanacak parça ölçülerinde geçersiz değer var; düzeltilmeden önizleme yapılmaz ve plan kaydedilmez.',
   productVersion: 'ürün sürümü', membershipVersion: 'boya üyelik sürümü', sourceVersions: 'kaynak sürümü',
 } as const
 
