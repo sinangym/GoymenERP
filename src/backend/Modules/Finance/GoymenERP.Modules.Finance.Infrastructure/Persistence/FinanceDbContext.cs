@@ -3160,7 +3160,10 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
                         nameof(FinanceCompanyCardSpendRow.CancelReason), nameof(FinanceCompanyCardSpendRow.ClosedBy),
                         nameof(FinanceCompanyCardSpendRow.ClosedAtUtc),
                     ],
-                    FinanceCompanyCardStatementRow => [],
+                    FinanceCompanyCardStatementRow =>
+                    [
+                        nameof(FinanceCompanyCardStatementRow.LastPaymentBy), nameof(FinanceCompanyCardStatementRow.LastPaymentAtUtc),
+                    ],
                     FinanceDbsAssignmentRow =>
                     [
                         nameof(FinanceDbsAssignmentRow.Status), nameof(FinanceDbsAssignmentRow.SettlementAllocationId),

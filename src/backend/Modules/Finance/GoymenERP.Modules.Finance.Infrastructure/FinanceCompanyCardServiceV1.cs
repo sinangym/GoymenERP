@@ -483,6 +483,8 @@ public sealed class FinanceCompanyCardServiceV1(
         database.CompanyCardStatementPayments.Add(link);
         var versionBefore = row.Version;
         row.Version = checked(row.Version + 1);
+        row.LastPaymentBy = context.ActorId;
+        row.LastPaymentAtUtc = now;
         ledger.Payments.Add(link);
         ledger.EffectivePayments.Add(payment.Id);
         if (CardView(card, ledger) is not { } cardView || StatementView(row, ledger) is not { } statementView)

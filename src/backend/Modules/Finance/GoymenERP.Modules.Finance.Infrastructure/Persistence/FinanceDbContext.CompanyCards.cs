@@ -82,6 +82,8 @@ internal sealed class FinanceCompanyCardStatementRow : IFinanceTenantRow
     public required string TotalAmountText { get; set; }
     public required string CreatedBy { get; set; }
     public DateTimeOffset CreatedAtUtc { get; set; }
+    public string? LastPaymentBy { get; set; }
+    public DateTimeOffset? LastPaymentAtUtc { get; set; }
     public long Version { get; set; }
 }
 
@@ -153,7 +155,8 @@ public sealed partial class FinanceDbContext
         + "AND [ClosedBy] IS NOT NULL AND [ClosedAtUtc] IS NOT NULL))";
 
     internal static readonly string CompanyCardStatementCheck = "[Id] <> " + DbsEmptyGuid + " AND [CardId] <> " + DbsEmptyGuid
-        + " AND [Version] >= 1 AND [DueDate] >= [StatementDate] AND LEN([CreatedBy]) > 0 AND " + DbsPositiveAmount("TotalAmountText");
+        + " AND [Version] >= 1 AND [DueDate] >= [StatementDate] AND LEN([CreatedBy]) > 0 AND " + DbsPositiveAmount("TotalAmountText")
+        + " AND (([LastPaymentBy] IS NULL AND [LastPaymentAtUtc] IS NULL AND [Version] = 1) OR (LEN([LastPaymentBy]) > 0 AND [LastPaymentAtUtc] IS NOT NULL AND [Version] > 1))";
 
     private void ConfigureCompanyCards(ModelBuilder model)
     {
@@ -228,6 +231,7 @@ public sealed partial class FinanceDbContext
         statement.Property(x => x.Reference).HasMaxLength(128);
         statement.Property(x => x.TotalAmountText).HasMaxLength(64).IsUnicode(false);
         statement.Property(x => x.CreatedBy).HasMaxLength(128).UseCollation(IdentityCollation);
+        statement.Property(x => x.LastPaymentBy).HasMaxLength(128).UseCollation(IdentityCollation);
         statement.Property(x => x.Version).IsConcurrencyToken();
         statement.HasIndex(x => new { x.CompanyId, x.CardId, x.StatementDate });
         statement.HasOne<OrganizationCompanyReference>().WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.Restrict);
