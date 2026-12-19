@@ -343,7 +343,7 @@ public sealed class AccountingPersistenceModelTests
     }
 
     [Fact]
-    public void Subledger_control_accounts_keep_one_active_row_per_account_and_a_forward_fix_down()
+    public void Subledger_control_accounts_keep_one_active_row_per_account_maker_checker_and_a_forward_fix_down()
     {
         using var context = Context();
         var row = context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(AccountingSubledgerControlAccountRow))!;
@@ -358,8 +358,19 @@ public sealed class AccountingPersistenceModelTests
         Assert.True(row.FindProperty(nameof(AccountingSubledgerControlAccountRow.ScopeId))!.IsNullable);
         Assert.True(row.FindProperty(nameof(AccountingSubledgerControlAccountRow.CurrencyId))!.IsNullable);
         var checks = row.GetCheckConstraints().ToDictionary(check => check.Name!, check => check.Sql);
-        Assert.Equal(2, checks.Count);
+        Assert.Equal(3, checks.Count);
         Assert.Equal(AccountingDbContext.SubledgerControlAccountKindCheck, checks["CK_SubledgerControlAccounts_Kind"]);
+        Assert.Equal(AccountingDbContext.SubledgerControlAccountApprovalCheck, checks["CK_SubledgerControlAccounts_Approval"]);
+        Assert.Contains("[ApprovedByUserId] <> [ApprovedRequestedByUserId]", checks["CK_SubledgerControlAccounts_Approval"],
+            StringComparison.Ordinal);
+        Assert.All(new[]
+            {
+                nameof(AccountingSubledgerControlAccountRow.PendingIsActive), nameof(AccountingSubledgerControlAccountRow.RequestedByUserId),
+                nameof(AccountingSubledgerControlAccountRow.RequestedAtUtc), nameof(AccountingSubledgerControlAccountRow.ApprovedByUserId),
+                nameof(AccountingSubledgerControlAccountRow.ApprovedAtUtc),
+                nameof(AccountingSubledgerControlAccountRow.ApprovedRequestedByUserId),
+            },
+            name => Assert.True(row.FindProperty(name)!.IsNullable));
         Assert.Equal(AccountingDbContext.SubledgerControlAccountIdentityCheck, checks["CK_SubledgerControlAccounts_Identity"]);
 
         var migration = new GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations.AddSubledgerControlAccounts();
@@ -367,25 +378,25 @@ public sealed class AccountingPersistenceModelTests
         Assert.Equal("SubledgerControlAccounts", Assert.Single(migration.UpOperations.OfType<CreateTableOperation>()).Name);
         var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]);
         Assert.Single(migration.DownOperations.OfType<SqlOperation>());
-        Assert.Contains("THROW 52611", guard.Sql, StringComparison.Ordinal);
+        Assert.Contains("THROW 52671", guard.Sql, StringComparison.Ordinal);
         Assert.Contains("[accounting].[SubledgerControlAccounts]", guard.Sql, StringComparison.Ordinal);
         Assert.Equal("SubledgerControlAccounts", Assert.IsType<DropTableOperation>(migration.DownOperations[1]).Name);
     }
 
     [Fact]
-    public void A_subledger_control_account_changes_only_its_active_flag_and_update_trace()
+    public void A_subledger_control_account_changes_only_its_maker_checker_state_and_update_trace()
     {
         using var context = Context();
         var row = Attach(context, new AccountingSubledgerControlAccountRow
         {
             CompanyId = CompanyA, Id = Guid.NewGuid(), AccountId = Guid.NewGuid(), AccountCode = "120.SENTETIK",
-            SubledgerKind = "Receivable", IsActive = true, Version = 1, CreatedByUserId = Guid.NewGuid(), CreatedAtUtc = At,
+            SubledgerKind = "Party", IsActive = true, Version = 1, CreatedByUserId = Guid.NewGuid(), CreatedAtUtc = At,
             UpdatedByUserId = Guid.NewGuid(), UpdatedAtUtc = At,
         });
-        row.SubledgerKind = "Payable";
+        row.SubledgerKind = "Stock";
         Assert.Throws<InvalidOperationException>(() => context.SaveChanges());
         context.Entry(row).Property(x => x.SubledgerKind).IsModified = false;
-        row.SubledgerKind = "Receivable";
+        row.SubledgerKind = "Party";
         context.SubledgerControlAccounts.Remove(row);
         Assert.Throws<InvalidOperationException>(() => context.SaveChanges());
     }

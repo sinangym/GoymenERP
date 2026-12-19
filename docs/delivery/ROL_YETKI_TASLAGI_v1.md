@@ -594,6 +594,9 @@ Yalnız öneri: izin ataması veya seed değişikliği değildir. `IK` insan kap
 | `accounting.fiscal-classifications.manage` | · | · | · | · | · | · | · | · | · | · | · | · | · | + | + | · | ÖNERİ | ROL-D26/ALS-D132: kesinleşmemiş mali kullanım miktar payları; fiş onayı ve eşleme yayımı vermez. |
 | `accounting.posting-mappings.activate` | K | · | · | · | · | · | · | · | · | · | · | · | · | · | K | · | KARARLI | FNS-D151: Muhasebe Müdürü (MUHM) etkinleştirir, GM yedek (ROL-D3); hazırlayan etkinleştiremez. |
 | `accounting.account-plan.read` | + | · | · | · | · | · | · | · | · | · | · | + | + | + | + | · | ÖNERİ | Hesap planı okuması. |
+| `accounting.subledger-reconciliation.read` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | YOK | İP-08/M1 mizan ↔ alt defter mutabakat raporu ve kontrol hesabı listesi; eşlenen kontrol hesaplarının mizan tutarını da gösterir (accounting.journals.read aranmaz). NEEDS-SINAN: hangi rolün okuyacağı; rol önerilmez, grant yok. |
+| `accounting.subledger-reconciliation.manage` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | YOK | İP-08/M1 kontrol hesabı eşlemesini hazırlar ve etkin/pasif ister (FNS-D140 hazırlayan); onay vermez. NEEDS-SINAN: hangi rolün hazırlayacağı; rol önerilmez, grant yok. |
+| `accounting.subledger-reconciliation.approve` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | YOK | İP-08/M1 hazırlanan kontrol hesabı eşleme değişikliğini onaylar (FNS-D140, SINAN-CEVAP 7873792060 md.2: ikinci kişi, ör. mali müşavir); hazırlayan onaylayamaz (servis ve veritabanı zorlar). NEEDS-SINAN: hangi rolün onaylayacağı; rol önerilmez, grant yok. |
 | `accounting.periods.reopen` | + | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | KARARLI | ROL-D12: dönem yeniden açma ayrı izin, yalnız GM (§3.1 akış 48'in kayıtlı adı). ROL-D24 kapsamında değil; tren-2'de kayıtlı bulunduğu için v1.4'te eklendi. |
 
 ### Ayarlar (43 izin)

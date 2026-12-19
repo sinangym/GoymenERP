@@ -12,8 +12,12 @@ using GoymenERP.Modules.Finance.Contracts;
 using GoymenERP.Modules.Finance.Infrastructure;
 using GoymenERP.Modules.Finance.Infrastructure.Persistence;
 using GoymenERP.Modules.Settings.Application.Contracts.V1;
+using System.Security.Cryptography;
+using System.Text;
+using GoymenERP.Modules.Accounting.Infrastructure.Persistence;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
 
 namespace GoymenERP.Api.IntegrationTests;
@@ -21,9 +25,10 @@ namespace GoymenERP.Api.IntegrationTests;
 /// <summary>
 /// İP-08 / M1 against a REAL SQL Server and the real host: a sales invoice is posted by the real source-voucher path
 /// (admission → approval by another person → journal) and admitted as a Finance open item by the real admission
-/// service; a collection is written by the real receipt (save + record) and allocation services. The control-account row
-/// is created and the reconciliation read over HTTP under the real permission port. Every account, amount, party, bank
-/// and grant is SENTETIK; no mapping value of the company is chosen here.
+/// service; a collection is written by the real receipt service (save + record) and its voucher by the real
+/// normal-journal path. The control-account rows are prepared, approved by another person (FNS-D140) and the
+/// reconciliation read over HTTP under the real permission port. Every account, amount, party, bank and grant is
+/// SENTETIK; no mapping value of the company is chosen here.
 /// </summary>
 public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelationalAcceptanceTests
 {
@@ -33,14 +38,18 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
     private static readonly Guid FinanceCompanyAccount = Guid.Parse("e0420000-0000-4000-8000-0000000000ca");
     private static readonly Guid FinanceBank = Guid.Parse("e0420000-0000-4000-8000-0000000000b1");
     private static readonly Guid FinanceProfile = Guid.Parse("e0420000-0000-4000-8000-0000000000f1");
+    private static readonly Guid Bank102 = Guid.Parse("e0420000-0000-4000-8000-000000000102");
     private static readonly DateOnly ReconciliationDate = new(2026, 11, 30);
     private static readonly JsonSerializerOptions ReconciliationJson = new(JsonSerializerDefaults.Web);
 
     [SqlServerFact]
-    public async Task A_posted_invoice_and_its_open_item_reconcile_equal_and_a_collection_without_a_voucher_is_a_difference_of_its_amount()
+    public async Task The_party_group_is_equal_with_a_booked_unallocated_collection_and_differs_by_a_collection_without_a_voucher()
     {
         await using var run = await Run.StartAsync(withMapping: true);
-        await MigrateFinanceAsync(run);
+        // The collections are in TL: the normal-journal path verifies amounts against the company's approved TL money
+        // profile. The invoice keeps the suite's own synthetic currency, so the party group is read in two currencies.
+        var lira = SettingsCurrencyIdentitiesV1.TurkishLira;
+        await MigrateFinanceAsync(run, lira);
         await OpenVoucherPeriod(run);
 
         // Accounting: the real source voucher posts receivable 120 debit 1440 on the invoice date.
@@ -49,76 +58,146 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         Assert.Equal(AccountingSourceDocumentAdmissionOutcomeV1.Admitted, admission.Outcome);
         Assert.Equal("Posted", (await ApproveVoucher(run, admission.VoucherDraftId!.Value, _ => Task.CompletedTask)).Status);
 
-        // Finance: the same invoice's open item, economically on the invoice date.
-        var openItem = await AdmitFinanceOpenItemAsync(run, invoice, "1440.00");
+        // Finance: the same invoice's open item. The party ledger dates an open item by its admission day (today), so the
+        // reconciliation is read through today; the facts of November are all inside it.
+        await AdmitFinanceOpenItemAsync(run, invoice, "1440.00");
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
 
-        await run.GrantAsync(Preparer, AccountingSubledgerReconciliationPermissionNamesV1.Manage);
+        // A collection of 30 is recorded and NOT allocated (it stays on the party's account as its credit).
+        var collection = await RecordReceiptAsync(run, lira, "30.00");
+        await ActivateReceiptCatalogAsync(run, lira, collection);
+
+        await run.GrantAsync(Preparer, AccountingSubledgerReconciliationPermissionNamesV1.Manage,
+            AccountingSubledgerReconciliationPermissionNamesV1.Approve);
         await run.GrantAsync(ReconciliationReader, AccountingSubledgerReconciliationPermissionNamesV1.Read,
-            ErpPermissions.FinanceOpenItemsRead, ErpPermissions.FinanceOpenItemsAmountRead);
-        using (var manager = run.Client(Preparer))
+            AccountingSubledgerReconciliationPermissionNamesV1.Approve, ErpPermissions.FinancePartyLedgerRead,
+            ErpPermissions.FinancePartyLedgerAmountRead, ErpPermissions.FinanceTreasuryBalanceRead);
+        var party = await CreateControlAccountAsync(run, "party", new { accountId = Receivable120, subledgerKind = AccountingSubledgerKindsV1.Party });
+        var bank = await CreateControlAccountAsync(run, "bank",
+            new { accountId = Bank102, subledgerKind = AccountingSubledgerKindsV1.Bank, scopeId = FinanceBank });
+
+        // FNS-D140: a prepared row is not compared until another person approves it; its preparer is refused.
+        Assert.Empty((await ReadReconciliationAsync(run, ReconciliationReader, CompanyA, today)).Lines);
+        using (var preparer = run.Client(Preparer))
         {
-            var create = Command(HttpMethod.Post, ControlAccountsPath, Key("control-account"));
-            create.Content = JsonContent.Create(new { accountId = Receivable120, subledgerKind = AccountingSubledgerKindsV1.Receivable });
-            using var created = await manager.SendAsync(create);
-            Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+            var self = Command(HttpMethod.Post, $"{ControlAccountsPath}/{party:D}/approval", Key("self-approval"));
+            self.Content = JsonContent.Create(new { expectedVersion = 1 });
+            using var refused = await preparer.SendAsync(self);
+            Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
         }
 
-        var equal = await ReadReconciliationAsync(run, ReconciliationReader, CompanyA);
-        var line = Assert.Single(equal.Lines);
-        Assert.Equal((AccountingSubledgerKindsV1.Receivable, invoice.CurrencyId, "1440", "1440", "0", AccountingSubledgerReconciliationStatusesV1.Equal),
-            (line.SubledgerKind, line.CurrencyId!.Value, line.TrialBalance, line.Subledger, line.Difference, line.Status));
-        Assert.Equal([Receivable120], line.AccountIds);
-        Assert.Equal(["120.01"], line.AccountCodes);
-        Assert.Equal(new AccountingSubledgerReconciliationSummaryV1(1, 0, 0), equal.Summary);
-        Assert.Matches("^sha256:[0-9A-F]{64}$", equal.Receipt.SourceVersion);
+        await ApproveControlAccountAsync(run, party, "party");
+        await ApproveControlAccountAsync(run, bank, "bank");
 
-        // A collection of 30 is written in Finance and no voucher is posted for it: the ledger still says 1440.
-        await CollectAsync(run, invoice.CurrencyId, openItem, "30.00");
-        var difference = await ReadReconciliationAsync(run, ReconciliationReader, CompanyA);
-        line = Assert.Single(difference.Lines);
-        Assert.Equal(("1440", "1410", "30", AccountingSubledgerReconciliationStatusesV1.Difference),
-            (line.TrialBalance, line.Subledger, line.Difference, line.Status));
-        Assert.NotEqual(equal.Receipt.SourceVersion, difference.Receipt.SourceVersion);
+        // The collection has no voucher yet: 120 holds only the invoice and 102 nothing.
+        var unbooked = Figures(await ReadReconciliationAsync(run, ReconciliationReader, CompanyA, today));
+        Assert.Equal(
+            [
+                (AccountingSubledgerKindsV1.Party, (Guid?)null, (Guid?)invoice.CurrencyId, "1440", "1440", "0", AccountingSubledgerReconciliationStatusesV1.Equal),
+                (AccountingSubledgerKindsV1.Party, (Guid?)null, (Guid?)lira, "0", "-30", "30", AccountingSubledgerReconciliationStatusesV1.Difference),
+                (AccountingSubledgerKindsV1.Bank, (Guid?)FinanceBank, (Guid?)lira, "0", "30", "-30", AccountingSubledgerReconciliationStatusesV1.Difference),
+            ],
+            unbooked.Lines);
+        Assert.All(unbooked.Report.Lines.Where(line => line.SubledgerKind == AccountingSubledgerKindsV1.Party), line =>
+        {
+            Assert.Equal([Receivable120], line.AccountIds);
+            Assert.Equal(["120.01"], line.AccountCodes);
+        });
 
-        // The day before the invoice: neither side exists yet, the row is compared at zero.
+        // The collection's voucher is posted (102 debit, 120 credit) and it is still unallocated: every line is Equal.
+        await PostReceiptVoucherAsync(run, collection, "30.00");
+        var booked = Figures(await ReadReconciliationAsync(run, ReconciliationReader, CompanyA, today));
+        Assert.Equal(
+            [
+                (AccountingSubledgerKindsV1.Party, (Guid?)null, (Guid?)invoice.CurrencyId, "1440", "1440", "0", AccountingSubledgerReconciliationStatusesV1.Equal),
+                (AccountingSubledgerKindsV1.Party, (Guid?)null, (Guid?)lira, "-30", "-30", "0", AccountingSubledgerReconciliationStatusesV1.Equal),
+                (AccountingSubledgerKindsV1.Bank, (Guid?)FinanceBank, (Guid?)lira, "30", "30", "0", AccountingSubledgerReconciliationStatusesV1.Equal),
+            ],
+            booked.Lines);
+        Assert.Equal(new AccountingSubledgerReconciliationSummaryV1(3, 0, 0), booked.Report.Summary);
+        Assert.Matches("^sha256:[0-9A-F]{64}$", booked.Report.Receipt.SourceVersion);
+        Assert.NotEqual(unbooked.Report.Receipt.SourceVersion, booked.Report.Receipt.SourceVersion);
+
+        // A second collection of 20 without a voucher: the party group differs by exactly its amount.
+        await RecordReceiptAsync(run, lira, "20.00");
+        var difference = Figures(await ReadReconciliationAsync(run, ReconciliationReader, CompanyA, today));
+        Assert.Contains((AccountingSubledgerKindsV1.Party, (Guid?)null, (Guid?)lira, "-30", "-50", "20",
+            AccountingSubledgerReconciliationStatusesV1.Difference), difference.Lines);
+
+        // The day before the invoice: neither side exists yet, the rows are compared at zero.
         var before = await ReadReconciliationAsync(run, ReconciliationReader, CompanyA, new DateOnly(2026, 11, 7));
-        Assert.Equal(("0", "0", AccountingSubledgerReconciliationStatusesV1.Equal),
-            (Assert.Single(before.Lines).TrialBalance, before.Lines[0].Subledger, before.Lines[0].Status));
+        Assert.All(before.Lines, line => Assert.Equal(("0", "0", AccountingSubledgerReconciliationStatusesV1.Equal),
+            (line.TrialBalance, line.Subledger, line.Status)));
 
-        // Company B sees none of company A's control accounts, ledger or open items.
+        // Company B sees none of company A's control accounts, ledger or party facts, and cannot map A's account.
         await run.GrantAsync(ReconciliationReader, CompanyB, AccountingSubledgerReconciliationPermissionNamesV1.Read);
         Assert.Empty((await ReadReconciliationAsync(run, ReconciliationReader, CompanyB)).Lines);
+        await run.GrantAsync(Preparer, CompanyB, AccountingSubledgerReconciliationPermissionNamesV1.Manage);
+        using (var foreign = run.Client(Preparer, CompanyB))
+        {
+            var create = Command(HttpMethod.Post, ControlAccountsPath, Key("foreign"));
+            create.Content = JsonContent.Create(new { accountId = Receivable120, subledgerKind = AccountingSubledgerKindsV1.Party });
+            using var refused = await foreign.SendAsync(create);
+            Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+            Assert.Contains(AccountingSubledgerControlAccountCodesV1.AccountPlanUnavailable, await refused.Content.ReadAsStringAsync(),
+                StringComparison.Ordinal);
+        }
 
-        // One control-account row, its command attempt and its audit event; the read wrote nothing.
-        Assert.Equal(1, await run.ScalarAsync<int>(
-            "SELECT COUNT(*) FROM accounting.SubledgerControlAccounts WHERE CompanyId = @c AND IsActive = 1 AND Version = 1",
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM accounting.SubledgerControlAccounts WHERE CompanyId = @c",
+            ("@c", CompanyB)));
+
+        // Two rows, each prepared by one person and approved by another; two creates and two approvals recorded and
+        // audited; the 403 stored nothing; the reads wrote nothing.
+        Assert.Equal(2, await run.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM accounting.SubledgerControlAccounts WHERE CompanyId = @c AND IsActive = 1 AND Version = 2 "
+            + "AND PendingIsActive IS NULL AND ApprovedByUserId IS NOT NULL AND ApprovedByUserId <> ApprovedRequestedByUserId",
             ("@c", CompanyA)));
-        Assert.Equal(1, await run.ScalarAsync<int>(
-            "SELECT COUNT(*) FROM accounting.Commands WHERE CompanyId = @c AND CommandName = @n",
-            ("@c", CompanyA), ("@n", AccountingSubledgerControlAccountCommandNamesV1.Create)));
-        Assert.Equal(1, await run.ScalarAsync<int>(
+        Assert.Equal(4, await run.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM accounting.Commands WHERE CompanyId = @c AND CommandName LIKE N'accounting.subledger-control-account.%'",
+            ("@c", CompanyA)));
+        Assert.Equal(4, await run.ScalarAsync<int>(
             "SELECT COUNT(*) FROM audit.AuditEvents WHERE CompanyId = @c AND EntityType = N'Accounting.SubledgerControlAccount'",
             ("@c", CompanyA)));
+
+        // The database refuses an approval by the change's own preparer even past the service (FNS-D140 check).
+        var bypass = await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(
+            $"UPDATE accounting.SubledgerControlAccounts SET ApprovedByUserId = ApprovedRequestedByUserId WHERE Id = '{party:D}'"));
+        Assert.Equal(547, bypass.Number);
     }
 
     [SqlServerFact]
-    public async Task The_subledger_control_account_migrations_Down_passes_while_empty_and_refuses_while_a_row_exists()
+    public async Task The_subledger_control_account_migrations_Down_drops_the_table_while_empty_and_refuses_while_a_row_exists()
     {
         await using var run = await Run.StartAsync(withMapping: false);
         var guard = Assert.IsType<SqlOperation>(new AddSubledgerControlAccounts().DownOperations[0]).Sql;
         await run.ExecuteAsync("BEGIN TRANSACTION;\n" + guard + "\nROLLBACK TRANSACTION;");
 
-        await run.GrantAsync(Preparer, AccountingSubledgerReconciliationPermissionNamesV1.Manage);
-        using (var manager = run.Client(Preparer))
+        // The real Down through the migrator: the empty table is dropped, then Up re-creates it.
+        await using (var accounting = AccountingContext(run))
         {
-            var create = Command(HttpMethod.Post, ControlAccountsPath, Key("down-guard"));
-            create.Content = JsonContent.Create(new { accountId = Receivable120, subledgerKind = AccountingSubledgerKindsV1.Receivable });
-            using var created = await manager.SendAsync(create);
-            Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+            var migrations = accounting.Database.GetMigrations().ToList();
+            var own = migrations.IndexOf("20261219173625_AddSubledgerControlAccounts");
+            Assert.Equal(migrations.Count - 1, own);
+            var migrator = accounting.GetService<Microsoft.EntityFrameworkCore.Migrations.IMigrator>();
+            await migrator.MigrateAsync(migrations[own - 1]);
+            Assert.Equal(0, await run.ScalarAsync<int>(
+                "SELECT COUNT(*) FROM sys.tables WHERE name = N'SubledgerControlAccounts' AND SCHEMA_NAME(schema_id) = N'accounting'"));
+            await migrator.MigrateAsync();
         }
 
+        await run.GrantAsync(Preparer, AccountingSubledgerReconciliationPermissionNamesV1.Manage);
+        await CreateControlAccountAsync(run, "down-guard", new { accountId = Receivable120, subledgerKind = AccountingSubledgerKindsV1.Party });
+
         var refused = await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(guard));
-        Assert.Equal(52611, refused.Number);
+        Assert.Equal(52671, refused.Number);
+        await using (var accounting = AccountingContext(run))
+        {
+            var migrations = accounting.Database.GetMigrations().ToList();
+            var migrator = accounting.GetService<Microsoft.EntityFrameworkCore.Migrations.IMigrator>();
+            var down = await Assert.ThrowsAnyAsync<Exception>(() => migrator.MigrateAsync(migrations[^2]));
+            Assert.Equal(52671, Assert.IsType<SqlException>(down is SqlException ? down : down.GetBaseException()).Number);
+        }
+
         Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM accounting.SubledgerControlAccounts"));
     }
 
@@ -130,7 +209,7 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         await run.GrantAsync(ReconciliationReader, AccountingSubledgerReconciliationPermissionNamesV1.Read);
         using var manager = run.Client(Preparer);
         using var reader = run.Client(ReconciliationReader);
-        var body = new { accountId = Receivable120, subledgerKind = AccountingSubledgerKindsV1.Receivable };
+        var body = new { accountId = Receivable120, subledgerKind = AccountingSubledgerKindsV1.Party };
         var key = Key("http-create");
 
         var first = Command(HttpMethod.Post, ControlAccountsPath, key);
@@ -156,7 +235,7 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         var noKey = new HttpRequestMessage(HttpMethod.Post, ControlAccountsPath) { Content = JsonContent.Create(body) };
         using (var missing = await manager.SendAsync(noKey)) Assert.Equal(HttpStatusCode.BadRequest, missing.StatusCode);
         var extra = Command(HttpMethod.Post, ControlAccountsPath, Key("http-extra"));
-        extra.Content = JsonContent.Create(new { accountId = Receivable120, subledgerKind = "Receivable", companyId = CompanyB });
+        extra.Content = JsonContent.Create(new { accountId = Receivable120, subledgerKind = "Party", companyId = CompanyB });
         using (var strict = await manager.SendAsync(extra)) Assert.Equal(HttpStatusCode.BadRequest, strict.StatusCode);
         var readerWrite = Command(HttpMethod.Post, ControlAccountsPath, Key("http-reader"));
         readerWrite.Content = JsonContent.Create(body);
@@ -170,6 +249,7 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
             Assert.Contains(AccountingApiCodes.VersionConflict, await conflict.Content.ReadAsStringAsync(), StringComparison.Ordinal);
         }
 
+        // The created row waits for approval (FNS-D140); asking for passive withdraws that waiting change.
         var passive = Command(HttpMethod.Post, $"{ControlAccountsPath}/{view.Id:D}/state", Key("http-passive"));
         passive.Content = JsonContent.Create(new { expectedVersion = 1, isActive = false });
         using (var deactivated = await manager.SendAsync(passive)) Assert.Equal(HttpStatusCode.OK, deactivated.StatusCode);
@@ -184,12 +264,21 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
             Assert.Equal(HttpStatusCode.BadRequest, badDate.StatusCode);
         using (var managerRead = await manager.GetAsync($"{ReconciliationPath}?asOf=2026-11-30"))
             Assert.Equal(HttpStatusCode.Forbidden, managerRead.StatusCode);
-        // Create, the already-mapped refusal, the stale-version refusal, the deactivation and the unknown-row refusal are
+        // Create, the already-mapped refusal, the stale-version refusal, the withdrawal and the unknown-row refusal are
         // each one durable attempt; the replay, the 400s and the 403 store nothing.
         Assert.Equal(5, await run.ScalarAsync<int>(
             "SELECT COUNT(*) FROM accounting.Commands WHERE CompanyId = @c AND CommandName LIKE N'accounting.subledger-control-account.%'",
             ("@c", CompanyA)));
     }
+
+    private static (AccountingSubledgerReconciliationReportV1 Report,
+        (string Kind, Guid? Scope, Guid? Currency, string? TrialBalance, string? Subledger, string? Difference, string Status)[] Lines)
+        Figures(AccountingSubledgerReconciliationReportV1 report) =>
+        (report, [.. report.Lines
+            .Select(line => (line.SubledgerKind, line.ScopeId, line.CurrencyId, line.TrialBalance, line.Subledger, line.Difference,
+                line.Status))
+            .OrderBy(line => AccountingSubledgerKindsV1.All.ToList().IndexOf(line.SubledgerKind))
+            .ThenBy(line => line.CurrencyId == SettingsCurrencyIdentitiesV1.TurkishLira)]);
 
     private static async Task<AccountingSubledgerReconciliationReportV1> ReadReconciliationAsync(Run run, string user, Guid company,
         DateOnly? asOf = null)
@@ -202,7 +291,7 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         return JsonSerializer.Deserialize<AccountingSubledgerReconciliationReportV1>(body, ReconciliationJson)!;
     }
 
-    private static async Task MigrateFinanceAsync(Run run)
+    private static async Task MigrateFinanceAsync(Run run, Guid bankCurrency)
     {
         var (dbContext, _, _) = Finance(run);
         await using (dbContext)
@@ -212,7 +301,7 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
             // transaction on. Every money fact below is written by the real Finance services.
             dbContext.BankAccounts.Add(new BankAccountRow
             {
-                Id = FinanceBank, CompanyId = CompanyA, CurrencyId = Request(CompanyA).CurrencyId,
+                Id = FinanceBank, CompanyId = CompanyA, CurrencyId = bankCurrency,
                 DisplayName = "SENTETIK mutabakat bankası", BankName = "SENTETIK", AccountType = "Vadesiz",
                 Iban = "TR330006100519786457841326", MoneyMovementEligible = true, Status = 2, Version = 2,
                 ProposedBy = "SENTETIK-bank-maker", ProposedAtUtc = DateTimeOffset.UtcNow,
@@ -243,12 +332,37 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         }
     }
 
-    /// <summary>The real receipt save + record and the real allocation, economically dated inside the reconciled month.</summary>
-    private static async Task CollectAsync(Run run, Guid currency, Guid openItem, string amount)
+    private static async Task<Guid> CreateControlAccountAsync(Run run, string key, object body)
+    {
+        using var manager = run.Client(Preparer);
+        var create = Command(HttpMethod.Post, ControlAccountsPath, Key($"control-{key}"));
+        create.Content = JsonContent.Create(body);
+        using var created = await manager.SendAsync(create);
+        Assert.True(created.StatusCode == HttpStatusCode.Created, await created.Content.ReadAsStringAsync());
+        var view = (await created.Content.ReadFromJsonAsync<AccountingSubledgerControlAccountViewV1>(ReconciliationJson))!;
+        Assert.Equal((false, (bool?)true, "1"), (view.IsActive, view.PendingIsActive, view.Version));
+        return view.Id;
+    }
+
+    /// <summary>Another person (the reader holds the approve name here; SENTETIK) approves the prepared row.</summary>
+    private static async Task ApproveControlAccountAsync(Run run, Guid id, string key)
+    {
+        using var checker = run.Client(ReconciliationReader);
+        var approve = Command(HttpMethod.Post, $"{ControlAccountsPath}/{id:D}/approval", Key($"approve-{key}"));
+        approve.Content = JsonContent.Create(new { expectedVersion = 1 });
+        using var approved = await checker.SendAsync(approve);
+        Assert.True(approved.StatusCode == HttpStatusCode.OK, await approved.Content.ReadAsStringAsync());
+        var view = (await approved.Content.ReadFromJsonAsync<AccountingSubledgerControlAccountViewV1>(ReconciliationJson))!;
+        Assert.Equal((true, (bool?)null, "2"), (view.IsActive, view.PendingIsActive, view.Version));
+        Assert.NotEqual(view.ApprovedByUserId, view.ApprovedRequestedByUserId);
+    }
+
+    private sealed record RecordedReceipt(Guid Id, string Version, string ProfileId, string ProfileVersion);
+
+    /// <summary>The real receipt save + record, economically dated inside the reconciled month; never allocated.</summary>
+    private static async Task<RecordedReceipt> RecordReceiptAsync(Run run, Guid currency, string amount)
     {
         var party = Request(CompanyA).PartyId;
-        Guid receipt;
-        string receiptVersion;
         var (receiptDb, receiptCompany, receiptCollector) = Finance(run);
         await using (receiptDb)
         {
@@ -269,23 +383,115 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
                 new RecordRequest(saved.Resource!.Source.Id, saved.Resource.Source.Version), CancellationToken.None);
             Assert.True(recorded.Outcome == CommandOutcome.Succeeded,
                 string.Join(", ", recorded.Issues.Select(issue => $"{issue.Field}:{issue.Code}")));
-            receipt = recorded.Resource!.Source.Id;
-            receiptVersion = recorded.Resource.Source.Version;
+            return new RecordedReceipt(recorded.Resource!.Source.Id, recorded.Resource.Source.Version,
+                recorded.Resource.Profile.ProfileId, recorded.Resource.Profile.Version);
+        }
+    }
+
+    /// <summary>
+    /// A second approved catalog (SENTETIK): the first plan's accounts plus a bank account 102, and a posting rule for
+    /// exactly this recorded collection (bank debit, receivable credit). Nothing here is a company's real mapping.
+    /// </summary>
+    private static async Task ActivateReceiptCatalogAsync(Run run, Guid currency, RecordedReceipt receipt)
+    {
+        const string planUser = TestUsers.GroupAdmin;
+        await run.GrantAsync(planUser, ApprovedAccountingSourceCatalogPermissionNamesV1.Prepare,
+            ApprovedAccountingSourceCatalogPermissionNamesV1.Activate);
+        var accounts = Encoding.UTF8.GetBytes(
+            ApprovedAccountingSourcePackageTemplateV1.AccountsHeader + "\n"
+            + $"{Receivable120:D},120.01,SENTETIK alicilar\n"
+            + $"{Revenue600:D},600.01,SENTETIK yurt ici satislar\n"
+            + $"{Export601:D},601.01,SENTETIK yurt disi satislar\n"
+            + $"{VatOutput391:D},391.01,SENTETIK hesaplanan kdv\n"
+            + $"{Payable320:D},320.01,SENTETIK saticilar\n"
+            + $"{Inventory150:D},150.01,SENTETIK stok\n"
+            + $"{Expense770:D},770.01,SENTETIK hizmet\n"
+            + $"{VatInput191:D},191.01,SENTETIK indirilecek kdv\n"
+            + $"{Withholding360:D},360.01,SENTETIK tevkifat\n"
+            + $"{Bank102:D},102.01,SENTETIK bankalar\n");
+        string Rule(string key, string side, Guid account) =>
+            $"{receipt.Id:D},{NormalJournalSourceKindsV1.RecordedManualReceipt},{receipt.Version},{receipt.ProfileId},"
+            + $"{receipt.ProfileVersion},{currency:D},receipt,rule-v1,{key},{side},{account:D}\n";
+        var mappings = Encoding.UTF8.GetBytes(ApprovedAccountingSourcePackageTemplateV1.MappingsHeader + "\n"
+            + Rule("debit", "Debit", Bank102) + Rule("credit", "Credit", Receivable120));
+        var packageId = Guid.NewGuid();
+        using var client = run.Client(planUser);
+        var form = new MultipartFormDataContent
+        {
+            { new StringContent(packageId.ToString("D")), "packageId" },
+            { new StringContent("mikro-synthetic-mutabakat"), "accountPlanSourceVersion" },
+            { new StringContent(Convert.ToHexString(SHA256.HashData(accounts))), "expectedAccountsSourceSha256" },
+            { new StringContent(Convert.ToHexString(SHA256.HashData(mappings))), "expectedPostingMappingsSourceSha256" },
+            { ReconciliationCsv(accounts), "accountsCsv", "accounts.csv" },
+            { ReconciliationCsv(mappings), "postingMappingsCsv", "posting-mappings.csv" },
+        };
+        using var prepare = Command(HttpMethod.Post, PackagesPath, Key("receipt-plan-prepare"));
+        prepare.Content = form;
+        using (var prepared = await client.SendAsync(prepare))
+        {
+            Assert.True(prepared.StatusCode == HttpStatusCode.Created, await prepared.Content.ReadAsStringAsync());
         }
 
-        var (allocationDb, allocationCompany, allocationCollector) = Finance(run);
-        await using (allocationDb)
+        using var activate = Command(HttpMethod.Post, $"{PackagesPath}/{packageId:D}/activation", Key("receipt-plan-activate"));
+        activate.Content = JsonContent.Create(new { expectedPackageVersion = 1, expectedActiveCatalogVersion = 1 });
+        using var activated = await client.SendAsync(activate);
+        Assert.True(activated.StatusCode == HttpStatusCode.OK, await activated.Content.ReadAsStringAsync());
+    }
+
+    /// <summary>The real normal-journal path: the preparer drafts the collection's voucher, another person approves it.</summary>
+    private static async Task PostReceiptVoucherAsync(Run run, RecordedReceipt receipt, string amount)
+    {
+        await run.GrantAsync(Preparer, NormalJournalPermissionNamesV1.DraftCreate, FinancePermissionNames.DraftRead,
+            FinancePermissionNames.AmountRead);
+        await run.GrantAsync(Checker, NormalJournalPermissionNamesV1.DraftApprove, AccountingPermissionManifestV1.JournalsRead);
+        string preparation;
+        using (var preparer = run.Client(Preparer))
+        using (var source = await preparer.GetAsync($"/api/v1/accounting/normal-journal-draft-sources/{receipt.Id:D}"))
         {
-            const string allocator = "SENTETIK-finance-allocator";
-            var service = new FinanceAllocationService(allocationDb, allocationCompany, new ReconciliationFinanceUser(allocator),
-                new ReconciliationFinancePermissions(), allocationCollector,
-                new FinanceAuditEnvelope(FinanceAllocationService.CreateCommandName, ["SENTETIK-FINANCE"], "Web"), TimeProvider.System);
-            var allocated = await service.CreateAsync(new FinanceContext(CompanyA, allocator, $"mut-allocate-{Guid.NewGuid():N}", null),
-                new CommandMetadata(Key("allocate")),
-                new CreateFinanceAllocationRequest(Guid.NewGuid(), receipt, receiptVersion, openItem, "1", amount,
-                    "SENTETIK tahsilat dagitimi", EconomicDate: new DateOnly(2026, 11, 20)), CancellationToken.None);
-            Assert.Equal(CommandOutcome.Succeeded, allocated.Outcome);
+            var body = await source.Content.ReadAsStringAsync();
+            Assert.True(source.StatusCode == HttpStatusCode.OK, body);
+            preparation = JsonDocument.Parse(body).RootElement.GetProperty("preparationVersion").GetString()!;
         }
+
+        var draftId = Guid.NewGuid();
+        var day = new DateOnly(2026, 11, 20);
+        using (var preparer = run.Client(Preparer))
+        {
+            var create = Command(HttpMethod.Post, "/api/v1/accounting/normal-journal-drafts", Key("receipt-draft"));
+            create.Content = JsonContent.Create(new CreateNormalJournalDraftRequestV1(draftId, receipt.Id, day, day, null, preparation,
+            [
+                new CreateNormalJournalDraftLineRequestV1(Bank102, "Debit", amount),
+                new CreateNormalJournalDraftLineRequestV1(Receivable120, "Credit", amount),
+            ]));
+            using var created = await preparer.SendAsync(create);
+            Assert.True(created.StatusCode == HttpStatusCode.Created, await created.Content.ReadAsStringAsync());
+        }
+
+        var period = await run.ScalarAsync<Guid>(
+            "SELECT Id FROM accounting.Periods WHERE CompanyId = @c AND StartsOn <= @d AND EndsOn >= @d",
+            ("@c", CompanyA), ("@d", day.ToDateTime(TimeOnly.MinValue)));
+        using var checker = run.Client(Checker);
+        var approve = Command(HttpMethod.Post, $"/api/v1/accounting/normal-journal-drafts/{draftId:D}/approval", Key("receipt-approve"));
+        approve.Content = JsonContent.Create(new ApproveNormalJournalDraftRequestV1(1, period));
+        using var approved = await checker.SendAsync(approve);
+        Assert.True(approved.StatusCode == HttpStatusCode.OK, await approved.Content.ReadAsStringAsync());
+    }
+
+    private static ByteArrayContent ReconciliationCsv(byte[] bytes)
+    {
+        var content = new ByteArrayContent(bytes);
+        content.Headers.ContentType = new("text/csv") { CharSet = "utf-8" };
+        return content;
+    }
+
+    private static AccountingDbContext AccountingContext(Run run)
+    {
+        var company = new CompanyContext();
+        company.Set(CompanyA);
+        return new AccountingDbContext(new DbContextOptionsBuilder<AccountingDbContext>()
+            .UseSqlServer(run.Factory.DatabaseConnectionString,
+                sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", AccountingDbContext.Schema))
+            .Options, company);
     }
 
     private static (FinanceDbContext Context, CompanyContext Company, AuditEventCollector Collector) Finance(Run run)

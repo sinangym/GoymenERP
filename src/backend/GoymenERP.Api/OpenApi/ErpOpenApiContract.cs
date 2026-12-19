@@ -905,6 +905,14 @@ public static partial class ErpOpenApiContract
                 "Canonical integer page size; default 20, range 1..100. Exactly one value is accepted.");
         }
 
+        if (string.Equals(operation.OperationId, "GetAccountingSubledgerReconciliationV1", StringComparison.Ordinal))
+        {
+            // İP-08 / M1 (#1476 review B P2-2): the endpoint reads this one value by hand and answers 400 without it.
+            AddQueryParameter(operation, "asOf",
+                new OpenApiSchema { Type = JsonSchemaType.String, Format = "date" },
+                "Inclusive reconciliation date (yyyy-MM-dd); exactly one value, no other query parameter.", required: true);
+        }
+
         if (string.Equals(operation.OperationId, "GetAccountingTrialBalanceV1", StringComparison.Ordinal))
         {
             AddQueryParameter(operation, "fromAccountingDate",

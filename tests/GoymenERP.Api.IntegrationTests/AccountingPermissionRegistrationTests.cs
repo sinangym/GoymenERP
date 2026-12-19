@@ -30,6 +30,7 @@ public sealed class AccountingPermissionRegistrationTests
     [InlineData(AccountPlanPermissionNamesV1.Read, ErpPermissions.AccountingAccountPlanRead)]
     [InlineData(AccountingSubledgerReconciliationPermissionNamesV1.Read, ErpPermissions.AccountingSubledgerReconciliationRead)]
     [InlineData(AccountingSubledgerReconciliationPermissionNamesV1.Manage, ErpPermissions.AccountingSubledgerReconciliationManage)]
+    [InlineData(AccountingSubledgerReconciliationPermissionNamesV1.Approve, ErpPermissions.AccountingSubledgerReconciliationApprove)]
     public void The_owner_name_is_the_registered_central_name(string ownerName, string centralName)
     {
         Assert.Equal(ownerName, centralName);

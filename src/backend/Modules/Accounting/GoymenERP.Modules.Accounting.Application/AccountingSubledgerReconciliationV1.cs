@@ -15,9 +15,8 @@ public enum AccountingSubledgerReadOutcomeV1
 }
 
 /// <summary>
-/// One currency's sub-ledger total in the owner's natural direction: the outstanding open-item amount of a
-/// receivable or a payable (never negative), or a treasury ledger balance (incoming minus outgoing). The
-/// reconciliation service alone turns it into the trial balance's debit-minus-credit sign.
+/// One currency's sub-ledger total in the trial balance's debit-minus-credit sign: the party balance (debit: the parties
+/// owe the company) or a treasury ledger balance (incoming minus outgoing). The owner figures are taken as stated.
 /// </summary>
 public sealed record AccountingSubledgerBalanceV1(Guid CurrencyId, decimal Amount);
 
@@ -273,7 +272,8 @@ public sealed class AccountingSubledgerReconciliationServiceV1(
             throw new InvalidOperationException("The stored control-account rows or ledger aggregate are invalid.");
         }
 
-        var active = rows.Where(row => row.IsActive).OrderBy(row => row.Id).ToArray();
+        // FNS-D140: only an approved, active row is compared; a prepared change waits for its approval.
+        var active = rows.Where(row => row.IsActive && row.ApprovedByUserId is not null).OrderBy(row => row.Id).ToArray();
         var groups = active
             .GroupBy(row => (row.SubledgerKind, row.ScopeId))
             .OrderBy(group => KindOrder(group.Key.SubledgerKind))
@@ -332,14 +332,28 @@ public sealed class AccountingSubledgerReconciliationServiceV1(
         var byAccount = accounts.ToDictionary(account => account.AccountId);
         var basis = AccountingSubledgerValuationBasesV1.Of(kind);
         var mizan = new SortedDictionary<Guid, decimal>();
+        var posted = new Dictionary<Guid, HashSet<Guid>>();
         foreach (var row in ledger)
         {
-            if (byAccount.TryGetValue(row.AccountId, out var account)
-                && (account.CurrencyId is null || account.CurrencyId == row.CurrencyId))
+            if (byAccount.ContainsKey(row.AccountId))
             {
+                // #1476 B P2-3: a currency filter never drops a balance. A posting outside the account's own currency is
+                // still a balance of this control account: it joins that currency's figure and the account is listed.
                 mizan[row.CurrencyId] = mizan.GetValueOrDefault(row.CurrencyId) + (row.Debit - row.Credit);
+                if (!posted.TryGetValue(row.CurrencyId, out var postedAccounts))
+                {
+                    posted[row.CurrencyId] = postedAccounts = [];
+                }
+
+                postedAccounts.Add(row.AccountId);
             }
         }
+
+        AccountingSubledgerControlAccountRecordV1[] Applying(Guid? currency) =>
+            [.. accounts.Where(account => account.CurrencyId is null || currency is null || account.CurrencyId == currency
+                    || currency is { } posting && posted.TryGetValue(posting, out var inCurrency)
+                    && inCurrency.Contains(account.AccountId))
+                .OrderBy(account => account.AccountCode, StringComparer.Ordinal).ThenBy(account => account.AccountId)];
 
         if (answer.Outcome != AccountingSubledgerReadOutcomeV1.Found)
         {
@@ -350,18 +364,17 @@ public sealed class AccountingSubledgerReconciliationServiceV1(
             {
                 var filters = accounts.Select(account => account.CurrencyId).Distinct().ToArray();
                 Guid? currency = filters.Length == 1 ? filters[0] : null;
-                return [Unavailable(kind, scopeId, currency, Applying(accounts, currency), null, reason, basis, answer)];
+                return [Unavailable(kind, scopeId, currency, Applying(currency), null, reason, basis, answer)];
             }
 
-            return [.. mizan.Select(pair => Unavailable(kind, scopeId, pair.Key, Applying(accounts, pair.Key), Text(pair.Value), reason,
+            return [.. mizan.Select(pair => Unavailable(kind, scopeId, pair.Key, Applying(pair.Key), Text(pair.Value), reason,
                 basis, answer))];
         }
 
-        var sign = kind == AccountingSubledgerKindsV1.Payable ? -1m : 1m;
         var subledger = new SortedDictionary<Guid, decimal>();
         foreach (var balance in answer.Balances)
         {
-            subledger[balance.CurrencyId] = subledger.GetValueOrDefault(balance.CurrencyId) + sign * balance.Amount;
+            subledger[balance.CurrencyId] = subledger.GetValueOrDefault(balance.CurrencyId) + balance.Amount;
         }
 
         var lines = new List<AccountingSubledgerReconciliationLineV1>();
@@ -370,7 +383,7 @@ public sealed class AccountingSubledgerReconciliationServiceV1(
             // Both sides are empty: the mapped row is still shown, compared at zero, never dropped.
             var filters = accounts.Select(account => account.CurrencyId).Distinct().ToArray();
             Guid? currency = filters.Length == 1 ? filters[0] : null;
-            var applying = Applying(accounts, currency);
+            var applying = Applying(currency);
             return [new AccountingSubledgerReconciliationLineV1(kind, scopeId, currency,
                 [.. applying.Select(account => account.AccountId)], [.. applying.Select(account => account.AccountCode)],
                 Text(0m), Text(0m), Text(0m), AccountingSubledgerReconciliationStatusesV1.Equal, null, basis, answer.ReadAtUtc,
@@ -382,7 +395,7 @@ public sealed class AccountingSubledgerReconciliationServiceV1(
             var ledgerAmount = mizan.GetValueOrDefault(currency);
             var subledgerAmount = subledger.GetValueOrDefault(currency);
             var difference = ledgerAmount - subledgerAmount;
-            var applying = Applying(accounts, currency);
+            var applying = Applying(currency);
             lines.Add(new AccountingSubledgerReconciliationLineV1(kind, scopeId, currency,
                 [.. applying.Select(account => account.AccountId)], [.. applying.Select(account => account.AccountCode)],
                 Text(ledgerAmount), Text(subledgerAmount), Text(difference),
@@ -400,11 +413,6 @@ public sealed class AccountingSubledgerReconciliationServiceV1(
             [.. applying.Select(account => account.AccountCode)], trialBalanceText, null, null,
             AccountingSubledgerReconciliationStatusesV1.Unavailable, reason, basis,
             answer.StockDetail is null ? null : answer.ReadAtUtc, answer.StockDetail);
-
-    private static AccountingSubledgerControlAccountRecordV1[] Applying(
-        IReadOnlyList<AccountingSubledgerControlAccountRecordV1> accounts, Guid? currency) =>
-        [.. accounts.Where(account => account.CurrencyId is null || currency is null || account.CurrencyId == currency)
-            .OrderBy(account => account.AccountCode, StringComparer.Ordinal).ThenBy(account => account.AccountId)];
 
     private static int KindOrder(string kind)
     {

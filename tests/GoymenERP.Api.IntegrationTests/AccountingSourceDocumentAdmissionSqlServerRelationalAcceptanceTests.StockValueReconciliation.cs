@@ -67,14 +67,12 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         await inventory.DispatchAsync(location, target, moving, "2");
 
         await run.GrantAsync(Preparer, AccountingSubledgerReconciliationPermissionNamesV1.Manage);
-        await run.GrantAsync(ReconciliationReader, AccountingSubledgerReconciliationPermissionNamesV1.Read);
-        using (var manager = run.Client(Preparer))
-        {
-            var create = Command(HttpMethod.Post, ControlAccountsPath, Key("stock-control-account"));
-            create.Content = JsonContent.Create(new { accountId = Inventory150, subledgerKind = AccountingSubledgerKindsV1.Stock });
-            using var created = await manager.SendAsync(create);
-            Assert.Equal(HttpStatusCode.Created, created.StatusCode);
-        }
+        await run.GrantAsync(ReconciliationReader, AccountingSubledgerReconciliationPermissionNamesV1.Read,
+            AccountingSubledgerReconciliationPermissionNamesV1.Approve);
+        // FNS-D140: the stock row is prepared by one person and approved by another before it is compared.
+        var stockRow = await CreateControlAccountAsync(run, "stock",
+            new { accountId = Inventory150, subledgerKind = AccountingSubledgerKindsV1.Stock });
+        await ApproveControlAccountAsync(run, stockRow, "stock");
 
         // Without Inventory's own cost-disclosure grant the stock side is Denied: the row is Unavailable, never zero.
         var hidden = Assert.Single((await ReadReconciliationAsync(run, ReconciliationReader, CompanyA)).Lines);

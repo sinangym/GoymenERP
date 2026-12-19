@@ -1487,3 +1487,10 @@ Decided after the slice (EK6, EK7):
 
 Not decided (NEEDS-SINAN):
 - NEEDS-SINAN: the grant of `finance.expense-payment.approve` (and the other approval permissions); no grant is made here.
+
+İP-08 / M1 (SINAN-CEVAP #1189 7873792060 madde 1): `IFinancePartyBalanceAsOfReadV1` şirketin tarihli cari bakiyesini verir.
+Dönem devri anlık görüntüsüyle aynı cari hesap listesini (`PartyLedgerService.ListAccountsWithFactsAsync`, artık iki
+okuyucunun ortak kaynağı) ve cari defterin kendi sınır okumasını (`ReadBoundaryAuthorizedAsync`, asOf dahil, devir
+eklenmez, kesilmez) kullanır; her hesabın kapanış bakiyesi para birimi bazında toplanır. Yetki cari defterinkidir
+(`ReadPartyLedger` önce/sonra; tutar `ReadPartyLedgerAmount` yoksa `Redacted`). Okunamayan tek hesap bütün cevabı
+`Unavailable` yapar. ASSUMPTION-FIN-PARTY-BALANCE-ASOF-CAP: en çok 20000 cari hesap (teknik bellek sınırı). Yazma yok.

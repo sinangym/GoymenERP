@@ -11,8 +11,9 @@ namespace GoymenERP.Modules.Accounting.Application;
 /// account plan is reconciled against. The kinds name the existing owner reads only; nothing is classified from an
 /// account code, and no row is seeded (the values are the company's accounting decision, NEEDS-SINAN).
 /// <list type="bullet">
-/// <item><see cref="Receivable"/> / <see cref="Payable"/>: Finance's dated open-item positions of that direction
-/// (customer and supplier open items are not told apart by the owner read; the account plan separates them).</item>
+/// <item><see cref="Party"/>: every party control account (receivables, payables, given and received advances, …) is
+/// ONE group compared with Finance's party balance through the date (SINAN-CEVAP #1189 7873792060 item 1, option (c));
+/// a difference is investigated per account by the people reading it.</item>
 /// <item><see cref="Bank"/> / <see cref="Cash"/>: Finance's treasury ledger balance of ONE treasury account
 /// (the scope).</item>
 /// <item><see cref="Stock"/>: Inventory's CURRENT stock value (İP-08 / M1b, <see cref="IAccountingStockValueReadPortV1"/>);
@@ -21,15 +22,14 @@ namespace GoymenERP.Modules.Accounting.Application;
 /// </summary>
 public static class AccountingSubledgerKindsV1
 {
-    public const string Receivable = "Receivable";
-    public const string Payable = "Payable";
+    public const string Party = "Party";
     public const string Bank = "Bank";
     public const string Cash = "Cash";
     public const string Stock = "Stock";
 
-    public static IReadOnlyList<string> All { get; } = [Receivable, Payable, Bank, Cash, Stock];
+    public static IReadOnlyList<string> All { get; } = [Party, Bank, Cash, Stock];
 
-    public static bool IsKnown(string? kind) => kind is Receivable or Payable or Bank or Cash or Stock;
+    public static bool IsKnown(string? kind) => kind is Party or Bank or Cash or Stock;
 
     /// <summary>A treasury kind names exactly one treasury account; every other kind names none.</summary>
     public static bool RequiresScope(string kind) => kind is Bank or Cash;
@@ -38,19 +38,30 @@ public static class AccountingSubledgerKindsV1
 /// <summary>Technical names only. Central registration grants none of them: who reads or edits is a human grant.</summary>
 public static class AccountingSubledgerReconciliationPermissionNamesV1
 {
-    /// <summary>The reconciliation report and the control-account list.</summary>
+    /// <summary>
+    /// The reconciliation report and the control-account list. The report shows the ledger balance of every mapped
+    /// control account (a part of the trial balance) without <c>accounting.journals.read</c>: a grant of this name opens
+    /// those amounts too (#1476 review P3; the grant itself is a human decision, ROL-D30).
+    /// </summary>
     public const string Read = "accounting.subledger-reconciliation.read";
 
-    /// <summary>Adding a control account and switching it active/passive.</summary>
+    /// <summary>Preparing a control-account row and requesting it active/passive (maker; FNS-D140).</summary>
     public const string Manage = "accounting.subledger-reconciliation.manage";
 
-    public static IReadOnlyList<string> All { get; } = [Read, Manage];
+    /// <summary>
+    /// Approving a prepared change (checker; FNS-D140, SINAN-CEVAP #1189 7873792060 item 2): never the person who
+    /// prepared it.
+    /// </summary>
+    public const string Approve = "accounting.subledger-reconciliation.approve";
+
+    public static IReadOnlyList<string> All { get; } = [Read, Manage, Approve];
 }
 
 public static class AccountingSubledgerControlAccountCommandNamesV1
 {
     public const string Create = "accounting.subledger-control-account.create.v1";
     public const string SetState = "accounting.subledger-control-account.set-state.v1";
+    public const string Approve = "accounting.subledger-control-account.approve.v1";
 }
 
 public static class AccountingSubledgerControlAccountCodesV1
@@ -64,11 +75,17 @@ public static class AccountingSubledgerControlAccountCodesV1
     /// <summary>The company has no active approved account plan.</summary>
     public const string AccountPlanUnavailable = "accounting_subledger_control_account_account_plan_unavailable";
 
-    /// <summary>The account already has an active control-account row.</summary>
+    /// <summary>The account already has an active control-account row, or one waiting to be approved active.</summary>
     public const string AccountAlreadyMapped = "accounting_subledger_control_account_already_mapped";
 
-    /// <summary>The row is already in the requested state.</summary>
+    /// <summary>The row is already in the requested state, or that change is already waiting for approval.</summary>
     public const string StateUnchanged = "accounting_subledger_control_account_state_unchanged";
+
+    /// <summary>The row has no prepared change to approve.</summary>
+    public const string NoPendingChange = "accounting_subledger_control_account_no_pending_change";
+
+    /// <summary>The approver prepared the change (FNS-D140: hazırlayan ≠ onaylayan). Answered 403, never recorded.</summary>
+    public const string SelfApproval = "accounting_subledger_control_account_self_approval";
 
     public const string NotFound = "accounting_subledger_control_account_not_found";
 
@@ -84,6 +101,14 @@ public static class AccountingSubledgerControlAccountCodesV1
     ];
 
     public static IReadOnlyList<string> SetStateUnprocessable { get; } = [AccountUnknown];
+
+    public static IReadOnlyList<string> ApproveConflict { get; } =
+    [
+        AccountingApiCodes.IdempotencyConflict, AccountingApiCodes.VersionConflict, AccountingStoreCodes.ConcurrentChange,
+        AccountPlanUnavailable, AccountAlreadyMapped, NoPendingChange,
+    ];
+
+    public static IReadOnlyList<string> ApproveUnprocessable { get; } = [AccountUnknown];
 }
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
@@ -93,10 +118,24 @@ public sealed record CreateAccountingSubledgerControlAccountRequestV1(
     Guid? ScopeId = null,
     Guid? CurrencyId = null);
 
+/// <summary>
+/// Requests the row active or passive. The change waits for another person's approval; asking for the state the row
+/// already has withdraws a waiting change.
+/// </summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record SetAccountingSubledgerControlAccountStateRequestV1(long ExpectedVersion, bool IsActive);
 
-/// <summary>One stored control-account row; <see cref="AccountCode"/> is the code the active plan had at creation.</summary>
+/// <summary>Approves the row's waiting change at the given version.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record ApproveAccountingSubledgerControlAccountRequestV1(long ExpectedVersion);
+
+/// <summary>
+/// One stored control-account row; <see cref="AccountCode"/> is the code the active plan had at creation.
+/// <see cref="IsActive"/> is the APPROVED state the report uses (it is true only after an approval);
+/// <see cref="PendingIsActive"/> is a prepared change waiting for approval by someone other than
+/// <see cref="RequestedByUserId"/>. <see cref="ApprovedByUserId"/> approved the last change, which
+/// <see cref="ApprovedRequestedByUserId"/> had prepared.
+/// </summary>
 public sealed record AccountingSubledgerControlAccountRecordV1(
     Guid Id,
     Guid CompanyId,
@@ -110,7 +149,13 @@ public sealed record AccountingSubledgerControlAccountRecordV1(
     Guid CreatedByUserId,
     DateTimeOffset CreatedAtUtc,
     Guid UpdatedByUserId,
-    DateTimeOffset UpdatedAtUtc);
+    DateTimeOffset UpdatedAtUtc,
+    bool? PendingIsActive = null,
+    Guid? RequestedByUserId = null,
+    DateTimeOffset? RequestedAtUtc = null,
+    Guid? ApprovedByUserId = null,
+    DateTimeOffset? ApprovedAtUtc = null,
+    Guid? ApprovedRequestedByUserId = null);
 
 public sealed record AccountingSubledgerControlAccountViewV1(
     Guid Id,
@@ -124,7 +169,13 @@ public sealed record AccountingSubledgerControlAccountViewV1(
     Guid CreatedByUserId,
     DateTimeOffset CreatedAtUtc,
     Guid UpdatedByUserId,
-    DateTimeOffset UpdatedAtUtc);
+    DateTimeOffset UpdatedAtUtc,
+    bool? PendingIsActive,
+    Guid? RequestedByUserId,
+    DateTimeOffset? RequestedAtUtc,
+    Guid? ApprovedByUserId,
+    DateTimeOffset? ApprovedAtUtc,
+    Guid? ApprovedRequestedByUserId);
 
 public sealed record AccountingSubledgerControlAccountListV1(IReadOnlyList<AccountingSubledgerControlAccountViewV1> Items);
 
@@ -168,13 +219,26 @@ public interface IAccountingSubledgerControlAccountStoreV1
         Func<CancellationToken, Task> freshAuthorityFence,
         AccountingCommandMetadata metadata,
         CancellationToken cancellationToken = default);
+
+    /// <summary>Applies the row's waiting change; refuses its preparer (<see cref="AccountingSubledgerControlAccountCodesV1.SelfApproval"/>).</summary>
+    Task<AccountingSubledgerControlAccountRecordV1> ApproveAsync(
+        Guid id,
+        long expectedVersion,
+        Guid actor,
+        DateTimeOffset now,
+        Func<CancellationToken, Task> freshAuthorityFence,
+        AccountingCommandMetadata metadata,
+        CancellationToken cancellationToken = default);
 }
 
 /// <summary>
 /// The K3 command skeleton for the control-account table: narrow company-wide permission measured before and after
 /// every read and inside the store transaction; one ADR-011 attempt per (command, key) replayed with the original
 /// correlation; another request or actor under the key refused; every terminal refusal recorded so the same key
-/// answers it again. No maker-checker step is added (YOL-D62: no decision requires one for this report table).
+/// answers it again. Maker-checker (FNS-D140, SINAN-CEVAP #1189 7873792060 item 2): a new row and every active/passive
+/// request wait as a prepared change; only another holder of <see cref="AccountingSubledgerReconciliationPermissionNamesV1.Approve"/>
+/// applies it, and only approved active rows enter the report. ASSUMPTION-IP08-M1-APPROVE-ALL: passivation and
+/// reactivation are approved too (FNS-D140 says the table is approved; the safer reading is that every change is).
 /// </summary>
 public sealed class AccountingSubledgerControlAccountServiceV1(
     IAccountingSubledgerControlAccountStoreV1 store,
@@ -260,6 +324,7 @@ public sealed class AccountingSubledgerControlAccountServiceV1(
         };
         return RunAsync(
             AccountingSubledgerControlAccountCommandNamesV1.Create,
+            AccountingSubledgerReconciliationPermissionNamesV1.Manage,
             idempotencyKey,
             canonical,
             AccountingApiStatus.Created,
@@ -274,7 +339,9 @@ public sealed class AccountingSubledgerControlAccountServiceV1(
                 }
 
                 var record = await store.CreateAsync(Guid.NewGuid(), request.AccountId, request.SubledgerKind, request.ScopeId,
-                    request.CurrencyId, actor, now, fence => FenceAsync(company, actor, fence), metadata, token);
+                    request.CurrencyId, actor, now,
+                    fence => FenceAsync(AccountingSubledgerReconciliationPermissionNamesV1.Manage, company, actor, fence), metadata,
+                    token);
                 return Success(AccountingApiStatus.Created, record);
             },
             cancellationToken);
@@ -298,6 +365,7 @@ public sealed class AccountingSubledgerControlAccountServiceV1(
 
         return RunAsync(
             AccountingSubledgerControlAccountCommandNamesV1.SetState,
+            AccountingSubledgerReconciliationPermissionNamesV1.Manage,
             idempotencyKey,
             new { id = id.ToString("D"), request.ExpectedVersion, request.IsActive },
             AccountingApiStatus.Ok,
@@ -310,7 +378,46 @@ public sealed class AccountingSubledgerControlAccountServiceV1(
                 }
 
                 var record = await store.SetStateAsync(id, request.ExpectedVersion, request.IsActive, actor, now,
-                    fence => FenceAsync(company, actor, fence), metadata, token);
+                    fence => FenceAsync(AccountingSubledgerReconciliationPermissionNamesV1.Manage, company, actor, fence),
+                    metadata, token);
+                return Success(AccountingApiStatus.Ok, record);
+            },
+            cancellationToken);
+    }
+
+    public Task<AccountingApiResult<AccountingSubledgerControlAccountViewV1>> ApproveAsync(
+        Guid id,
+        ApproveAccountingSubledgerControlAccountRequestV1? request,
+        string idempotencyKey,
+        CancellationToken cancellationToken = default)
+    {
+        if (request is null)
+        {
+            return Task.FromResult(Invalid("request"));
+        }
+
+        if (request.ExpectedVersion <= 0)
+        {
+            return Task.FromResult(Invalid("expectedVersion"));
+        }
+
+        return RunAsync(
+            AccountingSubledgerControlAccountCommandNamesV1.Approve,
+            AccountingSubledgerReconciliationPermissionNamesV1.Approve,
+            idempotencyKey,
+            new { id = id.ToString("D"), request.ExpectedVersion },
+            AccountingApiStatus.Ok,
+            async (metadata, company, actor, now, token) =>
+            {
+                if (id == Guid.Empty)
+                {
+                    return new AccountingApiResult<AccountingSubledgerControlAccountViewV1>(
+                        AccountingApiStatus.NotFound, null, false, null);
+                }
+
+                var record = await store.ApproveAsync(id, request.ExpectedVersion, actor, now,
+                    fence => FenceAsync(AccountingSubledgerReconciliationPermissionNamesV1.Approve, company, actor, fence),
+                    metadata, token);
                 return Success(AccountingApiStatus.Ok, record);
             },
             cancellationToken);
@@ -319,10 +426,13 @@ public sealed class AccountingSubledgerControlAccountServiceV1(
     public static AccountingSubledgerControlAccountViewV1 View(AccountingSubledgerControlAccountRecordV1 record) =>
         new(record.Id, record.AccountId, record.AccountCode, record.SubledgerKind, record.ScopeId, record.CurrencyId,
             record.IsActive, record.Version.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            record.CreatedByUserId, record.CreatedAtUtc, record.UpdatedByUserId, record.UpdatedAtUtc);
+            record.CreatedByUserId, record.CreatedAtUtc, record.UpdatedByUserId, record.UpdatedAtUtc,
+            record.PendingIsActive, record.RequestedByUserId, record.RequestedAtUtc, record.ApprovedByUserId,
+            record.ApprovedAtUtc, record.ApprovedRequestedByUserId);
 
     private async Task<AccountingApiResult<AccountingSubledgerControlAccountViewV1>> RunAsync(
         string commandName,
+        string permission,
         string idempotencyKey,
         object canonicalRequest,
         AccountingApiStatus successStatus,
@@ -330,7 +440,6 @@ public sealed class AccountingSubledgerControlAccountServiceV1(
             Task<AccountingApiResult<AccountingSubledgerControlAccountViewV1>>> write,
         CancellationToken cancellationToken)
     {
-        const string permission = AccountingSubledgerReconciliationPermissionNamesV1.Manage;
         cancellationToken.ThrowIfCancellationRequested();
         if (string.IsNullOrWhiteSpace(idempotencyKey))
         {
@@ -417,6 +526,12 @@ public sealed class AccountingSubledgerControlAccountServiceV1(
         {
             return Denied();
         }
+        catch (AccountingSubledgerControlAccountRefusalException exception)
+            when (exception.Code == AccountingSubledgerControlAccountCodesV1.SelfApproval)
+        {
+            // FNS-D140: the preparer is not the checker whatever grants they hold; a 403 stores nothing under the key.
+            return Denied();
+        }
         catch (AccountingVersionConflictException exception)
         {
             result = new AccountingApiResult<AccountingSubledgerControlAccountViewV1>(
@@ -487,10 +602,9 @@ public sealed class AccountingSubledgerControlAccountServiceV1(
         return await AuthorizeCapturedAsync(permission, company, actor, cancellationToken) ? result : Denied();
     }
 
-    private async Task FenceAsync(Guid company, Guid actor, CancellationToken cancellationToken)
+    private async Task FenceAsync(string permission, Guid company, Guid actor, CancellationToken cancellationToken)
     {
-        if (!await AuthorizeCapturedAsync(AccountingSubledgerReconciliationPermissionNamesV1.Manage, company, actor,
-                cancellationToken))
+        if (!await AuthorizeCapturedAsync(permission, company, actor, cancellationToken))
         {
             throw new AccountingSubledgerControlAccountAuthorityDeniedException();
         }

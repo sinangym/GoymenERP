@@ -11,7 +11,9 @@ namespace GoymenERP.Modules.Accounting.Infrastructure.Persistence;
 
 /// <summary>
 /// İP-08 / M1: the control-account rows of the active company. Every write is one transaction and one
-/// <c>SaveChanges</c>: the row, the ADR-011 command attempt and the audit event. The account must be in the ACTIVE
+/// <c>SaveChanges</c>: the row, the ADR-011 command attempt and the audit event. Maker-checker (FNS-D140): create and
+/// every active/passive request store a waiting change; <see cref="ApproveAsync"/> applies it for anyone but its
+/// preparer (also a check constraint). The account must be in the ACTIVE
 /// approved account plan, read through the reviewed <see cref="IActiveAccountPlanReaderV1"/> (no bypass). One active
 /// row per account is a filtered unique index, so a lost race surfaces as <see cref="AccountingStoreCodes.ConcurrentChange"/>.
 /// </summary>
@@ -23,7 +25,7 @@ public sealed class AccountingSubledgerControlAccountStoreV1(
     TimeProvider timeProvider) : IAccountingSubledgerControlAccountStoreV1
 {
     private const string EntityType = "Accounting.SubledgerControlAccount";
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    private static readonly JsonSerializerOptions Json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
 
     public async Task<IReadOnlyList<AccountingSubledgerControlAccountRecordV1>> ListAsync(
         CancellationToken cancellationToken = default)
@@ -61,12 +63,7 @@ public sealed class AccountingSubledgerControlAccountStoreV1(
         try
         {
             var account = await PlanAccountAsync(accountId, "accountId", cancellationToken);
-            if (await dbContext.SubledgerControlAccounts.AnyAsync(
-                    row => row.AccountId == accountId && row.IsActive, cancellationToken))
-            {
-                throw new AccountingSubledgerControlAccountRefusalException(
-                    AccountingSubledgerControlAccountCodesV1.AccountAlreadyMapped, "accountId");
-            }
+            await RequireUnmappedAsync(accountId, null, cancellationToken);
 
             var row = new AccountingSubledgerControlAccountRow
             {
@@ -77,18 +74,21 @@ public sealed class AccountingSubledgerControlAccountStoreV1(
                 SubledgerKind = subledgerKind,
                 ScopeId = scopeId,
                 CurrencyId = currencyId,
-                IsActive = true,
+                IsActive = false,
                 Version = 1,
                 CreatedByUserId = actor,
                 CreatedAtUtc = now,
                 UpdatedByUserId = actor,
                 UpdatedAtUtc = now,
+                PendingIsActive = true,
+                RequestedByUserId = actor,
+                RequestedAtUtc = now,
             };
             dbContext.SubledgerControlAccounts.Add(row);
             await freshAuthorityFence(cancellationToken);
             var record = Restore(row);
             Audit(metadata, row, "accounting.subledger-control-account.created.v1", "Create", null, row.Version, "{}",
-                AuditJson(record), "Mutabakat icin kontrol hesabi alt defter eslemesi eklendi");
+                AuditJson(record), "Mutabakat için kontrol hesabı alt defter eşlemesi hazırlandı; onay bekliyor");
             Complete(metadata, record);
             await SaveAsync(cancellationToken);
             await freshAuthorityFence(cancellationToken);
@@ -131,15 +131,108 @@ public sealed class AccountingSubledgerControlAccountStoreV1(
                 throw new AccountingVersionConflictException(expectedVersion, row.Version);
             }
 
-            if (row.IsActive == isActive)
+            string reason;
+            if (row.PendingIsActive is { } pending)
+            {
+                if (pending == isActive)
+                {
+                    throw new AccountingSubledgerControlAccountRefusalException(
+                        AccountingSubledgerControlAccountCodesV1.StateUnchanged, "isActive");
+                }
+
+                // Asking for the approved state again withdraws the waiting change; nothing becomes effective.
+                reason = "Kontrol hesabı alt defter eşlemesinin onay bekleyen değişikliği geri çekildi";
+            }
+            else if (row.IsActive == isActive)
             {
                 throw new AccountingSubledgerControlAccountRefusalException(
                     AccountingSubledgerControlAccountCodesV1.StateUnchanged, "isActive");
             }
-
-            if (isActive)
+            else
             {
-                // Reactivation names an account that must still be in the active plan and not mapped again meanwhile.
+                if (isActive)
+                {
+                    // Reactivation names an account that must still be in the active plan and not mapped meanwhile.
+                    await PlanAccountAsync(row.AccountId, "accountId", cancellationToken);
+                    await RequireUnmappedAsync(row.AccountId, row.Id, cancellationToken);
+                }
+
+                reason = isActive
+                    ? "Kontrol hesabı alt defter eşlemesinin yeniden etkinleştirilmesi istendi; onay bekliyor"
+                    : "Kontrol hesabı alt defter eşlemesinin pasife alınması istendi; onay bekliyor";
+            }
+
+            var before = AuditJson(Restore(row));
+            var versionBefore = row.Version;
+            var withdraw = row.PendingIsActive is not null;
+            row.PendingIsActive = withdraw ? null : isActive;
+            row.RequestedByUserId = withdraw ? null : actor;
+            row.RequestedAtUtc = withdraw ? null : now;
+            row.Version = checked(row.Version + 1);
+            row.UpdatedByUserId = actor;
+            row.UpdatedAtUtc = now;
+            await freshAuthorityFence(cancellationToken);
+            var record = Restore(row);
+            Audit(metadata, row, withdraw
+                    ? "accounting.subledger-control-account.change-withdrawn.v1"
+                    : "accounting.subledger-control-account.change-requested.v1",
+                withdraw ? "Withdraw" : isActive ? "RequestActivate" : "RequestDeactivate", versionBefore, row.Version, before,
+                AuditJson(record), reason);
+            Complete(metadata, record);
+            await SaveAsync(cancellationToken);
+            await freshAuthorityFence(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return record;
+        }
+        catch
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            throw;
+        }
+    }
+
+    public async Task<AccountingSubledgerControlAccountRecordV1> ApproveAsync(
+        Guid id,
+        long expectedVersion,
+        Guid actor,
+        DateTimeOffset now,
+        Func<CancellationToken, Task> freshAuthorityFence,
+        AccountingCommandMetadata metadata,
+        CancellationToken cancellationToken = default)
+    {
+        RequireCompany();
+        RequireMetadata(metadata);
+        ArgumentNullException.ThrowIfNull(freshAuthorityFence);
+        if (id == Guid.Empty || expectedVersion <= 0 || actor == Guid.Empty || now == default || now.Offset != TimeSpan.Zero)
+        {
+            throw new ArgumentException("Row, expected version and server provenance are required.", nameof(id));
+        }
+
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        try
+        {
+            var row = await dbContext.SubledgerControlAccounts
+                .SingleOrDefaultAsync(candidate => candidate.Id == id, cancellationToken)
+                ?? throw new AccountingSubledgerControlAccountRefusalException(AccountingSubledgerControlAccountCodesV1.NotFound);
+            if (row.Version != expectedVersion)
+            {
+                throw new AccountingVersionConflictException(expectedVersion, row.Version);
+            }
+
+            if (row.PendingIsActive is not { } pending || row.RequestedByUserId is not { } preparer)
+            {
+                throw new AccountingSubledgerControlAccountRefusalException(
+                    AccountingSubledgerControlAccountCodesV1.NoPendingChange);
+            }
+
+            if (preparer == actor)
+            {
+                throw new AccountingSubledgerControlAccountRefusalException(
+                    AccountingSubledgerControlAccountCodesV1.SelfApproval);
+            }
+
+            if (pending)
+            {
                 await PlanAccountAsync(row.AccountId, "accountId", cancellationToken);
                 if (await dbContext.SubledgerControlAccounts.AnyAsync(
                         candidate => candidate.AccountId == row.AccountId && candidate.IsActive && candidate.Id != row.Id,
@@ -152,17 +245,25 @@ public sealed class AccountingSubledgerControlAccountStoreV1(
 
             var before = AuditJson(Restore(row));
             var versionBefore = row.Version;
-            row.IsActive = isActive;
+            row.IsActive = pending;
+            row.PendingIsActive = null;
+            row.RequestedByUserId = null;
+            row.RequestedAtUtc = null;
+            row.ApprovedByUserId = actor;
+            row.ApprovedAtUtc = now;
+            row.ApprovedRequestedByUserId = preparer;
             row.Version = checked(row.Version + 1);
             row.UpdatedByUserId = actor;
             row.UpdatedAtUtc = now;
             await freshAuthorityFence(cancellationToken);
             var record = Restore(row);
-            Audit(metadata, row, isActive
+            Audit(metadata, row, pending
                     ? "accounting.subledger-control-account.activated.v1"
                     : "accounting.subledger-control-account.deactivated.v1",
-                isActive ? "Activate" : "Deactivate", versionBefore, row.Version, before, AuditJson(record),
-                isActive ? "Kontrol hesabi alt defter eslemesi yeniden etkinlestirildi" : "Kontrol hesabi alt defter eslemesi pasife alindi");
+                pending ? "ApproveActivate" : "ApproveDeactivate", versionBefore, row.Version, before, AuditJson(record),
+                pending
+                    ? "Kontrol hesabı alt defter eşlemesi onaylandı ve etkinleşti"
+                    : "Kontrol hesabı alt defter eşlemesinin pasife alınması onaylandı");
             Complete(metadata, record);
             await SaveAsync(cancellationToken);
             await freshAuthorityFence(cancellationToken);
@@ -173,6 +274,19 @@ public sealed class AccountingSubledgerControlAccountStoreV1(
         {
             await transaction.RollbackAsync(cancellationToken);
             throw;
+        }
+    }
+
+    /// <summary>No other row of the account is active or waiting to become active.</summary>
+    private async Task RequireUnmappedAsync(Guid accountId, Guid? exceptRow, CancellationToken cancellationToken)
+    {
+        if (await dbContext.SubledgerControlAccounts.AnyAsync(
+                row => row.AccountId == accountId && (exceptRow == null || row.Id != exceptRow)
+                    && (row.IsActive || row.PendingIsActive == true),
+                cancellationToken))
+        {
+            throw new AccountingSubledgerControlAccountRefusalException(
+                AccountingSubledgerControlAccountCodesV1.AccountAlreadyMapped, "accountId");
         }
     }
 
@@ -192,8 +306,11 @@ public sealed class AccountingSubledgerControlAccountStoreV1(
     }
 
     private static AccountingSubledgerControlAccountRecordV1 Restore(AccountingSubledgerControlAccountRow row) =>
-        new(row.Id, row.CompanyId, row.AccountId, row.AccountCode, row.SubledgerKind, row.ScopeId, row.CurrencyId,
-            row.IsActive, row.Version, row.CreatedByUserId, row.CreatedAtUtc, row.UpdatedByUserId, row.UpdatedAtUtc);
+        new AccountingSubledgerControlAccountRecordV1(row.Id, row.CompanyId, row.AccountId, row.AccountCode, row.SubledgerKind,
+            row.ScopeId, row.CurrencyId,
+            row.IsActive, row.Version, row.CreatedByUserId, row.CreatedAtUtc, row.UpdatedByUserId, row.UpdatedAtUtc,
+            row.PendingIsActive, row.RequestedByUserId, row.RequestedAtUtc, row.ApprovedByUserId, row.ApprovedAtUtc,
+            row.ApprovedRequestedByUserId);
 
     private void Complete(AccountingCommandMetadata metadata, AccountingSubledgerControlAccountRecordV1 record)
     {
@@ -303,5 +420,9 @@ public sealed class AccountingSubledgerControlAccountStoreV1(
             record.CurrencyId,
             record.IsActive,
             version = record.Version.ToString(CultureInfo.InvariantCulture),
+            record.PendingIsActive,
+            record.RequestedByUserId,
+            record.ApprovedByUserId,
+            record.ApprovedRequestedByUserId,
         }, Json);
 }

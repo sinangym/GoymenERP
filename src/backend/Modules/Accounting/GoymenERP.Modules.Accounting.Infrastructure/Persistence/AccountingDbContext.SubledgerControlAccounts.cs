@@ -8,7 +8,20 @@ public sealed partial class AccountingDbContext
     internal const string SubledgerControlAccountKindCheck =
         "([SubledgerKind] IN (N'Bank', N'Cash') AND [ScopeId] IS NOT NULL "
         + "AND [ScopeId] <> '00000000-0000-0000-0000-000000000000') OR "
-        + "([SubledgerKind] IN (N'Receivable', N'Payable', N'Stock') AND [ScopeId] IS NULL)";
+        + "([SubledgerKind] IN (N'Party', N'Stock') AND [ScopeId] IS NULL)";
+
+    /// <summary>
+    /// FNS-D140 maker-checker: a waiting change names its preparer and differs from the approved state; an active row has
+    /// an approval; the approver of the last change is never its preparer (uniqueidentifier: an exact comparison).
+    /// </summary>
+    internal const string SubledgerControlAccountApprovalCheck =
+        "(([PendingIsActive] IS NULL AND [RequestedByUserId] IS NULL AND [RequestedAtUtc] IS NULL) OR "
+        + "([PendingIsActive] IS NOT NULL AND [PendingIsActive] <> [IsActive] AND [RequestedByUserId] IS NOT NULL "
+        + "AND [RequestedByUserId] <> '00000000-0000-0000-0000-000000000000' AND [RequestedAtUtc] IS NOT NULL)) AND "
+        + "(([ApprovedByUserId] IS NULL AND [ApprovedAtUtc] IS NULL AND [ApprovedRequestedByUserId] IS NULL AND [IsActive] = 0) OR "
+        + "([ApprovedByUserId] IS NOT NULL AND [ApprovedAtUtc] IS NOT NULL AND [ApprovedRequestedByUserId] IS NOT NULL "
+        + "AND [ApprovedByUserId] <> '00000000-0000-0000-0000-000000000000' "
+        + "AND [ApprovedByUserId] <> [ApprovedRequestedByUserId]))";
 
     internal const string SubledgerControlAccountIdentityCheck =
         "[CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [Id] <> '00000000-0000-0000-0000-000000000000' "
@@ -27,6 +40,7 @@ public sealed partial class AccountingDbContext
         {
             table.HasCheckConstraint("CK_SubledgerControlAccounts_Identity", SubledgerControlAccountIdentityCheck);
             table.HasCheckConstraint("CK_SubledgerControlAccounts_Kind", SubledgerControlAccountKindCheck);
+            table.HasCheckConstraint("CK_SubledgerControlAccounts_Approval", SubledgerControlAccountApprovalCheck);
         });
         entity.HasKey(x => new { x.CompanyId, x.Id });
         entity.Property(x => x.Id).ValueGeneratedNever();

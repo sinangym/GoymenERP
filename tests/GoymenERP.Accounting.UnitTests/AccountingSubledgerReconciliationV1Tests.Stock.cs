@@ -16,21 +16,21 @@ public sealed partial class AccountingSubledgerReconciliationV1Tests
     public async Task The_stock_row_is_equal_on_an_exact_zero_difference_and_carries_the_current_basis_and_read_moment()
     {
         var store = new FakeStore(
-            Row(Receivable, "120.SENTETIK", AccountingSubledgerKindsV1.Receivable),
+            Row(Receivable, "120.SENTETIK", AccountingSubledgerKindsV1.Party),
             Row(Stock, "150.SENTETIK", AccountingSubledgerKindsV1.Stock));
         var ledger = new FakeLedger(
             new TrialBalanceReadRowV1(Receivable, Lira, 10m, 0m),
             new TrialBalanceReadRowV1(Stock, Lira, 1500m, 0m));
         var port = new FakePort(new()
         {
-            [AccountingSubledgerKindsV1.Receivable] = AccountingSubledgerReadAnswerV1.Found([new(Lira, 10m)]),
+            [AccountingSubledgerKindsV1.Party] = AccountingSubledgerReadAnswerV1.Found([new(Lira, 10m)]),
             [AccountingSubledgerKindsV1.Stock] = AccountingSubledgerReadAnswerV1.Found([new(Lira, 1500.0000m)], StockReadAt),
         });
 
         // An asOf in the past is still compared; the line says the stock side is the current value.
         var report = (await Reconciliation(store, ledger, port).ReadAsync(new DateOnly(2026, 11, 30))).Resource!;
 
-        var receivable = Assert.Single(report.Lines, line => line.SubledgerKind == AccountingSubledgerKindsV1.Receivable);
+        var receivable = Assert.Single(report.Lines, line => line.SubledgerKind == AccountingSubledgerKindsV1.Party);
         Assert.Equal((AccountingSubledgerValuationBasesV1.AsOf, (DateTimeOffset?)null),
             (receivable.ValuationBasis, receivable.SubledgerReadAtUtc));
         var stock = Assert.Single(report.Lines, line => line.SubledgerKind == AccountingSubledgerKindsV1.Stock);
@@ -91,10 +91,10 @@ public sealed partial class AccountingSubledgerReconciliationV1Tests
         }
 
         // A dated owner that claims a current read moment is not trusted either.
-        var dated = new FakeStore(Row(Receivable, "120.SENTETIK", AccountingSubledgerKindsV1.Receivable));
+        var dated = new FakeStore(Row(Receivable, "120.SENTETIK", AccountingSubledgerKindsV1.Party));
         var datedPort = new FakePort(new()
         {
-            [AccountingSubledgerKindsV1.Receivable] = AccountingSubledgerReadAnswerV1.Found([new(Lira, 5m)], StockReadAt),
+            [AccountingSubledgerKindsV1.Party] = AccountingSubledgerReadAnswerV1.Found([new(Lira, 5m)], StockReadAt),
         });
         var datedLine = Assert.Single((await Reconciliation(dated, new FakeLedger(), datedPort).ReadAsync(AsOf)).Resource!.Lines);
         Assert.Equal((AccountingSubledgerReconciliationStatusesV1.Unavailable, AccountingSubledgerUnavailableReasonsV1.OwnerUnavailable),
@@ -188,10 +188,10 @@ public sealed partial class AccountingSubledgerReconciliationV1Tests
             (hidden.Status, hidden.Subledger, hidden.SubledgerReadAtUtc));
         Assert.Same(detail, hidden.StockDetail);
 
-        var dated = new FakeStore(Row(Receivable, "120.SENTETIK", AccountingSubledgerKindsV1.Receivable));
+        var dated = new FakeStore(Row(Receivable, "120.SENTETIK", AccountingSubledgerKindsV1.Party));
         var wrong = new FakePort(new()
         {
-            [AccountingSubledgerKindsV1.Receivable] = new(AccountingSubledgerReadOutcomeV1.Found, [new(Lira, 1m)], null, null, detail),
+            [AccountingSubledgerKindsV1.Party] = new(AccountingSubledgerReadOutcomeV1.Found, [new(Lira, 1m)], null, null, detail),
         });
         var refused = Assert.Single((await Reconciliation(dated, new FakeLedger(), wrong).ReadAsync(AsOf)).Resource!.Lines);
         Assert.Equal((AccountingSubledgerReconciliationStatusesV1.Unavailable, (AccountingStockValueDetailV1?)null),

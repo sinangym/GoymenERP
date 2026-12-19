@@ -356,6 +356,58 @@ public sealed class PartyLedgerServiceTests
             new PartyBalanceRequest(Party, Account), CancellationToken.None)).Outcome);
     }
 
+    [Fact]
+    public async Task The_dated_company_party_balance_adds_every_accounts_own_closing_balance_per_currency_and_hides_nothing()
+    {
+        // İP-08 / M1 (#1189 7873792060): the story's account closes 150.00 credit on 09-30 (the cheque collected more than
+        // the invoice); another party's receipt is 888.00 credit; the USD receipt 75.5 credit; company B is never read.
+        await using var run = new Run();
+        await run.SeedStoryAsync();
+
+        async Task<ReadResult<FinancePartyBalanceAsOfViewV1>> ReadAsync(DateOnly through, IFinancePermissionPort? permissions = null)
+        {
+            await using var reader = run.PartyBalances("reader", Company, permissions);
+            return await reader.Service.ReadAuthorizedAsync(reader.Context, through, CancellationToken.None);
+        }
+
+        static (Guid, PartyLedgerBalanceSide?, string?)[] Figures(ReadResult<FinancePartyBalanceAsOfViewV1> result) =>
+            [.. result.Resource!.Currencies.Select(currency => (currency.CurrencyId, currency.Balance.Side,
+                currency.Balance.Amount.Money?.Amount)).OrderBy(figure => figure.CurrencyId)];
+
+        var monthEnd = await ReadAsync(To);
+        Assert.Equal(ReadOutcome.Found, monthEnd.Outcome);
+        Assert.Equal((Company, To, 2), (monthEnd.Resource!.CompanyId, monthEnd.Resource.ThroughDate, monthEnd.Resource.PartyAccountCount));
+        Assert.Equal(
+            [(Currency, PartyLedgerBalanceSide.Credit, "1038.00"), (Usd, PartyLedgerBalanceSide.Credit, "75.5")],
+            Figures(monthEnd));
+
+        // Before the receipt (09-15): the invoice's 1000.00 debit less the other party's 888.00 credit.
+        Assert.Equal([(Currency, PartyLedgerBalanceSide.Debit, "112.00"), (Usd, PartyLedgerBalanceSide.Credit, "75.5")],
+            Figures(await ReadAsync(new DateOnly(2026, 9, 14))));
+        // Before any other fact: only the invoice; a currency without a fact through the date is not listed.
+        Assert.Equal([(Currency, PartyLedgerBalanceSide.Debit, "1000.00")], Figures(await ReadAsync(new DateOnly(2026, 9, 11))));
+
+        var redacted = await ReadAsync(To, new DenyAmount());
+        Assert.Equal(ReadOutcome.Found, redacted.Outcome);
+        Assert.All(redacted.Resource!.Currencies, currency => Assert.Equal(
+            (null, AmountDisclosure.Redacted, (MoneyText?)null),
+            (currency.Balance.Side, currency.Balance.Amount.Disclosure, currency.Balance.Amount.Money)));
+        Assert.Equal(new ReadResult<FinancePartyBalanceAsOfViewV1>(ReadOutcome.Denied, null), await ReadAsync(To, new DenyAll()));
+        Assert.Equal(new ReadResult<FinancePartyBalanceAsOfViewV1>(ReadOutcome.Unavailable, null),
+            await ReadAsync(To, new UnavailableAll()));
+        Assert.Equal(ReadOutcome.Denied, (await ReadAsync(To, new RevokedAfterFirstRead())).Outcome);
+
+        // A fact the ledger cannot tell withholds the whole answer, never a partial total.
+        await using (var db = run.Context(Company))
+        {
+            db.MoneyEvents.Add(Run.Event(Company, Guid.NewGuid(), 99, Currency, "1.00", new DateOnly(2026, 9, 3),
+                party: Guid.NewGuid(), account: Guid.NewGuid()));
+            await db.SaveChangesAsync();
+        }
+
+        Assert.Equal(new ReadResult<FinancePartyBalanceAsOfViewV1>(ReadOutcome.Unavailable, null), await ReadAsync(To));
+    }
+
     private static PartyLedgerRequest Request(DateOnly? from = null, DateOnly? to = null) =>
         new(Party, Account, from ?? From, to ?? To);
 
@@ -420,6 +472,15 @@ public sealed class PartyLedgerServiceTests
             var service = new PartyLedgerService(context, companyContext, new User(actor, company),
                 permissions ?? new AllowAll());
             return new Scope<IPartyLedgerService>(context, service, Finance(company, actor));
+        }
+
+        public Scope<IFinancePartyBalanceAsOfReadV1> PartyBalances(string actor, Guid company,
+            IFinancePermissionPort? permissions = null)
+        {
+            var (context, companyContext, _) = Tracked(company);
+            var service = new FinancePartyBalanceAsOfReadService(context, companyContext, new User(actor, company),
+                permissions ?? new AllowAll());
+            return new Scope<IFinancePartyBalanceAsOfReadV1>(context, service, Finance(company, actor));
         }
 
         /// <summary>
