@@ -3,7 +3,7 @@
  "schema": "contracts/ai/release-knowledge-v1.schema.json",
  "generator": "tools/generate_ai_release_knowledge.py",
  "source_root": "docs/release-knowledge",
- "source_set_sha256": "dc82fbbb2c98a8324fa8d24fde674d81de2d612c4d122217297f465c65a531f1",
+ "source_set_sha256": "eb826e2a09846d9b246b1af820520efd4fac42450bf001dcccb397a4e89fe0e7",
  "sources": [
   {
    "path": "docs/release-knowledge/RK-AI-BELGEDEN-TASLAK-DIS-MODEL.md",
@@ -22,6 +22,10 @@
    "sha256": "a7613de622a0fb2e7d75c1d4fe4ad9d49078da2928747711d52dc5686027bec3"
   },
   {
+   "path": "docs/release-knowledge/RK-SATIS-SIPARIS-HAZIR-ACIK-KALAN.md",
+   "sha256": "1250ce0084e4cf477617737f9aa300f3c9b3880f45240067fc9244a0f6fd0cd8"
+  },
+  {
    "path": "docs/release-knowledge/RK-WORK-IS-KUTUSU.md",
    "sha256": "4c4596146da08538ebaf1e6db6aea4ddaac8c62742e7ba7b5dc17f10494875c5"
   },
@@ -34,11 +38,11 @@
  "mask_policy": "ai-d36-person-name-mask-at-generation@1",
  "cloud_eligibility_basis": "AI-D78, AI-D93, AI-D94: kişisel veri üretimde maskelenir; maskeli kayıt ve para tutarı içeren kayıt bulut adayıdır, kapalı veri türünün tanınan değeri dış çıkışta maskelenir; yalnız maskelenmemiş kişisel veri sinyali taşıyan kayıt yerel kalır; belge adı kullanılmaz",
  "statistics": {
-  "note_count": 3,
+  "note_count": 4,
   "excluded_count": 3,
   "masked_note_count": 0,
   "cloud_eligibility_counts": {
-   "bulut_uygun_aday": 3,
+   "bulut_uygun_aday": 4,
    "yerel_kalir": 0
   }
  },
@@ -62,6 +66,34 @@
    ],
    "source": {
     "path": "docs/release-knowledge/RK-FINANS-MASRAF-ODEMESI-DORT-GOZ.md",
+    "line": 9
+   },
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal"
+  },
+  {
+   "id": "RK-SATIS-SIPARIS-HAZIR-ACIK-KALAN",
+   "title": "Sipariş 360: Gerçekleşme sekmesinde hazır (tahsis) ve açık kalan",
+   "text": "Satış siparişinin Gerçekleşme / İrsaliye sekmesindeki \"Teslimat durumu\" tablosunda her satır için iki sütun daha görünür: \"Açık kalan (sevk edilecek)\" ve \"Hazır (tahsis, kg)\". İkisi de Raporlar → Sevkiyat raporu ile aynı rakamdır ve sunucuda hesaplanır; ekran yalnız satırla eşleştirir.\n\nAçık kalan, açık sipariş raporunun satır için verdiği sevk edilecek miktardır ve sipariş biriminde gösterilir; raporda açık görünmeyen satırda 0'dır. Ölçülemeyen satırda neden yazılır, sayı gösterilmez. Onaylanmamış ya da açık olmayan siparişte bu sütun boş (—) kalır.\n\nHazır, siparişe ayrılmış aktif fiziksel stok tahsisinin kilogramıdır. Tahsis yoksa 0'dır. Tahsis kilogramla okunamıyorsa ya da kaynak cevap vermezse \"Okunamadı\" yazılır; hiçbir zaman 0 gösterilmez.\n\nBu iki sütun ayrı okunur: okunamazlarsa tablonun geri kalanı aynen görünür. Soldaki \"Kalan\" sütunu ise sipariş − net teslim edilen miktardır. Yeni bir yetki gerekmez; sipariş okuma yetkisi yeterlidir.",
+   "required_permissions": [
+    "sales.drafts.read"
+   ],
+   "evidence": [
+    {
+     "path": "src/backend/GoymenERP.Api/Endpoints/SalesEndpoints.cs",
+     "token": "/{id:guid}/shipment-status"
+    },
+    {
+     "path": "src/frontend/goymen-erp-web/src/sales/salesText.ts",
+     "token": "Hazır (tahsis, kg)"
+    }
+   ],
+   "source": {
+    "path": "docs/release-knowledge/RK-SATIS-SIPARIS-HAZIR-ACIK-KALAN.md",
     "line": 9
    },
    "data_class_candidate": "kisisel_veri_isareti_yok",

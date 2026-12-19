@@ -843,7 +843,7 @@ export const ORDER_DETAIL_TEXT = {
       'Onaylı fiziksel iadeler teslim edilen miktarı düzeltir. Faturalanan ve teslim edilmiş fakat faturalanmamış miktarlar kesinleşmiş fatura kaynağından okunur; kaynak okunamazsa sayı gösterilmez. ' +
       'Kalan = sipariş − net teslim edilen. Eksik/fazla teslim toleransı henüz karara bağlanmadığı için satır kapanışı ya da uyarı gösterilmez.',
     subject: 'teslimat durumu',
-    caption: 'Satır bazında sipariş, sevk, teslim ve kalan miktar ile sevk eden',
+    caption: 'Satır bazında sipariş, sevk, teslim ve kalan miktar, sevk eden, açık kalan ve hazır (tahsis)',
     lineNo: 'Satır',
     ordered: 'Sipariş',
     shipped: 'Sevk edilen',
@@ -859,6 +859,34 @@ export const ORDER_DETAIL_TEXT = {
     shippedByUnknown: 'Bilinmiyor',
     /** Nothing is shipped on the line yet. */
     shippedByNone: '—',
+    /**
+     * H-8 / YOL-D143 (#1189 7873662869): the two columns of the Sevkiyat raporu, read separately (a failed read leaves the rest of
+     * the table as it is and never shows 0).
+     */
+    shipmentNote:
+      'Açık kalan ve Hazır sütunları Raporlar → Sevkiyat raporu ile aynı rakamlardır ve sunucuda hesaplanır. Açık kalan (sevk edilecek): ' +
+      'açık sipariş raporunun satır için verdiği, sipariş biriminde sevk edilecek miktar; raporda açık görünmeyen satırda 0. ' +
+      'Hazır (tahsis, kg): siparişe ayrılan aktif fiziksel stok tahsisi, kilogram. Soldaki Kalan sütunu ise sipariş − net teslim edilendir.',
+    openRemaining: 'Açık kalan (sevk edilecek)',
+    ready: 'Hazır (tahsis, kg)',
+    /** A measured open remainder with the line's order unit (never converted). */
+    openRemainingValue: (quantity: string, unitCode: string) => `${quantity} ${unitCode}`,
+    /** API-41 could not measure the line: no number, never 0. */
+    unmeasured: {
+      PendingReapproval: 'Ölçülemedi (revizyon karşılaştırılamadı)',
+      TolerancePolicyUnavailable: 'Ölçülemedi (tolerans okunamadı)',
+      DeliveryAnswerInvalid: 'Ölçülemedi (sevk bilgisi okunamadı)',
+    },
+    /** The order is outside the open-order report (not open, or never approved): nothing to ship. */
+    notOpen: '—',
+    /** The active allocation kilograms and how many allocations hold them. */
+    readyValue: (kg: string, count: number) => `${kg} (${count} tahsis)`,
+    readyNone: '0',
+    /** The allocation owner cannot answer this order in kilograms (a base-unit allocation): unknown, never 0. */
+    readyUnreadable: 'Okunamadı (kg dışı tahsis)',
+    /** The shipment status read failed, was refused, or its answer was malformed: unknown, never 0. */
+    shipmentUnreadable: 'Okunamadı',
+    shipmentLoading: 'Okunuyor…',
   },
   /** AT-055: the dispatch-note drafts of this order's shipments (Logistics owns them; linked, never copied). */
   dispatchNotes: {

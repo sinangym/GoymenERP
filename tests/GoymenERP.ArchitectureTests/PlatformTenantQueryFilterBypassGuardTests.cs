@@ -820,7 +820,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // B2c-3 realization (Issue #1189): +1 service-only user-closure fact, ordinal-sorted (8b1d5e73… -> 20b7e116…).
                 // KLN-D126 customer return report: +1 report read port fact, ordinal-sorted (20b7e116… -> 8d4f9e0e…).
                 // YOL-D143 shipment report: +1 Sales shipment report read port fact, ordinal-sorted (8d4f9e0e… -> 3e664820…).
-                "3e664820aa2a486e37702cd4e61d6d469c987df5ab25ac42a2fa85c859d06849",
+                // H-8 order shipment status (#1189 7873662869): +1 Sales order shipment-status fact, ordinal-sorted (3e664820… -> 1357eb65…).
+                "1357eb65f53de92ebd5b01da957243472e081cae75f17fcb802060f890cf0e76",
 
             // work
             // JV03: the five ordinal desired-state storage SQL facts are mandatory and skip-free.

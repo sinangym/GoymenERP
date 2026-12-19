@@ -38,6 +38,8 @@ export const salesDraftDeliverySchedulePath = (id: string) => `${salesDraftDetai
 export const salesDraftDeliverySchedulesPath = (id: string) => `${salesDraftDetailPath(id)}/delivery-schedules`
 /** AT-024: per line the delivered and remaining quantity, read from the delivery owner's records (GET). */
 export const salesDraftDeliveryProgressPath = (id: string) => `${salesDraftDetailPath(id)}/delivery-progress`
+/** H-8 / YOL-D143: GET — per line the API-41 open remainder and the active allocation kg (the Sevkiyat raporu's figures). */
+export const salesDraftShipmentStatusPath = (id: string) => `${salesDraftDetailPath(id)}/shipment-status`
 /** SAT-D8 / API-10: per line the approved customer-return total, read from the return owner (Logistics) (GET). */
 export const salesDraftCustomerReturnsPath = (id: string) => `${salesDraftDetailPath(id)}/customer-returns`
 /** DEC-SAL-005: the impact preview of cancelling an approved order (GET, the cancel control's name). */
@@ -265,6 +267,40 @@ export interface DeliveryProgressLine {
 export interface DeliveryProgress {
   readonly draftVersion: string
   readonly lines: readonly DeliveryProgressLine[]
+}
+
+/** H-8: the API-41 state of a line's open remainder (`SalesDraftShipmentRemainingStatesV1`). */
+export const SHIPMENT_REMAINING_STATES = ['Measured', 'Unmeasured', 'NotOpen'] as const
+export type ShipmentRemainingState = (typeof SHIPMENT_REMAINING_STATES)[number]
+/** H-8: why API-41 could not measure a line (`SalesOpenOrderUnmeasuredReasonView`). */
+export const SHIPMENT_UNMEASURED_REASONS = ['PendingReapproval', 'TolerancePolicyUnavailable', 'DeliveryAnswerInvalid'] as const
+export type ShipmentUnmeasuredReason = (typeof SHIPMENT_UNMEASURED_REASONS)[number]
+/** H-8: the allocation ("hazır") state of a line (`SalesOrderReadyAllocationV1`). */
+export const SHIPMENT_READY_STATES = ['Allocated', 'None', 'Unreadable', 'Unavailable'] as const
+export type ShipmentReadyState = (typeof SHIPMENT_READY_STATES)[number]
+
+/**
+ * H-8 / YOL-D143 (#1189 7873662869): one line's "açık kalan" (API-41's open remainder, decimal text in the line's order unit)
+ * and "hazır" (the allocation owner's active physical allocation, kg) — the same figures as Raporlar → Sevkiyat raporu.
+ * `remaining` only with `Measured`; `unmeasuredReason` only with `Unmeasured`; `readyKg`/`readyCount` only with `Allocated`
+ * (positive) or `None` ("0", 0).
+ */
+export interface ShipmentStatusLine {
+  readonly lineId: string
+  readonly lineNo: number
+  readonly orderUnitId: string
+  readonly unitCode: string
+  readonly remainingState: ShipmentRemainingState
+  readonly remaining: string | null
+  readonly unmeasuredReason: ShipmentUnmeasuredReason | null
+  readonly readyState: ShipmentReadyState
+  readonly readyKg: string | null
+  readonly readyCount: number | null
+}
+
+export interface ShipmentStatus {
+  readonly draftVersion: string
+  readonly lines: readonly ShipmentStatusLine[]
 }
 
 /** DEC-SAL-005: GET — every line's loading facts, read by the server from the loading owner (Logistics) (#684). */
@@ -1587,6 +1623,55 @@ export function decodeDeliveryProgress(value: unknown, detail: DraftDetail): Del
     })
   }
   return { draftVersion: response.draftVersion, lines }
+}
+
+const SHIPMENT_STATUS_LINE_KEYS = ['lineId', 'lineNo', 'orderUnitId', 'unitCode', 'remainingState', 'remaining', 'unmeasuredReason',
+  'readyState', 'readyKg', 'readyCount'] as const
+
+/**
+ * H-8: `SalesOrderDraftShipmentStatusResponse`, read exactly — and only as the status OF `detail`: the same version, every line of
+ * the detail once in its order with its own id, number and order unit. Each state carries exactly its own fields (a figure where
+ * the state says there is none, or none where it says there is one, refuses the whole answer). Decimal text stays text.
+ */
+export function decodeShipmentStatus(value: unknown, detail: DraftDetail): ShipmentStatus | null {
+  const response = exact(value, ['draftVersion', 'lines'])
+  if (
+    response === null || response.draftVersion !== detail.draft.version ||
+    !Array.isArray(response.lines) || response.lines.length !== detail.lines.length
+  ) return null
+  const lines: ShipmentStatusLine[] = []
+  for (const [index, entry] of response.lines.entries()) {
+    const o = exact(entry, SHIPMENT_STATUS_LINE_KEYS)
+    const line = detail.lines[index]
+    if (
+      o === null || !isRevisionId(o.lineId) || o.lineId.toLowerCase() !== line.lineId.toLowerCase() ||
+      o.lineNo !== line.lineNo || !isRevisionId(o.orderUnitId) || o.orderUnitId.toLowerCase() !== line.orderUnitId.toLowerCase() ||
+      typeof o.unitCode !== 'string' || o.unitCode.trim() === '' || o.unitCode.trim() !== o.unitCode ||
+      !isOneOf(o.remainingState, SHIPMENT_REMAINING_STATES) || !isOneOf(o.readyState, SHIPMENT_READY_STATES)
+    ) return null
+    const measured = o.remainingState === 'Measured'
+    const unmeasured = o.remainingState === 'Unmeasured'
+    if (
+      (measured ? !isRevisionDecimal(o.remaining, false) : o.remaining !== null) ||
+      (unmeasured ? !isOneOf(o.unmeasuredReason, SHIPMENT_UNMEASURED_REASONS) : o.unmeasuredReason !== null)
+    ) return null
+    if (o.readyState === 'Allocated') {
+      if (!isRevisionDecimal(o.readyKg, true) || !isCountOfLines(o.readyCount) || o.readyCount < 1) return null
+    } else if (o.readyState === 'None') {
+      if (o.readyKg !== '0' || o.readyCount !== 0) return null
+    } else if (o.readyKg !== null || o.readyCount !== null) return null
+    lines.push({
+      lineId: o.lineId, lineNo: o.lineNo, orderUnitId: o.orderUnitId, unitCode: o.unitCode,
+      remainingState: o.remainingState, remaining: measured ? o.remaining as string : null,
+      unmeasuredReason: unmeasured ? o.unmeasuredReason as ShipmentUnmeasuredReason : null,
+      readyState: o.readyState, readyKg: o.readyKg as string | null, readyCount: o.readyCount as number | null,
+    })
+  }
+  return { draftVersion: response.draftVersion, lines }
+}
+
+function isOneOf<T extends string>(v: unknown, values: readonly T[]): v is T {
+  return typeof v === 'string' && (values as readonly string[]).includes(v)
 }
 
 /**

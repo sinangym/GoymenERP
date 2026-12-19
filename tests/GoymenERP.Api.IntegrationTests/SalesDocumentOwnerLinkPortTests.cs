@@ -171,6 +171,9 @@ public sealed class SalesDocumentOwnerLinkPortTests
         public Task<SalesOrderDraftDeliveryProgressResponse> GetDraftDeliveryProgressAsync(Guid draftId,
             CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
+        public Task<SalesOrderDraftShipmentStatusResponse> GetDraftShipmentStatusAsync(Guid draftId,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
         public Task<SalesOrderDraftLoadingProgressResponse> GetDraftLoadingProgressAsync(Guid draftId,
             CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
