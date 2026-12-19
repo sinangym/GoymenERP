@@ -68,11 +68,6 @@
     <Project Path="src/backend/Modules/Organization/GoymenERP.Modules.Organization.Domain/GoymenERP.Modules.Organization.Domain.csproj" />
     <Project Path="src/backend/Modules/Organization/GoymenERP.Modules.Organization.Infrastructure/GoymenERP.Modules.Organization.Infrastructure.csproj" />
   </Folder>
-  <Folder Name="/src/backend/Modules/Printing/">
-    <Project Path="src/backend/Modules/Printing/GoymenERP.Modules.Printing.Application/GoymenERP.Modules.Printing.Application.csproj" />
-    <Project Path="src/backend/Modules/Printing/GoymenERP.Modules.Printing.Domain/GoymenERP.Modules.Printing.Domain.csproj" />
-    <Project Path="src/backend/Modules/Printing/GoymenERP.Modules.Printing.Infrastructure/GoymenERP.Modules.Printing.Infrastructure.csproj" />
-  </Folder>
   <Folder Name="/src/backend/Modules/Product/">
     <Project Path="src/backend/Modules/Product/GoymenERP.Modules.Product.Application/GoymenERP.Modules.Product.Application.csproj" />
     <Project Path="src/backend/Modules/Product/GoymenERP.Modules.Product.Domain/GoymenERP.Modules.Product.Domain.csproj" />
@@ -128,7 +123,6 @@
     <Project Path="tests/GoymenERP.Logistics.UnitTests/GoymenERP.Logistics.UnitTests.csproj" />
     <Project Path="tests/GoymenERP.DocumentGeneration.Pdf.Tests/GoymenERP.DocumentGeneration.Pdf.Tests.csproj" />
     <Project Path="tests/GoymenERP.Documents.UnitTests/GoymenERP.Documents.UnitTests.csproj" />
-    <Project Path="tests/GoymenERP.Printing.UnitTests/GoymenERP.Printing.UnitTests.csproj" />
     <Project Path="tests/GoymenERP.Reporting.UnitTests/GoymenERP.Reporting.UnitTests.csproj" />
     <Project Path="tests/GoymenERP.Work.UnitTests/GoymenERP.Work.UnitTests.csproj" />
   </Folder>

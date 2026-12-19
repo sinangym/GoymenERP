@@ -1,16 +1,16 @@
 using GoymenERP.Modules.Audit.Infrastructure.Persistence;
 using GoymenERP.Modules.Finance.Contracts;
+using GoymenERP.Modules.Finance.Infrastructure;
 using GoymenERP.Modules.Printing.Application.Contracts;
 using GoymenERP.Modules.Printing.Infrastructure;
 using GoymenERP.Modules.Printing.Infrastructure.Inbox;
 using GoymenERP.Modules.Work.Infrastructure;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace GoymenERP.Api.PrintingRuntime;
 
 /// <summary>
 /// AG-112/AG-113 host composition: the print module with the audit interceptor (as every module), the Finance switch
-/// (<see cref="FinanceReceiptAutoPrintOptionsV1"/>, <c>Finance:ReceiptAutoPrint:Enabled</c>, default OFF) and the inbox
+/// (<see cref="FinanceReceiptAutoPrintOptionsV1"/>: <c>Finance:ReceiptAutoPrint:Enabled</c> default OFF and <c>…:Trigger</c> default None — OPEN-PRINT-03) and the inbox
 /// consumer of Finance's dekont event. The development printer adapter only in Development/Testing; everywhere else the
 /// fail-closed adapter (jobs fail visibly until a real printer adapter is approved — OPEN-PRINT-01).
 /// <para>
@@ -27,8 +27,8 @@ public static class PrintingHostComposition
     {
         ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(environment);
-        services.TryAddSingleton(new FinanceReceiptAutoPrintOptionsV1(
-            configuration.GetValue<bool>(FinanceReceiptAutoPrintOptionsV1.EnabledKey)));
+        // Switch off and trigger point None by default (OPEN-PRINT-03): no event, no automatic job until decided.
+        services.AddFinanceReceiptAutoPrint(configuration);
         services.AddPrintingModule(
             configuration,
             (provider, options) => options.AddInterceptors(provider.GetRequiredService<AuditSaveChangesInterceptor>()),

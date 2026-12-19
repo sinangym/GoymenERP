@@ -13,13 +13,17 @@ public sealed partial class ManualBankPaymentServiceTests
 {
     private static readonly Guid SecondDocument = Guid.Parse("88888888-8888-4888-8888-888888888888");
 
+    /// <summary>The written candidate point; NOT the selected one (OPEN-PRINT-03).</summary>
+    private static readonly FinanceReceiptAutoPrintOptionsV1 Candidate =
+        new(true, FinanceReceiptAutoPrintTriggerV1.ManualBankPaymentDraftDocumentNamed);
+
     [Fact]
-    public async Task Receipt_auto_print_publishes_one_event_when_the_preparer_first_names_a_dekont()
+    public async Task Candidate_point_publishes_one_event_when_the_preparer_first_names_a_dekont()
     {
         await using var run = await Run.StartAsync();
         await using var maker = run.Scope("maker", new AllowAll(),
             new DocumentPort(ManualBankPaymentDocumentValidationOutcome.Found, "3"),
-            receiptAutoPrint: new FinanceReceiptAutoPrintOptionsV1(true));
+            receiptAutoPrint: Candidate);
 
         var unlinked = await maker.Service.DraftSaveAsync(maker.Context, Key("auto-print-unlinked"), Draft(),
             CancellationToken.None);
@@ -63,12 +67,12 @@ public sealed partial class ManualBankPaymentServiceTests
     }
 
     [Fact]
-    public async Task Receipt_auto_print_publishes_again_only_for_a_different_document()
+    public async Task Candidate_point_publishes_again_only_for_a_different_document()
     {
         await using var run = await Run.StartAsync();
         await using var maker = run.Scope("maker", new AllowAll(),
             new DocumentPort(ManualBankPaymentDocumentValidationOutcome.Found, "1"),
-            receiptAutoPrint: new FinanceReceiptAutoPrintOptionsV1(true));
+            receiptAutoPrint: Candidate);
 
         var first = await maker.Service.DraftSaveAsync(maker.Context, Key("auto-print-first"),
             Draft(new ManualBankPaymentLinkedDocumentRequest(Document, "1")), CancellationToken.None);
@@ -88,15 +92,24 @@ public sealed partial class ManualBankPaymentServiceTests
         Assert.Contains(SecondDocument, documents);
     }
 
+    public static TheoryData<FinanceReceiptAutoPrintOptionsV1?> SwitchedOff => new()
+    {
+        null,
+        new FinanceReceiptAutoPrintOptionsV1(false, FinanceReceiptAutoPrintTriggerV1.ManualBankPaymentDraftDocumentNamed),
+        // Enabled without a chosen trigger point (the default until OPEN-PRINT-03 is decided) publishes nothing.
+        new FinanceReceiptAutoPrintOptionsV1(true),
+        new FinanceReceiptAutoPrintOptionsV1(true, FinanceReceiptAutoPrintTriggerV1.None),
+    };
+
     [Theory]
-    [InlineData(false)]
-    [InlineData(null)]
-    public async Task Receipt_auto_print_switched_off_publishes_nothing(bool? enabled)
+    [MemberData(nameof(SwitchedOff))]
+    public async Task Receipt_auto_print_switched_off_or_without_a_chosen_point_publishes_nothing(
+        FinanceReceiptAutoPrintOptionsV1? options)
     {
         await using var run = await Run.StartAsync();
         await using var maker = run.Scope("maker", new AllowAll(),
             new DocumentPort(ManualBankPaymentDocumentValidationOutcome.Found, "1"),
-            receiptAutoPrint: enabled is { } value ? new FinanceReceiptAutoPrintOptionsV1(value) : null);
+            receiptAutoPrint: options);
 
         var saved = await maker.Service.DraftSaveAsync(maker.Context, Key("auto-print-off"),
             Draft(new ManualBankPaymentLinkedDocumentRequest(Document, "1")), CancellationToken.None);
@@ -111,12 +124,12 @@ public sealed partial class ManualBankPaymentServiceTests
     [InlineData(ManualBankPaymentDocumentValidationOutcome.Denied)]
     [InlineData(ManualBankPaymentDocumentValidationOutcome.VersionConflict)]
     [InlineData(ManualBankPaymentDocumentValidationOutcome.Unavailable)]
-    public async Task Receipt_auto_print_publishes_nothing_when_the_dekont_is_refused(
+    public async Task Candidate_point_publishes_nothing_when_the_dekont_is_refused(
         ManualBankPaymentDocumentValidationOutcome refusal)
     {
         await using var run = await Run.StartAsync();
         await using var maker = run.Scope("maker", new AllowAll(), new DocumentPort(refusal),
-            receiptAutoPrint: new FinanceReceiptAutoPrintOptionsV1(true));
+            receiptAutoPrint: Candidate);
 
         var saved = await maker.Service.DraftSaveAsync(maker.Context, Key("auto-print-refused"),
             Draft(new ManualBankPaymentLinkedDocumentRequest(Document, "expected-v7")), CancellationToken.None);

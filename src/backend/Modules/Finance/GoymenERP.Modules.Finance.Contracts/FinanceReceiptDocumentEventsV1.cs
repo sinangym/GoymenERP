@@ -14,9 +14,8 @@ public static class FinanceReceiptDocumentEventsV1
     public const int SchemaVersion = 1;
 
     /// <summary>
-    /// The record kinds whose submission carries a dekont today: the manual bank payment, whose draft (the preparer's own
-    /// command; the approver must be another person) names its bank-slip document. OPEN-PRINT-03 / NEEDS-SINAN: whether
-    /// other record kinds (expense payment, bank receipt) join, and at which of their commands.
+    /// The record kind whose candidate trigger point is written (the manual bank payment). OPEN-PRINT-03 / NEEDS-SINAN:
+    /// which command of the bank payment, the expense payment and the bank receipt counts as "sent to approval".
     /// </summary>
     public const string ManualBankPaymentSourceKind = "finance.manual-bank-payment";
 }
@@ -34,10 +33,31 @@ public sealed record FinanceReceiptDocumentSubmittedV1(
     DateTimeOffset SubmittedAtUtc);
 
 /// <summary>
-/// The switch (K-05 "bayrak/ayar arkasında gelir; kapatmak yeterli"). Off (or not registered) → nothing is published and
-/// no print job can be created. Turning it off later stops new jobs; nothing already recorded is deleted.
+/// The command that counts as "the preparer successfully sent the record to approval" (K-05). NOT DECIDED
+/// (OPEN-PRINT-03, NEEDS-SINAN): for the bank payment, the expense payment and the bank receipt it is not yet chosen which
+/// command is the submission. <see cref="None"/> is the default and publishes nothing.
+/// <see cref="ManualBankPaymentDraftDocumentNamed"/> is a candidate that is written and tested but NOT SELECTED: the
+/// coordinator noted (19 December 2026) that a draft save naming a dekont is not the decision's "sent to approval".
 /// </summary>
-public sealed record FinanceReceiptAutoPrintOptionsV1(bool Enabled)
+public enum FinanceReceiptAutoPrintTriggerV1
+{
+    None = 0,
+
+    /// <summary>Candidate, not selected: the bank payment draft save that names a new dekont.</summary>
+    ManualBankPaymentDraftDocumentNamed = 1,
+}
+
+/// <summary>
+/// The switch (K-05 "bayrak/ayar arkasında gelir; kapatmak yeterli"). Off, not registered, or no trigger point chosen →
+/// nothing is published and no print job can be created. Turning it off later stops new jobs; nothing recorded is deleted.
+/// </summary>
+public sealed record FinanceReceiptAutoPrintOptionsV1(
+    bool Enabled,
+    FinanceReceiptAutoPrintTriggerV1 Trigger = FinanceReceiptAutoPrintTriggerV1.None)
 {
     public const string EnabledKey = "Finance:ReceiptAutoPrint:Enabled";
+    public const string TriggerKey = "Finance:ReceiptAutoPrint:Trigger";
+
+    public bool Publishes(FinanceReceiptAutoPrintTriggerV1 point) =>
+        Enabled && point != FinanceReceiptAutoPrintTriggerV1.None && Trigger == point;
 }

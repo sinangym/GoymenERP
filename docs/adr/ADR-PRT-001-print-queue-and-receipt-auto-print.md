@@ -42,10 +42,12 @@ olarak yazar ama seçmez: OPEN-PRINT-01.**
 - Bir kez: otomatik iş için `TriggerKey = SHA-256(şirket | tetikleyici | belge)`; `UX_PrintJobs_AutomaticTrigger`
   filtreli benzersiz indeks. Kaynak kayıt ve sürümü anahtara **girmez**: olay yeniden teslimi, taslağın yeniden
   kaydı ya da aynı dosyanın ikinci kayda bağlanması ikinci otomatik iş üretmez.
-- Tetikleyici (AG-113): Finance, banka ödemesi taslağında hazırlayan **yeni bir dekont adlandırdığında** aynı kayıtta
-  `finance.receipt-document.submitted-for-approval.v1` olayını outbox'a yazar (`Finance:ReceiptAutoPrint:Enabled`,
-  varsayılan **kapalı**). Olay tutar, IBAN veya cari taşımaz. Printing'in inbox tüketicisi olayı katı çözer ve tek iş
-  üretir; başka belge türü veya olay tetiklemez.
+- Tetikleyici (AG-113): Finance, seçilen "onaya gönderme" komutunun kaydıyla aynı işlemde
+  `finance.receipt-document.submitted-for-approval.v1` olayını outbox'a yazar. Olay tutar, IBAN veya cari taşımaz.
+  Printing'in inbox tüketicisi olayı katı çözer ve tek iş üretir; başka belge türü veya olay tetiklemez. Tetikleme noktası
+  **yapılandırılabilir ve seçilmedi** (`Finance:ReceiptAutoPrint:Trigger`, varsayılan `None`; anahtar
+  `Finance:ReceiptAutoPrint:Enabled` varsayılan kapalı). Yazılı tek aday — banka ödemesi taslağına yeni dekont
+  adlandırılması — K-05'in "onaya başarıyla gönderdiğinde" karşılığı sayılmadı (koordinatör, 19 Aralık).
 - İçerik: yalnız `PrintContentMode.OriginalOnly`, tek kopya; istek sözleşmesinde kapak/özet/filigran alanı yoktur.
 - Gönderim: iş önce beklenen sürümle **sahiplenilir** (claim), sonra `IPrinterDispatchPortV1` bir kez çağrılır, sonuç
   kaydedilir. Yazıcı yanıtı asla istisna olarak fırlatılmaz; finans kaydı etkilenmez.
@@ -65,9 +67,9 @@ olarak yazar ama seçmez: OPEN-PRINT-01.**
   sürücü, ağ, kimlik bilgisi/secret.
 - **OPEN-PRINT-02** Yazıcı yönlendirme: bugün tek ayar anahtarı `Printing:AutomaticReceiptPrinterKey` ("muhasebe" gibi);
   şirket/şube/kullanıcı bazlı izinli yazıcı listesi ve sürümlü kural sonraki iş. Hedef yoksa iş görünür hataya düşer.
-- **OPEN-PRINT-03** Tetikleyen kayıtlar ve komut: banka ödemesinde ayrı "onaya sun" komutu yok (Taslak → Onay → Kayıt);
-  tetik hazırlayanın taslak kaydına bağlandı. Masraf ödemesi (önce kayıt, sonra onay) ve banka tahsilatı dahil olsun mu,
-  hangi komutta? `NEEDS-SINAN` olarak koordinatöre iletildi.
+- **OPEN-PRINT-03** Tetikleme noktası: banka ödemesi, masraf ödemesi ve banka tahsilatında hangi komut "onaya başarıyla
+  gönderme" sayılır? Banka ödemesinde ayrı "onaya sun" komutu yok (Taslak → Onay → Kayıt). Karar gelene kadar nokta
+  `None`; taslak adayı seçilmedi. Koordinatör Sinan'a iletti.
 - **OPEN-PRINT-04** "Basıldı" teyidinin kanıtı: yazıcı kabulü ≠ kâğıt çıktısı. Bugün teyit yazıcı başındaki kişinin
   `printing.jobs.confirm` ile girdiği kayıttır; aracı/yazıcı geri bildirimi kabul edilecek mi?
 - **OPEN-PRINT-05** Otomatik yeniden deneme: bugün yalnız elle yeniden deneme var; sayılı otomatik deneme ve gecikme
@@ -92,7 +94,7 @@ olarak yazar ama seçmez: OPEN-PRINT-01.**
 
 ## Test ve kanıt
 
-Yazıldı, **çalıştırılmadı** (yazım ortamında dotnet/node_modules yok):
+Yazıldı; **derlenmedi, tip denetimi yapılmadı, çalıştırılmadı** (19 Aralık yetki sınırı):
 `tests/GoymenERP.Printing.UnitTests` (alan kuralları, servis davranışı, tüketici çözümü + Finance sözleşme eşliği,
 kalıcılık modeli ve Down guard), `tests/GoymenERP.Finance.UnitTests/ManualBankPaymentServiceTests.ReceiptAutoPrint.cs`,
 `src/frontend/goymen-erp-web/src/print/*.test.ts(x)`. Gerçek SQL kanıtları (filtreli benzersiz indeks, eşzamanlı iki

@@ -174,10 +174,12 @@ public sealed partial class ManualBankPaymentService(
         Audit(context, metadata, row, envelopes.Draft,
             versionBefore is null ? "finance.manual-bank-payment.created.v1" : "finance.manual-bank-payment.updated.v1",
             versionBefore is null ? "Create" : "Update", versionBefore, before);
-        // K-05 / AG-113: the preparer's draft names its original dekont and waits for another person's approval. Only a
-        // newly named document is published (same save, rolled back with the command); a re-save of the same document
-        // publishes nothing, and the print module prints one document automatically at most once anyway.
-        if (receiptAutoPrint is { Enabled: true } && linked.Reference is { } dekont && documentBefore != dekont.DocumentId)
+        // K-05 / AG-113 CANDIDATE trigger point, NOT SELECTED (OPEN-PRINT-03): publishes only when this exact point is
+        // configured. Only a newly named document is published (same save, rolled back with the command); a re-save of the
+        // same document publishes nothing, and the print module prints one document automatically at most once anyway.
+        if (receiptAutoPrint is not null
+            && receiptAutoPrint.Publishes(FinanceReceiptAutoPrintTriggerV1.ManualBankPaymentDraftDocumentNamed)
+            && linked.Reference is { } dekont && documentBefore != dekont.DocumentId)
             FinanceReceiptDocumentOutboxV1.Submitted(dbContext, context, FinanceReceiptDocumentEventsV1.ManualBankPaymentSourceKind,
                 row.Id, row.Version, row.CompanyId, dekont, now);
         if (await FenceAsync(context, FinanceAction.SaveManualBankPaymentDraft, row.Id, cancellationToken)
