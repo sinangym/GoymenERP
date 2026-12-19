@@ -1,6 +1,6 @@
-# Rol–Yetki Taslağı v1.4.7 (bütün modüller)
+# Rol–Yetki Taslağı v1.4.8 (bütün modüller)
 
-- **Durum:** TASLAK v1.4.7 (v1.4.7: AI-D81/AI-D92 açılış notları, rol hücreleri değişmez) (v1.4.6: Issue #1189 SINAN-CEVAP 7657376509 md.8 ve 7657448424 md.1 yansıtıldı) (v1.4.5: ROL-D41, ROL-D43–ROL-D47 yansıtıldı) (v1.4.4: ROL-D31–ROL-D38 ve FNS-D151 yansıtıldı; ROL-D40–ROL-D42 anıldı, rol içeriğini değiştirmez) (v1.4.3: WP3, ROL-D27 yönetim izni önerisi eklendi) (v1.4.1: ROL-D25 banka ekstresi izinleri, §2.4; v1.4: ROL-D24 izin → rol önerileri eklendi, §2.4; v1.3: yeni kayıtlı 5 izin öneri olarak eklendi, plan D12 / WP16). Sinan'ın S-01–S-20 cevaplarıyla (ROL-D1–ROL-D20,
+- **Durum:** TASLAK v1.4.8 (v1.4.8: iki kasa onay izni katalog satırı, rol önerisi yok) (v1.4.7: AI-D81/AI-D92 açılış notları, rol hücreleri değişmez) (v1.4.6: Issue #1189 SINAN-CEVAP 7657376509 md.8 ve 7657448424 md.1 yansıtıldı) (v1.4.5: ROL-D41, ROL-D43–ROL-D47 yansıtıldı) (v1.4.4: ROL-D31–ROL-D38 ve FNS-D151 yansıtıldı; ROL-D40–ROL-D42 anıldı, rol içeriğini değiştirmez) (v1.4.3: WP3, ROL-D27 yönetim izni önerisi eklendi) (v1.4.1: ROL-D25 banka ekstresi izinleri, §2.4; v1.4: ROL-D24 izin → rol önerileri eklendi, §2.4; v1.3: yeni kayıtlı 5 izin öneri olarak eklendi, plan D12 / WP16). Sinan'ın S-01–S-20 cevaplarıyla (ROL-D1–ROL-D20,
   `docs/decisions/SINAN_KARARLARI_2026-11-22_ROL_YETKI.md`) ve Y-01–Y-05 cevaplarıyla (ROL-D21–ROL-D23, AI-D36,
   `docs/decisions/SINAN_KARARLARI_2026-11-22_EK_SORULAR.md`) güncellendi. Bu belge **karar değildir**; yeni karar kimliği
   üretmez, `KARAR_SICILI.md`'yi, `docs/decisions/**`'ı, seed'i, manifesti veya kodu değiştirmez.
@@ -10,6 +10,19 @@
   kişi listesiyle Sinan'a yeniden sunulur (ROL kararları "Sınırlar").
 - **Makine-okunur eş:** [`ROL_YETKI_TASLAGI_v1.csv`](ROL_YETKI_TASLAGI_v1.csv) — her izin için bir satır; §2.3 matrisi o
   dosyadan üretilmiştir. Çelişki olursa CSV'deki hücre esas alınır ve belge yeniden üretilir.
+
+## v1.4.8 değişiklik özeti (19 Aralık 2026)
+
+Dayanak: FNS-D210 (`SINAN_KARARLARI_2026-12-14_KASA.md`, K6) ve FNS-D208/D221 (`…_2026-12-15_KASA_EK3.md`). Kayıtlı izin
+kümesine iki onay izni eklendi: `finance.manual-receipt.approve` (#1414, kayıt sonrası tahsilat onayı) ve
+`finance.cash-transfers.approve` (#1441, virman ve döviz bozdurma onayı).
+
+- İki satır yalnız **katalog** kaydıdır: §2.3 Finans tablosu, §2.2 ve CSV. Durumları `YOK`; hiçbir rol hücresine öneri
+  yazılmadı, çünkü iki kararın "Sınırlar" bölümü rol atamasını `NEEDS-SINAN` olarak bırakır. Critical değildir,
+  yalnız şirket genelidir (kayıttaki sınıf).
+- Rol, seed, grant ve Critical sınıfı değişmez. Rol önerisi ve atama Sinan'ın grant kartı kararını bekler.
+- **Sayılar** (CSV'den sayıldı): 329 izin · IK 16 · KARARLI 111 · KISMEN 13 · YOK 5 · ÖNERİ 184. Rol sütunlarının
+  sayıları değişmez.
 
 ## v1.4.7 değişiklik özeti (15 Aralık 2026)
 
@@ -192,7 +205,7 @@ atanmaz, seed değişmez. ROL-D21–ROL-D23 v1.2'de yansıtılmıştı; v1.3'te 
 
 | Kaynak | Ne alındı |
 |---|---|
-| `src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs` | Bütün izin sabitleri: **327** (`All` kümesi 327; **17 Critical**; 312 yalnız şirket geneli — CSV sütunu; tren-8 envanter satırlarıyla CSV'den yeniden sayıldı) |
+| `src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs` | Bütün izin sabitleri: **329** (`All` kümesi 329; **17 Critical**; 314 yalnız şirket geneli — CSV sütunu; tren-8 envanter satırlarıyla CSV'den yeniden sayıldı) |
 | `src/backend/GoymenERP.Api/Seed/identity-seed.json` | Mevcut 5 sistem rolü (§6) |
 | `docs/security/PERSONA_GRANT_MATRISI_KARTI_v0.md` | Kararlı persona eşlemeleri (SAT-D141…D205, SAT-D187…D197, ALS-D53…D73, K4) |
 | `docs/delivery/SATIS_ROL_YETKI_ONERISI_v1.md` | Satış önerisi (SAT-D230 ile onaylı satırlar) |
@@ -208,7 +221,7 @@ da gerekçedeki ek koşul) · `IK` = Critical; taslak vermez, bu rol yalnız ins
 kararlı çekirdek + öneri uzantısı. **ÖNERİ** = kararlarda persona kümesi yok. **IK** = Critical, insan kapısı. **YOK** =
 hiçbir role önerilmez.
 
-**Özet sayılar (CSV'den sayıldı; tren-8 envanter satırları dahil):** 327 izinden **307**'si en az bir role önerildi (`+` veya `K`); **20**'si hiçbir role önerilmedi (16'sı yalnız `IK` adayı taşır). Durum dağılımı: IK 16 · KARARLI 111 · KISMEN 13 · YOK 3 · ÖNERİ 184. Atama yapılmadı.
+**Özet sayılar (CSV'den sayıldı; tren-8 envanter satırları dahil):** 329 izinden **307**'si en az bir role önerildi (`+` veya `K`); **22**'si hiçbir role önerilmedi (16'sı yalnız `IK` adayı taşır). Durum dağılımı: IK 16 · KARARLI 111 · KISMEN 13 · YOK 5 · ÖNERİ 184. Atama yapılmadı.
 
 ## 1. Standart roller
 
@@ -262,7 +275,7 @@ bazında** atanır (§4).
 
 GM'nin sayısı yüksek kalır, çünkü ROL-D3 gereği her müdür onayının yedek onaycısıdır ve müdürlerin okumalarını taşır.
 
-### 2.2 Hiçbir role önerilmeyen izinler (20)
+### 2.2 Hiçbir role önerilmeyen izinler (22)
 
 | İzin | Neden / insan kapısı adayı |
 |---|---|
@@ -276,12 +289,13 @@ GM'nin sayısı yüksek kalır, çünkü ROL-D3 gereği her müdür onayının y
 | `counterparty.parties.tax-identity.approve` | Critical. Muhasebe Müdürü, yedeği GM; hazırlayandan farklı kişi. ROL-D44: rol paketine girer. |
 | `ai.email.send` | AI-D55/D56: kayda bağlı somut gönderimin insan onayı; hiçbir role öneri yok (29 Kasım C7 eki). |
 | `purchasing.unordered-service-control.decide` | ALS-D133: gerçek yetkili insan tarafından atanır; otomatik öneri yok (29 Kasım hizmet kabul eki). |
+| `finance.manual-receipt.approve`, `finance.cash-transfers.approve` | FNS-D210 / FNS-D208, D221: kayıt sonrası tahsilat ve virman onayı; kaydeden onaylayamaz. Rol ataması NEEDS-SINAN; hiçbir role öneri yok (v1.4.8). |
 
 Kayıtta Critical olmayıp yalnız Sistem Yöneticisi'ne önerilen 5 ad: `settings.policies.publish-critical` (ROL-D22),
 `settings.login-rate-limit.manage`, `settings.segregation-of-duties.manage`, `settings.notification-retention.manage`,
 `identity.users.manage`.
 
-### 2.3 Matrisin tamamı (v1.4.7, CSV eşliği)
+### 2.3 Matrisin tamamı (v1.4.8, CSV eşliği)
 
 Yalnız öneri: izin ataması veya seed değişikliği değildir. `IK` insan kapısında adaydır.
 
@@ -387,7 +401,7 @@ Yalnız öneri: izin ataması veya seed değişikliği değildir. `IK` insan kap
 | `inventory.opening-stock.approve` | K | · | · | · | · | · | · | · | · | · | · | · | K | · | · | · | KARARLI | ROL-D32 + ROL-D45: açılış stok sayımı dosyasını GM onaylar, Finans Müdürü yedek onaycı; hazırlayan (OPM, ROL-D41) onaylayamaz (YOL-D51). |
 | `inventory.average-cost.read` | + | · | + | · | · | · | · | · | · | · | · | · | · | · | + | · | ÖNERİ | ROL-D24; satış marjı izni ayrı kalır (`sales.orders.margin.read`, ROL-D21). |
 
-### Finans (60 izin)
+### Finans (62 izin)
 
 | İzin | GM | SAT | SATM | ALM | ALMM | OPM | DEPO | KNT | UPL | UOP | KAL | FIN | FINM | MUH | MUHM | SYS | Durum | Gerekçe |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -423,6 +437,7 @@ Yalnız öneri: izin ataması veya seed değişikliği değildir. `IK` insan kap
 | `finance.manual-receipt.record` | · | · | · | · | · | · | · | · | · | · | · | + | · | · | · | · | KARARLI | ROL-D9: tahsilat kaydı Finans rolünde. Onay adımı yok (ROL-D11 kabul). |
 | `finance.manual-receipt.reverse.propose` | · | · | · | · | · | · | · | · | · | · | · | + | · | · | · | · | ÖNERİ | SAT-D196. |
 | `finance.manual-receipt.reverse.approve` | K | · | · | · | · | · | · | · | · | · | · | · | K | · | · | · | ÖNERİ | SAT-D196/D197; öneren onaylayamaz. |
+| `finance.manual-receipt.approve` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | YOK | FNS-D210 (Sinan 14 Aralık 2026, KASA K6): kayıt sonrası tahsilat onayı (banka ve kasa için ortak ad); kaydeden onaylayamaz (FNS-D204). Rol ataması NEEDS-SINAN (KASA Sınırlar); hiçbir role öneri yok. |
 | `finance.manual-bank-payment.draft.save` | · | · | · | · | · | · | · | · | · | · | · | + | · | · | · | · | ÖNERİ | SAT-D196 (oluşturma). |
 | `finance.manual-bank-payment.draft.read` | + | · | · | · | · | · | · | · | · | · | · | + | + | · | · | · | ÖNERİ | Oluşturma + onayın gerektirdiği okuma (SAT-D197). |
 | `finance.manual-bank-payment.approve` | K | · | · | · | · | · | · | · | · | · | · | · | K | · | · | · | ÖNERİ | SAT-D196/D197; hazırlayan onaylayamaz. Banka hesabı öneren kişi bu onayı almamalı. |
@@ -435,6 +450,7 @@ Yalnız öneri: izin ataması veya seed değişikliği değildir. `IK` insan kap
 | `finance.expense-payment.record` | · | · | · | · | · | · | · | · | · | · | · | + | · | · | · | · | ÖNERİ | Onaylı masrafın kaydı; NEEDS-SINAN (kart 'record' kuralı). |
 | `finance.cash-transfers.read` | + | · | · | · | · | · | · | · | · | · | · | + | + | · | · | · | ÖNERİ | Virman okuması. |
 | `finance.cash-transfers.commit` | · | · | · | · | · | · | · | · | · | · | · | + | · | · | · | · | KARARLI | ROL-D11: tek adımda kalır (kabul edilen risk, SoD-12). |
+| `finance.cash-transfers.approve` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | YOK | FNS-D208/D221 (Sinan 14–15 Aralık 2026, KASA K5 ve EK3): virman ve döviz bozdurma onayı; kaydeden onaylayamaz. Rol ataması NEEDS-SINAN (EK3 Sınırlar); hiçbir role öneri yok. |
 | `finance.customer-instrument.read` | + | · | · | · | · | · | · | · | · | · | · | + | + | · | · | · | ÖNERİ | Çek/senet okuması. |
 | `finance.customer-instrument.amount.read` | + | · | · | · | · | · | · | · | · | · | · | + | + | · | · | · | ÖNERİ | Çek/senet tutarı. |
 | `finance.customer-instrument.receive` | · | · | · | · | · | · | · | · | · | · | · | + | · | · | · | · | KARARLI | ROL-D11: çek/senet kayıtları tek adımda kalır. |

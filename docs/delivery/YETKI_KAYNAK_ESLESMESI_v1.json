@@ -2,10 +2,10 @@
   "version": "1.0",
   "source_commit": "01822f12dfb67e8fb80d3763f78ee101a70b8e10",
   "source_path": "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs",
-  "count": 327,
+  "count": 329,
   "critical_count": 17,
-  "company_wide_count": 312,
-  "role_matrix_rows": 327,
+  "company_wide_count": 314,
+  "role_matrix_rows": 329,
   "original_matrix_rows": 306,
   "added_proposal_rows": [
     "counterparty.parties.group-company-link.update",
@@ -10975,6 +10975,37 @@
       "notes": "Lexical navigation only: a reference is not proof of an endpoint guard, grant or effective user access."
     },
     {
+      "permission": "finance.manual-receipt.approve",
+      "constant": "FinanceManualReceiptApprove",
+      "critical": false,
+      "company_wide_only": true,
+      "role_proposals": {},
+      "proposal_status": "YOK",
+      "evidence": {
+        "backend": {
+          "occurrences": 1,
+          "locations": [
+            "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Contracts/FinancePermissionNames.cs:31"
+          ]
+        },
+        "frontend": {
+          "occurrences": 0,
+          "locations": []
+        },
+        "test": {
+          "occurrences": 0,
+          "locations": []
+        },
+        "capability": {
+          "occurrences": 0,
+          "locations": []
+        }
+      },
+      "semantic_authorization": "NOT_VERIFIED",
+      "sensitive_field_behavior": "OWNER_REVIEW_REQUIRED",
+      "notes": "Lexical navigation only: a reference is not proof of an endpoint guard, grant or effective user access."
+    },
+    {
       "permission": "finance.manual-bank-payment.draft.save",
       "constant": "FinanceManualBankPaymentDraftSave",
       "critical": false,
@@ -11466,6 +11497,37 @@
           "locations": [
             "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Shell/FinanceShellCapabilityProvider.cs:220"
           ]
+        }
+      },
+      "semantic_authorization": "NOT_VERIFIED",
+      "sensitive_field_behavior": "OWNER_REVIEW_REQUIRED",
+      "notes": "Lexical navigation only: a reference is not proof of an endpoint guard, grant or effective user access."
+    },
+    {
+      "permission": "finance.cash-transfers.approve",
+      "constant": "FinanceCashTransfersApprove",
+      "critical": false,
+      "company_wide_only": true,
+      "role_proposals": {},
+      "proposal_status": "YOK",
+      "evidence": {
+        "backend": {
+          "occurrences": 1,
+          "locations": [
+            "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Contracts/FinancePermissionNames.cs:55"
+          ]
+        },
+        "frontend": {
+          "occurrences": 0,
+          "locations": []
+        },
+        "test": {
+          "occurrences": 0,
+          "locations": []
+        },
+        "capability": {
+          "occurrences": 0,
+          "locations": []
         }
       },
       "semantic_authorization": "NOT_VERIFIED",
@@ -16278,5 +16340,5 @@
       "notes": "Lexical navigation only: a reference is not proof of an endpoint guard, grant or effective user access. Inventory row added on the tren-8 combined tree; role proposal from Sinan's draft decision (Issue #1189 7657376509 md.8), not a grant."
     }
   ],
-  "working_source_extension": "ROL-D27/WP3, ROL-D26/ALS-D132 CLASSIFY-MIN and ALS-D130 NOPO-MIN extend the historical lexical map to 314 permissions; proposal only, no grants or runtime acceptance. The tren-8 combined tree adds 8 Finance permissions (P2-f1a, P2-f1b, FX-F1) as inventory rows (327); their role proposals come from Sinan's draft decisions (Issue #1189 7657376509 md.8, 7657448424 md.1), still no grant."
+  "working_source_extension": "ROL-D27/WP3, ROL-D26/ALS-D132 CLASSIFY-MIN and ALS-D130 NOPO-MIN extend the historical lexical map to 314 permissions; proposal only, no grants or runtime acceptance. The tren-8 combined tree adds 8 Finance permissions (P2-f1a, P2-f1b, FX-F1) as inventory rows (327); their role proposals come from Sinan's draft decisions (Issue #1189 7657376509 md.8, 7657448424 md.1), still no grant. The tren-13 tree adds two approval permissions (FNS-D210 finance.manual-receipt.approve from #1414; FNS-D208/D221 finance.cash-transfers.approve from #1441) as inventory rows (329) with no role proposal: their role assignment is NEEDS-SINAN, still no grant."
 }
