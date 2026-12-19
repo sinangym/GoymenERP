@@ -51,11 +51,16 @@ düşülmez).
 | C9 | Bekleyen öneri var | İptal istenir | Önce öneri geri çekilir, sonra iptal değerlendirilir (öneri varken doğrudan iptal yok) |
 | C10 | Eşzamanlı onay ve ret (gerçek SQL) | İki istek aynı sürümle | Yalnız biri kaydedilir; diğeri sürüm çakışması; geçerli sürüm belirsiz kalmaz |
 
-## Kodla fark (bu dalda, 19 Aralık)
+## Kodla fark (bu dalda, 19 Aralık, ikinci tur)
 
-- Mevcut revizyon davranışı DEĞİŞTİRİLMEDİ: onaylı sipariş revize edilince sipariş iç onayda "Hazırlanıyor"a döner. Bu
-  dalın sevk talebi kuralı (AG-109) iç onay "Onaylı" değilse TÜM satırlar için talebi reddeder — C2 ile çelişir; Seçenek 3
-  uygulanınca satır bazlı bekletmeye çevrilmelidir.
-- Bağlantı ekranı ve servis bugün tek "kalan" (committed − bound) gösterir; Ü onaylı ürün belirlemeyle, S kesin sevkle
-  (Lojistik portu) hesaplanıp A1–A6 üçlüsü gösterilmelidir. Tahsis = ürün belirleme varsayımı (ASSUMPTION) korunursa
-  Ü = bound; +2 t açık onay adımı (B1–B4) henüz yok.
+- UYGULANDI (derlenmedi, çalıştırılmadı): sevk talebinde satır bazlı bekletme — `SalesShipmentRequestLine.HoldOf`
+  son onaylı revizyonu bugünkü satırla karşılaştırır; değişmeyen satır onaylı miktarla talep alır (C2), değişen/yeni satır
+  `LineRevisionPending` ile bekler (C3), müşteri/hesap/para birimi/vade/para profili değişirse bütün satırlar
+  `CommonTermsRevisionPending` ile bekler (C4); neden yanıtta (`holds`) ve ekranda görünür.
+- UYGULANDI: bağlantı görünümü T, Ü, S ve T−Ü / Ü−S / T−S; açık sevk talebi ayrı alan (A1, A6). S Lojistik teslim
+  portundan, satır başına tahsis miktarıyla sınırlı; okunamazsa S'ye bağlı alanlar null ("bilgi alınamadı").
+- UYGULANMADI: yükleme ve kesin sevkin (Lojistik) satır bazlı bekletmesi; onay anında yeniden kontrol (C5); sevk edilmiş
+  miktarın altına düşen revizyon reddi (C6); farkın onayda tek sefer işlenmesi (C7, revizyon akışı); öneri varken iptal
+  sırası (C9); +2 t ürün belirleme açık onay adımı (B1–B4); A2–A5 senaryolarının revizyon/iptal tarafı.
+- Bekleyen revizyon sırasında mevcut revizyon durum makinesi DEĞİŞTİRİLMEDİ (sipariş iç onayda yine "Hazırlanıyor"a döner);
+  Seçenek 3 yalnız sevk talebi okumasında uygulanıyor.

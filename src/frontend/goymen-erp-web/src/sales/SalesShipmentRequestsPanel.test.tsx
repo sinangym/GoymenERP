@@ -55,6 +55,14 @@ describe('SalesShipmentRequestsPanel', () => {
       .toEqual({ expectedVersion: '0', quantity: '25', requestedDate: '2026-12-22', deliveryAddress: null })
   })
 
+  it('shows why a line waits during a pending revision and offers no new request on it (AG-110 Option 3)', () => {
+    render(<ShipmentRequestsView lines={lines} requests={[]} canWrite send={vi.fn()} onRecorded={vi.fn()}
+      holds={[{ orderLineId: LINE, hold: 'None' }, { orderLineId: OTHER_LINE, hold: 'LineRevisionPending' }]} />)
+    expect(screen.getByTestId('sales-shipment-requests-1-form')).toBeTruthy()
+    expect(screen.getByTestId('sales-shipment-requests-2-hold').textContent).toBe(T.hold.LineRevisionPending)
+    expect(screen.queryByTestId('sales-shipment-requests-2-form')).toBeNull()
+  })
+
   it('keeps the same key for the retry of an unknown outcome', async () => {
     const send = vi.fn(async (_: PendingShipmentRequestAction): Promise<OrderCommandOutcome<ShipmentRequestMutation>> => ({ type: 'offline' }))
     render(<ShipmentRequestsView lines={lines} requests={[]} canWrite send={send} onRecorded={vi.fn()} />)

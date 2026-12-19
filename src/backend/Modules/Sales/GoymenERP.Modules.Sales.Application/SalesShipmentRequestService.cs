@@ -91,7 +91,9 @@ public sealed class SalesShipmentRequestService(
             () => requests.ListOrderShipmentRequestsAsync(orderId, cancellationToken), cancellationToken);
         var shipped = await ShippedAsync(scope, ReadPermission, orderId, required: false, cancellationToken);
         return new SalesOrderShipmentRequestsResponse(orderId,
-            [.. ledgers.Select(ledger => View(ledger, draft, shipped))]);
+            [.. ledgers.Select(ledger => View(ledger, draft, shipped))],
+            [.. draft.Lines.Select(line => new SalesShipmentRequestLineHoldView(line.Id,
+                SalesShipmentRequestLine.HoldOf(draft, line).ToString()))]);
     }
 
     private async Task<SalesShipmentRequestCommandResult> ChangeAsync(Guid orderId, Guid orderLineId, Guid? requestId,

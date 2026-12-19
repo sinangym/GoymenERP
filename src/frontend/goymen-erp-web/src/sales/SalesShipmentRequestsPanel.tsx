@@ -18,6 +18,7 @@ import {
   type CreateShipmentRequestBody,
   type LineShipmentRequests,
   type ReviseShipmentRequestBody,
+  type ShipmentRequestHold,
   type ShipmentRequestMutation,
   type WithdrawShipmentRequestBody,
 } from './salesShipmentRequest'
@@ -99,6 +100,7 @@ export function SalesShipmentRequestsPanel({ detail }: { readonly detail: DraftD
     <ShipmentRequestsView
       lines={detail.lines.map((line) => ({ lineId: line.lineId, lineNo: line.lineNo, product: line.productCode }))}
       requests={data.data.lines}
+      holds={data.data.holds}
       canWrite={canWrite}
       send={send}
       onRecorded={() => void query.refetch()}
@@ -108,10 +110,12 @@ export function SalesShipmentRequestsPanel({ detail }: { readonly detail: DraftD
 
 /** The presentational half (tested without the shell). */
 export function ShipmentRequestsView({
-  lines, requests, canWrite, send, onRecorded,
+  lines, requests, holds = [], canWrite, send, onRecorded,
 }: {
   readonly lines: readonly { readonly lineId: string; readonly lineNo: number; readonly product: string }[]
   readonly requests: readonly LineShipmentRequests[]
+  /** AG-110 Option 3: the server's hold per line; a held line shows why and offers no new request. */
+  readonly holds?: readonly { readonly orderLineId: string; readonly hold: ShipmentRequestHold }[]
   readonly canWrite: boolean
   readonly send: (action: PendingShipmentRequestAction) => Promise<OrderCommandOutcome<ShipmentRequestMutation>>
   readonly onRecorded: () => void
@@ -162,9 +166,11 @@ export function ShipmentRequestsView({
         const version = ledger?.version ?? '0'
         const form = formOf(line.lineId)
         const id = `sales-shipment-requests-${line.lineNo}`
+        const hold = holds.find((item) => item.orderLineId.toLowerCase() === line.lineId.toLowerCase())?.hold ?? 'None'
         return (
           <article key={line.lineId} className={pages.line} data-testid={id}>
             <h4 className={pages.lineTitle}>{T.lineHeading(line.lineNo, line.product)}</h4>
+            {hold === 'None' ? null : <p role="note" data-testid={`${id}-hold`}>{T.hold[hold]}</p>}
             {ledger === null ? <p data-testid={`${id}-none`}>{T.none}</p> : (
               <>
                 <p data-testid={`${id}-numbers`}>
@@ -230,7 +236,7 @@ export function ShipmentRequestsView({
                 </div>
               </>
             )}
-            {canWrite ? (
+            {canWrite && hold === 'None' ? (
               <form className={pages.actions} data-testid={`${id}-form`} onSubmit={(event) => {
                 event.preventDefault()
                 if (!valid(form)) return

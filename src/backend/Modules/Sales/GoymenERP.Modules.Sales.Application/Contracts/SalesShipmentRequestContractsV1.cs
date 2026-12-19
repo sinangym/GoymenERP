@@ -70,7 +70,14 @@ public sealed record SalesLineShipmentRequestsView(Guid OrderId, Guid OrderLineI
     string RequestedQuantity, string OpenRequestedQuantity, string AvailableToRequest, bool ShippedKnown, string Version,
     IReadOnlyList<SalesShipmentRequestView> Requests);
 
-public sealed record SalesOrderShipmentRequestsResponse(Guid OrderId, IReadOnlyList<SalesLineShipmentRequestsView> Lines);
+/// <summary>
+/// AG-110 Option 3: whether one active line takes new requests now — <c>None</c>, <c>NotOpen</c>, <c>LineRevisionPending</c> (this
+/// line changed in the pending revision) or <c>CommonTermsRevisionPending</c> (a common term changed: every line waits).
+/// </summary>
+public sealed record SalesShipmentRequestLineHoldView(Guid OrderLineId, string Hold);
+
+public sealed record SalesOrderShipmentRequestsResponse(Guid OrderId, IReadOnlyList<SalesLineShipmentRequestsView> Lines,
+    IReadOnlyList<SalesShipmentRequestLineHoldView> Holds);
 
 public sealed record SalesShipmentRequestCommandResult(SalesLineShipmentRequestsView Line, bool IsReplay, string OriginalCorrelationId);
 

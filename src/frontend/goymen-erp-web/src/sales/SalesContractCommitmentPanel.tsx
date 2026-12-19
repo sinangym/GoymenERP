@@ -168,9 +168,22 @@ export function CommitmentView({
       {commitment === null ? <p data-testid={`${id}-none`}>{T.none}</p> : (
         <>
           <p data-testid={`${id}-numbers`}>
-            {T.committed(commitment.committedQuantity)} · {T.allocated(commitment.allocatedQuantity)} ·{' '}
-            <strong>{T.remaining(commitment.remainingQuantity)}</strong>
+            {T.committed(commitment.committedQuantity)} · {T.allocated(commitment.allocatedQuantity)}
+            {commitment.shippedQuantity === null ? null : ` · ${T.shipped(commitment.shippedQuantity)}`}
           </p>
+          <ul data-testid={`${id}-figures`}>
+            <li>{T.productUndetermined(commitment.productUndeterminedQuantity)}</li>
+            {commitment.determinedNotShippedQuantity === null || commitment.notShippedQuantity === null
+              ? <li role="note">{T.shippedUnknown}</li>
+              : (
+                <>
+                  <li>{T.determinedNotShipped(commitment.determinedNotShippedQuantity)}</li>
+                  <li>{T.notShipped(commitment.notShippedQuantity)}</li>
+                </>
+              )}
+          </ul>
+          {commitment.openShipmentRequestQuantity === null ? null
+            : <p className={pages.muted} data-testid={`${id}-open-requests`}>{T.openRequests(commitment.openShipmentRequestQuantity)}</p>}
           <p className={pages.muted}>{T.unitFact(commitment.unitId)} · {T.versionFact(commitment.version)}</p>
           {commitment.allocations.length === 0 ? null : (
             <div className={pages.tableWrap}>

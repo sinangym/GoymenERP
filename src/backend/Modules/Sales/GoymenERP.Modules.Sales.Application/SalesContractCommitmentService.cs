@@ -34,7 +34,8 @@ public sealed class SalesContractCommitmentService(
     ISalesContractStore contracts,
     ISalesOrderDraftStore orders,
     TimeProvider timeProvider,
-    ISalesOrderDeliveryReadPortV1? deliveries = null) : ISalesContractCommitmentService
+    ISalesOrderDeliveryReadPortV1? deliveries = null,
+    ISalesShipmentRequestStore? shipmentRequests = null) : ISalesContractCommitmentService
 {
     private const string WritePermission = SalesPermissionManifestV1.ContractsWrite;
     private const string ReadPermission = SalesPermissionManifestV1.ContractsRead;
@@ -169,7 +170,7 @@ public sealed class SalesContractCommitmentService(
             cancellationToken) ?? throw new SalesDraftServiceException(404, "not_found");
         var commitment = await StoreAsync(scope, ReadPermission, () => commitments.FindCommitmentAsync(contractId, cancellationToken),
             cancellationToken) ?? throw new SalesDraftServiceException(404, "not_found");
-        return View(commitment, contract.ContractNo);
+        return View(commitment, contract.ContractNo, await FiguresAsync(scope, ReadPermission, commitment, cancellationToken));
     }
 
     public async Task<SalesContractCommitmentListResponse> GetRemainingReportAsync(CancellationToken cancellationToken = default)
@@ -184,9 +185,15 @@ public sealed class SalesContractCommitmentService(
             numbers[contract.Id] = contract.ContractNo;
         }
 
-        // The report's number is the same as the commitment read's: committed − last revisions (no second calculation).
-        return new SalesContractCommitmentListResponse(
-            [.. items.Select(item => View(item, numbers.TryGetValue(item.ContractId, out var no) ? no : 0))]);
+        // The report's numbers are the same as the commitment read's (the same View and the same figures; no second calculation).
+        var views = new List<SalesContractCommitmentView>(items.Count);
+        foreach (var item in items)
+        {
+            views.Add(View(item, numbers.TryGetValue(item.ContractId, out var no) ? no : 0,
+                await FiguresAsync(scope, ReadPermission, item, cancellationToken)));
+        }
+
+        return new SalesContractCommitmentListResponse(views);
     }
 
     private async Task<SalesContractCommitmentCommandResult> ChangeAsync(Guid contractId, Guid? allocationId, string commandName,
@@ -387,7 +394,13 @@ public sealed class SalesContractCommitmentService(
         }
     }
 
-    internal static SalesContractCommitmentView View(SalesContractCommitment item, int contractNo) => new(
+    /// <summary>
+    /// AG-110 decision (Sinan, 19 Dec 2026): "bağlantı kalanı" is never shown alone. T = committed, Ü = approved net product
+    /// determination (the bound total), S = net definite shipment of the bound lines (each line's shipped quantity, never above its
+    /// allocation; the delivery owner's answer). Shown: T−Ü (product undetermined), Ü−S (determined, not shipped), T−S (not
+    /// shipped). Open shipment requests are a separate figure and are never subtracted again. S unknown → the S figures are null.
+    /// </summary>
+    internal static SalesContractCommitmentView View(SalesContractCommitment item, int contractNo, CommitmentFigures figures) => new(
         item.ContractId,
         contractNo,
         item.PartyId,
@@ -396,6 +409,10 @@ public sealed class SalesContractCommitmentService(
         SalesContractCommitmentJson.Text(item.CommittedQuantity),
         SalesContractCommitmentJson.Text(item.AllocatedQuantity),
         SalesContractCommitmentJson.Text(item.Remaining),
+        figures.Shipped is { } shipped ? SalesContractCommitmentJson.Text(shipped) : null,
+        figures.Shipped is { } s1 ? SalesContractCommitmentJson.Text(item.AllocatedQuantity - s1) : null,
+        figures.Shipped is { } s2 ? SalesContractCommitmentJson.Text(item.CommittedQuantity - s2) : null,
+        figures.OpenRequests is { } open ? SalesContractCommitmentJson.Text(open) : null,
         item.Version.ToString(System.Globalization.CultureInfo.InvariantCulture),
         item.CreatedBy,
         item.CreatedAtUtc,
@@ -411,6 +428,75 @@ public sealed class SalesContractCommitmentService(
                 .Select(revision => new SalesContractAllocationRevisionView(revision.Revision,
                     SalesContractCommitmentJson.Text(revision.Quantity), SalesContractCommitmentJson.Text(revision.Delta),
                     revision.Change.ToString(), revision.ProductId, revision.RecordedBy, revision.RecordedAtUtc, revision.Reason))]))]);
+
+    /// <summary>
+    /// S (net definite shipment of the bound lines, each capped at its allocation) and the open shipment requests of the bound lines,
+    /// read from their owners under the fence. An owner that is absent or cannot answer leaves its figure null (never zero).
+    /// </summary>
+    private async Task<CommitmentFigures> FiguresAsync(Scope scope, string permission, SalesContractCommitment commitment,
+        CancellationToken cancellationToken)
+    {
+        var active = commitment.Allocations.Where(item => item.Quantity > 0m).ToArray();
+        if (active.Length == 0)
+        {
+            return new CommitmentFigures(0m, 0m);
+        }
+
+        var shippedByLine = new Dictionary<Guid, decimal>();
+        decimal? shipped = null;
+        if (deliveries is not null)
+        {
+            try
+            {
+                foreach (var batch in active.Select(item => item.OrderId).Distinct().Chunk(ISalesOrderDeliveryReadPortV1.MaximumBatchSize))
+                {
+                    foreach (var answer in await deliveries.ReadOrdersDeliveriesAsync(batch, cancellationToken))
+                    {
+                        if (answer.CompanyId != scope.CompanyId)
+                        {
+                            throw new InvalidOperationException("Teslim sahibi başka şirketin cevabını verdi.");
+                        }
+
+                        foreach (var line in answer.Lines.Where(item => item.UnitId == commitment.UnitId))
+                        {
+                            shippedByLine[line.OrderLineId] = shippedByLine.GetValueOrDefault(line.OrderLineId) + line.ShippedQuantity;
+                        }
+                    }
+                }
+
+                shipped = active.Sum(item => Math.Min(item.Quantity, shippedByLine.GetValueOrDefault(item.OrderLineId)));
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception)
+            {
+                shipped = null;
+            }
+
+            await RequireStillAsync(scope, permission, cancellationToken);
+        }
+
+        decimal? openRequests = null;
+        if (shipmentRequests is not null && shipped is not null)
+        {
+            var open = 0m;
+            foreach (var allocation in active)
+            {
+                var ledger = await StoreAsync(scope, permission,
+                    () => shipmentRequests.FindShipmentRequestsAsync(allocation.OrderLineId, cancellationToken), cancellationToken);
+                open += ledger?.OpenQuantity(shippedByLine.GetValueOrDefault(allocation.OrderLineId)) ?? 0m;
+            }
+
+            openRequests = open;
+        }
+
+        return new CommitmentFigures(shipped, openRequests);
+    }
+
+    /// <summary>S and the open shipment requests of one commitment; null = the owner did not answer.</summary>
+    internal sealed record CommitmentFigures(decimal? Shipped, decimal? OpenRequests);
 
     // ---- replay ---------------------------------------------------------------------------------------------------------------
 
@@ -435,7 +521,8 @@ public sealed class SalesContractCommitmentService(
         var commitment = replay.Commitment!;
         var contract = await StoreAsync(scope, WritePermission,
             () => contracts.FindContractAsync(commitment.ContractId, cancellationToken), cancellationToken);
-        return new SalesContractCommitmentCommandResult(View(commitment, contract?.ContractNo ?? 0), true,
+        return new SalesContractCommitmentCommandResult(View(commitment, contract?.ContractNo ?? 0,
+            await FiguresAsync(scope, WritePermission, commitment, cancellationToken)), true,
             replay.OriginalCorrelationId);
     }
 
@@ -468,7 +555,9 @@ public sealed class SalesContractCommitmentService(
     {
         var contract = await StoreAsync(scope, WritePermission,
             () => contracts.FindContractAsync(stored.Commitment.ContractId, cancellationToken), cancellationToken);
-        return new(View(stored.Commitment, contract?.ContractNo ?? 0), stored.Outcome == SalesDraftWriteOutcome.Replayed,
+        return new(View(stored.Commitment, contract?.ContractNo ?? 0,
+                await FiguresAsync(scope, WritePermission, stored.Commitment, cancellationToken)),
+            stored.Outcome == SalesDraftWriteOutcome.Replayed,
             stored.OriginalCorrelationId);
     }
 

@@ -122,8 +122,12 @@ public sealed record SalesContractAllocationView(
     IReadOnlyList<SalesContractAllocationRevisionView> Revisions);
 
 /// <summary>
-/// The bağlantı of one contract. <see cref="RemainingQuantity"/> = committed − bound ("bağlantı kalan"; also the share whose product is
-/// not yet determined, AG-108 "ürün bekleyen"). Quantities are exact invariant text in the commitment's unit.
+/// The bağlantı of one contract (AG-110 decision, 19 Dec 2026: "bağlantı kalanı" is never used alone). T =
+/// <see cref="CommittedQuantity"/>, Ü = <see cref="AllocatedQuantity"/> (approved net product determination), S =
+/// <see cref="ShippedQuantity"/> (net definite shipment of the bound lines). <see cref="ProductUndeterminedQuantity"/> = T−Ü,
+/// <see cref="DeterminedNotShippedQuantity"/> = Ü−S, <see cref="NotShippedQuantity"/> = T−S. The S figures are null when the
+/// delivery owner did not answer (never zero). <see cref="OpenShipmentRequestQuantity"/> is shown separately and is never subtracted
+/// again. Quantities are exact invariant text in the commitment's unit.
 /// </summary>
 public sealed record SalesContractCommitmentView(
     Guid ContractId,
@@ -133,7 +137,11 @@ public sealed record SalesContractCommitmentView(
     Guid UnitId,
     string CommittedQuantity,
     string AllocatedQuantity,
-    string RemainingQuantity,
+    string ProductUndeterminedQuantity,
+    string? ShippedQuantity,
+    string? DeterminedNotShippedQuantity,
+    string? NotShippedQuantity,
+    string? OpenShipmentRequestQuantity,
     string Version,
     string CreatedBy,
     DateTimeOffset CreatedAtUtc,

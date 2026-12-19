@@ -53,7 +53,15 @@ export interface LineShipmentRequests {
   readonly requests: readonly ShipmentRequest[]
 }
 
-export interface OrderShipmentRequests { readonly orderId: string; readonly lines: readonly LineShipmentRequests[] }
+/** AG-110 Option 3: why a line takes no new request now ('None' = it does). */
+export const SHIPMENT_REQUEST_HOLD = ['None', 'NotOpen', 'LineRevisionPending', 'CommonTermsRevisionPending'] as const
+export type ShipmentRequestHold = (typeof SHIPMENT_REQUEST_HOLD)[number]
+
+export interface OrderShipmentRequests {
+  readonly orderId: string
+  readonly lines: readonly LineShipmentRequests[]
+  readonly holds: readonly { readonly orderLineId: string; readonly hold: ShipmentRequestHold }[]
+}
 
 export interface CreateShipmentRequestBody {
   readonly expectedVersion: string
@@ -132,10 +140,17 @@ export function decodeLineShipmentRequests(value: unknown, orderId?: string, lin
 }
 
 export function decodeOrderShipmentRequests(value: unknown, orderId: string): OrderShipmentRequests | null {
-  if (!exact(value, ['orderId', 'lines']) || !isGuid(value.orderId) || value.orderId.toLowerCase() !== orderId.toLowerCase()
-    || !Array.isArray(value.lines)) return null
+  if (!exact(value, ['orderId', 'lines', 'holds']) || !isGuid(value.orderId) || value.orderId.toLowerCase() !== orderId.toLowerCase()
+    || !Array.isArray(value.lines) || !Array.isArray(value.holds)) return null
   const lines = value.lines.map((line) => decodeLineShipmentRequests(line, orderId))
-  return lines.some((item) => item === null) ? null : { orderId: value.orderId, lines: lines as LineShipmentRequests[] }
+  const holds = value.holds.map((item) => exact(item, ['orderLineId', 'hold']) && isGuid(item.orderLineId)
+    && SHIPMENT_REQUEST_HOLD.includes(item.hold as ShipmentRequestHold)
+    ? { orderLineId: item.orderLineId, hold: item.hold as ShipmentRequestHold } : null)
+  if (lines.some((item) => item === null) || holds.some((item) => item === null)) return null
+  return {
+    orderId: value.orderId, lines: lines as LineShipmentRequests[],
+    holds: holds as { readonly orderLineId: string; readonly hold: ShipmentRequestHold }[],
+  }
 }
 
 export async function fetchOrderShipmentRequests(draftId: string, companyId: string, signal?: AbortSignal):

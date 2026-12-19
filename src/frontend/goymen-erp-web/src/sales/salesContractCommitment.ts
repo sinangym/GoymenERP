@@ -49,8 +49,18 @@ export interface SalesContractCommitment {
   readonly companyAccountId: string
   readonly unitId: string
   readonly committedQuantity: string
+  /** Ü: approved net product determination. */
   readonly allocatedQuantity: string
-  readonly remainingQuantity: string
+  /** T−Ü: product not yet determined. */
+  readonly productUndeterminedQuantity: string
+  /** S: net definite shipment of the bound lines; null when the delivery owner did not answer (never 0). */
+  readonly shippedQuantity: string | null
+  /** Ü−S */
+  readonly determinedNotShippedQuantity: string | null
+  /** T−S */
+  readonly notShippedQuantity: string | null
+  /** Shown separately; never subtracted again. */
+  readonly openShipmentRequestQuantity: string | null
   readonly version: string
   readonly createdBy: string
   readonly createdAtUtc: string
@@ -114,10 +124,16 @@ function decodeAllocation(value: unknown): SalesContractAllocation | null {
 /** The strict decoder: exact keys, ids, exact quantity text; `expectedContractId` binds the answer to the asked contract. */
 export function decodeSalesContractCommitment(value: unknown, expectedContractId?: string): SalesContractCommitment | null {
   if (!exact(value, ['contractId', 'contractNo', 'partyId', 'companyAccountId', 'unitId', 'committedQuantity', 'allocatedQuantity',
-    'remainingQuantity', 'version', 'createdBy', 'createdAtUtc', 'allocations'])) return null
+    'productUndeterminedQuantity', 'shippedQuantity', 'determinedNotShippedQuantity', 'notShippedQuantity',
+    'openShipmentRequestQuantity', 'version', 'createdBy', 'createdAtUtc', 'allocations'])) return null
+  const optionalQuantity = (item: unknown) => item === null || isQuantity(item)
+  if (!optionalQuantity(value.shippedQuantity) || !optionalQuantity(value.determinedNotShippedQuantity)
+    || !optionalQuantity(value.notShippedQuantity) || !optionalQuantity(value.openShipmentRequestQuantity)
+    || (value.shippedQuantity === null) !== (value.notShippedQuantity === null)
+    || (value.shippedQuantity === null) !== (value.determinedNotShippedQuantity === null)) return null
   if (!isGuid(value.contractId) || typeof value.contractNo !== 'number' || !Number.isInteger(value.contractNo) || value.contractNo < 0
     || !isGuid(value.partyId) || !isGuid(value.companyAccountId) || !isGuid(value.unitId) || !isQuantity(value.committedQuantity)
-    || !isQuantity(value.allocatedQuantity) || !isQuantity(value.remainingQuantity) || typeof value.version !== 'string'
+    || !isQuantity(value.allocatedQuantity) || !isQuantity(value.productUndeterminedQuantity) || typeof value.version !== 'string'
     || !VERSION.test(value.version) || !isText(value.createdBy) || !isInstant(value.createdAtUtc) || !Array.isArray(value.allocations)) {
     return null
   }
@@ -127,7 +143,10 @@ export function decodeSalesContractCommitment(value: unknown, expectedContractId
   return {
     contractId: value.contractId, contractNo: value.contractNo, partyId: value.partyId, companyAccountId: value.companyAccountId,
     unitId: value.unitId, committedQuantity: value.committedQuantity, allocatedQuantity: value.allocatedQuantity,
-    remainingQuantity: value.remainingQuantity, version: value.version, createdBy: value.createdBy, createdAtUtc: value.createdAtUtc,
+    productUndeterminedQuantity: value.productUndeterminedQuantity, shippedQuantity: value.shippedQuantity as string | null,
+    determinedNotShippedQuantity: value.determinedNotShippedQuantity as string | null,
+    notShippedQuantity: value.notShippedQuantity as string | null,
+    openShipmentRequestQuantity: value.openShipmentRequestQuantity as string | null, version: value.version, createdBy: value.createdBy, createdAtUtc: value.createdAtUtc,
     allocations: allocations as SalesContractAllocation[],
   }
 }

@@ -22,7 +22,9 @@ const ALLOCATION = '9a9a9a9a-9a9a-4a9a-8a9a-9a9a9a9a9a9a'
 const wire = (overrides: Body = {}): Body => ({
   contractId: CONTRACT, contractNo: 1, partyId: '11111111-1111-4111-8111-111111111111',
   companyAccountId: '22222222-2222-4222-8222-222222222222', unitId: '33333333-3333-4333-8333-333333333333',
-  committedQuantity: '100', allocatedQuantity: '22', remainingQuantity: '78', version: '3', createdBy: 'synthetic-seller',
+  committedQuantity: '100', allocatedQuantity: '40', productUndeterminedQuantity: '60', shippedQuantity: '15',
+  determinedNotShippedQuantity: '25', notShippedQuantity: '85', openShipmentRequestQuantity: '5', version: '3',
+  createdBy: 'synthetic-seller',
   createdAtUtc: '2026-12-20T06:00:00+00:00',
   allocations: [{
     allocationId: ALLOCATION, orderId: ORDER, orderLineId: LINE, productId: PRODUCT, revision: 2, quantity: '22', isActive: true,
@@ -42,15 +44,26 @@ afterEach(cleanup)
 
 describe('SalesContractCommitmentPanel', () => {
   it('decodes the server text strictly and refuses an unknown key', () => {
-    expect(decodeSalesContractCommitment(wire())?.remainingQuantity).toBe('78')
+    expect(decodeSalesContractCommitment(wire())?.productUndeterminedQuantity).toBe('60')
+    expect(decodeSalesContractCommitment(wire({ shippedQuantity: null }))).toBeNull()
     expect(decodeSalesContractCommitment({ ...wire(), extra: true })).toBeNull()
     expect(decodeSalesContractCommitment(wire(), '00000000-0000-4000-8000-000000000001')).toBeNull()
   })
 
-  it('shows committed, bound and remaining as the server sent them', () => {
+  it('says the shipment is unknown instead of showing 0', () => {
+    const unknown = decodeSalesContractCommitment(wire({ shippedQuantity: null, determinedNotShippedQuantity: null,
+      notShippedQuantity: null, openShipmentRequestQuantity: null })) as SalesContractCommitment
+    render(<CommitmentView contractId={CONTRACT} commitment={unknown} canWrite={false} send={vi.fn()} onRecorded={vi.fn()} />)
+    expect(screen.getByTestId(`sales-contract-commitment-${CONTRACT}-figures`).textContent).toContain(T.shippedUnknown)
+  })
+
+  it('shows T−Ü, Ü−S and T−S (100/40/15 → 60/25/85) and the open requests separately, never a lone remaining', () => {
     render(<CommitmentView contractId={CONTRACT} commitment={commitment()} canWrite={false} send={vi.fn()} onRecorded={vi.fn()} />)
-    expect(screen.getByTestId(`sales-contract-commitment-${CONTRACT}-numbers`).textContent)
-      .toBe(`${T.committed('100')} · ${T.allocated('22')} · ${T.remaining('78')}`)
+    const figures = screen.getByTestId(`sales-contract-commitment-${CONTRACT}-figures`).textContent
+    expect(figures).toContain(T.productUndetermined('60'))
+    expect(figures).toContain(T.determinedNotShipped('25'))
+    expect(figures).toContain(T.notShipped('85'))
+    expect(screen.getByTestId(`sales-contract-commitment-${CONTRACT}-open-requests`).textContent).toBe(T.openRequests('5'))
     expect(screen.queryByTestId(`sales-contract-commitment-${CONTRACT}-bind`)).toBeNull()
   })
 

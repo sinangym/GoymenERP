@@ -7,6 +7,12 @@ export const SALES_SHIPMENT_REQUEST_TEXT = {
     `Satır: ${line} · Talep edilen: ${requested} · Açık talep: ${open} · Talep edilebilir: ${available}`,
   shippedUnknown: 'Sevk bilgisi alınamadı; açık talepler üst sınır olarak gösteriliyor.',
   none: 'Bu satırda sevk talebi yok.',
+  hold: {
+    None: '',
+    NotOpen: 'Bu satıra sevk talebi verilemez (onaysız, iptal, kapalı ya da kaldırılmış).',
+    LineRevisionPending: 'Bekliyor: bu satır bekleyen revizyonda değişti; yeni talep, yükleme ve kesin sevk karara kadar bekler.',
+    CommonTermsRevisionPending: 'Bekliyor: bekleyen revizyon ortak koşulu (müşteri, para birimi, vade) değiştiriyor; bütün satırlar bekler.',
+  } as const,
   column: { quantity: 'Miktar', shipped: 'Sevk edilen', open: 'Açık', date: 'İstenen tarih', address: 'Adres', revision: 'Sürüm', actions: 'İşlem' },
   change: { Requested: 'Talep edildi', Revised: 'Yeni sürüm', RemainderWithdrawn: 'Kalan geri çekildi' } as const,
   quantity: 'Miktar',

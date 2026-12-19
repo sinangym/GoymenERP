@@ -305,8 +305,14 @@ public sealed class SalesShipmentRequestLedger
 
         if (!line.IsOpen)
         {
-            throw new SalesRuleException(SalesRuleCodes.StateConflict,
-                "Onaylı, açık bir sipariş satırı için sevk talebi verilir (iptal, kapalı, kaldırılmış ya da onaysız satır olmaz).");
+            throw new SalesRuleException(SalesRuleCodes.StateConflict, line.Hold switch
+            {
+                SalesShipmentRequestHold.LineRevisionPending =>
+                    "Bu satır bekleyen revizyonda değişti; sevk talebi revizyon karara bağlanınca verilir (AG-110).",
+                SalesShipmentRequestHold.CommonTermsRevisionPending =>
+                    "Bekleyen revizyon ortak koşulu (müşteri, para birimi, vade) değiştiriyor; bütün satırlar bekler (AG-110).",
+                _ => "Onaylı, açık bir sipariş satırı için sevk talebi verilir (iptal, kapalı, kaldırılmış ya da onaysız satır olmaz).",
+            });
         }
     }
 
@@ -378,11 +384,30 @@ public sealed class SalesShipmentRequestLedger
 }
 
 /// <summary>
-/// The order line facts a shipment request needs, read by the caller from the Sales order: the order is approved and not
-/// cancelled/closed, the line not removed or closed (<see cref="IsOpen"/>), its unit, quantity and applied scale.
+/// Why a line takes no new shipment request now (AG-110 Option 3, Sinan 19 Dec 2026); <see cref="None"/> = the line is open.
+/// </summary>
+public enum SalesShipmentRequestHold
+{
+    None = 0,
+
+    /// <summary>The order was never approved (or is cancelled/closed), or the line is removed or closed.</summary>
+    NotOpen = 1,
+
+    /// <summary>A revision is pending and THIS line changed (or is new): its requests wait for the decision.</summary>
+    LineRevisionPending = 2,
+
+    /// <summary>A revision is pending and a common term (customer, currency, due terms, header) changed: every line waits.</summary>
+    CommonTermsRevisionPending = 3,
+}
+
+/// <summary>
+/// The order line facts a shipment request needs, read by the caller from the Sales order. AG-110 Option 3 (Sinan, 19 Dec 2026):
+/// while a revision of an approved order is pending, the approved order stays in force — a line the pending revision did NOT
+/// change keeps taking requests at its approved quantity; a changed (or added) line waits, and when a common term (customer,
+/// currency, due terms) changed every line waits. <see cref="Hold"/> says why a line waits (the screen shows it).
 /// </summary>
 public sealed record SalesShipmentRequestLine(Guid CompanyId, Guid OrderId, Guid OrderLineId, Guid UnitId, decimal LineQuantity,
-    int QuantityScale, bool IsOpen)
+    int QuantityScale, bool IsOpen, SalesShipmentRequestHold Hold = SalesShipmentRequestHold.None)
 {
     public static SalesShipmentRequestLine? Of(SalesOrderDraft draft, Guid lineId)
     {
@@ -393,9 +418,48 @@ public sealed record SalesShipmentRequestLine(Guid CompanyId, Guid OrderId, Guid
             return null;
         }
 
-        var open = draft.State == SalesDraftState.Draft && draft.ApprovalState == InternalApprovalState.Approved
-            && !line.IsRemoved && !draft.IsLineClosed(line.Id);
+        var hold = HoldOf(draft, line);
         return new SalesShipmentRequestLine(draft.CompanyId, draft.Id, line.Id, line.OrderUnit.UnitId, line.Quantity.Value,
-            SalesOrderDraft.AppliedScale(line.OrderUnit), open);
+            SalesOrderDraft.AppliedScale(line.OrderUnit), hold == SalesShipmentRequestHold.None, hold);
+    }
+
+    /// <summary>The AG-110 Option 3 reading of one line (no stored state is changed).</summary>
+    public static SalesShipmentRequestHold HoldOf(SalesOrderDraft draft, SalesOrderDraftLine line)
+    {
+        ArgumentNullException.ThrowIfNull(draft);
+        ArgumentNullException.ThrowIfNull(line);
+        if (draft.State != SalesDraftState.Draft || line.IsRemoved || draft.IsLineClosed(line.Id))
+        {
+            return SalesShipmentRequestHold.NotOpen;
+        }
+
+        if (draft.ApprovalState == InternalApprovalState.Approved)
+        {
+            return SalesShipmentRequestHold.None;
+        }
+
+        // Not approved now: only a pending revision of a once-approved order keeps its unchanged lines going.
+        var approved = draft.ArchivedRevisions.LastOrDefault();
+        if (approved is null)
+        {
+            return SalesShipmentRequestHold.NotOpen;
+        }
+
+        if (approved.Header is not { } header
+            || header.PartyId != draft.Header.PartyId || header.CompanyAccountId != draft.Header.CompanyAccountId
+            || header.CurrencyId != draft.Header.CurrencyId || !Equals(header.DueTerms, draft.Header.DueTerms)
+            || approved.MoneyProfileId != draft.Money.ProfileId)
+        {
+            return SalesShipmentRequestHold.CommonTermsRevisionPending;
+        }
+
+        var before = approved.Lines.FirstOrDefault(item => item.LineId == line.Id);
+        var unchanged = before is not null
+            && before.ProductId == line.Product.ProductId
+            && before.OrderUnitId == line.OrderUnit.UnitId
+            && string.Equals(before.QuantityText, line.QuantityText, StringComparison.Ordinal)
+            && Equals(before.Commercial, line.Commercial)
+            && Equals(before.Tax, line.Tax);
+        return unchanged ? SalesShipmentRequestHold.None : SalesShipmentRequestHold.LineRevisionPending;
     }
 }
