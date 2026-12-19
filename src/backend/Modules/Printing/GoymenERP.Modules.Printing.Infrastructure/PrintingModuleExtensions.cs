@@ -58,4 +58,19 @@ public static class PrintingModuleExtensions
         services.TryAddScoped<AutomaticReceiptPrintInboxConsumerV1>();
         return services;
     }
+
+    /// <summary>Applies the module's migrations at host start (after Organization: the foreign keys reference its tables).</summary>
+    public static async Task InitializePrintingModuleAsync(this IServiceProvider services, CancellationToken cancellationToken = default)
+    {
+        await using var scope = services.CreateAsyncScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<PrintingDbContext>();
+        if (dbContext.Database.IsRelational())
+        {
+            await dbContext.Database.MigrateAsync(cancellationToken);
+        }
+        else
+        {
+            await dbContext.Database.EnsureCreatedAsync(cancellationToken);
+        }
+    }
 }
