@@ -484,6 +484,11 @@ export const CAPABILITY = {
    * `/ayarlar/masraf-merkezleri`, owner Settings 1.23; one non-Critical name, granted to no role here.
    */
   settingsCostCenters: 'settings.cost-centers.manage',
+  /**
+   * İP-15, FNS-D152 Ayarlar > Demirbaş sınıfları: the company's fixed asset class list (no seed). Route
+   * `/ayarlar/demirbas-siniflari`, owner Settings 1.24; one non-Critical name, granted to no role here.
+   */
+  settingsFixedAssetClasses: 'settings.fixed-asset-classes.manage',
   /** L-02 loading-instruction list. Route `/lojistik/yukleme-talimatlari`, owner the Sales/Logistics lane (SİPARİŞ). */
   logisticsInstructionsList: 'logistics.instructions.list',
   /** L-03 new loading instruction. Route `/lojistik/yukleme-talimatlari/yeni`. A SEPARATE grant from reading. */
@@ -768,6 +773,7 @@ export const CAPABILITY_ROUTE: Record<CapabilityId, string> = {
   [CAPABILITY.documentsLogisticsTemplatePublish]: '/ayarlar/belge-sablonlari/lojistik',
   [CAPABILITY.settingsProductionReferenceLists]: '/ayarlar/uretim-referans-listeleri',
   [CAPABILITY.settingsCostCenters]: '/ayarlar/masraf-merkezleri',
+  [CAPABILITY.settingsFixedAssetClasses]: '/ayarlar/demirbas-siniflari',
   [CAPABILITY.logisticsInstructionsList]: '/lojistik/yukleme-talimatlari',
   // Static before the parameter route, the /cari/yeni rule: 'yeni' must never be read as an instruction id.
   [CAPABILITY.logisticsInstructionsCreate]: '/lojistik/yukleme-talimatlari/yeni',

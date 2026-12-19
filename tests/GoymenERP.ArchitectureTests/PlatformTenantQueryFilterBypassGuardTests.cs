@@ -611,7 +611,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // AiKnowledge terminal-refusal race: +1 deterministic same-key/other-key SQL fact, ordinal-sorted (1ba0df3e -> 24f67b28).
                 // E-35 (FNS-D209): +1 cash receipt/cash voucher series SQL fact, ordinal-sorted (24f67b28 -> 762dbdbd).
                 // İP-15 (FNS-D145): +3 Settings cost center SQL facts (two levels and lifecycle; migration Down guard; cross-company parent FK), ordinal sorted (762dbdbd… -> 56818ef3…).
-                "56818ef31ff69ce8d2e7605b75a7b45bd48406ca62af5458dccc14387fc13b8f",
+                // İP-15 (FNS-D152): +1 Settings fixed asset class SQL fact (own permission; migration Down guard), ordinal sorted (56818ef3… -> 2bbe9b36…).
+                "2bbe9b367e08e08a7922b9c4fffdd59fa6f23a82ea2ad3c2511f9bdba771f65c",
 
             // product
             // DEC-CAR-003: +4 ProductDeactivationSqlServerRelationalAcceptanceTests facts (d7dbec7f… -> ddeead62…).
@@ -7594,6 +7595,10 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // while any cost center exists (forward fix). One SQL call.
                 ["src/backend/Modules/Settings/GoymenERP.Modules.Settings.Infrastructure/Persistence/Migrations/20261219172444_AddCostCenters.cs"] =
                     new("c1964a9fe7168a76d250788b90ae62ca790cb851adb214e2916bd8db78ded666", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
+                // İP-15 (FNS-D152): widens the reference list kind check with FixedAssetClass; the Down refuses (52611, used by no
+                // other migration) while a fixed asset class entry exists (forward fix). One SQL call.
+                ["src/backend/Modules/Settings/GoymenERP.Modules.Settings.Infrastructure/Persistence/Migrations/20261219182434_AddFixedAssetClassReferenceList.cs"] =
+                    new("299b54413dd11720c7aff96302c9e4a7ac011d4d1086dd61fd4bff67e48aa56c", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // Tren-1 W8; K3 review pending. Deployment-time Down refuses recorded owner history loss; Financial policy or bank source history exists; AddFinancePolicyFamilies is not rolled back (forward fix). 1 lexical Sql call(s).
                 ["src/backend/Modules/Settings/GoymenERP.Modules.Settings.Infrastructure/Persistence/Migrations/20261117220044_AddFinancePolicyFamilies.cs"] =
                     new("3d7264a234b9c41fa1738da1f9870b7a2327a55e8ccbf0a79d1e3dbc439f8381", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),

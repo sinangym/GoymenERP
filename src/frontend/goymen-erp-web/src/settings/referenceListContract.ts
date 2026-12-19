@@ -6,7 +6,8 @@
  *   POST /settings/reference-lists/{list}/entries                     -> 204
  *   POST /settings/reference-lists/{list}/entries/{entryId}/versions  -> 204
  *
- * Only the expense type, service type, paint color and scrap kind lists are open; the operation type list has no route.
+ * Only the expense type, service type, paint color, scrap kind and fixed asset class (İP-15 / FNS-D152) lists are open; the
+ * operation type list has no route.
  * Every list starts empty: nothing is seeded and the screen suggests no entry. The decoder fails CLOSED: keys must match the
  * contract exactly, the list kind must be the requested one, one bad entry or a repeated id or code invalidates the answer.
  */
@@ -21,6 +22,7 @@ export const REFERENCE_LIST = {
   serviceType: { kind: 'ServiceType', slug: 'service-types' },
   paintColor: { kind: 'PaintColor', slug: 'paint-colors' },
   scrapKind: { kind: 'ScrapKind', slug: 'scrap-kinds' },
+  fixedAssetClass: { kind: 'FixedAssetClass', slug: 'fixed-asset-classes' },
 } as const
 export type ReferenceListId = keyof typeof REFERENCE_LIST
 export type ReferenceListKind = (typeof REFERENCE_LIST)[ReferenceListId]['kind']

@@ -19,6 +19,13 @@ export const REFERENCE_LIST_GROUP_TEXT = {
     intro: 'Şirketin boya rengi ve hurda türü listeleri. Listeler boş başlar; hiçbir değer hazır gelmez.',
     subject: 'boya rengi ve hurda türü listeleri',
   },
+  fixedAssets: {
+    title: 'Demirbaş sınıfları',
+    intro:
+      'Demirbaş kartında seçilen sınıf listesi. Her sınıf Mikro\'daki sabit kıymet grubuna karşılık gelir; amortisman Mikro\'da ' +
+      'kalır. Liste boş başlar; hiçbir değer hazır gelmez.',
+    subject: 'demirbaş sınıfları',
+  },
 } as const
 
 export const REFERENCE_LIST_LABEL: Record<ReferenceListId, string> = {
@@ -26,6 +33,7 @@ export const REFERENCE_LIST_LABEL: Record<ReferenceListId, string> = {
   serviceType: 'Hizmet tipleri',
   paintColor: 'Boya renkleri',
   scrapKind: 'Hurda türleri',
+  fixedAssetClass: 'Demirbaş sınıfları',
 }
 
 export const REFERENCE_LIST_TEXT = {

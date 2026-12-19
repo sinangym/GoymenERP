@@ -19,6 +19,12 @@ public static class SettingsReferenceListPermissionManifestV1
     /// registered so the list can be granted once decided, and until then nobody holds it.
     /// </summary>
     public const string ProductionListsManage = "settings.production-reference-lists.manage";
+
+    /// <summary>
+    /// İP-15 / FNS-D152 (YOL-D72): the fixed asset class list ("demirbaş sınıfı"), extended from Ayarlar. Who edits it is not
+    /// decided (NEEDS-SINAN); registered so it can be granted once decided, until then nobody holds it.
+    /// </summary>
+    public const string FixedAssetClassesManage = "settings.fixed-asset-classes.manage";
 }
 
 /// <summary>
@@ -42,6 +48,9 @@ public enum SettingsReferenceListKindV1
 
     /// <summary>Hurda türü (B-14).</summary>
     ScrapKind = 5,
+
+    /// <summary>Demirbaş sınıfı (İP-15 / FNS-D152: starts empty, no seed; each class maps to a Mikro fixed asset group).</summary>
+    FixedAssetClass = 6,
 }
 
 /// <summary>
@@ -54,11 +63,13 @@ public static class SettingsReferenceListKindsV1
     public const string ServiceTypeCode = "ServiceType";
     public const string PaintColorCode = "PaintColor";
     public const string ScrapKindCode = "ScrapKind";
+    public const string FixedAssetClassCode = "FixedAssetClass";
 
     public const string ExpenseTypeSlug = "expense-types";
     public const string ServiceTypeSlug = "service-types";
     public const string PaintColorSlug = "paint-colors";
     public const string ScrapKindSlug = "scrap-kinds";
+    public const string FixedAssetClassSlug = "fixed-asset-classes";
 
     /// <summary>The enabled kinds in a stable order.</summary>
     public static IReadOnlyList<SettingsReferenceListKindV1> Enabled { get; } =
@@ -67,6 +78,7 @@ public static class SettingsReferenceListKindsV1
         SettingsReferenceListKindV1.ServiceType,
         SettingsReferenceListKindV1.PaintColor,
         SettingsReferenceListKindV1.ScrapKind,
+        SettingsReferenceListKindV1.FixedAssetClass,
     ];
 
     public static bool IsEnabled(SettingsReferenceListKindV1 kind) => Enabled.Contains(kind);
@@ -78,6 +90,7 @@ public static class SettingsReferenceListKindsV1
         SettingsReferenceListKindV1.ServiceType => ServiceTypeCode,
         SettingsReferenceListKindV1.PaintColor => PaintColorCode,
         SettingsReferenceListKindV1.ScrapKind => ScrapKindCode,
+        SettingsReferenceListKindV1.FixedAssetClass => FixedAssetClassCode,
         _ => null,
     };
 
@@ -88,6 +101,7 @@ public static class SettingsReferenceListKindsV1
         SettingsReferenceListKindV1.ServiceType => ServiceTypeSlug,
         SettingsReferenceListKindV1.PaintColor => PaintColorSlug,
         SettingsReferenceListKindV1.ScrapKind => ScrapKindSlug,
+        SettingsReferenceListKindV1.FixedAssetClass => FixedAssetClassSlug,
         _ => null,
     };
 
@@ -98,6 +112,7 @@ public static class SettingsReferenceListKindsV1
             SettingsReferenceListPermissionManifestV1.PurchasingListsManage,
         SettingsReferenceListKindV1.PaintColor or SettingsReferenceListKindV1.ScrapKind =>
             SettingsReferenceListPermissionManifestV1.ProductionListsManage,
+        SettingsReferenceListKindV1.FixedAssetClass => SettingsReferenceListPermissionManifestV1.FixedAssetClassesManage,
         _ => null,
     };
 
@@ -108,6 +123,7 @@ public static class SettingsReferenceListKindsV1
         ServiceTypeCode => SettingsReferenceListKindV1.ServiceType,
         PaintColorCode => SettingsReferenceListKindV1.PaintColor,
         ScrapKindCode => SettingsReferenceListKindV1.ScrapKind,
+        FixedAssetClassCode => SettingsReferenceListKindV1.FixedAssetClass,
         _ => null,
     };
 }

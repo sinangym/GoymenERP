@@ -94,6 +94,7 @@ public sealed class ReferenceListRulesV1Tests
                 SettingsReferenceListKindV1.ServiceType,
                 SettingsReferenceListKindV1.PaintColor,
                 SettingsReferenceListKindV1.ScrapKind,
+                SettingsReferenceListKindV1.FixedAssetClass,
             ],
             SettingsReferenceListKindsV1.Enabled);
         Assert.False(SettingsReferenceListKindsV1.IsEnabled(SettingsReferenceListKindV1.OperationType));
@@ -129,6 +130,9 @@ public sealed class ReferenceListRulesV1Tests
             SettingsReferenceListKindsV1.PermissionOf(SettingsReferenceListKindV1.PaintColor));
         Assert.Equal(SettingsReferenceListPermissionManifestV1.ProductionListsManage,
             SettingsReferenceListKindsV1.PermissionOf(SettingsReferenceListKindV1.ScrapKind));
+        Assert.Equal(SettingsReferenceListPermissionManifestV1.FixedAssetClassesManage,
+            SettingsReferenceListKindsV1.PermissionOf(SettingsReferenceListKindV1.FixedAssetClass));
+        Assert.Equal(ErpPermissions.SettingsFixedAssetClassesManage, SettingsReferenceListPermissionManifestV1.FixedAssetClassesManage);
 
         Assert.Equal(ErpPermissions.SettingsReferenceListsManage, SettingsReferenceListPermissionManifestV1.PurchasingListsManage);
         Assert.Equal(ErpPermissions.SettingsProductionReferenceListsManage,
@@ -137,6 +141,7 @@ public sealed class ReferenceListRulesV1Tests
                  {
                      SettingsReferenceListPermissionManifestV1.PurchasingListsManage,
                      SettingsReferenceListPermissionManifestV1.ProductionListsManage,
+                     SettingsReferenceListPermissionManifestV1.FixedAssetClassesManage,
                  })
         {
             Assert.Contains(permission, ErpPermissions.All);

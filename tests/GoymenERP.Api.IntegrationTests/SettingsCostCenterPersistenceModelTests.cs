@@ -76,10 +76,10 @@ public sealed class SettingsCostCenterPersistenceModelTests
     }
 
     [Fact]
-    public void The_cost_center_migration_is_the_last_one_its_Up_is_pure_DDL_and_its_Down_refuses_first_with_52610()
+    public void The_cost_center_migration_is_registered_its_Up_is_pure_DDL_and_its_Down_refuses_first_with_52610()
     {
         using var context = CreateDbContext();
-        Assert.Equal("20261219172444_AddCostCenters", context.Database.GetMigrations().Last());
+        Assert.Contains("20261219172444_AddCostCenters", context.Database.GetMigrations());
         Assert.False(context.Database.HasPendingModelChanges());
 
         var migration = new AddCostCenters();

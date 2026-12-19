@@ -241,6 +241,8 @@ export const NAV_CAPABILITIES: readonly CapabilityId[] = [
   /** B-14, KIM-D51: the Settings paint color and scrap kind lists, drawn only where the server granted its one name. */
   'settings.production-reference-lists.manage',  /** İP-15, FNS-D145: the Settings cost centers, drawn only where the server granted its one name. */
   'settings.cost-centers.manage',
+  /** İP-15, FNS-D152: the Settings fixed asset class list, drawn only where the server granted its one name. */
+  'settings.fixed-asset-classes.manage',
 ]
 
 /** Nav label per capability. Only rendered when the server granted the capability. */
@@ -465,6 +467,7 @@ export const CAPABILITY_NAV_LABEL: Record<CapabilityId, string> = {
   'settings.reference-lists.manage': 'Masraf ve hizmet tipleri',
   'settings.production-reference-lists.manage': 'Boya rengi ve hurda türü',
   'settings.cost-centers.manage': 'Masraf merkezleri',
+  'settings.fixed-asset-classes.manage': 'Demirbaş sınıfları',
   // Not these two: a period is proposed from the M-07 list and a journal opened from a row.
   'accounting.periods.propose': '',
   'accounting.journals.detail': '',
@@ -657,8 +660,8 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
     id: 'finance',
     path: settingsCategoryPath('finance'),
     label: 'Finans',
-    // İP-15 (FNS-D145): the cost centers close the Finance section.
-    entries: ['settings.finance-policies.prepare', 'settings.cash-count-difference-policies.prepare', 'settings.bank-institutions.prepare', 'settings.collateral-types.manage', 'settings.collateral-rate-policies.prepare', 'settings.finance-opening-period.manage', 'settings.cost-centers.manage'],
+    // İP-15 (FNS-D145, FNS-D152): the cost centers and the fixed asset classes close the Finance section.
+    entries: ['settings.finance-policies.prepare', 'settings.cash-count-difference-policies.prepare', 'settings.bank-institutions.prepare', 'settings.collateral-types.manage', 'settings.collateral-rate-policies.prepare', 'settings.finance-opening-period.manage', 'settings.cost-centers.manage', 'settings.fixed-asset-classes.manage'],
   },
   {
     id: 'workflow-ai',

@@ -21,8 +21,8 @@ const ENTRY = {
 }
 
 describe('reference list contract', () => {
-  it('opens exactly the four lists and no operation type route', () => {
-    expect(Object.keys(REFERENCE_LIST).sort()).toEqual(['expenseType', 'paintColor', 'scrapKind', 'serviceType'])
+  it('opens exactly the five lists and no operation type route', () => {
+    expect(Object.keys(REFERENCE_LIST).sort()).toEqual(['expenseType', 'fixedAssetClass', 'paintColor', 'scrapKind', 'serviceType'])
     expect(Object.values(REFERENCE_LIST).map((list) => list.kind)).not.toContain('OperationType')
     expect(referenceListPath('serviceType')).toBe('/settings/reference-lists/service-types')
     expect(referenceListEntryVersionsPath('scrapKind', ENTRY.id)).toBe(

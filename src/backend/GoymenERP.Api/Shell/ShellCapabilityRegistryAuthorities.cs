@@ -76,7 +76,8 @@ internal static class ShellCapabilityRegistryAuthorities
     // E-35 (FNS-D210, FNS-D214): Finance 1.37 adds the cash receipt Onaylarım purpose (finance.cash-receipt.work-decision, finance.manual-receipt.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // FNS-D208/D210: Finance 1.38 adds the recorded expense payment Onaylarım purpose (finance.recorded-expense-payment.work-decision, finance.expense-payment.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // İP-15: Settings 1.23 adds the cost center screen; re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
-    internal const string FullNormalHostWithSettingsAndPaintMemberships = "sha256:PbFGrRLTLZ2zCqETINNREh7XdcGuX7DhXrEDDDq6Ssw";
+    // İP-15: Settings 1.24 adds the fixed asset class list screen; re-derived in place.
+    internal const string FullNormalHostWithSettingsAndPaintMemberships = "sha256:0o_qZe9zapgL7Juski_bGvsdYL58cW8yLwfYhqA6oVk";
     // WP9: the actual host adds Work 1.0 (work.tasks.mine route + work.tasks.assign control); produced by
     // ShellCapabilityRegistry.ComputeCandidateRevision over the actual providers.
     // WP2: Work 1.1 adds the work.approvals.follow-up route; re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
@@ -86,7 +87,8 @@ internal static class ShellCapabilityRegistryAuthorities
     // E-35 (FNS-D210, FNS-D214): Finance 1.37 adds the cash receipt Onaylarım purpose (finance.cash-receipt.work-decision, finance.manual-receipt.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // FNS-D208/D210: Finance 1.38 adds the recorded expense payment Onaylarım purpose (finance.recorded-expense-payment.work-decision, finance.expense-payment.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // İP-15: Settings 1.23 adds the cost center screen; re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
-    internal const string FullNormalHostWithSettingsPaintMembershipsAndWork = "sha256:BYW364icSV0ZxwmGwOtjQeHQJL5RukUwC6ewVEIf6GA";
+    // İP-15: Settings 1.24 adds the fixed asset class list screen; re-derived in place.
+    internal const string FullNormalHostWithSettingsPaintMembershipsAndWork = "sha256:l37R9ocqZY3eiDeErW1lxbNcARnA4JHlBWbffvx5Dv4";
     // Tren-1 wave 7: Settings 1.11 and Inventory 1.9; active authority rows re-derived in place
     // by ShellCapabilityRegistry.ComputeCandidateRevision over actual providers; historical rows preserved.
     // Tren-1 wave 6: Manufacturing 1.11, Inventory 1.8, Identity 1.2 and Settings 1.9; active authority rows
@@ -835,8 +837,9 @@ internal const string FullNormalHostWithProductPriceListsAndSalesReports =
     // E-35 (FNS-D210, FNS-D214): Finance 1.37 adds the cash receipt Onaylarım purpose (finance.cash-receipt.work-decision, finance.manual-receipt.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // FNS-D208/D210: Finance 1.38 adds the recorded expense payment Onaylarım purpose (finance.recorded-expense-payment.work-decision, finance.expense-payment.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
 // İP-15: Settings 1.23 adds the cost center screen; re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+// İP-15: Settings 1.24 adds the fixed asset class list screen; re-derived in place.
 internal const string FullNormalHostWithProductPriceListsSalesReportsAndSettingsV11 =
-        "sha256:vbuZMrp-ib0XYf0r9qGWqqrr7mK4U8BM86Vtm-CNg_g"; // WP15: Settings 1.22, re-derived in place.
+        "sha256:-AuWgv6hkX_VpKtD2KbUJK6MbXkATV3sgsx4kPD10Yw"; // WP15: Settings 1.22, re-derived in place.
 
     internal const string CounterpartyV15PublishedListCreateAndDetail =
         "sha256:JHrcJa51sixijqN_80MC9HWzUcno2dOVwegxFMuKyvk";
