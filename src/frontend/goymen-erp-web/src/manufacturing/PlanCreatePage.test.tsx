@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MANUFACTURING_CAPABILITY, planCreateFromLabelPath } from './capabilities'
+import { PAINT_SELECTION_TEXT } from './paintSelectionText'
 import {
   APPROVER,
   COMPANY_A,
@@ -29,6 +30,7 @@ const PRODUCT = '10000000-0000-4000-8000-000000000001'
 const LOT = '20000000-0000-4000-8000-000000000001'
 const LOCATION = '40000000-0000-4000-8000-000000000001'
 const CUT_WORK_CENTER = 'd0000000-0000-4000-8000-000000000007'
+const PAINT_WORK_CENTER = 'd0000000-0000-4000-8000-000000000009'
 
 function workCenter() {
   return {
@@ -44,6 +46,21 @@ function workCenter() {
 
 function cutWorkCenter() {
   return { ...workCenter(), id: CUT_WORK_CENTER, code: 'CTL-01', name: 'Boy Kesme Hattı', kind: 'CutToLength' }
+}
+
+function paintWorkCenter() {
+  return { ...workCenter(), id: PAINT_WORK_CENTER, code: 'PNT-01', name: 'Boya Hattı', kind: 'Paint' }
+}
+
+/** AG-181: SENTETIK paint selection sources (`GET /references/paint-selections`). */
+const PAINT_CATALOG = {
+  companyId: COMPANY_A,
+  products: [{ productId: '60000000-0000-4000-8000-000000000001', productVersion: '12', membershipVersion: '3',
+    sourceVersion: 'source:3', code: 'SENTETIK-PNT', name: 'SENTETIK Boya' }],
+  suppliers: [{ partyId: '60000000-0000-4000-8000-000000000002', companyAccountId: '60000000-0000-4000-8000-000000000003',
+    partyVersion: '4', accountVersion: '5', code: 'SENTETIK-TED', name: 'SENTETIK Tedarikçi' }],
+  colors: [{ id: '60000000-0000-4000-8000-000000000004', version: '2', code: 'RAL9010', name: 'SENTETIK Beyaz' }],
+  supplierSearchWindowFull: false,
 }
 
 function candidate(labelId = ROLL_1, overrides: Record<string, unknown> = {}) {
@@ -94,6 +111,8 @@ function installPlanApi(options: {
   readonly actor?: () => string
   /** The server session binding `/identity/me` answers with (M01.3 r5); the client has no other session authority. */
   readonly session?: () => string | null
+  /** AG-181: offer a Paint line and its selection sources; the save stores the sent process spec. */
+  readonly paint?: boolean
 } = {}) {
   let saves = 0
   let stored: Record<string, unknown> | null = null
@@ -104,7 +123,10 @@ function installPlanApi(options: {
     capabilities: options.capabilities ?? [MANUFACTURING_CAPABILITY.planCreate, MANUFACTURING_CAPABILITY.planDetail],
     identity: () => ({ ...IDENTITY, userId: actor(), mustChangePassword: false, localCredentialVersion: null, authenticationSessionBinding: session() }),
     respond: (url, init) => {
-      if (url.includes('/organization/work-centers')) return json([workCenter(), cutWorkCenter()])
+      if (url.includes('/organization/work-centers')) {
+        return json(options.paint ? [workCenter(), cutWorkCenter(), paintWorkCenter()] : [workCenter(), cutWorkCenter()])
+      }
+      if (options.paint && url.includes('/manufacturing/references/paint-selections')) return json(PAINT_CATALOG)
       if (url.includes('/inventory/references/parent-rolls')) {
         if (options.candidates !== undefined) return json(options.candidates())
         return json({
@@ -143,9 +165,11 @@ function installPlanApi(options: {
           cutToLengthSpec?: {
             lines: Array<{ lineId: string; sequence: number; lengthMm: string; count: number }>
           }
+          processSpec?: Record<string, unknown>
         }
         stored = plan({
-          process: request.workCenterId === CUT_WORK_CENTER ? 'CutToLength' : 'Slitting',
+          process: request.workCenterId === CUT_WORK_CENTER ? 'CutToLength' : request.workCenterId === PAINT_WORK_CENTER ? 'Paint' : 'Slitting',
+          processSpec: request.processSpec ?? null,
           cutToLengthSpec: request.cutToLengthSpec === undefined
             ? null
             : { lines: request.cutToLengthSpec.lines.map((line) => ({ ...line, lengthMm: canonicalDecimal(line.lengthMm) })) },
@@ -442,6 +466,68 @@ function previewAnswer(body: Record<string, unknown>) {
     hasRefusal: false,
   }
 }
+
+// AG-181 (BOYAMA, R11): SENTETIK. The four paint quantities travel exactly as entered into the preview and the save,
+// the preview answer does not wipe them, and the saved plan repopulates the edit form on reopen. Parts, area and litres
+// are the server's; nothing here computes or sums them.
+describe('AG-181: paint quantities on create', () => {
+  it('previews and saves the entered paint quantities and selection, and reads them back into the edit form', async () => {
+    const user = userEvent.setup()
+    const recorded = installPlanApi({
+      paint: true,
+      preview: (body) => json({ ...previewAnswer(body), process: 'Paint' }),
+      capabilities: [MANUFACTURING_CAPABILITY.planCreate, MANUFACTURING_CAPABILITY.planDetail, MANUFACTURING_CAPABILITY.planEdit],
+    })
+    renderAt('/uretim/plan/yeni')
+    await screen.findByRole('option', { name: 'PNT-01 — Boya Hattı' })
+    await user.selectOptions(screen.getByLabelText('İş merkezi'), PAINT_WORK_CENTER)
+    await user.click(screen.getByRole('button', { name: 'Ara' }))
+    const own = await screen.findByRole('row', { name: /LBL-0007/ })
+    await user.click(within(own).getByRole('button', { name: 'Ekle' }))
+    await user.type(screen.getByLabelText('LBL-0007 planlanan kg'), '900.50')
+
+    const box = (name: string) => screen.getByRole('textbox', { name }) as HTMLInputElement
+    await user.type(box(PAINT_SELECTION_TEXT.packageCount), '10')
+    await user.type(box(PAINT_SELECTION_TEXT.piecesPerPackage), '50')
+    await user.type(box(PAINT_SELECTION_TEXT.pieceLengthMm), '6000')
+    await user.type(box(PAINT_SELECTION_TEXT.perimeterMm), '200')
+    // Without a source-list selection nothing is previewed (the editor and the page both refuse the incomplete spec).
+    expect(requestsFor(recorded, '/manufacturing/plans/preview', 'POST')).toHaveLength(0)
+    await user.selectOptions(await screen.findByRole('combobox', { name: PAINT_SELECTION_TEXT.product }), PAINT_CATALOG.products[0].productId)
+    await user.selectOptions(screen.getByRole('combobox', { name: PAINT_SELECTION_TEXT.supplier }), PAINT_CATALOG.suppliers[0].companyAccountId)
+    await user.selectOptions(screen.getByRole('combobox', { name: PAINT_SELECTION_TEXT.color }), PAINT_CATALOG.colors[0].id)
+
+    const expected = {
+      packageCount: 10, piecesPerPackage: 50, pieceLengthMm: '6000', unitKg: null, perimeterMm: '200',
+      targetThicknessMm: null, paintDescription: null, paintColorCode: null,
+      paintSelection: {
+        productId: PAINT_CATALOG.products[0].productId, productVersion: '12', membershipVersion: '3', productSourceVersion: 'source:3',
+        supplierPartyId: PAINT_CATALOG.suppliers[0].partyId, supplierCompanyAccountId: PAINT_CATALOG.suppliers[0].companyAccountId,
+        supplierPartyVersion: '4', supplierAccountVersion: '5',
+        colorId: PAINT_CATALOG.colors[0].id, colorVersion: '2',
+      },
+    }
+    await waitFor(() => expect((requestsFor(recorded, '/manufacturing/plans/preview', 'POST').at(-1)?.body as { processSpec?: unknown })?.processSpec)
+      .toEqual(expected))
+    await screen.findByTestId('plan-preview')
+    expect([box(PAINT_SELECTION_TEXT.packageCount).value, box(PAINT_SELECTION_TEXT.piecesPerPackage).value,
+      box(PAINT_SELECTION_TEXT.pieceLengthMm).value, box(PAINT_SELECTION_TEXT.perimeterMm).value]).toEqual(['10', '50', '6000', '200'])
+
+    await user.click(screen.getByRole('button', { name: 'Taslak planı kaydet' }))
+    const reopen = await screen.findByRole('link', { name: 'Formu kapat ve planı yeniden aç' })
+    const [saved] = saveRequests(recorded)
+    expect((saved.body as { processSpec?: unknown }).processSpec).toEqual(expected)
+
+    await user.click(reopen)
+    await user.click(await screen.findByRole('button', { name: 'Planı düzenle' }))
+    await screen.findByRole('combobox', { name: PAINT_SELECTION_TEXT.product })
+    expect([box(PAINT_SELECTION_TEXT.packageCount).value, box(PAINT_SELECTION_TEXT.piecesPerPackage).value,
+      box(PAINT_SELECTION_TEXT.pieceLengthMm).value, box(PAINT_SELECTION_TEXT.perimeterMm).value]).toEqual(['10', '50', '6000', '200'])
+    expect((screen.getByRole('combobox', { name: PAINT_SELECTION_TEXT.color }) as HTMLSelectElement).value).toBe(PAINT_CATALOG.colors[0].id)
+    expect((screen.getByRole('combobox', { name: PAINT_SELECTION_TEXT.supplier }) as HTMLSelectElement).value)
+      .toBe(PAINT_CATALOG.suppliers[0].companyAccountId)
+  })
+})
 
 describe('M01.3: authoring ordered cut lines on create', () => {
   type CutBody = { cutToLengthSpec?: { lines: Array<{ lineId: string; sequence: number; lengthMm: string; count: number }> } }

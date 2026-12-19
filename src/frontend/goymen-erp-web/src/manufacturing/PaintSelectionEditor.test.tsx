@@ -161,4 +161,36 @@ describe('paint quantities (AG-181)', () => {
     expect(screen.getByText(T.litresNote)).toBeTruthy()
     expect(screen.getByText(T.quantitiesHelp)).toBeTruthy()
   })
+  it('keeps the stored paint, supplier and colour versions when only a quantity is edited, even if the catalog moved on', async () => {
+    const color = { id: '50000000-0000-0000-0000-000000000005', version: '2', code: 'RAL9010', name: 'Beyaz' }
+    const newer = { ...catalog, products: [{ ...product, productVersion: '13' }], suppliers: [{ ...supplier, accountVersion: '6' }], colors: [{ ...color, version: '3' }] }
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify(newer))))
+    const stored: PlanProcessSpecView = { packageCount: 10, piecesPerPackage: 50, pieceLengthMm: '6000', unitKg: null, perimeterMm: '200',
+      targetThicknessMm: null, paintDescription: null, paintColorCode: null, paintSelection: {
+        productId: product.productId, productVersion: '12', membershipVersion: '3', productSourceVersion: 'source:3',
+        supplierPartyId: supplier.partyId, supplierCompanyAccountId: supplier.companyAccountId, supplierPartyVersion: '4', supplierAccountVersion: '5',
+        colorId: color.id, colorVersion: '2' } }
+    const spy = vi.fn()
+    render(<Host initial={stored} spy={spy} />)
+    await screen.findByRole('combobox', { name: T.product })
+    // The newer catalog is named as stale; the editor never re-versions the stored selection on its own.
+    expect(screen.getByRole('alert').textContent).toBe(T.stale)
+    expect(spy).not.toHaveBeenCalled()
+    type(T.piecesPerPackage, '40')
+    expect(lastSpec(spy)).toEqual({ ...stored, piecesPerPackage: 40 })
+    expect((screen.getByRole('combobox', { name: T.color }) as HTMLSelectElement).value).toBe(color.id)
+  })
+  it('keeps the colour and the quantities when the paint product is chosen again', async () => {
+    const color = { id: '50000000-0000-0000-0000-000000000005', version: '2', code: 'RAL9010', name: 'Beyaz' }
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ ...twoProducts, colors: [color] }))))
+    const spy = vi.fn()
+    render(<Host initial={null} spy={spy} />)
+    const products = await screen.findByRole('combobox', { name: T.product })
+    fireEvent.change(products, { target: { value: product.productId } })
+    fireEvent.change(screen.getByRole('combobox', { name: T.supplier }), { target: { value: supplier.companyAccountId } })
+    fireEvent.change(screen.getByRole('combobox', { name: T.color }), { target: { value: color.id } })
+    enterFour()
+    fireEvent.change(products, { target: { value: otherProduct.productId } })
+    expect(lastSpec(spy)).toMatchObject({ ...four, paintSelection: expect.objectContaining({ colorId: color.id, colorVersion: '2', productId: otherProduct.productId }) })
+  })
 })
