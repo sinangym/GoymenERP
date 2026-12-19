@@ -726,6 +726,23 @@ outstanding by the offset amount in one save with the receipts and the audit eve
 | Reversal (FX-F3) | `POST …/{offsetId}/reversals` (`ProposeFinancePartyOffsetReversalV1`: reversal id, the offset's expected version, occurred-on day, reason), `POST …/{offsetId}/reversals/{reversalId}/approval` / `rejection`, `GET …/reversals/pending`; `GET …/{offsetId}` also lists the offset's reversals. Maker-checker under the same two names (**ASSUMPTION, reversible**: no separate reversal permission; NEEDS-SINAN). Only an approved offset; at most one proposed or approved reversal per offset (`UX_PartyOffsetReversals_Live`); dated on or after the offset and in an open period. Approval restores both items' stored outstanding by the offset amount (`Open`, one version step each) and reverses each foreign leg's exchange-difference fact on the reversal day (append-only, the completing fact when one exists); the offset row never changes; no money event. The dated read restores the amount from the reversal day; the settlement proof no longer counts a reversed offset. The transfer and invoice cancellation still refuse an item with any non-rejected offset, reversed or not (conservative) |
 | Migration `20261212131622_AddPartyOffsetReversals` | `PartyOffsetReversals` (decision checks shared with `PartyOffsets`, FK to the offset, live-reversal index). `Down` refuses with `THROW 52586` while any reversal is stored (forward fix) |
 
+## FNS-D201 / E-41: DBS line tracking (DBS-1) — FNS-D3, DEC-FIN-008
+
+A DBS line is a bank's DBS limit, in one direction: collection (a customer pays us through its bank; the line names the
+customer account) or payment (our bank pays a supplier for us; the line may name one supplier account). No money moves:
+a line and its assignments only track limit, usage and due dates.
+
+| Part | What |
+|---|---|
+| HTTP | `GET /api/v1/finance/dbs` (lines with usage + pending proposals), `GET …/dbs/lines/{lineId}` (line, assignments, proposals), `POST …/dbs/proposals` (`ProposeFinanceDbsLineV1`: Open / ChangeLimit / Close), `POST …/proposals/{id}/approval` / `rejection`, `POST …/dbs/assignments` (`AssignFinanceDbsV1`), `POST …/assignments/{id}/settlement` / `cancellation`. Idempotency key, expected versions, 409/422 bodies |
+| Authority | New names `finance.dbs.read` / `.propose` / `.approve` (company-wide, not Critical, **not granted**; role rows are ÖNERİ drafts). Every command also needs the party ledger reads (the screens show party item amounts). The proposer never approves (service and `CK_DbsProposals_Decision`) |
+| Lines | Opened, re-limited and closed only by an approved proposal (**ASSUMPTION** by analogy with the bank credit limit's maker-checker, FNS-D95; NEEDS-SINAN). The limit is the bank's figure; no rate, haircut or risk weight (OPEN-010). Currency: a Settings money currency candidate of the bank credit plan operation. One active line per bank account, direction, counterparty and currency (`UX_DbsLines_Active`); a line with open assignments does not close |
+| Assignments | An open item (collection → receivable of the line's customer, payment → payable of the named supplier, if any), same currency, amount ≤ outstanding, due date ≥ the item's economic date; one open assignment per item (`UX_DbsAssignments_OpenItem`). Usage = sum of open assignments; remaining = limit − usage. Above the limit the assignment is recorded and the answer and audit say so (**ASSUMPTION**: FNS-D95 "warn, never block"; NEEDS-SINAN) |
+| Settlement | DEC-FIN-008: the bank's payment is recorded by the existing receipt or bank payment command and allocated; only that active allocation on the same item for the same amount settles the assignment (one allocation settles one assignment). A rejected or withdrawn DBS invoice is cancelled with a reason; usage returns |
+| Not in DBS-1 | Net risk (DBS-secured vs. unsecured split in the party risk port, DEC-FIN-008) — the risk engine is OPEN-010; the screens are DBS-2 |
+| Persistence | `DbsLines`, `DbsProposals`, `DbsAssignments`, `DbsCommands`; CompanyId filter on all; only limit/status, a single decision and a single closure are ever updated; never deleted |
+| Migration `20261219173401_AddDbsLines` | Four tables, checks and filtered unique indexes. `Down` refuses with `THROW 52590` while any row exists (forward fix) |
+
 ## API-23: manual bank payment reversal (maker-checker) — DEC-FIN-006, FNS-D14
 
 A RECORDED manual bank payment is reversed only through a proposal that another authorised user approves (the same
