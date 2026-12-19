@@ -137,6 +137,26 @@ Eksik bir kaydı tamamlamak için bağımsız hazır PR bekletilmez. #1492 yenid
 
 Testler zayıflatılmaz, atlanmaz, karantinaya alınmaz.
 
+### 5.4 Tren oturumunun kayıt listesi (19 Ara 23.19 UTC'de alındı; veri, onay değil)
+
+- Tren oturumu 26 değil **29 kayıt** bildirdi (#1476, #1491, #1489 sonradan eklenmiş). Tam head SHA'ları §5.2 ile aynı.
+- Bu oturumun 31 açık PR'ı ile fark: tren listesinde **#1471 ve #1492 yok**. #1471, #1475'in doğrudan tabanı; #1492 yeni
+  taslak. İkisi ayrı aday olarak izlenir, sessizce eklenmez.
+- Tren oturumunun yazdığı ama bu kaydın kabul etmediği öncüller (gerçek taban yeniden doğrulanacak):
+  - #1478 için "öncül #1481": ikisinin tabanı da `ux-menu-r2`; aynı tabandan çıkan iki PR birbirinin ardılı varsayılmaz.
+  - #1475 için "öncül #1485 (Settings snapshot)": GitHub tabanı #1471; snapshot sırası ayrı gerekçe, kanıt gerekir.
+  - #1476 için "öncül #1477 (Accounting snapshot)": iki PR ayrı incelenir; snapshot ve OpenAPI'nin birleşik adayda tek
+    sahibi tren oturumu olarak adlandırıldı mı, açık.
+  - #1489 için "öncül #1491": birleşik SHA kanıtı gerekir.
+- Tren oturumunun kendi uyarıları: dokuz PR'ın tabanı yığın dalı (girişten önce yazar tabanı tren-13'e çevirir, mekanik
+  kanıt yazar); #1488 pin borcu kapanmadan yeşil olmaz; K3 PR'larda head'deki inceleme çoğu DELTA-OK, tam inceleme önceki
+  head'de.
+- Bu oturumun ek notu: listedeki inceleme kimliklerinin tamamı tek ortak GitHub hesabından COMMENTED türünde; bağımsızlık
+  inceleme kimliğinden değil, inceleyen oturumun kanıtından sayılır. Her R10-op'ta tam/delta zinciri ve bağımsızlık kanıtı
+  ayrı gösterilir.
+- PR'sız iş (L04-03 spec düzeltmesi) ve ek tren işlemleri (#1466 sonrası karar indeksi üretimi, kapanışta tek pin commit'i,
+  tren-13 → main) ayrı işlem adaylarıdır.
+
 **#1476 / #1477 tarih ayrımı (#1189 yorum 7875554458):** belge tarihi ile Finans kabul tarihi ayrı kalır; muhasebe tarihi
 kendiliğinden değiştirilmez. Açıklanabilir dönem farkı örneği (sentetik): alış faturası belge tarihi 31 Aralık, Finans
 kabulü 2 Ocak. Fiş belge tarihiyle Aralık'a, kabul kaydı Ocak'a düşer; Aralık mizanı ile kabul tarihine göre okunan alt
