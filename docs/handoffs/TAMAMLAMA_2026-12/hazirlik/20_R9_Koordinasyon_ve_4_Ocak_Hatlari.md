@@ -660,7 +660,7 @@ Ayrıca B dalındaki outbox ve olay dosyaları önce trene girmeli. Finans oturu
 **ADR'de eksik bulduğu iki nokta.**
 
 - `ApplyWriteGuards` içinde `ManualBankPaymentRow` izinli alan listesi (`FinanceDbContext.cs`:3058).
-- `GuardedManualBankPaymentService` sınıfı tren-13'te bulunamadı; doğrulanacak.
+- ~~`GuardedManualBankPaymentService` sınıfı tren-13'te bulunamadı; doğrulanacak.~~ **Düzeltme (R10):** sınıf tren 7040b66c'de var (`ManualBankPaymentService.ApprovalSafety.cs`:56; kayıt `FinanceModuleExtensions.cs`:172, fabrika 547–575). Ayrıntı `hazirlik/21` §9.2.
 
 **Sınırlı onay önerisi (taslak; Sinan'ın onayı yok, uygulanmadı).**
 

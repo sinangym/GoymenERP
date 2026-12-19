@@ -4,6 +4,8 @@ Rolün: bu görevlerin tek sahibi geliştirme oturumusun. Önce AGENTS.md, docs/
 
 SIRA: AG-006 → AG-064 → AG-046 → AG-034 → AG-039
 
+R10 EKİ (20 Aralık): AG-058-37 / ROL-D49 — görünüm amaçlı kurulum durumu okuması ile ilk yönetici ataması ayrı tutulur. AssignFirstAdmin yetkisi verilmez ve atanmaz (grant/rol insan kapısı).
+
 İŞ
 - AG-006: "kendi / tüm kayıtlar" veri kapsamı ve fiyat görme için sunucu tarafı politika çekirdeği (Identity). Modüllerin okuma servislerine bağlanması başka oturumların dosyası: her modül için gereken bağlantıyı devir notunda listele, kendin yazma. Belirsiz yetkiyi GENİŞLETME; varsayılan en dar kapsam.
 - AG-064: outbox dağıtıcısını ETKİNLEŞTİRME (ayar varsayılan kapalı kalır). Yalnız test senaryoları yaz: kesinti sonrası yeniden teslim, çift işlem (inbox/dedup), şirket ayrımı (CompanyId), kullanıcı kapsamı.

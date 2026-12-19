@@ -1,12 +1,13 @@
-# Tamamlama panosu — 74 zorunlu görev
+# Tamamlama panosu — 78 zorunlu görev
 
 Güncelleme: 19 Aralık 2026. Kaynak: tamamlama planı v2 envanteri ve kullanıcı kararları (`KARARLAR.md`).
 
-Bu pano **74 zorunlu görevi** izler (70 + AG-080 + AG-176, Sinan 19 Aralık; + AG-177 + AG-178, Sinan 20 Aralık R8). 70 işletme kabul maddesi ayrı listededir ve bu panoyla karıştırılmaz.
+Bu pano **78 zorunlu görevi** izler (70 + AG-080 + AG-176, Sinan 19 Aralık; + AG-177 + AG-178, Sinan 20 Aralık R8; + AG-179…AG-182, Sinan 20 Aralık R10 — dört 4 Ocak hattı). 70 işletme kabul maddesi ayrı listededir ve bu panoyla karıştırılmaz.
 
-- Kesime kadar (25 Aralık): 66 (AG-080, AG-176, AG-177, AG-178 dahil)
+- Kesime kadar (25 Aralık): 70 (AG-080, AG-176, AG-177, AG-178, AG-179…AG-182 dahil)
 - Kesim sonrası planlı: 8
 
+> 20 Aralık (R10): Orkestrasyon tren-13 ve main işlemlerini koşullar sağlanınca tek tek onaylayabilir (Sinan kararı); ilk yürütme en erken 20 Ara 21.00 UTC. R10 kaydında işlem yapılmadı. Kuyruk, işlem kaydı biçimi, dört hat kartları (AG-179…182) ve H tahsisli parça izni: `hazirlik/21`. Ön yüz tek yazarı (AG-179, AG-181): UX/menü oturumu.
 > 20 Aralık (R9): #1473 içeriği korunur, 21 Aralık op-1 talebi kapatıldı; yetki izi ve 4 Ocak hat durumu `hazirlik/20`. Dört hatta (dilme, boru/profil, boy kesme, boyama) açık P1 engeller var; 4 Ocak hazır beyanı yok.
 > 19 Aralık 21:42Z: #1473 main'e girdi (`e0917ca4db`) ve tren-13 `7040b66cf6`'ya hizalandı — ikisi de başka oturumlarca; R8 kararıyla çelişki `hazirlik/14` §5'te.
 
@@ -88,6 +89,10 @@ Durum yalnız kanıtla değişir. Kanıtı olmayan iş “tamamlandı” sayılm
 | [AG-176](kartlar/AG-176.md) | Müşteri iadesi ve fatura kuruş bütünlüğü (3 alt görev) | E oturumu (koordinatör; pay: Finans) | Kesime kadar (25 Aralık) | P1 | — (E 21 Aralık) | Açık |
 | [AG-177](kartlar/AG-177.md) | Tekil ve toplu mal kabulünde fazla teslim (AG-058-11, MRK-161) | G oturumu (22 Aralık) | Kesime kadar (25 Aralık) | K3 | — (G 22 Aralık) | Açık |
 | [AG-178](kartlar/AG-178.md) | 101. fiziksel tahsisin kesin sevki (AG-058-12, MRK-057) | E oturumu (21 Aralık) | Kesime kadar (25 Aralık) | K3 | — (E 21 Aralık) | Açık |
+| [AG-179](kartlar/AG-179.md) | Dilme: net en girişi ve eksiklik gösterimi (MRK-231) | UX/menü oturumu (tek ön yüz yazarı) | Kesime kadar (25 Aralık) | K2 | — | Açık |
+| [AG-180](kartlar/AG-180.md) | Boy kesme: ilk onay ve yeniden onayda motor reddi (MRK-235) | H oturumu | Kesime kadar (25 Aralık) | K3 | — | Açık |
+| [AG-181](kartlar/AG-181.md) | Boyama: dört sayısal alanın doldurulması ve korunması | UX/menü oturumu (tek ön yüz yazarı) | Kesime kadar (25 Aralık) | K2 | — | Açık |
+| [AG-182](kartlar/AG-182.md) | Boru/profil: TUB-004 birim kg hassasiyeti | H oturumu (yedek: `hazirlik/21` §6.4) | Kesime kadar (25 Aralık) | K3 | — | Açık |
 
 ## Korunan çalışma (O-1, 19 Aralık 2026)
 
@@ -121,7 +126,7 @@ Her görevin tek sahibi vardır. İki oturum aynı ortak dosyaya yazmaz. Devirde
 | D Platform ve yetkilendirme | AG-006, 064 (yalnız test), 046, 034, 039 | 21 Aralık açılacak (onaylı) |
 | E Satış, sevkiyat, fatura | AG-062, 081, 049, AG-176 (koordinatör), AG-178 | 21 Aralık açılacak (onaylı) |
 | G Satın alma | AG-010/031 arka uç, AG-080, AG-177; ön yüz bekler | 22 Aralık açılacak (onaylı) |
-| H Üretim, fason, stok | AG-041; AG-020 ve AG-042 karar bekler | 22 Aralık açılacak (onaylı, yalnız bağımsız iş) |
+| H Üretim, fason, stok | Öncelik (R10): tahsisli parça + sayım (MRK-181) → AG-180 → AG-041 kalanı → AG-182; AG-020 ve AG-042 karar bekler | 22 Aralık açılacak (onaylı, yalnız bağımsız iş) |
 | F Kapalı ekranlar | #1450–#1455 | O-4 bekliyor |
 
 Bu onay test, derleme, CI, PR, birleştirme, migration uygulama, kurulum, yetki atama, ücretli kaynak ve canlı işlem içermez.

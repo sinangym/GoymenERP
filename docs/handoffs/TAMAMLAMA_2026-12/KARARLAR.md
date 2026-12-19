@@ -150,3 +150,29 @@ Kaynak: Sinan'ın R9 talimatı. Ayrıntı ve kanıt: `hazirlik/20_R9_Koordinasyo
   - Ortak kod, izin ataması, pin, OpenAPI, CI, PR, merge, tren yazımı, migration, canlı veri, Mikro, baskı, ücretli kaynak
     ve O-8 yürütmesi yok.
   - R8 derleme izni bitti; yeniden derleme, test ve silme yok.
+
+## Sekizinci karar seti (R10, 20 Aralık 2026)
+
+Kaynak: Sinan'ın R10 talimatı (doğrudan). Issue #1189 yorum 7875692606 (19 Ara 22.16.55 UTC) ayrı bir aktarımdır; yetkinin
+kaynağı R10'dur. Ayrıntı: `hazirlik/21_R10_Islem_Yetkisi_ve_Dort_Hat.md`. Öneriler (`hazirlik/21` §8, §10) karar değildir.
+
+1. **İşlem onayı:** Orkestrasyon oturumu, koşullar sağlandığında `claude/tren-13` ve main işlemlerini Sinan adına tek tek
+   onaylayabilir. Tren-13 → main bu yetkidedir ve kendi kararını gerektirir. Hazır işlem için aynı onay ikinci kez
+   istenmez. R9'daki "O-6 ile main ve tren yazımı için yeni onay yok" maddesi bu yetkiyle yer değiştirir; R9'un op-1'i
+   kapalı kalır ve yetki geçmişi onaylamaz.
+2. **Kuyruk:** 21 Aralık kuyruğu hazır olana göre, tek tek ilerler. Baştaki sorun bağımsız hazır işi durdurmaz. Toplu
+   onay yok.
+3. **Dört hat:** 25 Aralık akşamına kadar en küçük düzeltmeler. Ortak formlar tek ön yüz yazarında (UX/menü oturumu). H
+   stok ve onay kontrollerine öncelik verir. Kanıtı eksik hat açılmaz. Yeni zorunlu kartlar AG-179…AG-182 (74 → 78).
+4. **Tahsisli parça:** Üretim çıkışında tek yazar H, kendi dalında: `ConsumePlanAllocationAsync` ve tahsis hesabı;
+   `request.PieceCount` taşıyan çağrı; doğrudan testler. R9 sayım izni sürer. StockLedger, şema, ortak kayıt ve diğer
+   yöntemler kapalı.
+5. **Revizyon kontrolü bağlama:** #1478 çakışmasından sonra tek entegrasyon yazarı bağlar. A senaryoları ve tarifi verir;
+   ortak kayıt dosyasına yazmaz.
+
+- **Sınırlar:** GOV-D21 19–20 Aralık sürer; ilk yürütme en erken 20 Ara 21.00 UTC (21 Ara 00.00 TR). 22 Ara 09.00 UTC
+  kesimi kullanılmaz. Tek yetkili uygulayıcı; kaynak yazarı bağımsız inceleyici olamaz. Toplu otomatik birleştirme, dal
+  koruması aşma, force-push ve kanıtsız tekrar yasak. Yetki; iş kararı, canlı kurulum, kullanıcı yetkisi, ücretli iş,
+  O-4/O-7/O-8, veritabanı işlemi ve canlıya geçiş değildir. Diğer oturumlar onay veremez. GitHub yorumu ve dış duyuru yok.
+- **Değişmeyen:** 13 oturum sınırı; C/D/E 21, G/H 22 Aralık; F O-4 bekler; AI kapalı; CC-005 bekler; #1469 bitmeden
+  `PartyLedgerService.cs`'e ikinci yazar yok; Codex O-5 yeniden başlamaz; test koşumu ve silme ayrı onay.
