@@ -329,3 +329,7 @@ finance.party-offsets.approve,finance,hayır,evet,K,,,,,,,,,,,,K,,,,KARARLI,"ROL
 finance.dbs.read,finance,hayır,evet,,,,,,,,,,,,+,+,,,,ÖNERİ,"FNS-D201 (E-41) DBS hatları, kullanım ve yansıtmaları okuma. Öneri; grant insan kapısıdır."
 finance.dbs.propose,finance,hayır,evet,,,,,,,,,,,,+,,,,,ÖNERİ,FNS-D201 (E-41) DBS hattı önerme ve açık kalem yansıtma/kapama/iptal; hazırlayan onaylayamaz (servis zorlar). Öneri; grant insan kapısıdır.
 finance.dbs.approve,finance,hayır,evet,K,,,,,,,,,,,,K,,,,ÖNERİ,"FNS-D201 (E-41) DBS hattı önerisini onaylama/reddetme (cari mahsupla aynı dört göz biçimi, ROL-D51 benzetmesi). Öneri; grant insan kapısıdır."
+finance.company-cards.read,finance,hayır,evet,,,,,,,,,,,,+,+,,,,ÖNERİ,"FNS-D201 (E-42) şirket kredi kartları, limit/kullanım, harcama fişleri ve ekstreleri okuma. Öneri; grant insan kapısıdır."
+finance.company-cards.propose,finance,hayır,evet,,,,,,,,,,,,+,,,,,ÖNERİ,"FNS-D201 (E-42) şirket kartı açma, limit değiştirme ve kapatma önerisi; hazırlayan onaylayamaz (servis zorlar). Öneri; grant insan kapısıdır."
+finance.company-cards.approve,finance,hayır,evet,K,,,,,,,,,,,,K,,,,ÖNERİ,"FNS-D201 (E-42) şirket kartı önerisini onaylama/reddetme (DBS ile aynı dört göz biçimi, SINAN-CEVAP #1189). Öneri; grant insan kapısıdır."
+finance.company-cards.record,finance,hayır,evet,,,,,,,,,,,,+,,,,,ÖNERİ,"FNS-D201 (E-42) kart harcama fişi kaydı/iptali, ekstre oluşturma ve ekstreye kayıtlı banka masraf ödemesi bağlama. Öneri; grant insan kapısıdır."

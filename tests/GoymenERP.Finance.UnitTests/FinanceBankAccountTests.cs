@@ -168,8 +168,8 @@ public sealed class FinanceBankAccountTests
                 "20261214203721_AddCashTreasuryMovements",
                 "20261214230133_AddCashReceiptRejections",
                 "20261215110653_AddExpensePaymentRecordApproval",
-                "20261219173401_AddDbsLines" },
-            migrations.TakeLast(32));
+                "20261219173401_AddDbsLines", "20261219185805_AddCompanyCards" },
+            migrations.TakeLast(33));
         Assert.False(context.Database.HasPendingModelChanges());
     }
 

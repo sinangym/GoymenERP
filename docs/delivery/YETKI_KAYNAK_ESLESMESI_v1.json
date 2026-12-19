@@ -2,10 +2,10 @@
   "version": "1.0",
   "source_commit": "01822f12dfb67e8fb80d3763f78ee101a70b8e10",
   "source_path": "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs",
-  "count": 331,
+  "count": 335,
   "critical_count": 17,
-  "company_wide_count": 316,
-  "role_matrix_rows": 330,
+  "company_wide_count": 320,
+  "role_matrix_rows": 334,
   "original_matrix_rows": 306,
   "added_proposal_rows": [
     "counterparty.parties.group-company-link.update",
@@ -16390,6 +16390,182 @@
       "semantic_authorization": "NOT_VERIFIED",
       "sensitive_field_behavior": "OWNER_REVIEW_REQUIRED",
       "notes": "Lexical navigation only: a reference is not proof of an endpoint guard, grant or effective user access. FNS-D201 (E-41) DBS inventory row; role proposal is a draft (ÖNERİ), not a grant."
+    },
+    {
+      "permission": "finance.company-cards.read",
+      "constant": "FinanceCompanyCardsRead",
+      "critical": false,
+      "company_wide_only": true,
+      "role_proposals": {
+        "FIN": "+",
+        "FINM": "+"
+      },
+      "proposal_status": "ÖNERİ",
+      "evidence": {
+        "backend": {
+          "occurrences": 11,
+          "locations": [
+            "\"finance.company-cards.read\";",
+            "=",
+            "FinanceCompanyCardsRead",
+            "FinanceCompanyCardsRead,",
+            "const",
+            "public",
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:2205",
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:2556",
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:849",
+            "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Contracts/FinanceCompanyCardV1.cs:13",
+            "string"
+          ]
+        },
+        "frontend": {
+          "occurrences": 0,
+          "locations": []
+        },
+        "test": {
+          "occurrences": 0,
+          "locations": []
+        },
+        "capability": {
+          "occurrences": 0,
+          "locations": []
+        }
+      },
+      "semantic_authorization": "NOT_VERIFIED",
+      "sensitive_field_behavior": "OWNER_REVIEW_REQUIRED",
+      "notes": "Lexical navigation only: a reference is not proof of an endpoint guard, grant or effective user access. FNS-D201 (E-42) company card inventory row; role proposal is a draft (ÖNERİ), not a grant."
+    },
+    {
+      "permission": "finance.company-cards.propose",
+      "constant": "FinanceCompanyCardsPropose",
+      "critical": false,
+      "company_wide_only": true,
+      "role_proposals": {
+        "FIN": "+"
+      },
+      "proposal_status": "ÖNERİ",
+      "evidence": {
+        "backend": {
+          "occurrences": 12,
+          "locations": [
+            "\"finance.company-cards.propose\";",
+            "=",
+            "FinanceCompanyCardsPropose",
+            "FinanceCompanyCardsPropose,",
+            "const",
+            "public",
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:2206",
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:2557",
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:850",
+            "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Contracts/FinanceCompanyCardV1.cs:14",
+            "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceCompanyCardServiceV1.cs:46",
+            "string"
+          ]
+        },
+        "frontend": {
+          "occurrences": 0,
+          "locations": []
+        },
+        "test": {
+          "occurrences": 0,
+          "locations": []
+        },
+        "capability": {
+          "occurrences": 0,
+          "locations": []
+        }
+      },
+      "semantic_authorization": "NOT_VERIFIED",
+      "sensitive_field_behavior": "OWNER_REVIEW_REQUIRED",
+      "notes": "Lexical navigation only: a reference is not proof of an endpoint guard, grant or effective user access. FNS-D201 (E-42) company card inventory row; role proposal is a draft (ÖNERİ), not a grant."
+    },
+    {
+      "permission": "finance.company-cards.approve",
+      "constant": "FinanceCompanyCardsApprove",
+      "critical": false,
+      "company_wide_only": true,
+      "role_proposals": {
+        "FINM": "K",
+        "GM": "K"
+      },
+      "proposal_status": "ÖNERİ",
+      "evidence": {
+        "backend": {
+          "occurrences": 12,
+          "locations": [
+            "\"finance.company-cards.approve\";",
+            "=",
+            "FinanceCompanyCardsApprove",
+            "FinanceCompanyCardsApprove,",
+            "const",
+            "public",
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:2207",
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:2558",
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:851",
+            "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Contracts/FinanceCompanyCardV1.cs:15",
+            "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceCompanyCardServiceV1.cs:47",
+            "string"
+          ]
+        },
+        "frontend": {
+          "occurrences": 0,
+          "locations": []
+        },
+        "test": {
+          "occurrences": 0,
+          "locations": []
+        },
+        "capability": {
+          "occurrences": 0,
+          "locations": []
+        }
+      },
+      "semantic_authorization": "NOT_VERIFIED",
+      "sensitive_field_behavior": "OWNER_REVIEW_REQUIRED",
+      "notes": "Lexical navigation only: a reference is not proof of an endpoint guard, grant or effective user access. FNS-D201 (E-42) company card inventory row; role proposal is a draft (ÖNERİ), not a grant."
+    },
+    {
+      "permission": "finance.company-cards.record",
+      "constant": "FinanceCompanyCardsRecord",
+      "critical": false,
+      "company_wide_only": true,
+      "role_proposals": {
+        "FIN": "+"
+      },
+      "proposal_status": "ÖNERİ",
+      "evidence": {
+        "backend": {
+          "occurrences": 11,
+          "locations": [
+            "\"finance.company-cards.record\";",
+            "=",
+            "FinanceCompanyCardsRecord",
+            "FinanceCompanyCardsRecord,",
+            "const",
+            "public",
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:2208",
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:2559",
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:852",
+            "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Contracts/FinanceCompanyCardV1.cs:16",
+            "string"
+          ]
+        },
+        "frontend": {
+          "occurrences": 0,
+          "locations": []
+        },
+        "test": {
+          "occurrences": 0,
+          "locations": []
+        },
+        "capability": {
+          "occurrences": 0,
+          "locations": []
+        }
+      },
+      "semantic_authorization": "NOT_VERIFIED",
+      "sensitive_field_behavior": "OWNER_REVIEW_REQUIRED",
+      "notes": "Lexical navigation only: a reference is not proof of an endpoint guard, grant or effective user access. FNS-D201 (E-42) company card inventory row; role proposal is a draft (ÖNERİ), not a grant."
     }
   ],
   "working_source_extension": "ROL-D27/WP3, ROL-D26/ALS-D132 CLASSIFY-MIN and ALS-D130 NOPO-MIN extend the historical lexical map to 314 permissions; proposal only, no grants or runtime acceptance. The tren-8 combined tree adds 8 Finance permissions (P2-f1a, P2-f1b, FX-F1) as inventory rows (327); their role proposals come from Sinan's draft decisions (Issue #1189 7657376509 md.8, 7657448424 md.1), still no grant."

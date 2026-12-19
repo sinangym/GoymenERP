@@ -711,6 +711,10 @@ Kayıtlı izinlerin eşlik tablosuna eklenmesidir. v1.4.6'da sekiz satırın rol
 | `finance.dbs.read` | · | · | · | · | · | · | · | · | · | · | · | + | + | · | · | · | ÖNERİ | FNS-D201 (E-41) DBS hatları, kullanım ve yansıtmaları okuma. Öneri; grant insan kapısıdır. |
 | `finance.dbs.propose` | · | · | · | · | · | · | · | · | · | · | · | + | · | · | · | · | ÖNERİ | FNS-D201 (E-41) DBS hattı önerme ve açık kalem yansıtma/kapama/iptal; hazırlayan onaylayamaz (servis zorlar). Öneri; grant insan kapısıdır. |
 | `finance.dbs.approve` | K | · | · | · | · | · | · | · | · | · | · | · | K | · | · | · | ÖNERİ | FNS-D201 (E-41) DBS hattı önerisini onaylama/reddetme (cari mahsupla aynı dört göz biçimi, ROL-D51 benzetmesi). Öneri; grant insan kapısıdır. |
+| `finance.company-cards.read` | · | · | · | · | · | · | · | · | · | · | · | + | + | · | · | · | ÖNERİ | FNS-D201 (E-42) şirket kredi kartları, limit/kullanım, harcama fişleri ve ekstreleri okuma. Öneri; grant insan kapısıdır. |
+| `finance.company-cards.propose` | · | · | · | · | · | · | · | · | · | · | · | + | · | · | · | · | ÖNERİ | FNS-D201 (E-42) şirket kartı açma, limit değiştirme ve kapatma önerisi; hazırlayan onaylayamaz (servis zorlar). Öneri; grant insan kapısıdır. |
+| `finance.company-cards.approve` | K | · | · | · | · | · | · | · | · | · | · | · | K | · | · | · | ÖNERİ | FNS-D201 (E-42) şirket kartı önerisini onaylama/reddetme (DBS ile aynı dört göz biçimi, SINAN-CEVAP #1189). Öneri; grant insan kapısıdır. |
+| `finance.company-cards.record` | · | · | · | · | · | · | · | · | · | · | · | + | · | · | · | · | ÖNERİ | FNS-D201 (E-42) kart harcama fişi kaydı/iptali, ekstre oluşturma ve ekstreye kayıtlı banka masraf ödemesi bağlama. Öneri; grant insan kapısıdır. |
 
 ### 2.4 v1.4 eklemeleri (ROL-D24, ROL-D25; öneri, atama insan kapısı)
 
