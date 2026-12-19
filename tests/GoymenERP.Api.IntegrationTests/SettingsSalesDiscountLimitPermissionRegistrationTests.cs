@@ -27,6 +27,7 @@ public sealed class SettingsSalesDiscountLimitPermissionRegistrationTests
                 "settings.ai-gateway.manage",
                 "settings.bank-csv-mappings.manage",
                 "settings.collateral-types.manage",
+                "settings.cost-centers.manage",
                 "settings.document-number-series.manage",
                 "settings.einvoice-scenarios.manage",
                 "settings.exchange-rates.correct",

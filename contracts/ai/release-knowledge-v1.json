@@ -3,7 +3,7 @@
  "schema": "contracts/ai/release-knowledge-v1.schema.json",
  "generator": "tools/generate_ai_release_knowledge.py",
  "source_root": "docs/release-knowledge",
- "source_set_sha256": "dc82fbbb2c98a8324fa8d24fde674d81de2d612c4d122217297f465c65a531f1",
+ "source_set_sha256": "405da336001340b7cfd8944f51f6bc8c58339a7c182118cc3cc3e97a5186ed13",
  "sources": [
   {
    "path": "docs/release-knowledge/RK-AI-BELGEDEN-TASLAK-DIS-MODEL.md",
@@ -16,6 +16,10 @@
   {
    "path": "docs/release-knowledge/RK-AI-KAYNAK-ONAY-EKRANI.md",
    "sha256": "cdba698619e22a314ee62042f06092178f1bcbc23f7cde6333d0ce31ac98bb18"
+  },
+  {
+   "path": "docs/release-knowledge/RK-AYARLAR-MASRAF-MERKEZLERI.md",
+   "sha256": "a4c756bc294a4b766c9f4ec310a83a2ac0db235a64354786c0cdfa561cb0548a"
   },
   {
    "path": "docs/release-knowledge/RK-FINANS-MASRAF-ODEMESI-DORT-GOZ.md",
@@ -34,15 +38,43 @@
  "mask_policy": "ai-d36-person-name-mask-at-generation@1",
  "cloud_eligibility_basis": "AI-D78, AI-D93, AI-D94: kişisel veri üretimde maskelenir; maskeli kayıt ve para tutarı içeren kayıt bulut adayıdır, kapalı veri türünün tanınan değeri dış çıkışta maskelenir; yalnız maskelenmemiş kişisel veri sinyali taşıyan kayıt yerel kalır; belge adı kullanılmaz",
  "statistics": {
-  "note_count": 3,
+  "note_count": 4,
   "excluded_count": 3,
   "masked_note_count": 0,
   "cloud_eligibility_counts": {
-   "bulut_uygun_aday": 3,
+   "bulut_uygun_aday": 4,
    "yerel_kalir": 0
   }
  },
  "notes": [
+  {
+   "id": "RK-AYARLAR-MASRAF-MERKEZLERI",
+   "title": "Masraf merkezleri: bölüm ve altında hat/tesis",
+   "text": "Ayarlar > Finans > Masraf merkezleri ekranı şirketin masraf merkezlerini iki seviyede tutar: önce bölüm eklenir, sonra etkin bir bölümün altına hat/tesis eklenir. Liste boş başlar; hiçbir bölüm hazır gelmez. Her kaydın şirkette tekil bir kodu vardır; kod, seviye ve bağlı olduğu bölüm sonradan değişmez.\n\nKayıt silinmez. Adı değiştirmek veya kaydı pasif/aktif yapmak yeni bir sürüm olarak, gerekçeyle kaydedilir ve denetim kaydına geçer. Altında etkin hat/tesis olan bölüm pasif yapılamaz; pasif bir bölümün altına hat eklenemez ve hattı yeniden etkinleştirilemez. Pasif masraf merkezi yeni kayıtlarda seçilemez.\n\nEkranı yalnız `settings.cost-centers.manage` iznine sahip kişi açar; bu izin hiçbir role hazır verilmez.",
+   "required_permissions": [
+    "settings.cost-centers.manage"
+   ],
+   "evidence": [
+    {
+     "path": "src/backend/GoymenERP.Api/Endpoints/SettingsCostCenterEndpoints.cs",
+     "token": "\"/{costCenterId:guid}/versions\""
+    },
+    {
+     "path": "src/frontend/goymen-erp-web/src/settings/costCenterText.ts",
+     "token": "Masraf merkezleri"
+    }
+   ],
+   "source": {
+    "path": "docs/release-knowledge/RK-AYARLAR-MASRAF-MERKEZLERI.md",
+    "line": 9
+   },
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal"
+  },
   {
    "id": "RK-FINANS-MASRAF-ODEMESI-DORT-GOZ",
    "title": "Masraf ödemesi: önce kayıt, sonra başka kişinin onayı",

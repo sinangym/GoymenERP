@@ -1714,6 +1714,14 @@ public static class ErpPermissions
     public const string SettingsProductionReferenceListsManage = "settings.production-reference-lists.manage";
 
     /// <summary>
+    /// İP-15 / FNS-D145 (YOL-D72): read the company's two-level cost centers (department → line/plant) and add, rename,
+    /// deactivate or reactivate them (<c>SettingsCostCenterPermissionManifestV1.Manage</c>). Who holds it is not decided
+    /// (NEEDS-SINAN). Registered, not granted: no role, seed or user receives it here (a human grant gate). Company-wide only.
+    /// Not Critical.
+    /// </summary>
+    public const string SettingsCostCentersManage = "settings.cost-centers.manage";
+
+    /// <summary>
     /// DEC-FIN-010 / KUR_GUNU / EK24 SAT-D169…D172: the Settings exchange-rate record's names
     /// (<c>SettingsExchangeRatePermissionManifestV1</c>): read the record and a rate-day resolution, correct a rate with a reason
     /// (SAT-D169; EK28 SAT-D188 intended holders: Muhasebe, Muhasebe Müdürü, Genel Müdür, Admin), and run the import from the
@@ -2222,6 +2230,7 @@ public static class ErpPermissions
             SettingsDocumentNumberSeriesManage,
             SettingsReferenceListsManage,
             SettingsProductionReferenceListsManage,
+            SettingsCostCentersManage,
             SettingsExchangeRatesRead,
             SettingsExchangeRatesCorrect,
             SettingsExchangeRatesImport,
@@ -2566,6 +2575,7 @@ public static class ErpPermissions
             SettingsDocumentNumberSeriesManage,
             SettingsReferenceListsManage,
             SettingsProductionReferenceListsManage,
+            SettingsCostCentersManage,
             SettingsExchangeRatesRead,
             SettingsExchangeRatesCorrect,
             SettingsExchangeRatesImport,

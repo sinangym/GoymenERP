@@ -14,6 +14,7 @@ import { SETTINGS_CAPABILITY, SETTINGS_ROUTE } from './capabilities'
 import { ExchangeRatesPage } from './ExchangeRatesPage'
 import { LoginRateLimitPage } from './LoginRateLimitPage'
 import { ReferenceListPage } from './ReferenceListPage'
+import { CostCenterPage } from './CostCenterPage'
 import { SalesDiscountLimitsPage } from './SalesDiscountLimitsPage'
 import { SalesPolicyApprovalThresholdsPage } from './SalesPolicyApprovalThresholdsPage'
 import { SalesPolicyDeliveryTolerancePage } from './SalesPolicyDeliveryTolerancePage'
@@ -159,6 +160,14 @@ export const settingsRoutes: RouteObject[] = [
     element: (
       <CapabilityRoute capability={SETTINGS_CAPABILITY.productionReferenceLists}>
         <ReferenceListPage group="production" />
+      </CapabilityRoute>
+    ),
+  },
+  {
+    path: SETTINGS_ROUTE[SETTINGS_CAPABILITY.costCenters].slice(1),
+    element: (
+      <CapabilityRoute capability={SETTINGS_CAPABILITY.costCenters}>
+        <CostCenterPage />
       </CapabilityRoute>
     ),
   },

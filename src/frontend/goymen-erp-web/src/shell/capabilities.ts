@@ -479,6 +479,11 @@ export const CAPABILITY = {
    * `/ayarlar/uretim-referans-listeleri`, owner Settings 1.6; one non-Critical name, granted to no role here.
    */
   settingsProductionReferenceLists: 'settings.production-reference-lists.manage',
+  /**
+   * İP-15, FNS-D145 Ayarlar > Masraf merkezleri: the company's two-level cost centers (no seed). Route
+   * `/ayarlar/masraf-merkezleri`, owner Settings 1.23; one non-Critical name, granted to no role here.
+   */
+  settingsCostCenters: 'settings.cost-centers.manage',
   /** L-02 loading-instruction list. Route `/lojistik/yukleme-talimatlari`, owner the Sales/Logistics lane (SİPARİŞ). */
   logisticsInstructionsList: 'logistics.instructions.list',
   /** L-03 new loading instruction. Route `/lojistik/yukleme-talimatlari/yeni`. A SEPARATE grant from reading. */
@@ -762,6 +767,7 @@ export const CAPABILITY_ROUTE: Record<CapabilityId, string> = {
   [CAPABILITY.documentsLogisticsTemplatePrepare]: '/ayarlar/belge-sablonlari/lojistik',
   [CAPABILITY.documentsLogisticsTemplatePublish]: '/ayarlar/belge-sablonlari/lojistik',
   [CAPABILITY.settingsProductionReferenceLists]: '/ayarlar/uretim-referans-listeleri',
+  [CAPABILITY.settingsCostCenters]: '/ayarlar/masraf-merkezleri',
   [CAPABILITY.logisticsInstructionsList]: '/lojistik/yukleme-talimatlari',
   // Static before the parameter route, the /cari/yeni rule: 'yeni' must never be read as an instruction id.
   [CAPABILITY.logisticsInstructionsCreate]: '/lojistik/yukleme-talimatlari/yeni',

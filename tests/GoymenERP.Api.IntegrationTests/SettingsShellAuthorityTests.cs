@@ -191,8 +191,9 @@ public sealed class SettingsShellAuthorityTests
     public void The_tax_master_screen_stands_on_the_one_tax_master_name_company_wide_in_one_company()
     {
         var declarations = new SettingsShellCapabilityProvider().GetDeclarations();
-        Assert.Equal(52, declarations.Count);
-        Assert.Equal("1.22", new SettingsShellCapabilityProvider().ContractVersion);
+        // İP-15: Settings 1.23 adds the cost center screen (52 -> 53 declarations).
+        Assert.Equal(53, declarations.Count);
+        Assert.Equal("1.23", new SettingsShellCapabilityProvider().ContractVersion);
         var declaration = Assert.Single(declarations,
             candidate => candidate.CapabilityId == SettingsShellCapabilityProvider.TaxMasterCapabilityId);
 
@@ -294,6 +295,8 @@ public sealed class SettingsShellAuthorityTests
                 SettingsCollateralTypePermissionsV1.Manage),
             ("settings.production-reference-lists.manage", "/ayarlar/uretim-referans-listeleri", "AY-URL-01",
                 SettingsReferenceListPermissionManifestV1.ProductionListsManage),
+            ("settings.cost-centers.manage", "/ayarlar/masraf-merkezleri", "AY-MMK-01",
+                SettingsCostCenterPermissionManifestV1.Manage),
         ];
 
         foreach (var expected in screens)
