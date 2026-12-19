@@ -638,8 +638,9 @@ public sealed class SalesContractCommitment
         {
             throw new SalesRuleException(SalesRuleCodes.ContractAllocationNeedsIndependentApproval,
                 "Ürün belirleme artışı, geçerli sipariş revizyonunun bu miktarı kapsayan bağımsız onayını ister (onaylayan ne artışı "
-                + "yapan ne de revizyonu hazırlayan olabilir). Yol: sipariş revizyonunu başlatın ve satış sipariş onay yetkilisine "
-                + "onaylatın; onaydan sonra yalnız fark bir kez işlenir.");
+                + "yapan ne de revizyonu hazırlayan olabilir). Yol: sipariş detayında 'Revizyon oluştur' (miktar revizyonu, "
+                + "POST /api/v1/sales/drafts/{id}/quantity-revision) ile satır miktarını artırın, 'Onaya gönder' ile gönderin ve satış "
+                + "sipariş onay yetkilisine onaylatın; onaydan sonra ürün belirlemesini yeni sürümle artırın — yalnız fark bir kez işlenir.");
         }
     }
 

@@ -240,8 +240,8 @@ public sealed class SalesContractCommitmentService(
             IReadOnlyList<SalesOrderDeliveryReadAnswerV1> answers;
             try
             {
-                answers = await deliveries.ReadOrdersDeliveriesAsync(
-                    [.. boundAllocations.Select(item => item.OrderId).Distinct()], cancellationToken);
+                answers = await ReadDeliveriesInBatchesAsync(deliveries, [.. boundAllocations.Select(item => item.OrderId).Distinct()],
+                    scope.CompanyId, cancellationToken);
             }
             catch (OperationCanceledException)
             {
@@ -621,7 +621,8 @@ public sealed class SalesContractCommitmentService(
         }
 
         var answers = await GuardedAsync(scope, WritePermission,
-            () => deliveries.ReadOrdersDeliveriesAsync([.. closed.Select(item => item.OrderId).Distinct()], cancellationToken),
+            () => ReadDeliveriesInBatchesAsync(deliveries, [.. closed.Select(item => item.OrderId).Distinct()], scope.CompanyId,
+                cancellationToken),
             cancellationToken);
         foreach (var allocation in closed)
         {
@@ -716,19 +717,12 @@ public sealed class SalesContractCommitmentService(
         {
             try
             {
-                foreach (var batch in active.Select(item => item.OrderId).Distinct().Chunk(ISalesOrderDeliveryReadPortV1.MaximumBatchSize))
+                foreach (var answer in await ReadDeliveriesInBatchesAsync(deliveries,
+                             [.. active.Select(item => item.OrderId).Distinct()], scope.CompanyId, cancellationToken))
                 {
-                    foreach (var answer in await deliveries.ReadOrdersDeliveriesAsync(batch, cancellationToken))
+                    foreach (var line in answer.Lines.Where(item => item.UnitId == commitment.UnitId))
                     {
-                        if (answer.CompanyId != scope.CompanyId)
-                        {
-                            throw new InvalidOperationException("Teslim sahibi başka şirketin cevabını verdi.");
-                        }
-
-                        foreach (var line in answer.Lines.Where(item => item.UnitId == commitment.UnitId))
-                        {
-                            shippedByLine[line.OrderLineId] = shippedByLine.GetValueOrDefault(line.OrderLineId) + line.ShippedQuantity;
-                        }
+                        shippedByLine[line.OrderLineId] = shippedByLine.GetValueOrDefault(line.OrderLineId) + line.ShippedQuantity;
                     }
                 }
 
@@ -761,6 +755,38 @@ public sealed class SalesContractCommitmentService(
         }
 
         return new CommitmentFigures(shipped, openRequests);
+    }
+
+    /// <summary>
+    /// R9 (5): the delivery owner's answers for <paramref name="orderIds"/> read in groups of at most
+    /// <see cref="ISalesOrderDeliveryReadPortV1.MaximumBatchSize"/> (the port's per-call bound; the business bound
+    /// <see cref="SalesContractCommitmentApiV1.MaximumOrdersChecked"/> is not raised). EVERY group is verified: every answer is of
+    /// <paramref name="companyId"/> and of an asked order, and every asked order has exactly one answer — an order the owner holds
+    /// nothing for answers an EMPTY list, which is valid; a MISSING answer is not. Any failure in any group (the last one
+    /// included) throws, so the caller makes no partial approval or release.
+    /// </summary>
+    public static async Task<IReadOnlyList<SalesOrderDeliveryReadAnswerV1>> ReadDeliveriesInBatchesAsync(
+        ISalesOrderDeliveryReadPortV1 port, IReadOnlyCollection<Guid> orderIds, Guid companyId, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(port);
+        ArgumentNullException.ThrowIfNull(orderIds);
+        var distinct = orderIds.Distinct().ToArray();
+        var answers = new List<SalesOrderDeliveryReadAnswerV1>(distinct.Length);
+        foreach (var batch in distinct.Chunk(ISalesOrderDeliveryReadPortV1.MaximumBatchSize))
+        {
+            var read = await port.ReadOrdersDeliveriesAsync(batch, cancellationToken);
+            if (read is null || read.Any(answer => answer is null || answer.CompanyId != companyId || answer.Lines is null)
+                || read.Count != batch.Length
+                || read.Select(answer => answer.OrderId).Distinct().Count() != batch.Length
+                || batch.Any(orderId => read.All(answer => answer.OrderId != orderId)))
+            {
+                throw new InvalidOperationException("Teslim sahibinin bir grup cevabı eksik, fazla ya da başka şirketin.");
+            }
+
+            answers.AddRange(read);
+        }
+
+        return answers;
     }
 
     /// <summary>S and the open shipment requests of one commitment; null = the owner did not answer.</summary>
