@@ -708,3 +708,23 @@ Missing frozen source-line proof, missing mapping or a posted voucher remains cl
 consumption/posting, actual-audit rollback, approval race and a tiny positive NET with zero-money quantity portions; not yet executed here.
 
 CORRECTION-MIN: `20261129111600_AddAccountingFiscalCorrections` adds company-scoped frozen proposals and native journal provenance. Down refuses with **THROW 52420** before any drop while a correction row exists; empty stores may roll back. No automatic Mikro export or verified external reconciliation is inferred. Migration generated locally; actual SQL acceptance is pending.
+
+## İP-17 / K1 — Mikro aktarım çekirdeği (FNS-D138, FNS-D200, FNS-D140, KIM-D92)
+
+Dosya biçiminden bağımsız çekirdek. `MikroExportOwners` şirket bazında **kaynak türü → tek kayıt sahibi** tablosudur
+(`Erp` = ERP fişi Mikro'ya gider, `Mikro` = olay Mikro'da tutulur, ERP fişi aktarılmaz; `effectiveFrom` öncesindeki fiş
+gitmez). Değer seçilmez; satırı yetkili kişi `POST …/mikro-export/owners` ile beklenen sürümle yazar. Kaynak türü fişin
+nereden geldiğinin olgusudur: fatura fişi dondurulmuş fişin belge türüyle (`sales-invoice`/`purchase-invoice`), satıra
+bağlı amaç (`amaç:satır:sürüm`) amacıyla, diğerleri `PostingPurpose` ile adlanır.
+
+`MikroExportRows` her kesinleşmiş fiş için bir satırdır: Hazır(1) → Dosyada(2) → Mikro'da(3), Dosyada → Reddedildi(4)
+(gerekçeli) → yeniden hazırla; Kuyruk(5) tipli gerekçeyle (`source_kind_unclassified`, `owner_undefined`,
+`owner_is_mikro`, `owner_not_effective`, `account_plan_missing`, `account_unmapped`, `counterparty_code_missing`).
+Ters ve düzeltme fişi kendi satırıdır; satır silinmez. Mikro fiş numarası şirkette tekildir (filtreli tekil indeks);
+yanlış numara gerekçeli düzeltme komutuyla değişir ve denetimde kalır. `MikroExportBatches` partinin kanonik belgesini
+(`accounting-mikro-export-canonical.v1`) ve SHA-256'sını dondurur. Hesap kodu etkin onaylı Mikro planından, Cari kodu
+Counterparty sahibinin okumasından (`counterparty.parties.read` ölçülür; satışta satış, alışta alış kodu) gelir.
+
+İzinler `accounting.mikro-export.read|manage|owners.manage` kayıtlıdır, hiçbir role verilmez (NEEDS-SINAN #1189
+7871442056). **Migration** `20261219174745_AddMikroExport`: Up yalnız DDL; Down herhangi bir satır, parti veya sahip
+satırı varken **THROW 52610** ile reddeder (forward fix); boş depo geri alınabilir.
