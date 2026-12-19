@@ -22,7 +22,8 @@ public static class ReportingProblemCodesV1
 
     /// <summary>
     /// YOL-D143 (Sevkiyat raporu): the company has more open order lines than one shipment report run may read, or an order group
-    /// too large for the open-order measurement (refused, never cut).
+    /// too large for the open-order measurement; (İrsaliye satış/alış/fark) the period has more document lines than one run may read
+    /// (refused, never cut).
     /// </summary>
     public const string SourceTooManyLines = "reporting_source_too_many_lines";
     public const string TimeZoneUnavailable = "reporting_time_zone_unavailable";

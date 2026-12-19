@@ -29,6 +29,7 @@ internal sealed class ReportingHarness
     public FakePartyBalances PartyBalances { get; } = new();
     public FakeReadyStock ReadyStock { get; } = new();
     public FakeShipments Shipments { get; } = new();
+    public FakeDispatchDifference DispatchDifference { get; } = new();
     public Action? SavingExport { get; set; }
     public Action? SavedExport { get; set; }
     public ReportingNotConnectedSourcesV1 NotConnected { get; } = new();
@@ -46,7 +47,7 @@ internal sealed class ReportingHarness
         var user = new FakeUser(actor, companyId);
         LastCompany = company; LastUser = user;
         return new ReportingServiceV1(Database(company), company, user, authority, StockAging, NotConnected, Recall,
-            Intercompany, TrialBalance, PartyAging, CustomerReturns, PartyBalances, ReadyStock, Shipments, Audit, new FakeCorrelation(), new FixedTime());
+            Intercompany, TrialBalance, PartyAging, CustomerReturns, PartyBalances, ReadyStock, Shipments, DispatchDifference, Audit, new FakeCorrelation(), new FixedTime());
     }
 
     public ReportingDbContext Database(ICompanyContext? company = null) => new(
@@ -277,6 +278,27 @@ internal sealed class FakeReadyStock : IReportingReadyStockSourceV1
         Asked.Add(companyId);
         return Task.FromResult(new ReportingReadyStockSourceV1(Outcome, AnswerAs ?? companyId, Labels, Totals, BaseUnitLabelsNotListed,
             TooManyLabels));
+    }
+}
+
+/// <summary>YOL-D143: the dispatch matrix source — the named units always (SENTETIK ids), the facts as arranged.</summary>
+internal sealed class FakeDispatchDifference : IReportingDispatchDifferenceSourceV1
+{
+    public static readonly Guid Kilogram = Guid.Parse("e5000000-0000-4000-8000-000000000001");
+    public static readonly Guid Piece = Guid.Parse("e5000000-0000-4000-8000-000000000002");
+    public static readonly Guid Metre = Guid.Parse("e5000000-0000-4000-8000-000000000003");
+    public ReportingSourceOutcomeV1 Outcome { get; set; } = ReportingSourceOutcomeV1.Found;
+    public List<(Guid Company, DateOnly From, DateOnly To)> Asked { get; } = [];
+    public List<ReportingDispatchDifferenceUnitV1> Units { get; } =
+        [new(Kilogram, "kg", "Kilogram"), new(Piece, "adet", "Piece"), new(Metre, "m", "Metre")];
+    public List<ReportingDispatchDifferenceFactV1> Facts { get; } = [];
+    public bool TooManyLines { get; set; }
+    public Guid? AnswerAs { get; set; }
+
+    public Task<ReportingDispatchDifferenceSourceV1> ReadAsync(Guid companyId, DateOnly from, DateOnly to, CancellationToken cancellationToken = default)
+    {
+        Asked.Add((companyId, from, to));
+        return Task.FromResult(new ReportingDispatchDifferenceSourceV1(Outcome, AnswerAs ?? companyId, Units, Facts, TooManyLines));
     }
 }
 

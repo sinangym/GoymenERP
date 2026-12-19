@@ -93,6 +93,8 @@ public static class LogisticsModuleExtensions
         services.AddScoped<ISalesDispatchNoteReadPortV1>(provider => provider.GetRequiredService<LogisticsSalesDispatchReadPorts>());
         services.AddScoped<ISalesInvoiceableShipmentReadPortV1>(provider =>
             provider.GetRequiredService<LogisticsSalesDispatchReadPorts>());
+        // YOL-D143 / S-22: the report centre's issued dispatch-note lines of a period, company-scoped, no authority, read-only.
+        services.AddScoped<ILogisticsDispatchPeriodQuantityReadPortV1, LogisticsDispatchPeriodQuantityReadPort>();
         // F1 (STK-S4, LOJ-D9): the delivery weighing's net kilograms by (instruction, weighing), over the store's company-filtered
         // rebuild; read-only, no authority. The Sales consumer reaches it through its own declared port and a host adapter.
         services.AddScoped<ILogisticsSubcontractDeliveryNetWeightReadPortV1, LogisticsSubcontractDeliveryNetWeightReadPort>();

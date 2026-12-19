@@ -261,6 +261,47 @@ public sealed record ReportingShipmentSourceV1(
     IReadOnlyList<ReportingShipmentSourceLineV1> Lines,
     bool TooManyLines);
 
+/// <summary>
+/// YOL-D143 / S-22 (E-31): "İrsaliye satış/alış/fark" — the period's issued sales dispatch-note lines (Logistics) and goods receipts
+/// and receipt corrections (Purchasing), each in the unit it was recorded in, with the units the host resolved from Settings. The
+/// report centre checks the facts and sums them per unit (never across units, never converted).
+/// </summary>
+public interface IReportingDispatchDifferenceSourceV1
+{
+    Task<ReportingDispatchDifferenceSourceV1> ReadAsync(Guid companyId, DateOnly from, DateOnly to, CancellationToken cancellationToken = default);
+}
+
+/// <summary>
+/// One unit of the matrix as Settings names it. <paramref name="Kind"/> is <c>Kilogram</c>, <c>Piece</c> or <c>Metre</c> (the
+/// Settings unit identities of KG, Adet and Metre) or <c>Other</c> (any other unit a fact was recorded in).
+/// </summary>
+public sealed record ReportingDispatchDifferenceUnitV1(Guid UnitId, string UnitCode, string Kind);
+
+/// <summary>
+/// One fact. <paramref name="Side"/>: <c>Sales</c> (an issued dispatch-note line; <paramref name="DocumentId"/> is the note,
+/// <paramref name="LineNo"/> its line), <c>PurchaseAccepted</c> (a goods receipt share; the document is the acceptance) or
+/// <c>PurchaseCorrected</c> (the quantity a receipt correction took back; the document is the adjustment). Purchase facts carry line
+/// number 1. <paramref name="BusinessDate"/> is the Europe/Istanbul day of the approval / receipt / correction time.
+/// <paramref name="Quantity"/> is the owner's exact positive quantity in the unit; <paramref name="Kg"/> the recorded kilograms of a
+/// piece line (null when none is recorded; a kilogram line's own quantity is its kilograms).
+/// </summary>
+public sealed record ReportingDispatchDifferenceFactV1(
+    string Side,
+    Guid DocumentId,
+    int LineNo,
+    DateOnly BusinessDate,
+    Guid UnitId,
+    string Quantity,
+    string? Kg);
+
+/// <summary><paramref name="TooManyLines"/>: more facts than one run may read (refused, never a cut matrix).</summary>
+public sealed record ReportingDispatchDifferenceSourceV1(
+    ReportingSourceOutcomeV1 Outcome,
+    Guid CompanyId,
+    IReadOnlyList<ReportingDispatchDifferenceUnitV1> Units,
+    IReadOnlyList<ReportingDispatchDifferenceFactV1> Facts,
+    bool TooManyLines);
+
 /// <summary>The label trace (recall / traceability) as the stock owner walks it.</summary>
 public interface IReportingRecallSourceV1
 {
@@ -366,8 +407,12 @@ public sealed record ReportingTrialBalanceSourceV1(
 /// <summary>Defaults registered by the module: a source the host has not replaced answers "not connected", never "nothing".</summary>
 public sealed class ReportingNotConnectedSourcesV1 : IReportingStockAgingSourceV1, IReportingOtifSourceV1, IReportingRecallSourceV1,
     IReportingIntercompanySourceV1, IReportingTrialBalanceSourceV1, IReportingPartyAgingSourceV1, IReportingCustomerReturnSourceV1,
-    IReportingPartyBalanceSourceV1, IReportingReadyStockSourceV1, IReportingShipmentSourceV1
+    IReportingPartyBalanceSourceV1, IReportingReadyStockSourceV1, IReportingShipmentSourceV1, IReportingDispatchDifferenceSourceV1
 {
+    Task<ReportingDispatchDifferenceSourceV1> IReportingDispatchDifferenceSourceV1.ReadAsync(Guid companyId, DateOnly from, DateOnly to,
+        CancellationToken cancellationToken) =>
+        Task.FromResult(new ReportingDispatchDifferenceSourceV1(ReportingSourceOutcomeV1.NotConnected, companyId, [], [], false));
+
     Task<ReportingShipmentSourceV1> IReportingShipmentSourceV1.ReadAsync(Guid companyId, CancellationToken cancellationToken) =>
         Task.FromResult(new ReportingShipmentSourceV1(ReportingSourceOutcomeV1.NotConnected, companyId, [], false));
 

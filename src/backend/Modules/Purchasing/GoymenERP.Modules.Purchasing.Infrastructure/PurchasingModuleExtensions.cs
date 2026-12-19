@@ -115,6 +115,8 @@ public static class PurchasingModuleExtensions
         services.AddScoped<IPurchaseSupplyReferencePortV1, PurchaseSupplyReferencePort>();
         // AT-025: the purchase section of the operations work list reads the approved lines awaiting receipt through this port only.
         services.AddScoped<IPurchaseOpenLineReadPortV1, PurchaseOpenLineReadPort>();
+        // YOL-D143 / S-22: the report centre's goods receipts and receipt corrections of a period, company-scoped, no authority.
+        services.AddScoped<IPurchaseGoodsReceiptPeriodQuantityReadPortV1, PurchaseGoodsReceiptPeriodQuantityReadPort>();
         // WP-A3b: Purchasing READ tools over the owner's own authorized reads (registration only; Ai:AllowedTools admits a tool).
         services.AddScoped<IAiOwnerToolV1, PurchasingOrderStatusAiTool>();
         services.AddScoped<IAiOwnerToolV1, PurchasingPendingReceiptsAiTool>();

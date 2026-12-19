@@ -500,7 +500,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // AK-4 (KLN-D119): +1 piece-line kilogram fact (stored, rebuilt, 52052 Down refusal), ordinal-sorted (17b267a5… -> 04a01300…).
                 // Source candidate cf039b3eb: measured 4df55e37 -> 9e24b41f; semantic K3 acceptance remains pending.
                 // Closure regressions: +2 native SQL facts; measured 9e24b41f -> d0fe3eb8; execution and K3 pending.
-                "e30a9bc0a53e74204bfa8b401b0ec3ee91819d4c651d1320d59df21b7f863dbc",
+                // YOL-D143 (İrsaliye satış/alış/fark): +1 dispatch period quantity fact, ordinal-sorted (e30a9bc0… -> 3e2a73b1…).
+                "3e2a73b1dbf7d190fec406b91f3b8444b95eb8406ff07b0c12b96e6dcd9d674f",
 
             // manufacturing
             // MFG close: owner-added closure/tolerance SQL facts extend the exact Manufacturing discovery inventory.
@@ -684,7 +685,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Re-fingerprinted for SINAN-CEVAP 7581557712: the #1293 A P2-1 service-line fact renamed (close/cancel the uninvoiced remainder), ordinal-sorted (a445c5fe… -> 080da16d…).
                 // Re-fingerprinted for #1293 B review 3 P1-1: +2 facts (rebuild/replay of held-back invoiced service quantities, the 52555 Down guard), ordinal-sorted (080da16d… -> bc538954…).
                 // Re-fingerprinted for KLN-D130 (#1189 7698644929): +2 facts (order rejection mark/resubmission round trip, the 52557 Down guard), ordinal-sorted (bc538954… -> 8f1b5c79…).
-                "8f1b5c794b8ea845c9d0908a634b458aa3378c777c07255a94a3389c48868320",
+                // YOL-D143 (İrsaliye satış/alış/fark): +1 goods receipt period quantity fact, ordinal-sorted (8f1b5c79… -> 58efea89…).
+                "58efea899c37be44589d6e986f3f45ae290989074119eb48d60951681ec88f7a",
 
             // sales
             // DEC-SAL-003: +3 SalesDeliveryScheduleSqlServerRelationalAcceptanceTests facts (16fa5110… -> 00189b7b…).
@@ -1856,7 +1858,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // YOL-D143 (party-balances: PartyBalancesAsync + row shape check): re-fingerprinted 4b7aa9b2 -> 0217552c; .Find stays 8, ReportingDbContext result sites stay 27 (the summary items are explicit ReportingSummaryItemV1 constructions); the added code only reads through the new IReportingPartyBalanceSourceV1 port (no SaveChanges, no raw SQL).
                 // YOL-D144 (ready-stock: ReadyStockAsync + row/piece shape check): re-fingerprinted 0217552c -> 4f9f633b; .Find stays 8, ReportingDbContext result sites stay 27 (explicit ReportingSummaryItemV1 constructions); no database call added.
                 // YOL-D143 (shipments: ShipmentsAsync + line shape check): re-fingerprinted 4f9f633b -> ba5ecaf3; .Find stays 8, ReportingDbContext result sites stay 27 (explicit ReportingSummaryItemV1 constructions); the added code only reads through the new IReportingShipmentSourceV1 port (no SaveChanges, no raw SQL).
-                ["src/backend/Modules/Reporting/GoymenERP.Modules.Reporting.Infrastructure/ReportingServiceV1.cs"] = new("ba5ecaf301d072b4c151e17fbca2dfe86bf38c416b7c674ab945893b98864e7d", new Dictionary<string, int>(StringComparer.Ordinal) { [".Find"] = 8 }),
+                // YOL-D143 (dispatch-difference: DispatchDifferenceAsync + fact/unit shape check, per-unit totals): re-fingerprinted ba5ecaf3 -> 2bf32af7; .Find stays 8, ReportingDbContext result sites stay 27 (explicit ReportingSummaryItemV1 constructions); value from guard_fingerprint.py.
+                ["src/backend/Modules/Reporting/GoymenERP.Modules.Reporting.Infrastructure/ReportingServiceV1.cs"] = new("2bf32af76d330a3b053c643c4fe2fd6b4458c580543d55ef7177778f92c09842", new Dictionary<string, int>(StringComparer.Ordinal) { [".Find"] = 8 }),
                 // Native owner target-typed result constructions only; empty direct API set, no raw SQL/owned connection; K3 pending.
                 // Two packaged-catalog Find calls and DbException fail-closed mapping, no generic database read; K3 pending.
                 // A11: fresh authority after SaveChanges, before native commit; same two Find calls and DbCommon import.
@@ -1873,7 +1876,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // YOL-D143: the not-connected party balance source default (TryAdd); tokens unchanged (bee6cf88… -> 3696f671…).
                 // YOL-D144: the not-connected ready-stock source default (TryAdd); tokens unchanged (3696f671… -> eced147a…).
                 // YOL-D143: the not-connected shipment source default (TryAdd); tokens unchanged (eced147a… -> 21c6bc10…).
-                ["src/backend/Modules/Reporting/GoymenERP.Modules.Reporting.Infrastructure/ReportingModuleExtensions.cs"] = new("21c6bc10a0134cac8e4ed69475652b7150d0df0316a450a33b9cb74b6040551a",
+                // YOL-D143: the not-connected dispatch difference source default (TryAdd); tokens unchanged (21c6bc10… -> bb4760e9…).
+                ["src/backend/Modules/Reporting/GoymenERP.Modules.Reporting.Infrastructure/ReportingModuleExtensions.cs"] = new("bb4760e9c1f22d9e2809ef705e141ad4eddb696688a4274dd262a2014bea0e8e",
                     new Dictionary<string, int>(StringComparer.Ordinal) { ["MigrateAsync"] = 1, ["EnsureCreatedAsync"] = 1 }),
                 // Train-2 source pin only; semantic K3 acceptance pending. Native same-company borrowed transaction and participant/lock port only; no owned connection or general SQL.
                 ["src/backend/GoymenERP.Api/PurchasingRuntime/PurchaseUnorderedPhysicalReceiptHostV1.cs"] =
@@ -3675,7 +3679,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // Re-fingerprinted for tren-1 wave 3 (integration, stok_lojistik): the unload weighing slice registered (c695b524… -> 1069a748…).
                         // Re-fingerprinted for tren-1 W5 (integration): the seven team merges combined; value from the guard output (1069a748… -> 0e7a30b4…).
                 // Source candidate cf039b3eb: measured f0357864 -> 0f83f414; semantic K3 acceptance remains pending.
-                        "0f83f41431e8c58a6539e6ce07e154a8f604d89b55f89a9fc7d169ada745bad3",
+                // YOL-D143 (İrsaliye satış/alış/fark): register the company-scoped dispatch period quantity read; reviewed API counts unchanged (0f83f414… -> f1b7cd87…).
+                        "f1b7cd8786c9ae5bf2580e8d8c2861bc2a4279be9db4e84fb88220d061a827a1",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["EnsureCreatedAsync"] = 1,
@@ -3802,7 +3807,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // Re-fingerprinted for tren-1 W6: STK-S17/S18: register the Purchasing-owned current unreceived schedule reader; reviewed API counts unchanged (8bb1a10c... -> 90022337...).
                         // Re-fingerprinted for AK-8 (SAT-D433/SAT-D441/SAT-D445): gated source-label supplier return; value from guard_fingerprint.py (17c16d3c… -> 0429febc…).
                 // Source candidate cf039b3eb: measured 14f38fea -> 3b085fd2; semantic K3 acceptance remains pending.
-                        "1550ae6f327991477c7a91f00bc4c4a7e6dca1da284db46f8a7a366d84c85f03",
+                // YOL-D143 (İrsaliye satış/alış/fark): register the company-scoped goods receipt period quantity read; reviewed API counts unchanged (1550ae6f… -> 51f2bbfb…).
+                        "51f2bbfb5c21ff3bd5acbe8000d09bac96bc89925bd497103645a59e0a2bdae1",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["EnsureCreatedAsync"] = 1,
