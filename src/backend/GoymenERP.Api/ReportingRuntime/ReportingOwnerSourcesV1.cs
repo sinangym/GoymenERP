@@ -507,13 +507,137 @@ internal sealed class ReportingInventoryReadyStockSourceV1(IServiceProvider serv
     private static ReportingReadyStockSourceV1 Empty(ReportingSourceOutcomeV1 outcome, Guid companyId) => new(outcome, companyId, [], null, 0, false);
 }
 
+/// <summary>
+/// YOL-D143 / S-22 (H-8, E-31): "Sevkiyat raporu". Sales answers every open order line with its own API-41 open-order computation
+/// (ordered = accepted, shipped, remaining; unmeasured lines with their reason); the allocation owner (Inventory, through the
+/// Sales-declared <see cref="ISalesOrderAllocationReadPortV1"/> — the figure the order's own source plan shows) answers the active
+/// allocation kilograms of each order line ("hazır" = siparişe ayrılan stok, #1189 7871425141 md.2); Counterparty names the customers
+/// (its authorized display read, under the actor's party read). Neither owner reads the other's tables; the join is here, by order
+/// and line. The company is checked before and after every owner call (a change is Denied). An order the allocation owner cannot
+/// answer (it refuses an order with an active base-unit allocation, which its kilogram contract cannot represent) leaves only that
+/// order's lines "Unreadable" — never zero. Any other malformed answer, or an answer for another company or order, is Unavailable;
+/// more lines than Sales reads in one run is TooManyLines (refused, never cut). A host without an owner port answers NotConnected.
+/// </summary>
+internal sealed class ReportingSalesShipmentSourceV1(IServiceProvider services, ICompanyContext company, ICurrentUser user)
+    : IReportingShipmentSourceV1
+{
+    /// <summary>The Counterparty display read's own batch bound.</summary>
+    internal const int PartyBatchSize = 100;
+
+    public async Task<ReportingShipmentSourceV1> ReadAsync(Guid companyId, CancellationToken cancellationToken = default)
+    {
+        if (!Current(companyId)) return Empty(ReportingSourceOutcomeV1.Denied, companyId);
+        if (services.GetService(typeof(ISalesShipmentReportReadPortV1)) is not ISalesShipmentReportReadPortV1 sales
+            || services.GetService(typeof(ISalesOrderAllocationReadPortV1)) is not ISalesOrderAllocationReadPortV1 allocations
+            || services.GetService(typeof(ICounterpartyPartyDisplayBatchReadServiceV1)) is not ICounterpartyPartyDisplayBatchReadServiceV1 parties)
+            return Empty(ReportingSourceOutcomeV1.NotConnected, companyId);
+        var actor = user.UserId;
+        if (!user.IsAuthenticated || string.IsNullOrWhiteSpace(actor)) return Empty(ReportingSourceOutcomeV1.Denied, companyId);
+
+        var answer = await sales.ReadAsync(companyId, cancellationToken);
+        if (!Current(companyId)) return Empty(ReportingSourceOutcomeV1.Denied, companyId);
+        switch (answer.Outcome)
+        {
+            case SalesShipmentReportOutcomeV1.Denied:
+                return Empty(ReportingSourceOutcomeV1.Denied, companyId);
+            case SalesShipmentReportOutcomeV1.TooManyLines or SalesShipmentReportOutcomeV1.TooManyOrders when answer.CompanyId == companyId:
+                return new(ReportingSourceOutcomeV1.Found, companyId, [], true);
+            case SalesShipmentReportOutcomeV1.Found when answer.CompanyId == companyId && answer.Groups is not null
+                && answer.Groups.Sum(group => (group?.Lines?.Count ?? 0) + (group?.Unmeasured?.Count ?? 0)) <= SalesShipmentReportRulesV1.MaximumLines:
+                break;
+            default:
+                return Empty(ReportingSourceOutcomeV1.Unavailable, companyId);
+        }
+
+        if (answer.Groups.Any(group => group is null || group.Lines is null || group.Unmeasured is null || group.PartyId == Guid.Empty
+                || group.Lines.Any(line => line is null) || group.Unmeasured.Any(line => line is null)))
+            return Empty(ReportingSourceOutcomeV1.Unavailable, companyId);
+
+        // The customers as Counterparty presents them now (the actor's party read is measured there, before and after).
+        var names = new Dictionary<Guid, CounterpartyPartyDisplayV1>();
+        foreach (var batch in answer.Groups.Select(group => group.PartyId).Distinct().Chunk(PartyBatchSize))
+        {
+            var display = await parties.ReadAuthorizedAsync(new CounterpartyPartyDisplayBatchReadRequestV1(companyId, actor, batch), cancellationToken);
+            if (!Current(companyId)) return Empty(ReportingSourceOutcomeV1.Denied, companyId);
+            if (display.Outcome == CounterpartyPartyDisplayBatchReadOutcomeV1.Denied) return Empty(ReportingSourceOutcomeV1.Denied, companyId);
+            if (display.Outcome != CounterpartyPartyDisplayBatchReadOutcomeV1.Found || display.Items is null || display.Items.Count != batch.Length
+                || display.Items.Any(item => item is null || !batch.Contains(item.PartyId) || !names.TryAdd(item.PartyId, item)))
+                return Empty(ReportingSourceOutcomeV1.Unavailable, companyId);
+        }
+
+        // The active allocation kilograms of each listed order, per line (one owner read per order, as the order screen reads it).
+        var listed = answer.Groups.SelectMany(group => group.Lines.Select(line => (line.OrderId, line.LineId))
+            .Concat(group.Unmeasured.Select(line => (line.OrderId, line.LineId)))).ToArray();
+        var ready = new Dictionary<Guid, IReadOnlyDictionary<Guid, SalesOrderLineAllocationV1>?>();
+        foreach (var orderId in listed.Select(line => line.OrderId).Distinct())
+        {
+            SalesOrderAllocationReadAnswerV1 held;
+            try
+            {
+                held = await allocations.ReadOrderAllocationsAsync(orderId, cancellationToken);
+            }
+            catch (InvalidOperationException)
+            {
+                // The owner cannot represent this order's allocations in kilograms (an active base-unit allocation): unknown, not zero.
+                if (!Current(companyId)) return Empty(ReportingSourceOutcomeV1.Denied, companyId);
+                ready[orderId] = null;
+                continue;
+            }
+
+            if (!Current(companyId)) return Empty(ReportingSourceOutcomeV1.Denied, companyId);
+            if (held is null || held.CompanyId != companyId || held.OrderId != orderId || held.Lines is null
+                || held.Lines.Any(line => line is null || line.OrderLineId == Guid.Empty || line.ActiveCount < 1 || line.ActiveRemainingKg <= 0m)
+                || held.Lines.Select(line => line.OrderLineId).Distinct().Count() != held.Lines.Count)
+                return Empty(ReportingSourceOutcomeV1.Unavailable, companyId);
+            ready[orderId] = held.Lines.ToDictionary(line => line.OrderLineId);
+        }
+
+        var rows = new List<ReportingShipmentSourceLineV1>(listed.Length);
+        foreach (var group in answer.Groups)
+        {
+            var customer = names[group.PartyId];
+            foreach (var line in group.Lines)
+            {
+                var (state, kg, count) = Ready(ready[line.OrderId], line.LineId);
+                rows.Add(new(line.OrderId, line.DocumentNo, line.BusinessDate, line.RequestedDeliveryDate, group.PartyId, group.CompanyAccountId,
+                    customer.Code, customer.LegalName, line.LineId, line.LineNo, group.ProductId, group.ProductCode, group.ProductName,
+                    group.UnitCode, Measured, line.ApprovedQuantity, line.ShippedQuantity, line.RemainingQuantity, line.AwaitingAcceptanceQuantity,
+                    line.CompletedWithinTolerance, state, kg, count));
+            }
+
+            foreach (var line in group.Unmeasured)
+            {
+                var (state, kg, count) = Ready(ready[line.OrderId], line.LineId);
+                rows.Add(new(line.OrderId, line.DocumentNo, null, null, group.PartyId, group.CompanyAccountId, customer.Code,
+                    customer.LegalName, line.LineId, line.LineNo, group.ProductId, group.ProductCode, group.ProductName, group.UnitCode,
+                    line.Reason.ToString(), null, null, null, null, false, state, kg, count));
+            }
+        }
+
+        return new(ReportingSourceOutcomeV1.Found, companyId, rows, false);
+    }
+
+    private const string Measured = "Measured";
+
+    private static (string State, string? Kg, int? Count) Ready(IReadOnlyDictionary<Guid, SalesOrderLineAllocationV1>? order, Guid lineId) =>
+        order is null ? ("Unreadable", null, null)
+        : order.TryGetValue(lineId, out var held)
+            ? ("Allocated", held.ActiveRemainingKg.ToString("0.############################", System.Globalization.CultureInfo.InvariantCulture),
+                held.ActiveCount)
+            : ("None", "0", 0);
+
+    private bool Current(Guid companyId) => company.IsResolved && company.CompanyId == companyId;
+
+    private static ReportingShipmentSourceV1 Empty(ReportingSourceOutcomeV1 outcome, Guid companyId) => new(outcome, companyId, [], false);
+}
+
 public static class ReportingRuntimeServiceCollectionExtensions
 {
     /// <summary>
     /// WP14: the report centre with its connected owner sources: stock aging and recall (Inventory), mizan (Accounting),
     /// receivable/payable aging (Finance), OTIF (Sales Ã— Logistics), the intercompany dump (Counterparty links Ã— Finance), the
-    /// customer returns (Sales, KLN-D126), the party balance list (Counterparty accounts Ã— Finance, YOL-D143) and the ready stock
-    /// (Inventory, YOL-D144).
+    /// customer returns (Sales, KLN-D126), the party balance list (Counterparty accounts Ã— Finance, YOL-D143), the ready stock
+    /// (Inventory, YOL-D144) and the shipment report (Sales x Inventory allocations x Counterparty names, YOL-D143).
     /// </summary>
     public static IServiceCollection AddReportingRuntimeV1(this IServiceCollection services)
     {
@@ -526,6 +650,7 @@ public static class ReportingRuntimeServiceCollectionExtensions
         services.AddScoped<IReportingCustomerReturnSourceV1, ReportingSalesCustomerReturnSourceV1>();
         services.AddScoped<IReportingPartyBalanceSourceV1, ReportingCounterpartyFinancePartyBalanceSourceV1>();
         services.AddScoped<IReportingReadyStockSourceV1, ReportingInventoryReadyStockSourceV1>();
+        services.AddScoped<IReportingShipmentSourceV1, ReportingSalesShipmentSourceV1>();
         return services;
     }
 }
