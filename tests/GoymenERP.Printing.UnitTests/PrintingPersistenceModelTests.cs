@@ -2,6 +2,7 @@ using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.Modules.Printing.Infrastructure.Persistence;
 using GoymenERP.Modules.Printing.Infrastructure.Persistence.Migrations;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
 
 namespace GoymenERP.Printing.UnitTests;
@@ -30,7 +31,8 @@ public sealed class PrintingPersistenceModelTests
     public void The_checks_hold_the_status_origin_and_original_only_rules()
     {
         using var context = Context();
-        var checks = context.Model.FindEntityType(typeof(PrintJobRow))!.GetCheckConstraints()
+        // Check constraints live only in the design-time model (the runtime model is read-optimized).
+        var checks = context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(PrintJobRow))!.GetCheckConstraints()
             .ToDictionary(check => check.Name!, check => check.Sql, StringComparer.Ordinal);
 
         Assert.Equal(PrintingDbContext.StatusCheck, checks["CK_PrintJobs_Status"]);

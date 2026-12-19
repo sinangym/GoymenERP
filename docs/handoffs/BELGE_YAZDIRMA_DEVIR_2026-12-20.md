@@ -81,6 +81,15 @@ değişikliği yapılmadı.** Önceki taslak adayı (`ManualBankPaymentDraftDocu
   `printing.jobs.retry` ile yeniden kuyruğa alır. Gerekçeli tekrar baskı ayrı iş ve ayrı yetkidir.
 - Yazıcı arızası finansı geri almaz: Printing yalnız kendi şemasına yazar; olay Finance kaydı commit edildikten sonra okunur.
 
+## Erken izole derleme (koordinatör, sabit sürüm `b0c592cba6`)
+- Printing projeleri derlendi; `GoymenERP.Printing.UnitTests` 64/63. Başarısız olan
+  `PrintingPersistenceModelTests.The_checks_hold_the_status_origin_and_original_only_rules` (check'ler çalışma zamanı
+  modelinden okunuyordu) sonraki commit'te tasarım zamanı modelinden (`IDesignTimeModel`) okunacak şekilde düzeltildi;
+  beklenti değişmedi. **Bu düzeltme o derlemede yeniden doğrulanmadı.**
+- Vitest print testleri geçti; `tsc` hatasız (koordinatör ölçümü).
+- `FinanceReceiptDocumentOutboxV1Tests` başlatılamadı (Finance.Infrastructure → Sales.Application derleme hatası, başka
+  şerit). `InitialPrinting` Designer/Snapshot üretilemedi (dotnet-ef Api'yi derleyemedi, aynı neden). İkisi açık.
+
 ## Sinan R7 (OPEN-PRINT-03) — gönderim adımı önerisi
 
 Karar ve öneri: `docs/adr/ADR-PRT-002-bank-payment-submission-step.md` (Öneri; kod yok, Finance durum geçişleri
