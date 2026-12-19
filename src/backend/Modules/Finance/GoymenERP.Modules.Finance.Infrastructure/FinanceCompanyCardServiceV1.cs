@@ -414,8 +414,12 @@ public sealed class FinanceCompanyCardServiceV1(
             return Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.PayableExceedsOutstanding);
         if (await database.PartyBalanceAssignments.AsNoTracking().AnyAsync(x => x.Kind == FinanceBalanceAssignmentKinds.OpenItem
                 && x.SourceId == item.Id, cancellationToken)
+            // #1492 review A P3: a settled DBS assignment whose settling allocation was released is live again (it uses the line).
             || await database.DbsAssignments.AsNoTracking().AnyAsync(x => x.OpenItemId == item.Id
-                && x.Status == FinanceDbsStates.AssignmentOpen, cancellationToken))
+                && (x.Status == FinanceDbsStates.AssignmentOpen || (x.Status == FinanceDbsStates.AssignmentSettled
+                    && !database.Allocations.Any(a => a.Id == x.SettlementAllocationId && a.Status == FinanceAllocationStatuses.Active)
+                    && !database.PaymentAllocations.Any(a => a.Id == x.SettlementAllocationId
+                        && a.Status == FinanceAllocationStatuses.Active))), cancellationToken))
             return Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.PayableBusy);
         var now = clock.GetUtcNow();
         if (request.SpentOn > DateOnly.FromDateTime(now.UtcDateTime))

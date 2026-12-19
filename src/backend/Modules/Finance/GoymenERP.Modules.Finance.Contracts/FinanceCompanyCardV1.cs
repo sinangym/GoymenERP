@@ -120,7 +120,8 @@ public sealed record RecordFinanceCompanyCardSpendV1(Guid SpendId, Guid CardId, 
 
 /// <summary>
 /// KK-1b (SINAN-CEVAP Issue #1189 7872683579 item 2): a supplier invoice paid by the company card. The supplier's payable open
-/// item (at its expected version, in the card's currency, open, never transferred, offset or DBS-assigned) closes by the amount
+/// item (at its expected version, in the card's currency, open, never transferred, without a live DBS assignment and without a
+/// booking exchange rate) closes by the amount
 /// and the amount becomes card debt; no money moves until the bank's statement is paid. The expense stays on the invoice.
 /// </summary>
 public sealed record RecordFinanceCompanyCardPayableSpendV1(Guid SpendId, Guid CardId, DateOnly SpentOn, string Amount,
