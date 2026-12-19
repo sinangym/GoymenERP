@@ -6,6 +6,50 @@ import { PAINT_SELECTION_TEXT as T } from './paintSelectionText'
 import { useAuthBoundary } from '../shell/useAuthBoundary'
 
 type State = { type: 'loading' } | { type: 'failed'; text: string } | { type: 'ready'; data: PaintCatalog }
+
+/**
+ * AG-181 (BOYAMA; MRK-232/249/258/400/424): the four plan-entered paint quantities. The plan content is their only
+ * source, so the editor owns their inputs and every change (first selection, re-selection, clearing, edit) carries
+ * them over from `value` instead of starting from an empty spec. Parts, area and litres stay the server calculator's.
+ */
+const QUANTITY_FIELDS = ['packageCount', 'piecesPerPackage', 'pieceLengthMm', 'perimeterMm'] as const
+type QuantityField = typeof QUANTITY_FIELDS[number]
+const COUNT_FIELDS: ReadonlySet<QuantityField> = new Set(['packageCount', 'piecesPerPackage'])
+const EMPTY_SPEC: PlanProcessSpecView = { packageCount: null, piecesPerPackage: null, pieceLengthMm: null, unitKg: null,
+  perimeterMm: null, targetThicknessMm: null, paintDescription: null, paintColorCode: null }
+type Parsed = { ok: true; value: number | string | null } | { ok: false }
+
+/** A whole count from 1; empty is none. */
+function parseCount(raw: string): Parsed {
+  const text = raw.trim()
+  if (text === '') return { ok: true, value: null }
+  if (!/^[1-9][0-9]*$/.test(text)) return { ok: false }
+  const value = Number(text)
+  return Number.isSafeInteger(value) ? { ok: true, value } : { ok: false }
+}
+
+/**
+ * A positive millimetre measure as canonical decimal text (the server's `CANONICAL_DECIMAL`). Comma is the only
+ * decimal separator: a dot is refused so `6.000` can never be read as 6 mm instead of 6.000 mm.
+ */
+function parseMeasure(raw: string): Parsed {
+  const text = raw.trim()
+  if (text === '') return { ok: true, value: null }
+  const match = /^(0|[1-9][0-9]*)(?:,([0-9]{0,3}))?$/.exec(text)
+  if (match === null) return { ok: false }
+  const fraction = (match[2] ?? '').replace(/0+$/, '')
+  const value = fraction === '' ? match[1] : `${match[1]}.${fraction}`
+  return value === '0' ? { ok: false } : { ok: true, value }
+}
+
+function parseQuantity(field: QuantityField, raw: string): Parsed {
+  return COUNT_FIELDS.has(field) ? parseCount(raw) : parseMeasure(raw)
+}
+
+function shownQuantity(value: number | string | null | undefined): string {
+  return value === null || value === undefined ? '' : String(value).replace('.', ',')
+}
+
 export function PaintSelectionEditor({ companyId, value, disabled, onChange }: {
   companyId: string | null; value: PlanProcessSpecView | null; disabled: boolean; onChange: (value: PlanProcessSpecView) => void
 }) {
@@ -17,6 +61,9 @@ export function PaintSelectionEditor({ companyId, value, disabled, onChange }: {
   const [reload, setReload] = useState(0)
   const [productId, setProductId] = useState(value?.paintSelection?.productId ?? '')
   const [supplierId, setSupplierId] = useState(value?.paintSelection?.supplierCompanyAccountId ?? '')
+  // What the user typed per field. It is shown only while it still means the value the parent holds, so a stored or
+  // replaced spec is never masked by an old draft.
+  const [drafts, setDrafts] = useState<Partial<Record<QuantityField, string>>>({})
   useEffect(() => {
     const controller = new AbortController()
     const security = capture()
@@ -44,8 +91,7 @@ export function PaintSelectionEditor({ companyId, value, disabled, onChange }: {
     const p = state.data.products.find(x => x.productId === product)
     const s = state.data.suppliers.find(x => x.companyAccountId === supplier)
     if (p === undefined || s === undefined) {
-      onChange({ packageCount: null, piecesPerPackage: null, pieceLengthMm: null, unitKg: null, perimeterMm: null,
-        targetThicknessMm: null, paintDescription: null, paintColorCode: null, ...value, paintSelection: undefined }); return
+      onChange({ ...EMPTY_SPEC, ...value, paintSelection: undefined }); return
     }
     const prior = value?.paintSelection
     const c = state.data.colors.find(x => x.id === colorId)
@@ -59,8 +105,20 @@ export function PaintSelectionEditor({ companyId, value, disabled, onChange }: {
       supplierAccountVersion: changed !== 'supplier' && prior?.supplierCompanyAccountId === supplier ? prior.supplierAccountVersion : s.accountVersion,
       colorId, colorVersion: changed !== 'color' && prior?.colorId === colorId ? prior.colorVersion : c?.version ?? null,
     }
-    onChange({ packageCount: null, piecesPerPackage: null, pieceLengthMm: null, unitKg: null, perimeterMm: null,
-      targetThicknessMm: null, ...value, paintDescription: null, paintColorCode: note, paintSelection: selection })
+    onChange({ ...EMPTY_SPEC, ...value, paintDescription: null, paintColorCode: note, paintSelection: selection })
+  }
+  function quantityText(field: QuantityField): string {
+    const draft = drafts[field]
+    if (draft === undefined) return shownQuantity(value?.[field])
+    const parsed = parseQuantity(field, draft)
+    return (parsed.ok ? parsed.value : null) === (value?.[field] ?? null) ? draft : shownQuantity(value?.[field])
+  }
+  function enterQuantity(field: QuantityField, raw: string) {
+    if (disabled) return
+    setDrafts(previous => ({ ...previous, [field]: raw }))
+    const parsed = parseQuantity(field, raw)
+    // Only this field changes; the selection, the other quantities and every other member are carried over as held.
+    onChange({ ...EMPTY_SPEC, ...value, [field]: parsed.ok ? parsed.value : null })
   }
   const current = value?.paintSelection
   const stale = state.type === 'ready' && current !== undefined && (!state.data.products.some(p => p.productId === current.productId
@@ -73,6 +131,20 @@ export function PaintSelectionEditor({ companyId, value, disabled, onChange }: {
     {state.type === 'loading' ? <p role="status">{T.loading}</p> : null}
     {state.type === 'failed' ? <p role="alert">{state.text}</p> : null}
     {stale ? <p role="alert">{T.stale}</p> : null}
+    <fieldset><legend>{T.quantities}</legend>
+      <p>{T.quantitiesHelp}</p>
+      {QUANTITY_FIELDS.map(field => {
+        const text = quantityText(field)
+        const invalid = text.trim() !== '' && !parseQuantity(field, text).ok
+        const errorId = `paint-quantity-${field}-error`
+        return <div key={field}>
+          <label>{T[field]}<input value={text} inputMode={COUNT_FIELDS.has(field) ? 'numeric' : 'decimal'} maxLength={24}
+            aria-invalid={invalid} aria-describedby={invalid ? errorId : undefined} onChange={e => enterQuantity(field, e.target.value)} /></label>
+          {invalid ? <p id={errorId} role="alert">{COUNT_FIELDS.has(field) ? T.invalidCount : T.invalidMeasure}</p> : null}
+        </div>
+      })}
+      <p>{T.litresNote}</p>
+    </fieldset>
     {state.type === 'ready' ? <>
       {state.data.products.length === 0 ? <p role="status">{T.emptyProducts}</p> : null}
       {state.data.suppliers.length === 0 ? <p role="status">{T.emptySuppliers}</p> : null}
