@@ -627,3 +627,66 @@ Taban `95e8c1f1`'in üstünde iki commit var: `1310df14` ve `e3579d35`. Toplam 1
   - İşletme sınırı (200) yükseltilmedi.
   - Testler 99/100/101/200/201 farklı sipariş için yazıldı; çalıştırılmadı.
 - **Sonraki çalıştırma talebinde A'nın tam SHA'sı:** `e3579d35`.
+
+### 12.7 Finans (FX/DBS/kart) — sorumluluk cevabı ve sınırlı onay önerisi
+
+**Kabul (koşullu).** Finans oturumu sorumluluğu iki koşuldan biriyle kabul ediyor:
+
+- DBS-2 ya da KK-2 ekranlarından biri UX oturumuna geçer, ya da
+- gönderim işi 25 Aralık sonrasına kayar.
+
+Ayrıca B dalındaki outbox ve olay dosyaları önce trene girmeli. Finans oturumu hiçbir şey yazmadı.
+
+**Kapasite.**
+
+| İş | Durum / süre |
+|---|---|
+| #1470, #1479, #1485 | K3 review ve DELTA-OK tamam; #1441'i bekliyor |
+| #1492 | Açıldı, K3 review bekliyor |
+| DBS-2 ve KK-2 ekranları | yaklaşık 1,5 gün |
+| Review düzeltmeleri ve tren resync | yaklaşık 0,5 gün |
+| Gönderim backend'i | 1 gün kod + 0,5 gün review |
+
+Önerdiği takvim: gönderim backend'i 20–22 Aralık, ekranlar 23–25 Aralık.
+
+**Bağımlılık sırası.**
+
+1. #1441 trene girer. `WorkDecisionHostV1.cs`, `FinanceDbContext.cs` ve `FinanceEndpoints.cs`'e dokunuyor.
+2. B dalının Finance tarafı trene girer. `FinanceReceiptDocumentOutboxV1.cs`, `FinanceReceiptDocumentEventsV1.cs` ve kasa doğrulama portu tren-13'te yok.
+3. Gönderim işi başlar.
+
+#1470 → #1479 → #1485 → #1492 yığınının kendi içinde çakışması yok. `FinanceDbContext.cs`'teki çakışmayı #1441 girdikten sonra mekanik çözeceğini bildirdi.
+
+**ADR'de eksik bulduğu iki nokta.**
+
+- `ApplyWriteGuards` içinde `ManualBankPaymentRow` izinli alan listesi (`FinanceDbContext.cs`:3058).
+- `GuardedManualBankPaymentService` sınıfı tren-13'te bulunamadı; doğrulanacak.
+
+**Sınırlı onay önerisi (taslak; Sinan'ın onayı yok, uygulanmadı).**
+
+1. **Yazar:** Finans (FX/DBS/kart) oturumu, kendi yeni dalında. Başlama şartları:
+   - #1441 trende;
+   - B dalının Finance tarafı trende;
+   - Finans'ın kabul koşulu sağlanmış (ekranlardan biri UX oturumuna geçmiş).
+2. **Dosyalar (yalnız bunlar):**
+   - `Finance.Infrastructure/Persistence/FinanceRows.cs`: `ManualBankPaymentRow` alanları.
+   - `FinanceDbContext.cs`: `CK_ManualBankPayments_Submission`, izinli alan listesi, durum guard'ı.
+   - Yeni migration `<ts>_AddManualBankPaymentSubmission` + Designer + Snapshot. THROW numarası ayrı onayla verilir.
+   - `Finance.Contracts/ManualBankPaymentV1.cs`.
+   - `ManualBankPaymentService.cs`, `ManualBankPaymentService.ApprovalSafety.cs`.
+   - `WorkInbox/FinanceManualBankPaymentWorkInboxSourceV1.cs` ve `.Decision.cs`.
+   - Olay türüne `ManualBankPaymentSubmitted` (B'nin dosyası trene girdikten sonra, tek yazar Finans).
+   - `FinanceModuleExtensions.cs`: yalnız port ve `receiptAutoPrint` bağlantısı.
+   - `Api/Endpoints/FinanceEndpoints.cs`: yalnız submit uç noktası.
+   - `Api/WorkRuntime/WorkDecisionHostV1.ManualBankPayment.cs`.
+   - Testler: `ManualBankPaymentServiceTests*`, `FinanceSqlServerRelationalAcceptanceTests*`, `finance.txt`.
+3. **Ekran:** `ManualBankPaymentPages.tsx`, `manualBankPaymentContract.ts`/`Text.ts`, port ve capabilities. Ön yüz yazarı ayrıca belirlenir.
+4. **Yasak:**
+   - yeni izin adı;
+   - rol ataması;
+   - ana `WorkDecisionHostV1.cs` dosyası (#1441 sonrası ayrıca);
+   - geri doldurma;
+   - gerçek yazıcı;
+   - otomatik baskı açma;
+   - çalıştırma izni (test koşumu ayrı onay).
+5. **Kalite:** K3. İki bağımsız inceleme ve gerçek SQL. Codex yalnız inceleyici. Mevcut Draft satırlar gönderilmemiş sayılır. Açılış öncesi bekleyen taslak sayısı raporlanır.
