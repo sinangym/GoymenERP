@@ -835,6 +835,7 @@ public sealed partial class SalesDbContext(DbContextOptions<SalesDbContext> opti
         ConfigureCustomerReturns(modelBuilder);
         ConfigureContracts(modelBuilder);
         ConfigureContractCommitments(modelBuilder);
+        ConfigureShipmentRequests(modelBuilder);
         ConfigureOrderSignedApprovals(modelBuilder);
         ConfigureSubcontractServiceInvoices(modelBuilder);
         ConfigureSubcontractLifecycle(modelBuilder);
@@ -2627,6 +2628,14 @@ public sealed partial class SalesDbContext(DbContextOptions<SalesDbContext> opti
                     ],
                     ContractAllocationRevisionRow => [],
                     ContractCommitmentAttemptRow => [],
+                    // AG-109 (DEC-SAL-003): a line's shipment request ledger moves only its requested total (the version is the
+                    // token); the request revisions and the attempts are APPEND-ONLY.
+                    ShipmentRequestLedgerRow =>
+                    [
+                        nameof(ShipmentRequestLedgerRow.RequestedQuantity), nameof(ShipmentRequestLedgerRow.UpdatedAtUtc),
+                    ],
+                    ShipmentRequestRevisionRow => [],
+                    ShipmentRequestAttemptRow => [],
                     // WP13 (YOL-D11): a signed approval moves only Active → Passive once (checked below); its facts never change;
                     // its attempts are APPEND-ONLY.
                     OrderSignedApprovalRow =>

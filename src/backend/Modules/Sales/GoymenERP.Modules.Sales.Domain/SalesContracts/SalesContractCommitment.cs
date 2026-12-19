@@ -449,9 +449,12 @@ public sealed class SalesContractCommitment
     {
         if (string.IsNullOrWhiteSpace(reason))
         {
-            return required
-                ? throw new SalesRuleException(SalesRuleCodes.ContractReasonRequired, "Geri çekme gerekçe ister.")
-                : null;
+            if (required)
+            {
+                throw new SalesRuleException(SalesRuleCodes.ContractReasonRequired, "Geri çekme gerekçe ister.");
+            }
+
+            return null;
         }
 
         var text = reason.Trim();
