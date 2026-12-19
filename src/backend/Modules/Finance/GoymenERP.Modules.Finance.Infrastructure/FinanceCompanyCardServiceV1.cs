@@ -56,6 +56,8 @@ public sealed class FinanceCompanyCardServiceV1(
     private const string ProposalEntity = "Finance.CompanyCardProposal";
     private const string SpendEntity = "Finance.CompanyCardSpend";
     private const string StatementEntity = "Finance.CompanyCardStatement";
+    // The bank account state the money path accepts (ManualBankPaymentService, GivenInstrumentService).
+    private const int ApprovedBankAccountStatus = 2;
     private const int IdentityMaximumLength = 128;
     private const int ReasonMaximumLength = 1000;
     private const int AmountMaximumLength = 64;
@@ -189,11 +191,14 @@ public sealed class FinanceCompanyCardServiceV1(
             if (await CurrencyAsync(context, request.CurrencyId!.Value, cancellationToken) is { } currency) return currency;
             if (await BankAsync(context, request.BankPartyId!.Value, request.BankCompanyAccountId!.Value, cancellationToken) is { } bank)
                 return bank;
+            if (await PaymentAccountAsync(context, request.PaymentBankAccountId!.Value, request.CurrencyId!.Value, cancellationToken)
+                is { } account) return account;
             if (await database.CompanyCards.AsNoTracking().AnyAsync(x => x.Status == FinanceCompanyCardStates.CardActive
                     && x.BankCompanyAccountId == request.BankCompanyAccountId && x.LastFour == request.LastFour
                     && x.CurrencyId == request.CurrencyId, cancellationToken))
                 return Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.CardExists);
-            row = NewProposal(context, request, request.BankPartyId!.Value, request.BankCompanyAccountId!.Value, request.Label!,
+            row = NewProposal(context, request, request.BankPartyId!.Value, request.BankCompanyAccountId!.Value,
+                request.PaymentBankAccountId!.Value, request.Label!,
                 request.LastFour!, request.CurrencyId!.Value, null, now);
         }
         else
@@ -206,7 +211,7 @@ public sealed class FinanceCompanyCardServiceV1(
                     Refused(context, CommandOutcome.VersionConflict, FinanceCompanyCardCodesV1.VersionConflict), cancellationToken);
             if (card.Status != FinanceCompanyCardStates.CardActive)
                 return Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.CardNotActive);
-            row = NewProposal(context, request, card.BankPartyId, card.BankCompanyAccountId, card.Label, card.LastFour, card.CurrencyId,
+            row = NewProposal(context, request, card.BankPartyId, card.BankCompanyAccountId, card.PaymentBankAccountId, card.Label, card.LastFour, card.CurrencyId,
                 expected, now);
         }
         if (await database.CompanyCardProposals.AsNoTracking().AnyAsync(x => x.Status == FinanceCompanyCardStates.Proposed
@@ -266,7 +271,8 @@ public sealed class FinanceCompanyCardServiceV1(
                 card = new FinanceCompanyCardRow
                 {
                     Id = row.CardId, CompanyId = context.CompanyId, BankPartyId = row.BankPartyId,
-                    BankCompanyAccountId = row.BankCompanyAccountId, Label = row.Label, LastFour = row.LastFour,
+                    BankCompanyAccountId = row.BankCompanyAccountId, PaymentBankAccountId = row.PaymentBankAccountId,
+                    Label = row.Label, LastFour = row.LastFour,
                     CurrencyId = row.CurrencyId, LimitAmountText = row.LimitAmountText!, Status = FinanceCompanyCardStates.CardActive,
                     CreatedBy = context.ActorId, CreatedAtUtc = now, UpdatedBy = context.ActorId, UpdatedAtUtc = now, Version = 1,
                 };
@@ -334,6 +340,10 @@ public sealed class FinanceCompanyCardServiceV1(
             return Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.CardNotActive);
         if (await ExpenseItemAsync(context, request.ExpenseItemId, cancellationToken) is { } item) return item;
         var now = clock.GetUtcNow();
+        // #1479 review B P3-3: a slip is never dated in the future (UTC business day). An earlier date than the card's
+        // opening here is allowed: a card used at the bank before it is entered here still brings its open slips.
+        if (request.SpentOn > DateOnly.FromDateTime(now.UtcDateTime))
+            return Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.SpendDateInvalid);
         var row = new FinanceCompanyCardSpendRow
         {
             Id = request.SpendId, CompanyId = context.CompanyId, CardId = card.Id, SpentOn = request.SpentOn,
@@ -407,6 +417,9 @@ public sealed class FinanceCompanyCardServiceV1(
                 Refused(context, CommandOutcome.VersionConflict, FinanceCompanyCardCodesV1.VersionConflict), cancellationToken);
         if (card.Status != FinanceCompanyCardStates.CardActive)
             return Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.CardNotActive);
+        if (await database.CompanyCardStatements.AsNoTracking().AnyAsync(x => x.CardId == card.Id
+                && x.StatementDate == request.StatementDate, cancellationToken))
+            return Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.StatementExists);
         var spends = await database.CompanyCardSpends.Where(x => x.CardId == card.Id && x.Status == FinanceCompanyCardStates.SpendRecorded
             && x.StatementId == null && x.SpentOn <= request.StatementDate).OrderBy(x => x.SpentOn).ThenBy(x => x.Id).ToListAsync(cancellationToken);
         if (spends.Count == 0) return Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.NoSpendsToStatement);
@@ -462,9 +475,14 @@ public sealed class FinanceCompanyCardServiceV1(
         if (payment.Status != ExpensePaymentStatuses.Recorded || payment.SourceKind != (int)ExpensePaymentSourceKind.Bank
             || await database.ExpensePaymentRejections.AsNoTracking().AnyAsync(x => x.PaymentId == payment.Id, cancellationToken))
             return Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.PaymentNotBankRecorded);
+        if (payment.RecordedAtUtc is not { } recordedAt)
+            return Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.PaymentNotBankRecorded);
         if (payment.CurrencyId != card.CurrencyId)
             return Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.PaymentCurrencyMismatch);
-        if ((payment.RecordedAtUtc ?? payment.PreparedAtUtc) < row.CreatedAtUtc)
+        // #1479 review B P2-1: only an outflow from the card's approved payment account pays its statement.
+        if (payment.TreasuryAccountId != card.PaymentBankAccountId)
+            return Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.PaymentFromOtherAccount);
+        if (recordedAt < row.CreatedAtUtc)
             return Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.PaymentBeforeStatement);
         if (await database.CompanyCardStatementPayments.AsNoTracking().AnyAsync(x => x.ExpensePaymentId == payment.Id, cancellationToken))
             return Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.PaymentAlreadyLinked);
@@ -541,7 +559,8 @@ public sealed class FinanceCompanyCardServiceV1(
         var used = spent.Subtract(paid);
         var exceeds = used.CompareTo(limit) > 0;
         var remaining = exceeds ? "-" + used.Subtract(limit).Text : limit.Subtract(used).Text;
-        return new FinanceCompanyCardViewV1(card.Id, card.CompanyId, card.BankPartyId, card.BankCompanyAccountId, card.Label, card.LastFour,
+        return new FinanceCompanyCardViewV1(card.Id, card.CompanyId, card.BankPartyId, card.BankCompanyAccountId, card.PaymentBankAccountId,
+            card.Label, card.LastFour,
             card.CurrencyId, limit.Text, used.Text, remaining, exceeds, (FinanceCompanyCardStatusV1)card.Status,
             card.Version.ToString(CultureInfo.InvariantCulture));
     }
@@ -567,7 +586,7 @@ public sealed class FinanceCompanyCardServiceV1(
 
     internal static FinanceCompanyCardProposalViewV1 ProposalView(FinanceCompanyCardProposalRow row, FinanceContext context) =>
         new FinanceCompanyCardProposalViewV1(row.Id, row.CompanyId, row.CardId, (FinanceCompanyCardProposalKindV1)row.Kind, row.BankPartyId,
-            row.BankCompanyAccountId, row.Label, row.LastFour, row.CurrencyId, row.LimitAmountText,
+            row.BankCompanyAccountId, row.PaymentBankAccountId, row.Label, row.LastFour, row.CurrencyId, row.LimitAmountText,
             row.CardExpectedVersion?.ToString(CultureInfo.InvariantCulture), row.Reason, (FinanceCompanyCardProposalStatusV1)row.Status,
             string.Equals(row.ProposedBy, context.ActorId, StringComparison.Ordinal), row.ProposedAtUtc, row.DecidedAtUtc,
             row.DecisionReason, row.Version.ToString(CultureInfo.InvariantCulture));
@@ -578,10 +597,10 @@ public sealed class FinanceCompanyCardServiceV1(
         row.Version.ToString(CultureInfo.InvariantCulture));
 
     private FinanceCompanyCardProposalRow NewProposal(FinanceContext context, ProposeFinanceCompanyCardV1 request, Guid bankParty,
-        Guid bankAccount, string label, string lastFour, Guid currency, long? expected, DateTimeOffset now) => new FinanceCompanyCardProposalRow
+        Guid bankAccount, Guid paymentAccount, string label, string lastFour, Guid currency, long? expected, DateTimeOffset now) => new FinanceCompanyCardProposalRow
     {
         Id = request.ProposalId, CompanyId = context.CompanyId, CardId = request.CardId, Kind = (int)request.Kind, BankPartyId = bankParty,
-        BankCompanyAccountId = bankAccount, Label = label, LastFour = lastFour, CurrencyId = currency, CardExpectedVersion = expected,
+        BankCompanyAccountId = bankAccount, PaymentBankAccountId = paymentAccount, Label = label, LastFour = lastFour, CurrencyId = currency, CardExpectedVersion = expected,
         LimitAmountText = request.Kind == FinanceCompanyCardProposalKindV1.Close ? null : Canonical(request.LimitAmount!),
         Reason = request.Reason, Status = FinanceCompanyCardStates.Proposed, ProposedBy = context.ActorId, ProposedAtUtc = now, Version = 1,
     };
@@ -593,7 +612,8 @@ public sealed class FinanceCompanyCardServiceV1(
         return request.Kind switch
         {
             FinanceCompanyCardProposalKindV1.Open => request.CardExpectedVersion is null && request.BankPartyId is { } bank && bank != Guid.Empty
-                && request.BankCompanyAccountId is { } account && account != Guid.Empty && Text(request.Label, LabelMaximumLength)
+                && request.BankCompanyAccountId is { } account && account != Guid.Empty
+                && request.PaymentBankAccountId is { } payFrom && payFrom != Guid.Empty && Text(request.Label, LabelMaximumLength)
                 && request.LastFour is { Length: 4 } lastFour && lastFour.All(char.IsAsciiDigit)
                 && request.CurrencyId is { } currency && currency != Guid.Empty && Amount(request.LimitAmount),
             FinanceCompanyCardProposalKindV1.ChangeLimit => Version(request.CardExpectedVersion, out _) && Amount(request.LimitAmount)
@@ -605,7 +625,7 @@ public sealed class FinanceCompanyCardServiceV1(
     }
 
     private static bool CardFieldsAbsent(ProposeFinanceCompanyCardV1 request) => request.BankPartyId is null
-        && request.BankCompanyAccountId is null && request.Label is null && request.LastFour is null && request.CurrencyId is null;
+        && request.BankCompanyAccountId is null && request.PaymentBankAccountId is null && request.Label is null && request.LastFour is null && request.CurrencyId is null;
 
     private static string Canonical(string amount)
     {
@@ -648,6 +668,17 @@ public sealed class FinanceCompanyCardServiceV1(
     }
 
     /// <summary>The issuing bank's party account, read through Counterparty ownership (fail-closed).</summary>
+    /// <summary>Our approved, money-movement-eligible treasury bank account in the card's currency (the account the bank debits).</summary>
+    private async Task<FinanceCompanyCardCommandResultV1?> PaymentAccountAsync(FinanceContext context, Guid accountId, Guid currencyId,
+        CancellationToken cancellationToken)
+    {
+        var account = await database.BankAccounts.AsNoTracking().SingleOrDefaultAsync(x => x.Id == accountId, cancellationToken);
+        return account is null || account.Status != ApprovedBankAccountStatus || account.MoneyMovementEligible != true
+            || account.CurrencyId != currencyId
+            ? Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.PaymentBankAccountNotAvailable)
+            : null;
+    }
+
     private async Task<FinanceCompanyCardCommandResultV1?> BankAsync(FinanceContext context, Guid partyId, Guid accountId,
         CancellationToken cancellationToken)
     {

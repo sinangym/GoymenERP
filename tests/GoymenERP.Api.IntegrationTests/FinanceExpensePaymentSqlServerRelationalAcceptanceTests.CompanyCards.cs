@@ -23,14 +23,14 @@ public sealed partial class FinanceExpensePaymentSqlServerRelationalAcceptanceTe
         // FNS-D201 (E-42; FNS-D9, DEC-FIN-015) on a REAL SQL Server: a company card is proposed and approved by another actor;
         // two slips are recorded (the second above the limit, with the warning) and join the bank's statement; an expense payment
         // approved before the statement is refused until it is recorded after it, then the real recorded bank expense payment
-        // pays the statement. The card commands write no money event; the database refuses a second link of the same payment,
+        // from the card's approved payment account pays the statement. The card commands write no money event; the database refuses a second link of the same payment,
         // a self-approval and a five-digit card tail; the Down refuses while rows exist.
         await using var run = await Run.StartAsync();
         var guard = Assert.IsType<SqlOperation>(new AddCompanyCards().DownOperations[0]).Sql;
         await run.ExecuteAsync(guard);
         var bank = await run.ApprovedBankAccountAsync(CompanyA, "SENTETIK kart bankası");
         var open = new ProposeFinanceCompanyCardV1(Guid.NewGuid(), FinanceCompanyCardProposalKindV1.Open, Guid.NewGuid(), null,
-            Guid.NewGuid(), Guid.NewGuid(), "SENTETIK şirket kartı", "4321", Currency, "1000.00", "SENTETIK kart açılışı");
+            Guid.NewGuid(), Guid.NewGuid(), bank, "SENTETIK şirket kartı", "4321", Currency, "1000.00", "SENTETIK kart açılışı");
 
         var proposed = await run.CardAsync(CardProposer, (cards, context) => cards.ProposeAsync(context, Key("card-open"), open,
             CancellationToken.None));
@@ -86,7 +86,8 @@ public sealed partial class FinanceExpensePaymentSqlServerRelationalAcceptanceTe
         Assert.Equal(6, await run.ScalarAsync<int>(
             "SELECT COUNT(*) FROM audit.AuditEvents WHERE EventType LIKE 'finance.company-card.%'"));
 
-        // The database admits no second link of a payment, no self-approval and no card tail that is not four digits.
+        // The database admits no second link of a payment, no second statement of a card date, no link to a missing payment, no
+        // self-approval and no card tail that is not four digits.
         var second = await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(
             "INSERT INTO finance.CompanyCardStatementPayments (CompanyId, StatementId, ExpensePaymentId, AmountText, CreatedBy, CreatedAtUtc) "
             + "SELECT CompanyId, StatementId, ExpensePaymentId, AmountText, CreatedBy, CreatedAtUtc FROM finance.CompanyCardStatementPayments"));
@@ -94,6 +95,13 @@ public sealed partial class FinanceExpensePaymentSqlServerRelationalAcceptanceTe
         var selfApproved = await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(
             "UPDATE finance.CompanyCardProposals SET DecidedBy = ProposedBy"));
         Assert.Equal(547, selfApproved.Number);
+        var sameDate = await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(
+            "INSERT INTO finance.CompanyCardStatements (Id, CompanyId, CardId, StatementDate, DueDate, Reference, TotalAmountText, CreatedBy, CreatedAtUtc, Version) "
+            + "SELECT NEWID(), CompanyId, CardId, StatementDate, DueDate, Reference, TotalAmountText, CreatedBy, CreatedAtUtc, 1 FROM finance.CompanyCardStatements"));
+        Assert.Equal(2601, sameDate.Number);
+        var orphan = await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(
+            "UPDATE finance.CompanyCardStatementPayments SET ExpensePaymentId = NEWID()"));
+        Assert.Equal(547, orphan.Number);
         var pan = await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync("UPDATE finance.CompanyCards SET LastFour = '54321'"));
         Assert.Contains(pan.Number, new[] { 547, 2628 });
 

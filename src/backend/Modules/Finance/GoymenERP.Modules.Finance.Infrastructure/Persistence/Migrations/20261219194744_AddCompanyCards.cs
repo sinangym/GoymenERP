@@ -47,6 +47,7 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                     Kind = table.Column<int>(type: "int", nullable: false),
                     BankPartyId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
                     BankCompanyAccountId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                    PaymentBankAccountId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
                     Label = table.Column<string>(type: "nvarchar(100)", maxLength: 100, nullable: false),
                     LastFour = table.Column<string>(type: "char(4)", unicode: false, fixedLength: true, maxLength: 4, nullable: false),
                     CurrencyId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
@@ -84,6 +85,7 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                     CompanyId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
                     BankPartyId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
                     BankCompanyAccountId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                    PaymentBankAccountId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
                     Label = table.Column<string>(type: "nvarchar(100)", maxLength: 100, nullable: false),
                     LastFour = table.Column<string>(type: "char(4)", unicode: false, fixedLength: true, maxLength: 4, nullable: false),
                     CurrencyId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
@@ -98,7 +100,7 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_CompanyCards", x => new { x.CompanyId, x.Id });
-                    table.CheckConstraint("CK_CompanyCards_Shape", "[Id] <> '00000000-0000-0000-0000-000000000000' AND [CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [BankPartyId] <> '00000000-0000-0000-0000-000000000000' AND [BankCompanyAccountId] <> '00000000-0000-0000-0000-000000000000' AND [CurrencyId] <> '00000000-0000-0000-0000-000000000000' AND [Status] IN (1, 2) AND [Version] >= 1 AND LEN([LastFour]) = 4 AND [LastFour] NOT LIKE '%[^0-9]%' AND LEN([Label]) > 0 AND LEN([LimitAmountText]) > 0 AND [LimitAmountText] NOT LIKE '%[^0-9.]%' AND [LimitAmountText] NOT LIKE '%.%.%' AND [LimitAmountText] NOT LIKE '.%' AND [LimitAmountText] NOT LIKE '%.' AND [LimitAmountText] LIKE '%[1-9]%'");
+                    table.CheckConstraint("CK_CompanyCards_Shape", "[Id] <> '00000000-0000-0000-0000-000000000000' AND [CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [BankPartyId] <> '00000000-0000-0000-0000-000000000000' AND [BankCompanyAccountId] <> '00000000-0000-0000-0000-000000000000' AND [PaymentBankAccountId] <> '00000000-0000-0000-0000-000000000000' AND [CurrencyId] <> '00000000-0000-0000-0000-000000000000' AND [Status] IN (1, 2) AND [Version] >= 1 AND LEN([LastFour]) = 4 AND [LastFour] NOT LIKE '%[^0-9]%' AND LEN([Label]) > 0 AND LEN([LimitAmountText]) > 0 AND [LimitAmountText] NOT LIKE '%[^0-9.]%' AND [LimitAmountText] NOT LIKE '%.%.%' AND [LimitAmountText] NOT LIKE '.%' AND [LimitAmountText] NOT LIKE '%.' AND [LimitAmountText] LIKE '%[1-9]%'");
                     table.ForeignKey(
                         name: "FK_CompanyCards_Companies_CompanyId",
                         column: x => x.CompanyId,
@@ -226,6 +228,13 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                         principalTable: "CompanyCardStatements",
                         principalColumns: new[] { "CompanyId", "Id" },
                         onDelete: ReferentialAction.Restrict);
+                    table.ForeignKey(
+                        name: "FK_CompanyCardStatementPayments_ExpensePayments_ExpensePaymentId",
+                        column: x => x.ExpensePaymentId,
+                        principalSchema: "finance",
+                        principalTable: "ExpensePayments",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
                 });
 
             migrationBuilder.CreateIndex(
@@ -269,10 +278,17 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                 columns: new[] { "CompanyId", "StatementId" });
 
             migrationBuilder.CreateIndex(
-                name: "IX_CompanyCardStatements_CompanyId_CardId_StatementDate",
+                name: "IX_CompanyCardStatementPayments_ExpensePaymentId",
+                schema: "finance",
+                table: "CompanyCardStatementPayments",
+                column: "ExpensePaymentId");
+
+            migrationBuilder.CreateIndex(
+                name: "UX_CompanyCardStatements_CardDate",
                 schema: "finance",
                 table: "CompanyCardStatements",
-                columns: new[] { "CompanyId", "CardId", "StatementDate" });
+                columns: new[] { "CompanyId", "CardId", "StatementDate" },
+                unique: true);
         }
 
         /// <inheritdoc />

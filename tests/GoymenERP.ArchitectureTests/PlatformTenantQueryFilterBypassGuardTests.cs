@@ -2762,7 +2762,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 ["src/backend/Modules/Finance/"
                  + "GoymenERP.Modules.Finance.Infrastructure/FinanceCompanyCardServiceV1.cs"] =
                     new(
-                        "915236d72c4ee2b98ae663b0f2c6bc105715faae74b39a78bf96b7b51568e27b",
+                        "88cec96eb175ff7e638d0a1d60f6e26f40635e159e0f5ccd9160fc4f66acee65",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1
@@ -7347,8 +7347,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                     new("05240ffd391d31ff92719b59c31e74bc8c93118e0a040e45423669a7dd692bbc", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // FNS-D201 (E-42): company cards, proposals, spends, statements, payment links and receipts (pure DDL Up); the Down
                 // refuses (52592, used by no other migration) while any of their rows exists (forward fix).
-                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261219185805_AddCompanyCards.cs"] =
-                    new("8046251db7d7003f3e7abccea3ea4948df21998fba36ef9ed855814e5245f73b", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
+                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261219194744_AddCompanyCards.cs"] =
+                    new("b6aaf658da427c0703485b5371025912da2bcead0a81fe9e7c1dc06a1f6cf960", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // FX-F3: party offset reversals (pure DDL Up); the Down refuses (52586, used by no other migration) while a
                 // reversal exists (forward fix).
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261212131622_AddPartyOffsetReversals.cs"] =

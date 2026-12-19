@@ -2420,6 +2420,9 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                         .IsUnicode(false)
                         .HasColumnType("varchar(64)");
 
+                    b.Property<Guid>("PaymentBankAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<DateTimeOffset>("ProposedAtUtc")
                         .HasColumnType("datetimeoffset");
 
@@ -2502,6 +2505,9 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                         .IsUnicode(false)
                         .HasColumnType("varchar(64)");
 
+                    b.Property<Guid>("PaymentBankAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<int>("Status")
                         .HasColumnType("int");
 
@@ -2527,7 +2533,7 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
 
                     b.ToTable("CompanyCards", "finance", t =>
                         {
-                            t.HasCheckConstraint("CK_CompanyCards_Shape", "[Id] <> '00000000-0000-0000-0000-000000000000' AND [CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [BankPartyId] <> '00000000-0000-0000-0000-000000000000' AND [BankCompanyAccountId] <> '00000000-0000-0000-0000-000000000000' AND [CurrencyId] <> '00000000-0000-0000-0000-000000000000' AND [Status] IN (1, 2) AND [Version] >= 1 AND LEN([LastFour]) = 4 AND [LastFour] NOT LIKE '%[^0-9]%' AND LEN([Label]) > 0 AND LEN([LimitAmountText]) > 0 AND [LimitAmountText] NOT LIKE '%[^0-9.]%' AND [LimitAmountText] NOT LIKE '%.%.%' AND [LimitAmountText] NOT LIKE '.%' AND [LimitAmountText] NOT LIKE '%.' AND [LimitAmountText] LIKE '%[1-9]%'");
+                            t.HasCheckConstraint("CK_CompanyCards_Shape", "[Id] <> '00000000-0000-0000-0000-000000000000' AND [CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [BankPartyId] <> '00000000-0000-0000-0000-000000000000' AND [BankCompanyAccountId] <> '00000000-0000-0000-0000-000000000000' AND [PaymentBankAccountId] <> '00000000-0000-0000-0000-000000000000' AND [CurrencyId] <> '00000000-0000-0000-0000-000000000000' AND [Status] IN (1, 2) AND [Version] >= 1 AND LEN([LastFour]) = 4 AND [LastFour] NOT LIKE '%[^0-9]%' AND LEN([Label]) > 0 AND LEN([LimitAmountText]) > 0 AND [LimitAmountText] NOT LIKE '%[^0-9.]%' AND [LimitAmountText] NOT LIKE '%.%.%' AND [LimitAmountText] NOT LIKE '.%' AND [LimitAmountText] NOT LIKE '%.' AND [LimitAmountText] LIKE '%[1-9]%'");
                         });
                 });
 
@@ -2640,6 +2646,8 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
 
                     b.HasKey("CompanyId", "ExpensePaymentId");
 
+                    b.HasIndex("ExpensePaymentId");
+
                     b.HasIndex("CompanyId", "StatementId");
 
                     b.ToTable("CompanyCardStatementPayments", "finance", t =>
@@ -2698,7 +2706,9 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
 
                     b.HasKey("CompanyId", "Id");
 
-                    b.HasIndex("CompanyId", "CardId", "StatementDate");
+                    b.HasIndex("CompanyId", "CardId", "StatementDate")
+                        .IsUnique()
+                        .HasDatabaseName("UX_CompanyCardStatements_CardDate");
 
                     b.ToTable("CompanyCardStatements", "finance", t =>
                         {
@@ -8147,6 +8157,12 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                     b.HasOne("GoymenERP.Modules.Finance.Infrastructure.Persistence.OrganizationCompanyReference", null)
                         .WithMany()
                         .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GoymenERP.Modules.Finance.Infrastructure.Persistence.ExpensePaymentRow", null)
+                        .WithMany()
+                        .HasForeignKey("ExpensePaymentId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 

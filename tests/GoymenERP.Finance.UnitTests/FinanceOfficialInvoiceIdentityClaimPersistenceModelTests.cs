@@ -139,7 +139,7 @@ public sealed class FinanceOfficialInvoiceIdentityClaimPersistenceModelTests
                 "20261214203721_AddCashTreasuryMovements",
                 "20261214230133_AddCashReceiptRejections",
                 "20261215110653_AddExpensePaymentRecordApproval",
-                "20261219173401_AddDbsLines", "20261219185805_AddCompanyCards" },
+                "20261219173401_AddDbsLines", "20261219194744_AddCompanyCards" },
             context.Database.GetMigrations().TakeLast(31));
         Assert.False(context.Database.HasPendingModelChanges());
         var migration = new BindOfficialInvoiceClaimsToAdmissionReceipts();

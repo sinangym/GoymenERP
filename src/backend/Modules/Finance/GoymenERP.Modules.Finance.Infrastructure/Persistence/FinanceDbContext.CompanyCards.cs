@@ -12,6 +12,7 @@ internal sealed class FinanceCompanyCardRow : IFinanceTenantRow
     public Guid CompanyId { get; set; }
     public Guid BankPartyId { get; set; }
     public Guid BankCompanyAccountId { get; set; }
+    public Guid PaymentBankAccountId { get; set; }
     public required string Label { get; set; }
     public required string LastFour { get; set; }
     public Guid CurrencyId { get; set; }
@@ -33,6 +34,7 @@ internal sealed class FinanceCompanyCardProposalRow : IFinanceTenantRow
     public int Kind { get; set; }
     public Guid BankPartyId { get; set; }
     public Guid BankCompanyAccountId { get; set; }
+    public Guid PaymentBankAccountId { get; set; }
     public required string Label { get; set; }
     public required string LastFour { get; set; }
     public Guid CurrencyId { get; set; }
@@ -136,7 +138,7 @@ public sealed partial class FinanceDbContext
     private const string CardLastFourCheck = "LEN([LastFour]) = 4 AND [LastFour] NOT LIKE '%[^0-9]%' AND LEN([Label]) > 0";
 
     internal static readonly string CompanyCardCheck = "[Id] <> " + DbsEmptyGuid + " AND [CompanyId] <> " + DbsEmptyGuid
-        + " AND [BankPartyId] <> " + DbsEmptyGuid + " AND [BankCompanyAccountId] <> " + DbsEmptyGuid + " AND [CurrencyId] <> "
+        + " AND [BankPartyId] <> " + DbsEmptyGuid + " AND [BankCompanyAccountId] <> " + DbsEmptyGuid + " AND [PaymentBankAccountId] <> " + DbsEmptyGuid + " AND [CurrencyId] <> "
         + DbsEmptyGuid + " AND [Status] IN (1, 2) AND [Version] >= 1 AND " + CardLastFourCheck + " AND "
         + DbsPositiveAmount("LimitAmountText");
 
@@ -233,7 +235,9 @@ public sealed partial class FinanceDbContext
         statement.Property(x => x.CreatedBy).HasMaxLength(128).UseCollation(IdentityCollation);
         statement.Property(x => x.LastPaymentBy).HasMaxLength(128).UseCollation(IdentityCollation);
         statement.Property(x => x.Version).IsConcurrencyToken();
-        statement.HasIndex(x => new { x.CompanyId, x.CardId, x.StatementDate });
+        // One statement per card and statement date.
+        statement.HasIndex(x => new { x.CompanyId, x.CardId, x.StatementDate }).IsUnique()
+            .HasDatabaseName("UX_CompanyCardStatements_CardDate");
         statement.HasOne<OrganizationCompanyReference>().WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.Restrict);
         statement.HasOne<FinanceCompanyCardRow>().WithMany().HasForeignKey(x => new { x.CompanyId, x.CardId })
             .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict);
@@ -251,8 +255,9 @@ public sealed partial class FinanceDbContext
         payment.HasOne<OrganizationCompanyReference>().WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.Restrict);
         payment.HasOne<FinanceCompanyCardStatementRow>().WithMany().HasForeignKey(x => new { x.CompanyId, x.StatementId })
             .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict);
-        // No FK to ExpensePayments (keyed by Id alone; adding a company-leading key would change that owner's table): the
-        // service proves the payment is this company's recorded bank expense payment, in the same serializable save.
+        // ExpensePayments is keyed by Id alone, so the link references that key; the service proves the payment is this
+        // company's recorded bank expense payment from the card's payment account, in the same serializable save.
+        payment.HasOne<ExpensePaymentRow>().WithMany().HasForeignKey(x => x.ExpensePaymentId).OnDelete(DeleteBehavior.Restrict);
 
         var command = model.Entity<FinanceCompanyCardCommandRow>();
         command.ToTable("CompanyCardCommands", Schema, table =>

@@ -72,13 +72,19 @@ public static class FinanceCompanyCardCodesV1
     public const string PaymentBeforeStatement = "finance_company_card_payment_before_statement";
     public const string PaymentAlreadyLinked = "finance_company_card_payment_already_linked";
     public const string PaymentExceedsBalance = "finance_company_card_payment_exceeds_balance";
+    public const string PaymentBankAccountNotAvailable = "finance_company_card_payment_bank_account_not_available";
+    public const string PaymentFromOtherAccount = "finance_company_card_payment_from_other_account";
+    public const string SpendDateInvalid = "finance_company_card_spend_date_invalid";
+    public const string StatementExists = "finance_company_card_statement_exists";
     public const string VersionConflict = "version_conflict";
     public const string Unavailable = "finance_company_card_unavailable";
 }
 
 /// <summary>
 /// Open: every card field and the limit (no expected version); ChangeLimit: the new limit and the card's expected version;
-/// Close: the expected version. Only the last four digits of the card number are ever stored (never the full number).
+/// Close: the expected version. The payment bank account is our approved, money-movement-eligible treasury bank account in
+/// the card's currency from which the bank collects the statement; only a recorded bank expense payment from that account
+/// pays a statement. Only the last four digits of the card number are ever stored (never the full number).
 /// The limit is the bank's figure, exact positive decimal text in the card's currency.
 /// </summary>
 public sealed record ProposeFinanceCompanyCardV1(
@@ -88,6 +94,7 @@ public sealed record ProposeFinanceCompanyCardV1(
     string? CardExpectedVersion,
     Guid? BankPartyId,
     Guid? BankCompanyAccountId,
+    Guid? PaymentBankAccountId,
     string? Label,
     string? LastFour,
     Guid? CurrencyId,
@@ -125,6 +132,7 @@ public sealed record FinanceCompanyCardViewV1(
     Guid CompanyId,
     Guid BankPartyId,
     Guid BankCompanyAccountId,
+    Guid PaymentBankAccountId,
     string Label,
     string LastFour,
     Guid CurrencyId,
@@ -142,6 +150,7 @@ public sealed record FinanceCompanyCardProposalViewV1(
     FinanceCompanyCardProposalKindV1 Kind,
     Guid BankPartyId,
     Guid BankCompanyAccountId,
+    Guid PaymentBankAccountId,
     string Label,
     string LastFour,
     Guid CurrencyId,

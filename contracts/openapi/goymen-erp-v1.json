@@ -358926,6 +358926,7 @@
           "kind",
           "bankPartyId",
           "bankCompanyAccountId",
+          "paymentBankAccountId",
           "label",
           "lastFour",
           "currencyId",
@@ -358961,6 +358962,10 @@
             "format": "uuid"
           },
           "bankCompanyAccountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "paymentBankAccountId": {
             "type": "string",
             "format": "uuid"
           },
@@ -359200,6 +359205,7 @@
           "companyId",
           "bankPartyId",
           "bankCompanyAccountId",
+          "paymentBankAccountId",
           "label",
           "lastFour",
           "currencyId",
@@ -359225,6 +359231,10 @@
             "format": "uuid"
           },
           "bankCompanyAccountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "paymentBankAccountId": {
             "type": "string",
             "format": "uuid"
           },
@@ -390091,6 +390101,7 @@
           "cardExpectedVersion",
           "bankPartyId",
           "bankCompanyAccountId",
+          "paymentBankAccountId",
           "label",
           "lastFour",
           "currencyId",
@@ -390124,6 +390135,13 @@
             "format": "uuid"
           },
           "bankCompanyAccountId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "paymentBankAccountId": {
             "type": [
               "null",
               "string"

@@ -73,6 +73,7 @@ public sealed class FinanceCompanyCardServiceTests
     [InlineData("before")]
     [InlineData("exceeds")]
     [InlineData("missing")]
+    [InlineData("other-account")]
     public async Task Only_a_later_recorded_bank_expense_payment_in_the_card_currency_within_the_open_balance_pays_a_statement(string fault)
     {
         await using var run = new Run();
@@ -87,6 +88,7 @@ public sealed class FinanceCompanyCardServiceTests
             "currency" => await run.SeedExpensePaymentAsync("100.00", currency: Guid.NewGuid()),
             "before" => await run.SeedExpensePaymentAsync("100.00", before: true),
             "exceeds" => await run.SeedExpensePaymentAsync("100.01"),
+            "other-account" => await run.SeedExpensePaymentAsync("100.00", account: Guid.NewGuid()),
             _ => Guid.NewGuid(),
         };
         var expected = fault switch
@@ -95,6 +97,7 @@ public sealed class FinanceCompanyCardServiceTests
             "currency" => FinanceCompanyCardCodesV1.PaymentCurrencyMismatch,
             "before" => FinanceCompanyCardCodesV1.PaymentBeforeStatement,
             "exceeds" => FinanceCompanyCardCodesV1.PaymentExceedsBalance,
+            "other-account" => FinanceCompanyCardCodesV1.PaymentFromOtherAccount,
             _ => FinanceCompanyCardCodesV1.PaymentNotFound,
         };
 
@@ -180,6 +183,45 @@ public sealed class FinanceCompanyCardServiceTests
     }
 
     [Fact]
+    public async Task A_card_is_paid_from_our_approved_account_in_its_currency_a_slip_is_never_future_dated_and_a_statement_date_is_used_once()
+    {
+        await using var run = new Run();
+        var foreign = await run.Proposer.ProposeAsync(run.ProposerContext, new("foreign-account"),
+            run.OpenRequest("10.00") with { PaymentBankAccountId = Guid.NewGuid() }, default);
+        Assert.Equal((CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.PaymentBankAccountNotAvailable), (foreign.Outcome, foreign.Code));
+        var card = await run.OpenCardAsync("100.00");
+        var future = await run.Recorder.RecordSpendAsync(run.RecorderContext, new("future"),
+            run.Spend(card, "1.00") with { SpentOn = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(2) }, default);
+        Assert.Equal((CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.SpendDateInvalid), (future.Outcome, future.Code));
+        await run.Recorder.RecordSpendAsync(run.RecorderContext, new("s1"), run.Spend(card, "1.00"), default);
+        await run.Recorder.CreateStatementAsync(run.RecorderContext, new("st1"), run.Statement(card), default);
+        await run.Recorder.RecordSpendAsync(run.RecorderContext, new("s2"), run.Spend(card, "2.00"), default);
+        var again = await run.Recorder.CreateStatementAsync(run.RecorderContext, new("st2"), run.Statement(card), default);
+        Assert.Equal((CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.StatementExists), (again.Outcome, again.Code));
+    }
+
+    [Fact]
+    public async Task A_statements_figures_and_a_joined_spends_figures_never_change()
+    {
+        await using var run = new Run();
+        var card = await run.OpenCardAsync("100.00");
+        await run.Recorder.RecordSpendAsync(run.RecorderContext, new("s"), run.Spend(card, "10.00"), default);
+        await run.Recorder.CreateStatementAsync(run.RecorderContext, new("st"), run.Statement(card), default);
+        run.Db.ChangeTracker.Clear();
+        var statement = await run.Db.CompanyCardStatements.SingleAsync();
+        statement.TotalAmountText = "1.00";
+        statement.LastPaymentBy = Run.RecorderId;
+        statement.LastPaymentAtUtc = DateTimeOffset.UtcNow;
+        statement.Version++;
+        await Assert.ThrowsAsync<InvalidOperationException>(() => run.Db.SaveChangesAsync());
+        run.Db.ChangeTracker.Clear();
+        var spend = await run.Db.CompanyCardSpends.SingleAsync();
+        spend.AmountText = "1.00";
+        spend.Version++;
+        await Assert.ThrowsAsync<InvalidOperationException>(() => run.Db.SaveChangesAsync());
+    }
+
+    [Fact]
     public async Task Decided_proposals_closed_spends_and_links_never_change_and_nothing_is_deleted()
     {
         await using var run = new Run();
@@ -251,6 +293,7 @@ public sealed class FinanceCompanyCardServiceTests
         public Guid BankAccount { get; } = Guid.NewGuid();
         public Guid Lira { get; } = SettingsCurrencyIdentitiesV1.TurkishLira;
         public Guid ExpenseItem { get; } = Guid.NewGuid();
+        public Guid PaymentAccount { get; } = Guid.NewGuid();
         public FinanceDbContext Db { get; }
         public FinanceContext ProposerContext { get; }
         public FinanceContext ApproverContext { get; }
@@ -271,6 +314,9 @@ public sealed class FinanceCompanyCardServiceTests
             Proposer = Service(Db, company, Company, ProposerId, null);
             Approver = Service(Db, company, Company, ApproverId, null);
             Recorder = Service(Db, company, Company, RecorderId, null);
+            Db.BankAccounts.Add(new BankAccountRow { Id = PaymentAccount, CompanyId = Company, CurrencyId = Lira,
+                DisplayName = "SENTETIK kart ödeme hesabı", MoneyMovementEligible = true, Status = 2, Version = 2 });
+            Db.SaveChanges(); Db.ChangeTracker.Clear();
         }
 
         private FinanceCompanyCardServiceV1 Service(FinanceDbContext db, CompanyContext company, Guid companyId, string actor,
@@ -296,13 +342,13 @@ public sealed class FinanceCompanyCardServiceTests
         }
 
         public ProposeFinanceCompanyCardV1 OpenRequest(string limit) => new(Guid.NewGuid(), FinanceCompanyCardProposalKindV1.Open,
-            Guid.NewGuid(), null, Bank, BankAccount, "SENTETIK şirket kartı", "1234", Lira, limit, "SENTETIK kart açılışı");
+            Guid.NewGuid(), null, Bank, BankAccount, PaymentAccount, "SENTETIK şirket kartı", "1234", Lira, limit, "SENTETIK kart açılışı");
 
         public ProposeFinanceCompanyCardV1 Change(Guid card, string version, string limit) => new(Guid.NewGuid(),
-            FinanceCompanyCardProposalKindV1.ChangeLimit, card, version, null, null, null, null, null, limit, "SENTETIK limit");
+            FinanceCompanyCardProposalKindV1.ChangeLimit, card, version, null, null, null, null, null, null, limit, "SENTETIK limit");
 
         public ProposeFinanceCompanyCardV1 Close(Guid card, string version) => new(Guid.NewGuid(),
-            FinanceCompanyCardProposalKindV1.Close, card, version, null, null, null, null, null, null, "SENTETIK kapanış");
+            FinanceCompanyCardProposalKindV1.Close, card, version, null, null, null, null, null, null, null, "SENTETIK kapanış");
 
         public async Task<Guid> OpenCardAsync(string limit)
         {
@@ -319,13 +365,14 @@ public sealed class FinanceCompanyCardServiceTests
         public CreateFinanceCompanyCardStatementV1 Statement(Guid card) => new(Guid.NewGuid(), card, "1", StatementDay, DueDay, "SENTETIK-EKSTRE");
 
         public async Task<Guid> SeedExpensePaymentAsync(string amount, ExpensePaymentSourceKind sourceKind = ExpensePaymentSourceKind.Bank,
-            int status = ExpensePaymentStatuses.Recorded, Guid? currency = null, bool before = false, bool rejected = false)
+            int status = ExpensePaymentStatuses.Recorded, Guid? currency = null, bool before = false, bool rejected = false,
+            Guid? account = null)
         {
             var id = Guid.NewGuid();
             var at = before ? DateTimeOffset.UnixEpoch : DateTimeOffset.UtcNow.AddMinutes(1);
             Db.ExpensePayments.Add(new()
             {
-                Id = id, CompanyId = Company, Version = 3, SourceKind = (int)sourceKind, TreasuryAccountId = Guid.NewGuid(),
+                Id = id, CompanyId = Company, Version = 3, SourceKind = (int)sourceKind, TreasuryAccountId = account ?? PaymentAccount,
                 ExpenseItemId = ExpenseItem, CurrencyId = currency ?? Lira, AmountText = amount, ProfileId = "SENTETIK",
                 ProfileVersion = "1", OccurredOn = DueDay, Description = "SENTETIK kart ekstresi ödemesi", Status = status,
                 PreparedBy = RecorderId, PreparedAtUtc = at, RecordedBy = status == ExpensePaymentStatuses.Recorded ? RecorderId : null,
