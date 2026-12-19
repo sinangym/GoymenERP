@@ -121,16 +121,22 @@ public sealed class SettingsReferenceListSqlServerRelationalAcceptanceTests
     [SqlServerFact]
     public async Task One_expense_type_per_company_is_created_as_the_card_statement_payment_and_the_mark_never_moves_on_real_sql()
     {
-        // FNS-D201 (E-42; SINAN-CEVAP Issue #1189 7874145060): the reserved purpose is given only at creation, only on the expense
-        // type list and only once per company; the owner port publishes it and the Down refuses while a marked entry exists.
+        // FNS-D201 (E-42; SINAN-CEVAP Issue #1189 7874145060, 7874875142): the reserved purpose is given only at creation, only on
+        // the expense type list, only by a person who also approves company cards, and only once per company; the owner port
+        // publishes it and the Down refuses while a marked entry exists.
         await using var run = await HostRun.StartAsync();
         var guard = Assert.IsType<SqlOperation>(new AddReferenceListEntryPurpose().DownOperations[0]).Sql;
         await run.ExecuteAsync(guard);
         var subject = await run.GrantAsync(TestUsers.CompanyA, CompanyA, Manage);
         using var client = run.Client(subject, CompanyA);
         const string purpose = SettingsReferenceListPurposesV1.CardStatementPayment;
-        await run.CommandAsync(client, Expenses + "/entries", "statement",
-            new CreateSettingsReferenceListEntryRequestV1("KART_EKSTRE", "SENTETIK kart ekstresi ödemesi", "SENTETIK", purpose));
+        var mark = new CreateSettingsReferenceListEntryRequestV1("KART_EKSTRE", "SENTETIK kart ekstresi ödemesi", "SENTETIK", purpose);
+        // SINAN-CEVAP Issue #1189 7874875142: the list permission alone does not give the mark; the company card approval does.
+        using (var listOnly = await client.SendAsync(Json(Expenses + "/entries", "statement-denied", mark)))
+            Assert.Equal(HttpStatusCode.Forbidden, listOnly.StatusCode);
+        Assert.Equal(0, await run.CountAsync("SELECT COUNT(*) FROM [settings].[ReferenceListEntries]"));
+        await run.GrantAsync(TestUsers.CompanyA, CompanyA, ErpPermissions.FinanceCompanyCardsApprove);
+        await run.CommandAsync(client, Expenses + "/entries", "statement", mark);
         await run.CommandAsync(client, Expenses + "/entries", "plain", new CreateSettingsReferenceListEntryRequestV1("KIRA", "SENTETIK kira", "SENTETIK"));
         using (var second = await client.SendAsync(Json(Expenses + "/entries", "second",
                    new CreateSettingsReferenceListEntryRequestV1("KART_2", "SENTETIK ikinci", "SENTETIK", purpose))))

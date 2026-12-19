@@ -95,6 +95,14 @@ internal sealed class SettingsReferenceListAdministration(
             return Unstored(Answers.Invalid("Bu listede bu kullanım işareti verilemez."), metadata);
         }
 
+        // SINAN-CEVAP Issue #1189 7874875142: the mark also needs its own authority (company-wide), measured before anything
+        // is read or replayed and again right before the save.
+        var purposeAuthority = request.Purpose is { } marked ? SettingsReferenceListPurposesV1.AuthorityOf(marked) : null;
+        if (purposeAuthority is not null)
+        {
+            await RequireAsync(purposeAuthority, companyId, cancellationToken);
+        }
+
         var code = request.Code!;
         var keyHash = IdempotencyHash.ComputeKey(metadata.IdempotencyKey);
         // A request without a reserved use hashes exactly as before the field existed (replays stay stable).
@@ -150,6 +158,10 @@ internal sealed class SettingsReferenceListAdministration(
                 entry.EntryId, entry.Kind, entry.Code, entry.Purpose, version.Version, version.Name, version.Active,
             }, reason, "Referans listesi kaydı oluşturuldu; gerekçe kayıt içeriğindedir", metadata);
         await RequireStillAsync(permission, companyId, metadata, cancellationToken);
+        if (purposeAuthority is not null)
+        {
+            await RequireStillAsync(purposeAuthority, companyId, metadata, cancellationToken);
+        }
         return Done("create", metadata, kindCode, entry.EntryId, await SaveChangeAsync(CreateCommandName,
             Answers.NoContent(), keyHash, requestHash, metadata, Answers.CodeConflict(), permission, companyId, cancellationToken));
     }

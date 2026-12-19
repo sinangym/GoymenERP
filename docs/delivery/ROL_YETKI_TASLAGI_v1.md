@@ -621,7 +621,7 @@ Yalnız öneri: izin ataması veya seed değişikliği değildir. `IK` insan kap
 | `settings.manufacturing-scrap-cost.manage` | + | · | · | · | · | · | · | · | · | · | · | · | · | · | + | · | ÖNERİ | Hurda maliyeti muhasebe politikasıdır. |
 | `settings.notification-retention.manage` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | + | ÖNERİ | Saklama ayarı sistem yönetimidir. |
 | `settings.document-number-series.manage` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | + | + | ÖNERİ | Belge numara serileri. |
-| `settings.reference-lists.manage` | + | · | · | · | · | · | · | · | · | · | · | · | · | · | · | + | ÖNERİ | Genel referans listeleri. FNS-D201: masraf türüne "kart ekstresi ödemesi" işaretini de bu izin veriyor (para kuralını etkiler); kimin vereceği NEEDS-SINAN #1189 7874825523. |
+| `settings.reference-lists.manage` | + | · | · | · | · | · | · | · | · | · | · | · | · | · | · | + | ÖNERİ | Genel referans listeleri. FNS-D201: masraf türüne "kart ekstresi ödemesi" işareti bu izinle birlikte finance.company-cards.approve da ister (SINAN-CEVAP #1189 7874875142); para kuralını etkiler. |
 | `settings.production-reference-lists.manage` | · | · | · | · | · | · | · | · | + | · | · | · | · | · | · | + | ÖNERİ | Üretim referans listeleri. |
 | `settings.exchange-rates.read` | + | + | + | + | + | · | · | · | · | · | · | + | + | + | + | · | KISMEN | SAT-D199 sekiz persona; Satınalma ve |
 | `settings.exchange-rates.correct` | + | · | · | · | · | · | · | · | · | · | · | · | · | + | + | · | KARARLI | SAT-D169, SAT-D188. |

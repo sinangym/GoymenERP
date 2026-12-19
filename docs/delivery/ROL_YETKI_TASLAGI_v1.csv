@@ -250,7 +250,7 @@ settings.finance-opening-period.manage,settings,hayır,evet,,,,,,,,,,,,,+,,,,ÖN
 settings.manufacturing-scrap-cost.manage,settings,hayır,evet,+,,,,,,,,,,,,,,+,,ÖNERİ,Hurda maliyeti muhasebe politikasıdır.
 settings.notification-retention.manage,settings,hayır,evet,,,,,,,,,,,,,,,,+,ÖNERİ,Saklama ayarı sistem yönetimidir.
 settings.document-number-series.manage,settings,hayır,evet,,,,,,,,,,,,,,,+,+,ÖNERİ,Belge numara serileri.
-settings.reference-lists.manage,settings,hayır,evet,+,,,,,,,,,,,,,,,+,ÖNERİ,"Genel referans listeleri. FNS-D201: masraf türüne ""kart ekstresi ödemesi"" işaretini de bu izin veriyor (para kuralını etkiler); kimin vereceği NEEDS-SINAN #1189 7874825523."
+settings.reference-lists.manage,settings,hayır,evet,+,,,,,,,,,,,,,,,+,ÖNERİ,"Genel referans listeleri. FNS-D201: masraf türüne ""kart ekstresi ödemesi"" işareti bu izinle birlikte finance.company-cards.approve da ister (SINAN-CEVAP #1189 7874875142); para kuralını etkiler."
 settings.production-reference-lists.manage,settings,hayır,evet,,,,,,,,,+,,,,,,,+,ÖNERİ,Üretim referans listeleri.
 settings.exchange-rates.read,settings,hayır,evet,+,+,+,+,+,,,,,,,+,+,+,+,,KISMEN,SAT-D199 sekiz persona; Satınalma ve
 settings.exchange-rates.correct,settings,hayır,evet,+,,,,,,,,,,,,,+,+,,KARARLI,"SAT-D169, SAT-D188."

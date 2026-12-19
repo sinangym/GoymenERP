@@ -165,6 +165,17 @@ public static class SettingsReferenceListPurposesV1
 
     public static bool AllowedFor(SettingsReferenceListKindV1 kind, string purpose) =>
         kind == SettingsReferenceListKindV1.ExpenseType && purpose == CardStatementPayment;
+
+    /// <summary>
+    /// The permission a reserved use needs on top of the list's own (SINAN-CEVAP Issue #1189 7874875142, option A): the card
+    /// statement payment mark is given only by a person who also approves company cards. A shared permission name, not a
+    /// Finance dependency; no new permission and no grant.
+    /// </summary>
+    public static string AuthorityOf(string purpose) => purpose switch
+    {
+        CardStatementPayment => GoymenERP.BuildingBlocks.Security.ErpPermissions.FinanceCompanyCardsApprove,
+        _ => throw new ArgumentOutOfRangeException(nameof(purpose)),
+    };
 }
 
 /// <summary>

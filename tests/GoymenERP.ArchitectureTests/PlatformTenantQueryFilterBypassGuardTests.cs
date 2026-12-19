@@ -3339,7 +3339,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                     new(
                         // FNS-D201 (E-42): an expense type may be created with the reserved card statement payment purpose (one per
                         // company); no database API added (768ea2ca -> b4e83a42).
-                        "b4e83a421673092bf1a140053010812d8c2707743b4665905155ff0f52479626",
+                        // SINAN-CEVAP Issue #1189 7874875142: the mark also needs the company card approval permission;
+                        // no database API added (b4e83a42 -> f2a8b8c9).
+                        "f2a8b8c9ed1de28f4caff0133e3539a5d0fd707e557e4f985902777d17f66a31",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                         [".FindAsync"] = 1,
