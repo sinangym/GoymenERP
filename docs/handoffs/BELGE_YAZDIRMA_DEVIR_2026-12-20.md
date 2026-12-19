@@ -14,9 +14,72 @@
 | Görev | Durum | Not |
 |---|---|---|
 | AG-112 baskı işi kaydı/kuyruk/geçmiş | **Kod yazıldı, doğrulanmadı** | Yeni `Printing` modülü, migration (THROW 52701), servis, uç noktalar, ön yüz ekranı. Bağlanmadı (aşağıda). |
-| AG-113 tetikleyici | **Kod yazıldı, tetikleme noktası SEÇİLMEDİ** | Olay sözleşmesi, outbox yazıcısı ve tüketici hazır. Tetikleme noktası yapılandırılabilir (`Finance:ReceiptAutoPrint:Trigger`, varsayılan `None`; anahtar `Finance:ReceiptAutoPrint:Enabled` varsayılan kapalı). Yazılı tek aday `ManualBankPaymentDraftDocumentNamed` (banka ödemesi taslağına yeni dekont) **seçilmedi**: koordinatöre göre K-05'in "onaya başarıyla gönderdiğinde" karşılığı değil. Karar gelince seçilen komutta aynı yazıcı çağrılır. OPEN-PRINT-03. |
+| AG-113 tetikleyici | **Kapalı — doğrulanmış geçiş yok** | Olay sözleşmesi, outbox yazıcısı ve tüketici hazır; hiçbir Finance komutu yayımlamıyor. Sinan R6 analizi: üç akışın hiçbirinde "orijinal dekont + hazırlayanın onaya gönderme geçişi" yok (aşağıda). Taslak adayı kaldırıldı; `Finance:ReceiptAutoPrint:Trigger` yalnız `None`, `Enabled` varsayılan kapalı. |
 | AG-111 (AI kapalı kısım) | **Kod yazıldı, doğrulanmadı** | `DocumentVaultManualBankPaymentDocumentValidationPortV1`: dekont Documents kasası üzerinden doğrulanır. Bugün port yalnız `Unavailable` yanıt verdiği için hiçbir banka ödemesi dekont adlandıramıyordu. AI okuma/ayrıştırma kapsam dışı. |
 | Fiziksel yazıcı | **Yapılmadı (kapsam dışı)** | Yalnız `IPrinterDispatchPortV1` + üretimde görünür hata veren adaptör + test adaptörü. |
+
+## OPEN-PRINT-03 akış analizi (Sinan R6, 19 Aralık 2026)
+
+Ölçüt: baskı yalnız **hazırlayanın orijinal dekontu kontrol edip kaydı onaya başarıyla gönderdiği doğrulanmış geçişte**
+başlar. Taslak kaydı, dosya adı değişikliği, yetkili onayı ve finansal kayıt **tek başına** baskı başlatmaz; geçişi olmayan
+akışta baskı kapalı kalır; tetikleyici uydurulmaz; yeni mali onay kademesi açılmaz. Satır numaraları taban
+`507943f` (= bu dalda değişmemiş Finance dosyaları) içindir; `F = src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure`.
+
+**Sonuç: üç akışın hiçbirinde ölçütü karşılayan doğrulanmış geçiş yok → hiçbir Finance komutu olay yayımlamaz; kod
+değişikliği yapılmadı.** Önceki taslak adayı (`ManualBankPaymentDraftDocumentNamed`) kaldırıldı;
+`FinanceReceiptAutoPrintTriggerV1` yalnız `None` değerini taşır. Olay sözleşmesi, outbox yazıcısı
+(`FinanceReceiptDocumentOutboxV1`) ve Printing tüketicisi, seçilen geçişe bağlanmak üzere hazır bekler.
+
+### 1. Banka ödemesi (manuel giden banka ödemesi, R47)
+- Bugünkü sıra:
+  - `DraftSaveAsync` (`F/ManualBankPaymentService.cs:62`): oluşturur/tamamen değiştirir; durum `Draft`. İsteğe bağlı
+    `LinkedDocument` (kasa belgesi + sürüm) `ResolveLinkedDocumentAsync` ile doğrulanır (`:143`), satıra yazılır (`:817`).
+    Doğrulama portu bugün yalnız `Unavailable` döner; kasa adaptörü bu dalda yazıldı
+    (`DocumentVaultManualBankPaymentDocumentValidationPortV1`, bağlanmadı).
+  - Taslak kaydedildiği anda onaycının iş kutusuna düşer: `WorkInbox/FinanceManualBankPaymentWorkInboxSourceV1.cs:57`
+    (`Status == Draft`). Ayrı "onaya gönder" komutu yok.
+  - `ApproveAsync` (`:181`): onaycı ≠ hazırlayan (`ManualBankPaymentValidator.CanApprove`, Contracts
+    `ManualBankPaymentV1.cs:172`; çağrı `:215`); durum `Approved` (`:240`).
+  - `RecordAsync` (`:254`): banka sonucunun açık teyidiyle tek para olayı; durum `Recorded` (`:389`).
+- Ölçüt: orijinal dekont referansı **var** (taslakta); hazırlayanın açık "kontrol ettim, onaya gönder" geçişi **yok**
+  (taslak kaydı = onaycıya görünür olma). → **Baskı kapalı.**
+- Önerilen değişiklik (yeni onay kademesi değil): hazırlayanın ayrı bir **gönderim komutu**
+  (ör. `finance.manual-bank-payment.submit`): `Draft` + bağlı dekont varken hazırlayan "Kontrol ettim ve onaya gönder"
+  der; `SubmittedBy/SubmittedAtUtc` ve gönderilen dekont sürümü kaydedilir; olay bu komutun kaydıyla aynı işlemde
+  yazılır. Gerektirdikleri: Finance migration (iki sütun + check), komut/izin/OpenAPI/ekran, ve **karar**: onay komutu
+  yalnız gönderilmiş taslağı mı kabul etsin, iş kutusu gönderilmemiş taslağı göstermesin mi? Bu, mevcut onay akışının
+  kuralını değiştirir (K3, para akışı) → Sinan kararı ister. Taslak yeniden düzenlenirse gönderim düşer mi? → karar.
+
+### 2. Masraf ödemesi (FNS-D208 önce kayıt, sonra onay)
+- Bugünkü sıra:
+  - `DraftSaveAsync` (`F/ExpensePaymentService.cs:71`): yeni taslak `RecordApproval = AwaitingRecord` (`:145`).
+  - Eski sıra `ApproveAsync` (`:165`) yalnız FNS-D208 öncesi taslaklar için; önce-kayıt taslağını reddeder.
+  - `RecordAsync` (`:238`): `recordFirst` (`:292`) → durum `Recorded` (`:363`), `RecordApproval = Pending` (`:368`),
+    muhasebe olayı aynı kayıtta (`:375`). Yani **onaya gönderme ile finansal kayıt aynı komut**.
+  - Sonra başka kişi: `ApproveRecordedAsync` / `RejectRecordedAsync` (`F/ExpensePaymentService.RecordApproval.cs:38`, `:53`).
+- Ölçüt: kayıtta **orijinal dekont referansı yok** (ne alan ne kasa sahip portu: `finance.expense-payment` sahip türü
+  yok); onaya geçiş finansal kayıtla aynı ("finansal kayıt tek başına baskı başlatmaz"). → **Baskı kapalı.**
+- Önerilen değişiklik: (a) masraf ödemesine banka ödemesindeki gibi dekont referansı (`LinkedDocumentId/Version`, kasa
+  doğrulaması) + `finance.expense-payment` kasa sahip portu — Finance migration; (b) `RecordAsync` isteğine hazırlayanın
+  açık "Orijinal dekontu kontrol ettim ve onaya gönderiyorum" teyidi (yalnız `recordFirst` yolunda, dekont bağlıyken).
+  Yeni kademe yok: mevcut `AwaitingRecord → Pending` geçişine bağlanır. Karar gereken: banka çıkışlı masraf ödemesinde
+  dekont kayıt anında zorunlu mu (yoksa teyitsiz kayıt baskısız mı kalır)?
+
+### 3. Banka tahsilatı (manuel tahsilat, banka hesabına)
+- Bugünkü sıra: `DraftSaveAsync` (`F/ReceiptDraftService.cs:91`) → `RecordAsync` (`:477`) → `Stage = Recorded` (`:682`).
+  Onay bekleme yalnız **kasa** tahsilatında: `if (cashReceipt) ApprovalStatus = Pending` (`:687`); onay/red
+  `F/ReceiptDraftService.CashApproval.cs:33`, `:43`. Banka tahsilatında onay adımı **yok**.
+- Dekont: kayıt üzerinde referans alanı yok; yalnız kasada `finance.manual-receipt` sahip bağı (B-26) ile belge eklenebilir.
+- Ölçüt: onaya gönderme geçişi **yok**, kayıt-düzeyi orijinal dekont referansı **yok**. → **Baskı kapalı.** R6 gereği
+  yeni onay kademesi önerilmez; banka tahsilatı bu baskının kapsamı dışında kalır. Kapsama alınması ancak Sinan banka
+  tahsilatına bir onay adımı kararı verirse (ayrı karar) ve dekont referansı eklenirse mümkündür.
+
+### Değişmeyen kurallar (kodda olan)
+- Yalnız orijinal belge (`PrintContentMode.OriginalOnly`, tek kopya); aynı şirket + aynı belge için en fazla bir otomatik
+  iş (`UX_PrintJobs_AutomaticTrigger`); tekrar teslim ikinci iş üretmez.
+- Yazıcı sonucu belirsizse **otomatik yeniden basma yok**: iş "kuyrukta, gönderim yanıtsız" kalır; yalnız yetkili kişi
+  `printing.jobs.retry` ile yeniden kuyruğa alır. Gerekçeli tekrar baskı ayrı iş ve ayrı yetkidir.
+- Yazıcı arızası finansı geri almaz: Printing yalnız kendi şemasına yazar; olay Finance kaydı commit edildikten sonra okunur.
 
 ## Koordinatörün sırayla ekleteceği satırlar (bu oturum yazmadı — dosya sınırı)
 
@@ -46,9 +109,8 @@
 2. `src/backend/GoymenERP.Api/GoymenERP.Api.csproj`: Documents.Infrastructure satırından sonra
    `<ProjectReference Include="..\Modules\Printing\GoymenERP.Modules.Printing.Infrastructure\GoymenERP.Modules.Printing.Infrastructure.csproj" />`
    (`PrintingRuntime/*.cs` bu olmadan derlenmez).
-3. `FinanceModuleExtensions.cs` → `CreateManualBankPaymentService`: `bankEvidence: …` argümanından sonra
-   `receiptAutoPrint: FinanceReceiptAutoPrintRegistration.Resolve(provider)` (yardımcı: `FinanceReceiptAutoPrintRegistration.cs`).
-   Bu satır yokken olay hiç yayımlanmaz.
+3. `FinanceModuleExtensions.cs`: **bugün satır yok.** Tetikleme geçişi seçildiğinde o komutun fabrikasına
+   `FinanceReceiptAutoPrintRegistration.Resolve(provider)` geçirilir (yardımcı hazır, çağrılmıyor).
 4. `TrainCompletionHostComposition`: `FinanceCreditOutboxEventSourceV1` kaydının yayın listesine
    `new(FinanceReceiptDocumentEventsV1.SubmittedForApproval, FinanceReceiptDocumentEventsV1.SchemaVersion)`.
    (Olmazsa tüketici aboneliği açılışta reddedilir.)
@@ -88,9 +150,10 @@
   eşliği; katı çözüm (fatura/irsaliye kaynak türü, fazla alan, başka şirket/olay/sürüm → poison); bir olay = bir alım + bir gönderim.
 - `tests/GoymenERP.Printing.UnitTests/PrintingPersistenceModelTests.cs` — filtreli benzersiz indeks, check'ler, eşzamanlılık
   belirteci, şirket-önce anahtarlar, Down guard (THROW 52701), geçmiş salt-ekleme, başka şirket satırı reddi.
-- `tests/GoymenERP.Finance.UnitTests/ManualBankPaymentServiceTests.ReceiptAutoPrint.cs` — yalnız seçilmemiş aday nokta
-  yapılandırıldığında: ilk dekontta tek olay (tutar/IBAN/cari yok), replay ve aynı belgeyle yeniden kayıt olay üretmez, farklı
-  belge ikinci olay, reddedilen dekontta olay yok; anahtar kapalı **veya tetikleme noktası `None`** iken olay yok. (`ManualBankPaymentServiceTests.cs` harness'ına isteğe bağlı parametre eklendi.)
+- `tests/GoymenERP.Finance.UnitTests/FinanceReceiptDocumentOutboxV1Tests.cs` — outbox yazıcısı tek olay ve yalnız 9 alan
+  (tutar/IBAN/cari yok); başka şirket, bilinmeyen kayıt türü, boş belge reddi; anahtar/tetik varsayılanları (`None` dışında
+  değer yok, geçersiz değer açılışı durdurur). (Önceki `ManualBankPaymentServiceTests.ReceiptAutoPrint.cs` ve harness
+  değişikliği kaldırıldı.)
 - `src/frontend/goymen-erp-web/src/print/printContract.test.ts`, `PrintQueuePage.test.tsx` — çözücü; kuyrukta/gönderildi/hata
   ayrı metin, basıldı görünmez; yetkisiz; boş ≠ filtreli boş; 401/403/503/malformed; yeniden deneme yeteneğe bağlı; bilinmeyen
   sonuçta aynı anahtar; tekrar baskı gerekçesiz gönderilmez; basıldı yalnız gönderilmiş işte.
@@ -104,7 +167,9 @@
 - İki bağımsız exact-head inceleme (K3).
 
 ## NEEDS-SINAN (koordinatöre iletildi)
-- OPEN-PRINT-03 (koordinatör Sinan'a iletti): banka ödemesi, masraf ödemesi ve banka tahsilatında hangi komut "onaya
-  başarıyla gönderme" sayılır? Banka ödemesinde ayrı "onaya sun" komutu yok (Taslak → Onay → Kayıt). Taslak kaydı aday olarak
-  yazıldı ama **seçilmedi**; varsayılan nokta `None`.
+- Banka ödemesi: ayrı hazırlayan gönderim komutu eklensin mi; onay ve iş kutusu yalnız gönderilmiş taslağı mı görsün;
+  gönderimden sonra düzenleme gönderimi düşürsün mü? (Analiz §1.)
+- Masraf ödemesi: dekont referansı eklensin mi; banka çıkışlı masraf ödemesinde kayıt anında dekont + hazırlayan teyidi
+  zorunlu mu? (Analiz §2.)
+- Banka tahsilatı: onay adımı olmadığı için kapsam dışı; değişiklik ayrı karar ister. (Analiz §3.)
 - OPEN-PRINT-01/02/04/05/06: ADR-PRT-001'de.

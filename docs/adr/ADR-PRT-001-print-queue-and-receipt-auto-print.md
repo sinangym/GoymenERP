@@ -42,12 +42,13 @@ olarak yazar ama seçmez: OPEN-PRINT-01.**
 - Bir kez: otomatik iş için `TriggerKey = SHA-256(şirket | tetikleyici | belge)`; `UX_PrintJobs_AutomaticTrigger`
   filtreli benzersiz indeks. Kaynak kayıt ve sürümü anahtara **girmez**: olay yeniden teslimi, taslağın yeniden
   kaydı ya da aynı dosyanın ikinci kayda bağlanması ikinci otomatik iş üretmez.
-- Tetikleyici (AG-113): Finance, seçilen "onaya gönderme" komutunun kaydıyla aynı işlemde
-  `finance.receipt-document.submitted-for-approval.v1` olayını outbox'a yazar. Olay tutar, IBAN veya cari taşımaz.
-  Printing'in inbox tüketicisi olayı katı çözer ve tek iş üretir; başka belge türü veya olay tetiklemez. Tetikleme noktası
-  **yapılandırılabilir ve seçilmedi** (`Finance:ReceiptAutoPrint:Trigger`, varsayılan `None`; anahtar
-  `Finance:ReceiptAutoPrint:Enabled` varsayılan kapalı). Yazılı tek aday — banka ödemesi taslağına yeni dekont
-  adlandırılması — K-05'in "onaya başarıyla gönderdiğinde" karşılığı sayılmadı (koordinatör, 19 Aralık).
+- Tetikleyici (AG-113): Finance, **seçilecek** "hazırlayan orijinal dekontu kontrol edip onaya başarıyla gönderdi"
+  geçişinin kaydıyla aynı işlemde `finance.receipt-document.submitted-for-approval.v1` olayını outbox'a yazar. Olay tutar,
+  IBAN veya cari taşımaz; Printing tüketicisi katı çözer ve tek iş üretir. **Bugün hiçbir komut yayımlamaz**: Sinan R6
+  analizine göre banka ödemesi, masraf ödemesi ve banka tahsilatının hiçbirinde bu geçiş yok (ayrıntı ve öneriler: devir
+  notu `docs/handoffs/BELGE_YAZDIRMA_DEVIR_2026-12-20.md`, "OPEN-PRINT-03 akış analizi"). `Finance:ReceiptAutoPrint:Trigger`
+  yalnız `None`; `Enabled` varsayılan kapalı. Taslak kaydı, dosya adı değişikliği, yetkili onayı ve finansal kayıt tek
+  başına tetik değildir.
 - İçerik: yalnız `PrintContentMode.OriginalOnly`, tek kopya; istek sözleşmesinde kapak/özet/filigran alanı yoktur.
 - Gönderim: iş önce beklenen sürümle **sahiplenilir** (claim), sonra `IPrinterDispatchPortV1` bir kez çağrılır, sonuç
   kaydedilir. Yazıcı yanıtı asla istisna olarak fırlatılmaz; finans kaydı etkilenmez.
@@ -67,13 +68,14 @@ olarak yazar ama seçmez: OPEN-PRINT-01.**
   sürücü, ağ, kimlik bilgisi/secret.
 - **OPEN-PRINT-02** Yazıcı yönlendirme: bugün tek ayar anahtarı `Printing:AutomaticReceiptPrinterKey` ("muhasebe" gibi);
   şirket/şube/kullanıcı bazlı izinli yazıcı listesi ve sürümlü kural sonraki iş. Hedef yoksa iş görünür hataya düşer.
-- **OPEN-PRINT-03** Tetikleme noktası: banka ödemesi, masraf ödemesi ve banka tahsilatında hangi komut "onaya başarıyla
-  gönderme" sayılır? Banka ödemesinde ayrı "onaya sun" komutu yok (Taslak → Onay → Kayıt). Karar gelene kadar nokta
-  `None`; taslak adayı seçilmedi. Koordinatör Sinan'a iletti.
+- **OPEN-PRINT-03** Gönderme geçişi (Sinan R6): üç akışta da doğrulanmış geçiş yok → baskı kapalı. Öneriler: banka
+  ödemesine hazırlayan gönderim komutu (yeni kademe değil; onay/iş kutusunun yalnız gönderilmişi görmesi kararı gerekir);
+  masraf ödemesine dekont referansı + önce-kayıt `RecordAsync` isteğinde hazırlayan teyidi; banka tahsilatı kapsam dışı
+  (onay adımı yok, yeni kademe açılmaz).
 - **OPEN-PRINT-04** "Basıldı" teyidinin kanıtı: yazıcı kabulü ≠ kâğıt çıktısı. Bugün teyit yazıcı başındaki kişinin
   `printing.jobs.confirm` ile girdiği kayıttır; aracı/yazıcı geri bildirimi kabul edilecek mi?
-- **OPEN-PRINT-05** Otomatik yeniden deneme: bugün yalnız elle yeniden deneme var; sayılı otomatik deneme ve gecikme
-  isteniyor mu?
+- **OPEN-PRINT-05** Otomatik yeniden deneme: Sinan R6 — yazıcı sonucu belirsizse otomatik yeniden basma yok. Bugün yalnız
+  yetkili elle yeniden deneme var; bu kural korunur.
 - **OPEN-PRINT-06** Belge içeriğinin aracıya ulaşması: aracı belgeyi hangi yetkiyle çeker (kısa ömürlü imzalı erişim
   politikası DEC-DOC-009'da açık).
 - Saklama: baskı geçmişi silinmez; migration Down iş varken reddeder (THROW 52701). Saklama süresi açık politikadır.
@@ -96,6 +98,6 @@ olarak yazar ama seçmez: OPEN-PRINT-01.**
 
 Yazıldı; **derlenmedi, tip denetimi yapılmadı, çalıştırılmadı** (19 Aralık yetki sınırı):
 `tests/GoymenERP.Printing.UnitTests` (alan kuralları, servis davranışı, tüketici çözümü + Finance sözleşme eşliği,
-kalıcılık modeli ve Down guard), `tests/GoymenERP.Finance.UnitTests/ManualBankPaymentServiceTests.ReceiptAutoPrint.cs`,
+kalıcılık modeli ve Down guard), `tests/GoymenERP.Finance.UnitTests/FinanceReceiptDocumentOutboxV1Tests.cs`,
 `src/frontend/goymen-erp-web/src/print/*.test.ts(x)`. Gerçek SQL kanıtları (filtreli benzersiz indeks, eşzamanlı iki
 teslim → tek iş, şirket izolasyonu, Down guard) devir notunda listelidir.

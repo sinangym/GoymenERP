@@ -14,8 +14,8 @@ public static class FinanceReceiptDocumentEventsV1
     public const int SchemaVersion = 1;
 
     /// <summary>
-    /// The record kind whose candidate trigger point is written (the manual bank payment). OPEN-PRINT-03 / NEEDS-SINAN:
-    /// which command of the bank payment, the expense payment and the bank receipt counts as "sent to approval".
+    /// The record kind the payload already names (the manual bank payment holds a vault dekont reference). No command of it
+    /// publishes yet: it has no verified "sent to approval" transition (OPEN-PRINT-03, ADR-PRT-001).
     /// </summary>
     public const string ManualBankPaymentSourceKind = "finance.manual-bank-payment";
 }
@@ -33,18 +33,15 @@ public sealed record FinanceReceiptDocumentSubmittedV1(
     DateTimeOffset SubmittedAtUtc);
 
 /// <summary>
-/// The command that counts as "the preparer successfully sent the record to approval" (K-05). NOT DECIDED
-/// (OPEN-PRINT-03, NEEDS-SINAN): for the bank payment, the expense payment and the bank receipt it is not yet chosen which
-/// command is the submission. <see cref="None"/> is the default and publishes nothing.
-/// <see cref="ManualBankPaymentDraftDocumentNamed"/> is a candidate that is written and tested but NOT SELECTED: the
-/// coordinator noted (19 December 2026) that a draft save naming a dekont is not the decision's "sent to approval".
+/// The command that counts as "the preparer checked the ORIGINAL dekont and successfully sent the record to approval"
+/// (K-05; Sinan R6 on OPEN-PRINT-03). None of the three flows has that transition today (bank payment: Draft → Approve →
+/// Record with no submission step; expense payment: record-first Record, a financial record; bank receipt: Draft → Record
+/// with no approval), so the only value is <see cref="None"/> and nothing is published. A value is added only together
+/// with a verified submission transition that names the original dekont — never invented (ADR-PRT-001).
 /// </summary>
 public enum FinanceReceiptAutoPrintTriggerV1
 {
     None = 0,
-
-    /// <summary>Candidate, not selected: the bank payment draft save that names a new dekont.</summary>
-    ManualBankPaymentDraftDocumentNamed = 1,
 }
 
 /// <summary>

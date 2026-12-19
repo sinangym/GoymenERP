@@ -6,10 +6,10 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace GoymenERP.Modules.Finance.Infrastructure;
 
 /// <summary>
-/// AG-113 registration kept out of the shared <c>FinanceModuleExtensions.cs</c>. NOT CALLED YET; the hand-off lists the
-/// two lines: the host calls <see cref="AddFinanceReceiptAutoPrint"/>, and <c>CreateManualBankPaymentService</c> passes
-/// <c>receiptAutoPrint: FinanceReceiptAutoPrintRegistration.Resolve(provider)</c>. Defaults: switch off, trigger point
-/// <see cref="FinanceReceiptAutoPrintTriggerV1.None"/> (OPEN-PRINT-03 not decided). An unknown trigger value fails start.
+/// AG-113 registration kept out of the shared <c>FinanceModuleExtensions.cs</c>. NOT CALLED YET. Defaults: switch off,
+/// trigger point <see cref="FinanceReceiptAutoPrintTriggerV1.None"/> — the only value until a verified "sent to approval"
+/// transition exists (Sinan R6, OPEN-PRINT-03). No Finance command reads these options today; the command that is chosen
+/// later receives them through its factory (hand-off). An unknown or numeric trigger value fails start.
 /// </summary>
 public static class FinanceReceiptAutoPrintRegistration
 {
