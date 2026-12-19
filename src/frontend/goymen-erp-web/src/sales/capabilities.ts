@@ -274,10 +274,3 @@ export const SALES_POOL_ROUTE = {
   quoteCreate: '/satis/teklifler/yeni',
   quoteDetail: '/satis/teklifler/:quoteId',
 } as const
-
-/**
- * AG-109 (DEC-SAL-003, K-04): the versioned shipment request panel on S-04. NOT PUBLISHED YET: the backend shell provider does not
- * publish it, so the panel renders nothing until it is published (the screen can be closed by the shell declaration). Writing also
- * needs `SALES_DELIVERY_SCHEDULE_WRITE_CAPABILITY` (ASSUMPTION-AG109-1).
- */
-export const SALES_SHIPMENT_REQUEST_CAPABILITY = 'sales.orders.shipment-requests' as const

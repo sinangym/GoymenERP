@@ -6,7 +6,7 @@
  */
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { SALES_DELIVERY_SCHEDULE_WRITE_CAPABILITY, SALES_SHIPMENT_REQUEST_CAPABILITY } from './capabilities'
+import { SALES_DELIVERY_SCHEDULE_WRITE_CAPABILITY } from './capabilities'
 import type { DraftDetail } from './contract'
 import { formatBusinessDate } from './format'
 import { generateOrderAttemptKey, type OrderCommandOutcome } from './orderAttempt'
@@ -34,6 +34,12 @@ export type PendingShipmentRequestAction =
   | { readonly kind: 'request'; readonly key: string; readonly lineId: string; readonly payload: CreateShipmentRequestBody }
   | { readonly kind: 'revise'; readonly key: string; readonly lineId: string; readonly requestId: string; readonly payload: ReviseShipmentRequestBody }
   | { readonly kind: 'withdraw'; readonly key: string; readonly lineId: string; readonly requestId: string; readonly payload: WithdrawShipmentRequestBody }
+
+/**
+ * AG-109: the shell capability of this panel. NOT REGISTERED YET (the capability registries are written on the train by the
+ * coordinator; see the hand-off list), so the panel renders nothing until the shell publishes it.
+ */
+export const SALES_SHIPMENT_REQUEST_CAPABILITY = 'sales.orders.shipment-requests' as const
 
 const QUANTITY = /^(0|[1-9][0-9]*)(\.[0-9]+)?$/
 const DATE = /^\d{4}-\d{2}-\d{2}$/
