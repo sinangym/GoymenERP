@@ -501,7 +501,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Source candidate cf039b3eb: measured 4df55e37 -> 9e24b41f; semantic K3 acceptance remains pending.
                 // Closure regressions: +2 native SQL facts; measured 9e24b41f -> d0fe3eb8; execution and K3 pending.
                 // YOL-D143 (İrsaliye satış/alış/fark): +1 dispatch period quantity fact, ordinal-sorted (e30a9bc0… -> 3e2a73b1…).
-                "3e2a73b1dbf7d190fec406b91f3b8444b95eb8406ff07b0c12b96e6dcd9d674f",
+                // #1189 7874171352 (R4b): +1 customer return period quantity fact, ordinal-sorted (3e2a73b1… -> fd679b1a…).
+                "fd679b1a19ce1640b99db8d5a6d7638de4ba012fba1a8e56ceda1c41e053e5e7",
 
             // manufacturing
             // MFG close: owner-added closure/tolerance SQL facts extend the exact Manufacturing discovery inventory.
@@ -686,7 +687,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Re-fingerprinted for #1293 B review 3 P1-1: +2 facts (rebuild/replay of held-back invoiced service quantities, the 52555 Down guard), ordinal-sorted (080da16d… -> bc538954…).
                 // Re-fingerprinted for KLN-D130 (#1189 7698644929): +2 facts (order rejection mark/resubmission round trip, the 52557 Down guard), ordinal-sorted (bc538954… -> 8f1b5c79…).
                 // YOL-D143 (İrsaliye satış/alış/fark): +1 goods receipt period quantity fact, ordinal-sorted (8f1b5c79… -> 58efea89…).
-                "58efea899c37be44589d6e986f3f45ae290989074119eb48d60951681ec88f7a",
+                // #1189 7874171352 (R4b): +1 supplier return period quantity fact, ordinal-sorted (58efea89… -> cc4586eb…).
+                "cc4586eb7a0dc7b581a7998c637dc954fef6cebefe9de87affb1b1c010856ee1",
 
             // sales
             // DEC-SAL-003: +3 SalesDeliveryScheduleSqlServerRelationalAcceptanceTests facts (16fa5110… -> 00189b7b…).
@@ -1859,7 +1861,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // YOL-D144 (ready-stock: ReadyStockAsync + row/piece shape check): re-fingerprinted 0217552c -> 4f9f633b; .Find stays 8, ReportingDbContext result sites stay 27 (explicit ReportingSummaryItemV1 constructions); no database call added.
                 // YOL-D143 (shipments: ShipmentsAsync + line shape check): re-fingerprinted 4f9f633b -> ba5ecaf3; .Find stays 8, ReportingDbContext result sites stay 27 (explicit ReportingSummaryItemV1 constructions); the added code only reads through the new IReportingShipmentSourceV1 port (no SaveChanges, no raw SQL).
                 // YOL-D143 (dispatch-difference: DispatchDifferenceAsync + fact/unit shape check, per-unit totals): re-fingerprinted ba5ecaf3 -> 2bf32af7; .Find stays 8, ReportingDbContext result sites stay 27 (explicit ReportingSummaryItemV1 constructions); value from guard_fingerprint.py.
-                ["src/backend/Modules/Reporting/GoymenERP.Modules.Reporting.Infrastructure/ReportingServiceV1.cs"] = new("2bf32af76d330a3b053c643c4fe2fd6b4458c580543d55ef7177778f92c09842", new Dictionary<string, int>(StringComparer.Ordinal) { [".Find"] = 8 }),
+                // #1189 7874171352 / 7875190992 (R4b, dispatch-difference returns: customer/supplier return columns, net sales/net purchase, difference on the nets): re-fingerprinted 2bf32af7 -> 28c5e802; .Find stays 8, no database call added; value from guard_fingerprint.py.
+                // #1189 7875190992 (R4b follow-up: the unmeasured supplier returns' kg row): re-fingerprinted 28c5e802 -> 6b72b8ae; .Find stays 8, no database call added.
+                ["src/backend/Modules/Reporting/GoymenERP.Modules.Reporting.Infrastructure/ReportingServiceV1.cs"] = new("6b72b8ae647d09d1ab89832d2bfc6689b3da23f65dd02975e79c668b179ea7de", new Dictionary<string, int>(StringComparer.Ordinal) { [".Find"] = 8 }),
                 // Native owner target-typed result constructions only; empty direct API set, no raw SQL/owned connection; K3 pending.
                 // Two packaged-catalog Find calls and DbException fail-closed mapping, no generic database read; K3 pending.
                 // A11: fresh authority after SaveChanges, before native commit; same two Find calls and DbCommon import.

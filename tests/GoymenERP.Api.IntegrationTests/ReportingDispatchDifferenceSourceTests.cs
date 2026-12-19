@@ -11,7 +11,8 @@ namespace GoymenERP.Api.IntegrationTests;
 
 /// <summary>
 /// SENTETIK. YOL-D143 / S-22 (E-31): the host adapter of "İrsaliye satış/alış/fark" — Logistics' issued dispatch-note lines and
-/// Purchasing's goods receipts and corrections of the Europe/Istanbul business period, with the units Settings names.
+/// Purchasing's goods receipts and corrections of the Europe/Istanbul business period, with the units Settings names; #1189
+/// 7874171352: Logistics' approved customer returns and Purchasing's recorded supplier returns of the same period, as their own facts.
 /// </summary>
 public sealed class ReportingDispatchDifferenceSourceTests
 {
@@ -23,6 +24,9 @@ public sealed class ReportingDispatchDifferenceSourceTests
     private static readonly Guid Correction = Guid.Parse("58000000-0000-4000-8000-000000000602");
     private static readonly Guid Order = Guid.Parse("58000000-0000-4000-8000-000000000701");
     private static readonly Guid OrderLine = Guid.Parse("58000000-0000-4000-8000-000000000702");
+    private static readonly Guid CustomerReturn = Guid.Parse("58000000-0000-4000-8000-000000000801");
+    private static readonly Guid SupplierReturn = Guid.Parse("58000000-0000-4000-8000-000000000802");
+    private static readonly Guid UnmeasuredReturn = Guid.Parse("58000000-0000-4000-8000-000000000803");
     private static readonly DateOnly From = new(2026, 12, 1);
     private static readonly DateOnly To = new(2026, 12, 31);
 
@@ -40,6 +44,8 @@ public sealed class ReportingDispatchDifferenceSourceTests
         Assert.Equal((ReportingSourceOutcomeV1.Found, Company, false), (answer.Outcome, answer.CompanyId, answer.TooManyLines));
         Assert.Equal(new[] { (Company, FromUtc, ToUtc) }, logistics.Asked.ToArray());
         Assert.Equal(new[] { (Company, FromUtc, ToUtc) }, purchasing.Asked.ToArray());
+        Assert.Equal(new[] { (Company, FromUtc, ToUtc) }, logistics.AskedReturns.ToArray());
+        Assert.Equal(new[] { (Company, FromUtc, ToUtc) }, purchasing.AskedReturns.ToArray());
         // The first instant of the period is the first business day; the last instant before the end is the last business day.
         Assert.Equal(new[]
         {
@@ -47,6 +53,11 @@ public sealed class ReportingDispatchDifferenceSourceTests
             new ReportingDispatchDifferenceFactV1("Sales", NoteA, 2, To, SettingsUnitIdentitiesV1.Piece, "40", "812.25"),
             new ReportingDispatchDifferenceFactV1("PurchaseAccepted", Receipt, 1, new DateOnly(2026, 12, 10), SettingsUnitIdentitiesV1.Tonne, "2", null),
             new ReportingDispatchDifferenceFactV1("PurchaseCorrected", Correction, 1, new DateOnly(2026, 12, 11), SettingsUnitIdentitiesV1.Tonne, "0.5", null),
+            // Returns: their own facts by their own business day, in their own unit, without kilograms; a supplier return without a
+            // quantity in its line's unit stays without one and carries its recorded kilograms instead (#1189 7875190992: never converted).
+            new ReportingDispatchDifferenceFactV1("CustomerReturn", CustomerReturn, 1, From, SettingsUnitIdentitiesV1.Piece, "4", null),
+            new ReportingDispatchDifferenceFactV1("SupplierReturn", SupplierReturn, 1, To, SettingsUnitIdentitiesV1.Tonne, "0.25", null),
+            new ReportingDispatchDifferenceFactV1("SupplierReturn", UnmeasuredReturn, 1, new DateOnly(2026, 12, 12), SettingsUnitIdentitiesV1.Metre, null, "250"),
         }, answer.Facts.ToArray());
         // KG, Adet and Metre always (Settings' codes), then every other unit a fact was recorded in.
         Assert.Equal(new[]
@@ -58,7 +69,8 @@ public sealed class ReportingDispatchDifferenceSourceTests
         }, answer.Units.ToArray());
 
         // Nothing in the period: the three named units, no fact.
-        var empty = await Source(new FakeDispatches(Found([])), new FakeReceipts(Receipts([]))).ReadAsync(Company, From, To);
+        var empty = await Source(new FakeDispatches(Found([])) { CustomerReturns = CustomerReturns([]) },
+            new FakeReceipts(Receipts([])) { SupplierReturns = SupplierReturns([]) }).ReadAsync(Company, From, To);
         Assert.Equal((ReportingSourceOutcomeV1.Found, 3, 0), (empty.Outcome, empty.Units.Count, empty.Facts.Count));
     }
 
@@ -118,6 +130,67 @@ public sealed class ReportingDispatchDifferenceSourceTests
         Assert.Equal(ReportingSourceOutcomeV1.NotConnected, (await unwired.ReadAsync(Company, From, To)).Outcome);
     }
 
+    [Fact]
+    public async Task Returns_are_read_under_the_same_company_fence_window_and_bounds_and_a_bad_return_answer_is_never_a_matrix()
+    {
+        async Task<ReportingDispatchDifferenceSourceV1> Read(LogisticsCustomerReturnPeriodQuantityAnswerV1? customer = null,
+            PurchaseSupplierReturnPeriodQuantityAnswerV1? supplier = null, MutableContext? context = null) =>
+            await Source(new FakeDispatches(Found()) { CustomerReturns = customer ?? CustomerReturns() },
+                new FakeReceipts(Receipts()) { SupplierReturns = supplier ?? SupplierReturns() }, context).ReadAsync(Company, From, To);
+
+        var unavailable = ReportingSourceOutcomeV1.Unavailable;
+        // Another company's answer, an owner failure, a return outside the window (either end), a unit Settings does not know.
+        Assert.Equal(unavailable, (await Read(CustomerReturns() with { CompanyId = Other })).Outcome);
+        Assert.Equal(unavailable, (await Read(new(LogisticsDispatchPeriodQuantityOutcomeV1.Unavailable, Company, []))).Outcome);
+        Assert.Equal(unavailable, (await Read(CustomerReturns([CustomerLine(FromUtc.AddTicks(-1))]))).Outcome);
+        Assert.Equal(unavailable, (await Read(CustomerReturns([CustomerLine(ToUtc)]))).Outcome);
+        Assert.Equal(unavailable, (await Read(CustomerReturns([CustomerLine(FromUtc) with { UnitId = Guid.NewGuid() }]))).Outcome);
+        Assert.Equal(unavailable, (await Read(supplier: SupplierReturns() with { CompanyId = Other })).Outcome);
+        Assert.Equal(unavailable, (await Read(supplier: new(PurchaseGoodsReceiptPeriodQuantityOutcomeV1.Unavailable, Company, []))).Outcome);
+        Assert.Equal(unavailable, (await Read(supplier: SupplierReturns([SupplierLine(SupplierReturn, FromUtc.AddTicks(-1), 1m)]))).Outcome);
+        Assert.Equal(unavailable, (await Read(supplier: SupplierReturns([SupplierLine(SupplierReturn, ToUtc, 1m)]))).Outcome);
+        // The owner refused the company: Denied, never an empty column.
+        Assert.Equal(ReportingSourceOutcomeV1.Denied, (await Read(new(LogisticsDispatchPeriodQuantityOutcomeV1.Denied, Company, []))).Outcome);
+        Assert.Equal(ReportingSourceOutcomeV1.Denied,
+            (await Read(supplier: new(PurchaseGoodsReceiptPeriodQuantityOutcomeV1.Denied, Company, []))).Outcome);
+        // More returns than an owner reads in one run: refused as a whole.
+        foreach (var tooMany in new[]
+        {
+            await Read(new(LogisticsDispatchPeriodQuantityOutcomeV1.TooManyLines, Company, [])),
+            await Read(supplier: new(PurchaseGoodsReceiptPeriodQuantityOutcomeV1.TooManyLines, Company, [])),
+        })
+        {
+            Assert.Equal((ReportingSourceOutcomeV1.Found, true, 0), (tooMany.Outcome, tooMany.TooManyLines, tooMany.Facts.Count));
+        }
+
+        // The company changes while a return owner reads: Denied, and the next owner is never asked.
+        var context = Context();
+        var receipts = new FakeReceipts(Receipts());
+        var dispatches = new FakeDispatches(Found()) { DuringReturns = () => context.CompanyId = Other };
+        Assert.Equal(ReportingSourceOutcomeV1.Denied, (await Source(dispatches, receipts, context).ReadAsync(Company, From, To)).Outcome);
+        Assert.Empty(receipts.AskedReturns);
+        context = Context();
+        receipts = new FakeReceipts(Receipts()) { DuringReturns = () => context.CompanyId = Other };
+        Assert.Equal(ReportingSourceOutcomeV1.Denied, (await Source(new FakeDispatches(Found()), receipts, context).ReadAsync(Company, From, To)).Outcome);
+        Assert.Single(receipts.AskedReturns);
+    }
+
+    private static LogisticsCustomerReturnPeriodQuantityLineV1 CustomerLine(DateTimeOffset approvedAt) =>
+        new(CustomerReturn, approvedAt, Order, OrderLine, SettingsUnitIdentitiesV1.Piece, 4m);
+
+    private static LogisticsCustomerReturnPeriodQuantityAnswerV1 CustomerReturns(IReadOnlyList<LogisticsCustomerReturnPeriodQuantityLineV1>? lines = null) =>
+        new(LogisticsDispatchPeriodQuantityOutcomeV1.Found, Company, lines ?? [CustomerLine(FromUtc)]);
+
+    private static PurchaseSupplierReturnPeriodQuantityLineV1 SupplierLine(Guid id, DateTimeOffset at, decimal? quantity, Guid? unit = null) =>
+        new(id, Receipt, Order, OrderLine, at, Product, unit ?? SettingsUnitIdentitiesV1.Tonne, quantity, 250m);
+
+    private static PurchaseSupplierReturnPeriodQuantityAnswerV1 SupplierReturns(IReadOnlyList<PurchaseSupplierReturnPeriodQuantityLineV1>? lines = null) =>
+        new(PurchaseGoodsReceiptPeriodQuantityOutcomeV1.Found, Company, lines ??
+        [
+            SupplierLine(SupplierReturn, ToUtc.AddTicks(-1), 0.250m),
+            SupplierLine(UnmeasuredReturn, new DateTimeOffset(2026, 12, 12, 9, 0, 0, TimeSpan.Zero), null, SettingsUnitIdentitiesV1.Metre),
+        ]);
+
     private static LogisticsDispatchPeriodQuantityLineV1 Line(int lineNo, DateTimeOffset approvedAt, Guid unit, decimal quantity, decimal? kg) =>
         new(NoteA, "IRS-000001", approvedAt, lineNo, Product, unit, quantity, kg);
 
@@ -157,7 +230,18 @@ public sealed class ReportingDispatchDifferenceSourceTests
     private sealed class FakeDispatches(LogisticsDispatchPeriodQuantityAnswerV1 answer) : ILogisticsDispatchPeriodQuantityReadPortV1
     {
         public List<(Guid Company, DateTimeOffset From, DateTimeOffset To)> Asked { get; } = [];
+        public List<(Guid Company, DateTimeOffset From, DateTimeOffset To)> AskedReturns { get; } = [];
         public Action? During { get; init; }
+        public Action? DuringReturns { get; init; }
+        public LogisticsCustomerReturnPeriodQuantityAnswerV1 CustomerReturns { get; init; } = ReportingDispatchDifferenceSourceTests.CustomerReturns();
+
+        public Task<LogisticsCustomerReturnPeriodQuantityAnswerV1> ReadApprovedCustomerReturnsAsync(Guid companyId, DateTimeOffset fromInclusiveUtc,
+            DateTimeOffset toExclusiveUtc, CancellationToken cancellationToken = default)
+        {
+            AskedReturns.Add((companyId, fromInclusiveUtc, toExclusiveUtc));
+            DuringReturns?.Invoke();
+            return Task.FromResult(CustomerReturns);
+        }
 
         public Task<LogisticsDispatchPeriodQuantityAnswerV1> ReadAsync(Guid companyId, DateTimeOffset fromInclusiveUtc, DateTimeOffset toExclusiveUtc,
             CancellationToken cancellationToken = default)
@@ -171,7 +255,18 @@ public sealed class ReportingDispatchDifferenceSourceTests
     private sealed class FakeReceipts(PurchaseGoodsReceiptPeriodQuantityAnswerV1 answer) : IPurchaseGoodsReceiptPeriodQuantityReadPortV1
     {
         public List<(Guid Company, DateTimeOffset From, DateTimeOffset To)> Asked { get; } = [];
+        public List<(Guid Company, DateTimeOffset From, DateTimeOffset To)> AskedReturns { get; } = [];
         public Action? During { get; init; }
+        public Action? DuringReturns { get; init; }
+        public PurchaseSupplierReturnPeriodQuantityAnswerV1 SupplierReturns { get; init; } = ReportingDispatchDifferenceSourceTests.SupplierReturns();
+
+        public Task<PurchaseSupplierReturnPeriodQuantityAnswerV1> ReadRecordedSupplierReturnsAsync(Guid companyId, DateTimeOffset fromInclusiveUtc,
+            DateTimeOffset toExclusiveUtc, CancellationToken cancellationToken = default)
+        {
+            AskedReturns.Add((companyId, fromInclusiveUtc, toExclusiveUtc));
+            DuringReturns?.Invoke();
+            return Task.FromResult(SupplierReturns);
+        }
 
         public Task<PurchaseGoodsReceiptPeriodQuantityAnswerV1> ReadAsync(Guid companyId, DateTimeOffset fromInclusiveUtc,
             DateTimeOffset toExclusiveUtc, CancellationToken cancellationToken = default)

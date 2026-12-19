@@ -52,7 +52,34 @@ public interface ILogisticsDispatchPeriodQuantityReadPortV1
 {
     Task<LogisticsDispatchPeriodQuantityAnswerV1> ReadAsync(Guid companyId, DateTimeOffset fromInclusiveUtc, DateTimeOffset toExclusiveUtc,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// YOL-D143 (#1189 7874171352: returns enter the report in their own columns): the company's APPROVED physical customer returns
+    /// (API-10 / SAT-D8; the same approved returns the sales order's "Müşteri iadeleri" deducts) whose approval time falls in
+    /// [<c>fromInclusiveUtc</c>, <c>toExclusiveUtc</c>), each with its recorded quantity in its own unit. A pending or rejected
+    /// request is never a fact, nor is a return of a contract-processing (fason) delivery (not a sale). The same company rules, bounds and outcomes as <see cref="ReadAsync"/>; nothing is converted or summed.
+    /// </summary>
+    Task<LogisticsCustomerReturnPeriodQuantityAnswerV1> ReadApprovedCustomerReturnsAsync(Guid companyId, DateTimeOffset fromInclusiveUtc,
+        DateTimeOffset toExclusiveUtc, CancellationToken cancellationToken = default);
 }
+
+/// <summary>The owner's answer for the approved customer returns of a window (approval time, return id order).</summary>
+public sealed record LogisticsCustomerReturnPeriodQuantityAnswerV1(
+    LogisticsDispatchPeriodQuantityOutcomeV1 Outcome,
+    Guid CompanyId,
+    IReadOnlyList<LogisticsCustomerReturnPeriodQuantityLineV1> Lines);
+
+/// <summary>
+/// One approved customer return: its id, its approval time, the sales order line it takes back from, the unit and the exact
+/// returned quantity in that unit (always positive).
+/// </summary>
+public sealed record LogisticsCustomerReturnPeriodQuantityLineV1(
+    Guid CustomerReturnId,
+    DateTimeOffset ApprovedAtUtc,
+    Guid SourceOrderId,
+    Guid SourceOrderLineId,
+    Guid UnitId,
+    decimal Quantity);
 
 /// <summary>The owner's answer: its outcome, the company it read under and the lines (approval time, note, line number order).</summary>
 public sealed record LogisticsDispatchPeriodQuantityAnswerV1(

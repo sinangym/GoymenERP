@@ -119,14 +119,20 @@ public static class ReportingTextsTrV1
         ["salesQuantity"] = "Satış irsaliyesi miktarı",
         ["purchaseAcceptedQuantity"] = "Alış (mal kabul) miktarı",
         ["purchaseCorrectedQuantity"] = "Mal kabul düzeltmesi (geri alınan)",
-        ["purchaseNetQuantity"] = "Net alış miktarı",
-        ["differenceQuantity"] = "Fark (Alış − Satış)",
+        ["purchaseNetQuantity"] = "Net alış miktarı (iade düşülmüş)",
+        // #1189 7874171352 / 7875190992: returns in their own columns; the difference on the netted totals.
+        ["customerReturnQuantity"] = "Müşteri iadesi miktarı",
+        ["salesNetQuantity"] = "Net satış miktarı (iade düşülmüş)",
+        ["supplierReturnQuantity"] = "Tedarikçiye iade miktarı",
+        ["customerReturnLines"] = "Müşteri iadesi satırı",
+        ["supplierReturnLines"] = "Tedarikçiye iade satırı",
+        ["differenceQuantity"] = "Fark (Net alış − Net satış)",
         ["salesLines"] = "Satış irsaliyesi satırı",
         ["purchaseReceiptLines"] = "Mal kabul satırı",
         ["purchaseCorrectionLines"] = "Düzeltme satırı",
-        ["salesRecordedKg"] = "Satış kayıtlı kg",
+        ["salesRecordedKg"] = "Satış kayıtlı kg (brüt)",
         ["salesKgMissingLines"] = "Satış kg'si kayıtlı olmayan satır",
-        ["purchaseRecordedKg"] = "Mal kabul kayıtlı kg",
+        ["purchaseRecordedKg"] = "Mal kabul kayıtlı kg (brüt)",
         ["purchaseKgMissingLines"] = "Mal kabul kg'si kayıtlı olmayan satır",
     };
 
@@ -232,6 +238,8 @@ public static class ReportingTextsTrV1
                     ["Piece"] = "Adet",
                     ["Metre"] = "Metre",
                     ["Other"] = "Diğer birim",
+                    // #1189 7875190992: the supplier returns without a quantity in their line's unit, in kilograms.
+                    ["UnmeasuredSupplierReturn"] = "Birim miktarı olmayan tedarikçiye iade (kg)",
                 },
             },
         };
