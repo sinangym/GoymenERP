@@ -10,7 +10,8 @@ Ayarlar > Organizasyon > Çalışanlar ekranında şirketin çalışan listesi t
 çalışan bu listeden seçilir; ERP kullanıcısı olmayan çalışan için finans sorumlusu kaydı onun adına yapar.
 
 Listede yalnız kod, ad, aktif bilgisi ve isteğe bağlı ERP kullanıcısı bağlantısı bulunur; başka kişisel bilgi tutulmaz.
-Kod zorunludur, şirkette tekildir ve sonradan değişmez. Kullanıcı, şirkette aktif kullanıcılar arasında ada göre aranıp
+Kod zorunludur, şirkette tekildir ve sonradan değişmez. Kod olarak şirket içi sicil veya kısa kod kullanılır; TC
+kimlik numarası gibi kişisel numara girilmez. Kullanıcı, şirkette aktif kullanıcılar arasında ada göre aranıp
 seçilir. Sistem kaydederken kullanıcının şirkette aktif olduğunu yeniden denetler. Bir kullanıcı en fazla bir aktif
 çalışana bağlanabilir.
 

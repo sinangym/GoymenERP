@@ -31,7 +31,7 @@ export const EMPLOYEE_TEXT = {
     'Değişiklik ikinci bir onaya gitmez; kaydedildiği anda yürürlüğe girer ve gerekçesiyle denetim kaydına geçer. Çalışan ' +
     'silinmez; ayrılan çalışan pasif yapılır.',
   codeLabel: 'Kod',
-  codeHelp: `Zorunlu ve kalıcı; en çok ${EMPLOYEE_INPUT.codeMaximumLength} karakter: büyük harf (A-Z), rakam, nokta, alt çizgi veya tire; harf ya da rakamla başlar.`,
+  codeHelp: `Zorunlu ve kalıcı; en çok ${EMPLOYEE_INPUT.codeMaximumLength} karakter: büyük harf (A-Z), rakam, nokta, alt çizgi veya tire; harf ya da rakamla başlar. Şirket içi sicil veya kısa kod girin; TC kimlik no gibi kişisel numara girmeyin.`,
   codeError: 'Kod biçimi geçersiz.',
   nameLabel: 'Ad',
   nameHelp: `Zorunlu; en çok ${EMPLOYEE_INPUT.nameMaximumLength} karakter.`,

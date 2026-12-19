@@ -87,7 +87,7 @@ internal sealed class OrganizationEmployeeService(
     }
 
     public async Task<OrganizationEmployeeCommandResultV1> CreateAsync(CreateOrganizationEmployeeRequestV1 request,
-        OrganizationFixedAssetCommandMetadataV1 metadata, CancellationToken cancellationToken = default)
+        OrganizationEmployeeCommandMetadataV1 metadata, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         ValidateMetadata(metadata);
@@ -149,7 +149,7 @@ internal sealed class OrganizationEmployeeService(
     }
 
     public async Task<OrganizationEmployeeCommandResultV1> RecordAsync(Guid employeeId, RecordOrganizationEmployeeRequestV1 request,
-        OrganizationFixedAssetCommandMetadataV1 metadata, CancellationToken cancellationToken = default)
+        OrganizationEmployeeCommandMetadataV1 metadata, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         ValidateMetadata(metadata);
@@ -354,7 +354,7 @@ internal sealed class OrganizationEmployeeService(
         }
     }
 
-    private async Task RequireStillAsync(string permission, Guid companyId, OrganizationFixedAssetCommandMetadataV1 metadata,
+    private async Task RequireStillAsync(string permission, Guid companyId, OrganizationEmployeeCommandMetadataV1 metadata,
         CancellationToken cancellationToken)
     {
         RequireCommandContext();
@@ -371,7 +371,7 @@ internal sealed class OrganizationEmployeeService(
         }
     }
 
-    /// <summary>A read of the store; an unreadable store is <c>settings_provider_unavailable</c> (503), never a 500.</summary>
+    /// <summary>A read of the store; an unreadable store is <c>organization_employee_unavailable</c> (503), never a 500.</summary>
     private static async Task<T> ReadAsync<T>(Func<Task<T>> read)
     {
         try
@@ -384,7 +384,7 @@ internal sealed class OrganizationEmployeeService(
         }
     }
 
-    private void ValidateMetadata(OrganizationFixedAssetCommandMetadataV1 metadata)
+    private void ValidateMetadata(OrganizationEmployeeCommandMetadataV1 metadata)
     {
         ArgumentNullException.ThrowIfNull(metadata);
         if (!companyContext.IsResolved || metadata.CompanyId != companyContext.CompanyId
@@ -404,7 +404,7 @@ internal sealed class OrganizationEmployeeService(
                 cancellationToken));
 
     private static OrganizationEmployeeCommandResultV1 Replay(CommandExecution execution, string requestHash,
-        OrganizationFixedAssetCommandMetadataV1 metadata)
+        OrganizationEmployeeCommandMetadataV1 metadata)
     {
         if (!string.Equals(execution.ActorId, metadata.ActorId, StringComparison.Ordinal)
             || !string.Equals(execution.RequestHash, requestHash, StringComparison.Ordinal))
@@ -426,7 +426,7 @@ internal sealed class OrganizationEmployeeService(
     }
 
     private void AddExecution(string commandName, OrganizationEmployeeCommandAnswerV1 answer, string keyHash,
-        string requestHash, OrganizationFixedAssetCommandMetadataV1 metadata) =>
+        string requestHash, OrganizationEmployeeCommandMetadataV1 metadata) =>
         dbContext.CommandExecutions.Add(CommandExecution.Complete(new CommandExecutionData(
             Guid.NewGuid(),
             metadata.CompanyId,
@@ -443,7 +443,7 @@ internal sealed class OrganizationEmployeeService(
 
     /// <summary>Stores a refusal or no-op (no business change) as the key's terminal answer; a same-key winner replays.</summary>
     private async Task<OrganizationEmployeeCommandResultV1> StoreRefusalAsync(string commandName,
-        OrganizationEmployeeCommandAnswerV1 answer, string keyHash, string requestHash, OrganizationFixedAssetCommandMetadataV1 metadata,
+        OrganizationEmployeeCommandAnswerV1 answer, string keyHash, string requestHash, OrganizationEmployeeCommandMetadataV1 metadata,
         string permission, Guid companyId, CancellationToken cancellationToken)
     {
         dbContext.ChangeTracker.Clear();
@@ -480,7 +480,7 @@ internal sealed class OrganizationEmployeeService(
     /// primary key) re-reads: a same-key winner replays, otherwise <paramref name="onConflict"/> is stored as the key's answer.
     /// </summary>
     private async Task<OrganizationEmployeeCommandResultV1> SaveChangeAsync(string commandName,
-        OrganizationEmployeeCommandAnswerV1 answer, string keyHash, string requestHash, OrganizationFixedAssetCommandMetadataV1 metadata,
+        OrganizationEmployeeCommandAnswerV1 answer, string keyHash, string requestHash, OrganizationEmployeeCommandMetadataV1 metadata,
         OrganizationEmployeeCommandAnswerV1 onConflict, string permission, Guid companyId, CancellationToken cancellationToken)
     {
         AddExecution(commandName, answer, keyHash, requestHash, metadata);
@@ -523,7 +523,7 @@ internal sealed class OrganizationEmployeeService(
     /// </summary>
     private void Audit(string eventName, string action, Guid companyId, Guid entryId, long? versionBefore, long versionAfter,
         PermissionScope scope, string beforeJson, object after, string reason, string description,
-        OrganizationFixedAssetCommandMetadataV1 metadata) =>
+        OrganizationEmployeeCommandMetadataV1 metadata) =>
         auditEvents.Enqueue(new AuditEventDraft(
             companyId,
             eventName,
@@ -556,7 +556,7 @@ internal sealed class OrganizationEmployeeService(
         return node.ToJsonString(Json);
     }
 
-    private OrganizationEmployeeCommandResultV1 Done(string command, OrganizationFixedAssetCommandMetadataV1 metadata,
+    private OrganizationEmployeeCommandResultV1 Done(string command, OrganizationEmployeeCommandMetadataV1 metadata,
         Guid? employeeId, OrganizationEmployeeCommandResultV1 result)
     {
         logger.LogInformation(
@@ -578,7 +578,7 @@ internal sealed class OrganizationEmployeeService(
 
 
     private static OrganizationEmployeeCommandResultV1 Unstored(OrganizationEmployeeCommandAnswerV1 answer,
-        OrganizationFixedAssetCommandMetadataV1 metadata) =>
+        OrganizationEmployeeCommandMetadataV1 metadata) =>
         new OrganizationEmployeeCommandResultV1(answer, false, metadata.CorrelationId);
 
     private static class Answers

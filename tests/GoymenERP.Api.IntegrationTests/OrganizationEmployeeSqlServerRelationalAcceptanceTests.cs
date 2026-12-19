@@ -59,6 +59,10 @@ public sealed class OrganizationEmployeeSqlServerRelationalAcceptanceTests
             await ProblemAsync(badCode, HttpStatusCode.BadRequest, OrganizationEmployeeProblemCodesV1.RequestInvalid);
         using (var stranger = await editor.SendAsync(Json(Root, "stranger", driver with { Code = "X-1", UserId = Guid.NewGuid() })))
             await ProblemAsync(stranger, HttpStatusCode.Conflict, OrganizationEmployeeProblemCodesV1.UserInvalid);
+        // K3-REVIEW-A P3-6: a real active member of ANOTHER company is not a member here.
+        var foreignMember = await run.UserIdAsync(otherSubject);
+        using (var foreignUser = await editor.SendAsync(Json(Root, "foreign-user", driver with { Code = "X-2", UserId = foreignMember })))
+            await ProblemAsync(foreignUser, HttpStatusCode.Conflict, OrganizationEmployeeProblemCodesV1.UserInvalid);
         Assert.Equal(0, await run.CountAsync("SELECT COUNT(*) FROM [organization].[Employees]"));
 
         await run.CommandAsync(editor, Root, "driver", driver);

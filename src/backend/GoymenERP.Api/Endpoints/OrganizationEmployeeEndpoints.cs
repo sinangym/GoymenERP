@@ -182,7 +182,7 @@ public static class OrganizationEmployeeEndpoints
         ICurrentUser currentUser,
         ICompanyContext companyContext,
         ICorrelationContext correlationContext,
-        Func<OrganizationFixedAssetCommandMetadataV1, Task<OrganizationEmployeeCommandResultV1>> execute)
+        Func<OrganizationEmployeeCommandMetadataV1, Task<OrganizationEmployeeCommandResultV1>> execute)
     {
         httpContext.Response.Headers.CacheControl = "private, no-store";
         if (httpContext.Request.Query.Count != 0)
@@ -239,7 +239,7 @@ public static class OrganizationEmployeeEndpoints
         ICurrentUser currentUser,
         ICompanyContext companyContext,
         ICorrelationContext correlationContext,
-        out OrganizationFixedAssetCommandMetadataV1 metadata)
+        out OrganizationEmployeeCommandMetadataV1 metadata)
     {
         metadata = null!;
         if (!httpContext.Request.Headers.TryGetValue(IdempotencyHeaderName, out var values)
@@ -254,7 +254,7 @@ public static class OrganizationEmployeeEndpoints
             return false;
         }
 
-        metadata = new OrganizationFixedAssetCommandMetadataV1(
+        metadata = new OrganizationEmployeeCommandMetadataV1(
             companyContext.CompanyId,
             currentUser.UserId,
             correlationContext.CorrelationId,

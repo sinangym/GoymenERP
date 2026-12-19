@@ -68,6 +68,17 @@ public sealed record OrganizationEmployeeCommandAnswerV1(int StatusCode, string?
 public sealed record OrganizationEmployeeCommandResultV1(OrganizationEmployeeCommandAnswerV1 Answer, bool IsReplay,
     string OriginalCorrelationId);
 
+/// <summary>The command context the host passes (server-resolved company and actor, correlation, key).</summary>
+public sealed record OrganizationEmployeeCommandMetadataV1(
+    Guid CompanyId,
+    string ActorId,
+    string CorrelationId,
+    string? CausationId,
+    string SourceChannel,
+    string? ClientIpAddress,
+    string? UserAgent,
+    string IdempotencyKey);
+
 public interface IOrganizationEmployeeServiceV1
 {
     Task<OrganizationEmployeeListViewV1> ListAsync(CancellationToken cancellationToken = default);
@@ -76,10 +87,10 @@ public interface IOrganizationEmployeeServiceV1
     Task<OrganizationEmployeeUserChoicesViewV1> SearchUsersAsync(string? query, CancellationToken cancellationToken = default);
 
     Task<OrganizationEmployeeCommandResultV1> CreateAsync(CreateOrganizationEmployeeRequestV1 request,
-        OrganizationFixedAssetCommandMetadataV1 metadata, CancellationToken cancellationToken = default);
+        OrganizationEmployeeCommandMetadataV1 metadata, CancellationToken cancellationToken = default);
 
     Task<OrganizationEmployeeCommandResultV1> RecordAsync(Guid employeeId, RecordOrganizationEmployeeRequestV1 request,
-        OrganizationFixedAssetCommandMetadataV1 metadata, CancellationToken cancellationToken = default);
+        OrganizationEmployeeCommandMetadataV1 metadata, CancellationToken cancellationToken = default);
 }
 
 /// <summary>One employee as a consuming module (Finance expense claims and advances) sees it.</summary>
