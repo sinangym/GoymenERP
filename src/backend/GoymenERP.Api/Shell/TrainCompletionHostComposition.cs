@@ -76,6 +76,8 @@ public static class TrainCompletionHostComposition
         // AK-1: Inventory's kg/unit seam reads the Product owner (replaces the module's fail-closed NoSource default).
         services.Replace(ServiceDescriptor.Scoped<IInventoryKilogramsPerUnitSourceV1, ProductOwnerInventoryKilogramsPerUnitSource>());
         services.AddScoped<IManufacturingPaintSelectionSourceV1, ManufacturingPaintSelectionSourceV1>();
+        // İP-15 (FNS-D152): Organization's fixed asset class question is answered by the Settings reference list.
+        services.AddScoped<GoymenERP.Modules.Organization.Application.Contracts.IOrganizationFixedAssetClassSourceV1, GoymenERP.Api.SettingsRuntime.OrganizationFixedAssetClassSourceV1>();
         services.AddScoped<PurchaseReceiptAdjustmentParticipantFactoryV1>(provider => (connection, transaction, company, token) =>
             PurchaseReceiptAdjustmentParticipant.EnlistAsync(connection, transaction, company,
                 provider.GetRequiredService<IAuditEventCollector>(), provider.GetRequiredService<IAuditTransactionWriterV1>(), token));

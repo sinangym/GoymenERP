@@ -1729,6 +1729,13 @@ public static class ErpPermissions
     public const string SettingsFixedAssetClassesManage = "settings.fixed-asset-classes.manage";
 
     /// <summary>
+    /// İP-15 / FNS-D146, FNS-D153 (YOL-D72): read the company's fixed asset cards, open a card and record a new version of it
+    /// (<c>OrganizationFixedAssetPermissionManifestV1.Manage</c>). Who holds it is not decided (human grant gate).
+    /// Registered, not granted: no role, seed or user receives it here. Company-wide only. Not Critical.
+    /// </summary>
+    public const string OrganizationFixedAssetsManage = "organization.fixed-assets.manage";
+
+    /// <summary>
     /// DEC-FIN-010 / KUR_GUNU / EK24 SAT-D169…D172: the Settings exchange-rate record's names
     /// (<c>SettingsExchangeRatePermissionManifestV1</c>): read the record and a rate-day resolution, correct a rate with a reason
     /// (SAT-D169; EK28 SAT-D188 intended holders: Muhasebe, Muhasebe Müdürü, Genel Müdür, Admin), and run the import from the
@@ -2239,6 +2246,7 @@ public static class ErpPermissions
             SettingsProductionReferenceListsManage,
             SettingsCostCentersManage,
             SettingsFixedAssetClassesManage,
+            OrganizationFixedAssetsManage,
             SettingsExchangeRatesRead,
             SettingsExchangeRatesCorrect,
             SettingsExchangeRatesImport,
@@ -2585,6 +2593,7 @@ public static class ErpPermissions
             SettingsProductionReferenceListsManage,
             SettingsCostCentersManage,
             SettingsFixedAssetClassesManage,
+            OrganizationFixedAssetsManage,
             SettingsExchangeRatesRead,
             SettingsExchangeRatesCorrect,
             SettingsExchangeRatesImport,

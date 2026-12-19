@@ -113,3 +113,14 @@ A refused lock is 503 and writes nothing.
 EF-generated `20261116205304_AddAuthorizedCompanyOpening` creates only the journal (DDL-only Up, no seed).
 Down first refuses with **THROW 51948** while any terminal history exists. The group setup UI has its own server
 capability response and works without an operational-company membership; normal company gates stay unchanged.
+
+## İP-15 fixed asset cards (FNS-D146, FNS-D152, FNS-D153; Sinan #1189 7871291061)
+
+Module placement is an implementation detail (reversible; coordinator, 19 Dec). `20261219185839_AddFixedAssets` (pure DDL
+Up) adds the insert-only `organization.FixedAssets` (number + sequence unique per company, `DMB-` + six digits,
+ASSUMPTION-IP15-FA-1) and `organization.FixedAssetVersions` (name, location of the same company by composite FK, optional
+Settings class id, custodian, serial, Mikro code, status InUse/Faulty/Disposed). Down first refuses with **THROW 52612**
+while any card exists (forward fix). No depreciation, amount, invoice link or ledger field (YOL-D3; invoice link/date/amount
+NEEDS-SINAN). Routes under `/api/v1/organization/fixed-assets` stand on `organization.fixed-assets.manage` (company-wide,
+not Critical, registered, granted to no role). The class is checked through `IOrganizationFixedAssetClassSourceV1`
+(module default fail-closed; the host adapts the Settings reference list).

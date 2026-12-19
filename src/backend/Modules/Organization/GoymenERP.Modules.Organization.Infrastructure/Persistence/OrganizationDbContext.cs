@@ -94,6 +94,7 @@ public sealed partial class OrganizationDbContext(
         ConfigureWorkCenterCalendar(modelBuilder);
         ConfigureCompanyTaxIdChangeRequest(modelBuilder);
         ConfigureCompanyTaxIdCorrection(modelBuilder);
+        ConfigureFixedAssets(modelBuilder);
         modelBuilder.ConfigureAuditEvent(excludeFromMigrations: true);
         modelBuilder.Entity<AuditEvent>()
             .HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);

@@ -167,7 +167,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
         // network or hosted-service change (b9023a46 -> 355a9c75).
         // İP-15 (FNS-D145): maps the Settings cost center endpoints; no generation, network or hosted-service change
         // (355a9c75 -> 05e22871).
-        "05e2287165a4c3ee493d53b5a0d27b980d6cfa218d3c69f1d33202ee56e10aeb";
+        // İP-15 (FNS-D146): maps the Organization fixed asset endpoints; no generation, network or hosted-service change (05e22871 -> e0c41c06).
+        "e0c41c067e0ae5c2680f4bf6bf4252321f95f15eef907995f5fea11c90e97a73";
     private const string ReviewedOpenApiGenerationModeFingerprint =
         "74ff9d4e8033732b06b8b6639699ce97781a967b3a3f658da4c8571d7573da50";
     private const string ReviewedProductManufacturingTechnicalRegistrationPath =
@@ -564,7 +565,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
             ["tools/relational_inventory/organization.txt"] =
                 // Re-fingerprinted for tren-1 wave 1: +4 facts, ordinal-sorted (c2609fdb… -> c6fb2c8a…).
                 // Source candidate cf039b3eb: measured ad7c6aa0 -> 24c2a0a3; semantic K3 acceptance remains pending.
-                "24c2a0a3397afe4376dee1d9b97873d4b9a1671533ced1203a630b9bcda3f436",
+                // İP-15 (FNS-D146): +3 Organization fixed asset SQL facts (numbering, versions and company; migration Down guard; store checks), ordinal sorted (24c2a0a3… -> 044dd0e1…).
+                "044dd0e15870ff0d45d7f0fc86a6bd5c2abc3fb8f3fbe12ec27d15462ed242ea",
 
             // platform
             // AT-002: +2 GlobalSearchSqlServerRelationalAcceptanceTests facts (5bc60202… -> a5df5046…).
@@ -931,7 +933,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Re-fingerprinted for tren-1 wave 1: the seven team slices combined; reviewed tokens unchanged.
                 // Re-fingerprinted for tren-1 W5 (integration): the seven team merges combined; value from the guard output (6881862d… -> 440ed323…).
                 // Re-fingerprinted for tren-1 W7: owner append-only schema changes; company filters retained; K3 review pending.
-                "6b49a2549b292506855fdf8a3c80b11dd91f37e725cfee2b0b6908aa5df1321d",
+                // Re-fingerprinted for İP-15 (FNS-D146): ConfigureFixedAssets is called; the two insert-only card tables carry the company in every key/foreign key and the company filter (6b49a254… -> 1a9b26e6…).
+                "1a9b26e65e31251a6cb4d5a43e1fb4e779d1d5a35fcab6f827f5f0fee6dc6e66",
             ["src/backend/Modules/Settings/GoymenERP.Modules.Settings.Infrastructure/"
              + "Persistence/SettingsDbContext.cs"] =
                 // Re-fingerprinted for SAT-D61…D70: the company-filtered discount limit group, limit record and binding
@@ -2386,6 +2389,16 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Re-fingerprinted for ORG-LOCATION-OPERATOR-CRUD-01A: one fail-closed eligibility port and one
                 // company-scoped destination source registration; initialization behavior is unchanged.
                 // Re-fingerprinted for tren-1 wave 2 (trial integration): the team slices combined; token counts checked by the guard (7bea1ef2… -> 9b3cc6d8…).
+                // İP-15 (FNS-D146): SqlClient is used ONLY to tell a unique-key race (2601/2627: number or same key) from an
+                // unavailable store; every read goes through the company-filtered Organization context. No SQL or filter bypass. K3 review pending.
+                ["src/backend/Modules/Organization/GoymenERP.Modules.Organization.Infrastructure/"
+                 + "Persistence/OrganizationFixedAssetService.cs"] =
+                    new(
+                        "3d434b560bb60aa1b72a786f79d9677145912226b82e3e71fad6b73592e78f22",
+                        new Dictionary<string, int>(StringComparer.Ordinal)
+                        {
+                        ["Microsoft.Data.SqlClient"] = 1
+                        }),
                 ["src/backend/Modules/Organization/"
                  + "GoymenERP.Modules.Organization.Infrastructure/"
                  + "OrganizationModuleExtensions.cs"] =
@@ -2395,7 +2408,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // Re-fingerprinted for tren-1 W7: in-process owner registrations; activation flags unchanged; K3 review pending.
                 // Source candidate cf039b3eb: measured 606cf2f8 -> 60822d97; semantic K3 acceptance remains pending.
                 // P2-b (YOL-D51): registers the location code reader for the opening batch; value from guard_fingerprint.py (907d650a -> a679d603).
-                        "a679d603e127de4360b427029f194371a215fa5394247469e9920985eb08e972",
+                        // İP-15 (FNS-D146): registers the fixed asset service and its fail-closed class source (DI-only); counts unchanged (a679d603 -> 53272e75).
+                        "53272e7542dbe10aa1393385b5352c8d023636dc06311436e36e32bb364747ce",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["EnsureCreatedAsync"] = 1,
@@ -7490,6 +7504,10 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Tren-1 W8; K3 review pending. Deployment-time Down refuses recorded owner history loss; AddAuthorizedCompanyOpening history exists; rollback is refused (forward fix). 1 lexical Sql call(s).
                 ["src/backend/Modules/Organization/GoymenERP.Modules.Organization.Infrastructure/Persistence/Migrations/20261116205304_AddAuthorizedCompanyOpening.cs"] =
                     new("d8188f063f4bbf7428c75ec9f5245e146ca27925d88de187a13219bfd53a6a0c", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
+                // İP-15 (FNS-D146): pure DDL Up (two fixed asset tables); the Down refuses (52612, used by no other migration)
+                // while any card exists (forward fix). One SQL call.
+                ["src/backend/Modules/Organization/GoymenERP.Modules.Organization.Infrastructure/Persistence/Migrations/20261219185839_AddFixedAssets.cs"] =
+                    new("3acc4a72f5fdd93f10fadbaad654fdca2906b147bde9ea08c4b12c50ca7f4dc4", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // Tren-1 W8; K3 review pending. Deployment-time Down refuses recorded owner history loss; Explicit COGS classification evidence exists; AddProductCogsClassifications is not rolled back (forward fix). 1 lexical Sql call(s).
                 ["src/backend/Modules/Product/GoymenERP.Modules.Product.Infrastructure/Persistence/Migrations/20261117082903_AddProductCogsClassifications.cs"] =
                     new("d204be52e71238aa76c5e9a8e0ab74444a9e0642487643effb01bbc631626332", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),

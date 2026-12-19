@@ -24,7 +24,10 @@ public sealed class OrganizationShellCapabilityProvider : IShellCapabilityProvid
     // and the read itself answers 403 to a caller who holds neither tax-id permission. The same cascade: the accepted
     // authority constants move with it in the central round.
     // 1.6 (WP8): standalone company VKN decisions reuse only the existing company-wide approval permission.
-    public const string OwnerContractVersion = "1.6";
+    // 1.7 (İP-15, FNS-D146): the fixed asset card screen (ORG-06, /ayarlar/organizasyon/demirbaslar), company-wide on
+    // organization.fixed-assets.manage alone; granted to no role here.
+    public const string OwnerContractVersion = "1.7";
+    public const string FixedAssetsCapabilityId = OrganizationFixedAssetPermissionManifestV1.Manage;
     public const string ListCapabilityId = "organization.sites.list";
     public const string DetailCapabilityId = "organization.locations.detail";
     public const string SitesReadCapabilityId = "organization.sites.read";
@@ -105,6 +108,10 @@ public sealed class OrganizationShellCapabilityProvider : IShellCapabilityProvid
             workCenters,
             workCenterDetail,
             companyTaxId,
+            new(FixedAssetsCapabilityId, "organization.fixed-assets", "/ayarlar/organizasyon/demirbaslar", "ORG-06",
+                ShellCapabilityRoutePrecedence.Static, ShellCapabilityContextRequirement.SingleCompany,
+                ShellCapabilityScopeRequirement.CompanyWide, [OrganizationFixedAssetPermissionManifestV1.Manage],
+                ImplementationAvailable: true),
             new(CompanyTaxIdWorkDecisionCapabilityId, CompanyTaxIdWorkDecisionRouteId, CompanyTaxIdWorkDecisionRoutePath,
                 CompanyTaxIdWorkDecisionScreenId, ShellCapabilityRoutePrecedence.ParameterizedAfterStatic,
                 ShellCapabilityContextRequirement.SingleCompany, ShellCapabilityScopeRequirement.CompanyWide,

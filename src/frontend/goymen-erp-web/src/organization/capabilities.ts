@@ -145,6 +145,11 @@ export const ORGANIZATION_CAPABILITY = {
    */
   companyTaxId: 'organization.company.tax-id',
   companyTaxIdWorkDecision: 'organization.company-tax-id-change.work-decision',
+  /**
+   * İP-15 / FNS-D146 (ORG-06, Organization 1.7): the fixed asset cards, company-wide on `organization.fixed-assets.manage`
+   * alone (not Critical, granted to no role here).
+   */
+  fixedAssets: 'organization.fixed-assets.manage',
 } as const
 
 export type OrganizationCapabilityId =
@@ -158,6 +163,7 @@ export const ORGANIZATION_ROUTE: Record<string, string> = {
   [ORGANIZATION_CAPABILITY.workCenterDetail]: '/ayarlar/organizasyon/is-merkezleri/:workCenterId',
   [ORGANIZATION_CAPABILITY.companyTaxId]: '/ayarlar/organizasyon/sirket-vergi-no',
   [ORGANIZATION_CAPABILITY.companyTaxIdWorkDecision]: '/onaylarim/organization.company-tax-id-change.v1/:approvalId',
+  [ORGANIZATION_CAPABILITY.fixedAssets]: '/ayarlar/organizasyon/demirbaslar',
 }
 
 /**
@@ -176,6 +182,7 @@ export const ORGANIZATION_NAV_LABEL: Record<string, string> = {
   // ORG-05 gets its own entry: it stands on the context read, not on ORG-01's locations read, so no list links to it.
   [ORGANIZATION_CAPABILITY.companyTaxId]: 'Şirket vergi numarası',
   [ORGANIZATION_CAPABILITY.companyTaxIdWorkDecision]: '',
+  [ORGANIZATION_CAPABILITY.fixedAssets]: 'Demirbaş kartları',
 }
 
 /** Concrete path to one location's card. */

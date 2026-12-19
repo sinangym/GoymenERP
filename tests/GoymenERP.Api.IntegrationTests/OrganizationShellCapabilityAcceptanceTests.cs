@@ -36,12 +36,12 @@ public sealed class OrganizationShellCapabilityAcceptanceTests(
         Assert.Equal(authority, registry.Revision);
         // Counterparty has twelve declarations: list/create/detail, the staged company-link route,
         // merge, both IBAN controls, both native WP8 decisions, the two P2-c opening batch screens and the KIM-D72
-        // integration code control. Organization has fourteen:
-        // its existing master/calendar controls, native tax-id route and its WP8 decision.
+        // integration code control. Organization has fifteen:
+        // its existing master/calendar controls, native tax-id route, its WP8 decision and the İP-15 fixed asset screen.
         // These exact owner counts include unavailable declarations; none is an authorization grant.
         Assert.Equal(12, registry.Registrations.Count(item => item.Owner == CounterpartyShellCapabilityProvider.OwnerId));
-        Assert.Equal(14, registry.Registrations.Count(item => item.Owner == OrganizationShellCapabilityProvider.OwnerId));
-        Assert.Equal(26, registry.Registrations.Count);
+        Assert.Equal(15, registry.Registrations.Count(item => item.Owner == OrganizationShellCapabilityProvider.OwnerId));
+        Assert.Equal(27, registry.Registrations.Count);
         Assert.Throws<InvalidOperationException>(() => new ShellCapabilityRegistry(
             providers, new ShellCapabilityAuthorityCatalog(
                 [ShellCapabilityRegistryAuthorities.CounterpartyV15PublishedListCreateAndDetail])));
@@ -85,6 +85,7 @@ public sealed class OrganizationShellCapabilityAcceptanceTests(
         OrganizationPermissionManifestV1.WorkCenterCalendarsWrite,
         ErpPermissions.OrganizationContextRead,
         OrganizationCompanyTaxIdPermissionsV1.Approve,
+        OrganizationFixedAssetPermissionManifestV1.Manage,
     ];
 
     /// <summary>
@@ -258,6 +259,9 @@ public sealed class OrganizationShellCapabilityAcceptanceTests(
             expected.Add(OrganizationShellCapabilityProvider.CompanyTaxIdCapabilityId);
         if ((permissions & Bit(OrganizationCompanyTaxIdPermissionsV1.Approve)) != 0 && scope == 0)
             expected.Add(OrganizationShellCapabilityProvider.CompanyTaxIdWorkDecisionCapabilityId);
+        // İP-15: the fixed asset card screen stands on its own name alone, company-wide only.
+        if ((permissions & Bit(OrganizationFixedAssetPermissionManifestV1.Manage)) != 0 && scope == 0)
+            expected.Add(OrganizationShellCapabilityProvider.FixedAssetsCapabilityId);
 
         Assert.Equal(expected.Order(StringComparer.Ordinal), snapshot.Capabilities);
     }
