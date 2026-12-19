@@ -15,8 +15,20 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence;
 /// allocations so a response is never assembled across a concurrent write. This is an observation,
 /// not a lock or availability promise.
 /// </summary>
-internal sealed class SqlInventoryStockPositionReader(InventoryDbContext db) : IInventoryStockPositionReader
+internal sealed class SqlInventoryStockPositionReader(InventoryDbContext db)
+    : IInventoryStockPositionReader, IInventoryBaseUnitStockLabelCounter
 {
+    /// <summary>
+    /// YOL-D144: how many labels of the company hold a non-zero base-unit balance (pieces, metres…). They are outside the
+    /// kilogram stock-position read; the ready-stock report names the count instead of hiding them.
+    /// </summary>
+    public Task<int> CountBaseUnitStockLabelsAsync(Guid companyId, CancellationToken cancellationToken) =>
+        db.PhysicalBalances.AsNoTracking().OfType<BaseUnitBalanceRow>()
+            .Where(balance => balance.CompanyId == companyId && balance.BaseQuantity != 0m)
+            .Select(balance => balance.LabelId)
+            .Distinct()
+            .CountAsync(cancellationToken);
+
     public async Task<InventoryStockPositionWindow> SearchAsync(
         Guid companyId,
         InventoryStockPositionReadQuery request,
@@ -135,7 +147,8 @@ internal sealed class SqlInventoryStockPositionReader(InventoryDbContext db) : I
                 .Select(document => new LabelDocumentAttachment(document.Kind, document.AttachedAtUtc, document.AttachedBy)),
             row.Classification is null ? null : (LabelClassification)row.Classification.Value);
 
-        var storedBalances = balances.Where(balance => balance.LabelId == row.Id).Select(balance =>
+        var labelBalances = balances.Where(balance => balance.LabelId == row.Id).ToArray();
+        var storedBalances = labelBalances.Select(balance =>
         {
             if (balance.ProductId != row.ProductId)
             {
@@ -160,7 +173,12 @@ internal sealed class SqlInventoryStockPositionReader(InventoryDbContext db) : I
                 allocation.CustodianId,
                 allocation.LocationId,
                 ((BlockState)allocation.Block).ToString(),
-                allocation.RemainingKg))
+                allocation.RemainingKg,
+                allocation.Id,
+                allocation.DemandKind,
+                allocation.DemandId,
+                allocation.DemandLineId,
+                allocation.RemainingPieces))
             .ToArray();
 
         return new InventoryStockPositionRecord(
@@ -168,6 +186,7 @@ internal sealed class SqlInventoryStockPositionReader(InventoryDbContext db) : I
             label,
             new MaterialLot(lot.Id, lot.CompanyId, lot.ProductId, lot.HeatNumber, lot.CoilNumber),
             storedBalances,
-            activeAllocations);
+            activeAllocations,
+            labelBalances.Select(balance => balance.PieceCount).ToArray());
     }
 }

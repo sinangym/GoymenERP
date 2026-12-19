@@ -141,6 +141,77 @@ public sealed record ReportingPartyBalanceSourceV1(
     IReadOnlyList<ReportingPartyBalanceSourceRowV1> Rows,
     bool WindowFull);
 
+/// <summary>
+/// YOL-D144 (Sinan, S-18 / E-23): "Hazır stok" — every stocked label of the company (finished labels are not listed, KLN-D146)
+/// with the stock-position screen's own components, its recorded piece counts and its active allocations (with the sales order
+/// they belong to), and the four cards over them. Inventory answers all of it with its own rule; the report centre only checks
+/// the owner's figures and lays them out (never recomputed).
+/// </summary>
+public interface IReportingReadyStockSourceV1
+{
+    Task<ReportingReadyStockSourceV1> ReadAsync(Guid companyId, CancellationToken cancellationToken = default);
+}
+
+/// <summary>
+/// One active allocation of a label. <paramref name="SalesOrderId"/>/<paramref name="SalesOrderLineId"/> are set only for a
+/// sales order line allocation (<c>sales.order-line</c>); <paramref name="DemandKind"/> is the owner's wire kind (null for a
+/// legacy allocation without a demand).
+/// </summary>
+public sealed record ReportingReadyStockSourceAllocationV1(
+    Guid AllocationId,
+    string RemainingKg,
+    int? RemainingPieces,
+    string? DemandKind,
+    Guid? SalesOrderId,
+    Guid? SalesOrderLineId);
+
+/// <summary>
+/// One stocked label: kilograms as the stock-position screen shows them (physical = free + blocked; available = free − allocated)
+/// and the piece side by <paramref name="PieceState"/> (<c>NotTracked</c>: none; <c>Tracked</c>: all four; <c>Incomplete</c>:
+/// physical and blocked at most, never guessed).
+/// </summary>
+public sealed record ReportingReadyStockSourceLabelV1(
+    Guid LabelId,
+    string LabelCode,
+    Guid ProductId,
+    Guid LocationId,
+    string PhysicalKg,
+    string BlockedKg,
+    string AllocatedKg,
+    string AvailableKg,
+    string PieceState,
+    int? PhysicalPieces,
+    int? BlockedPieces,
+    int? AllocatedPieces,
+    int? AvailablePieces,
+    IReadOnlyList<ReportingReadyStockSourceAllocationV1> Allocations);
+
+/// <summary>The owner's four cards: kilograms over every label, pieces over the <c>Tracked</c> labels only.</summary>
+public sealed record ReportingReadyStockTotalsV1(
+    string PhysicalKg,
+    string BlockedKg,
+    string AllocatedKg,
+    string AvailableKg,
+    int PieceTrackedLabels,
+    int PieceIncompleteLabels,
+    int PhysicalPieces,
+    int BlockedPieces,
+    int AllocatedPieces,
+    int AvailablePieces);
+
+/// <summary>
+/// <paramref name="TooManyLabels"/>: the company has more stocked labels than one run may read; the centre refuses (never a cut
+/// list). <paramref name="BaseUnitLabelsNotListed"/>: labels held in a base unit (pieces, metres…) the kilogram stock-position
+/// rule does not cover; shown as a count, never as zero stock.
+/// </summary>
+public sealed record ReportingReadyStockSourceV1(
+    ReportingSourceOutcomeV1 Outcome,
+    Guid CompanyId,
+    IReadOnlyList<ReportingReadyStockSourceLabelV1> Labels,
+    ReportingReadyStockTotalsV1? Totals,
+    int BaseUnitLabelsNotListed,
+    bool TooManyLabels);
+
 /// <summary>The label trace (recall / traceability) as the stock owner walks it.</summary>
 public interface IReportingRecallSourceV1
 {
@@ -246,8 +317,11 @@ public sealed record ReportingTrialBalanceSourceV1(
 /// <summary>Defaults registered by the module: a source the host has not replaced answers "not connected", never "nothing".</summary>
 public sealed class ReportingNotConnectedSourcesV1 : IReportingStockAgingSourceV1, IReportingOtifSourceV1, IReportingRecallSourceV1,
     IReportingIntercompanySourceV1, IReportingTrialBalanceSourceV1, IReportingPartyAgingSourceV1, IReportingCustomerReturnSourceV1,
-    IReportingPartyBalanceSourceV1
+    IReportingPartyBalanceSourceV1, IReportingReadyStockSourceV1
 {
+    Task<ReportingReadyStockSourceV1> IReportingReadyStockSourceV1.ReadAsync(Guid companyId, CancellationToken cancellationToken) =>
+        Task.FromResult(new ReportingReadyStockSourceV1(ReportingSourceOutcomeV1.NotConnected, companyId, [], null, 0, false));
+
     Task<ReportingPartyBalanceSourceV1> IReportingPartyBalanceSourceV1.ReadAsync(Guid companyId, CancellationToken cancellationToken) =>
         Task.FromResult(new ReportingPartyBalanceSourceV1(ReportingSourceOutcomeV1.NotConnected, companyId, [], false));
 

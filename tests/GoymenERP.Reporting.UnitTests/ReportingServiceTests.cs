@@ -48,7 +48,7 @@ public sealed partial class ReportingServiceTests
 
         var inventory = await harness.Service(Reader, [.. InventoryRead, ErpPermissions.ReportingExport]).ListReportsAsync();
         Assert.Equal(ReportingHarness.Company, inventory.CompanyId);
-        Assert.Equal(new[] { "stock-aging", "recall" }, inventory.Reports.Select(report => report.Id).ToArray());
+        Assert.Equal(new[] { "stock-aging", "recall", "ready-stock" }, inventory.Reports.Select(report => report.Id).ToArray());
         Assert.All(inventory.Reports, report => Assert.True(report.CanExport));
 
         // ROL-D15: the intercompany dump appears only for its own separate permission.
@@ -687,7 +687,7 @@ public sealed partial class ReportingServiceTests
         Assert.Equal((503, ReportingProblemCodesV1.SourceNotConnected), await Code(() => new ReportingServiceV1(notConnected.Database(),
             new FixedCompany(ReportingHarness.Company), new FakeUser(Reader, ReportingHarness.Company), new FakeAuthority(ReturnRead) { ActorId = Reader.ToString("D") },
             notConnected.StockAging, notConnected.NotConnected, notConnected.Recall, notConnected.Intercompany, notConnected.TrialBalance,
-            notConnected.PartyAging, notConnected.NotConnected, notConnected.PartyBalances, notConnected.Audit, new FakeCorrelation(), new FixedTime())
+            notConnected.PartyAging, notConnected.NotConnected, notConnected.PartyBalances, notConnected.ReadyStock, notConnected.Audit, new FakeCorrelation(), new FixedTime())
             .RunAsync("customer-returns", ReturnPeriod(), null, null)));
 
         async Task<(int, string)> RunWith(Action<FakeCustomerReturns> arrange)
@@ -763,8 +763,10 @@ public sealed partial class ReportingServiceTests
     [Fact]
     public void Only_the_decided_wire_enum_columns_have_export_value_texts_and_an_other_column_or_report_keeps_its_value()
     {
-        // KLN-D126: the customer return state; YOL-D143: the party balance list's sides and states.
-        Assert.Equal(new[] { "customer-returns", "party-balances" }, ReportingTextsTrV1.CellValueLabels.Keys.ToArray());
+        // KLN-D126: the customer return state; YOL-D143: the party balance list's sides and states; YOL-D144: the ready stock's
+        // row kinds, piece states and allocation kinds.
+        Assert.Equal(new[] { "customer-returns", "party-balances", "ready-stock" }, ReportingTextsTrV1.CellValueLabels.Keys.ToArray());
+        Assert.Equal(new[] { "rowKind", "pieceState", "demandKind" }, ReportingTextsTrV1.CellValueLabels["ready-stock"].Keys.ToArray());
         Assert.Equal(new[] { "balanceSide", "tryEquivalentSide", "tryEquivalentState", "calculation" },
             ReportingTextsTrV1.CellValueLabels["party-balances"].Keys.ToArray());
         Assert.Equal(new[] { "state" }, ReportingTextsTrV1.CellValueLabels["customer-returns"].Keys.ToArray());

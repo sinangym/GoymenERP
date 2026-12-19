@@ -131,6 +131,8 @@ const REQUIRED_COLUMNS: Readonly<Record<string, readonly string[]>> = {
   'receivable-aging-summary': ['currencyId'],
   // YOL-D143: a party balance row is one account in one currency (two currencies of one account are never one row).
   'party-balances': ['companyAccountId', 'currencyId'],
+  // YOL-D144: a label row and its allocation rows share the label; the row kind and the allocation tell them apart.
+  'ready-stock': ['rowKind', 'labelId', 'allocationId'],
 }
 
 export function requiredColumns(reportId: string): readonly string[] {

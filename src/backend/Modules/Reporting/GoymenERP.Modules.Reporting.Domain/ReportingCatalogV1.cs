@@ -62,6 +62,7 @@ public static class ReportingCatalogV1
     public const string CustomerReturns = "customer-returns";
     public const string ReceivableAgingSummary = "receivable-aging-summary";
     public const string PartyBalances = "party-balances";
+    public const string ReadyStock = "ready-stock";
 
     public const string DirectionReceivable = "receivable";
     public const string DirectionPayable = "payable";
@@ -195,6 +196,26 @@ public static class ReportingCatalogV1
             Col("tryEquivalentSide", ReportingColumnKindV1.Text), Col("tryEquivalentState", ReportingColumnKindV1.Text),
             Col("tryRateDay", ReportingColumnKindV1.Date), Col("calculation", ReportingColumnKindV1.Text),
         ]),
+        // YOL-D144 (Sinan, S-18 / E-23; YOL-D143 Raporlar): "Hazır stok" — every stocked label (finished labels are not listed,
+        // KLN-D146) with the stock-position screen's own components, and per label one row for each active allocation with the
+        // sales order it belongs to. A row is a label row ("Label") or an allocation row ("Allocation"); "allocated" marks the
+        // rows to highlight (a label holding active allocations, and every allocation row). Gated exactly as the stock-position
+        // screen (its two reads); the order link carries only Inventory's own allocation facts, so no Sales read is made. No
+        // parameter: the whole current stock. No new permission.
+        new(ReadyStock, "inventory", [ErpPermissions.InventoryLabelsRead, ErpPermissions.InventoryBalancesRead],
+        [],
+        [
+            Col("rowKind", ReportingColumnKindV1.Text), Col("labelCode", ReportingColumnKindV1.Text),
+            Col("labelId", ReportingColumnKindV1.Identifier), Col("productId", ReportingColumnKindV1.Identifier),
+            Col("locationId", ReportingColumnKindV1.Identifier), Col("allocated", ReportingColumnKindV1.Flag),
+            Col("physicalKg", ReportingColumnKindV1.Number), Col("allocatedKg", ReportingColumnKindV1.Number),
+            Col("availableKg", ReportingColumnKindV1.Number), Col("blockedKg", ReportingColumnKindV1.Number),
+            Col("pieceState", ReportingColumnKindV1.Text), Col("physicalPieces", ReportingColumnKindV1.Number),
+            Col("allocatedPieces", ReportingColumnKindV1.Number), Col("availablePieces", ReportingColumnKindV1.Number),
+            Col("blockedPieces", ReportingColumnKindV1.Number), Col("demandKind", ReportingColumnKindV1.Text),
+            Col("salesOrderId", ReportingColumnKindV1.Identifier), Col("salesOrderLineId", ReportingColumnKindV1.Identifier),
+            Col("allocationId", ReportingColumnKindV1.Identifier),
+        ]),
     ];
 
     /// <summary>
@@ -209,6 +230,8 @@ public static class ReportingCatalogV1
         ReceivableAgingSummary => ["currencyId"],
         // YOL-D143: a row is one account in one currency (two currencies of one account are never one row).
         PartyBalances => ["companyAccountId", "currencyId"],
+        // YOL-D144: a label row and its allocation rows share the label; the row kind and the allocation tell them apart.
+        ReadyStock => ["rowKind", "labelId", "allocationId"],
         _ => [],
     };
 

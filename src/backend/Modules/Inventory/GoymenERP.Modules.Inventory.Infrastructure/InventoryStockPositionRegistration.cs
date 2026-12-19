@@ -14,6 +14,12 @@ public static class InventoryStockPositionRegistration
         services.AddScoped<InventoryStockPositionService>(CreateService);
         services.AddScoped<IInventoryStockPositionsV1>(provider =>
             provider.GetRequiredService<InventoryStockPositionService>());
+        // YOL-D144: the report centre's ready-stock read over the same capture and component rule (authority-free owner port).
+        services.AddScoped<IInventoryReadyStockReportReadPortV1>(provider =>
+        {
+            var reader = provider.GetService<InventoryDbContext>() is { } db ? new SqlInventoryStockPositionReader(db) : null;
+            return new InventoryReadyStockReportReadPortV1(provider.GetRequiredService<ICompanyContext>(), reader, reader);
+        });
         return services;
     }
 

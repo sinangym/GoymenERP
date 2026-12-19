@@ -477,7 +477,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // YOL-D55: +1 pending-lines/exclusion fact, ordinal-sorted (4b528996 -> d75634eb).
                 // Re-fingerprinted for B5a: +1 stock opening v2 SQL fact, ordinal-sorted (2ba504b4… -> 28a7a4ab…).
                 // B5 review fixes: +1 supplier-owned opening SQL fact, ordinal-sorted (28a7a4ab… -> 7d3cf981…).
-                "7d3cf9813910c14a5fc6b66de5b371ee06e0642e924fa176794f18245ca086be",
+                // YOL-D144: +1 ready-stock SQL fact, ordinal-sorted (7d3cf981… -> 4171eab4…).
+                "4171eab4b4f94db9605e988aaac29d1bfd2126a9b17394a458ce719a295807cb",
 
             // logistics
             // AT-053: +4 weighbridge SQL facts (81c1ff0b… -> 264898d7…).
@@ -1852,7 +1853,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // tren-9 combined tree (ReportingServiceV1, #1331/#1336): re-fingerprinted on the train head (eaedca9f -> 3ef45976).
                 // tren-10 (#1345 receivable-aging-summary: ReceivableAgingSummaryAsync + shared AgingGroupsAsync read helper): re-fingerprinted 3ef45976 -> 4b7aa9b2; .Find stays 8, ReportingDbContext result sites 26 -> 27 (see the construction entry); the added code only reads through the existing IReportingPartyAgingSourceV1 port (no SaveChanges, no raw SQL).
                 // YOL-D143 (party-balances: PartyBalancesAsync + row shape check): re-fingerprinted 4b7aa9b2 -> 0217552c; .Find stays 8, ReportingDbContext result sites stay 27 (the summary items are explicit ReportingSummaryItemV1 constructions); the added code only reads through the new IReportingPartyBalanceSourceV1 port (no SaveChanges, no raw SQL).
-                ["src/backend/Modules/Reporting/GoymenERP.Modules.Reporting.Infrastructure/ReportingServiceV1.cs"] = new("0217552c417dced283a68c79477f9eb69bf40e1cd2b9e5ecbb6ebda436763044", new Dictionary<string, int>(StringComparer.Ordinal) { [".Find"] = 8 }),
+                // YOL-D144 (ready-stock: ReadyStockAsync + row/piece shape check): re-fingerprinted 0217552c -> 4f9f633b; .Find stays 8, ReportingDbContext result sites stay 27 (explicit ReportingSummaryItemV1 constructions); no database call added.
+                ["src/backend/Modules/Reporting/GoymenERP.Modules.Reporting.Infrastructure/ReportingServiceV1.cs"] = new("4f9f633b04f56621287ccd64a77324b09fb77e84cdf8675505a7ccb66992b3dd", new Dictionary<string, int>(StringComparer.Ordinal) { [".Find"] = 8 }),
                 // Native owner target-typed result constructions only; empty direct API set, no raw SQL/owned connection; K3 pending.
                 // Two packaged-catalog Find calls and DbException fail-closed mapping, no generic database read; K3 pending.
                 // A11: fresh authority after SaveChanges, before native commit; same two Find calls and DbCommon import.
@@ -1867,7 +1869,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Native owner initializer, one provider-selected MigrateAsync/EnsureCreatedAsync branch; K3 pending.
                 // Re-fingerprinted for KLN-D126: the not-connected customer return source default (TryAdd); tokens unchanged (0cbb21d6… -> bee6cf88…).
                 // YOL-D143: the not-connected party balance source default (TryAdd); tokens unchanged (bee6cf88… -> 3696f671…).
-                ["src/backend/Modules/Reporting/GoymenERP.Modules.Reporting.Infrastructure/ReportingModuleExtensions.cs"] = new("3696f6710636adf088fbc7c1ed844045ba78a57cacc75f4f3cdb09cfa35d8ceb",
+                // YOL-D144: the not-connected ready-stock source default (TryAdd); tokens unchanged (3696f671… -> eced147a…).
+                ["src/backend/Modules/Reporting/GoymenERP.Modules.Reporting.Infrastructure/ReportingModuleExtensions.cs"] = new("eced147a4a7c0cc8b4ec45cb59a9af38cb81e9fe5754eb170c88e27e419b62c6",
                     new Dictionary<string, int>(StringComparer.Ordinal) { ["MigrateAsync"] = 1, ["EnsureCreatedAsync"] = 1 }),
                 // Train-2 source pin only; semantic K3 acceptance pending. Native same-company borrowed transaction and participant/lock port only; no owned connection or general SQL.
                 ["src/backend/GoymenERP.Api/PurchasingRuntime/PurchaseUnorderedPhysicalReceiptHostV1.cs"] =

@@ -93,7 +93,7 @@ public sealed class ReportingSqlServerRelationalAcceptanceTests
                 .AddInterceptors(new AuditSaveChangesInterceptor(collector, company), new RevokeExportAfterSave(authority)).Options, company);
             var sources = new ReportingNotConnectedSourcesV1();
             var service = new ReportingServiceV1(db, company, new ExportUser(), authority, sources, sources, sources, sources, sources,
-                sources, sources, sources, collector, new ExportCorrelation(), TimeProvider.System);
+                sources, sources, sources, sources, collector, new ExportCorrelation(), TimeProvider.System);
             var error = await Assert.ThrowsAsync<ReportingException>(() => service.BuildAuditorPackageAsync(new("2026-01-01", "2026-11-22")));
             Assert.Equal(403, error.StatusCode); Assert.True(authority.Revoked);
             Assert.Equal(0, await CountAsync(connectionString, "ExportRecords", TestCompanyIds.CompanyA));
