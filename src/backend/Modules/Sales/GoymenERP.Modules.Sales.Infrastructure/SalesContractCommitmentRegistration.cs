@@ -23,6 +23,8 @@ public static class SalesContractCommitmentRegistration
         services.AddScoped<ISalesContractCommitmentStore>(serviceProvider => serviceProvider.GetRequiredService<SalesStore>());
         services.AddScoped<ISalesShipmentRequestStore>(serviceProvider => serviceProvider.GetRequiredService<SalesStore>());
         services.AddScoped<ISalesShipmentRequestReadPortV1>(serviceProvider => serviceProvider.GetRequiredService<SalesStore>());
+        // AG-110 Option 3: the per-line hold Logistics asks before loading or shipping (fail-closed answer, read-only).
+        services.AddScoped<ISalesShipmentRequestHoldReadPortV1, SalesShipmentRequestHoldReadPort>();
         services.AddScoped<ISalesContractCommitmentService>(CreateContractCommitmentService);
         services.AddScoped<ISalesShipmentRequestService>(CreateShipmentRequestService);
         return services;
