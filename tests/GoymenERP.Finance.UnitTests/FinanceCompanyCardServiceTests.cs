@@ -19,6 +19,7 @@ public sealed class FinanceCompanyCardServiceTests
     private static readonly DateOnly SpendDay = new(2026, 12, 3);
     private static readonly DateOnly StatementDay = new(2026, 12, 10);
     private static readonly DateOnly DueDay = new(2026, 12, 20);
+    private static readonly DateOnly InvoiceDay = new(2026, 12, 1);
 
     [Fact]
     public async Task Spends_join_a_statement_whose_linked_bank_payment_brings_the_usage_down_without_a_second_movement()
@@ -52,6 +53,71 @@ public sealed class FinanceCompanyCardServiceTests
         Assert.True(replay.Replayed);
         var twice = await run.Recorder.PayStatementAsync(run.RecorderContext, new("pay-twice"), new(statement.Statement.Id, "2", payment), default);
         Assert.Equal((CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.PaymentAlreadyLinked), (twice.Outcome, twice.Code));
+    }
+
+    [Fact]
+    public async Task A_supplier_invoice_paid_by_card_closes_the_payable_becomes_card_debt_and_a_cancellation_returns_it()
+    {
+        await using var run = new Run();
+        var card = await run.OpenCardAsync("1000.00");
+        var item = await run.SeedPayableAsync("600.00");
+
+        var partial = await run.Recorder.RecordPayableSpendAsync(run.RecorderContext, new("pay-1"), run.PayableSpend(card, item, "200.00"), default);
+        Assert.Equal(CommandOutcome.Succeeded, partial.Outcome);
+        Assert.Equal((item, (Guid?)null, "200.00"), (partial.Spend!.PayableOpenItemId!.Value, partial.Spend.ExpenseItemId, partial.Card!.UsedAmount));
+        run.Db.ChangeTracker.Clear();
+        var open = await run.Db.OpenItems.SingleAsync(x => x.Id == item);
+        Assert.Equal(("400.00", FinanceOpenItemStatuses.Open, 2L), (open.OutstandingAmountText, open.Status, open.Version));
+        var rest = await run.Recorder.RecordPayableSpendAsync(run.RecorderContext, new("pay-2"), run.PayableSpend(card, item, "400.00", "2"), default);
+        Assert.Equal(("600.00", "400.00"), (rest.Card!.UsedAmount, rest.Card.RemainingAmount));
+        run.Db.ChangeTracker.Clear();
+        var closed = await run.Db.OpenItems.SingleAsync(x => x.Id == item);
+        Assert.Equal(("0.00", FinanceOpenItemStatuses.Closed, 3L), (closed.OutstandingAmountText, closed.Status, closed.Version));
+        Assert.Empty(await run.Db.MoneyEvents.ToArrayAsync());
+        Assert.Empty(await run.Db.OutgoingMoneyEvents.ToArrayAsync());
+
+        var cancelled = await run.Recorder.CancelSpendAsync(run.RecorderContext, new("undo"), rest.Spend!.Id, new("1", "SENTETIK yanlış kart"), default);
+        Assert.Equal(("200.00", FinanceCompanyCardSpendStatusV1.Cancelled), (cancelled.Card!.UsedAmount, cancelled.Spend!.Status));
+        run.Db.ChangeTracker.Clear();
+        var reopened = await run.Db.OpenItems.SingleAsync(x => x.Id == item);
+        Assert.Equal(("400.00", FinanceOpenItemStatuses.Open, 4L), (reopened.OutstandingAmountText, reopened.Status, reopened.Version));
+        Assert.Equal(DateOnly.FromDateTime(DateTime.UtcNow), (await run.Db.CompanyCardSpends.SingleAsync(x => x.Id == rest.Spend.Id)).CancelledOn);
+
+        // The card statement carries the supplier invoice payment like a slip (the bank collects it from the card).
+        var statement = await run.Recorder.CreateStatementAsync(run.RecorderContext, new("statement"), run.Statement(card), default);
+        Assert.Equal("200.00", statement.Statement!.TotalAmount);
+    }
+
+    [Theory]
+    [InlineData("receivable")]
+    [InlineData("currency")]
+    [InlineData("exceeds")]
+    [InlineData("stale")]
+    [InlineData("missing")]
+    public async Task Only_an_open_payable_in_the_card_currency_at_its_version_within_its_outstanding_is_paid_by_card(string fault)
+    {
+        await using var run = new Run();
+        var card = await run.OpenCardAsync("1000.00");
+        var item = fault switch
+        {
+            "receivable" => await run.SeedPayableAsync("100.00", FinanceOpenItemDirectionCodes.Receivable),
+            "currency" => await run.SeedPayableAsync("100.00", currency: Guid.NewGuid()),
+            "missing" => Guid.NewGuid(),
+            _ => await run.SeedPayableAsync("100.00"),
+        };
+        var request = run.PayableSpend(card, item, fault == "exceeds" ? "100.01" : "100.00", fault == "stale" ? "2" : "1");
+        var refused = await run.Recorder.RecordPayableSpendAsync(run.RecorderContext, new("refused"), request, default);
+        var expected = fault switch
+        {
+            "receivable" or "currency" => FinanceCompanyCardCodesV1.PayableNotEligible,
+            "exceeds" => FinanceCompanyCardCodesV1.PayableExceedsOutstanding,
+            "stale" => FinanceCompanyCardCodesV1.VersionConflict,
+            _ => FinanceCompanyCardCodesV1.PayableNotFound,
+        };
+        Assert.Equal(expected, refused.Code);
+        run.Db.ChangeTracker.Clear();
+        Assert.Empty(await run.Db.CompanyCardSpends.ToArrayAsync());
+        if (fault != "missing") Assert.Equal(1L, (await run.Db.OpenItems.SingleAsync(x => x.Id == item)).Version);
     }
 
     [Fact]
@@ -353,7 +419,7 @@ public sealed class FinanceCompanyCardServiceTests
                 new ExpenseItems(ExpenseItem, StatementItem), Audit,
                 new(new(FinanceCompanyCardPermissionsV1.Propose, ["SENTETIK-YETKI"], "Web"),
                     new(FinanceCompanyCardPermissionsV1.Approve, ["SENTETIK-YETKI"], "Web"),
-                    new(FinanceCompanyCardPermissionsV1.Record, ["SENTETIK-YETKI"], "Web")), TimeProvider.System);
+                    new(FinanceCompanyCardPermissionsV1.Record, ["SENTETIK-YETKI"], "Web")), TimeProvider.System, null, new Period());
 
         public FinanceCompanyCardServiceV1 RecorderWith(FinanceAction denied)
         {
@@ -423,7 +489,38 @@ public sealed class FinanceCompanyCardServiceTests
             await Db.SaveChangesAsync(); Db.ChangeTracker.Clear();
         }
 
+        public Guid Supplier { get; } = Guid.NewGuid();
+        public Guid SupplierAccount { get; } = Guid.NewGuid();
+
+        /// <summary>SENTETIK: an open supplier invoice installment (payable) of the card's currency, admitted on InvoiceDay.</summary>
+        public async Task<Guid> SeedPayableAsync(string amount, int direction = FinanceOpenItemDirectionCodes.Payable, Guid? currency = null)
+        {
+            var id = Guid.NewGuid();
+            Db.OpenItems.Add(new()
+            {
+                Id = id, CompanyId = Company, Direction = direction,
+                SourceKind = direction == FinanceOpenItemDirectionCodes.Receivable
+                    ? FinanceOpenItemSourceKinds.ApprovedOfficialInvoiceInstallment
+                    : FinanceOpenItemSourceKinds.ApprovedOfficialIncomingInvoiceInstallment,
+                SourceId = Guid.NewGuid(), SourceLineId = Guid.NewGuid(), SourceVersion = "1", SourceBatchId = Guid.NewGuid(),
+                SourceBatchVersion = "1", SourceBatchChecksum = new string('a', 64), PartyId = Supplier,
+                CompanyAccountId = SupplierAccount, CurrencyId = currency ?? Lira, OriginalAmountText = amount,
+                OutstandingAmountText = amount, Status = FinanceOpenItemStatuses.Open, Version = 1, EconomicDate = InvoiceDay,
+                CreatedBy = RecorderId, UpdatedBy = RecorderId, CreatedAtUtc = DateTimeOffset.UnixEpoch, UpdatedAtUtc = DateTimeOffset.UnixEpoch,
+            });
+            await Db.SaveChangesAsync(); Db.ChangeTracker.Clear(); return id;
+        }
+
+        public RecordFinanceCompanyCardPayableSpendV1 PayableSpend(Guid card, Guid item, string amount, string version = "1") =>
+            new(Guid.NewGuid(), card, SpendDay, amount, "SENTETIK-FATURA-1", "SENTETIK-harcayan", item, version, null);
+
         public ValueTask DisposeAsync() => Db.DisposeAsync();
+    }
+
+    private sealed class Period : IFinanceRecordPeriodRule
+    {
+        public Task<RecordPeriodAnswer> CheckAsync(FinanceContext context, DateOnly occurredOn, DateOnly? valueOn,
+            DateTimeOffset recordedAtUtc, CancellationToken token) => Task.FromResult(new RecordPeriodAnswer(RecordPeriodOutcome.Open, null));
     }
 
     private sealed class ExpenseItems(Guid item, Guid statementItem) : IFinanceExpenseItemCatalog

@@ -47,6 +47,8 @@ export const PARTY_LEDGER_ENTRY_KINDS = [
   'OpeningInstrumentClosure',
   'OpeningInstrumentReopened',
   'OpeningGivenInstrumentDebt',
+  'CompanyCardPayment',
+  'CompanyCardPaymentCancellation',
 ] as const
 export type PartyLedgerEntryKind = (typeof PARTY_LEDGER_ENTRY_KINDS)[number]
 export type PartyLedgerSide = 'Debit' | 'Credit'
@@ -213,6 +215,9 @@ const SIDE_OF: Readonly<Record<PartyLedgerEntryKind, PartyLedgerSide>> = {
   OpeningInstrumentClosure: 'Credit',
   OpeningInstrumentReopened: 'Debit',
   OpeningGivenInstrumentDebt: 'Credit',
+  // KK-1b: a supplier invoice paid by the company card closes the supplier's debt (debit); its cancellation returns it.
+  CompanyCardPayment: 'Debit',
+  CompanyCardPaymentCancellation: 'Credit',
 }
 
 /** A receivable or a payable open item (MOD-15): the two kinds that carry the invoice document and due date. */
@@ -246,7 +251,7 @@ const isReversalKind = (kind: PartyLedgerEntryKind) =>
   kind === 'ManualReceiptReversal' || kind === 'ManualBankPaymentReversal' || isCancellationKind(kind) ||
   isOpeningReversalKind(kind) || kind === 'GivenInstrumentReversal' ||
   kind === 'CurrencyConversionReversalDebit' || kind === 'CurrencyConversionReversalCredit' ||
-  isEndorsementReversalKind(kind) || kind === 'OpeningInstrumentReopened'
+  isEndorsementReversalKind(kind) || kind === 'OpeningInstrumentReopened' || kind === 'CompanyCardPaymentCancellation'
 
 function decodeEntry(value: unknown, currencyId: string, from: string, to: string): PartyLedgerEntry | null {
   if (!isRecord(value) || !hasExactKeys(value, ENTRY_KEYS)) return null
@@ -264,8 +269,8 @@ function decodeEntry(value: unknown, currencyId: string, from: string, to: strin
     || kind === 'OpeningGivenInstrumentDebt'
   if (value.instrumentId !== null && kind !== 'CustomerInstrumentCollection' && !instrumentKind) return null
   if (instrumentKind && value.instrumentId !== value.sourceId) return null
-  if ((kind === 'GivenInstrumentReversal' || isEndorsementReversalKind(kind) || kind === 'OpeningInstrumentReopened')
-    && value.reversesSourceId !== value.sourceId) {
+  if ((kind === 'GivenInstrumentReversal' || isEndorsementReversalKind(kind) || kind === 'OpeningInstrumentReopened'
+    || kind === 'CompanyCardPaymentCancellation') && value.reversesSourceId !== value.sourceId) {
     return null
   }
   if (!isOpenItemKind(kind) && value.dueOn !== null) return null

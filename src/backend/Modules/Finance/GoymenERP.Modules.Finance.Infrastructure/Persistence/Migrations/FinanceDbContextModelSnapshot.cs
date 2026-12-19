@@ -2555,6 +2555,9 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
 
+                    b.Property<DateOnly?>("CancelledOn")
+                        .HasColumnType("date");
+
                     b.Property<Guid>("CardId")
                         .HasColumnType("uniqueidentifier");
 
@@ -2584,7 +2587,10 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                         .HasMaxLength(128)
                         .HasColumnType("nvarchar(128)");
 
-                    b.Property<Guid>("ExpenseItemId")
+                    b.Property<Guid?>("ExpenseItemId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("PayableOpenItemId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("SpenderUserId")
@@ -2608,13 +2614,17 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
 
                     b.HasKey("CompanyId", "Id");
 
+                    b.HasIndex("CompanyId", "PayableOpenItemId")
+                        .HasDatabaseName("IX_CompanyCardSpends_PayableOpenItem")
+                        .HasFilter("[PayableOpenItemId] IS NOT NULL");
+
                     b.HasIndex("CompanyId", "StatementId");
 
                     b.HasIndex("CompanyId", "CardId", "Status", "SpentOn");
 
                     b.ToTable("CompanyCardSpends", "finance", t =>
                         {
-                            t.HasCheckConstraint("CK_CompanyCardSpends_Shape", "[Id] <> '00000000-0000-0000-0000-000000000000' AND [CardId] <> '00000000-0000-0000-0000-000000000000' AND [ExpenseItemId] <> '00000000-0000-0000-0000-000000000000' AND [Version] >= 1 AND LEN([DocumentReference]) > 0 AND LEN([SpenderUserId]) > 0 AND LEN([CreatedBy]) > 0 AND LEN([AmountText]) > 0 AND [AmountText] NOT LIKE '%[^0-9.]%' AND [AmountText] NOT LIKE '%.%.%' AND [AmountText] NOT LIKE '.%' AND [AmountText] NOT LIKE '%.' AND [AmountText] LIKE '%[1-9]%' AND (([Status] = 1 AND [CancelReason] IS NULL AND [ClosedBy] IS NULL AND [ClosedAtUtc] IS NULL) OR ([Status] = 2 AND [StatementId] IS NULL AND [CancelReason] IS NOT NULL AND LEN([CancelReason]) > 0 AND [ClosedBy] IS NOT NULL AND [ClosedAtUtc] IS NOT NULL))");
+                            t.HasCheckConstraint("CK_CompanyCardSpends_Shape", "[Id] <> '00000000-0000-0000-0000-000000000000' AND [CardId] <> '00000000-0000-0000-0000-000000000000' AND (([ExpenseItemId] IS NOT NULL AND [ExpenseItemId] <> '00000000-0000-0000-0000-000000000000' AND [PayableOpenItemId] IS NULL) OR ([ExpenseItemId] IS NULL AND [PayableOpenItemId] IS NOT NULL AND [PayableOpenItemId] <> '00000000-0000-0000-0000-000000000000')) AND ([CancelledOn] IS NULL OR [Status] = 2) AND ([PayableOpenItemId] IS NULL OR [Status] = 1 OR [CancelledOn] IS NOT NULL) AND [Version] >= 1 AND LEN([DocumentReference]) > 0 AND LEN([SpenderUserId]) > 0 AND LEN([CreatedBy]) > 0 AND LEN([AmountText]) > 0 AND [AmountText] NOT LIKE '%[^0-9.]%' AND [AmountText] NOT LIKE '%.%.%' AND [AmountText] NOT LIKE '.%' AND [AmountText] NOT LIKE '%.' AND [AmountText] LIKE '%[1-9]%' AND (([Status] = 1 AND [CancelReason] IS NULL AND [ClosedBy] IS NULL AND [ClosedAtUtc] IS NULL) OR ([Status] = 2 AND [StatementId] IS NULL AND [CancelReason] IS NOT NULL AND LEN([CancelReason]) > 0 AND [ClosedBy] IS NOT NULL AND [ClosedAtUtc] IS NOT NULL))");
                         });
                 });
 
@@ -8145,6 +8155,12 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                         .HasForeignKey("CompanyId", "CardId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("GoymenERP.Modules.Finance.Infrastructure.Persistence.FinanceOpenItemRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "PayableOpenItemId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("GoymenERP.Modules.Finance.Infrastructure.Persistence.FinanceCompanyCardStatementRow", null)
                         .WithMany()

@@ -76,6 +76,7 @@ import {
   OPEN_GIVEN_INSTRUMENT,
   OPEN_INSTRUMENT,
   OPEN_ITEM_NO_SCREEN,
+  COMPANY_CARD_SPEND_SOURCE,
   OPENING_BALANCE_SOURCE,
   OPEN_ORIGINAL,
   OPEN_PAYMENT,
@@ -181,6 +182,10 @@ function SourceLinks({ entry }: { readonly entry: PartyLedgerEntry }) {
     case 'OpeningBalanceDebitReversal':
     case 'OpeningBalanceCreditReversal':
       return <span>{`${OPENING_BALANCE_SOURCE} · ${reference(entry.sourceId)}`}</span>
+    case 'CompanyCardPayment':
+    case 'CompanyCardPaymentCancellation':
+      // KK-1b: the card spend has no screen of its own yet (the company card screen is KK-2).
+      return <span>{`${COMPANY_CARD_SPEND_SOURCE} · ${reference(entry.sourceId)}`}</span>
   }
 }
 
