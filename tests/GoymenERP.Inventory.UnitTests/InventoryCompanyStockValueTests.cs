@@ -108,30 +108,58 @@ public sealed class InventoryCompanyStockValueTests
         Assert.True(ErpPermissions.IsKnown(InventoryCompanyStockValueReadContractV1.Permission));
         Assert.Equal(("current", 1), (InventoryCompanyStockValueReadContractV1.ValuationBasis, InventoryCompanyStockValueReadContractV1.Version));
         Assert.Contains(InventoryAverageCostUnreadableCodesV1.ForeignCurrency, InventoryCompanyStockValueUnavailableCodesV1.All);
+        Assert.Throws<ArgumentOutOfRangeException>(() => InventoryCompanyStockValueComponentV1.ForUnavailable(
+            InventoryCompanyStockValuePartV1.OnHand, "SENTETIK-unknown", null, null, 0));
         Assert.Throws<ArgumentOutOfRangeException>(() =>
-            InventoryCompanyStockValuationV1.ForUnavailable(Lira, true, "SENTETIK-unknown", null, null, 0));
-        Assert.Throws<ArgumentOutOfRangeException>(() => InventoryCompanyStockValuationV1.ForValue(Lira, true, -0.01m, 1));
+            InventoryCompanyStockValueComponentV1.ForValue(InventoryCompanyStockValuePartV1.InTransit, -0.01m, 1));
+        // One component per part, never a missing or a doubled part.
+        Assert.Throws<ArgumentException>(() => InventoryCompanyStockValuationV1.Of(Lira, true,
+            [Part(InventoryCompanyStockValuePartV1.OnHand, 1m), Part(InventoryCompanyStockValuePartV1.OnHand, 1m)]));
 
         var at = new DateTimeOffset(2026, 12, 19, 10, 0, 0, TimeSpan.Zero);
         var company = Guid.Parse("7a110000-0000-4000-8000-0000000000c1");
+        Assert.Throws<ArgumentException>(() => InventoryCompanyStockValueAnswerV1.Found(company, at, [Valuation(Dollar, false, 1m)]));
         Assert.Throws<ArgumentException>(() => InventoryCompanyStockValueAnswerV1.Found(company, at,
-            [InventoryCompanyStockValuationV1.ForValue(Dollar, false, 1m, 1)]));
-        Assert.Throws<ArgumentException>(() => InventoryCompanyStockValueAnswerV1.Found(company, at,
-            [InventoryCompanyStockValuationV1.ForValue(Lira, true, 1m, 1), InventoryCompanyStockValuationV1.ForValue(Dollar, true, 1m, 1)]));
+            [Valuation(Lira, true, 1m), Valuation(Dollar, true, 1m)]));
         Assert.Throws<ArgumentException>(() => InventoryCompanyStockValueAnswerV1.Found(company, at.ToOffset(TimeSpan.FromHours(3)),
-            [InventoryCompanyStockValuationV1.ForValue(Lira, true, 1m, 1)]));
+            [Valuation(Lira, true, 1m)]));
 
         var found = InventoryCompanyStockValueAnswerV1.Found(company, at,
         [
-            InventoryCompanyStockValuationV1.ForUnavailable(Dollar, false, InventoryCompanyStockValueUnavailableCodesV1.StockInTransit,
-                null, null, 1),
-            InventoryCompanyStockValuationV1.ForValue(Lira, true, 5m, 1),
+            InventoryCompanyStockValuationV1.Of(Dollar, false,
+            [
+                Part(InventoryCompanyStockValuePartV1.InTransit, 2m),
+                InventoryCompanyStockValueComponentV1.ForUnavailable(InventoryCompanyStockValuePartV1.HeldElsewhere,
+                    InventoryCompanyStockValueUnavailableCodesV1.HeldElsewhereCostUnknown, LocationB, ProductB, 1),
+                Part(InventoryCompanyStockValuePartV1.OnHand, 3m),
+            ]),
+            Valuation(Lira, true, 5m),
         ]);
         Assert.Equal([Lira, Dollar], found.Valuations.Select(valuation => valuation.CurrencyId));
+        var lira = found.Valuations[0];
+        Assert.Equal((InventoryCompanyStockValuationStatusV1.Value, (decimal?)15m), (lira.Status, lira.Amount));
+        var dollar = found.Valuations[1];
+        Assert.Equal((InventoryCompanyStockValuationStatusV1.Unavailable, (decimal?)null,
+                InventoryCompanyStockValueUnavailableCodesV1.HeldElsewhereCostUnknown, (Guid?)LocationB),
+            (dollar.Status, dollar.Amount, dollar.UnavailableCode, dollar.UnavailableLocationId));
+        Assert.Equal([InventoryCompanyStockValuePartV1.OnHand, InventoryCompanyStockValuePartV1.HeldElsewhere,
+            InventoryCompanyStockValuePartV1.InTransit], dollar.Components.Select(component => component.Part));
         var denied = InventoryCompanyStockValueAnswerV1.Denied();
         Assert.Equal((InventoryCompanyStockValueOutcomeV1.Denied, (DateTimeOffset?)null, 0),
             (denied.Outcome, denied.ReadAtUtc, denied.Valuations.Count));
     }
+
+    private static InventoryCompanyStockValueComponentV1 Part(InventoryCompanyStockValuePartV1 part, decimal amount) =>
+        InventoryCompanyStockValueComponentV1.ForValue(part, amount, 1);
+
+    /// <summary>Every part carries <paramref name="each"/>: the total is three times it.</summary>
+    private static InventoryCompanyStockValuationV1 Valuation(Guid currency, bool isBase, decimal each) =>
+        InventoryCompanyStockValuationV1.Of(currency, isBase,
+        [
+            Part(InventoryCompanyStockValuePartV1.OnHand, each),
+            Part(InventoryCompanyStockValuePartV1.HeldElsewhere, each),
+            Part(InventoryCompanyStockValuePartV1.InTransit, each),
+        ]);
 
     private static CompanyStockValuePool Known(Guid location, Guid product, Guid currency, string unit, decimal quantity,
         decimal average) =>

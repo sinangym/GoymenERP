@@ -151,6 +151,53 @@ public sealed partial class AccountingSubledgerReconciliationV1Tests
             (await denied.ReadAsync(Company, AccountingSubledgerKindsV1.Stock, null, AsOf)).Outcome);
     }
 
+    [Fact]
+    public async Task The_stock_line_carries_the_owner_parts_and_the_parallel_valuation_and_only_the_rounded_tl_figure_is_compared()
+    {
+        var store = new FakeStore(Row(Stock, "150.SENTETIK", AccountingSubledgerKindsV1.Stock));
+        var ledger = new FakeLedger(new TrialBalanceReadRowV1(Stock, Lira, 1000m, 0m));
+        var detail = new AccountingStockValueDetailV1(
+            new AccountingStockValuationV1(Lira, "Value", "1000.004", null,
+            [
+                new(AccountingStockValuePartsV1.OnHand, "Value", "900.004", null),
+                new(AccountingStockValuePartsV1.HeldElsewhere, "Value", "60", null),
+                new(AccountingStockValuePartsV1.InTransit, "Value", "40", null),
+            ]),
+            "1000", 2,
+            [new AccountingStockValuationV1(Dollar, "Value", "66.6667", null, [])]);
+        var port = new FakePort(new()
+        {
+            [AccountingSubledgerKindsV1.Stock] = AccountingSubledgerReadAnswerV1.Found([new(Lira, 1000m)], StockReadAt, detail),
+        });
+
+        var report = (await Reconciliation(store, ledger, port).ReadAsync(AsOf)).Resource!;
+
+        var line = Assert.Single(report.Lines);
+        Assert.Equal(("1000", "1000", "0", AccountingSubledgerReconciliationStatusesV1.Equal), (line.TrialBalance, line.Subledger,
+            line.Difference, line.Status));
+        Assert.Same(detail, line.StockDetail);
+
+        // The same parts shown on an unreadable stock row; a dated owner may not carry stock parts at all.
+        var unavailable = new FakePort(new()
+        {
+            [AccountingSubledgerKindsV1.Stock] = AccountingSubledgerReadAnswerV1.UnavailableStock(
+                AccountingSubledgerUnavailableReasonsV1.OwnerUnavailable, StockReadAt, detail),
+        });
+        var hidden = Assert.Single((await Reconciliation(store, ledger, unavailable).ReadAsync(AsOf)).Resource!.Lines);
+        Assert.Equal((AccountingSubledgerReconciliationStatusesV1.Unavailable, (string?)null, (DateTimeOffset?)StockReadAt),
+            (hidden.Status, hidden.Subledger, hidden.SubledgerReadAtUtc));
+        Assert.Same(detail, hidden.StockDetail);
+
+        var dated = new FakeStore(Row(Receivable, "120.SENTETIK", AccountingSubledgerKindsV1.Receivable));
+        var wrong = new FakePort(new()
+        {
+            [AccountingSubledgerKindsV1.Receivable] = new(AccountingSubledgerReadOutcomeV1.Found, [new(Lira, 1m)], null, null, detail),
+        });
+        var refused = Assert.Single((await Reconciliation(dated, new FakeLedger(), wrong).ReadAsync(AsOf)).Resource!.Lines);
+        Assert.Equal((AccountingSubledgerReconciliationStatusesV1.Unavailable, (AccountingStockValueDetailV1?)null),
+            (refused.Status, refused.StockDetail));
+    }
+
     private sealed class FakeStockPort(AccountingSubledgerReadAnswerV1 answer) : IAccountingStockValueReadPortV1
     {
         public List<Guid> Calls { get; } = [];

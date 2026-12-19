@@ -4,6 +4,7 @@ using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Inventory.Application;
 using GoymenERP.Modules.Inventory.Domain.Costing;
+using GoymenERP.Modules.Inventory.Domain.Movements;
 using GoymenERP.Modules.Inventory.Domain.Stock;
 using GoymenERP.Modules.Inventory.Domain.Transfers;
 using GoymenERP.Modules.Settings.Application.Contracts.V1;
@@ -12,14 +13,19 @@ using Microsoft.EntityFrameworkCore;
 namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence;
 
 /// <summary>
-/// İP-08 / M1b: the Inventory-owned current stock value read (contract V1). It gathers, for the resolved company only and
-/// untracked, the company's own on-hand positions (owner and holder = the company, KLN-D84), the owner cost pools it already
-/// keeps per cost currency and, for the company base currency of kilogram stock, the legacy moving-average ledger row the
-/// pool must agree with (the company-wide read's rule). The arithmetic is <see cref="CompanyStockValueCalculator"/>; this
-/// class only gathers input and maps the result. Goods the company owns but a counterparty holds, and goods in transit, are
-/// in no priced on-hand position, so their presence makes every valuation Unavailable (never a silently smaller total).
-/// It measures <see cref="ErpPermissions.InventoryAverageCostRead"/> (company-wide) for the server's actor before and after
-/// reading, writes nothing and creates no audit or attempt (a read).
+/// İP-08 / M1b: the Inventory-owned current stock value read (contract V1). For the resolved company only and untracked it
+/// gathers three parts (#1189 7874504093), every figure from a cost Inventory already recorded, nothing derived:
+/// <list type="bullet">
+/// <item>On hand: the company's own goods it holds (KLN-D84) at the owner cost pools; for the company base currency of
+/// kilogram stock the pool must agree with its legacy ledger row (the company-wide read's rule). The arithmetic is
+/// <see cref="CompanyStockValueCalculator"/>.</item>
+/// <item>Held elsewhere: the company's goods a counterparty holds, at the unit cost stamped by the dispatch of the transfer
+/// whose acceptance put them at that place (the latest such acceptance of the label there).</item>
+/// <item>In transit: the dispatched, not yet restored quantity of every in-transit transfer, at its dispatch stamp.</item>
+/// </list>
+/// A part that cannot be told is Unavailable with a code, never a smaller total. It measures
+/// <see cref="ErpPermissions.InventoryAverageCostRead"/> (company-wide) for the server's actor before and after reading,
+/// writes nothing and creates no audit or attempt (a read).
 /// </summary>
 internal sealed class InventoryCompanyStockValueReadPort(
     InventoryDbContext dbContext,
@@ -42,14 +48,43 @@ internal sealed class InventoryCompanyStockValueReadPort(
         var balances = await dbContext.PhysicalBalances.AsNoTracking()
             .Where(row => row.CompanyId == company && row.OwnerKind == (int)StockPartyKind.Company && row.OwnerId == company)
             .ToListAsync(cancellationToken);
-        var inTransit = await dbContext.Transfers.AsNoTracking()
-            .AnyAsync(row => row.CompanyId == company && (row.Status == (int)InventoryTransferStatus.InTransit
-                || row.Status == (int)InventoryTransferStatus.PartiallyAccepted), cancellationToken);
         var poolRows = await dbContext.ExactCostPools.AsNoTracking()
             .Where(row => row.CompanyId == company)
             .ToListAsync(cancellationToken);
         var ledger = await dbContext.AverageCostLedger.AsNoTracking()
             .Where(row => row.CompanyId == company)
+            .ToListAsync(cancellationToken);
+        var elsewhere = balances
+            .Where(row => !(row.CustodianKind == (int)StockPartyKind.Company && row.CustodianId == company) && Quantity(row) != 0m)
+            .ToList();
+        var elsewhereLabels = elsewhere.Select(row => row.LabelId).Distinct().ToArray();
+        var acceptances = elsewhereLabels.Length == 0 ? [] : await (
+                from movement in dbContext.Movements.AsNoTracking()
+                join line in dbContext.PhysicalMovementLines.AsNoTracking() on movement.Id equals line.MovementId
+                where movement.CompanyId == company && line.CompanyId == company
+                    && movement.Kind == (int)StockMovementKind.TransferAccept
+                    && movement.SourceKind == InventoryTransfer.SourceKind
+                    && line.Direction == (int)StockDirection.In && elsewhereLabels.Contains(line.LabelId)
+                select new Acceptance(movement.SourceId, line.LabelId, line.LocationId, line.CustodianKind, line.CustodianId,
+                    movement.OccurredAtUtc, movement.RecordedAtUtc))
+            .ToListAsync(cancellationToken);
+        var transits = await dbContext.Transfers.AsNoTracking()
+            .Where(row => row.CompanyId == company && (row.Status == (int)InventoryTransferStatus.InTransit
+                || row.Status == (int)InventoryTransferStatus.PartiallyAccepted))
+            .Select(row => row.Id)
+            .ToListAsync(cancellationToken);
+        var stampTransfers = transits.Concat(acceptances.Select(acceptance => acceptance.TransferId)).Distinct().ToArray();
+        var transferLines = stampTransfers.Length == 0 ? [] : await (
+                from movement in dbContext.Movements.AsNoTracking()
+                join line in dbContext.PhysicalMovementLines.AsNoTracking() on movement.Id equals line.MovementId
+                where movement.CompanyId == company && line.CompanyId == company
+                    && movement.SourceKind == InventoryTransfer.SourceKind && stampTransfers.Contains(movement.SourceId)
+                select new { movement.SourceId, movement.Kind, Line = line })
+            .ToListAsync(cancellationToken);
+        var dispatchMovements = transferLines.Where(entry => entry.Kind == (int)StockMovementKind.TransferDispatch)
+            .Select(entry => entry.Line.MovementId).Distinct().ToArray();
+        var stamps = dispatchMovements.Length == 0 ? [] : await dbContext.MovementCostStamps.AsNoTracking()
+            .Where(row => row.CompanyId == company && dispatchMovements.Contains(row.MovementId))
             .ToListAsync(cancellationToken);
         var readAt = timeProvider.GetUtcNow().ToUniversalTime();
 
@@ -59,52 +94,205 @@ internal sealed class InventoryCompanyStockValueReadPort(
         }
 
         if (balances.Any(row => row.CompanyId != company) || poolRows.Any(row => row.CompanyId != company)
-            || ledger.Any(row => row.CompanyId != company))
+            || ledger.Any(row => row.CompanyId != company) || stamps.Any(row => row.CompanyId != company))
         {
             throw new InvalidOperationException("Stok değeri okuması başka şirketin satırını gördü.");
         }
 
-        var currencies = poolRows.Select(row => row.CurrencyId).Append(BaseCurrency).Distinct().Order().ToArray();
-        var global = GlobalGap(balances, company, inTransit, out var stock, out var gapLocation, out var gapProduct);
-        if (global is not null)
-        {
-            return InventoryCompanyStockValueAnswerV1.Found(company, readAt, currencies.Select(currency =>
-                InventoryCompanyStockValuationV1.ForUnavailable(currency, currency == BaseCurrency, global, gapLocation,
-                    gapProduct, stock.Count)));
-        }
+        var currencies = poolRows.Select(row => row.CurrencyId).Concat(stamps.Select(row => row.CurrencyId))
+            .Append(BaseCurrency).Distinct().Order().ToArray();
+        var dispatches = transferLines
+            .Where(entry => entry.Kind == (int)StockMovementKind.TransferDispatch
+                && entry.Line.OwnerKind == (int)StockPartyKind.Company && entry.Line.OwnerId == company)
+            .Select(entry => new Dispatch(entry.SourceId, entry.Line))
+            .ToArray();
+        var restored = transferLines
+            .Where(entry => entry.Kind is (int)StockMovementKind.TransferAccept or (int)StockMovementKind.TransferDispatchCancellation
+                    or (int)StockMovementKind.TransferTransitLoss
+                && entry.Line.Direction == (int)StockDirection.In)
+            .GroupBy(entry => (entry.SourceId, entry.Line.LabelId))
+            .ToDictionary(group => group.Key, group => group.Sum(entry => LineQuantity(entry.Line)));
+        var stampOf = stamps.ToDictionary(row => (row.MovementId, row.LineNumber, row.CurrencyId));
+        var onHandGap = OnHand(balances, company, out var stock, out var gapLocation, out var gapProduct);
+        var onHand = onHandGap is null ? OnHandResults(stock, poolRows, ledger, currencies) : null;
 
+        return InventoryCompanyStockValueAnswerV1.Found(company, readAt, currencies.Select(currency =>
+            InventoryCompanyStockValuationV1.Of(currency, currency == BaseCurrency,
+            [
+                onHandGap is not null
+                    ? InventoryCompanyStockValueComponentV1.ForUnavailable(InventoryCompanyStockValuePartV1.OnHand, onHandGap,
+                        gapLocation, gapProduct, stock.Count)
+                    : OnHandComponent(onHand!.Single(result => result.CurrencyId == currency)),
+                HeldElsewhere(currency, elsewhere, acceptances, dispatches, stampOf),
+                InTransit(currency, transits, dispatches, restored, stampOf),
+            ])));
+    }
+
+    private static InventoryCompanyStockValueComponentV1 OnHandComponent(CompanyStockValueResult result) =>
+        result.Status == CompanyStockValueStatus.Known
+            ? InventoryCompanyStockValueComponentV1.ForValue(InventoryCompanyStockValuePartV1.OnHand, result.Value!.Value,
+                result.PositionCount)
+            : InventoryCompanyStockValueComponentV1.ForUnavailable(InventoryCompanyStockValuePartV1.OnHand, Code(result),
+                result.LocationId, result.ProductId, result.PositionCount);
+
+    private static IReadOnlyList<CompanyStockValueResult> OnHandResults(IReadOnlyList<CompanyStockValueStock> stock,
+        IReadOnlyList<ExactCostPoolRow> poolRows, IReadOnlyList<AverageCostLedgerRow> ledger, IReadOnlyList<Guid> currencies)
+    {
         var legacy = ledger.ToDictionary(row => (row.LocationId, row.ProductId));
         var onHand = stock.ToDictionary(position => (position.LocationId, position.ProductId));
-        var pools = poolRows.Select(row => Pool(row, legacy, onHand)).ToArray();
-        var results = CompanyStockValueCalculator.Calculate(stock, pools, currencies);
-        return InventoryCompanyStockValueAnswerV1.Found(company, readAt, results.Select(result =>
-            result.Status == CompanyStockValueStatus.Known
-                ? InventoryCompanyStockValuationV1.ForValue(result.CurrencyId, result.CurrencyId == BaseCurrency,
-                    result.Value!.Value, result.PositionCount)
-                : InventoryCompanyStockValuationV1.ForUnavailable(result.CurrencyId, result.CurrencyId == BaseCurrency,
-                    Code(result), result.LocationId, result.ProductId, result.PositionCount)));
+        return CompanyStockValueCalculator.Calculate(stock, poolRows.Select(row => Pool(row, legacy, onHand)), currencies);
     }
 
     /// <summary>
-    /// The own on-hand positions, or the code that makes every valuation Unavailable: goods owned but held elsewhere, goods in
-    /// transit, a position mixing unit histories or a negative own total (the first such position in id order is named).
+    /// Held elsewhere: each own balance a counterparty holds is valued at the unit cost stamped, in this currency, by the
+    /// dispatch line of the same label of the transfer whose latest acceptance put the label at that place and holder.
     /// </summary>
-    private static string? GlobalGap(IReadOnlyList<BalanceStorageRow> balances, Guid company, bool inTransit,
+    private static InventoryCompanyStockValueComponentV1 HeldElsewhere(Guid currency, IReadOnlyList<BalanceStorageRow> rows,
+        IReadOnlyList<Acceptance> acceptances, IReadOnlyList<Dispatch> dispatches,
+        IReadOnlyDictionary<(Guid, int, Guid), MovementCostStampRow> stamps)
+    {
+        const InventoryCompanyStockValuePartV1 part = InventoryCompanyStockValuePartV1.HeldElsewhere;
+        var total = ExactCostRatio.Of(0m);
+        foreach (var row in rows.OrderBy(row => row.LocationId).ThenBy(row => row.ProductId).ThenBy(row => row.LabelId))
+        {
+            var quantity = Quantity(row);
+            var source = acceptances
+                .Where(acceptance => acceptance.LabelId == row.LabelId && acceptance.LocationId == row.LocationId
+                    && acceptance.CustodianKind == row.CustodianKind && acceptance.CustodianId == row.CustodianId)
+                .OrderByDescending(acceptance => acceptance.OccurredAtUtc).ThenByDescending(acceptance => acceptance.RecordedAtUtc)
+                .FirstOrDefault();
+            var unit = source is null ? null
+                : DispatchUnit(dispatches.Where(dispatch => dispatch.TransferId == source.TransferId
+                    && dispatch.Line.LabelId == row.LabelId).ToArray(), currency, stamps, row.QuantityKind);
+            if (quantity < 0m || unit is null)
+            {
+                return InventoryCompanyStockValueComponentV1.ForUnavailable(part,
+                    InventoryCompanyStockValueUnavailableCodesV1.HeldElsewhereCostUnknown, row.LocationId, row.ProductId, rows.Count);
+            }
+
+            total = total.Add(unit.Multiply(quantity));
+        }
+
+        return Exact(part, total, rows.Count);
+    }
+
+    /// <summary>
+    /// In transit: per (transfer, label), the dispatched own quantity minus what an acceptance, a dispatch cancellation or a
+    /// transit loss already restored, at the label's dispatch stamp in this currency.
+    /// </summary>
+    private static InventoryCompanyStockValueComponentV1 InTransit(Guid currency, IReadOnlyList<Guid> transits,
+        IReadOnlyList<Dispatch> dispatches, IReadOnlyDictionary<(Guid, Guid), decimal> restored,
+        IReadOnlyDictionary<(Guid, int, Guid), MovementCostStampRow> stamps)
+    {
+        const InventoryCompanyStockValuePartV1 part = InventoryCompanyStockValuePartV1.InTransit;
+        var total = ExactCostRatio.Of(0m);
+        var pending = 0;
+        foreach (var group in dispatches.Where(dispatch => transits.Contains(dispatch.TransferId))
+                     .GroupBy(dispatch => (dispatch.TransferId, dispatch.Line.LabelId))
+                     .OrderBy(group => group.Key.TransferId).ThenBy(group => group.Key.LabelId))
+        {
+            var lines = group.ToArray();
+            var remaining = lines.Sum(dispatch => LineQuantity(dispatch.Line)) - restored.GetValueOrDefault(group.Key);
+            if (remaining <= 0m)
+            {
+                continue;
+            }
+
+            pending++;
+            var unit = DispatchUnit(lines, currency, stamps, lines[0].Line.QuantityKind);
+            if (unit is null)
+            {
+                return InventoryCompanyStockValueComponentV1.ForUnavailable(part,
+                    InventoryCompanyStockValueUnavailableCodesV1.TransitDispatchCostUnknown, lines[0].Line.LocationId,
+                    lines[0].Line.ProductId, pending);
+            }
+
+            total = total.Add(unit.Multiply(remaining));
+        }
+
+        return Exact(part, total, pending);
+    }
+
+    /// <summary>
+    /// The one unit cost the dispatch lines of a label stamped in this currency: a known kilogram stamp's exact unit, or a
+    /// base-unit stamp's recorded unit cost. Lines that disagree, or any line without a known stamp, give none.
+    /// </summary>
+    private static ExactCostRatio? DispatchUnit(IReadOnlyList<Dispatch> lines, Guid currency,
+        IReadOnlyDictionary<(Guid, int, Guid), MovementCostStampRow> stamps, int quantityKind)
+    {
+        ExactCostRatio? unit = null;
+        if (lines.Count == 0)
+        {
+            return null;
+        }
+
+        foreach (var dispatch in lines)
+        {
+            if (dispatch.Line.QuantityKind != quantityKind
+                || !stamps.TryGetValue((dispatch.Line.MovementId, dispatch.Line.LineNumber, currency), out var stamp))
+            {
+                return null;
+            }
+
+            ExactCostRatio? lineUnit;
+            try
+            {
+                lineUnit = quantityKind == 2
+                    ? stamp.QuantityKind == 2 && stamp.BaseUnitCost is >= 0m and { } baseUnit ? ExactCostRatio.Of(baseUnit) : null
+                    : stamp.QuantityKind == 1 && stamp.Status == (int)InventoryMovementCostStampStatusV1.Known
+                        && stamp.UnitCostPerKg is >= 0m
+                        ? InventoryExactCostRatioV1.Resolve(stamp.UnitCostPerKg, stamp.UnitCostRatioJson is { } ratio
+                            ? JsonSerializer.Deserialize<InventoryExactCostRatioV1>(ratio, CostJson) : null)
+                        : null;
+            }
+            catch (Exception exception) when (exception is JsonException or InvalidOperationException or ArgumentException)
+            {
+                lineUnit = null;
+            }
+
+            if (lineUnit is null || lineUnit.Sign < 0 || unit is not null && unit.CompareTo(lineUnit) != 0)
+            {
+                return null;
+            }
+
+            unit = lineUnit;
+        }
+
+        return unit;
+    }
+
+    private static InventoryCompanyStockValueComponentV1 Exact(InventoryCompanyStockValuePartV1 part, ExactCostRatio total,
+        int count) =>
+        total.TryToDecimal(out var value) && value >= 0m
+            ? InventoryCompanyStockValueComponentV1.ForValue(part, value, count)
+            : InventoryCompanyStockValueComponentV1.ForUnavailable(part, InventoryCompanyStockValueUnavailableCodesV1.NotExact,
+                null, null, count);
+
+    private static decimal LineQuantity(MovementLineStorageRow line) => line switch
+    {
+        MovementLineRow kilograms => kilograms.QuantityKg,
+        BaseUnitMovementLineRow baseUnit => baseUnit.BaseQuantity,
+        _ => throw new InvalidOperationException("Tanınmayan hareket satırı türü."),
+    };
+
+    private sealed record Acceptance(Guid TransferId, Guid LabelId, Guid LocationId, int CustodianKind, Guid CustodianId,
+        DateTimeOffset OccurredAtUtc, DateTimeOffset RecordedAtUtc);
+
+    private sealed record Dispatch(Guid TransferId, MovementLineStorageRow Line);
+
+    /// <summary>
+    /// The own on-hand positions (holder = the company), or the code that makes the on-hand part Unavailable: a position
+    /// mixing unit histories or a negative own total (the first such position in id order is named).
+    /// </summary>
+    private static string? OnHand(IReadOnlyList<BalanceStorageRow> balances, Guid company,
         out List<CompanyStockValueStock> stock, out Guid? location, out Guid? product)
     {
         stock = [];
         location = null;
         product = null;
-        var heldElsewhere = balances
-            .Where(row => !(row.CustodianKind == (int)StockPartyKind.Company && row.CustodianId == company) && Quantity(row) != 0m)
-            .OrderBy(row => row.LocationId).ThenBy(row => row.ProductId).FirstOrDefault();
-        if (heldElsewhere is not null)
-        {
-            (location, product) = (heldElsewhere.LocationId, heldElsewhere.ProductId);
-            return InventoryCompanyStockValueUnavailableCodesV1.OwnedStockHeldElsewhere;
-        }
-
-        foreach (var group in balances.GroupBy(row => (row.LocationId, row.ProductId)).OrderBy(group => group.Key.LocationId)
+        foreach (var group in balances
+                     .Where(row => row.CustodianKind == (int)StockPartyKind.Company && row.CustodianId == company)
+                     .GroupBy(row => (row.LocationId, row.ProductId)).OrderBy(group => group.Key.LocationId)
                      .ThenBy(group => group.Key.ProductId))
         {
             var keys = group.Where(row => Quantity(row) != 0m).Select(UnitKey).Distinct().ToArray();
@@ -127,7 +315,7 @@ internal sealed class InventoryCompanyStockValueReadPort(
             }
         }
 
-        return inTransit ? InventoryCompanyStockValueUnavailableCodesV1.StockInTransit : null;
+        return null;
     }
 
     /// <summary>

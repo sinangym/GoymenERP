@@ -1,8 +1,9 @@
 namespace GoymenERP.Modules.Inventory.Application;
 
 /// <summary>
-/// İP-08 / M1b: the CURRENT value of the server-resolved company's own on-hand stock, owned and computed by Inventory
-/// (#1189 7871442056: prova-2 compares the current value; the dated value is January). Contract version 1 facts are pinned
+/// İP-08 / M1b: the CURRENT value of the server-resolved company's own stock, owned and computed by Inventory
+/// (#1189 7871442056: prova-2 compares the current value; the dated value is January; #1189 7874504093: total = on hand +
+/// held elsewhere at the recorded cost + in transit at the dispatch cost). Contract version 1 facts are pinned
 /// by <c>InventoryCompanyStockValueReadContractTests</c>.
 /// </summary>
 public static class InventoryCompanyStockValueReadContractV1
@@ -16,10 +17,12 @@ public static class InventoryCompanyStockValueReadContractV1
     public const string CostBasis = InventoryAverageCostReadContractV1.CostBasis;
 
     /// <summary>
-    /// Σ over the company's own on-hand positions (owner and holder = the company, KLN-D84) of the position's owner-pool value:
-    /// priced quantity × the pool's recorded average (<c>ExactAverageCostPool.Value</c>), exact, never rounded.
+    /// On hand: Σ over the company's own on-hand positions (owner and holder = the company, KLN-D84) of the owner-pool value,
+    /// priced quantity × the pool's recorded average (<c>ExactAverageCostPool.Value</c>). Held elsewhere: the held quantity ×
+    /// the unit cost the transfer dispatch that took it there stamped. In transit: the pending dispatched quantity × that
+    /// dispatch line's stamped unit cost. Exact, never rounded (rounding to the ledger scale is the consumer's comparison rule).
     /// </summary>
-    public const string Aggregation = "own-on-hand-positions-owner-pool-value";
+    public const string Aggregation = "on-hand-pool-value+held-elsewhere-dispatch-stamp+in-transit-dispatch-stamp";
 
     /// <summary>
     /// The disclosure permission Inventory measures itself (AI-D45 "maliyet görme izni"): company-wide
@@ -42,7 +45,7 @@ public enum InventoryCompanyStockValuationStatusV1
     Unavailable = 2,
 }
 
-/// <summary>Why one currency's value cannot be told. Unknown is never a zero and never a partial sum.</summary>
+/// <summary>Why one part of a currency's value cannot be told. Unknown is never a zero and never a partial sum.</summary>
 public static class InventoryCompanyStockValueUnavailableCodesV1
 {
     /// <summary>Stock is on hand without a known pool of the currency that covers exactly that stock.</summary>
@@ -57,12 +60,6 @@ public static class InventoryCompanyStockValueUnavailableCodesV1
     /// <summary>The exact total is not a terminating decimal (no rounding is chosen here).</summary>
     public const string NotExact = "stock_value_not_exact";
 
-    /// <summary>The company's own goods are held by a counterparty (subcontractor, consignment out): no owner pool prices them.</summary>
-    public const string OwnedStockHeldElsewhere = "owned_stock_held_elsewhere";
-
-    /// <summary>A transfer is dispatched and not fully accepted: its goods are in no on-hand position.</summary>
-    public const string StockInTransit = "stock_in_transit";
-
     /// <summary>A position mixes kilogram and base-unit, or different base-unit, histories.</summary>
     public const string MixedUnitHistory = "mixed_unit_history";
 
@@ -70,33 +67,125 @@ public static class InventoryCompanyStockValueUnavailableCodesV1
     public const string NegativeStock = InventoryAverageCostUnreadableCodesV1.NegativeStock;
 
     /// <summary>
-    /// Every code a valuation can carry: the ones above and a pool's own unreadable reason
+    /// Goods the company owns but a counterparty holds have no known recorded cost: they did not arrive there through a
+    /// transfer whose dispatch stamped a known cost in this currency (#1189 7874504093 (3)).
+    /// </summary>
+    public const string HeldElsewhereCostUnknown = "held_elsewhere_cost_unknown";
+
+    /// <summary>A pending transfer line has no known dispatch cost stamp in this currency (#1189 7874504093 (4)).</summary>
+    public const string TransitDispatchCostUnknown = "transit_dispatch_cost_unknown";
+
+    /// <summary>
+    /// Every code a part can carry: the ones above and a pool's own unreadable reason
     /// (<see cref="InventoryAverageCostUnreadableCodesV1.All"/>).
     /// </summary>
     public static IReadOnlySet<string> All { get; } = new HashSet<string>(
-        new[] { UncostedStock, PoolWithoutStock, UnitMismatch, NotExact, OwnedStockHeldElsewhere, StockInTransit,
-            MixedUnitHistory, NegativeStock }.Concat(InventoryAverageCostUnreadableCodesV1.All), StringComparer.Ordinal);
+        new[] { UncostedStock, PoolWithoutStock, UnitMismatch, NotExact, MixedUnitHistory, NegativeStock,
+            HeldElsewhereCostUnknown, TransitDispatchCostUnknown }.Concat(InventoryAverageCostUnreadableCodesV1.All),
+        StringComparer.Ordinal);
+}
+
+/// <summary>The three parts of the company's stock value (#1189 7874504093): total = on hand + held elsewhere + in transit.</summary>
+public enum InventoryCompanyStockValuePartV1
+{
+    /// <summary>Own goods the company itself holds, at their owner cost pools ("elde").</summary>
+    OnHand = 1,
+
+    /// <summary>Own goods a counterparty holds (subcontractor, consignment), at the recorded dispatch cost ("dışarıda").</summary>
+    HeldElsewhere = 2,
+
+    /// <summary>Own goods of a dispatched, not yet accepted transfer, at the dispatch cost stamp ("yolda").</summary>
+    InTransit = 3,
+}
+
+/// <summary>One part's value in one currency: a known exact amount, or a code and the first place it was found.</summary>
+public sealed record InventoryCompanyStockValueComponentV1
+{
+    private InventoryCompanyStockValueComponentV1(InventoryCompanyStockValuePartV1 part,
+        InventoryCompanyStockValuationStatusV1 status, decimal? amount, string? code, Guid? locationId, Guid? productId,
+        int positionCount)
+    {
+        Part = part;
+        Status = status;
+        Amount = amount;
+        UnavailableCode = code;
+        UnavailableLocationId = locationId;
+        UnavailableProductId = productId;
+        PositionCount = positionCount;
+    }
+
+    public InventoryCompanyStockValuePartV1 Part { get; }
+
+    public InventoryCompanyStockValuationStatusV1 Status { get; }
+
+    /// <summary>Only with a value: exact, non-negative, never rounded.</summary>
+    public decimal? Amount { get; }
+
+    public string? UnavailableCode { get; }
+
+    public Guid? UnavailableLocationId { get; }
+
+    public Guid? UnavailableProductId { get; }
+
+    /// <summary>The positions (on hand, held elsewhere) or pending transfer lines (in transit) the part covers.</summary>
+    public int PositionCount { get; }
+
+    public static InventoryCompanyStockValueComponentV1 ForValue(InventoryCompanyStockValuePartV1 part, decimal amount,
+        int positionCount)
+    {
+        RequirePart(part);
+        if (amount < 0m)
+        {
+            throw new ArgumentOutOfRangeException(nameof(amount), "A stock value is never negative.");
+        }
+
+        ArgumentOutOfRangeException.ThrowIfNegative(positionCount);
+        return new(part, InventoryCompanyStockValuationStatusV1.Value, amount, null, null, null, positionCount);
+    }
+
+    public static InventoryCompanyStockValueComponentV1 ForUnavailable(InventoryCompanyStockValuePartV1 part, string code,
+        Guid? locationId, Guid? productId, int positionCount)
+    {
+        RequirePart(part);
+        if (!InventoryCompanyStockValueUnavailableCodesV1.All.Contains(code))
+        {
+            throw new ArgumentOutOfRangeException(nameof(code), "Unknown unavailable code.");
+        }
+
+        ArgumentOutOfRangeException.ThrowIfNegative(positionCount);
+        return new(part, InventoryCompanyStockValuationStatusV1.Unavailable, null, code, locationId, productId, positionCount);
+    }
+
+    private static void RequirePart(InventoryCompanyStockValuePartV1 part)
+    {
+        if (!Enum.IsDefined(part))
+        {
+            throw new ArgumentOutOfRangeException(nameof(part));
+        }
+    }
 }
 
 /// <summary>
-/// One currency's current value of the whole own on-hand stock. Currencies are parallel valuations of the SAME stock
-/// (Inventory keeps a pool per cost currency): they are never added or converted. <see cref="IsCompanyBaseCurrency"/>
-/// marks the company-base-currency valuation (<see cref="InventoryCompanyWideAverageCostReadContractV1.CostCurrencyBasis"/>).
+/// One currency's current value of the company's own stock: <see cref="Amount"/> = on hand + held elsewhere + in transit,
+/// known only when every part is known (otherwise Unavailable with the first unavailable part's code, in part order).
+/// Currencies are parallel valuations of the SAME stock (Inventory keeps a pool and a stamp per cost currency): they are
+/// never added or converted. <see cref="IsCompanyBaseCurrency"/> marks the company-base-currency valuation
+/// (<see cref="InventoryCompanyWideAverageCostReadContractV1.CostCurrencyBasis"/>).
 /// </summary>
 public sealed record InventoryCompanyStockValuationV1
 {
     private InventoryCompanyStockValuationV1(Guid currencyId, bool isCompanyBaseCurrency,
-        InventoryCompanyStockValuationStatusV1 status, decimal? amount, string? unavailableCode, Guid? locationId,
-        Guid? productId, int positionCount)
+        IReadOnlyList<InventoryCompanyStockValueComponentV1> components)
     {
         CurrencyId = currencyId;
         IsCompanyBaseCurrency = isCompanyBaseCurrency;
-        Status = status;
-        Amount = amount;
-        UnavailableCode = unavailableCode;
-        UnavailableLocationId = locationId;
-        UnavailableProductId = productId;
-        PositionCount = positionCount;
+        Components = components;
+        var gap = components.FirstOrDefault(component => component.Status != InventoryCompanyStockValuationStatusV1.Value);
+        Status = gap is null ? InventoryCompanyStockValuationStatusV1.Value : InventoryCompanyStockValuationStatusV1.Unavailable;
+        Amount = gap is null ? components.Sum(component => component.Amount!.Value) : null;
+        UnavailableCode = gap?.UnavailableCode;
+        UnavailableLocationId = gap?.UnavailableLocationId;
+        UnavailableProductId = gap?.UnavailableProductId;
     }
 
     public Guid CurrencyId { get; }
@@ -105,53 +194,38 @@ public sealed record InventoryCompanyStockValuationV1
 
     public InventoryCompanyStockValuationStatusV1 Status { get; }
 
-    /// <summary>Only with <see cref="InventoryCompanyStockValuationStatusV1.Value"/>: exact, non-negative.</summary>
+    /// <summary>Only with <see cref="InventoryCompanyStockValuationStatusV1.Value"/>: the exact sum of the three parts.</summary>
     public decimal? Amount { get; }
 
-    /// <summary>Only with <see cref="InventoryCompanyStockValuationStatusV1.Unavailable"/>: one of <see cref="InventoryCompanyStockValueUnavailableCodesV1.All"/>.</summary>
     public string? UnavailableCode { get; }
 
     public Guid? UnavailableLocationId { get; }
 
     public Guid? UnavailableProductId { get; }
 
-    /// <summary>The own on-hand positions the valuation covers (0 when no stock is on hand).</summary>
-    public int PositionCount { get; }
+    /// <summary>Exactly one component per part, in part order (on hand, held elsewhere, in transit).</summary>
+    public IReadOnlyList<InventoryCompanyStockValueComponentV1> Components { get; }
 
-    public static InventoryCompanyStockValuationV1 ForValue(Guid currencyId, bool isCompanyBaseCurrency, decimal amount,
-        int positionCount)
-    {
-        RequireCurrency(currencyId);
-        if (amount < 0m)
-        {
-            throw new ArgumentOutOfRangeException(nameof(amount), "A stock value is never negative.");
-        }
+    public InventoryCompanyStockValueComponentV1 Part(InventoryCompanyStockValuePartV1 part) =>
+        Components.Single(component => component.Part == part);
 
-        ArgumentOutOfRangeException.ThrowIfNegative(positionCount);
-        return new(currencyId, isCompanyBaseCurrency, InventoryCompanyStockValuationStatusV1.Value, amount, null, null, null,
-            positionCount);
-    }
-
-    public static InventoryCompanyStockValuationV1 ForUnavailable(Guid currencyId, bool isCompanyBaseCurrency, string code,
-        Guid? locationId, Guid? productId, int positionCount)
-    {
-        RequireCurrency(currencyId);
-        if (!InventoryCompanyStockValueUnavailableCodesV1.All.Contains(code))
-        {
-            throw new ArgumentOutOfRangeException(nameof(code), "Unknown unavailable code.");
-        }
-
-        ArgumentOutOfRangeException.ThrowIfNegative(positionCount);
-        return new(currencyId, isCompanyBaseCurrency, InventoryCompanyStockValuationStatusV1.Unavailable, null, code,
-            locationId, productId, positionCount);
-    }
-
-    private static void RequireCurrency(Guid currencyId)
+    public static InventoryCompanyStockValuationV1 Of(Guid currencyId, bool isCompanyBaseCurrency,
+        IEnumerable<InventoryCompanyStockValueComponentV1> components)
     {
         if (currencyId == Guid.Empty)
         {
             throw new ArgumentException("The currency is named.", nameof(currencyId));
         }
+
+        ArgumentNullException.ThrowIfNull(components);
+        var ordered = components.ToArray();
+        if (ordered.Any(component => component is null)
+            || !ordered.Select(component => component.Part).Order().SequenceEqual(Enum.GetValues<InventoryCompanyStockValuePartV1>()))
+        {
+            throw new ArgumentException("Exactly one component per part.", nameof(components));
+        }
+
+        return new(currencyId, isCompanyBaseCurrency, [.. ordered.OrderBy(component => component.Part)]);
     }
 }
 
@@ -213,8 +287,8 @@ public sealed record InventoryCompanyStockValueAnswerV1
 }
 
 /// <summary>
-/// Read port V1, owned and implemented by Inventory: the current value of the server-resolved company's own on-hand stock
-/// per cost currency. Unlike the per-product average-cost ports it measures its own disclosure permission
+/// Read port V1, owned and implemented by Inventory: the current value of the server-resolved company's own stock (on hand,
+/// held elsewhere, in transit) per cost currency. Unlike the per-product average-cost ports it measures its own disclosure permission
 /// (<see cref="InventoryCompanyStockValueReadContractV1.Permission"/>, company-wide) for the server's actor before and after
 /// reading; the company is never a parameter. It reads only that company's rows, untracked, and writes nothing.
 /// </summary>
