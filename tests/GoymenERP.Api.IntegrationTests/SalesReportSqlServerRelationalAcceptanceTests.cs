@@ -44,7 +44,7 @@ namespace GoymenERP.Api.IntegrationTests;
 /// the approved GDC kilogram (Ö1/Ö2); the currency Turkish lira. SENTETIK / NOT_ENV.
 /// </para>
 /// </summary>
-public sealed class SalesReportSqlServerRelationalAcceptanceTests
+public sealed partial class SalesReportSqlServerRelationalAcceptanceTests
 {
     private static readonly Guid CompanyA = TestCompanyIds.CompanyA;
     private static readonly Guid CompanyB = TestCompanyIds.CompanyB;

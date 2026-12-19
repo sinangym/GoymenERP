@@ -133,6 +133,8 @@ const REQUIRED_COLUMNS: Readonly<Record<string, readonly string[]>> = {
   'party-balances': ['companyAccountId', 'currencyId'],
   // YOL-D144: a label row and its allocation rows share the label; the row kind and the allocation tell them apart.
   'ready-stock': ['rowKind', 'labelId', 'allocationId'],
+  // YOL-D143: a shipment report row is one order line.
+  shipments: ['orderId', 'salesOrderLineId'],
 }
 
 export function requiredColumns(reportId: string): readonly string[] {

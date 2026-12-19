@@ -35,6 +35,7 @@ public sealed class ReportingServiceV1(
     IReportingCustomerReturnSourceV1 customerReturns,
     IReportingPartyBalanceSourceV1 partyBalances,
     IReportingReadyStockSourceV1 readyStock,
+    IReportingShipmentSourceV1 shipments,
     IAuditEventCollector audit,
     ICorrelationContext correlation,
     TimeProvider time) : IReportingServiceV1
@@ -117,6 +118,7 @@ public sealed class ReportingServiceV1(
             ReportingCatalogV1.ReceivableAgingSummary => await ReceivableAgingSummaryAsync(actor, report, set, page, pageSize, cancellationToken),
             ReportingCatalogV1.PartyBalances => await PartyBalancesAsync(actor, report, set, page, pageSize, cancellationToken),
             ReportingCatalogV1.ReadyStock => await ReadyStockAsync(actor, report, set, page, pageSize, cancellationToken),
+            ReportingCatalogV1.Shipments => await ShipmentsAsync(actor, report, set, page, pageSize, cancellationToken),
             _ => throw new ReportingException(404, "not_found"),
         };
 
@@ -474,6 +476,116 @@ public sealed class ReportingServiceV1(
 
         static string? Pieces(int? value) => value?.ToString(CultureInfo.InvariantCulture);
         static string Count(long value) => value.ToString(CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    /// YOL-D143 / S-22 (H-8, E-31): "Sevkiyat raporu" — every open sales order line with Sales' own ordered (accepted), shipped and
+    /// remaining quantities (the API-41 open-order computation) and the stock allocated to it ("hazır", #1189 7871425141 md.2), exactly
+    /// as the owners answer them. Each line's figures are checked, never recomputed: a measured line carries four non-negative
+    /// invariant numbers in its order unit whose remainder is either zero or ordered − shipped (API-41's rule); an unmeasured line
+    /// carries none (its reason is shown, never zero); the allocation state agrees with its kilograms and count. Order quantities and
+    /// the allocated kilograms are never added together or converted (different units are different columns). Any malformed owner
+    /// row fails the whole report (503); more lines than one run may read is refused (never a cut list). Rows are ordered by order
+    /// number, line number and line; a page is a slice of that whole list; the summary is the whole report's.
+    /// </summary>
+    private async Task<ReportingTableV1> ShipmentsAsync(Actor actor, ReportingReportDefinitionV1 report, ReportingParameterSetV1 set,
+        int page, int pageSize, CancellationToken cancellationToken)
+    {
+        var answer = await shipments.ReadAsync(actor.CompanyId, cancellationToken);
+        RequireStill(actor);
+        RequireFound(answer.Outcome, answer.CompanyId, actor);
+        if (answer.TooManyLines) throw new ReportingException(503, ReportingProblemCodesV1.SourceTooManyLines);
+        var lines = new HashSet<Guid>();
+        var orders = new HashSet<Guid>();
+        int unmeasured = 0, unreadable = 0, allocatedLines = 0;
+        decimal readyKg = 0;
+        foreach (var line in answer.Lines)
+        {
+            if (line.OrderId == Guid.Empty || line.LineId == Guid.Empty || line.PartyId == Guid.Empty || line.CompanyAccountId == Guid.Empty
+                || line.ProductId == Guid.Empty || line.LineNumber < 1 || string.IsNullOrWhiteSpace(line.OrderNumber)
+                || string.IsNullOrWhiteSpace(line.PartyCode) || string.IsNullOrWhiteSpace(line.PartyName)
+                || string.IsNullOrWhiteSpace(line.ProductCode) || string.IsNullOrWhiteSpace(line.UnitCode) || !lines.Add(line.LineId)
+                || !ShipmentLineIsWellFormed(line))
+                throw new ReportingException(503, ReportingProblemCodesV1.SourceUnavailable);
+            orders.Add(line.OrderId);
+            if (line.MeasureState != ShipmentMeasured) unmeasured++;
+            if (line.ReadyState == ShipmentReadyUnreadable) unreadable++;
+            if (line.ReadyState == ShipmentReadyAllocated)
+            {
+                allocatedLines++;
+                readyKg += OwnerNumber(line.ReadyKg!);
+            }
+        }
+
+        // One order is one customer: two lines of an order under two customers is not an owner answer.
+        if (answer.Lines.GroupBy(line => line.OrderId).Any(order => order.Select(line => (line.PartyId, line.CompanyAccountId)).Distinct().Count() > 1))
+            throw new ReportingException(503, ReportingProblemCodesV1.SourceUnavailable);
+        var rows = answer.Lines
+            .OrderBy(line => line.OrderNumber, StringComparer.Ordinal).ThenBy(line => line.LineNumber).ThenBy(line => line.LineId)
+            .Select(line => (IReadOnlyList<string?>)
+            [
+                line.OrderNumber, line.OrderId.ToString("D"), line.OrderDate is { } day ? DateText(day) : null,
+                line.RequestedDeliveryDate is { } requested ? DateText(requested) : null, line.PartyCode, line.PartyName,
+                line.PartyId.ToString("D"), line.CompanyAccountId.ToString("D"), line.LineNumber.ToString(CultureInfo.InvariantCulture),
+                line.LineId.ToString("D"), line.ProductCode, line.ProductName, line.ProductId.ToString("D"), line.UnitCode,
+                Quantity(line.OrderedQuantity), Quantity(line.ShippedQuantity), Quantity(line.RemainingQuantity), Quantity(line.ReadyKg),
+                line.ReadyAllocationCount?.ToString(CultureInfo.InvariantCulture), line.ReadyState, Quantity(line.AwaitingAcceptanceQuantity),
+                Flag(line.CompletedWithinTolerance), line.MeasureState,
+            ]).ToArray();
+        var skip = (long)(page - 1) * pageSize;
+        var slice = rows.Skip((int)Math.Min(skip, int.MaxValue)).Take(pageSize).ToArray();
+        return Table(actor, report, set, slice, page, pageSize, skip + slice.Length < rows.Length,
+        [
+            new ReportingSummaryItemV1("shipmentOrders", Count(orders.Count)), new ReportingSummaryItemV1("shipmentLines", Count(lines.Count)),
+            new ReportingSummaryItemV1("unmeasuredLines", Count(unmeasured)), new ReportingSummaryItemV1("readyLines", Count(allocatedLines)),
+            new ReportingSummaryItemV1("readyKgTotal", Number(readyKg)), new ReportingSummaryItemV1("readyUnreadableLines", Count(unreadable)),
+            new ReportingSummaryItemV1("pageRows", Count(slice.Length)),
+        ], []);
+
+        static string? Quantity(string? value) => value is null ? null : Number(OwnerNumber(value));
+        static string Count(int value) => value.ToString(CultureInfo.InvariantCulture);
+    }
+
+    private const string ShipmentMeasured = "Measured";
+    private const string ShipmentReadyAllocated = "Allocated";
+    private const string ShipmentReadyNone = "None";
+    private const string ShipmentReadyUnreadable = "Unreadable";
+    private static readonly string[] ShipmentUnmeasuredReasons = ["PendingReapproval", "TolerancePolicyUnavailable", "DeliveryAnswerInvalid"];
+
+    /// <summary>
+    /// The owners' line shape. Measured: ordered, shipped, remaining and awaiting are non-negative invariant numbers and the remainder
+    /// is zero or exactly ordered − shipped (API-41: nothing open when shipped in full or completed within the tolerance); "completed
+    /// within the tolerance" only with nothing remaining. Unmeasured (a known reason): no quantity and no completion. Allocated: more
+    /// than zero kilograms in at least one allocation; None: "0" in none; Unreadable: no figure.
+    /// </summary>
+    private static bool ShipmentLineIsWellFormed(ReportingShipmentSourceLineV1 line)
+    {
+        bool measureOk;
+        if (line.MeasureState == ShipmentMeasured)
+        {
+            if (line is not { OrderedQuantity: { } orderedText, ShippedQuantity: { } shippedText, RemainingQuantity: { } remainingText,
+                    AwaitingAcceptanceQuantity: { } awaitingText })
+                return false;
+            var (ordered, shipped, remaining, awaiting) = (OwnerNumber(orderedText), OwnerNumber(shippedText), OwnerNumber(remainingText),
+                OwnerNumber(awaitingText));
+            measureOk = ordered >= 0 && shipped >= 0 && remaining >= 0 && awaiting >= 0
+                && (remaining == 0 || remaining == ordered - shipped)
+                && (!line.CompletedWithinTolerance || remaining == 0);
+        }
+        else
+        {
+            measureOk = ShipmentUnmeasuredReasons.Contains(line.MeasureState, StringComparer.Ordinal)
+                && line is { OrderedQuantity: null, ShippedQuantity: null, RemainingQuantity: null, AwaitingAcceptanceQuantity: null,
+                    CompletedWithinTolerance: false };
+        }
+
+        return measureOk && line.ReadyState switch
+        {
+            ShipmentReadyAllocated => line.ReadyKg is { } kg && OwnerNumber(kg) > 0 && line.ReadyAllocationCount > 0,
+            ShipmentReadyNone => line.ReadyKg is { } kg && OwnerNumber(kg) == 0 && line.ReadyAllocationCount == 0,
+            ShipmentReadyUnreadable => line.ReadyKg is null && line.ReadyAllocationCount is null,
+            _ => false,
+        };
     }
 
     private const string ReadyStockLabelRow = "Label";

@@ -212,6 +212,55 @@ public sealed record ReportingReadyStockSourceV1(
     int BaseUnitLabelsNotListed,
     bool TooManyLabels);
 
+/// <summary>
+/// YOL-D143 / S-22 (H-8, E-31): "Sevkiyat raporu" — every open sales order line of the company with Sales' own ordered (accepted),
+/// shipped and remaining quantities (the API-41 open-order computation) and the stock allocated to the line ("hazır"). The report
+/// centre only checks the owners' figures and lays them out (never recomputed or converted).
+/// </summary>
+public interface IReportingShipmentSourceV1
+{
+    Task<ReportingShipmentSourceV1> ReadAsync(Guid companyId, CancellationToken cancellationToken = default);
+}
+
+/// <summary>
+/// One open order line. <paramref name="MeasureState"/> is <c>Measured</c> (the four quantities are Sales' exact texts in the order
+/// unit <paramref name="UnitCode"/>) or the reason Sales could not measure the line (the quantities are then null, never zero).
+/// <paramref name="ReadyState"/>: <c>Allocated</c> (active allocations hold <paramref name="ReadyKg"/> kg), <c>None</c> ("0", no
+/// active allocation) or <c>Unreadable</c> (the allocation owner did not answer for the order: no figure).
+/// <paramref name="OrderDate"/> is null for an unmeasured line (Sales names only the order and the line there).
+/// </summary>
+public sealed record ReportingShipmentSourceLineV1(
+    Guid OrderId,
+    string OrderNumber,
+    DateOnly? OrderDate,
+    DateOnly? RequestedDeliveryDate,
+    Guid PartyId,
+    Guid CompanyAccountId,
+    string PartyCode,
+    string PartyName,
+    Guid LineId,
+    int LineNumber,
+    Guid ProductId,
+    string ProductCode,
+    string ProductName,
+    string UnitCode,
+    string MeasureState,
+    string? OrderedQuantity,
+    string? ShippedQuantity,
+    string? RemainingQuantity,
+    string? AwaitingAcceptanceQuantity,
+    bool CompletedWithinTolerance,
+    string ReadyState,
+    string? ReadyKg,
+    int? ReadyAllocationCount);
+
+/// <summary><paramref name="TooManyLines"/>: more open lines than one run may read (refused, never a cut list).</summary>
+public sealed record ReportingShipmentSourceV1(
+    ReportingSourceOutcomeV1 Outcome,
+    Guid CompanyId,
+    IReadOnlyList<ReportingShipmentSourceLineV1> Lines,
+    bool TooManyLines);
+
 /// <summary>The label trace (recall / traceability) as the stock owner walks it.</summary>
 public interface IReportingRecallSourceV1
 {
@@ -317,8 +366,11 @@ public sealed record ReportingTrialBalanceSourceV1(
 /// <summary>Defaults registered by the module: a source the host has not replaced answers "not connected", never "nothing".</summary>
 public sealed class ReportingNotConnectedSourcesV1 : IReportingStockAgingSourceV1, IReportingOtifSourceV1, IReportingRecallSourceV1,
     IReportingIntercompanySourceV1, IReportingTrialBalanceSourceV1, IReportingPartyAgingSourceV1, IReportingCustomerReturnSourceV1,
-    IReportingPartyBalanceSourceV1, IReportingReadyStockSourceV1
+    IReportingPartyBalanceSourceV1, IReportingReadyStockSourceV1, IReportingShipmentSourceV1
 {
+    Task<ReportingShipmentSourceV1> IReportingShipmentSourceV1.ReadAsync(Guid companyId, CancellationToken cancellationToken) =>
+        Task.FromResult(new ReportingShipmentSourceV1(ReportingSourceOutcomeV1.NotConnected, companyId, [], false));
+
     Task<ReportingReadyStockSourceV1> IReportingReadyStockSourceV1.ReadAsync(Guid companyId, CancellationToken cancellationToken) =>
         Task.FromResult(new ReportingReadyStockSourceV1(ReportingSourceOutcomeV1.NotConnected, companyId, [], null, 0, false));
 

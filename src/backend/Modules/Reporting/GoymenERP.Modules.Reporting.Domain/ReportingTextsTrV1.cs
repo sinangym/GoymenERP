@@ -101,6 +101,18 @@ public static class ReportingTextsTrV1
         ["salesOrderId"] = "Sipariş kimliği",
         ["salesOrderLineId"] = "Sipariş satırı kimliği",
         ["allocationId"] = "Tahsis kimliği",
+        // YOL-D143: the shipment report.
+        ["orderDate"] = "Sipariş tarihi",
+        ["requestedDeliveryDate"] = "İstenen teslim tarihi",
+        ["productCode"] = "Ürün kodu",
+        ["productName"] = "Ürün adı",
+        ["remainingQuantity"] = "Kalan miktar",
+        ["readyKg"] = "Hazır (tahsisli) kg",
+        ["readyAllocationCount"] = "Tahsis sayısı",
+        ["readyState"] = "Hazır bilgisi",
+        ["awaitingAcceptanceQuantity"] = "Müşteri onayı bekleyen miktar",
+        ["completedWithinTolerance"] = "Tolerans içinde tamamlandı",
+        ["measureState"] = "Ölçüm durumu",
     };
 
     /// <summary>Source status labels; the same texts the report screen shows (reportingText.ts summaryLabels).</summary>
@@ -177,6 +189,23 @@ public static class ReportingTextsTrV1
                     ["sales.order-line"] = "Satış siparişi",
                     ["sales.subcontract-service-order-line"] = "Fason hizmet siparişi",
                     ["manufacturing.plan-input"] = "Üretim planı girdisi",
+                },
+            },
+            // YOL-D143: the shipment report's allocation and measurement states, as the report screen shows them.
+            [ReportingCatalogV1.Shipments] = new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.Ordinal)
+            {
+                ["readyState"] = new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["Allocated"] = "Tahsisli stok var",
+                    ["None"] = "Tahsisli stok yok",
+                    ["Unreadable"] = "Okunamadı (tahsis bilgisi alınamadı)",
+                },
+                ["measureState"] = new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["Measured"] = "Ölçüldü",
+                    ["PendingReapproval"] = "Ölçülemedi (revizyon karşılaştırılamıyor)",
+                    ["TolerancePolicyUnavailable"] = "Ölçülemedi (teslim toleransı okunamadı)",
+                    ["DeliveryAnswerInvalid"] = "Ölçülemedi (sevk bilgisi okunamadı)",
                 },
             },
         };

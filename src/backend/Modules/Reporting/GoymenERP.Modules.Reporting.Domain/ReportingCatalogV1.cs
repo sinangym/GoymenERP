@@ -63,6 +63,7 @@ public static class ReportingCatalogV1
     public const string ReceivableAgingSummary = "receivable-aging-summary";
     public const string PartyBalances = "party-balances";
     public const string ReadyStock = "ready-stock";
+    public const string Shipments = "shipments";
 
     public const string DirectionReceivable = "receivable";
     public const string DirectionPayable = "payable";
@@ -216,6 +217,28 @@ public static class ReportingCatalogV1
             Col("salesOrderId", ReportingColumnKindV1.Identifier), Col("salesOrderLineId", ReportingColumnKindV1.Identifier),
             Col("allocationId", ReportingColumnKindV1.Identifier),
         ]),
+        // YOL-D143 / S-22 (H-8, E-31): "Sevkiyat raporu" — per open sales order line the ordered (accepted) quantity, the shipped
+        // quantity and the remainder (Sales' own API-41 open-order computation, run over the whole company), and the stock
+        // allocated to the line ("hazır" = siparişe ayrılan stok, #1189 7871425141 md.2; Inventory's active allocation kilograms
+        // through the Sales-declared allocation port). Order quantities stay in the order line's unit; the allocation is in kg
+        // (a separate column, never converted). Gated as the open-order report (its report read) plus the party read (the customer
+        // code and name come from Counterparty). No parameter: every open line. No new permission.
+        new(Shipments, "sales", [ErpPermissions.SalesReportsRead, ErpPermissions.CounterpartyPartiesRead],
+        [],
+        [
+            Col("orderNumber", ReportingColumnKindV1.Text), Col("orderId", ReportingColumnKindV1.Identifier),
+            Col("orderDate", ReportingColumnKindV1.Date), Col("requestedDeliveryDate", ReportingColumnKindV1.Date),
+            Col("partyCode", ReportingColumnKindV1.Text), Col("partyName", ReportingColumnKindV1.Text),
+            Col("partyId", ReportingColumnKindV1.Identifier), Col("companyAccountId", ReportingColumnKindV1.Identifier),
+            Col("lineNumber", ReportingColumnKindV1.Number), Col("salesOrderLineId", ReportingColumnKindV1.Identifier),
+            Col("productCode", ReportingColumnKindV1.Text), Col("productName", ReportingColumnKindV1.Text),
+            Col("productId", ReportingColumnKindV1.Identifier), Col("unitCode", ReportingColumnKindV1.Text),
+            Col("orderedQuantity", ReportingColumnKindV1.Number), Col("shippedQuantity", ReportingColumnKindV1.Number),
+            Col("remainingQuantity", ReportingColumnKindV1.Number), Col("readyKg", ReportingColumnKindV1.Number),
+            Col("readyAllocationCount", ReportingColumnKindV1.Number), Col("readyState", ReportingColumnKindV1.Text),
+            Col("awaitingAcceptanceQuantity", ReportingColumnKindV1.Number),
+            Col("completedWithinTolerance", ReportingColumnKindV1.Flag), Col("measureState", ReportingColumnKindV1.Text),
+        ]),
     ];
 
     /// <summary>
@@ -232,6 +255,8 @@ public static class ReportingCatalogV1
         PartyBalances => ["companyAccountId", "currencyId"],
         // YOL-D144: a label row and its allocation rows share the label; the row kind and the allocation tell them apart.
         ReadyStock => ["rowKind", "labelId", "allocationId"],
+        // YOL-D143 (Sevkiyat raporu): a row is one order line.
+        Shipments => ["orderId", "salesOrderLineId"],
         _ => [],
     };
 

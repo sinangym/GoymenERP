@@ -1,4 +1,4 @@
-import { salesAllocationDetailPath } from '../sales/capabilities'
+import { salesAllocationDetailPath, salesDetailPath } from '../sales/capabilities'
 
 /**
  * YOL-D144: where a report's link cell leads (report id → column id → path builder). The builder gets the cell value and a reader
@@ -14,6 +14,10 @@ const LINKS: Readonly<Record<string, Readonly<Record<string, LinkBuilder>>>> = {
       const labelCode = cell('labelCode')
       return labelCode === null ? null : salesAllocationDetailPath(orderId, labelCode)
     },
+  },
+  // YOL-D143: the sales order of a shipment report line (its detail; the order screen measures its own read).
+  shipments: {
+    orderId: (orderId) => salesDetailPath(orderId),
   },
 }
 

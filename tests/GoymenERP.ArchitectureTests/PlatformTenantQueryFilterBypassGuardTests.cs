@@ -819,7 +819,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // B2c-3 P2-2 (Issue #1189): the service-line Unavailable read fact renamed to the included-quantity fact (770a6c10… -> 8b1d5e73…).
                 // B2c-3 realization (Issue #1189): +1 service-only user-closure fact, ordinal-sorted (8b1d5e73… -> 20b7e116…).
                 // KLN-D126 customer return report: +1 report read port fact, ordinal-sorted (20b7e116… -> 8d4f9e0e…).
-                "8d4f9e0ea9383f25190ca5462a8b609342028ed72a879c13da1c020896611958",
+                // YOL-D143 shipment report: +1 Sales shipment report read port fact, ordinal-sorted (8d4f9e0e… -> 3e664820…).
+                "3e664820aa2a486e37702cd4e61d6d469c987df5ab25ac42a2fa85c859d06849",
 
             // work
             // JV03: the five ordinal desired-state storage SQL facts are mandatory and skip-free.
@@ -1854,7 +1855,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // tren-10 (#1345 receivable-aging-summary: ReceivableAgingSummaryAsync + shared AgingGroupsAsync read helper): re-fingerprinted 3ef45976 -> 4b7aa9b2; .Find stays 8, ReportingDbContext result sites 26 -> 27 (see the construction entry); the added code only reads through the existing IReportingPartyAgingSourceV1 port (no SaveChanges, no raw SQL).
                 // YOL-D143 (party-balances: PartyBalancesAsync + row shape check): re-fingerprinted 4b7aa9b2 -> 0217552c; .Find stays 8, ReportingDbContext result sites stay 27 (the summary items are explicit ReportingSummaryItemV1 constructions); the added code only reads through the new IReportingPartyBalanceSourceV1 port (no SaveChanges, no raw SQL).
                 // YOL-D144 (ready-stock: ReadyStockAsync + row/piece shape check): re-fingerprinted 0217552c -> 4f9f633b; .Find stays 8, ReportingDbContext result sites stay 27 (explicit ReportingSummaryItemV1 constructions); no database call added.
-                ["src/backend/Modules/Reporting/GoymenERP.Modules.Reporting.Infrastructure/ReportingServiceV1.cs"] = new("4f9f633b04f56621287ccd64a77324b09fb77e84cdf8675505a7ccb66992b3dd", new Dictionary<string, int>(StringComparer.Ordinal) { [".Find"] = 8 }),
+                // YOL-D143 (shipments: ShipmentsAsync + line shape check): re-fingerprinted 4f9f633b -> ba5ecaf3; .Find stays 8, ReportingDbContext result sites stay 27 (explicit ReportingSummaryItemV1 constructions); the added code only reads through the new IReportingShipmentSourceV1 port (no SaveChanges, no raw SQL).
+                ["src/backend/Modules/Reporting/GoymenERP.Modules.Reporting.Infrastructure/ReportingServiceV1.cs"] = new("ba5ecaf301d072b4c151e17fbca2dfe86bf38c416b7c674ab945893b98864e7d", new Dictionary<string, int>(StringComparer.Ordinal) { [".Find"] = 8 }),
                 // Native owner target-typed result constructions only; empty direct API set, no raw SQL/owned connection; K3 pending.
                 // Two packaged-catalog Find calls and DbException fail-closed mapping, no generic database read; K3 pending.
                 // A11: fresh authority after SaveChanges, before native commit; same two Find calls and DbCommon import.
@@ -1870,7 +1872,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Re-fingerprinted for KLN-D126: the not-connected customer return source default (TryAdd); tokens unchanged (0cbb21d6… -> bee6cf88…).
                 // YOL-D143: the not-connected party balance source default (TryAdd); tokens unchanged (bee6cf88… -> 3696f671…).
                 // YOL-D144: the not-connected ready-stock source default (TryAdd); tokens unchanged (3696f671… -> eced147a…).
-                ["src/backend/Modules/Reporting/GoymenERP.Modules.Reporting.Infrastructure/ReportingModuleExtensions.cs"] = new("eced147a4a7c0cc8b4ec45cb59a9af38cb81e9fe5754eb170c88e27e419b62c6",
+                // YOL-D143: the not-connected shipment source default (TryAdd); tokens unchanged (eced147a… -> 21c6bc10…).
+                ["src/backend/Modules/Reporting/GoymenERP.Modules.Reporting.Infrastructure/ReportingModuleExtensions.cs"] = new("21c6bc10a0134cac8e4ed69475652b7150d0df0316a450a33b9cb74b6040551a",
                     new Dictionary<string, int>(StringComparer.Ordinal) { ["MigrateAsync"] = 1, ["EnsureCreatedAsync"] = 1 }),
                 // Train-2 source pin only; semantic K3 acceptance pending. Native same-company borrowed transaction and participant/lock port only; no owned connection or general SQL.
                 ["src/backend/GoymenERP.Api/PurchasingRuntime/PurchaseUnorderedPhysicalReceiptHostV1.cs"] =
@@ -4041,7 +4044,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // Re-fingerprinted for tren-1 W5 (integration): the seven team merges combined; value from the guard output (dbb50d2c… -> 1944e0bd…).
                 // Source candidate cf039b3eb: measured ff79e120 -> 898c6efd; semantic K3 acceptance remains pending.
                         // Re-fingerprinted for KLN-D126: the customer return report read port is a DI-only registration; reviewed tokens unchanged (898c6efd… -> 8d37730c…).
-                        "8d37730ce36b9ec1dda16db08ba9279541aaf279baf9faf758f6a45c718f7f88",
+                        // Re-fingerprinted for YOL-D143: the shipment report read port (the draft service) is a DI-only registration; reviewed tokens unchanged (8d37730c… -> c7d2f70e…).
+                        "c7d2f70e61df603dfb7f6e13c6be331ccf8dbbe49232828cd68fd8ff2ba4eea7",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["EnsureCreatedAsync"] = 1,
