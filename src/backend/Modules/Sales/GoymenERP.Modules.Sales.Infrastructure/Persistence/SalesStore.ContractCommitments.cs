@@ -1,0 +1,381 @@
+using System.Text.Json;
+using GoymenERP.Modules.Audit.Application.Contracts;
+using GoymenERP.Modules.Sales.Application.Contracts;
+using GoymenERP.Modules.Sales.Domain.SalesContracts;
+using Microsoft.EntityFrameworkCore;
+
+namespace GoymenERP.Modules.Sales.Infrastructure.Persistence;
+
+/// <summary>
+/// AG-079 / AG-108 (SAT-D524, K-04): the bağlantı half of the Sales store. The attempt rules are the contract's (ADR-011 §2–§8) in
+/// the commitment's own attempt table. One save writes the ledger (allocated total + version), the appended allocation revisions,
+/// the attempt and the audit event. The ledger's <c>Version</c> is the optimistic token: two concurrent binds of the same contract
+/// both read version v, only one update of v commits and the other is the save's concurrent change (nothing of it is stored).
+/// CK_ContractCommitments_Quantity refuses a bound total above the bağlantı in SQL as well. Sales writes only its own tables.
+/// </summary>
+public sealed partial class SalesStore : ISalesContractCommitmentStore
+{
+    private const string CommitmentEntityType = "Sales.ContractCommitment";
+
+    public async Task<SalesContractCommitmentReplay?> FindCommitmentReplayAsync(SalesDraftWriteEnvelope envelope, string requestHash,
+        string commandName, CancellationToken cancellationToken = default)
+    {
+        RequireEnvelope(envelope);
+        RequireHash(requestHash);
+        RequireCommitmentCommand(commandName);
+        RequireResolvedCompany();
+        var attempt = await FindCommitmentAttemptAsync(commandName, IdempotencyKeyHash(envelope.IdempotencyKey), cancellationToken);
+        if (attempt is null)
+        {
+            return null;
+        }
+
+        RequireSameCommitmentRequest(attempt, envelope.ActorId.Trim(), requestHash);
+        return await ReadCommitmentReplayAsync(attempt, cancellationToken);
+    }
+
+    public async Task<SalesContractCommitmentStoreResult> StoreCommitmentAsync(SalesDraftWriteEnvelope envelope, string requestHash,
+        SalesContractCommitment commitment, SalesDraftStateAudit audit, CancellationToken cancellationToken = default)
+    {
+        RequireNoForeignReturnOrSelectedReadMutation();
+        ArgumentNullException.ThrowIfNull(commitment);
+        RequireContractAudit(audit);
+        RequireEnvelope(envelope);
+        RequireHash(requestHash);
+        var companyId = RequireResolvedCompany();
+        RequireCompany(commitment.CompanyId);
+        var keyHash = IdempotencyKeyHash(envelope.IdempotencyKey);
+        var actorId = envelope.ActorId.Trim();
+        var attempt = await FindCommitmentAttemptAsync(SalesContractCommitmentCommands.RecordV1, keyHash, cancellationToken);
+        if (attempt is not null)
+        {
+            return await ReplayCommitmentAttemptAsync(attempt, actorId, requestHash, cancellationToken);
+        }
+
+        if (commitment.Version != 1 || commitment.Revisions.Count != 0
+            || !string.Equals(commitment.CreatedBy, actorId, StringComparison.Ordinal)
+            || !await dbContext.Contracts.AsNoTracking().AnyAsync(row => row.Id == commitment.ContractId, cancellationToken))
+        {
+            throw new ArgumentException("Bağlantı şirketin var olan sözleşmesine, yazma zarfının aktörü adına, boş olarak kaydedilir.",
+                nameof(commitment));
+        }
+
+        // A second bağlantı of the same contract loses at the primary key (the save's concurrent change).
+        var now = timeProvider.GetUtcNow();
+        dbContext.ContractCommitments.Add(new ContractCommitmentRow
+        {
+            CompanyId = companyId,
+            ContractId = commitment.ContractId,
+            PartyId = commitment.PartyId,
+            CompanyAccountId = commitment.CompanyAccountId,
+            UnitId = commitment.UnitId,
+            CommittedQuantity = commitment.CommittedQuantity,
+            AllocatedQuantity = 0m,
+            CreatedBy = commitment.CreatedBy,
+            CreatedAtUtc = commitment.CreatedAtUtc,
+            Version = commitment.Version,
+            UpdatedAtUtc = commitment.UpdatedAtUtc,
+            CorrelationId = envelope.CorrelationId.Trim(),
+        });
+        dbContext.ContractCommitmentAttempts.Add(NewCommitmentAttempt(companyId, SalesContractCommitmentCommands.RecordV1, keyHash,
+            requestHash, actorId, AttemptOutcomeRecorded, commitment.ContractId, null, envelope.CorrelationId, now));
+        EnqueueCommitmentAudit(envelope, companyId, audit, commitment, null, "{}", []);
+        await SaveAsync(cancellationToken);
+        return new SalesContractCommitmentStoreResult(commitment, SalesDraftWriteOutcome.Recorded, envelope.CorrelationId.Trim());
+    }
+
+    public async Task<SalesContractCommitmentStoreResult?> ChangeCommitmentAsync(SalesDraftWriteEnvelope envelope, string requestHash,
+        string commandName, Guid contractId, Action<SalesContractCommitment, DateTimeOffset> mutate, SalesDraftStateAudit audit,
+        CancellationToken cancellationToken = default)
+    {
+        RequireNoForeignReturnOrSelectedReadMutation();
+        ArgumentNullException.ThrowIfNull(mutate);
+        RequireContractAudit(audit);
+        RequireEnvelope(envelope);
+        RequireHash(requestHash);
+        RequireCommitmentCommand(commandName);
+        if (commandName == SalesContractCommitmentCommands.RecordV1)
+        {
+            throw new ArgumentException("Kayıt kendi mağaza yöntemini kullanır.", nameof(commandName));
+        }
+
+        var companyId = RequireResolvedCompany();
+        var keyHash = IdempotencyKeyHash(envelope.IdempotencyKey);
+        var actorId = envelope.ActorId.Trim();
+        var attempt = await FindCommitmentAttemptAsync(commandName, keyHash, cancellationToken);
+        if (attempt is not null)
+        {
+            return await ReplayCommitmentAttemptAsync(attempt, actorId, requestHash, cancellationToken);
+        }
+
+        if (contractId == Guid.Empty)
+        {
+            return null;
+        }
+
+        var row = await dbContext.ContractCommitments.SingleOrDefaultAsync(candidate => candidate.ContractId == contractId,
+            cancellationToken);
+        if (row is null)
+        {
+            return null;
+        }
+
+        var item = await RestoreCommitmentAsync(row, tracked: true, cancellationToken);
+        var before = CommitmentAuditState(item);
+        var versionBefore = item.Version;
+        var countBefore = item.Revisions.Count;
+        var now = timeProvider.GetUtcNow();
+        mutate(item, now);
+        var appended = item.PendingRevisions;
+        if (appended.Count == 0 || item.Version != versionBefore + 1 || item.ContractId != row.ContractId || item.CompanyId != companyId
+            || item.Revisions.Count != countBefore + appended.Count
+            || appended.Any(revision => !string.Equals(revision.RecordedBy, actorId, StringComparison.Ordinal)))
+        {
+            throw new InvalidOperationException("Bağlantı değişikliği tam olarak bir sürüm ilerletir, aktörün adına sürüm ekler ve kaydı değiştirmez.");
+        }
+
+        row.AllocatedQuantity = item.AllocatedQuantity;
+        row.UpdatedAtUtc = item.UpdatedAtUtc;
+        row.Version = item.Version;
+        var sequence = countBefore;
+        foreach (var revision in appended)
+        {
+            dbContext.ContractAllocationRevisions.Add(new ContractAllocationRevisionRow
+            {
+                CompanyId = companyId,
+                AllocationId = revision.AllocationId,
+                Revision = revision.Revision,
+                Sequence = ++sequence,
+                ContractId = item.ContractId,
+                OrderId = revision.OrderId,
+                OrderLineId = revision.OrderLineId,
+                ProductId = revision.ProductId,
+                Quantity = revision.Quantity,
+                Delta = revision.Delta,
+                Change = (int)revision.Change,
+                RecordedBy = revision.RecordedBy,
+                RecordedAtUtc = revision.RecordedAtUtc,
+                Reason = revision.Reason,
+                CorrelationId = envelope.CorrelationId.Trim(),
+            });
+        }
+
+        dbContext.ContractCommitmentAttempts.Add(NewCommitmentAttempt(companyId, commandName, keyHash, requestHash, actorId,
+            AttemptOutcomeRecorded, item.ContractId, null, envelope.CorrelationId, now));
+        EnqueueCommitmentAudit(envelope, companyId, audit, item, versionBefore, before, appended);
+        await SaveAsync(cancellationToken);
+        return new SalesContractCommitmentStoreResult(item, SalesDraftWriteOutcome.Recorded, envelope.CorrelationId.Trim());
+    }
+
+    public async Task RecordCommitmentRefusalAsync(SalesDraftWriteEnvelope envelope, string requestHash, string commandName,
+        Guid contractId, SalesDraftTerminalRefusal refusal, CancellationToken cancellationToken = default)
+    {
+        RequireNoForeignReturnOrSelectedReadMutation();
+        ArgumentNullException.ThrowIfNull(refusal);
+        RequireEnvelope(envelope);
+        RequireHash(requestHash);
+        RequireCommitmentCommand(commandName);
+        if (commandName == SalesContractCommitmentCommands.RecordV1)
+        {
+            throw new ArgumentException("Yalnız bir tahsis komutu terminal ret kaydeder.", nameof(commandName));
+        }
+
+        var companyId = RequireResolvedCompany();
+        if (refusal.Status is < 400 or > 599 || string.IsNullOrWhiteSpace(refusal.Code) || refusal.Errors is null
+            || refusal.Errors.Any(error => error is null || string.IsNullOrWhiteSpace(error.Field) || string.IsNullOrWhiteSpace(error.Code)))
+        {
+            throw new ArgumentException("Terminal ret bir durum, bir kod ve tam alan hataları taşır.", nameof(refusal));
+        }
+
+        if (contractId == Guid.Empty)
+        {
+            throw new ArgumentException("Sözleşme kimliği boş olamaz.", nameof(contractId));
+        }
+
+        var keyHash = IdempotencyKeyHash(envelope.IdempotencyKey);
+        if (await FindCommitmentAttemptAsync(commandName, keyHash, cancellationToken) is not null)
+        {
+            throw Refused(SalesDraftStoreCodes.ConcurrentChange, "Bu anahtar zaten bir deneme taşıyor; tekrar onu alır.");
+        }
+
+        dbContext.ContractCommitmentAttempts.Add(NewCommitmentAttempt(companyId, commandName, keyHash, requestHash,
+            envelope.ActorId.Trim(), AttemptOutcomeRefused, contractId, JsonSerializer.Serialize(refusal, Json), envelope.CorrelationId,
+            timeProvider.GetUtcNow()));
+        await SaveAsync(cancellationToken);
+    }
+
+    public async Task<SalesContractCommitment?> FindCommitmentAsync(Guid contractId, CancellationToken cancellationToken = default)
+    {
+        RequireResolvedCompany();
+        var row = await dbContext.ContractCommitments.AsNoTracking()
+            .SingleOrDefaultAsync(candidate => candidate.ContractId == contractId, cancellationToken);
+        return row is null ? null : await RestoreCommitmentAsync(row, tracked: false, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<SalesContractCommitment>> ListCommitmentsAsync(int limit, CancellationToken cancellationToken = default)
+    {
+        RequireResolvedCompany();
+        if (limit < 1 || limit > SalesContractCommitmentApiV1.MaximumListed)
+        {
+            throw new ArgumentOutOfRangeException(nameof(limit));
+        }
+
+        var rows = await dbContext.ContractCommitments.AsNoTracking().OrderByDescending(row => row.CreatedAtUtc)
+            .ThenByDescending(row => row.ContractId).Take(limit).ToListAsync(cancellationToken);
+        var items = new List<SalesContractCommitment>(rows.Count);
+        foreach (var row in rows)
+        {
+            items.Add(await RestoreCommitmentAsync(row, tracked: false, cancellationToken));
+        }
+
+        return items;
+    }
+
+    private async Task<SalesContractCommitment> RestoreCommitmentAsync(ContractCommitmentRow row, bool tracked,
+        CancellationToken cancellationToken)
+    {
+        // The revisions are append-only and never tracked for change; the ledger row is the token.
+        _ = tracked;
+        var revisions = await dbContext.ContractAllocationRevisions.AsNoTracking()
+            .Where(candidate => candidate.ContractId == row.ContractId)
+            .OrderBy(candidate => candidate.Sequence)
+            .ToListAsync(cancellationToken);
+        if (revisions.Select((candidate, index) => candidate.Sequence == index + 1).Any(match => !match))
+        {
+            throw new InvalidOperationException("Kayıtlı bağlantı tahsis sırası kesintili.");
+        }
+
+        return SalesContractCommitment.Restore(row.ContractId, row.CompanyId, row.PartyId, row.CompanyAccountId, row.UnitId,
+            row.CommittedQuantity, row.AllocatedQuantity, row.CreatedBy, row.CreatedAtUtc, row.Version, row.UpdatedAtUtc,
+            [.. revisions.Select(candidate => new SalesContractAllocationRevision(candidate.AllocationId, candidate.Revision,
+                candidate.OrderId, candidate.OrderLineId, candidate.ProductId, candidate.Quantity, candidate.Delta,
+                (SalesContractAllocationChange)candidate.Change, candidate.RecordedBy, candidate.RecordedAtUtc, candidate.Reason))]);
+    }
+
+    private Task<ContractCommitmentAttemptRow?> FindCommitmentAttemptAsync(string commandName, string keyHash,
+        CancellationToken cancellationToken) =>
+        dbContext.ContractCommitmentAttempts.AsNoTracking()
+            .SingleOrDefaultAsync(row => row.CommandName == commandName && row.IdempotencyKeyHash == keyHash, cancellationToken);
+
+    private static ContractCommitmentAttemptRow NewCommitmentAttempt(Guid companyId, string commandName, string keyHash,
+        string requestHash, string actorId, int outcome, Guid contractId, string? refusalJson, string correlationId,
+        DateTimeOffset now) => new()
+    {
+        CompanyId = companyId,
+        CommandName = commandName,
+        IdempotencyKeyHash = keyHash,
+        RequestHash = requestHash,
+        ActorId = actorId,
+        Outcome = outcome,
+        ContractId = contractId,
+        RefusalJson = refusalJson,
+        CorrelationId = correlationId.Trim(),
+        RecordedAtUtc = now,
+    };
+
+    private static void RequireCommitmentCommand(string commandName)
+    {
+        if (!SalesContractCommitmentCommands.IsCommitmentCommand(commandName))
+        {
+            throw new ArgumentException("Yalnız bağlantı komutları bu deneme kaydını taşır.", nameof(commandName));
+        }
+    }
+
+    private static void RequireSameCommitmentRequest(ContractCommitmentAttemptRow attempt, string actorId, string requestHash)
+    {
+        if (!string.Equals(attempt.ActorId, actorId, StringComparison.Ordinal)
+            || !string.Equals(attempt.RequestHash, requestHash, StringComparison.Ordinal))
+        {
+            throw Refused(SalesDraftStoreCodes.SameKeyPayloadMismatch,
+                "Aynı Idempotency-Key başka bir istekle geldi; ilk cevap bu isteğe verilmez.");
+        }
+    }
+
+    /// <summary>
+    /// ADR-011 §4: a recorded attempt answers the commitment as it is NOW (the ledger is append-only; the replay names the same
+    /// allocation and its later revisions, never a second change). A refusal answers the same refusal.
+    /// </summary>
+    private async Task<SalesContractCommitmentReplay> ReadCommitmentReplayAsync(ContractCommitmentAttemptRow attempt,
+        CancellationToken cancellationToken)
+    {
+        if (attempt.Outcome == AttemptOutcomeRecorded && attempt.RefusalJson is null)
+        {
+            var commitment = await FindCommitmentAsync(attempt.ContractId, cancellationToken)
+                ?? throw new InvalidOperationException("Kayıtlı deneme kaydının bağlantısı bulunamadı.");
+            return new SalesContractCommitmentReplay(commitment, null, attempt.CorrelationId);
+        }
+
+        var refusal = attempt.RefusalJson is null ? null : JsonSerializer.Deserialize<SalesDraftTerminalRefusal>(attempt.RefusalJson, Json);
+        if (attempt.Outcome != AttemptOutcomeRefused || refusal is null || refusal.Status is < 400 or > 599
+            || string.IsNullOrWhiteSpace(refusal.Code) || refusal.Errors is null)
+        {
+            throw new InvalidOperationException("Bağlantı deneme kaydı okunamadı.");
+        }
+
+        return new SalesContractCommitmentReplay(null, refusal, attempt.CorrelationId);
+    }
+
+    private async Task<SalesContractCommitmentStoreResult> ReplayCommitmentAttemptAsync(ContractCommitmentAttemptRow attempt,
+        string actorId, string requestHash, CancellationToken cancellationToken)
+    {
+        RequireSameCommitmentRequest(attempt, actorId, requestHash);
+        var replay = await ReadCommitmentReplayAsync(attempt, cancellationToken);
+        if (replay.Commitment is null)
+        {
+            throw Refused(SalesDraftStoreCodes.ConcurrentChange, "Bu anahtar kayıtlı bir terminal reddi taşıyor; tekrar aynı reddi alır.");
+        }
+
+        return new SalesContractCommitmentStoreResult(replay.Commitment, SalesDraftWriteOutcome.Replayed, attempt.CorrelationId);
+    }
+
+    private void EnqueueCommitmentAudit(SalesDraftWriteEnvelope envelope, Guid companyId, SalesDraftStateAudit audit,
+        SalesContractCommitment item, long? versionBefore, string before, IReadOnlyList<SalesContractAllocationRevision> appended) =>
+        auditEvents.Enqueue(new AuditEventDraft(
+            companyId,
+            audit.EventType,
+            CommitmentEntityType,
+            item.ContractId.ToString("D"),
+            audit.Operation,
+            EntityVersionBefore: versionBefore,
+            EntityVersionAfter: item.Version,
+            AuditActorTypes.User,
+            envelope.ActorId,
+            envelope.PermissionCode,
+            envelope.RoleCodes,
+            before,
+            CommitmentAuditState(item, appended),
+            audit.Reason,
+            ApprovalContextJson: null,
+            AuditAiInvolvement.None,
+            AiContextJson: null,
+            envelope.SourceChannel,
+            envelope.ClientIpAddress,
+            envelope.UserAgent,
+            envelope.CorrelationId,
+            envelope.CausationId,
+            envelope.IdempotencyKey));
+
+    /// <summary>The ledger and (after a change) exactly the revisions this save appended; quantities as invariant text.</summary>
+    private static string CommitmentAuditState(SalesContractCommitment item,
+        IReadOnlyList<SalesContractAllocationRevision>? appended = null) => JsonSerializer.Serialize(new
+    {
+        item.ContractId,
+        item.UnitId,
+        committed = SalesContractCommitmentJson.Text(item.CommittedQuantity),
+        allocated = SalesContractCommitmentJson.Text(item.AllocatedQuantity),
+        remaining = SalesContractCommitmentJson.Text(item.Remaining),
+        version = item.Version,
+        appended = (appended ?? []).Select(revision => new
+        {
+            revision.AllocationId,
+            revision.Revision,
+            revision.OrderId,
+            revision.OrderLineId,
+            revision.ProductId,
+            quantity = SalesContractCommitmentJson.Text(revision.Quantity),
+            delta = SalesContractCommitmentJson.Text(revision.Delta),
+            change = revision.Change.ToString(),
+            revision.Reason,
+        }),
+    }, Json);
+}

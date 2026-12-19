@@ -549,6 +549,48 @@ public static class SalesRuleCodes
     /// <summary>S-11 (NS-13): the contract's creator tried to approve or reject its own discount (maker≠checker).</summary>
     public const string ContractSelfDecision = "sales_contract_self_decision";
 
+    /// <summary>AG-079 (SAT-D524): a bağlantı or allocation quantity is not positive or carries more decimals than its unit allows.</summary>
+    public const string ContractCommitmentQuantityInvalid = "sales_contract_commitment_quantity_invalid";
+
+    /// <summary>
+    /// AG-079 / AG-108 (SAT-D524, K-04): the bind or revision would take the bound total above the bağlantı quantity; the excess
+    /// needs a separate commercial revision (no tolerance is applied).
+    /// </summary>
+    public const string ContractCommitmentExceeded = "sales_contract_commitment_exceeded";
+
+    /// <summary>AG-079: the order is not of the contract's customer (party and company account).</summary>
+    public const string ContractCommitmentCustomerMismatch = "sales_contract_commitment_customer_mismatch";
+
+    /// <summary>AG-079: the order line is already bound to this bağlantı; a changed quantity is a revision of that allocation.</summary>
+    public const string ContractCommitmentLineAlreadyBound = "sales_contract_commitment_line_already_bound";
+
+    /// <summary>AG-079: the contract already carries a bağlantı quantity (a change is a separate commercial revision).</summary>
+    public const string ContractCommitmentAlreadyRecorded = "sales_contract_commitment_already_recorded";
+
+    /// <summary>AG-079: the contract carries no bağlantı quantity yet.</summary>
+    public const string ContractCommitmentMissing = "sales_contract_commitment_missing";
+
+    /// <summary>AG-079: the allocation is not one of this bağlantı (or of the named order line).</summary>
+    public const string ContractAllocationNotFound = "sales_contract_allocation_not_found";
+
+    /// <summary>AG-108: a revision carries the same quantity as the current one (nothing to record).</summary>
+    public const string ContractAllocationUnchanged = "sales_contract_allocation_unchanged";
+
+    /// <summary>AG-079: the bound quantity is above the order line's quantity.</summary>
+    public const string ContractAllocationAboveLine = "sales_contract_allocation_above_line";
+
+    /// <summary>AG-109 (DEC-SAL-003, K-04): the shipment requests of a line would exceed the line's quantity (the same quantity twice).</summary>
+    public const string ShipmentRequestExceedsLine = "sales_shipment_request_exceeds_line";
+
+    /// <summary>AG-109: a shipment request quantity is not positive, over-scale, or below what was already shipped against it.</summary>
+    public const string ShipmentRequestQuantityInvalid = "sales_shipment_request_quantity_invalid";
+
+    /// <summary>AG-109: the shipment request is not one of the named order line.</summary>
+    public const string ShipmentRequestNotFound = "sales_shipment_request_not_found";
+
+    /// <summary>AG-109: a shipment request's address text exceeds its bound (never cut).</summary>
+    public const string ShipmentRequestAddressTooLong = "sales_shipment_request_address_too_long";
+
     /// <summary>S-11 (NS-13): a discount rejection carries no reason.</summary>
     public const string ContractReasonRequired = "sales_contract_reason_required";
 

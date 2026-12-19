@@ -1,0 +1,517 @@
+using GoymenERP.Modules.Sales.Domain.Drafts;
+
+namespace GoymenERP.Modules.Sales.Domain.SalesContracts;
+
+/// <summary>How one allocation revision came about (SAT-D524, K-04).</summary>
+public enum SalesContractAllocationChange
+{
+    /// <summary>The first revision: an order line is bound to the contract with a quantity.</summary>
+    Bound = 1,
+
+    /// <summary>A later revision of the same allocation with a new quantity; only the difference is counted (K-04: 20 → 22 adds 2).</summary>
+    Revised = 2,
+
+    /// <summary>The user withdrew the allocation; its quantity returns to the contract's remaining (K-04: "geri çekme kalanı geri açar").</summary>
+    Withdrawn = 3,
+
+    /// <summary>
+    /// The server released the allocation because its order was cancelled, its line was removed, or its order/line was closed (then
+    /// down to the shipped quantity only). SAT-D524 / AG-079: "iptal/kapama kalanını geri açar".
+    /// </summary>
+    Released = 4,
+}
+
+/// <summary>
+/// One revision of one allocation. The allocation's identity (<see cref="AllocationId"/>) never changes; every change appends the
+/// next <see cref="Revision"/>; only the LAST revision counts (K-04: "yalnız son geçerli sürüm sayılır"). <see cref="Quantity"/> is
+/// the allocation's total after this revision (0 = withdrawn/released); <see cref="Delta"/> is exactly what this revision moved on
+/// the contract (new − previous), so the same quantity is never counted twice.
+/// </summary>
+public sealed record SalesContractAllocationRevision(
+    Guid AllocationId,
+    int Revision,
+    Guid OrderId,
+    Guid OrderLineId,
+    Guid ProductId,
+    decimal Quantity,
+    decimal Delta,
+    SalesContractAllocationChange Change,
+    string RecordedBy,
+    DateTimeOffset RecordedAtUtc,
+    string? Reason);
+
+/// <summary>
+/// AG-079 / AG-108 — the bağlantı (SAT-D524; K-04): the committed quantity a sales contract (SAT-D28) carries and the order lines
+/// bound to it. A separate Sales record next to the contract (one per contract), so the contract's own immutable facts and its
+/// discount decision (S-11) do not move.
+/// <list type="bullet">
+/// <item><b>Committed</b> (e.g. 100 t): set once, in one order unit, positive, at most <see cref="QuantityScale"/> decimals (Ö2: never
+/// rounded). A change of the committed quantity is a separate commercial revision that is NOT opened here
+/// (<c>NEEDS-SINAN</c>); a bind that would exceed it is refused with <see cref="SalesRuleCodes.ContractCommitmentExceeded"/>.</item>
+/// <item><b>Allocation</b> = one order line's share of the commitment. The line carries the product, so binding a line is also the
+/// product determination of that share (AG-108: "ürün belirleme"); <see cref="Remaining"/> is the share whose product is not yet
+/// determined ("ürün bekleyen pay").</item>
+/// <item><b>Versioned:</b> an allocation keeps its id, every change appends a revision, only the last one counts; a revision moves
+/// the contract by its delta only (20 → 22 moves 2; the remaining goes 80 → 78).</item>
+/// <item><b>Never above:</b> <see cref="AllocatedQuantity"/> ≤ <see cref="CommittedQuantity"/> after every change (the server
+/// refuses; the SQL check constraint refuses the same). Every change moves <see cref="Version"/> by one, so two concurrent binds of
+/// the same contract are serialized by the optimistic token: the loser writes nothing.</item>
+/// <item><b>No stock, no money:</b> nothing here touches stock or an amount; physical stock leaves only with the definite shipment
+/// (K-04).</item>
+/// </list>
+/// </summary>
+public sealed class SalesContractCommitment
+{
+    /// <summary>Ö2's widest quantity scale (kilograms ≤ 3 decimals); a representation bound, not a tolerance.</summary>
+    public const int MaximumQuantityScale = 3;
+
+    /// <summary>Technical bound (payload size), not a business policy: the most allocation revisions one commitment carries.</summary>
+    public const int MaximumRevisions = 2000;
+
+    public const int MaximumReasonLength = SalesOrderDraft.MaximumNoteLength;
+
+    public const int MaximumActorLength = SalesOrderDraft.MaximumActorLength;
+
+    private readonly List<SalesContractAllocationRevision> revisions = [];
+
+    private SalesContractCommitment(Guid contractId, Guid companyId, Guid partyId, Guid companyAccountId, Guid unitId,
+        decimal committedQuantity, string createdBy, DateTimeOffset now)
+    {
+        ContractId = Identity.Require(contractId, nameof(contractId));
+        CompanyId = Identity.Require(companyId, nameof(companyId));
+        PartyId = Identity.Require(partyId, nameof(partyId));
+        CompanyAccountId = Identity.Require(companyAccountId, nameof(companyAccountId));
+        UnitId = Identity.Require(unitId, nameof(unitId));
+        CommittedQuantity = RequirePositive(committedQuantity, SalesRuleCodes.ContractCommitmentQuantityInvalid);
+        CreatedBy = RequireActor(createdBy);
+        CreatedAtUtc = now.ToUniversalTime();
+        UpdatedAtUtc = CreatedAtUtc;
+    }
+
+    /// <summary>The contract this commitment belongs to (one commitment per contract); also its identity.</summary>
+    public Guid ContractId { get; }
+
+    public Guid CompanyId { get; }
+
+    /// <summary>The contract's customer, copied at creation: only an order of the same party and account may bind.</summary>
+    public Guid PartyId { get; }
+
+    public Guid CompanyAccountId { get; }
+
+    /// <summary>The order unit the commitment is counted in (Settings unit id); a line in another unit is refused, never converted.</summary>
+    public Guid UnitId { get; }
+
+    /// <summary>Always <see cref="MaximumQuantityScale"/>: the stored precision; a line's own scale bounds its bound quantity.</summary>
+    public int QuantityScale => MaximumQuantityScale;
+
+    /// <summary>The bağlantı quantity (e.g. 100 t).</summary>
+    public decimal CommittedQuantity { get; }
+
+    /// <summary>The sum of the LAST revision of every allocation (0 for a withdrawn or released one).</summary>
+    public decimal AllocatedQuantity { get; private set; }
+
+    /// <summary>"Bağlantı kalan" / "ürün bekleyen pay": committed − allocated, never below zero.</summary>
+    public decimal Remaining => CommittedQuantity - AllocatedQuantity;
+
+    public string CreatedBy { get; }
+
+    public DateTimeOffset CreatedAtUtc { get; }
+
+    public DateTimeOffset UpdatedAtUtc { get; private set; }
+
+    /// <summary>Optimistic concurrency: 1 at creation, +1 on every allocation change.</summary>
+    public long Version { get; private set; } = 1;
+
+    /// <summary>Every revision of every allocation, in the order they were recorded (append-only).</summary>
+    public IReadOnlyList<SalesContractAllocationRevision> Revisions => revisions.AsReadOnly();
+
+    /// <summary>The revisions recorded since this instance was created or restored (what one save appends).</summary>
+    public IReadOnlyList<SalesContractAllocationRevision> PendingRevisions => revisions.Skip(restoredCount).ToArray();
+
+    private int restoredCount;
+
+    /// <summary>The last revision of every allocation, in the order the allocations were first bound.</summary>
+    public IReadOnlyList<SalesContractAllocationRevision> Allocations =>
+        [.. revisions.GroupBy(item => item.AllocationId).Select(group => group.Last())];
+
+    /// <summary>The last revision of <paramref name="allocationId"/>, or null.</summary>
+    public SalesContractAllocationRevision? Current(Guid allocationId) => revisions.LastOrDefault(item => item.AllocationId == allocationId);
+
+    /// <summary>The allocation of <paramref name="orderLineId"/> (any state), or null. One order line has at most one allocation.</summary>
+    public SalesContractAllocationRevision? CurrentForLine(Guid orderLineId) =>
+        Allocations.FirstOrDefault(item => item.OrderLineId == orderLineId);
+
+    /// <summary>
+    /// Records the bağlantı of <paramref name="contract"/>: the contract must be <see cref="SalesContractState.Active"/> (a pending or
+    /// rejected discount never governs), of the same company; the committed quantity is positive and fits
+    /// <see cref="MaximumQuantityScale"/>.
+    /// </summary>
+    public static SalesContractCommitment Create(SalesContract contract, Guid unitId, decimal committedQuantity, string createdBy,
+        DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(contract);
+        if (contract.State != SalesContractState.Active)
+        {
+            throw new SalesRuleException(SalesRuleCodes.StateConflict,
+                $"Bağlantı yalnız etkin (onaylı) sözleşmeye yazılır (durum: {contract.State}).");
+        }
+
+        return new SalesContractCommitment(contract.Id, contract.CompanyId, contract.PartyId, contract.CompanyAccountId, unitId,
+            committedQuantity, createdBy, now);
+    }
+
+    /// <summary>
+    /// Binds an order line to the commitment (AG-079) — the product determination of that share (AG-108). The line must be of the
+    /// contract's customer (<paramref name="line"/> facts are the order's, read by the caller) and in the commitment's unit, not
+    /// already bound (one allocation per line; a changed quantity is a revision of the same allocation), and the quantity is
+    /// positive, at most the line's quantity and at most the remaining. A refusal changes nothing.
+    /// </summary>
+    public SalesContractAllocationRevision Bind(long expectedVersion, Guid allocationId, SalesContractBindableLine line,
+        decimal quantity, string actorId, DateTimeOffset now)
+    {
+        RequireVersion(expectedVersion);
+        ArgumentNullException.ThrowIfNull(line);
+        Identity.Require(allocationId, nameof(allocationId));
+        var actor = RequireActor(actorId);
+        RequireLine(line);
+        if (revisions.Any(item => item.AllocationId == allocationId))
+        {
+            throw new SalesRuleException(SalesRuleCodes.DuplicateLineId, "Bu tahsis kimliği bu bağlantıda zaten var; değişiklik yeni sürümdür.");
+        }
+
+        if (CurrentForLine(line.OrderLineId) is not null)
+        {
+            throw new SalesRuleException(SalesRuleCodes.ContractCommitmentLineAlreadyBound,
+                "Sipariş satırı bu bağlantıya zaten bağlı; miktar değişikliği aynı tahsisin yeni sürümüdür.");
+        }
+
+        var amount = RequireAllocationQuantity(quantity, line, allowZero: false);
+        return Append(new SalesContractAllocationRevision(allocationId, 1, line.OrderId, line.OrderLineId, line.ProductId, amount,
+            amount, SalesContractAllocationChange.Bound, actor, now.ToUniversalTime(), null), now);
+    }
+
+    /// <summary>
+    /// A new revision of the same allocation with the new total <paramref name="quantity"/> (positive). Only the difference moves the
+    /// contract: an increase needs that much remaining (K-04: 20 → 22 needs 2), a decrease returns it. A withdrawn or released
+    /// allocation may be bound again by a revision (its line still the same). The line's current facts bound the quantity.
+    /// </summary>
+    public SalesContractAllocationRevision Revise(long expectedVersion, Guid allocationId, SalesContractBindableLine line,
+        decimal quantity, string actorId, string? reason, DateTimeOffset now)
+    {
+        RequireVersion(expectedVersion);
+        ArgumentNullException.ThrowIfNull(line);
+        var actor = RequireActor(actorId);
+        var current = Current(allocationId) ?? throw new SalesRuleException(SalesRuleCodes.ContractAllocationNotFound,
+            "Tahsis bu bağlantıda bulunamadı.");
+        if (current.OrderLineId != line.OrderLineId || current.OrderId != line.OrderId)
+        {
+            throw new SalesRuleException(SalesRuleCodes.ContractAllocationNotFound, "Tahsis başka bir sipariş satırına aittir.");
+        }
+
+        RequireLine(line);
+        var amount = RequireAllocationQuantity(quantity, line, allowZero: false);
+        if (amount == current.Quantity)
+        {
+            throw new SalesRuleException(SalesRuleCodes.ContractAllocationUnchanged, "Yeni sürüm aynı miktarı taşıyor; kaydedilecek fark yok.");
+        }
+
+        return Append(current with
+        {
+            Revision = current.Revision + 1,
+            ProductId = line.ProductId,
+            Quantity = amount,
+            Delta = amount - current.Quantity,
+            Change = SalesContractAllocationChange.Revised,
+            RecordedBy = actor,
+            RecordedAtUtc = now.ToUniversalTime(),
+            Reason = RequireReason(reason, required: false),
+        }, now);
+    }
+
+    /// <summary>The user withdraws the allocation (reason required); its whole quantity returns to the remaining.</summary>
+    public SalesContractAllocationRevision Withdraw(long expectedVersion, Guid allocationId, string actorId, string? reason,
+        DateTimeOffset now)
+    {
+        RequireVersion(expectedVersion);
+        var actor = RequireActor(actorId);
+        var text = RequireReason(reason, required: true);
+        var current = Current(allocationId) ?? throw new SalesRuleException(SalesRuleCodes.ContractAllocationNotFound,
+            "Tahsis bu bağlantıda bulunamadı.");
+        if (current.Quantity == 0m)
+        {
+            throw new SalesRuleException(SalesRuleCodes.StateConflict, "Tahsis zaten geri çekilmiş ya da serbest bırakılmış.");
+        }
+
+        return Append(current with
+        {
+            Revision = current.Revision + 1,
+            Quantity = 0m,
+            Delta = -current.Quantity,
+            Change = SalesContractAllocationChange.Withdrawn,
+            RecordedBy = actor,
+            RecordedAtUtc = now.ToUniversalTime(),
+            Reason = text,
+        }, now);
+    }
+
+    /// <summary>
+    /// The server's release (AG-079: iptal/kapama): the allocation goes down to <paramref name="keptQuantity"/> — 0 for a cancelled
+    /// order or a removed line, the shipped quantity for a closed order/line. Never up (a release never consumes); a release that
+    /// would not lower the allocation appends nothing and answers null. Recorded in the same save as the command that found it,
+    /// under that command's actor and version step.
+    /// </summary>
+    public SalesContractAllocationRevision? Release(Guid allocationId, decimal keptQuantity, string actorId, string reason,
+        DateTimeOffset now)
+    {
+        var actor = RequireActor(actorId);
+        var text = RequireReason(reason, required: true);
+        var current = Current(allocationId) ?? throw new SalesRuleException(SalesRuleCodes.ContractAllocationNotFound,
+            "Tahsis bu bağlantıda bulunamadı.");
+        if (keptQuantity < 0m)
+        {
+            throw new ArgumentOutOfRangeException(nameof(keptQuantity));
+        }
+
+        if (keptQuantity >= current.Quantity)
+        {
+            return null;
+        }
+
+        var revision = current with
+        {
+            Revision = current.Revision + 1,
+            Quantity = keptQuantity,
+            Delta = keptQuantity - current.Quantity,
+            Change = SalesContractAllocationChange.Released,
+            RecordedBy = actor,
+            RecordedAtUtc = now.ToUniversalTime(),
+            Reason = text,
+        };
+        revisions.Add(revision);
+        AllocatedQuantity += revision.Delta;
+        UpdatedAtUtc = now.ToUniversalTime();
+        return revision;
+    }
+
+    /// <summary>
+    /// Rebuilds a stored commitment (persistence only): the facts are validated as on creation, then every stored revision is
+    /// replayed in order under the same arithmetic (revision numbers contiguous per allocation, delta = new − previous, never above
+    /// the committed quantity). The stored allocated total must equal the replay's. A corrupt row is refused, never repaired.
+    /// </summary>
+    public static SalesContractCommitment Restore(Guid contractId, Guid companyId, Guid partyId, Guid companyAccountId, Guid unitId,
+        decimal committedQuantity, decimal storedAllocated, string createdBy, DateTimeOffset createdAtUtc, long storedVersion,
+        DateTimeOffset updatedAtUtc, IReadOnlyList<SalesContractAllocationRevision> stored)
+    {
+        ArgumentNullException.ThrowIfNull(stored);
+        try
+        {
+            var commitment = new SalesContractCommitment(contractId, companyId, partyId, companyAccountId, unitId, committedQuantity,
+                createdBy, createdAtUtc);
+            var allocated = 0m;
+            foreach (var revision in stored)
+            {
+                var previous = commitment.Current(revision.AllocationId);
+                var expectedRevision = previous is null ? 1 : previous.Revision + 1;
+                var previousQuantity = previous?.Quantity ?? 0m;
+                if (revision.Revision != expectedRevision || revision.Quantity < 0m
+                    || revision.Delta != revision.Quantity - previousQuantity
+                    || (previous is not null && (previous.OrderLineId != revision.OrderLineId || previous.OrderId != revision.OrderId))
+                    || (previous is null) != (revision.Change == SalesContractAllocationChange.Bound)
+                    || !Enum.IsDefined(revision.Change)
+                    || string.IsNullOrWhiteSpace(revision.RecordedBy))
+                {
+                    throw new InvalidOperationException("Kayıtlı bağlantı tahsis sürümleri tutarsız.");
+                }
+
+                commitment.revisions.Add(revision);
+                allocated += revision.Delta;
+                if (allocated < 0m || allocated > committedQuantity)
+                {
+                    throw new InvalidOperationException("Kayıtlı bağlantı tahsisleri bağlantı miktarını aşıyor.");
+                }
+            }
+
+            if (allocated != storedAllocated || storedVersion < 1)
+            {
+                throw new InvalidOperationException("Kayıtlı bağlantı toplamı ya da sürümü tahsislerle uyuşmuyor.");
+            }
+
+            commitment.AllocatedQuantity = allocated;
+            commitment.Version = storedVersion;
+            commitment.UpdatedAtUtc = updatedAtUtc.ToUniversalTime();
+            commitment.restoredCount = commitment.revisions.Count;
+            return commitment;
+        }
+        catch (SalesRuleException exception)
+        {
+            throw new InvalidOperationException("Kayıtlı bağlantı olguları kuralları karşılamıyor.", exception);
+        }
+        catch (ArgumentException exception)
+        {
+            throw new InvalidOperationException("Kayıtlı bağlantı olguları kuralları karşılamıyor.", exception);
+        }
+    }
+
+    /// <summary>
+    /// Moves the version by exactly one for the whole command (bind/revise/withdraw plus any releases found on the way). Called once
+    /// by every command after its changes; a command that appended nothing is refused before this.
+    /// </summary>
+    private SalesContractAllocationRevision Append(SalesContractAllocationRevision revision, DateTimeOffset now)
+    {
+        if (revisions.Count >= MaximumRevisions)
+        {
+            throw new SalesRuleException(SalesRuleCodes.TooManyLines, $"Bir bağlantı en fazla {MaximumRevisions} tahsis sürümü taşır.");
+        }
+
+        if (revision.Delta > 0m && revision.Delta > Remaining)
+        {
+            throw new SalesRuleException(SalesRuleCodes.ContractCommitmentExceeded,
+                "Bağlantı miktarı aşılıyor; aşım ayrı ticari revizyon ister. Kalan: "
+                + Remaining.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        revisions.Add(revision);
+        AllocatedQuantity += revision.Delta;
+        UpdatedAtUtc = now.ToUniversalTime();
+        Version = checked(Version + 1);
+        return revision;
+    }
+
+    /// <summary>
+    /// A release found by a command that otherwise changed nothing still needs its own version step (the save writes the ledger).
+    /// </summary>
+    public void TouchForReleases(DateTimeOffset now)
+    {
+        UpdatedAtUtc = now.ToUniversalTime();
+        Version = checked(Version + 1);
+    }
+
+    private void RequireLine(SalesContractBindableLine line)
+    {
+        Identity.Require(line.OrderId, nameof(line.OrderId));
+        Identity.Require(line.OrderLineId, nameof(line.OrderLineId));
+        Identity.Require(line.ProductId, nameof(line.ProductId));
+        if (line.CompanyId != CompanyId)
+        {
+            throw new SalesRuleException(SalesRuleCodes.SnapshotCompanyMismatch, "Sipariş satırı başka şirketin.");
+        }
+
+        if (line.PartyId != PartyId || line.CompanyAccountId != CompanyAccountId)
+        {
+            throw new SalesRuleException(SalesRuleCodes.ContractCommitmentCustomerMismatch,
+                "Sipariş sözleşmenin müşterisine (cari ve hesap) ait değil.");
+        }
+
+        if (line.UnitId != UnitId)
+        {
+            throw new SalesRuleException(SalesRuleCodes.UnitMismatch, "Sipariş satırının birimi bağlantının birimi değil; birim çevrilmez.");
+        }
+
+        if (!line.IsOpen)
+        {
+            throw new SalesRuleException(SalesRuleCodes.StateConflict,
+                "İptal edilmiş, kapanmış siparişin ya da kaldırılmış/kapanmış satırın miktarı bağlantıya bağlanmaz.");
+        }
+    }
+
+    private static decimal RequireAllocationQuantity(decimal quantity, SalesContractBindableLine line, bool allowZero)
+    {
+        if ((allowZero ? quantity < 0m : quantity <= 0m)
+            || Monetary(quantity) > Math.Min(line.QuantityScale, MaximumQuantityScale))
+        {
+            throw new SalesRuleException(SalesRuleCodes.ContractCommitmentQuantityInvalid,
+                $"Bağlanan miktar pozitif olmalı ve en fazla {Math.Min(line.QuantityScale, MaximumQuantityScale)} ondalık taşımalıdır; yuvarlanmaz.");
+        }
+
+        if (quantity > line.LineQuantity)
+        {
+            throw new SalesRuleException(SalesRuleCodes.ContractAllocationAboveLine,
+                "Bağlanan miktar sipariş satırının miktarını aşamaz.");
+        }
+
+        return quantity;
+    }
+
+    private static decimal RequirePositive(decimal quantity, string code)
+    {
+        if (quantity <= 0m || Monetary(quantity) > MaximumQuantityScale || quantity >= 1_000_000_000_000_000m)
+        {
+            throw new SalesRuleException(code,
+                $"Bağlantı miktarı pozitif olmalı ve en fazla {MaximumQuantityScale} ondalık taşımalıdır; yuvarlanmaz.");
+        }
+
+        return quantity;
+    }
+
+    private static int Monetary(decimal value) => GoymenERP.BuildingBlocks.Monetary.Money.SignificantDecimals(value);
+
+    private static string? RequireReason(string? reason, bool required)
+    {
+        if (string.IsNullOrWhiteSpace(reason))
+        {
+            return required
+                ? throw new SalesRuleException(SalesRuleCodes.ContractReasonRequired, "Geri çekme gerekçe ister.")
+                : null;
+        }
+
+        var text = reason.Trim();
+        return text.Length <= MaximumReasonLength
+            ? text
+            : throw new SalesRuleException(SalesRuleCodes.ContractReasonTooLong,
+                $"Gerekçe en fazla {MaximumReasonLength} karakterdir; fazlası kesilmez, reddedilir.");
+    }
+
+    private void RequireVersion(long expectedVersion)
+    {
+        if (expectedVersion != Version)
+        {
+            throw new SalesVersionConflictException(expectedVersion, Version);
+        }
+    }
+
+    private static string RequireActor(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            throw new ArgumentException("Değer boş olamaz.", nameof(value));
+        }
+
+        var text = value.Trim();
+        return text.Length <= MaximumActorLength
+            ? text
+            : throw new ArgumentException($"Değer en fazla {MaximumActorLength} karakterdir.", nameof(value));
+    }
+}
+
+/// <summary>
+/// The order line facts a bind needs, read by the caller from the Sales order (same module): the order's company and customer, the
+/// line's product, order unit, quantity and applied scale, and whether the order/line is still open (not cancelled, not closed, the
+/// line not removed and not closed).
+/// </summary>
+public sealed record SalesContractBindableLine(
+    Guid CompanyId,
+    Guid OrderId,
+    Guid OrderLineId,
+    Guid PartyId,
+    Guid CompanyAccountId,
+    Guid ProductId,
+    Guid UnitId,
+    decimal LineQuantity,
+    int QuantityScale,
+    bool IsOpen)
+{
+    /// <summary>The facts of <paramref name="lineId"/> on <paramref name="draft"/>, or null when the draft has no such line.</summary>
+    public static SalesContractBindableLine? Of(SalesOrderDraft draft, Guid lineId)
+    {
+        ArgumentNullException.ThrowIfNull(draft);
+        var line = draft.AllLines.FirstOrDefault(item => item.Id == lineId);
+        if (line is null)
+        {
+            return null;
+        }
+
+        var open = draft.State == SalesDraftState.Draft && !line.IsRemoved && !draft.IsLineClosed(line.Id);
+        return new SalesContractBindableLine(draft.CompanyId, draft.Id, line.Id, draft.Header.PartyId, draft.Header.CompanyAccountId,
+            line.Product.ProductId, line.OrderUnit.UnitId, line.Quantity.Value, SalesOrderDraft.AppliedScale(line.OrderUnit), open);
+    }
+}

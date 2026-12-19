@@ -834,6 +834,7 @@ public sealed partial class SalesDbContext(DbContextOptions<SalesDbContext> opti
         ConfigureApprovalRequests(modelBuilder);
         ConfigureCustomerReturns(modelBuilder);
         ConfigureContracts(modelBuilder);
+        ConfigureContractCommitments(modelBuilder);
         ConfigureOrderSignedApprovals(modelBuilder);
         ConfigureSubcontractServiceInvoices(modelBuilder);
         ConfigureSubcontractLifecycle(modelBuilder);
@@ -2618,6 +2619,14 @@ public sealed partial class SalesDbContext(DbContextOptions<SalesDbContext> opti
                         nameof(ContractRow.RejectionReason), nameof(ContractRow.UpdatedAtUtc),
                     ],
                     ContractAttemptRow => [],
+                    // AG-079 / AG-108 (SAT-D524): the bağlantı ledger moves only its bound total (the version is the token); the
+                    // allocation revisions and the attempts are APPEND-ONLY.
+                    ContractCommitmentRow =>
+                    [
+                        nameof(ContractCommitmentRow.AllocatedQuantity), nameof(ContractCommitmentRow.UpdatedAtUtc),
+                    ],
+                    ContractAllocationRevisionRow => [],
+                    ContractCommitmentAttemptRow => [],
                     // WP13 (YOL-D11): a signed approval moves only Active → Passive once (checked below); its facts never change;
                     // its attempts are APPEND-ONLY.
                     OrderSignedApprovalRow =>

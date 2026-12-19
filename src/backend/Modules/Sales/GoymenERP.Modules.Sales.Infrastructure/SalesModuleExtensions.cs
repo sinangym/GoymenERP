@@ -187,6 +187,14 @@ public static class SalesModuleExtensions
         services.AddScoped<SalesContractService>(CreateContractService);
         services.AddScoped<ISalesContractService>(serviceProvider => serviceProvider.GetRequiredService<SalesContractService>());
         services.AddScoped<ISalesContractDiscountDecisionReadV1>(serviceProvider => serviceProvider.GetRequiredService<SalesContractService>());
+        // AG-079 / AG-108 (SAT-D524, K-04): the bağlantı ledger over the Sales store. The delivery owner's read port (Logistics)
+        // is optional: without it a closed order's allocation is not released (never guessed).
+        services.AddScoped<ISalesContractCommitmentStore>(serviceProvider => serviceProvider.GetRequiredService<SalesStore>());
+        services.AddScoped<ISalesContractCommitmentService>(CreateContractCommitmentService);
+        // AG-109 (DEC-SAL-003, K-04): the shipment requests over the Sales store; no stock or Logistics write.
+        services.AddScoped<ISalesShipmentRequestStore>(serviceProvider => serviceProvider.GetRequiredService<SalesStore>());
+        services.AddScoped<ISalesShipmentRequestService>(CreateShipmentRequestService);
+        services.AddScoped<ISalesShipmentRequestReadPortV1>(serviceProvider => serviceProvider.GetRequiredService<SalesStore>());
         // WP13 (YOL-D11): the order's signed approval records over the Sales store. The Document Vault port is the host's (Api) and
         // is NOT composed here: without it a record is 503 before anything is written (fail-closed).
         services.AddScoped<ISalesOrderSignedApprovalStore>(serviceProvider => serviceProvider.GetRequiredService<SalesStore>());
@@ -219,6 +227,31 @@ public static class SalesModuleExtensions
         serviceProvider.GetRequiredService<ISettingsPrerequisiteProvider>(),
         serviceProvider.GetRequiredService<TimeProvider>(),
         serviceProvider.GetService<ISalesContractDiscountLimitSourceV1>()).WithContractDiscountDecisionSafety();
+
+    // Named for the same architecture guard as the factories below: the company context is resolved, never registered.
+    private static SalesContractCommitmentService CreateContractCommitmentService(IServiceProvider serviceProvider) =>
+        new SalesContractCommitmentService(
+            serviceProvider.GetRequiredService<ICompanyContext>(),
+            serviceProvider.GetRequiredService<ICurrentUser>(),
+            serviceProvider.GetRequiredService<IErpAuthorityRevalidationService>(),
+            serviceProvider.GetRequiredService<ICorrelationContext>(),
+            serviceProvider.GetRequiredService<ISalesContractCommitmentStore>(),
+            serviceProvider.GetRequiredService<ISalesContractStore>(),
+            serviceProvider.GetRequiredService<ISalesOrderDraftStore>(),
+            serviceProvider.GetRequiredService<TimeProvider>(),
+            serviceProvider.GetService<ISalesOrderDeliveryReadPortV1>());
+
+    // Named for the same architecture guard as the factories below: the company context is resolved, never registered.
+    private static SalesShipmentRequestService CreateShipmentRequestService(IServiceProvider serviceProvider) =>
+        new SalesShipmentRequestService(
+            serviceProvider.GetRequiredService<ICompanyContext>(),
+            serviceProvider.GetRequiredService<ICurrentUser>(),
+            serviceProvider.GetRequiredService<IErpAuthorityRevalidationService>(),
+            serviceProvider.GetRequiredService<ICorrelationContext>(),
+            serviceProvider.GetRequiredService<ISalesShipmentRequestStore>(),
+            serviceProvider.GetRequiredService<ISalesOrderDraftStore>(),
+            serviceProvider.GetRequiredService<TimeProvider>(),
+            serviceProvider.GetService<ISalesOrderDeliveryReadPortV1>());
 
     // Named for the same architecture guard as the factories below: the company context is resolved, never registered.
     // A missing Finance port stays null: the finalisation fails closed, never a silent admission.

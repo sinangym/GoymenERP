@@ -1,0 +1,571 @@
+using GoymenERP.BuildingBlocks.Multitenancy;
+using GoymenERP.BuildingBlocks.Observability;
+using GoymenERP.BuildingBlocks.Security;
+using GoymenERP.Modules.Sales.Application.Contracts;
+using GoymenERP.Modules.Sales.Domain;
+using GoymenERP.Modules.Sales.Domain.Drafts;
+using GoymenERP.Modules.Sales.Domain.SalesContracts;
+
+namespace GoymenERP.Modules.Sales.Application;
+
+/// <summary>
+/// AG-079 / AG-108 — the bağlantı (SAT-D524, K-04). The K3 skeleton of <see cref="SalesContractService"/>: the operation's own name is
+/// measured before anything is read, after every awaited read and right before the single save; the replay comes before any read;
+/// one save writes the ledger, the appended revisions, the attempt and the audit event; a terminal refusal (stale version, exceeded
+/// bağlantı) is recorded under the key and answered again on retry.
+/// <list type="bullet">
+/// <item><b>Record</b> (<c>sales.contracts.write</c>): the contract must be Active; the quantity is set once.</item>
+/// <item><b>Bind / revise / withdraw</b> (<c>sales.contracts.write</c>): the order is read from the Sales order store (same module);
+/// the line must be the contract customer's, open and in the bağlantı's unit; only the difference moves the remaining.</item>
+/// <item><b>Release (iptal/kapama):</b> before every allocation command the allocations whose order was cancelled or whose line was
+/// removed are released to 0, and those whose order/line is closed are released down to the definitely shipped quantity (read
+/// from the delivery owner through <see cref="ISalesOrderDeliveryReadPortV1"/>; without the port a closed allocation is left as it
+/// is, never guessed). The release is recorded in the same save under the caller's command.</item>
+/// <item><b>Read</b> (<c>sales.contracts.read</c>): one commitment, and the "bağlantı kalan" report.</item>
+/// </list>
+/// Nothing here moves stock or money; the order itself is never written.
+/// </summary>
+public sealed class SalesContractCommitmentService(
+    ICompanyContext companyContext,
+    ICurrentUser currentUser,
+    IErpAuthorityRevalidationService authority,
+    ICorrelationContext correlation,
+    ISalesContractCommitmentStore commitments,
+    ISalesContractStore contracts,
+    ISalesOrderDraftStore orders,
+    TimeProvider timeProvider,
+    ISalesOrderDeliveryReadPortV1? deliveries = null) : ISalesContractCommitmentService
+{
+    private const string WritePermission = SalesPermissionManifestV1.ContractsWrite;
+    private const string ReadPermission = SalesPermissionManifestV1.ContractsRead;
+
+    private static readonly SalesDraftStateAudit RecordedAudit =
+        new("sales.contract.commitment-recorded.v1", "RecordContractCommitment", "Bağlantı miktarı kaydedildi");
+
+    private static readonly SalesDraftStateAudit BoundAudit =
+        new("sales.contract.allocation-bound.v1", "BindContractAllocation", "Sipariş satırı bağlantıya bağlandı");
+
+    private static readonly SalesDraftStateAudit RevisedAudit =
+        new("sales.contract.allocation-revised.v1", "ReviseContractAllocation", "Bağlantı tahsisinin yeni sürümü kaydedildi");
+
+    private static readonly SalesDraftStateAudit WithdrawnAudit =
+        new("sales.contract.allocation-withdrawn.v1", "WithdrawContractAllocation", "Bağlantı tahsisi geri çekildi");
+
+    private const string ReleaseCancelled = "Sipariş iptal edildi ya da satır kaldırıldı; tahsis serbest bırakıldı.";
+    private const string ReleaseClosed = "Sipariş ya da satır kapandı; sevk edilmeyen tahsis serbest bırakıldı.";
+
+    public async Task<SalesContractCommitmentCommandResult> RecordCommitmentAsync(Guid contractId,
+        RecordSalesContractCommitmentRequest request, SalesCommandMetadata metadata, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(metadata);
+        var scope = await RequireAsync(WritePermission, cancellationToken);
+        var quantity = ParseQuantity(request.Quantity);
+        var requestHash = SalesContractCommitmentHash.Compute(SalesContractCommitmentCommands.RecordV1, contractId, null,
+            new { request.UnitId, request.Quantity });
+        var envelope = Envelope(scope, metadata);
+        var replay = await FindReplayAsync(scope, envelope, requestHash, SalesContractCommitmentCommands.RecordV1, cancellationToken);
+        if (replay is not null)
+        {
+            return await ReplayedAsync(scope, replay, cancellationToken);
+        }
+
+        if (contractId == Guid.Empty)
+        {
+            throw new SalesDraftServiceException(404, "not_found");
+        }
+
+        var contract = await StoreAsync(scope, WritePermission, () => contracts.FindContractAsync(contractId, cancellationToken),
+            cancellationToken) ?? throw new SalesDraftServiceException(404, "not_found");
+        var existing = await StoreAsync(scope, WritePermission, () => commitments.FindCommitmentAsync(contractId, cancellationToken),
+            cancellationToken);
+        if (existing is not null)
+        {
+            throw new SalesDraftServiceException(409, SalesContractCommitmentProblemCodesV1.AlreadyRecorded,
+                [new("contractId", SalesContractCommitmentProblemCodesV1.AlreadyRecorded)]);
+        }
+
+        SalesContractCommitment commitment;
+        try
+        {
+            commitment = SalesContractCommitment.Create(contract, request.UnitId, quantity, scope.ActorId, timeProvider.GetUtcNow());
+        }
+        catch (SalesRuleException exception) when (exception.Code == SalesRuleCodes.StateConflict)
+        {
+            throw new SalesDraftServiceException(409, SalesDraftProblemCodesV1.StateConflict, [new("state", exception.Code)]);
+        }
+        catch (SalesRuleException exception)
+        {
+            throw new SalesDraftServiceException(422, exception.Code, [new("quantity", exception.Code)]);
+        }
+        catch (ArgumentException)
+        {
+            throw new SalesDraftServiceException(400, "validation_failed");
+        }
+
+        await RequireStillAsync(scope, WritePermission, cancellationToken);
+        SalesContractCommitmentStoreResult stored;
+        try
+        {
+            stored = await commitments.StoreCommitmentAsync(envelope, requestHash, commitment, RecordedAudit, cancellationToken);
+        }
+        catch (SalesDraftStoreException exception) when (exception.Code == SalesDraftStoreCodes.ConcurrentChange)
+        {
+            var won = await FindReplayAsync(scope, envelope, requestHash, SalesContractCommitmentCommands.RecordV1, cancellationToken);
+            return won is null ? throw Store(exception) : await ReplayedAsync(scope, won, cancellationToken);
+        }
+        catch (SalesDraftStoreException exception)
+        {
+            throw Store(exception);
+        }
+
+        return await ResultAsync(scope, stored, cancellationToken);
+    }
+
+    public Task<SalesContractCommitmentCommandResult> BindAllocationAsync(Guid contractId,
+        BindSalesContractAllocationRequest request, SalesCommandMetadata metadata, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var allocationId = Guid.NewGuid();
+        var quantity = ParseQuantity(request.Quantity);
+        return ChangeAsync(contractId, null, SalesContractCommitmentCommands.BindV1, request.ExpectedVersion,
+            new { request.ExpectedVersion, request.OrderId, request.OrderLineId, request.Quantity }, metadata, request.OrderId,
+            (commitment, line, actor, version, now) =>
+                commitment.Bind(version, allocationId, line ?? throw NotFoundLine(), quantity, actor, now),
+            request.OrderLineId, BoundAudit, cancellationToken);
+    }
+
+    public Task<SalesContractCommitmentCommandResult> ReviseAllocationAsync(Guid contractId, Guid allocationId,
+        ReviseSalesContractAllocationRequest request, SalesCommandMetadata metadata, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var quantity = ParseQuantity(request.Quantity);
+        return ChangeAsync(contractId, allocationId, SalesContractCommitmentCommands.ReviseV1, request.ExpectedVersion,
+            new { request.ExpectedVersion, request.Quantity, request.Reason }, metadata, null,
+            (commitment, line, actor, version, now) =>
+                commitment.Revise(version, allocationId, line ?? throw NotFoundLine(), quantity, actor, request.Reason, now),
+            null, RevisedAudit, cancellationToken);
+    }
+
+    public Task<SalesContractCommitmentCommandResult> WithdrawAllocationAsync(Guid contractId, Guid allocationId,
+        WithdrawSalesContractAllocationRequest request, SalesCommandMetadata metadata, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return ChangeAsync(contractId, allocationId, SalesContractCommitmentCommands.WithdrawV1, request.ExpectedVersion,
+            new { request.ExpectedVersion, request.Reason }, metadata, null,
+            (commitment, _, actor, version, now) => commitment.Withdraw(version, allocationId, actor, request.Reason, now),
+            null, WithdrawnAudit, cancellationToken);
+    }
+
+    public async Task<SalesContractCommitmentView> GetCommitmentAsync(Guid contractId, CancellationToken cancellationToken = default)
+    {
+        var scope = await RequireAsync(ReadPermission, cancellationToken);
+        if (contractId == Guid.Empty)
+        {
+            throw new SalesDraftServiceException(404, "not_found");
+        }
+
+        var contract = await StoreAsync(scope, ReadPermission, () => contracts.FindContractAsync(contractId, cancellationToken),
+            cancellationToken) ?? throw new SalesDraftServiceException(404, "not_found");
+        var commitment = await StoreAsync(scope, ReadPermission, () => commitments.FindCommitmentAsync(contractId, cancellationToken),
+            cancellationToken) ?? throw new SalesDraftServiceException(404, "not_found");
+        return View(commitment, contract.ContractNo);
+    }
+
+    public async Task<SalesContractCommitmentListResponse> GetRemainingReportAsync(CancellationToken cancellationToken = default)
+    {
+        var scope = await RequireAsync(ReadPermission, cancellationToken);
+        var items = await StoreAsync(scope, ReadPermission,
+            () => commitments.ListCommitmentsAsync(SalesContractCommitmentApiV1.MaximumListed, cancellationToken), cancellationToken);
+        var numbers = new Dictionary<Guid, int>();
+        foreach (var contract in await StoreAsync(scope, ReadPermission,
+                     () => contracts.ListContractsAsync(SalesContractApiV1.MaximumListed, cancellationToken), cancellationToken))
+        {
+            numbers[contract.Id] = contract.ContractNo;
+        }
+
+        // The report's number is the same as the commitment read's: committed − last revisions (no second calculation).
+        return new SalesContractCommitmentListResponse(
+            [.. items.Select(item => View(item, numbers.TryGetValue(item.ContractId, out var no) ? no : 0))]);
+    }
+
+    private async Task<SalesContractCommitmentCommandResult> ChangeAsync(Guid contractId, Guid? allocationId, string commandName,
+        string expectedVersionText, object canonical, SalesCommandMetadata metadata, Guid? orderId,
+        Func<SalesContractCommitment, SalesContractBindableLine?, string, long, DateTimeOffset, SalesContractAllocationRevision> change,
+        Guid? orderLineId, SalesDraftStateAudit audit, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(metadata);
+        var scope = await RequireAsync(WritePermission, cancellationToken);
+        long expectedVersion;
+        try
+        {
+            expectedVersion = SalesContractCommitmentJson.ParseVersion(expectedVersionText);
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            throw new SalesDraftServiceException(400, "validation_failed", [new("expectedVersion", "validation_failed")]);
+        }
+
+        var requestHash = SalesContractCommitmentHash.Compute(commandName, contractId, allocationId, canonical);
+        var envelope = Envelope(scope, metadata);
+        var replay = await FindReplayAsync(scope, envelope, requestHash, commandName, cancellationToken);
+        if (replay is not null)
+        {
+            return await ReplayedAsync(scope, replay, cancellationToken);
+        }
+
+        if (contractId == Guid.Empty || allocationId == Guid.Empty)
+        {
+            throw new SalesDraftServiceException(404, "not_found");
+        }
+
+        // The current commitment tells which orders to read (the target line and every allocation that may need a release); the
+        // store re-reads it under the version token, so a change in between is the save's concurrent change.
+        var current = await StoreAsync(scope, WritePermission, () => commitments.FindCommitmentAsync(contractId, cancellationToken),
+            cancellationToken) ?? throw new SalesDraftServiceException(409, SalesContractCommitmentProblemCodesV1.Missing,
+                [new("contractId", SalesContractCommitmentProblemCodesV1.Missing)]);
+        var existingAllocation = allocationId is { } named ? current.Current(named) : null;
+        var targetOrderId = orderId ?? existingAllocation?.OrderId;
+        var targetLineId = orderLineId ?? existingAllocation?.OrderLineId;
+        var orderIdList = current.Allocations.Where(item => item.Quantity > 0m).Select(item => item.OrderId).ToList();
+        if (targetOrderId is { } targetOrder)
+        {
+            orderIdList.Add(targetOrder);
+        }
+
+        var orderIds = orderIdList.Distinct().ToArray();
+        if (orderIds.Length > SalesContractCommitmentApiV1.MaximumOrdersChecked)
+        {
+            throw new SalesDraftServiceException(503, "service_unavailable");
+        }
+
+        var drafts = new Dictionary<Guid, SalesOrderDraft>();
+        foreach (var readOrderId in orderIds)
+        {
+            if (await StoreAsync(scope, WritePermission, () => orders.FindDraftAsync(readOrderId, cancellationToken), cancellationToken)
+                is { } draft)
+            {
+                drafts[readOrderId] = draft;
+            }
+        }
+
+        var releases = await ReleasesAsync(scope, current, drafts, cancellationToken);
+        SalesContractBindableLine? target = targetOrderId is { } o && targetLineId is { } l && drafts.TryGetValue(o, out var d)
+            ? SalesContractBindableLine.Of(d, l)
+            : null;
+
+        await RequireStillAsync(scope, WritePermission, cancellationToken);
+        SalesContractCommitmentStoreResult? result;
+        try
+        {
+            result = await commitments.ChangeCommitmentAsync(envelope, requestHash, commandName, contractId, (commitment, now) =>
+            {
+                foreach (var (releaseId, kept, reason) in releases)
+                {
+                    commitment.Release(releaseId, kept, scope.ActorId, reason, now);
+                }
+
+                change(commitment, target, scope.ActorId, expectedVersion, now);
+            }, audit, cancellationToken);
+        }
+        catch (SalesVersionConflictException exception)
+        {
+            return await TerminalAsync(scope, envelope, requestHash, commandName, contractId,
+                new SalesDraftTerminalRefusal(409, SalesDraftProblemCodesV1.VersionConflict, [new("expectedVersion", exception.Code)]),
+                cancellationToken);
+        }
+        catch (SalesRuleException exception) when (exception.Code == SalesRuleCodes.ContractCommitmentExceeded)
+        {
+            // K-04: the excess needs a separate commercial revision; recorded so the same key answers the same refusal.
+            return await TerminalAsync(scope, envelope, requestHash, commandName, contractId,
+                new SalesDraftTerminalRefusal(422, SalesContractCommitmentProblemCodesV1.Exceeded, [new("quantity", exception.Code)]),
+                cancellationToken);
+        }
+        catch (SalesRuleException exception) when (exception.Code is SalesRuleCodes.StateConflict
+                                                       or SalesRuleCodes.ContractCommitmentLineAlreadyBound)
+        {
+            throw new SalesDraftServiceException(409,
+                exception.Code == SalesRuleCodes.StateConflict ? SalesDraftProblemCodesV1.StateConflict : exception.Code,
+                [new("orderLineId", exception.Code)]);
+        }
+        catch (SalesRuleException exception) when (exception.Code == SalesRuleCodes.ContractAllocationNotFound)
+        {
+            throw new SalesDraftServiceException(404, "not_found");
+        }
+        catch (SalesRuleException exception)
+        {
+            throw new SalesDraftServiceException(422, exception.Code, [new(Field(exception.Code), exception.Code)]);
+        }
+        catch (ArgumentException)
+        {
+            throw new SalesDraftServiceException(400, "validation_failed");
+        }
+        catch (SalesDraftStoreException exception) when (exception.Code == SalesDraftStoreCodes.ConcurrentChange)
+        {
+            var won = await FindReplayAsync(scope, envelope, requestHash, commandName, cancellationToken);
+            return won is null ? throw Store(exception) : await ReplayedAsync(scope, won, cancellationToken);
+        }
+        catch (SalesDraftStoreException exception)
+        {
+            throw Store(exception);
+        }
+
+        return result is null
+            ? throw new SalesDraftServiceException(409, SalesContractCommitmentProblemCodesV1.Missing,
+                [new("contractId", SalesContractCommitmentProblemCodesV1.Missing)])
+            : await ResultAsync(scope, result, cancellationToken);
+    }
+
+    /// <summary>
+    /// AG-079 "iptal/kapama kalanını geri açar": the releases the current allocations need. Cancelled order, removed line, or an
+    /// order that no longer exists here → 0. Closed order or closed line → the definitely shipped quantity of the line (never more
+    /// than the allocation); without the delivery owner's port nothing is released for it (no guess).
+    /// </summary>
+    private async Task<IReadOnlyList<(Guid AllocationId, decimal Kept, string Reason)>> ReleasesAsync(Scope scope,
+        SalesContractCommitment commitment, IReadOnlyDictionary<Guid, SalesOrderDraft> drafts, CancellationToken cancellationToken)
+    {
+        var releases = new List<(Guid, decimal, string)>();
+        var closed = new List<SalesContractAllocationRevision>();
+        foreach (var allocation in commitment.Allocations.Where(item => item.Quantity > 0m))
+        {
+            if (!drafts.TryGetValue(allocation.OrderId, out var draft))
+            {
+                continue;
+            }
+
+            var line = draft.AllLines.FirstOrDefault(item => item.Id == allocation.OrderLineId);
+            if (draft.State == SalesDraftState.Cancelled || line is null || line.IsRemoved)
+            {
+                releases.Add((allocation.AllocationId, 0m, ReleaseCancelled));
+            }
+            else if (draft.State == SalesDraftState.Closed || draft.IsLineClosed(line.Id))
+            {
+                closed.Add(allocation);
+            }
+        }
+
+        if (closed.Count == 0 || deliveries is null)
+        {
+            return releases;
+        }
+
+        var answers = await GuardedAsync(scope, WritePermission,
+            () => deliveries.ReadOrdersDeliveriesAsync([.. closed.Select(item => item.OrderId).Distinct()], cancellationToken),
+            cancellationToken);
+        foreach (var allocation in closed)
+        {
+            var shipped = answers.Where(answer => answer.OrderId == allocation.OrderId && answer.CompanyId == scope.CompanyId)
+                .SelectMany(answer => answer.Lines)
+                .Where(item => item.OrderLineId == allocation.OrderLineId && item.UnitId == commitment.UnitId)
+                .Sum(item => item.ShippedQuantity);
+            releases.Add((allocation.AllocationId, Math.Min(allocation.Quantity, shipped), ReleaseClosed));
+        }
+
+        return releases;
+    }
+
+    private static string Field(string code) => code switch
+    {
+        SalesRuleCodes.ContractCommitmentCustomerMismatch => "orderId",
+        SalesRuleCodes.UnitMismatch => "orderLineId",
+        SalesRuleCodes.ContractReasonRequired or SalesRuleCodes.ContractReasonTooLong => "reason",
+        _ => "quantity",
+    };
+
+    private static SalesRuleException NotFoundLine() =>
+        new(SalesRuleCodes.ContractAllocationNotFound, "Sipariş satırı bulunamadı.");
+
+    private static decimal ParseQuantity(string text)
+    {
+        try
+        {
+            return SalesContractJson.ParseDecimal(text, positive: true);
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            throw new SalesDraftServiceException(400, "validation_failed", [new("quantity", "validation_failed")]);
+        }
+    }
+
+    internal static SalesContractCommitmentView View(SalesContractCommitment item, int contractNo) => new(
+        item.ContractId,
+        contractNo,
+        item.PartyId,
+        item.CompanyAccountId,
+        item.UnitId,
+        SalesContractCommitmentJson.Text(item.CommittedQuantity),
+        SalesContractCommitmentJson.Text(item.AllocatedQuantity),
+        SalesContractCommitmentJson.Text(item.Remaining),
+        item.Version.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        item.CreatedBy,
+        item.CreatedAtUtc,
+        [.. item.Allocations.Select(allocation => new SalesContractAllocationView(
+            allocation.AllocationId,
+            allocation.OrderId,
+            allocation.OrderLineId,
+            allocation.ProductId,
+            allocation.Revision,
+            SalesContractCommitmentJson.Text(allocation.Quantity),
+            allocation.Quantity > 0m,
+            [.. item.Revisions.Where(revision => revision.AllocationId == allocation.AllocationId)
+                .Select(revision => new SalesContractAllocationRevisionView(revision.Revision,
+                    SalesContractCommitmentJson.Text(revision.Quantity), SalesContractCommitmentJson.Text(revision.Delta),
+                    revision.Change.ToString(), revision.ProductId, revision.RecordedBy, revision.RecordedAtUtc, revision.Reason))]))]);
+
+    // ---- replay ---------------------------------------------------------------------------------------------------------------
+
+    private SalesDraftWriteEnvelope Envelope(Scope scope, SalesCommandMetadata metadata) =>
+        new(scope.ActorId, WritePermission, scope.RoleCodes, metadata.CorrelationId, metadata.CausationId, metadata.IdempotencyKey,
+            correlation.SourceChannel, correlation.ClientIpAddress, correlation.UserAgent);
+
+    private Task<SalesContractCommitmentReplay?> FindReplayAsync(Scope scope, SalesDraftWriteEnvelope envelope, string requestHash,
+        string commandName, CancellationToken cancellationToken) =>
+        StoreAsync(scope, WritePermission,
+            () => commitments.FindCommitmentReplayAsync(envelope, requestHash, commandName, cancellationToken), cancellationToken);
+
+    private async Task<SalesContractCommitmentCommandResult> ReplayedAsync(Scope scope, SalesContractCommitmentReplay replay,
+        CancellationToken cancellationToken)
+    {
+        if (replay.Refusal is { } refusal)
+        {
+            throw new SalesDraftServiceException(refusal.Status, refusal.Code, refusal.Errors, isReplay: true,
+                originalCorrelationId: replay.OriginalCorrelationId);
+        }
+
+        var commitment = replay.Commitment!;
+        var contract = await StoreAsync(scope, WritePermission,
+            () => contracts.FindContractAsync(commitment.ContractId, cancellationToken), cancellationToken);
+        return new SalesContractCommitmentCommandResult(View(commitment, contract?.ContractNo ?? 0), true,
+            replay.OriginalCorrelationId);
+    }
+
+    private async Task<SalesContractCommitmentCommandResult> TerminalAsync(Scope scope, SalesDraftWriteEnvelope envelope,
+        string requestHash, string commandName, Guid contractId, SalesDraftTerminalRefusal refusal, CancellationToken cancellationToken)
+    {
+        await RequireStillAsync(scope, WritePermission, cancellationToken);
+        try
+        {
+            await commitments.RecordCommitmentRefusalAsync(envelope, requestHash, commandName, contractId, refusal, cancellationToken);
+        }
+        catch (SalesDraftStoreException exception) when (exception.Code == SalesDraftStoreCodes.ConcurrentChange)
+        {
+            var won = await FindReplayAsync(scope, envelope, requestHash, commandName, cancellationToken);
+            if (won is not null)
+            {
+                return await ReplayedAsync(scope, won, cancellationToken);
+            }
+        }
+        catch (SalesDraftStoreException exception)
+        {
+            throw Store(exception);
+        }
+
+        throw new SalesDraftServiceException(refusal.Status, refusal.Code, refusal.Errors);
+    }
+
+    private async Task<SalesContractCommitmentCommandResult> ResultAsync(Scope scope, SalesContractCommitmentStoreResult stored,
+        CancellationToken cancellationToken)
+    {
+        var contract = await StoreAsync(scope, WritePermission,
+            () => contracts.FindContractAsync(stored.Commitment.ContractId, cancellationToken), cancellationToken);
+        return new(View(stored.Commitment, contract?.ContractNo ?? 0), stored.Outcome == SalesDraftWriteOutcome.Replayed,
+            stored.OriginalCorrelationId);
+    }
+
+    // ---- fences -------------------------------------------------------------------------------------------------------------
+
+    private async Task<Scope> RequireAsync(string permission, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!currentUser.IsAuthenticated || string.IsNullOrWhiteSpace(currentUser.UserId))
+        {
+            throw new SalesDraftServiceException(401, "unauthenticated");
+        }
+
+        if (!companyContext.IsResolved || companyContext.CompanyId == Guid.Empty || !currentUser.CanAccessCompany(companyContext.CompanyId))
+        {
+            throw new SalesDraftServiceException(403, "forbidden");
+        }
+
+        if (!ErpPermissions.IsKnown(permission))
+        {
+            throw new SalesDraftServiceException(503, SalesDraftProblemCodesV1.PermissionUnregistered);
+        }
+
+        var companyId = companyContext.CompanyId;
+        var actorId = currentUser.UserId;
+        var measured = await authority.RevalidatePermissionScopeAsync(permission, companyId, cancellationToken);
+        if (!measured.IsGranted || !measured.IsCompanyWide || !Matches(companyId, actorId))
+        {
+            throw new SalesDraftServiceException(403, "forbidden");
+        }
+
+        return new Scope(companyId, actorId, [.. measured.RoleCodes.Order(StringComparer.Ordinal)]);
+    }
+
+    private async Task RequireStillAsync(Scope scope, string permission, CancellationToken cancellationToken)
+    {
+        var current = await RequireAsync(permission, cancellationToken);
+        if (current.CompanyId != scope.CompanyId || !string.Equals(current.ActorId, scope.ActorId, StringComparison.Ordinal))
+        {
+            throw new SalesDraftServiceException(403, "forbidden");
+        }
+    }
+
+    private bool Matches(Guid companyId, string actorId) =>
+        currentUser.IsAuthenticated
+        && string.Equals(currentUser.UserId, actorId, StringComparison.Ordinal)
+        && companyContext.IsResolved
+        && companyContext.CompanyId == companyId
+        && currentUser.CanAccessCompany(companyId);
+
+    private async Task<T> GuardedAsync<T>(Scope scope, string permission, Func<Task<T>> read, CancellationToken cancellationToken)
+    {
+        T result;
+        try
+        {
+            result = await read();
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch
+        {
+            await RequireStillAsync(scope, permission, cancellationToken);
+            throw new SalesDraftServiceException(503, "service_unavailable");
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        await RequireStillAsync(scope, permission, cancellationToken);
+        return result;
+    }
+
+    private async Task<T> StoreAsync<T>(Scope scope, string permission, Func<Task<T>> read, CancellationToken cancellationToken)
+    {
+        T result;
+        try
+        {
+            result = await read();
+        }
+        catch (SalesDraftStoreException exception)
+        {
+            await RequireStillAsync(scope, permission, cancellationToken);
+            throw Store(exception);
+        }
+
+        await RequireStillAsync(scope, permission, cancellationToken);
+        return result;
+    }
+
+    private static SalesDraftServiceException Store(SalesDraftStoreException exception) => exception.Code switch
+    {
+        SalesDraftStoreCodes.SameKeyPayloadMismatch => new SalesDraftServiceException(409, SalesDraftProblemCodesV1.SameKeyPayloadMismatch, innerException: exception),
+        SalesDraftStoreCodes.ConcurrentChange => new SalesDraftServiceException(409, SalesDraftProblemCodesV1.ConcurrentChange, innerException: exception),
+        SalesDraftStoreCodes.CompanyContextMismatch => new SalesDraftServiceException(403, "forbidden", innerException: exception),
+        SalesDraftStoreCodes.ValueDoesNotFit => new SalesDraftServiceException(422, "validation_failed", [new("commitment", exception.Code)], innerException: exception),
+        _ => new SalesDraftServiceException(503, "service_unavailable", innerException: exception),
+    };
+
+    private sealed record Scope(Guid CompanyId, string ActorId, IReadOnlyCollection<string> RoleCodes);
+}
