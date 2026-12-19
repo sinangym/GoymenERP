@@ -606,3 +606,24 @@ Durum: onaysız, bekliyor. Sinan'a soruldu.
 - `PrintJobService.EnqueueAsync`, belge daha önce basılmışsa `DocumentAlreadyPrinted` sonucunu döndürür.
 - Altı güvence örneği yazıldı (`PrintJobServiceTests.Guarantees.cs`); çalıştırılmadı.
 - Sonraki çalıştırma talebinde B'nin tam SHA'sı bu uçtur.
+
+### 12.6 A — R9 devri (yeni uç `e3579d358c7ea9b4fadfb7196ccdc3fe650d4977`)
+
+Taban `95e8c1f1`'in üstünde iki commit var: `1310df14` ve `e3579d35`. Toplam 15 dosya değişti (+878/−17). Ortak dosyalar, Logistics ve migration'lar değişmedi. Yeni şema yok. Hiçbiri derlenmedi ve çalıştırılmadı.
+
+- **C9 (A seçeneği):** `WithdrawPendingRevision` alan modeli, servis, depo ve uç noktası eklendi: `POST /api/v1/sales/drafts/{id}/revision-withdrawal`.
+  - Yalnız revizyonu açan kişi geri çekebilir; gerekçe zorunludur.
+  - Son onaylı içerik Approved durumunda geri gelir. Sayaç sabit kalır, arşiv durur.
+  - Sevk, yükleme ve fatura tabanı okunamazsa 503 döner. Son onaylı miktar bu tabanın altındaysa 422 `sales_revision_withdrawal_below_floor` döner.
+  - **Sınır:** Revizyon başlığı ya da satır kümesi değiştiyse, ya da müşteri kabulü gerekiyorsa 422 `sales_revision_withdrawal_unsupported` döner. Bu durumlar şema incelemesi ister; yazılmadı.
+  - **Doğrulanmamış risk:** Onayda sabitlenen marj ve kg/birim kayıtlarının revizyon numarasına bağlı olup olmadığı.
+- **Yeni uç nokta ile gelen işler:** OpenAPI, pin'ler, `KAPSAM.csv` ve sürüm notu güncellenmedi; GOV-D9'a göre tren head'inde yapılır. Yetki: mevcut `sales.orders.quantity.write`.
+- **Kısmi bağlı satır:** Mevcut kod "önce bağlı pay" kuralına uyuyor. Bir satır yalnız tek bağlantıya bağlanabildiği için (`UX_ContractAllocationRevisions_Line`) çoklu bağlantı paylaştırması doğmuyor.
+  - **Sınır:** Açık sevk dağılımı kaydı ve ters işlemin özgün payı izlemesi için yeni şema gerekiyor; yazılmadı.
+- **422 metni:** Artık gerçek yolu adıyla söylüyor: "Revizyon oluştur", `POST /api/v1/sales/drafts/{id}/quantity-revision`, "Onaya gönder".
+- **C5 (WithRevisionRequestFit):** A, §2.1'deki bulguyu bağımsız olarak doğruladı. Kontrol üretimde etkin değil ve kapanış verilmedi. A ayrıca şunu ekledi: With*Safety sarmalayıcıları onay çağrısını başka bir yola yönlendiriyorsa, kontrolün o yolda da çalıştığı ayrıca sınanmalı.
+- **Sipariş sayısı sınırı:** Yeni `ReadDeliveriesInBatchesAsync` okumaları 100'lük gruplarla yapıyor. Artış onayı, kapanan payların bırakılması ve S gösterimi buna geçti.
+  - Her grupta cevap sayısı, sipariş kümesi ve şirket doğrulanıyor. Herhangi bir grup başarısız olursa okumanın tamamı düşüyor.
+  - İşletme sınırı (200) yükseltilmedi.
+  - Testler 99/100/101/200/201 farklı sipariş için yazıldı; çalıştırılmadı.
+- **Sonraki çalıştırma talebinde A'nın tam SHA'sı:** `e3579d35`.
