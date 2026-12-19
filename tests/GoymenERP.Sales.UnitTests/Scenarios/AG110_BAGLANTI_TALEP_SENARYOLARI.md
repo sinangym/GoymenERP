@@ -80,3 +80,14 @@ düşülmez).
 Açık: R6'daki "+2 t için açık onay" bu dalda kullanıcının tahsisi açıkça yeni sürümle artırmasıdır; ayrı bir ikinci kişi onayı
 istenip istenmediği NEEDS-SINAN. Onay anında tahsis/sevk/ticari koşulların yeniden kontrolü artış için sürüm + başlangıç miktarı +
 bağlı toplam ile sınırlıdır; sevk ve ticari koşul kontrolü yok.
+
+## Üçüncü tur (koordinatör, 19 Aralık akşamı) — kod durumu
+
+| # | Konu | Durum |
+|---|---|---|
+| C5 | Revizyon onayında yeniden kontrol | Mevcut onay akışı sevk/yükleme/fatura tabanını ve tahsis azaltımını zaten yeniden okuyor (SAT-D104/D112). EKLENDİ: açık sevk talepleri ve bağlantı tahsisi yeni satır miktarına sığmıyorsa onay 409 `sales_revision_conflicts_requests` ile reddedilir (otomatik kabul yok). `WithRevisionRequestFit(...)` çağrısı trende eklenene kadar KAPALI. |
+| C6 | Sevk edilenin altına düşen revizyon reddi | ZATEN VAR: `sales_revision_below_shipped` / `sales_revision_below_loaded` (miktar revizyonu ve onay). |
+| C7 | Fark onayda tek sefer | ZATEN VAR (talep azaltımı onay işleminde bir kez); bağlantıda tahsis ayrı sürümlü kayıt olduğu için revizyon onayı bağlantıyı kendiliğinden değiştirmez — fark yalnız tahsis revizyonu ile bir kez işlenir. |
+| C9 | Öneri varken iptal | ZATEN REDDEDİLİYOR (yeniden onaydaki sipariş iptal edilemez). EKSİK: bekleyen revizyonu geri çekip son onaylı sürüme dönen komut yok; durum makinesi değişikliği gerektirir, bu dalda yapılmadı. |
+| R6 onay | Artış onayında tam kontrol | EKLENDİ: ticari koşul bugün geçerli mi, kesin sevk (Lojistik) ve aktif tahsis (Stok) okunur; biri okunamazsa 409 `sales_contract_increase_recheck_unavailable` (alan adı nedeni söyler), onay yok. |
+| HoldOf | Birim testi | YAZILDI: `SalesShipmentRequestHoldTests` (4 test, çalıştırılmadı). |

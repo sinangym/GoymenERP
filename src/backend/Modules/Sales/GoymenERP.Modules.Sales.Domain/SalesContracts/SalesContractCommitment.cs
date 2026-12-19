@@ -48,6 +48,19 @@ public sealed record SalesContractIncreaseProposal(
     string? DecisionReason);
 
 /// <summary>
+/// R6: what the approval of an increase re-checks besides the version and the bound total, read by the caller from the owners at the
+/// moment of the decision. Every figure is required: an owner that cannot answer makes the approval impossible (fail-closed, the
+/// caller says why) — nothing is guessed.
+/// <list type="bullet">
+/// <item><see cref="ContractInEffect"/>: the contract's commercial terms are in force today (Active and inside its validity).</item>
+/// <item><see cref="ShippedOnBoundLines"/>: the net definite shipment of the bound lines (each capped at its allocation).</item>
+/// <item><see cref="ActiveAllocationCount"/>: the Inventory owner's active allocations (reservations) on the bound lines, read so the
+/// approval stands on a readable allocation picture; the increase never moves them.</item>
+/// </list>
+/// </summary>
+public sealed record SalesContractIncreaseApprovalFacts(bool ContractInEffect, decimal ShippedOnBoundLines, int ActiveAllocationCount);
+
+/// <summary>
 /// One revision of one allocation. The allocation's identity (<see cref="AllocationId"/>) never changes; every change appends the
 /// next <see cref="Revision"/>; only the LAST revision counts (K-04: "yalnız son geçerli sürüm sayılır"). <see cref="Quantity"/> is
 /// the allocation's total after this revision (0 = withdrawn/released); <see cref="Delta"/> is exactly what this revision moved on
@@ -180,10 +193,24 @@ public sealed class SalesContractCommitment
     /// R6: approves the pending increase. Never by its proposer. Re-checked at approval: the version, that the proposal still starts
     /// from today's quantity and that the bound total fits. Only the difference is applied, once.
     /// </summary>
-    public SalesContractIncreaseProposal ApproveIncrease(long expectedVersion, Guid proposalId, string actorId, DateTimeOffset now)
+    public SalesContractIncreaseProposal ApproveIncrease(long expectedVersion, Guid proposalId, string actorId,
+        SalesContractIncreaseApprovalFacts facts, DateTimeOffset now)
     {
+        ArgumentNullException.ThrowIfNull(facts);
         RequireVersion(expectedVersion);
         var (index, pending, actor) = RequireDecidable(proposalId, actorId);
+        if (!facts.ContractInEffect)
+        {
+            throw new SalesRuleException(SalesRuleCodes.StateConflict,
+                "Sözleşmenin ticari koşulları bugün geçerli değil (etkin değil ya da geçerlilik dışında); artış onaylanmaz.");
+        }
+
+        if (facts.ShippedOnBoundLines < 0m || facts.ShippedOnBoundLines > AllocatedQuantity || facts.ActiveAllocationCount < 0)
+        {
+            throw new SalesRuleException(SalesRuleCodes.StateConflict,
+                "Kesin sevk ya da tahsis tablosu bağlantıyla uyuşmuyor; otomatik kabul yok, durum incelenmeli.");
+        }
+
         if (pending.FromQuantity != CommittedQuantity || AllocatedQuantity > pending.ToQuantity)
         {
             throw new SalesRuleException(SalesRuleCodes.StateConflict,

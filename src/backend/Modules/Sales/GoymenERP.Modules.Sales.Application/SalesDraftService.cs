@@ -1068,6 +1068,8 @@ public sealed partial class SalesDraftService(
         if (commandName == SalesDraftCommands.ApproveV1)
         {
             await RequireHeaderReapprovalClearAsync(scope, permission, current, expectedVersion, cancellationToken);
+            // AG-110 C5: the requests and the bağlantı allocations on the lines must fit the revision (off until composed).
+            await RequireRevisionRequestFitAsync(scope, permission, current, expectedVersion, cancellationToken);
         }
 
         // F-018 / plan S1 (FNS-D27(3)): a limit overrun (or an undecidable risk) is a warning only — it is recorded in the same

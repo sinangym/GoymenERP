@@ -35,7 +35,8 @@ public sealed class SalesContractCommitmentService(
     ISalesOrderDraftStore orders,
     TimeProvider timeProvider,
     ISalesOrderDeliveryReadPortV1? deliveries = null,
-    ISalesShipmentRequestStore? shipmentRequests = null) : ISalesContractCommitmentService
+    ISalesShipmentRequestStore? shipmentRequests = null,
+    ISalesOrderAllocationReadPortV1? orderAllocations = null) : ISalesContractCommitmentService
 {
     private const string WritePermission = SalesPermissionManifestV1.ContractsWrite;
     private const string ReadPermission = SalesPermissionManifestV1.ContractsRead;
@@ -191,11 +192,92 @@ public sealed class SalesContractCommitmentService(
         SalesDraftStateCommandRequest request, SalesCommandMetadata metadata, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
+        SalesContractIncreaseApprovalFacts? facts = null;
         return IncreaseAsync(contractId, proposalId, SalesContractCommitmentApiV1.IncreaseApprovePermission,
             SalesContractCommitmentCommands.ApproveIncreaseV1, request.ExpectedVersion, new { request.ExpectedVersion }, metadata,
-            (commitment, actor, version, now) => commitment.ApproveIncrease(version, proposalId, actor, now),
-            IncreaseApprovedAudit, cancellationToken);
+            (commitment, actor, version, now) => commitment.ApproveIncrease(version, proposalId, actor,
+                facts ?? throw new InvalidOperationException("Artış onayı yeniden kontrol olguları olmadan verilmez."), now),
+            IncreaseApprovedAudit, cancellationToken,
+            async (scope, token) => facts = await IncreaseApprovalFactsAsync(scope, contractId, token));
     }
+
+    /// <summary>
+    /// R6: the approval's re-check, read under the fence right before the save — the contract's commercial terms in force today,
+    /// the net definite shipment of the bound lines (Logistics) and the active allocations on them (Inventory). Any owner that is
+    /// absent or cannot answer refuses the approval with 409 <c>sales_contract_increase_recheck_unavailable</c> naming what could not
+    /// be read (not recorded: a later retry may read it). Nothing is guessed.
+    /// </summary>
+    private async Task<SalesContractIncreaseApprovalFacts> IncreaseApprovalFactsAsync(Scope scope, Guid contractId,
+        CancellationToken cancellationToken)
+    {
+        var permission = scope.Permission;
+        var contract = await StoreAsync(scope, permission, () => contracts.FindContractAsync(contractId, cancellationToken),
+            cancellationToken) ?? throw new SalesDraftServiceException(404, "not_found");
+        var commitment = await StoreAsync(scope, permission, () => commitments.FindCommitmentAsync(contractId, cancellationToken),
+            cancellationToken) ?? throw new SalesDraftServiceException(409, SalesContractCommitmentProblemCodesV1.Missing,
+                [new("contractId", SalesContractCommitmentProblemCodesV1.Missing)]);
+        DateOnly today;
+        try
+        {
+            today = SalesBusinessDay.DateOf(timeProvider.GetUtcNow());
+        }
+        catch (SalesBusinessDayUnavailableException)
+        {
+            throw Unavailable("businessDate");
+        }
+
+        var figures = await FiguresAsync(scope, permission, commitment, cancellationToken);
+        if (figures.Shipped is not { } shipped)
+        {
+            throw Unavailable("shippedQuantity");
+        }
+
+        var bound = commitment.Allocations.Where(item => item.Quantity > 0m).ToArray();
+        var allocationCount = 0;
+        if (bound.Length > 0)
+        {
+            if (orderAllocations is null)
+            {
+                throw Unavailable("allocations");
+            }
+
+            try
+            {
+                foreach (var orderId in bound.Select(item => item.OrderId).Distinct())
+                {
+                    var answer = await orderAllocations.ReadOrderAllocationsAsync(orderId, cancellationToken);
+                    if (answer.CompanyId != scope.CompanyId || answer.OrderId != orderId)
+                    {
+                        throw Unavailable("allocations");
+                    }
+
+                    allocationCount += answer.Lines.Where(line => bound.Any(item => item.OrderLineId == line.OrderLineId))
+                        .Sum(line => line.ActiveCount);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (SalesDraftServiceException)
+            {
+                throw;
+            }
+            catch (Exception)
+            {
+                await RequireStillAsync(scope, permission, cancellationToken);
+                throw Unavailable("allocations");
+            }
+
+            await RequireStillAsync(scope, permission, cancellationToken);
+        }
+
+        return new SalesContractIncreaseApprovalFacts(contract.IsInEffectOn(today), shipped, allocationCount);
+    }
+
+    private static SalesDraftServiceException Unavailable(string what) =>
+        new(409, SalesContractCommitmentProblemCodesV1.IncreaseRecheckUnavailable,
+            [new(what, SalesContractCommitmentProblemCodesV1.IncreaseRecheckUnavailable)]);
 
     public Task<SalesContractCommitmentCommandResult> RejectIncreaseAsync(Guid contractId, Guid proposalId,
         SalesDraftStateCommandRequest request, SalesCommandMetadata metadata, CancellationToken cancellationToken = default)
@@ -210,7 +292,7 @@ public sealed class SalesContractCommitmentService(
     private async Task<SalesContractCommitmentCommandResult> IncreaseAsync(Guid contractId, Guid? proposalId, string permission,
         string commandName, string expectedVersionText, object canonical, SalesCommandMetadata metadata,
         Func<SalesContractCommitment, string, long, DateTimeOffset, SalesContractIncreaseProposal> change, SalesDraftStateAudit audit,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, Func<Scope, CancellationToken, Task>? recheck = null)
     {
         ArgumentNullException.ThrowIfNull(metadata);
         var scope = await RequireAsync(permission, cancellationToken);
@@ -237,6 +319,12 @@ public sealed class SalesContractCommitmentService(
         if (contractId == Guid.Empty || proposalId == Guid.Empty)
         {
             throw new SalesDraftServiceException(404, "not_found");
+        }
+
+        if (recheck is not null)
+        {
+            // R6: the approval's owner reads come after the replay and before the last fence (fail-closed, not recorded).
+            await recheck(scope, cancellationToken);
         }
 
         await RequireStillAsync(scope, permission, cancellationToken);

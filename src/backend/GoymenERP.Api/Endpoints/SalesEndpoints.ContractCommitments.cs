@@ -194,6 +194,7 @@ public static partial class SalesEndpoints
             .ProducesErpConflict(SalesDraftProblemCodesV1.VersionConflict, SalesDraftProblemCodesV1.StateConflict,
                 SalesContractCommitmentProblemCodesV1.LineAlreadyBound, SalesContractCommitmentProblemCodesV1.AlreadyRecorded,
                 SalesContractCommitmentProblemCodesV1.Missing, SalesContractProblemCodesV1.SelfDecision,
+                SalesContractCommitmentProblemCodesV1.IncreaseRecheckUnavailable,
                 SalesDraftProblemCodesV1.SameKeyPayloadMismatch,
                 SalesDraftProblemCodesV1.ConcurrentChange)
             .ProducesErpUnprocessableEntity("validation_failed", SalesContractCommitmentProblemCodesV1.Exceeded,

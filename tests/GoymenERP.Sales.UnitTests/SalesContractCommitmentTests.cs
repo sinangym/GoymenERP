@@ -38,6 +38,8 @@ public sealed class SalesContractCommitmentTests
         new(Company, orderId ?? Guid.NewGuid(), lineId ?? Guid.NewGuid(), party ?? Party, Account, Product, unit ?? Ton, quantity, 3,
             open);
 
+    private static SalesContractIncreaseApprovalFacts Facts(bool inEffect = true, decimal shipped = 0m) => new(inEffect, shipped, 0);
+
     private static string CodeOf(Action action) => Assert.Throws<SalesRuleException>(action).Code;
 
     [Fact]
@@ -213,16 +215,22 @@ public sealed class SalesContractCommitmentTests
         Assert.Equal(SalesRuleCodes.ContractCommitmentExceeded,
             CodeOf(() => commitment.Bind(3, Guid.NewGuid(), Line(10m), 5m, Seller, T0)));
         Assert.Equal(SalesRuleCodes.ContractSelfDecision,
-            CodeOf(() => commitment.ApproveIncrease(3, proposal.ProposalId, Seller, T0)));
+            CodeOf(() => commitment.ApproveIncrease(3, proposal.ProposalId, Seller, Facts(), T0)));
         Assert.Equal(SalesRuleCodes.StateConflict,
             CodeOf(() => commitment.ProposeIncrease(3, Guid.NewGuid(), 130m, Seller, null, T0)));
 
-        commitment.ApproveIncrease(3, proposal.ProposalId, Planner, T0);
+        Assert.Equal(SalesRuleCodes.StateConflict,
+            CodeOf(() => commitment.ApproveIncrease(3, proposal.ProposalId, Planner, Facts(inEffect: false), T0)));
+        Assert.Equal(SalesRuleCodes.StateConflict,
+            CodeOf(() => commitment.ApproveIncrease(3, proposal.ProposalId, Planner, Facts(shipped: 101m), T0)));
+        Assert.Equal(100m, commitment.CommittedQuantity);
+
+        commitment.ApproveIncrease(3, proposal.ProposalId, Planner, Facts(shipped: 15m), T0);
 
         Assert.Equal(120m, commitment.CommittedQuantity);
         Assert.Equal(20m, commitment.Remaining);
         Assert.Equal(SalesRuleCodes.StateConflict,
-            CodeOf(() => commitment.ApproveIncrease(4, proposal.ProposalId, Planner, T0)));
+            CodeOf(() => commitment.ApproveIncrease(4, proposal.ProposalId, Planner, Facts(), T0)));
     }
 
     [Fact]

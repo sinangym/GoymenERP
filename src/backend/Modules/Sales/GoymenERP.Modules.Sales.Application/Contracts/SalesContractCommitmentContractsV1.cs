@@ -104,6 +104,12 @@ public static class SalesContractCommitmentProblemCodesV1
     /// <summary>422: the revision carries the current quantity again.</summary>
     public const string Unchanged = SalesRuleCodes.ContractAllocationUnchanged;
 
+    /// <summary>
+    /// 409 (R6, not recorded): the increase approval could not re-check an owner (shipment, allocations, business date); the error's
+    /// field names which. No approval on an unread picture.
+    /// </summary>
+    public const string IncreaseRecheckUnavailable = "sales_contract_increase_recheck_unavailable";
+
     /// <summary>422: the line's order unit is not the bağlantı's unit (never converted).</summary>
     public const string UnitMismatch = SalesRuleCodes.UnitMismatch;
 }

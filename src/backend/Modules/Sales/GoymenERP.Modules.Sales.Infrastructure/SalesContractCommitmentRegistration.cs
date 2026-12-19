@@ -40,7 +40,8 @@ public static class SalesContractCommitmentRegistration
             serviceProvider.GetRequiredService<ISalesOrderDraftStore>(),
             serviceProvider.GetRequiredService<TimeProvider>(),
             serviceProvider.GetService<ISalesOrderDeliveryReadPortV1>(),
-            serviceProvider.GetRequiredService<ISalesShipmentRequestStore>());
+            serviceProvider.GetRequiredService<ISalesShipmentRequestStore>(),
+            serviceProvider.GetService<ISalesOrderAllocationReadPortV1>());
 
     private static SalesShipmentRequestService CreateShipmentRequestService(IServiceProvider serviceProvider) =>
         new(

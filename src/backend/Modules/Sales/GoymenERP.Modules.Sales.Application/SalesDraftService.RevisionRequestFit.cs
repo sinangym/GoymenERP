@@ -1,0 +1,82 @@
+using GoymenERP.Modules.Sales.Application.Contracts;
+using GoymenERP.Modules.Sales.Domain;
+using GoymenERP.Modules.Sales.Domain.Drafts;
+
+namespace GoymenERP.Modules.Sales.Application;
+
+/// <summary>
+/// AG-110 Option 3, C5 (Sinan, 19 Dec 2026): when a pending revision of an approved order is APPROVED, the shipment requests (AG-109)
+/// and the bağlantı allocations (AG-079) recorded on its lines are re-checked against the new quantities — a line may not go below
+/// what is requested on it nor below the product determined for it; a conflict refuses the approval (409
+/// <c>sales_revision_conflicts_requests</c>, not recorded), never an automatic acceptance. The shipped and loaded floors (C6) and the
+/// single application of the reduction (C7) are the existing approval's (SAT-D104 / SAT-D112, future-demand reduction).
+/// <para>
+/// OFF until composed: the coordinator adds <c>.WithRevisionRequestFit(requests, determinations)</c> to the SalesDraftService factory
+/// on the train (SalesModuleExtensions is shared with another open PR). A store that cannot answer refuses the approval with 503
+/// <c>revision_impact_unavailable</c> (nothing guessed).
+/// </para>
+/// </summary>
+public sealed partial class SalesDraftService
+{
+    private ISalesShipmentRequestStore? revisionShipmentRequests;
+    private ISalesContractCommitmentStore? revisionDeterminations;
+
+    /// <summary>Composes the C5 re-check (both stores are the Sales store).</summary>
+    public SalesDraftService WithRevisionRequestFit(ISalesShipmentRequestStore requests, ISalesContractCommitmentStore determinations)
+    {
+        revisionShipmentRequests = requests ?? throw new ArgumentNullException(nameof(requests));
+        revisionDeterminations = determinations ?? throw new ArgumentNullException(nameof(determinations));
+        return this;
+    }
+
+    /// <summary>The problem code of a revision approval that conflicts with recorded requests or allocations.</summary>
+    public const string RevisionConflictsRequestsCode = "sales_revision_conflicts_requests";
+
+    private async Task RequireRevisionRequestFitAsync(Scope scope, string? permission, SalesOrderDraft current, long expectedVersion,
+        CancellationToken cancellationToken)
+    {
+        if (revisionShipmentRequests is null || revisionDeterminations is null || current.Version != expectedVersion
+            || current.ApprovalState != InternalApprovalState.PendingApproval || current.ArchivedRevisions.Count == 0)
+        {
+            return;
+        }
+
+        var conflicts = new List<SalesDraftFieldError>();
+        try
+        {
+            foreach (var line in current.Lines)
+            {
+                var requested = (await revisionShipmentRequests.FindShipmentRequestsAsync(line.Id, cancellationToken))?.RequestedQuantity
+                    ?? 0m;
+                var determined = await revisionDeterminations.FindLineDeterminationAsync(line.Id, cancellationToken) ?? 0m;
+                if (line.Quantity.Value < requested || line.Quantity.Value < determined)
+                {
+                    conflicts.Add(new SalesDraftFieldError($"lines[{line.LineNo}]", RevisionConflictsRequestsCode));
+                }
+            }
+
+            foreach (var removed in current.RemovedLines)
+            {
+                var requested = (await revisionShipmentRequests.FindShipmentRequestsAsync(removed.Id, cancellationToken))?.RequestedQuantity
+                    ?? 0m;
+                var determined = await revisionDeterminations.FindLineDeterminationAsync(removed.Id, cancellationToken) ?? 0m;
+                if (requested > 0m || determined > 0m)
+                {
+                    conflicts.Add(new SalesDraftFieldError($"removedLines[{removed.LineNo}]", RevisionConflictsRequestsCode));
+                }
+            }
+        }
+        catch (SalesDraftStoreException)
+        {
+            await RequireStillAsync(scope, permission, cancellationToken);
+            throw new SalesDraftServiceException(503, SalesDraftProblemCodesV1.RevisionImpactUnavailable);
+        }
+
+        await RequireStillAsync(scope, permission, cancellationToken);
+        if (conflicts.Count > 0)
+        {
+            // No automatic acceptance: the requests or allocations are withdrawn/revised first, then the approval is asked again.
+            throw new SalesDraftServiceException(409, RevisionConflictsRequestsCode, conflicts);
+        }
+    }
+}
