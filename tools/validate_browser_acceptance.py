@@ -386,12 +386,17 @@ SUITE_IDENTITY_PERMISSIONS = {
             "logistics.dispatch-notes.create", "logistics.dispatch-notes.approve", "logistics.dispatch-notes.cancel",
             "logistics.customer-returns.read", "logistics.customer-returns.request",
             "logistics.customer-returns.decision",
-            "sales.drafts.create", "sales.drafts.read", "sales.orders.approve", "counterparty.parties.read",
+            "sales.drafts.create", "sales.drafts.read", "sales.orders.approve", "sales.orders.price.write",
+            "sales.orders.discount-exception.approve", "sales.orders.header.write",
+            "sales.orders.price.read", "counterparty.parties.read",
             "inventory.opening-stock.record", "inventory.labels.read", "inventory.balances.read",
             "inventory.physical-allocation.write", "product.operational-selection.read",
             # AT-025: the disposable l04-operations reader and the seed-only l04-purchase-approver.
             "logistics.operations-work.sales.read", "logistics.operations-work.purchase.read",
-            "purchasing.orders.read", "purchasing.goods-receipts.record", "purchasing.orders.approve"),
+            "purchasing.orders.read", "purchasing.goods-receipts.record", "purchasing.orders.approve",
+            # The seed-only l04-credit-approver: the customer's SENTETIK credit limit (FNS-D27 set), so the definite
+            # shipment's risk gate reads a set limit (logistics_shipment_risk_credit_limit_not_set otherwise).
+            "finance.credit-limits.read", "finance.credit-limits.approve"),
     # PUR-01: the complete union of the disposable creator, approver and reader grants. The creator's
     # two owner-read names are the same intersection the real Purchasing create command already uses;
     # this closed list grants nothing outside the disposable normal profile.

@@ -11,6 +11,7 @@ using GoymenERP.Modules.Product.Infrastructure.Persistence;
 using GoymenERP.Modules.Purchasing.Infrastructure.Fixtures;
 using GoymenERP.Modules.Sales.Infrastructure.Fixtures;
 using GoymenERP.Modules.Settings.Application;
+using GoymenERP.Modules.Settings.Application.Contracts.V1;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace GoymenERP.BrowserSuiteFixtureTool.Suites.L04;
@@ -46,6 +47,26 @@ public sealed class L04BrowserSeed : IBrowserSuiteFixture
     // AT-025: the operations work list's actor (both section names + the owner screens' reads) and the seed-only purchase approver.
     public const string OperationsActor = "l04-operations";
     public const string PurchaseApproverActor = "l04-purchase-approver";
+    /// <summary>Seed-only: sets the customer's SENTETIK credit limit through the real Finance credit limit set (FNS-D27,
+    /// approve authority, approved in one step) before the Sales order is approved, so the order's recorded risk warning
+    /// and the definite shipment's risk gate read a set limit. Without it the gate answers
+    /// logistics_shipment_risk_credit_limit_not_set and L04-05's shipment is refused.</summary>
+    public const string CreditApproverActor = "l04-credit-approver";
+    /// <summary>A fixed SENTETIK test amount, far above every quantity this journey ships; not a product default.</summary>
+    private const string CustomerCreditLimitAmount = "100000000";
+    /// <summary>
+    /// SENTETIK test value, not a policy: one fixed kg unit price for the seeded line. SAT-D46/SAT-D183 count the approved,
+    /// unshipped remainder as its VAT-included payable amount, so an unpriced line leaves the order risk Unavailable
+    /// (order_line_unpriced) and the shipment gate refuses. 10 x 6 kg stays far below the credit limit above.
+    /// </summary>
+    private const string SyntheticLineUnitPrice = "10.00";
+    /// <summary>
+    /// SENTETIK test date, not a policy: the order's business date. The line tax resolves from the reviewed Settings tax
+    /// catalogs (SAT-D139 item-type defaults, SAT-D158 buyer situations), whose timeline starts on 2026-10-31; an order dated
+    /// before it has no tax in force, so its VAT-included remainder stays Unavailable (SAT-D46/SAT-D183 fail-closed). Settings
+    /// refuses a back-dated tax version, so the order is dated inside the catalog instead of publishing any tax data.
+    /// </summary>
+    private static readonly DateOnly SalesOrderBusinessDate = new(2026, 11, 2);
     public const string CariActor = "group-bootstrap-admin";
 
     public static readonly Guid CompanyGdc = Guid.Parse("10000000-0000-0000-0000-000000000001");
@@ -68,8 +89,11 @@ public sealed class L04BrowserSeed : IBrowserSuiteFixture
     public const string SupplierName = "SENTETIK browser-suite:l04 Operasyon tedarikçisi";
 
     // Synthetic owner snapshots the Sales fixture stores (no Product or Settings money answer is asked for them).
-    private static readonly Guid CurrencyId = Guid.Parse("e4000000-0000-4000-8000-000000000401");
-    private static readonly Guid MoneyProfileId = Guid.Parse("e5000000-0000-4000-8000-000000000401");
+    // The order's money is GDC's real reviewed TRY profile (Sinan Ö2, sales.order-draft.v1), not a placeholder identity: the
+    // shipment risk gate converts the approved remainder into the local and limit currency, and a currency Settings does not
+    // know has no rate (exchange_rate_unavailable), which leaves the risk Unavailable (SAT-D46/SAT-D183 fail-closed).
+    private static readonly Guid CurrencyId = SettingsCurrencyIdentitiesV1.TurkishLira;
+    private static readonly Guid MoneyProfileId = ApprovedMoneyProfileCatalog.GdcTurkishLiraV1.ProfileId;
     private static readonly Guid ShipmentReceiptAcceptanceId = Guid.Parse("e6000000-0000-4000-8000-000000000401");
     private static readonly Guid ShipmentReceiptMovementId = Guid.Parse("e6100000-0000-4000-8000-000000000401");
     private static readonly Guid ShipmentLabelId = Guid.Parse("e6200000-0000-4000-8000-000000000401");
@@ -124,6 +148,9 @@ public sealed class L04BrowserSeed : IBrowserSuiteFixture
         CariBrowserAccount customer = await CariBrowserSeed.OpenPartyWithAccountAsync(
             context, CariActor, CompanyGdc, "customer", "Yükleme müşterisi", CustomerRole, cancellationToken);
 
+        // 1b) The customer's SENTETIK credit limit (test fixture only), through the real Finance credit limit set.
+        await SetCustomerCreditLimitAsync(context, customer, cancellationToken);
+
         // 2) The draft: fixture-written (Preparing), then submitted and approved through the real Sales API.
         long draftVersion;
         await using (AsyncServiceScope scope = context.Services.CreateAsyncScope())
@@ -134,7 +161,7 @@ public sealed class L04BrowserSeed : IBrowserSuiteFixture
                     CompanyGdc,
                     DocumentNo,
                     JourneyFixtureLabel,
-                    product.EffectiveOn,
+                    SalesOrderBusinessDate,
                     new SalesDraftFixtureOwners(customer.PartyId, customer.AccountId, CurrencyId, MoneyProfileId, product.EffectiveOn),
                     [
                         new SalesDraftFixtureLine(LineId, product.ProductId, product.Code, product.Name,
@@ -157,6 +184,85 @@ public sealed class L04BrowserSeed : IBrowserSuiteFixture
         string approvalState = current.GetProperty("draft").GetProperty("approvalState").GetString() ?? string.Empty;
         if (approvalState == "Preparing")
         {
+            // SAT-D140/SAT-D93: the fixture-written draft carries no buyer tax, so its lines have no tax snapshot and the
+            // VAT-included remainder (SAT-D46/SAT-D183) is Unavailable. The REAL header revision restates the same header and
+            // names "Normal" from the reviewed buyer situation catalog (SAT-D158); each line's tax then resolves from the
+            // reviewed item-type default (SAT-D139). No tax code, rate or list is defined here.
+            JsonElement header = await context.GetJsonAsync(SalesPreparerActor, CompanyGdc, $"{DraftsPath}/{DraftId:D}/header", cancellationToken);
+            if (header.GetProperty("dueTermsDisclosure").GetString() != "Visible"
+                || header.GetProperty("dueTerms").ValueKind != JsonValueKind.Object)
+            {
+                throw new InvalidOperationException("The header read did not disclose the fixture draft's due terms to restate.");
+            }
+
+            JsonElement taxed = await context.PostJsonAsync(SalesPreparerActor, CompanyGdc, $"{DraftsPath}/{DraftId:D}/header-revision",
+                new
+                {
+                    expectedVersion = draftVersion.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    reason = "SENTETIK browser-suite:l04 alici vergi durumu",
+                    partyId = header.GetProperty("partyId").GetGuid(),
+                    companyAccountId = header.GetProperty("companyAccountId").GetGuid(),
+                    currencyId = header.GetProperty("currencyId").GetGuid(),
+                    // The whole header exactly as read (the price read discloses the due terms; SAT-D123 needs them kept).
+                    deliveryAddress = header.GetProperty("deliveryAddress"),
+                    contact = header.GetProperty("contact"),
+                    salesOwnerUserId = header.GetProperty("salesOwnerUserId"),
+                    dueTerms = header.GetProperty("dueTerms"),
+                    buyerTax = new { situation = "Normal" },
+                },
+                "buyer-tax",
+                cancellationToken);
+            draftVersion = long.Parse(taxed.GetProperty("detail").GetProperty("draft").GetProperty("version").GetString()!,
+                System.Globalization.CultureInfo.InvariantCulture);
+
+            // The price goes through the REAL commercial revision (no price parameter in the backend fixture writer and no
+            // product or price-list default). No tax choice is sent: Sales re-resolves the line's tax from the existing seed.
+            JsonElement priced = await context.PostJsonAsync(SalesPreparerActor, CompanyGdc, $"{DraftsPath}/{DraftId:D}/commercial-revision",
+                new
+                {
+                    expectedVersion = draftVersion.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    lines = new[]
+                    {
+                        new
+                        {
+                            lineId = LineId,
+                            unitPrice = SyntheticLineUnitPrice,
+                            priceUnitId = product.UnitId,
+                            discountPercent = "0",
+                            // SAT-D93: the fixture product carries no tax item type (product_item_type_missing), so the line
+                            // names it with a reasoned choice: Steel, the line's own hot-rolled sheet, whose rate is the reviewed
+                            // catalog's (SAT-D139). No rate or code is picked here (vatRateCode/withholdingRatioCode stay null).
+                            tax = new
+                            {
+                                mode = "Override",
+                                itemType = "Steel",
+                                buyerSituation = "Normal",
+                                reason = "SENTETIK browser-suite:l04 urunde kalem tipi yok",
+                                exemptionCode = (string?)null,
+                                vatRateCode = (string?)null,
+                                withholdingRatioCode = (string?)null,
+                            },
+                        },
+                    },
+                },
+                "line-price",
+                cancellationToken);
+            draftVersion = long.Parse(priced.GetProperty("detail").GetProperty("draft").GetProperty("version").GetString()!,
+                System.Globalization.CultureInfo.InvariantCulture);
+
+            // SAT-D43: a line priced without a list-price reference always needs the discount check's approval; SAT-D45:
+            // on such a line its own price writer may approve it, under the dedicated permission (seed-only persona here).
+            JsonElement discountApproved = await context.PostJsonAsync(SalesPreparerActor, CompanyGdc,
+                $"{DraftsPath}/{DraftId:D}/discount-exception-approval",
+                new
+                {
+                    expectedVersion = draftVersion.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    lines = new[] { new { lineId = LineId, reason = "SENTETIK browser-suite:l04 test fiyati (liste fiyati yok)" } },
+                },
+                "line-discount-approval",
+                cancellationToken);
+            draftVersion = long.Parse(discountApproved.GetProperty("detail").GetProperty("draft").GetProperty("version").GetString()!,
+                System.Globalization.CultureInfo.InvariantCulture);
             JsonElement submitted = await context.PostJsonAsync(SalesPreparerActor, CompanyGdc, $"{DraftsPath}/{DraftId:D}/submission",
                 new { expectedVersion = draftVersion.ToString(System.Globalization.CultureInfo.InvariantCulture) }, "submit", cancellationToken);
             draftVersion = long.Parse(submitted.GetProperty("detail").GetProperty("draft").GetProperty("version").GetString()!,
@@ -751,5 +857,43 @@ public sealed class L04BrowserSeed : IBrowserSuiteFixture
     {
         JsonElement snapshot = await context.GetJsonAsync(actor, CompanyGdc, CapabilitiesPath, cancellationToken);
         return [.. snapshot.GetProperty("capabilities").EnumerateArray().Select(capability => capability.GetString()!)];
+    }
+
+    private static async Task SetCustomerCreditLimitAsync(
+        BrowserSuiteFixtureContext context, CariBrowserAccount customer, CancellationToken cancellationToken)
+    {
+        JsonElement candidates = await context.GetJsonAsync(
+            CreditApproverActor, CompanyGdc, "/api/v1/finance/credit-limits/currency-candidates", cancellationToken);
+        Guid[] currencies = [.. candidates.GetProperty("items").EnumerateArray()
+            .Select(item => item.GetProperty("currencyId").GetGuid())];
+        if (currencies.Length == 0)
+        {
+            throw new InvalidOperationException("The Finance credit limit currency candidates are empty.");
+        }
+
+        // The order's own currency when Finance offers it; otherwise the single candidate Finance offers.
+        Guid currency = currencies.Contains(CurrencyId) ? CurrencyId
+            : currencies.Length == 1 ? currencies[0]
+            : throw new InvalidOperationException("The order currency is not a Finance credit limit candidate.");
+        // The customer was opened earlier in this same run, so its account has no limit yet: Finance answers 404 for it
+        // and its first revision is "0", exactly what the credit limit screen sends for a new account.
+        JsonElement set = await context.PostJsonAsync(
+            CreditApproverActor,
+            CompanyGdc,
+            "/api/v1/finance/credit-limits",
+            new
+            {
+                partyId = customer.PartyId,
+                companyAccountId = customer.AccountId,
+                currencyId = currency,
+                amount = CustomerCreditLimitAmount,
+                expectedRevision = "0",
+            },
+            "customer-credit-limit",
+            cancellationToken);
+        if (set.ValueKind != JsonValueKind.Object)
+        {
+            throw new InvalidOperationException("The Finance credit limit set answered no record.");
+        }
     }
 }
