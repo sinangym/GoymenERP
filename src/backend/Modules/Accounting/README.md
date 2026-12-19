@@ -712,27 +712,48 @@ CORRECTION-MIN: `20261129111600_AddAccountingFiscalCorrections` adds company-sco
 ## İP-08 / M1: mizan ↔ alt defter mutabakat çekirdeği (P33-10, P20-10; YOL-D64, YOL-D92, FNS-D139/D140)
 
 - **Kontrol hesabı tablosu** `accounting.SubledgerControlAccounts`: şirket bazında, etkin onaylı hesap planındaki bir
-  hesap → alt defter türü (`Receivable`, `Payable`, `Bank`, `Cash`, `Stock`), isteğe bağlı kapsam (yalnız `Bank`/`Cash`
-  için zorunlu: tek bir hazine hesabı) ve isteğe bağlı para birimi süzgeci. Bir hesabın tek etkin satırı vardır
-  (`UX_SubledgerControlAccounts_ActiveAccount`, `[IsActive] = 1`). Satır yalnız etkin/pasif olur; tür, kapsam veya para
-  birimi değişikliği yeni satırdır. Seed yoktur; değerleri muhasebe seçer (**NEEDS-SINAN: eşleme değerleri**).
-- **Yazma** `POST /api/v1/accounting/subledger-control-accounts` ve `POST …/{id}/state`: K3 iskeleti (dar şirket
-  geneli yetki `accounting.subledger-reconciliation.manage`, expected version, ADR-011 idempotency + replay, tek save'de
-  satır + command attempt + audit, terminal ret kaydı). Hazırlayan ≠ onaylayan adımı eklenmedi: bu tablo para/stok
-  yazmaz ve hiçbir karar onay istemez (YOL-D62); gerekirse ayrı karar.
-- **Okuma** `GET /api/v1/accounting/reconciliation?asOf=yyyy-MM-dd` (`accounting.subledger-reconciliation.read`) ve
-  `GET /api/v1/accounting/subledger-control-accounts`. Mizan tarafı mevcut trial-balance aggregate'idir (asOf dahil bütün
-  muhasebe tarihleri, borç − alacak, hesap × para birimi). Alt defter tarafı yalnız sahibinin sözleşmesinden okunur:
-  Finance tarihli açık kalem pozisyonları (`ListPositionsAsOfAuthorizedAsync`) ve hazine bakiyesi
-  (`IFinanceTreasuryBalanceReadV1`, `throughDate = asOf`); Finance kendi okuma/tutar yetkilerini ölçer. Satır
-  (tür, kapsam) × para birimidir; para birimleri çevrilmez/toplanmaz. Fark tam olarak 0 ise `Equal`, değilse
+  hesap → alt defter türü (`Party`, `Bank`, `Cash`, `Stock`), isteğe bağlı kapsam (yalnız `Bank`/`Cash` için zorunlu: tek
+  bir hazine hesabı) ve isteğe bağlı para birimi süzgeci. Bir hesabın tek etkin satırı vardır
+  (`UX_SubledgerControlAccounts_ActiveAccount`, `[IsActive] = 1`); bu yüzden bir defter hesabı en fazla bir banka/kasa
+  kapsamına bağlanır (birden çok banka/kasa hesabını tek bir 100/102 alt hesabında tutan şirket o hesabı mutabık
+  edemez, `already_mapped` alır; #1476 review B P3). Tür, kapsam veya para birimi değişikliği yeni satırdır. Seed yoktur;
+  değerleri muhasebe seçer (**NEEDS-SINAN: eşleme değerleri**).
+- **Cari tek grup** (SINAN-CEVAP #1189 7873792060 madde 1, seçenek (c)): eşlenen bütün cari kontrol hesapları (120/320,
+  159/340 vb.) tek `Party` grubudur. Mizan tarafı bu hesapların toplamıdır (borç − alacak, asOf dahil, para birimi
+  bazında); alt defter tarafı Finance'in **tarihli şirket cari bakiyesi**dir (`IFinancePartyBalanceAsOfReadV1`): cari
+  defterin kendi sınır okuması (`ReadBoundaryAuthorizedAsync`, dönem devri anlık görüntüsünün okuduğu aynı olgular ve
+  aynı kural) ile her cari hesabın asOf kapanış bakiyesi, para birimi bazında toplanır (borç bakiyesi +, alacak bakiyesi
+  −). Yeni formül yoktur; açık kalem kalanı kullanılmaz (o bakiye değildir, `PartyLedgerReadV1`). Fişi kesilmiş ama
+  dağıtılmamış tahsilat Eşit kalır; fişsiz tahsilat tutarı kadar Fark verir (gerçek SQL testi). Fark çıkarsa satırda
+  hesap listesiyle grup olarak görünür; hangi hesapta olduğu ayrıca incelenir. Not: cari defter açık kalemi **kabul
+  edildiği UTC güne** yazar (belge tarihine değil); geç kabul edilen fatura, kabul gününden önceki tarihte Fark gösterir.
+- **Maker-checker** (FNS-D140; SINAN-CEVAP #1189 7873792060 madde 2): `POST /api/v1/accounting/subledger-control-accounts`
+  (yeni satır) ve `POST …/{id}/state` (etkin/pasif isteği) yalnız **onay bekleyen değişiklik** yazar
+  (`accounting.subledger-reconciliation.manage`); değişiklik `POST …/{id}/approval` ile, ayrı ad
+  `accounting.subledger-reconciliation.approve` taşıyan **başka** bir kişinin onayıyla geçerli olur. Hazırlayan kendi
+  değişikliğini onaylayamaz (403, kayıt yazılmaz; `CK_SubledgerControlAccounts_Approval` veritabanında da
+  `ApprovedByUserId <> ApprovedRequestedByUserId` ister). Rapora yalnız onaylı ve etkin satır girer. Onay bekleyen isteği
+  hazırlayan, satırın onaylı durumunu yeniden isteyerek geri çekebilir. **ASSUMPTION-IP08-M1-APPROVE-ALL:** FNS-D140
+  "eşleme tablosunu muhasebe ve mali müşavir onaylar" der; pasife alma ve yeniden etkinleştirmenin de onay isteyip
+  istemediği açık değildir, en güvenli okuma seçildi: her değişiklik onaylanır. Üç yazma da K3 iskeletidir (dar şirket
+  geneli yetki, expected version, ADR-011 idempotency + replay, tek save'de satır + command attempt + audit, terminal ret
+  kaydı).
+- **Okuma** `GET /api/v1/accounting/reconciliation?asOf=yyyy-MM-dd` (`accounting.subledger-reconciliation.read`; `asOf`
+  OpenAPI'de zorunlu sorgu parametresi) ve `GET /api/v1/accounting/subledger-control-accounts`. Mizan tarafı mevcut
+  trial-balance aggregate'idir (asOf dahil bütün muhasebe tarihleri, borç − alacak, hesap × para birimi). Alt defter tarafı
+  yalnız sahibinin sözleşmesinden okunur: cari bakiye (yukarıda) ve hazine bakiyesi (`IFinanceTreasuryBalanceReadV1`,
+  `throughDate = asOf`); Finance kendi okuma/tutar yetkilerini ölçer. Satır (tür, kapsam) × para birimidir; para
+  birimleri çevrilmez/toplanmaz. Para birimi süzgeçli bir hesabın süzgeç dışı para birimindeki mizan bakiyesi kaybolmaz:
+  o para biriminin satırına hesabıyla birlikte girer (#1476 review B P2-3). Fark tam olarak 0 ise `Equal`, değilse
   `Difference` (tolerans 0, YOL-D64/YOL-D92; tolerans sabiti yok). Okunamayan alt defter `Unavailable` + neden döner,
-  tahmin edilmez. Eşlenmemiş ve pasif hesap rapora girmez. Kanıt: `sha256:` içerik özeti (trial-balance receipt deseni).
-- **Stok:** güncel değer; tarihli değer Ocak (#1189 7871442056). Inventory'de toplam stok değeri okuma portu yok
-  (yalnız ürün başı ortalama maliyet), bu yüzden stok satırı her zaman `Unavailable`
-  (`stock_value_read_unavailable`); burada değerleme formülü yazılmadı.
+  tahmin edilmez. Eşlenmemiş, pasif ve onaylanmamış hesap rapora girmez. Kanıt: `sha256:` içerik özeti.
+- **Okuma yetkisi mizan tutarını açar:** rapor, eşlenen kontrol hesaplarının mizan bakiyesini (`accounting.journals.read`
+  olmadan) gösterir; Finance reddettiğinde `Unavailable` satırında da mizan tutarı vardır. Grant paketinde (ROL-D30) bu
+  adın mizan tutarı açtığı bilinmelidir.
+- **Stok:** güncel değer; tarihli değer Ocak (#1189 7871442056). Bu dilimde stok satırı her zaman `Unavailable`
+  (`stock_value_read_unavailable`); değerleme formülü yazılmadı (ayrı M1b dilimi).
 - Rapor yazmaz ve hiçbir yazma yolunu durdurmaz (otomatik durdurma M3'ün işi). Ekran M2'de.
 - **Migration** `20261219173625_AddSubledgerControlAccounts`: Up saf DDL. Down, herhangi bir satır varken her drop'tan
-  önce **THROW 52611** ile reddeder (forward fix); boş tablo geri alınabilir.
-- Açık noktalar (NEEDS-SINAN, ayarlanabilir): eşleme değerleri; rol/grant (iki ad kayıtlı, kimseye verilmedi);
+  önce **THROW 52671** ile reddeder (forward fix); boş tablo geri alınabilir (gerçek SQL testi Down'ı migrator ile çalıştırır).
+- Açık noktalar (NEEDS-SINAN, ayarlanabilir): eşleme değerleri; rol/grant (üç ad kayıtlı, kimseye verilmedi);
   FNS-D136 limiti (bu dilimde kullanılmıyor).

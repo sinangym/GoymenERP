@@ -3,6 +3,7 @@ uc-nokta,GET /api/v1/accounting/reconciliation,RK-MUHASEBE-MIZAN-ALT-DEFTER-MUTA
 uc-nokta,GET /api/v1/accounting/subledger-control-accounts,RK-MUHASEBE-MIZAN-ALT-DEFTER-MUTABAKATI,-
 uc-nokta,GET /api/v1/ai/agents,RK-AI-DIJITAL-EKIP,-
 uc-nokta,POST /api/v1/accounting/subledger-control-accounts,RK-MUHASEBE-MIZAN-ALT-DEFTER-MUTABAKATI,-
+uc-nokta,POST /api/v1/accounting/subledger-control-accounts/{id}/approval,RK-MUHASEBE-MIZAN-ALT-DEFTER-MUTABAKATI,-
 uc-nokta,POST /api/v1/accounting/subledger-control-accounts/{id}/state,RK-MUHASEBE-MIZAN-ALT-DEFTER-MUTABAKATI,-
 uc-nokta,POST /api/v1/finance/expense-payments/{paymentId}/recorded-approval,RK-FINANS-MASRAF-ODEMESI-DORT-GOZ,-
 uc-nokta,POST /api/v1/finance/expense-payments/{paymentId}/recorded-rejection,RK-FINANS-MASRAF-ODEMESI-DORT-GOZ,-

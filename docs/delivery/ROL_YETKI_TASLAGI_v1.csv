@@ -229,6 +229,9 @@ accounting.posting-mappings.prepare,accounting,hayır,evet,,,,,,,,,,,,,,+,+,,KIS
 accounting.fiscal-classifications.manage,accounting,hayır,evet,,,,,,,,,,,,,,+,+,,ÖNERİ,ROL-D26/ALS-D132: kesinleşmemiş mali kullanım miktar payları; fiş onayı ve eşleme yayımı vermez.
 accounting.posting-mappings.activate,accounting,hayır,evet,K,,,,,,,,,,,,,,K,,KARARLI,"FNS-D151: Muhasebe Müdürü (MUHM) etkinleştirir, GM yedek (ROL-D3); hazırlayan etkinleştiremez."
 accounting.account-plan.read,accounting,hayır,evet,+,,,,,,,,,,,+,+,+,+,,ÖNERİ,Hesap planı okuması.
+accounting.subledger-reconciliation.read,accounting,hayır,evet,,,,,,,,,,,,,,,,,YOK,"İP-08/M1 mizan ↔ alt defter mutabakat raporu ve kontrol hesabı listesi; eşlenen kontrol hesaplarının mizan tutarını da gösterir (accounting.journals.read aranmaz). NEEDS-SINAN: hangi rolün okuyacağı; rol önerilmez, grant yok."
+accounting.subledger-reconciliation.manage,accounting,hayır,evet,,,,,,,,,,,,,,,,,YOK,"İP-08/M1 kontrol hesabı eşlemesini hazırlar ve etkin/pasif ister (FNS-D140 hazırlayan); onay vermez. NEEDS-SINAN: hangi rolün hazırlayacağı; rol önerilmez, grant yok."
+accounting.subledger-reconciliation.approve,accounting,hayır,evet,,,,,,,,,,,,,,,,,YOK,"İP-08/M1 hazırlanan kontrol hesabı eşleme değişikliğini onaylar (FNS-D140, SINAN-CEVAP 7873792060 md.2: ikinci kişi, ör. mali müşavir); hazırlayan onaylayamaz (servis ve veritabanı zorlar). NEEDS-SINAN: hangi rolün onaylayacağı; rol önerilmez, grant yok."
 settings.sales-discount-limits.manage,settings,hayır,evet,+,,,,,,,,,,,,,,,+,KARARLI,ROL-D19 sonucu (Y-02): GM + Sistem Yöneticisi; Satış Müdürü almaz (SAT-D65).
 settings.tax-master.manage,settings,hayır,evet,+,,,,,,,,,,,,,,+,,KARARLI,"SAT-D145, SAT-D188."
 settings.sales-delivery-tolerances.manage,settings,hayır,evet,+,,+,,,,,,,,,,,,,,KARARLI,SAT-D189 (teslim toleransı).

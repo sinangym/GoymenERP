@@ -796,10 +796,17 @@ public sealed partial class AccountingDbContext(DbContextOptions<AccountingDbCon
                         nameof(AccountingSourceDocumentAdmissionRow.LastAttemptedAtUtc),
                         nameof(AccountingSourceDocumentAdmissionRow.CorrelationId),
                         nameof(AccountingSourceDocumentAdmissionRow.UpdatedAtUtc)],
-                    // İP-08 / M1: a control-account row is only switched active/passive; kind, scope and currency never change.
+                    // İP-08 / M1: a control-account row only moves through its maker-checker state (a waiting change and its
+                    // approval, FNS-D140); account, kind, scope and currency never change.
                     AccountingSubledgerControlAccountRow => [nameof(AccountingSubledgerControlAccountRow.IsActive),
                         nameof(AccountingSubledgerControlAccountRow.UpdatedByUserId),
-                        nameof(AccountingSubledgerControlAccountRow.UpdatedAtUtc)],
+                        nameof(AccountingSubledgerControlAccountRow.UpdatedAtUtc),
+                        nameof(AccountingSubledgerControlAccountRow.PendingIsActive),
+                        nameof(AccountingSubledgerControlAccountRow.RequestedByUserId),
+                        nameof(AccountingSubledgerControlAccountRow.RequestedAtUtc),
+                        nameof(AccountingSubledgerControlAccountRow.ApprovedByUserId),
+                        nameof(AccountingSubledgerControlAccountRow.ApprovedAtUtc),
+                        nameof(AccountingSubledgerControlAccountRow.ApprovedRequestedByUserId)],
                     _ => [],
                 };
                 var changed = entry.Properties

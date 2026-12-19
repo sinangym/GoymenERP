@@ -7,8 +7,8 @@ namespace GoymenERP.Api.Endpoints;
 
 /// <summary>
 /// İP-08 / M1 (P33-10, P20-10; YOL-D64, FNS-D139/D140): the ledger ↔ sub-ledger reconciliation read and the
-/// control-account rows it compares. Reads and writes each need their own narrow company-wide name (registered, granted to
-/// nobody); a write needs an <c>Idempotency-Key</c> (the Accounting reader: trimmed) and replays with
+/// control-account rows it compares. Reads, prepared changes and their approval each need their own narrow company-wide
+/// name (registered, granted to nobody; FNS-D140 maker-checker); a write needs an <c>Idempotency-Key</c> (the Accounting reader: trimmed) and replays with
 /// <c>Idempotency-Replayed</c>. No screen is wired yet (M2); nothing here posts or stops a write path (M3).
 /// </summary>
 public static partial class AccountingEndpoints
@@ -26,6 +26,12 @@ public static partial class AccountingEndpoints
 
     private static readonly string[] SubledgerControlAccountSetStateUnprocessableCodes =
         [.. AccountingSubledgerControlAccountCodesV1.SetStateUnprocessable];
+
+    private static readonly string[] SubledgerControlAccountApproveConflictCodes =
+        [.. AccountingSubledgerControlAccountCodesV1.ApproveConflict];
+
+    private static readonly string[] SubledgerControlAccountApproveUnprocessableCodes =
+        [.. AccountingSubledgerControlAccountCodesV1.ApproveUnprocessable];
 
     public static IEndpointRouteBuilder MapAccountingSubledgerReconciliationV1(this IEndpointRouteBuilder endpoints)
     {
@@ -105,6 +111,25 @@ public static partial class AccountingEndpoints
             .Produces<AccountingSubledgerControlAccountViewV1>(StatusCodes.Status200OK)
             .WithPostingAccountMappingProblems(SubledgerControlAccountSetStateConflictCodes,
                 SubledgerControlAccountSetStateUnprocessableCodes, notFound: true);
+
+        // FNS-D140 (SINAN-CEVAP #1189 7873792060 item 2): the prepared change becomes effective only through another
+        // person's approval; the preparer is refused with 403 whatever grants they hold.
+        endpoints.MapPost(SubledgerControlAccountsPath + "/{id:guid}/approval", async (
+                Guid id,
+                ApproveAccountingSubledgerControlAccountRequestV1 request,
+                AccountingSubledgerControlAccountServiceV1 service,
+                HttpContext httpContext,
+                CancellationToken cancellationToken) =>
+            await WriteAsync(httpContext, key => service.ApproveAsync(id, request, key, cancellationToken)))
+            .RequireCompanyContext()
+            .RequireAuthorization(AccountingSubledgerReconciliationPermissionNamesV1.Approve)
+            .WithIdempotencyContract(StatusCodes.Status200OK, StatusCodes.Status404NotFound,
+                StatusCodes.Status409Conflict, StatusCodes.Status422UnprocessableEntity)
+            .WithName("ApproveAccountingSubledgerControlAccountV1")
+            .Accepts<ApproveAccountingSubledgerControlAccountRequestV1>("application/json")
+            .Produces<AccountingSubledgerControlAccountViewV1>(StatusCodes.Status200OK)
+            .WithPostingAccountMappingProblems(SubledgerControlAccountApproveConflictCodes,
+                SubledgerControlAccountApproveUnprocessableCodes, notFound: true);
 
         return endpoints;
     }

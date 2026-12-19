@@ -2,9 +2,9 @@
   "version": "1.0",
   "source_commit": "01822f12dfb67e8fb80d3763f78ee101a70b8e10",
   "source_path": "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs",
-  "count": 327,
+  "count": 330,
   "critical_count": 17,
-  "company_wide_count": 312,
+  "company_wide_count": 315,
   "role_matrix_rows": 327,
   "original_matrix_rows": 306,
   "added_proposal_rows": [
@@ -9380,6 +9380,111 @@
             "tests/GoymenERP.Api.IntegrationTests/AccountingPermissionRegistrationTests.cs:29",
             "tests/GoymenERP.Identity.UnitTests/AccountingPermissionRegistrationTests.cs:37",
             "tests/GoymenERP.Identity.UnitTests/AccountingPermissionRegistrationTests.cs:54"
+          ]
+        },
+        "capability": {
+          "occurrences": 0,
+          "locations": []
+        }
+      },
+      "semantic_authorization": "NOT_VERIFIED",
+      "sensitive_field_behavior": "OWNER_REVIEW_REQUIRED",
+      "notes": "Lexical navigation only: a reference is not proof of an endpoint guard, grant or effective user access."
+    },
+    {
+      "permission": "accounting.subledger-reconciliation.read",
+      "constant": "AccountingSubledgerReconciliationRead",
+      "critical": false,
+      "company_wide_only": true,
+      "role_proposals": {},
+      "proposal_status": "YOK",
+      "evidence": {
+        "backend": {
+          "occurrences": 3,
+          "locations": [
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:1566",
+            "src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Application/AccountingSubledgerControlAccountV1.cs:46",
+            "src/backend/Modules/Accounting/README.md:741"
+          ]
+        },
+        "frontend": {
+          "occurrences": 0,
+          "locations": []
+        },
+        "test": {
+          "occurrences": 1,
+          "locations": [
+            "tests/GoymenERP.Identity.UnitTests/AccountingPermissionRegistrationTests.cs:58"
+          ]
+        },
+        "capability": {
+          "occurrences": 0,
+          "locations": []
+        }
+      },
+      "semantic_authorization": "NOT_VERIFIED",
+      "sensitive_field_behavior": "OWNER_REVIEW_REQUIRED",
+      "notes": "Lexical navigation only: a reference is not proof of an endpoint guard, grant or effective user access."
+    },
+    {
+      "permission": "accounting.subledger-reconciliation.manage",
+      "constant": "AccountingSubledgerReconciliationManage",
+      "critical": false,
+      "company_wide_only": true,
+      "role_proposals": {},
+      "proposal_status": "YOK",
+      "evidence": {
+        "backend": {
+          "occurrences": 3,
+          "locations": [
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:1573",
+            "src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Application/AccountingSubledgerControlAccountV1.cs:49",
+            "src/backend/Modules/Accounting/README.md:732"
+          ]
+        },
+        "frontend": {
+          "occurrences": 0,
+          "locations": []
+        },
+        "test": {
+          "occurrences": 1,
+          "locations": [
+            "tests/GoymenERP.Identity.UnitTests/AccountingPermissionRegistrationTests.cs:59"
+          ]
+        },
+        "capability": {
+          "occurrences": 0,
+          "locations": []
+        }
+      },
+      "semantic_authorization": "NOT_VERIFIED",
+      "sensitive_field_behavior": "OWNER_REVIEW_REQUIRED",
+      "notes": "Lexical navigation only: a reference is not proof of an endpoint guard, grant or effective user access."
+    },
+    {
+      "permission": "accounting.subledger-reconciliation.approve",
+      "constant": "AccountingSubledgerReconciliationApprove",
+      "critical": false,
+      "company_wide_only": true,
+      "role_proposals": {},
+      "proposal_status": "YOK",
+      "evidence": {
+        "backend": {
+          "occurrences": 3,
+          "locations": [
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:1580",
+            "src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Application/AccountingSubledgerControlAccountV1.cs:55",
+            "src/backend/Modules/Accounting/README.md:733"
+          ]
+        },
+        "frontend": {
+          "occurrences": 0,
+          "locations": []
+        },
+        "test": {
+          "occurrences": 1,
+          "locations": [
+            "tests/GoymenERP.Identity.UnitTests/AccountingPermissionRegistrationTests.cs:60"
           ]
         },
         "capability": {

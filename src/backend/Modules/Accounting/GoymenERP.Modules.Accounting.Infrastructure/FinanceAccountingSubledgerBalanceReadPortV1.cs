@@ -10,17 +10,18 @@ namespace GoymenERP.Modules.Accounting.Infrastructure;
 
 /// <summary>
 /// İP-08 / M1: answers <see cref="IAccountingSubledgerBalanceReadPortV1"/> through Finance's OWN authorized contracts
-/// (no Finance table is read here): the dated open-item positions (<c>ListPositionsAsOfAuthorizedAsync</c>, YOL-D45:
-/// missing date proof is Unavailable, never today's balance) and the treasury ledger balance through the date
-/// (<c>IFinanceTreasuryBalanceReadV1</c>). Finance measures its own read and amount permissions for the server's actor.
-/// Every outstanding amount is summed per currency exactly as Finance discloses it; a redacted amount is Denied and an
-/// unreadable one Unavailable. Stock has no owner value read yet and is always Unavailable (no valuation is computed).
+/// (no Finance table is read here): the company's party balance through the date (<c>IFinancePartyBalanceAsOfReadV1</c>:
+/// the party ledger's own closing balance of every party account, SINAN-CEVAP #1189 7873792060 item 1; never the
+/// open-item remainder, which is not a balance) and the treasury ledger balance through the date
+/// (<c>IFinanceTreasuryBalanceReadV1</c>). Finance measures its own read and amount permissions for the server's actor;
+/// a redacted amount is Denied and an unreadable one Unavailable. Stock has no owner value read yet and is always
+/// Unavailable (no valuation is computed).
 /// </summary>
 public sealed partial class FinanceAccountingSubledgerBalanceReadPortV1(
     ICompanyContext company,
     ICurrentUser user,
     ICorrelationContext correlation,
-    IFinanceOpenItemReadServiceV1? openItems = null,
+    IFinancePartyBalanceAsOfReadV1? parties = null,
     IFinanceTreasuryBalanceReadV1? treasury = null) : IAccountingSubledgerBalanceReadPortV1
 {
     public async Task<AccountingSubledgerReadAnswerV1> ReadAsync(
@@ -42,10 +43,7 @@ public sealed partial class FinanceAccountingSubledgerBalanceReadPortV1(
             correlation.IsResolved ? correlation.CausationId : null);
         return subledgerKind switch
         {
-            AccountingSubledgerKindsV1.Receivable when scopeId is null =>
-                await OpenItemsAsync(context, FinanceOpenItemDirectionV1.Receivable, asOf, cancellationToken),
-            AccountingSubledgerKindsV1.Payable when scopeId is null =>
-                await OpenItemsAsync(context, FinanceOpenItemDirectionV1.Payable, asOf, cancellationToken),
+            AccountingSubledgerKindsV1.Party when scopeId is null => await PartiesAsync(context, asOf, cancellationToken),
             AccountingSubledgerKindsV1.Bank when scopeId is { } bank =>
                 await TreasuryAsync(context, FinanceTreasuryAccountKindV1.Bank, bank, asOf, cancellationToken),
             AccountingSubledgerKindsV1.Cash when scopeId is { } cash =>
@@ -56,76 +54,62 @@ public sealed partial class FinanceAccountingSubledgerBalanceReadPortV1(
         };
     }
 
-    private async Task<AccountingSubledgerReadAnswerV1> OpenItemsAsync(FinanceContext context,
-        FinanceOpenItemDirectionV1 direction, DateOnly asOf, CancellationToken cancellationToken)
+    private async Task<AccountingSubledgerReadAnswerV1> PartiesAsync(FinanceContext context, DateOnly asOf,
+        CancellationToken cancellationToken)
     {
-        if (openItems is null)
+        if (parties is null)
         {
             return AccountingSubledgerReadAnswerV1.Unavailable(AccountingSubledgerUnavailableReasonsV1.NotConnected);
         }
 
-        var totals = new SortedDictionary<Guid, decimal>();
-        var seenCursors = new HashSet<string>(StringComparer.Ordinal);
-        string? cursor = null;
-        do
+        var result = await parties.ReadAuthorizedAsync(context, asOf, cancellationToken);
+        if (result.Outcome != ReadOutcome.Found || result.Resource is not { } view)
         {
-            var result = await openItems.ListPositionsAsOfAuthorizedAsync(context, asOf, direction,
-                new SourceListRequest(cursor), cancellationToken);
-            if (result.Outcome != ReadOutcome.Found || result.Resource is not { } page)
-            {
-                return result.Outcome == ReadOutcome.Denied
-                    ? AccountingSubledgerReadAnswerV1.Denied()
-                    : AccountingSubledgerReadAnswerV1.Unavailable(AccountingSubledgerUnavailableReasonsV1.OwnerUnavailable);
-            }
-
-            if (page.CompanyId != context.CompanyId)
-            {
-                return AccountingSubledgerReadAnswerV1.Unavailable(AccountingSubledgerUnavailableReasonsV1.OwnerUnavailable);
-            }
-
-            foreach (var item in page.Items)
-            {
-                if (item.OutstandingAmount.Disclosure == AmountDisclosure.Redacted)
-                {
-                    // The amount authority is missing: positions are withheld with it.
-                    return AccountingSubledgerReadAnswerV1.Denied();
-                }
-
-                if (item.CompanyId != context.CompanyId || item.Direction != direction || item.CurrencyId == Guid.Empty
-                    || item.HistoricalPositions is not { Count: > 0 } positions)
-                {
-                    return AccountingSubledgerReadAnswerV1.Unavailable(AccountingSubledgerUnavailableReasonsV1.OwnerUnavailable);
-                }
-
-                foreach (var position in positions)
-                {
-                    if (position.OutstandingAmount.Disclosure == AmountDisclosure.Redacted)
-                    {
-                        return AccountingSubledgerReadAnswerV1.Denied();
-                    }
-
-                    if (position.OutstandingAmount is not { Disclosure: AmountDisclosure.Visible, Money: { } money }
-                        || money.CurrencyId != item.CurrencyId
-                        || !TryAmount(money.Amount, out var amount) || amount < 0m)
-                    {
-                        return AccountingSubledgerReadAnswerV1.Unavailable(AccountingSubledgerUnavailableReasonsV1.OwnerUnavailable);
-                    }
-
-                    totals[item.CurrencyId] = totals.GetValueOrDefault(item.CurrencyId) + amount;
-                }
-            }
-
-            cursor = page.NextCursor;
-            if (cursor is not null && !seenCursors.Add(cursor))
-            {
-                // A cursor the owner already issued would never end: fail closed, never a cut total.
-                return AccountingSubledgerReadAnswerV1.Unavailable(AccountingSubledgerUnavailableReasonsV1.OwnerUnavailable);
-            }
+            return result.Outcome == ReadOutcome.Denied
+                ? AccountingSubledgerReadAnswerV1.Denied()
+                : AccountingSubledgerReadAnswerV1.Unavailable(AccountingSubledgerUnavailableReasonsV1.OwnerUnavailable);
         }
-        while (cursor is not null);
 
-        return AccountingSubledgerReadAnswerV1.Found(
-            [.. totals.Select(pair => new AccountingSubledgerBalanceV1(pair.Key, pair.Value))]);
+        if (view.CompanyId != context.CompanyId || view.ThroughDate != asOf)
+        {
+            return AccountingSubledgerReadAnswerV1.Unavailable(AccountingSubledgerUnavailableReasonsV1.OwnerUnavailable);
+        }
+
+        var balances = new List<AccountingSubledgerBalanceV1>(view.Currencies.Count);
+        foreach (var currency in view.Currencies)
+        {
+            var balance = currency.Balance;
+            if (balance.Amount.Disclosure == AmountDisclosure.Redacted)
+            {
+                // The ledger amount authority is missing: the balance is withheld with it.
+                return AccountingSubledgerReadAnswerV1.Denied();
+            }
+
+            if (currency.CurrencyId == Guid.Empty || balances.Any(existing => existing.CurrencyId == currency.CurrencyId)
+                || balance.Amount is not { Disclosure: AmountDisclosure.Visible, Money: { } money }
+                || money.CurrencyId != currency.CurrencyId
+                || !TryAmount(money.Amount, out var amount) || amount < 0m)
+            {
+                return AccountingSubledgerReadAnswerV1.Unavailable(AccountingSubledgerUnavailableReasonsV1.OwnerUnavailable);
+            }
+
+            // The ledger's side, as stated: a debit balance (the parties owe) is the trial balance's debit-minus-credit +.
+            decimal? signed = balance.Side switch
+            {
+                PartyLedgerBalanceSide.Zero when amount == 0m => 0m,
+                PartyLedgerBalanceSide.Debit when amount > 0m => amount,
+                PartyLedgerBalanceSide.Credit when amount > 0m => -amount,
+                _ => null,
+            };
+            if (signed is not { } value)
+            {
+                return AccountingSubledgerReadAnswerV1.Unavailable(AccountingSubledgerUnavailableReasonsV1.OwnerUnavailable);
+            }
+
+            balances.Add(new AccountingSubledgerBalanceV1(currency.CurrencyId, value));
+        }
+
+        return AccountingSubledgerReadAnswerV1.Found(balances);
     }
 
     private async Task<AccountingSubledgerReadAnswerV1> TreasuryAsync(FinanceContext context,
