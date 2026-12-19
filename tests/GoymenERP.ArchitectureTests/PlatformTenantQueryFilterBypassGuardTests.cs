@@ -2742,7 +2742,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 ["src/backend/Modules/Finance/"
                  + "GoymenERP.Modules.Finance.Infrastructure/FinanceDbsServiceV1.cs"] =
                     new(
-                        "3aa5b57a7d61c94fd574aff15ef8bdf4f44ed65a0362bf293effe95196860b28",
+                        // #1470 review A/B: the settling allocation must follow the assignment and come from a bank movement;
+                        // a released settling allocation uses the limit again; SqlClient count unchanged (3aa5b57a -> 9dfd392a).
+                        "9dfd392a79b8c3d6553159f82bf8b48e9e076b81ed36fc9d403152aff16b025d",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1

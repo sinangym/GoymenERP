@@ -166,8 +166,14 @@ public sealed class FinanceDbsServiceTests
         var wrongAmount = await run.SeedAllocationAsync(item, "399.99");
         var bankPaid = await run.SeedAllocationAsync(item, "400.00");
 
+        var earlier = await run.SeedAllocationAsync(item, "400.00", before: true);
+        var cash = await run.SeedAllocationAsync(item, "400.00", cash: true);
         foreach (var (allocation, code) in new[] { (Guid.NewGuid(), FinanceDbsCodesV1.AllocationNotFound),
-            (wrongItem, FinanceDbsCodesV1.AllocationMismatch), (wrongAmount, FinanceDbsCodesV1.AllocationMismatch) })
+            (wrongItem, FinanceDbsCodesV1.AllocationMismatch), (wrongAmount, FinanceDbsCodesV1.AllocationMismatch),
+            // Review B (#1470) P1: a collection recorded before the assignment is not the bank's DBS payment.
+            (earlier, FinanceDbsCodesV1.AllocationBeforeAssignment),
+            // Review A/B (#1470): a cash receipt never settles a DBS assignment.
+            (cash, FinanceDbsCodesV1.AllocationNotBank) })
         {
             var refused = await run.Proposer.SettleAsync(run.ProposerContext, new("settle-" + code + allocation), assigned.Assignment!.Id,
                 new("1", allocation), default);
@@ -181,6 +187,15 @@ public sealed class FinanceDbsServiceTests
         Assert.True(replay.Replayed);
         var cancel = await run.Proposer.CancelAsync(run.ProposerContext, new("cancel"), assigned.Assignment.Id, new("2", "SENTETIK"), default);
         Assert.Equal((CommandOutcome.VersionConflict, FinanceDbsCodesV1.AssignmentNotOpen), (cancel.Outcome, cancel.Code));
+        // Review A/B (#1470) P2: once the settling allocation is released, the assignment uses the limit again and the
+        // line does not close.
+        await run.ReleaseAllocationAsync(bankPaid);
+        var detail = await run.Approver.LineAsync(run.ApproverContext, line, default);
+        Assert.Equal(("400.00", "600.00", 1), (detail.Resource!.Line.UsedAmount, detail.Resource.Line.RemainingAmount,
+            detail.Resource.Line.OpenAssignmentCount));
+        var close = await run.Proposer.ProposeAsync(run.ProposerContext, new("close"), run.Close(line, "1"), default);
+        var blocked = await run.Approver.ApproveAsync(run.ApproverContext, new("close-ok"), close.Proposal!.Id, new("1", null), default);
+        Assert.Equal((CommandOutcome.ValidationFailed, FinanceDbsCodesV1.LineHasOpenAssignments), (blocked.Outcome, blocked.Code));
     }
 
     [Fact]
@@ -359,16 +374,36 @@ public sealed class FinanceDbsServiceTests
             await Db.SaveChangesAsync(); Db.ChangeTracker.Clear(); return id;
         }
 
-        public async Task<Guid> SeedAllocationAsync(Guid item, string amount)
+        /// <summary>A receipt allocation on the item; by default from a bank receipt, made now (after any earlier assignment).</summary>
+        public async Task<Guid> SeedAllocationAsync(Guid item, string amount, bool before = false, bool cash = false)
         {
             var id = Guid.NewGuid();
+            var receipt = Guid.NewGuid();
+            Db.ReceiptDrafts.Add(new()
+            {
+                Id = receipt, CompanyId = Company, Version = 1, PartyId = Customer, CompanyAccountId = CustomerAccount,
+                TreasuryAccountId = Guid.NewGuid(), CurrencyId = Lira, AmountText = amount, OccurredOn = DueDay,
+                CreatedBy = ProposerId, UpdatedBy = ProposerId, TreasuryKind = cash ? TreasuryKinds.Cash : TreasuryKinds.Bank,
+            });
             Db.Allocations.Add(new()
             {
-                Id = id, CompanyId = Company, SourceId = Guid.NewGuid(), OpenItemId = item, CurrencyId = Lira, AmountText = amount,
+                Id = id, CompanyId = Company, SourceId = receipt, OpenItemId = item, CurrencyId = Lira, AmountText = amount,
                 Reason = "SENTETIK banka DBS ödemesi", Status = FinanceAllocationStatuses.Active, Version = 1, CreatedBy = ProposerId,
-                CreatedAtUtc = DateTimeOffset.UnixEpoch, EconomicDate = DueDay,
+                CreatedAtUtc = before ? DateTimeOffset.UnixEpoch : DateTimeOffset.UtcNow.AddMinutes(1), EconomicDate = DueDay,
             });
             await Db.SaveChangesAsync(); Db.ChangeTracker.Clear(); return id;
+        }
+
+        public async Task ReleaseAllocationAsync(Guid allocation)
+        {
+            var row = await Db.Allocations.SingleAsync(x => x.Id == allocation);
+            row.Status = FinanceAllocationStatuses.Released;
+            row.Version++;
+            row.ReleasedBy = ProposerId;
+            row.ReleasedAtUtc = DateTimeOffset.UtcNow;
+            row.ReleaseEconomicDate = DueDay;
+            row.ReleaseReason = "SENTETIK";
+            await Db.SaveChangesAsync(); Db.ChangeTracker.Clear();
         }
 
         public ValueTask DisposeAsync() => Db.DisposeAsync();

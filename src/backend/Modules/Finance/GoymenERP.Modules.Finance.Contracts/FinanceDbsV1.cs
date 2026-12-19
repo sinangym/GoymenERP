@@ -29,7 +29,7 @@ public enum FinanceDbsLineStatusV1
     Closed = 2,
 }
 
-/// <summary>A limit proposal opens a line, changes its limit or closes it; another user approves (FNS-D95 analogy).</summary>
+/// <summary>A limit proposal opens a line, changes its limit or closes it; another user approves (SINAN-CEVAP #1189 7872288211).</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<FinanceDbsProposalKindV1>))]
 public enum FinanceDbsProposalKindV1
 {
@@ -79,6 +79,10 @@ public static class FinanceDbsCodesV1
     public const string AssignmentNotOpen = "finance_dbs_assignment_not_open";
     public const string AllocationNotFound = "finance_dbs_allocation_not_found";
     public const string AllocationMismatch = "finance_dbs_allocation_mismatch";
+    /// <summary>Review B (#1470) P1: an allocation recorded before the assignment is not the bank's DBS payment.</summary>
+    public const string AllocationBeforeAssignment = "finance_dbs_allocation_before_assignment";
+    /// <summary>Review A/B (#1470): only a bank receipt or bank payment settles; a cash movement never does.</summary>
+    public const string AllocationNotBank = "finance_dbs_allocation_not_bank";
     public const string VersionConflict = "version_conflict";
     public const string Unavailable = "finance_dbs_unavailable";
 }
@@ -107,14 +111,17 @@ public sealed record DecideFinanceDbsProposalV1(string ExpectedVersion, string? 
 /// <summary>
 /// Registers one open item's amount on a line (DBS'ye yansıtma) with the bank's due date. Collection: a receivable of the
 /// line's customer account; Payment: a payable (of the line's supplier account when the line names one). It reduces the
-/// line's remaining limit; above the limit the assignment is still recorded and the result says so (FNS-D95 analogy).
+/// line's remaining limit; above the limit the assignment is still recorded and the result says so (SINAN-CEVAP #1189
+/// 7872288211: warn, never block).
 /// </summary>
 public sealed record AssignFinanceDbsV1(Guid AssignmentId, Guid LineId, Guid OpenItemId, string OpenItemExpectedVersion,
     string Amount, DateOnly DueDate, string? Reference);
 
 /// <summary>
 /// Settles an open assignment by the allocation that recorded the bank's DBS payment on the same open item for the same
-/// amount (Collection: a receipt allocation; Payment: a bank payment allocation). No money is recorded here.
+/// amount, made after the assignment and from a bank movement (Collection: a bank receipt's allocation; Payment: a bank
+/// payment's allocation). No money is recorded here. If that allocation is later released, the assignment counts as used
+/// again until the bank's payment is allocated anew.
 /// </summary>
 public sealed record SettleFinanceDbsAssignmentV1(string ExpectedVersion, Guid AllocationId);
 

@@ -18,14 +18,15 @@ namespace GoymenERP.Modules.Finance.Infrastructure;
 /// FNS-D201 (E-41; FNS-D3, DEC-FIN-008): DBS line tracking in both directions. A line is a bank's DBS limit for a customer
 /// account (collection) or for us (payment, optionally for one supplier account), in one currency.
 /// <list type="bullet">
-/// <item>Lines are opened, re-limited and closed only by a proposal another user approves (maker-checker, the bank credit
-/// limit's shape, FNS-D95 analogy). The limit is the bank's figure: no rate, haircut or risk weight (OPEN-010).</item>
+/// <item>Lines are opened, re-limited and closed only by a proposal another user approves (maker-checker; SINAN-CEVAP
+/// Issue #1189 7872288211 item 2). The limit is the bank's figure: no rate, haircut or risk weight (OPEN-010).</item>
 /// <item>An assignment (yansıtma) registers one open item's amount and the bank's due date on an active line. Usage is
 /// the sum of the line's open assignments; above the limit the assignment is still recorded and the answer says so
-/// (FNS-D95: limit excess warns, never blocks — ASSUMPTION by analogy, NEEDS-SINAN).</item>
+/// (SINAN-CEVAP Issue #1189 7872288211 item 1: warn, never block).</item>
 /// <item>No money moves here. The bank's DBS payment is recorded by the existing receipt or bank payment command and
-/// allocated to the item; only that allocation settles the assignment (DEC-FIN-008: until the bank pays, DBS is not cash).
-/// A cancelled assignment releases its usage.</item>
+/// allocated to the item; only that allocation (made after the assignment, from a bank movement, same item and amount)
+/// settles the assignment (DEC-FIN-008: until the bank pays, DBS is not cash). A cancelled assignment releases its usage;
+/// a settled one whose allocation is released uses the limit again.</item>
 /// </list>
 /// </summary>
 public sealed class FinanceDbsServiceV1(
@@ -84,9 +85,10 @@ public sealed class FinanceDbsServiceV1(
             .OrderBy(x => x.Status).ThenBy(x => x.DueDate).ThenBy(x => x.Id).ToListAsync(cancellationToken);
         var proposals = line is null ? [] : await database.DbsProposals.AsNoTracking().Where(x => x.LineId == lineId)
             .OrderBy(x => x.ProposedAtUtc).ThenBy(x => x.Id).ToListAsync(cancellationToken);
+        var used = line is null ? [] : await OpenAssignmentsAsync([line.Id], cancellationToken);
         if (await ReadFenceAsync(context, cancellationToken) is { } late) return new ReadResult<FinanceDbsLineDetailV1>(late, null);
         if (line is null) return new ReadResult<FinanceDbsLineDetailV1>(ReadOutcome.NotFound, null);
-        if (LineView(line, assignments.Where(x => x.Status == FinanceDbsStates.AssignmentOpen)) is not { } view)
+        if (LineView(line, used) is not { } view)
             return new ReadResult<FinanceDbsLineDetailV1>(ReadOutcome.Unavailable, null);
         return new ReadResult<FinanceDbsLineDetailV1>(ReadOutcome.Found, new FinanceDbsLineDetailV1(view, assignments.Select(AssignmentView).ToArray(),
             proposals.Select(x => ProposalView(x, context)).ToArray()));
@@ -276,8 +278,7 @@ public sealed class FinanceDbsServiceV1(
                 if (row.Kind == FinanceDbsStates.Close)
                 {
                     // A line with open assignments stays: cancel or settle them first (usage would otherwise vanish).
-                    if (await database.DbsAssignments.AsNoTracking().AnyAsync(x => x.LineId == line.Id
-                            && x.Status == FinanceDbsStates.AssignmentOpen, cancellationToken))
+                    if ((await OpenAssignmentsAsync([line.Id], cancellationToken)).Count != 0)
                         return Refused(context, CommandOutcome.ValidationFailed, FinanceDbsCodesV1.LineHasOpenAssignments);
                     line.Status = FinanceDbsStates.LineClosed;
                 }
@@ -388,23 +389,36 @@ public sealed class FinanceDbsServiceV1(
         if (line is null) return Refused(context, CommandOutcome.Unavailable, FinanceDbsCodesV1.Unavailable);
         if (allocationId is { } allocation)
         {
-            // DEC-FIN-008: only the allocation that recorded the bank's payment on this item, for this amount, settles it.
+            // DEC-FIN-008: only the allocation that recorded the bank's payment on this item, for this amount, settles it:
+            // made after the assignment (review B P1) and from a bank receipt or bank payment, never a cash movement.
             string? allocated;
+            DateTimeOffset allocatedAt;
+            int? treasuryKind;
             if (line.Direction == FinanceDbsStates.Collection)
             {
                 var receipt = await database.Allocations.AsNoTracking().SingleOrDefaultAsync(x => x.Id == allocation, cancellationToken);
                 allocated = receipt is { Status: FinanceAllocationStatuses.Active } && receipt.OpenItemId == row.OpenItemId
                     ? FinanceAllocationSides.ItemAmount(receipt) : receipt is null ? null : string.Empty;
+                allocatedAt = receipt?.CreatedAtUtc ?? default;
+                treasuryKind = receipt is null ? null : await database.ReceiptDrafts.AsNoTracking().Where(x => x.Id == receipt.SourceId)
+                    .Select(x => (int?)x.TreasuryKind).SingleOrDefaultAsync(cancellationToken);
             }
             else
             {
                 var payment = await database.PaymentAllocations.AsNoTracking().SingleOrDefaultAsync(x => x.Id == allocation, cancellationToken);
                 allocated = payment is { Status: FinanceAllocationStatuses.Active } && payment.OpenItemId == row.OpenItemId
                     ? FinanceAllocationSides.ItemAmount(payment) : payment is null ? null : string.Empty;
+                allocatedAt = payment?.CreatedAtUtc ?? default;
+                treasuryKind = payment is null ? null : await database.ManualBankPayments.AsNoTracking().Where(x => x.Id == payment.PaymentId)
+                    .Select(x => (int?)x.TreasuryKind).SingleOrDefaultAsync(cancellationToken);
             }
             if (allocated is null) return Refused(context, CommandOutcome.ValidationFailed, FinanceDbsCodesV1.AllocationNotFound);
             if (allocated.Length == 0 || !FinanceExactDecimalText.Equal(allocated, row.AmountText))
                 return Refused(context, CommandOutcome.ValidationFailed, FinanceDbsCodesV1.AllocationMismatch);
+            if (allocatedAt < row.CreatedAtUtc)
+                return Refused(context, CommandOutcome.ValidationFailed, FinanceDbsCodesV1.AllocationBeforeAssignment);
+            if (treasuryKind != TreasuryKinds.Bank)
+                return Refused(context, CommandOutcome.ValidationFailed, FinanceDbsCodesV1.AllocationNotBank);
             if (await database.DbsAssignments.AsNoTracking().AnyAsync(x => x.SettlementAllocationId == allocation, cancellationToken))
                 return Refused(context, CommandOutcome.ValidationFailed, FinanceDbsCodesV1.AllocationMismatch);
         }
@@ -474,9 +488,17 @@ public sealed class FinanceDbsServiceV1(
         && request.BankCompanyAccountId is null && request.CounterpartyPartyId is null && request.CounterpartyCompanyAccountId is null
         && request.CurrencyId is null;
 
+    /// <summary>
+    /// The assignments that use a line's limit: the open ones and (review A/B P2) a settled one whose settling allocation was
+    /// released afterwards, since the bank's payment is then no longer recorded on the item.
+    /// </summary>
     private async Task<List<FinanceDbsAssignmentRow>> OpenAssignmentsAsync(Guid[] lineIds, CancellationToken cancellationToken) =>
         lineIds.Length == 0 ? [] : await database.DbsAssignments.AsNoTracking()
-            .Where(x => lineIds.Contains(x.LineId) && x.Status == FinanceDbsStates.AssignmentOpen).ToListAsync(cancellationToken);
+            .Where(x => lineIds.Contains(x.LineId) && (x.Status == FinanceDbsStates.AssignmentOpen
+                || (x.Status == FinanceDbsStates.AssignmentSettled
+                    && !database.Allocations.Any(a => a.Id == x.SettlementAllocationId && a.Status == FinanceAllocationStatuses.Active)
+                    && !database.PaymentAllocations.Any(a => a.Id == x.SettlementAllocationId && a.Status == FinanceAllocationStatuses.Active))))
+            .ToListAsync(cancellationToken);
 
     /// <summary>Usage and remaining limit; null when a stored figure is not exact decimal text (fail-closed).</summary>
     internal static FinanceDbsLineViewV1? LineView(FinanceDbsLineRow line, IEnumerable<FinanceDbsAssignmentRow> openAssignments)
@@ -487,7 +509,7 @@ public sealed class FinanceDbsServiceV1(
         DateOnly? next = null;
         foreach (var assignment in openAssignments)
         {
-            if (assignment.LineId != line.Id || assignment.Status != FinanceDbsStates.AssignmentOpen
+            if (assignment.LineId != line.Id || assignment.Status is not (FinanceDbsStates.AssignmentOpen or FinanceDbsStates.AssignmentSettled)
                 || !FinanceExactDecimalText.TryParsePositive(assignment.AmountText, out var amount)) return null;
             used = used.Add(amount);
             count++;
