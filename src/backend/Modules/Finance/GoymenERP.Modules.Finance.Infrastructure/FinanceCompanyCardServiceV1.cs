@@ -1,0 +1,781 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using GoymenERP.BuildingBlocks.Multitenancy;
+using GoymenERP.BuildingBlocks.Security;
+using GoymenERP.Modules.Audit.Application.Contracts;
+using GoymenERP.Modules.Audit.Domain.Events;
+using GoymenERP.Modules.Finance.Contracts;
+using GoymenERP.Modules.Finance.Infrastructure.Persistence;
+using GoymenERP.Modules.Settings.Application.Contracts.V1;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+
+namespace GoymenERP.Modules.Finance.Infrastructure;
+
+/// <summary>
+/// FNS-D201 (E-42; FNS-D9, DEC-FIN-015): company credit card tracking.
+/// <list type="bullet">
+/// <item>A card (issuing bank's party account, label, last four digits only, currency, limit) is opened, re-limited and
+/// closed only by a proposal another user approves (SINAN-CEVAP Issue #1189 7872683579 item 1). The limit is the bank's
+/// figure; a card closes only with no open balance.</item>
+/// <item>A spend (slip) names its document, spender and Settings expense type (FNS-D9) and moves no money; above the limit
+/// it is recorded and the answer says so (as DBS, #1189 7872288211). Before it joins a statement it may be cancelled.</item>
+/// <item>A statement takes the statement and due dates and reference from the bank; every recorded spend up to the
+/// statement date not yet on a statement joins it, and its total is the backend's sum. No cut-off, due or late rule is
+/// chosen here (NEEDS-SINAN).</item>
+/// <item>The bank outflow is one existing recorded bank expense payment; a statement payment only links it (made after the
+/// statement, card currency, no more than the open balance, linked once). A payment later rejected no longer counts.</item>
+/// <item>Usage = recorded spends − effective statement payments; remaining = limit − usage.</item>
+/// </list>
+/// </summary>
+public sealed class FinanceCompanyCardServiceV1(
+    FinanceDbContext database,
+    ICompanyContext company,
+    ICurrentUser user,
+    IFinancePermissionPort permissions,
+    ISettingsMoneyCandidateReaderV2 currencies,
+    IFinanceCreditLenderPortV1? parties,
+    IFinanceExpenseItemCatalog expenseItems,
+    IAuditEventCollector audit,
+    FinanceCompanyCardEnvelopes envelopes,
+    TimeProvider clock,
+    IAuditTransactionWriterV1? auditOwner = null) : IFinanceCompanyCardServiceV1
+{
+    public const string ProposeCommand = "finance.company-cards.propose";
+    public const string ApproveCommand = "finance.company-cards.approve";
+    public const string RejectCommand = "finance.company-cards.reject";
+    public const string SpendCommand = "finance.company-cards.spend";
+    public const string CancelSpendCommand = "finance.company-cards.spend-cancel";
+    public const string StatementCommand = "finance.company-cards.statement";
+    public const string PayCommand = "finance.company-cards.statement-pay";
+    /// <summary>The card currency is one of the bank credit plan's Settings money currencies (the bank credit source).</summary>
+    public const string CurrencyOperation = FinanceCreditAccountService.PlanMoneyOperation;
+    private const string CardEntity = "Finance.CompanyCard";
+    private const string ProposalEntity = "Finance.CompanyCardProposal";
+    private const string SpendEntity = "Finance.CompanyCardSpend";
+    private const string StatementEntity = "Finance.CompanyCardStatement";
+    private const int IdentityMaximumLength = 128;
+    private const int ReasonMaximumLength = 1000;
+    private const int AmountMaximumLength = 64;
+    private const int ReferenceMaximumLength = 128;
+    private const int LabelMaximumLength = 100;
+    private const int DescriptionMaximumLength = 500;
+    private static readonly JsonSerializerOptions Json = FinanceJson.CreateOptions();
+
+    public async Task<ReadResult<FinanceCompanyCardWorkspaceV1>> WorkspaceAsync(FinanceContext context, CancellationToken cancellationToken)
+    {
+        if (await ReadFenceAsync(context, cancellationToken) is { } refused) return new ReadResult<FinanceCompanyCardWorkspaceV1>(refused, null);
+        var cards = await database.CompanyCards.AsNoTracking().OrderBy(x => x.CreatedAtUtc).ThenBy(x => x.Id).ToListAsync(cancellationToken);
+        var ledger = await LedgerAsync(cards.Select(x => x.Id).ToArray(), cancellationToken);
+        var pending = await database.CompanyCardProposals.AsNoTracking().Where(x => x.Status == FinanceCompanyCardStates.Proposed)
+            .OrderBy(x => x.ProposedAtUtc).ThenBy(x => x.Id).ToListAsync(cancellationToken);
+        if (await ReadFenceAsync(context, cancellationToken) is { } late) return new ReadResult<FinanceCompanyCardWorkspaceV1>(late, null);
+        var views = new List<FinanceCompanyCardViewV1>();
+        foreach (var card in cards)
+        {
+            if (CardView(card, ledger) is not { } view) return new ReadResult<FinanceCompanyCardWorkspaceV1>(ReadOutcome.Unavailable, null);
+            views.Add(view);
+        }
+        return new ReadResult<FinanceCompanyCardWorkspaceV1>(ReadOutcome.Found,
+            new FinanceCompanyCardWorkspaceV1(views, pending.Select(x => ProposalView(x, context)).ToArray()));
+    }
+
+    public async Task<ReadResult<FinanceCompanyCardDetailV1>> CardAsync(FinanceContext context, Guid cardId, CancellationToken cancellationToken)
+    {
+        if (await ReadFenceAsync(context, cancellationToken) is { } refused) return new ReadResult<FinanceCompanyCardDetailV1>(refused, null);
+        var card = await database.CompanyCards.AsNoTracking().SingleOrDefaultAsync(x => x.Id == cardId, cancellationToken);
+        var ledger = card is null ? null : await LedgerAsync([card.Id], cancellationToken);
+        var proposals = card is null ? [] : await database.CompanyCardProposals.AsNoTracking().Where(x => x.CardId == cardId)
+            .OrderBy(x => x.ProposedAtUtc).ThenBy(x => x.Id).ToListAsync(cancellationToken);
+        if (await ReadFenceAsync(context, cancellationToken) is { } late) return new ReadResult<FinanceCompanyCardDetailV1>(late, null);
+        if (card is null || ledger is null) return new ReadResult<FinanceCompanyCardDetailV1>(ReadOutcome.NotFound, null);
+        if (CardView(card, ledger) is not { } view) return new ReadResult<FinanceCompanyCardDetailV1>(ReadOutcome.Unavailable, null);
+        var statements = new List<FinanceCompanyCardStatementViewV1>();
+        foreach (var statement in ledger.Statements.OrderByDescending(x => x.StatementDate).ThenBy(x => x.Id))
+        {
+            if (StatementView(statement, ledger) is not { } statementView)
+                return new ReadResult<FinanceCompanyCardDetailV1>(ReadOutcome.Unavailable, null);
+            statements.Add(statementView);
+        }
+        return new ReadResult<FinanceCompanyCardDetailV1>(ReadOutcome.Found, new FinanceCompanyCardDetailV1(view,
+            ledger.Spends.OrderByDescending(x => x.SpentOn).ThenBy(x => x.Id).Select(SpendView).ToArray(), statements,
+            proposals.Select(x => ProposalView(x, context)).ToArray()));
+    }
+
+    public async Task<FinanceCompanyCardCommandResultV1> ProposeAsync(FinanceContext context, CommandMetadata metadata,
+        ProposeFinanceCompanyCardV1 request, CancellationToken cancellationToken)
+    {
+        if (await FenceAsync(context, FinanceAction.ProposeCompanyCard, cancellationToken) is { } refusal) return Refused(context, refusal);
+        if (!Key(metadata) || request is null || !ValidProposal(request))
+            return Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.RequestInvalid);
+        return await RunAsync(context, () => ProposeCoreAsync(context, metadata, request, cancellationToken), cancellationToken);
+    }
+
+    public Task<FinanceCompanyCardCommandResultV1> ApproveAsync(FinanceContext context, CommandMetadata metadata, Guid proposalId,
+        DecideFinanceCompanyCardProposalV1 request, CancellationToken cancellationToken) =>
+        DecideAsync(context, metadata, proposalId, request, approve: true, cancellationToken);
+
+    public Task<FinanceCompanyCardCommandResultV1> RejectAsync(FinanceContext context, CommandMetadata metadata, Guid proposalId,
+        DecideFinanceCompanyCardProposalV1 request, CancellationToken cancellationToken) =>
+        DecideAsync(context, metadata, proposalId, request, approve: false, cancellationToken);
+
+    public async Task<FinanceCompanyCardCommandResultV1> RecordSpendAsync(FinanceContext context, CommandMetadata metadata,
+        RecordFinanceCompanyCardSpendV1 request, CancellationToken cancellationToken)
+    {
+        if (await FenceAsync(context, FinanceAction.RecordCompanyCard, cancellationToken) is { } refusal) return Refused(context, refusal);
+        if (!Key(metadata) || request is null || request.SpendId == Guid.Empty || request.CardId == Guid.Empty
+            || request.SpentOn == default || !Amount(request.Amount) || !Text(request.DocumentReference, ReferenceMaximumLength)
+            || !Text(request.SpenderUserId, IdentityMaximumLength) || request.ExpenseItemId == Guid.Empty
+            || (request.Description is not null && !Text(request.Description, DescriptionMaximumLength)))
+            return Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.RequestInvalid);
+        return await RunAsync(context, () => SpendCoreAsync(context, metadata, request, cancellationToken), cancellationToken);
+    }
+
+    public async Task<FinanceCompanyCardCommandResultV1> CancelSpendAsync(FinanceContext context, CommandMetadata metadata, Guid spendId,
+        CancelFinanceCompanyCardSpendV1 request, CancellationToken cancellationToken)
+    {
+        if (await FenceAsync(context, FinanceAction.RecordCompanyCard, cancellationToken) is { } refusal) return Refused(context, refusal);
+        if (!Key(metadata) || spendId == Guid.Empty || request is null || !Version(request.ExpectedVersion, out _)
+            || !Text(request.Reason, ReasonMaximumLength))
+            return Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.RequestInvalid);
+        return await RunAsync(context, () => CancelSpendCoreAsync(context, metadata, spendId, request, cancellationToken), cancellationToken);
+    }
+
+    public async Task<FinanceCompanyCardCommandResultV1> CreateStatementAsync(FinanceContext context, CommandMetadata metadata,
+        CreateFinanceCompanyCardStatementV1 request, CancellationToken cancellationToken)
+    {
+        if (await FenceAsync(context, FinanceAction.RecordCompanyCard, cancellationToken) is { } refusal) return Refused(context, refusal);
+        if (!Key(metadata) || request is null || request.StatementId == Guid.Empty || request.CardId == Guid.Empty
+            || !Version(request.CardExpectedVersion, out _) || request.StatementDate == default || request.DueDate == default
+            || (request.Reference is not null && !Text(request.Reference, ReferenceMaximumLength)))
+            return Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.RequestInvalid);
+        if (request.DueDate < request.StatementDate)
+            return Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.DueBeforeStatement);
+        return await RunAsync(context, () => StatementCoreAsync(context, metadata, request, cancellationToken), cancellationToken);
+    }
+
+    public async Task<FinanceCompanyCardCommandResultV1> PayStatementAsync(FinanceContext context, CommandMetadata metadata,
+        PayFinanceCompanyCardStatementV1 request, CancellationToken cancellationToken)
+    {
+        if (await FenceAsync(context, FinanceAction.RecordCompanyCard, cancellationToken) is { } refusal) return Refused(context, refusal);
+        if (!Key(metadata) || request is null || request.StatementId == Guid.Empty || request.ExpensePaymentId == Guid.Empty
+            || !Version(request.StatementExpectedVersion, out _))
+            return Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.RequestInvalid);
+        return await RunAsync(context, () => PayCoreAsync(context, metadata, request, cancellationToken), cancellationToken);
+    }
+
+    private Task<FinanceCompanyCardCommandResultV1> RunAsync(FinanceContext context, Func<Task<FinanceCompanyCardCommandResultV1>> core,
+        CancellationToken cancellationToken) =>
+        FinanceTreasuryTransaction.ExecuteAsync(database, core,
+            () => Task.FromResult(Refused(context, CommandOutcome.Unavailable, FinanceCompanyCardCodesV1.Unavailable)),
+            auditOwner, cancellationToken);
+
+    private async Task<FinanceCompanyCardCommandResultV1> ProposeCoreAsync(FinanceContext context, CommandMetadata metadata,
+        ProposeFinanceCompanyCardV1 request, CancellationToken cancellationToken)
+    {
+        var payload = PayloadHash(ProposeCommand, request);
+        if (await PriorAsync(context, metadata, ProposeCommand, payload, FinanceAction.ProposeCompanyCard, cancellationToken) is { } prior)
+            return prior;
+        if (await database.CompanyCardProposals.AsNoTracking().AnyAsync(x => x.Id == request.ProposalId, cancellationToken))
+            return Refused(context, CommandOutcome.VersionConflict, FinanceCompanyCardCodesV1.VersionConflict);
+        FinanceCompanyCardProposalRow row;
+        var now = clock.GetUtcNow();
+        if (request.Kind == FinanceCompanyCardProposalKindV1.Open)
+        {
+            if (await database.CompanyCards.AsNoTracking().AnyAsync(x => x.Id == request.CardId, cancellationToken))
+                return Refused(context, CommandOutcome.VersionConflict, FinanceCompanyCardCodesV1.VersionConflict);
+            if (await CurrencyAsync(context, request.CurrencyId!.Value, cancellationToken) is { } currency) return currency;
+            if (await BankAsync(context, request.BankPartyId!.Value, request.BankCompanyAccountId!.Value, cancellationToken) is { } bank)
+                return bank;
+            if (await database.CompanyCards.AsNoTracking().AnyAsync(x => x.Status == FinanceCompanyCardStates.CardActive
+                    && x.BankCompanyAccountId == request.BankCompanyAccountId && x.LastFour == request.LastFour
+                    && x.CurrencyId == request.CurrencyId, cancellationToken))
+                return Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.CardExists);
+            row = NewProposal(context, request, request.BankPartyId!.Value, request.BankCompanyAccountId!.Value, request.Label!,
+                request.LastFour!, request.CurrencyId!.Value, null, now);
+        }
+        else
+        {
+            var card = await database.CompanyCards.AsNoTracking().SingleOrDefaultAsync(x => x.Id == request.CardId, cancellationToken);
+            if (card is null) return Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.CardNotFound);
+            Version(request.CardExpectedVersion, out var expected);
+            if (card.Version != expected)
+                return await TerminalAsync(context, metadata, ProposeCommand, payload, FinanceAction.ProposeCompanyCard,
+                    Refused(context, CommandOutcome.VersionConflict, FinanceCompanyCardCodesV1.VersionConflict), cancellationToken);
+            if (card.Status != FinanceCompanyCardStates.CardActive)
+                return Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.CardNotActive);
+            row = NewProposal(context, request, card.BankPartyId, card.BankCompanyAccountId, card.Label, card.LastFour, card.CurrencyId,
+                expected, now);
+        }
+        if (await database.CompanyCardProposals.AsNoTracking().AnyAsync(x => x.Status == FinanceCompanyCardStates.Proposed
+                && x.CardId == request.CardId, cancellationToken))
+            return Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.AlreadyPending);
+        database.CompanyCardProposals.Add(row);
+        var result = new FinanceCompanyCardCommandResultV1(CommandOutcome.Succeeded, null, ProposalView(row, context),
+            OriginalCorrelationId: context.CorrelationId);
+        AddCommand(context, metadata, ProposeCommand, payload, result);
+        Audit(context, metadata, envelopes.Propose, ProposalEntity, row.Id, "finance.company-card.proposed.v1", "Propose", null,
+            row.Version, "{}", Serialize(ProposalView(row, context) with { IsOwnProposal = false }), null,
+            "Şirket kartı önerildi; onaya kadar kart değişmez");
+        return await SaveAsync(context, metadata, ProposeCommand, payload, FinanceAction.ProposeCompanyCard, result, cancellationToken);
+    }
+
+    private async Task<FinanceCompanyCardCommandResultV1> DecideAsync(FinanceContext context, CommandMetadata metadata, Guid proposalId,
+        DecideFinanceCompanyCardProposalV1 request, bool approve, CancellationToken cancellationToken)
+    {
+        if (await FenceAsync(context, FinanceAction.ApproveCompanyCard, cancellationToken) is { } refusal) return Refused(context, refusal);
+        if (!Key(metadata) || proposalId == Guid.Empty || request is null || !Version(request.ExpectedVersion, out _)
+            || (request.Reason is not null && !Text(request.Reason, ReasonMaximumLength)) || (!approve && request.Reason is null))
+            return Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.RequestInvalid);
+        return await RunAsync(context, () => DecideCoreAsync(context, metadata, proposalId, request, approve, cancellationToken),
+            cancellationToken);
+    }
+
+    private async Task<FinanceCompanyCardCommandResultV1> DecideCoreAsync(FinanceContext context, CommandMetadata metadata,
+        Guid proposalId, DecideFinanceCompanyCardProposalV1 request, bool approve, CancellationToken cancellationToken)
+    {
+        var command = approve ? ApproveCommand : RejectCommand;
+        var payload = PayloadHash(command, new { proposalId, request });
+        if (await PriorAsync(context, metadata, command, payload, FinanceAction.ApproveCompanyCard, cancellationToken) is { } prior)
+            return prior;
+        var row = await database.CompanyCardProposals.SingleOrDefaultAsync(x => x.Id == proposalId, cancellationToken);
+        if (row is null) return Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.ProposalNotFound);
+        Version(request.ExpectedVersion, out var expected);
+        if (row.Version != expected)
+            return await TerminalAsync(context, metadata, command, payload, FinanceAction.ApproveCompanyCard,
+                Refused(context, CommandOutcome.VersionConflict, FinanceCompanyCardCodesV1.VersionConflict), cancellationToken);
+        if (row.Status != FinanceCompanyCardStates.Proposed)
+            return await TerminalAsync(context, metadata, command, payload, FinanceAction.ApproveCompanyCard,
+                Refused(context, CommandOutcome.VersionConflict, FinanceCompanyCardCodesV1.NotPending), cancellationToken);
+        if (approve && string.Equals(row.ProposedBy, context.ActorId, StringComparison.Ordinal))
+            return Refused(context, CommandOutcome.Denied, FinanceCompanyCardCodesV1.ApproverIsProposer);
+        var now = clock.GetUtcNow();
+        var before = Serialize(ProposalView(row, context) with { IsOwnProposal = false });
+        var versionBefore = row.Version;
+        FinanceCompanyCardRow? card = null;
+        if (approve)
+        {
+            if (row.Kind == FinanceCompanyCardStates.Open)
+            {
+                if (await database.CompanyCards.AsNoTracking().AnyAsync(x => x.Id == row.CardId || (x.Status == FinanceCompanyCardStates.CardActive
+                        && x.BankCompanyAccountId == row.BankCompanyAccountId && x.LastFour == row.LastFour && x.CurrencyId == row.CurrencyId),
+                        cancellationToken))
+                    return Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.CardExists);
+                card = new FinanceCompanyCardRow
+                {
+                    Id = row.CardId, CompanyId = context.CompanyId, BankPartyId = row.BankPartyId,
+                    BankCompanyAccountId = row.BankCompanyAccountId, Label = row.Label, LastFour = row.LastFour,
+                    CurrencyId = row.CurrencyId, LimitAmountText = row.LimitAmountText!, Status = FinanceCompanyCardStates.CardActive,
+                    CreatedBy = context.ActorId, CreatedAtUtc = now, UpdatedBy = context.ActorId, UpdatedAtUtc = now, Version = 1,
+                };
+                database.CompanyCards.Add(card);
+            }
+            else
+            {
+                card = await database.CompanyCards.SingleOrDefaultAsync(x => x.Id == row.CardId, cancellationToken);
+                if (card is null) return Refused(context, CommandOutcome.Unavailable, FinanceCompanyCardCodesV1.Unavailable);
+                if (card.Version != row.CardExpectedVersion)
+                    return await TerminalAsync(context, metadata, command, payload, FinanceAction.ApproveCompanyCard,
+                        Refused(context, CommandOutcome.VersionConflict, FinanceCompanyCardCodesV1.VersionConflict), cancellationToken);
+                if (card.Status != FinanceCompanyCardStates.CardActive)
+                    return Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.CardNotActive);
+                if (row.Kind == FinanceCompanyCardStates.Close)
+                {
+                    // A card with spends not yet on a statement, or an unpaid statement, stays open.
+                    var ledger = await LedgerAsync([card.Id], cancellationToken);
+                    if (ledger.Spends.Any(x => x.Status == FinanceCompanyCardStates.SpendRecorded && x.StatementId is null)
+                        || ledger.Statements.Any(x => StatementView(x, ledger) is not { IsPaid: true }))
+                        return Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.CardHasOpenBalance);
+                    card.Status = FinanceCompanyCardStates.CardClosed;
+                }
+                else card.LimitAmountText = row.LimitAmountText!;
+                card.UpdatedBy = context.ActorId;
+                card.UpdatedAtUtc = now;
+                card.Version = checked(card.Version + 1);
+            }
+            row.Status = FinanceCompanyCardStates.Approved;
+        }
+        else row.Status = FinanceCompanyCardStates.Rejected;
+        row.DecidedBy = context.ActorId;
+        row.DecidedAtUtc = now;
+        row.DecisionReason = request.Reason;
+        row.Version = checked(row.Version + 1);
+        FinanceCompanyCardViewV1? cardView = null;
+        if (card is not null)
+        {
+            cardView = CardView(card, await LedgerAsync([card.Id], cancellationToken));
+            if (cardView is null) return Refused(context, CommandOutcome.Unavailable, FinanceCompanyCardCodesV1.Unavailable);
+        }
+        var result = new FinanceCompanyCardCommandResultV1(CommandOutcome.Succeeded, null, ProposalView(row, context), cardView,
+            OriginalCorrelationId: context.CorrelationId);
+        AddCommand(context, metadata, command, payload, result);
+        var approval = Serialize(new { rule = "maker-checker", proposedBy = row.ProposedBy, decidedBy = context.ActorId,
+            decision = approve ? "approved" : "rejected" });
+        Audit(context, metadata, envelopes.Approve, ProposalEntity, row.Id,
+            approve ? "finance.company-card.approved.v1" : "finance.company-card.rejected.v1", approve ? "Approve" : "Reject",
+            versionBefore, row.Version, before, Serialize(ProposalView(row, context) with { IsOwnProposal = false }), approval,
+            approve ? "Şirket kartı önerisi onaylandı; kart güncellendi" : "Şirket kartı önerisi reddedildi; kart değişmedi");
+        return await SaveAsync(context, metadata, command, payload, FinanceAction.ApproveCompanyCard, result, cancellationToken);
+    }
+
+    private async Task<FinanceCompanyCardCommandResultV1> SpendCoreAsync(FinanceContext context, CommandMetadata metadata,
+        RecordFinanceCompanyCardSpendV1 request, CancellationToken cancellationToken)
+    {
+        var payload = PayloadHash(SpendCommand, request);
+        if (await PriorAsync(context, metadata, SpendCommand, payload, FinanceAction.RecordCompanyCard, cancellationToken) is { } prior)
+            return prior;
+        if (await database.CompanyCardSpends.AsNoTracking().AnyAsync(x => x.Id == request.SpendId, cancellationToken))
+            return Refused(context, CommandOutcome.VersionConflict, FinanceCompanyCardCodesV1.VersionConflict);
+        var card = await database.CompanyCards.AsNoTracking().SingleOrDefaultAsync(x => x.Id == request.CardId, cancellationToken);
+        if (card is null) return Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.CardNotFound);
+        if (card.Status != FinanceCompanyCardStates.CardActive)
+            return Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.CardNotActive);
+        if (await ExpenseItemAsync(context, request.ExpenseItemId, cancellationToken) is { } item) return item;
+        var now = clock.GetUtcNow();
+        var row = new FinanceCompanyCardSpendRow
+        {
+            Id = request.SpendId, CompanyId = context.CompanyId, CardId = card.Id, SpentOn = request.SpentOn,
+            AmountText = Canonical(request.Amount), DocumentReference = request.DocumentReference, SpenderUserId = request.SpenderUserId,
+            ExpenseItemId = request.ExpenseItemId, Description = request.Description, Status = FinanceCompanyCardStates.SpendRecorded,
+            CreatedBy = context.ActorId, CreatedAtUtc = now, Version = 1,
+        };
+        database.CompanyCardSpends.Add(row);
+        var ledger = await LedgerAsync([card.Id], cancellationToken);
+        ledger.Spends.Add(row);
+        if (CardView(card, ledger) is not { } cardView) return Refused(context, CommandOutcome.Unavailable, FinanceCompanyCardCodesV1.Unavailable);
+        var result = new FinanceCompanyCardCommandResultV1(CommandOutcome.Succeeded, null, null, cardView, SpendView(row),
+            OriginalCorrelationId: context.CorrelationId);
+        AddCommand(context, metadata, SpendCommand, payload, result);
+        Audit(context, metadata, envelopes.Record, SpendEntity, row.Id, "finance.company-card.spend-recorded.v1", "Record", null, row.Version,
+            "{}", Serialize(SpendView(row)), null, cardView.ExceedsLimit
+                ? "Kart harcaması kaydedildi; kart limiti aşıldı (uyarı)" : "Kart harcaması kaydedildi; para hareketi yok");
+        return await SaveAsync(context, metadata, SpendCommand, payload, FinanceAction.RecordCompanyCard, result, cancellationToken);
+    }
+
+    private async Task<FinanceCompanyCardCommandResultV1> CancelSpendCoreAsync(FinanceContext context, CommandMetadata metadata,
+        Guid spendId, CancelFinanceCompanyCardSpendV1 request, CancellationToken cancellationToken)
+    {
+        var payload = PayloadHash(CancelSpendCommand, new { spendId, request });
+        if (await PriorAsync(context, metadata, CancelSpendCommand, payload, FinanceAction.RecordCompanyCard, cancellationToken) is { } prior)
+            return prior;
+        var row = await database.CompanyCardSpends.SingleOrDefaultAsync(x => x.Id == spendId, cancellationToken);
+        if (row is null) return Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.SpendNotFound);
+        Version(request.ExpectedVersion, out var expected);
+        if (row.Version != expected)
+            return await TerminalAsync(context, metadata, CancelSpendCommand, payload, FinanceAction.RecordCompanyCard,
+                Refused(context, CommandOutcome.VersionConflict, FinanceCompanyCardCodesV1.VersionConflict), cancellationToken);
+        if (row.Status != FinanceCompanyCardStates.SpendRecorded)
+            return await TerminalAsync(context, metadata, CancelSpendCommand, payload, FinanceAction.RecordCompanyCard,
+                Refused(context, CommandOutcome.VersionConflict, FinanceCompanyCardCodesV1.SpendNotRecorded), cancellationToken);
+        if (row.StatementId is not null)
+            return Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.SpendOnStatement);
+        var card = await database.CompanyCards.AsNoTracking().SingleAsync(x => x.Id == row.CardId, cancellationToken);
+        var now = clock.GetUtcNow();
+        var before = Serialize(SpendView(row));
+        var versionBefore = row.Version;
+        row.Status = FinanceCompanyCardStates.SpendCancelled;
+        row.CancelReason = request.Reason;
+        row.ClosedBy = context.ActorId;
+        row.ClosedAtUtc = now;
+        row.Version = checked(row.Version + 1);
+        var ledger = await LedgerAsync([card.Id], cancellationToken);
+        ledger.Spends.RemoveAll(x => x.Id == row.Id);
+        if (CardView(card, ledger) is not { } cardView) return Refused(context, CommandOutcome.Unavailable, FinanceCompanyCardCodesV1.Unavailable);
+        var result = new FinanceCompanyCardCommandResultV1(CommandOutcome.Succeeded, null, null, cardView, SpendView(row),
+            OriginalCorrelationId: context.CorrelationId);
+        AddCommand(context, metadata, CancelSpendCommand, payload, result);
+        Audit(context, metadata, envelopes.Record, SpendEntity, row.Id, "finance.company-card.spend-cancelled.v1", "Cancel", versionBefore,
+            row.Version, before, Serialize(SpendView(row)), null, "Kart harcaması ekstreden önce iptal edildi");
+        return await SaveAsync(context, metadata, CancelSpendCommand, payload, FinanceAction.RecordCompanyCard, result, cancellationToken);
+    }
+
+    private async Task<FinanceCompanyCardCommandResultV1> StatementCoreAsync(FinanceContext context, CommandMetadata metadata,
+        CreateFinanceCompanyCardStatementV1 request, CancellationToken cancellationToken)
+    {
+        var payload = PayloadHash(StatementCommand, request);
+        if (await PriorAsync(context, metadata, StatementCommand, payload, FinanceAction.RecordCompanyCard, cancellationToken) is { } prior)
+            return prior;
+        if (await database.CompanyCardStatements.AsNoTracking().AnyAsync(x => x.Id == request.StatementId, cancellationToken))
+            return Refused(context, CommandOutcome.VersionConflict, FinanceCompanyCardCodesV1.VersionConflict);
+        var card = await database.CompanyCards.AsNoTracking().SingleOrDefaultAsync(x => x.Id == request.CardId, cancellationToken);
+        if (card is null) return Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.CardNotFound);
+        Version(request.CardExpectedVersion, out var expected);
+        if (card.Version != expected)
+            return await TerminalAsync(context, metadata, StatementCommand, payload, FinanceAction.RecordCompanyCard,
+                Refused(context, CommandOutcome.VersionConflict, FinanceCompanyCardCodesV1.VersionConflict), cancellationToken);
+        if (card.Status != FinanceCompanyCardStates.CardActive)
+            return Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.CardNotActive);
+        var spends = await database.CompanyCardSpends.Where(x => x.CardId == card.Id && x.Status == FinanceCompanyCardStates.SpendRecorded
+            && x.StatementId == null && x.SpentOn <= request.StatementDate).OrderBy(x => x.SpentOn).ThenBy(x => x.Id).ToListAsync(cancellationToken);
+        if (spends.Count == 0) return Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.NoSpendsToStatement);
+        FinanceExactDecimalText.TryParseNonNegative("0", out var total);
+        foreach (var spend in spends)
+        {
+            if (!FinanceExactDecimalText.TryParsePositive(spend.AmountText, out var amount))
+                return Refused(context, CommandOutcome.Unavailable, FinanceCompanyCardCodesV1.Unavailable);
+            total = total.Add(amount);
+        }
+        var now = clock.GetUtcNow();
+        var row = new FinanceCompanyCardStatementRow
+        {
+            Id = request.StatementId, CompanyId = context.CompanyId, CardId = card.Id, StatementDate = request.StatementDate,
+            DueDate = request.DueDate, Reference = request.Reference, TotalAmountText = total.Text, CreatedBy = context.ActorId,
+            CreatedAtUtc = now, Version = 1,
+        };
+        database.CompanyCardStatements.Add(row);
+        foreach (var spend in spends)
+        {
+            spend.StatementId = row.Id;
+            spend.Version = checked(spend.Version + 1);
+        }
+        var ledger = await LedgerAsync([card.Id], cancellationToken);
+        ledger.Statements.Add(row);
+        if (CardView(card, ledger) is not { } cardView || StatementView(row, ledger) is not { } statementView)
+            return Refused(context, CommandOutcome.Unavailable, FinanceCompanyCardCodesV1.Unavailable);
+        var result = new FinanceCompanyCardCommandResultV1(CommandOutcome.Succeeded, null, null, cardView, null, statementView,
+            OriginalCorrelationId: context.CorrelationId);
+        AddCommand(context, metadata, StatementCommand, payload, result);
+        Audit(context, metadata, envelopes.Record, StatementEntity, row.Id, "finance.company-card.statement-created.v1", "Create", null,
+            row.Version, "{}", Serialize(statementView), null, "Kart ekstresi oluşturuldu; para hareketi yok");
+        return await SaveAsync(context, metadata, StatementCommand, payload, FinanceAction.RecordCompanyCard, result, cancellationToken);
+    }
+
+    private async Task<FinanceCompanyCardCommandResultV1> PayCoreAsync(FinanceContext context, CommandMetadata metadata,
+        PayFinanceCompanyCardStatementV1 request, CancellationToken cancellationToken)
+    {
+        var payload = PayloadHash(PayCommand, request);
+        if (await PriorAsync(context, metadata, PayCommand, payload, FinanceAction.RecordCompanyCard, cancellationToken) is { } prior)
+            return prior;
+        var row = await database.CompanyCardStatements.SingleOrDefaultAsync(x => x.Id == request.StatementId, cancellationToken);
+        if (row is null) return Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.StatementNotFound);
+        Version(request.StatementExpectedVersion, out var expected);
+        if (row.Version != expected)
+            return await TerminalAsync(context, metadata, PayCommand, payload, FinanceAction.RecordCompanyCard,
+                Refused(context, CommandOutcome.VersionConflict, FinanceCompanyCardCodesV1.VersionConflict), cancellationToken);
+        var card = await database.CompanyCards.AsNoTracking().SingleAsync(x => x.Id == row.CardId, cancellationToken);
+        var payment = await database.ExpensePayments.AsNoTracking().SingleOrDefaultAsync(x => x.Id == request.ExpensePaymentId
+            && x.CompanyId == context.CompanyId, cancellationToken);
+        if (payment is null) return Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.PaymentNotFound);
+        // DEC-FIN-015 / FNS-D9: the bank outflow is the recorded bank expense payment; a cash or rejected payment is not it.
+        if (payment.Status != ExpensePaymentStatuses.Recorded || payment.SourceKind != (int)ExpensePaymentSourceKind.Bank
+            || await database.ExpensePaymentRejections.AsNoTracking().AnyAsync(x => x.PaymentId == payment.Id, cancellationToken))
+            return Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.PaymentNotBankRecorded);
+        if (payment.CurrencyId != card.CurrencyId)
+            return Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.PaymentCurrencyMismatch);
+        if ((payment.RecordedAtUtc ?? payment.PreparedAtUtc) < row.CreatedAtUtc)
+            return Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.PaymentBeforeStatement);
+        if (await database.CompanyCardStatementPayments.AsNoTracking().AnyAsync(x => x.ExpensePaymentId == payment.Id, cancellationToken))
+            return Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.PaymentAlreadyLinked);
+        var ledger = await LedgerAsync([card.Id], cancellationToken);
+        if (StatementView(row, ledger) is not { } beforeView || !FinanceExactDecimalText.TryParseNonNegative(beforeView.OpenAmount, out var open)
+            || !FinanceExactDecimalText.TryParsePositive(payment.AmountText, out var paid))
+            return Refused(context, CommandOutcome.Unavailable, FinanceCompanyCardCodesV1.Unavailable);
+        if (paid.CompareTo(open) > 0)
+            return Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.PaymentExceedsBalance);
+        var now = clock.GetUtcNow();
+        var link = new FinanceCompanyCardStatementPaymentRow
+        {
+            CompanyId = context.CompanyId, StatementId = row.Id, ExpensePaymentId = payment.Id, AmountText = paid.Text,
+            CreatedBy = context.ActorId, CreatedAtUtc = now,
+        };
+        database.CompanyCardStatementPayments.Add(link);
+        var versionBefore = row.Version;
+        row.Version = checked(row.Version + 1);
+        ledger.Payments.Add(link);
+        ledger.EffectivePayments.Add(payment.Id);
+        if (CardView(card, ledger) is not { } cardView || StatementView(row, ledger) is not { } statementView)
+            return Refused(context, CommandOutcome.Unavailable, FinanceCompanyCardCodesV1.Unavailable);
+        var result = new FinanceCompanyCardCommandResultV1(CommandOutcome.Succeeded, null, null, cardView, null, statementView,
+            OriginalCorrelationId: context.CorrelationId);
+        AddCommand(context, metadata, PayCommand, payload, result);
+        Audit(context, metadata, envelopes.Record, StatementEntity, row.Id, "finance.company-card.statement-paid.v1", "Pay", versionBefore,
+            row.Version, Serialize(beforeView), Serialize(statementView), null,
+            "Kart ekstresine kayıtlı banka masraf ödemesi bağlandı; ikinci para hareketi yok");
+        return await SaveAsync(context, metadata, PayCommand, payload, FinanceAction.RecordCompanyCard, result, cancellationToken);
+    }
+
+    /// <summary>The cards' recorded spends, statements, payment links and which linked payments still count.</summary>
+    private sealed record Ledger(List<FinanceCompanyCardSpendRow> Spends, List<FinanceCompanyCardStatementRow> Statements,
+        List<FinanceCompanyCardStatementPaymentRow> Payments, HashSet<Guid> EffectivePayments);
+
+    private async Task<Ledger> LedgerAsync(Guid[] cardIds, CancellationToken cancellationToken)
+    {
+        if (cardIds.Length == 0) return new Ledger([], [], [], []);
+        var spends = await database.CompanyCardSpends.AsNoTracking().Where(x => cardIds.Contains(x.CardId)
+            && x.Status == FinanceCompanyCardStates.SpendRecorded).ToListAsync(cancellationToken);
+        var statements = await database.CompanyCardStatements.AsNoTracking().Where(x => cardIds.Contains(x.CardId)).ToListAsync(cancellationToken);
+        var statementIds = statements.Select(x => x.Id).ToArray();
+        var payments = await database.CompanyCardStatementPayments.AsNoTracking().Where(x => statementIds.Contains(x.StatementId))
+            .ToListAsync(cancellationToken);
+        var paymentIds = payments.Select(x => x.ExpensePaymentId).ToArray();
+        var bank = (int)ExpensePaymentSourceKind.Bank;
+        var effective = await database.ExpensePayments.AsNoTracking().Where(x => paymentIds.Contains(x.Id)
+                && x.Status == ExpensePaymentStatuses.Recorded && x.SourceKind == bank
+                && !database.ExpensePaymentRejections.Any(r => r.PaymentId == x.Id))
+            .Select(x => x.Id).ToListAsync(cancellationToken);
+        return new Ledger(spends, statements, payments, effective.ToHashSet());
+    }
+
+    /// <summary>Usage = recorded spends − effective statement payments; null when a stored figure is not exact (fail-closed).</summary>
+    private static FinanceCompanyCardViewV1? CardView(FinanceCompanyCardRow card, Ledger ledger)
+    {
+        if (!FinanceExactDecimalText.TryParsePositive(card.LimitAmountText, out var limit)
+            || !FinanceExactDecimalText.TryParseNonNegative("0", out var spent)
+            || !FinanceExactDecimalText.TryParseNonNegative("0", out var paid)) return null;
+        foreach (var spend in ledger.Spends.Where(x => x.CardId == card.Id && x.Status == FinanceCompanyCardStates.SpendRecorded))
+        {
+            if (!FinanceExactDecimalText.TryParsePositive(spend.AmountText, out var amount)) return null;
+            spent = spent.Add(amount);
+        }
+        var statementIds = ledger.Statements.Where(x => x.CardId == card.Id).Select(x => x.Id).ToHashSet();
+        foreach (var payment in ledger.Payments.Where(x => statementIds.Contains(x.StatementId) && ledger.EffectivePayments.Contains(x.ExpensePaymentId)))
+        {
+            if (!FinanceExactDecimalText.TryParsePositive(payment.AmountText, out var amount)) return null;
+            paid = paid.Add(amount);
+        }
+        if (paid.CompareTo(spent) > 0) return null;
+        var used = spent.Subtract(paid);
+        var exceeds = used.CompareTo(limit) > 0;
+        var remaining = exceeds ? "-" + used.Subtract(limit).Text : limit.Subtract(used).Text;
+        return new FinanceCompanyCardViewV1(card.Id, card.CompanyId, card.BankPartyId, card.BankCompanyAccountId, card.Label, card.LastFour,
+            card.CurrencyId, limit.Text, used.Text, remaining, exceeds, (FinanceCompanyCardStatusV1)card.Status,
+            card.Version.ToString(CultureInfo.InvariantCulture));
+    }
+
+    private static FinanceCompanyCardStatementViewV1? StatementView(FinanceCompanyCardStatementRow row, Ledger ledger)
+    {
+        if (!FinanceExactDecimalText.TryParsePositive(row.TotalAmountText, out var total)
+            || !FinanceExactDecimalText.TryParseNonNegative("0", out var paid)) return null;
+        var links = ledger.Payments.Where(x => x.StatementId == row.Id).OrderBy(x => x.CreatedAtUtc).ThenBy(x => x.ExpensePaymentId).ToArray();
+        var views = new List<FinanceCompanyCardStatementPaymentViewV1>();
+        foreach (var link in links)
+        {
+            if (!FinanceExactDecimalText.TryParsePositive(link.AmountText, out var amount)) return null;
+            var effective = ledger.EffectivePayments.Contains(link.ExpensePaymentId);
+            if (effective) paid = paid.Add(amount);
+            views.Add(new FinanceCompanyCardStatementPaymentViewV1(link.ExpensePaymentId, amount.Text, effective, link.CreatedAtUtc));
+        }
+        if (paid.CompareTo(total) > 0) return null;
+        var open = total.Subtract(paid);
+        return new FinanceCompanyCardStatementViewV1(row.Id, row.CompanyId, row.CardId, row.StatementDate, row.DueDate, row.Reference,
+            total.Text, paid.Text, open.Text, open.IsZero, views, row.Version.ToString(CultureInfo.InvariantCulture));
+    }
+
+    internal static FinanceCompanyCardProposalViewV1 ProposalView(FinanceCompanyCardProposalRow row, FinanceContext context) =>
+        new FinanceCompanyCardProposalViewV1(row.Id, row.CompanyId, row.CardId, (FinanceCompanyCardProposalKindV1)row.Kind, row.BankPartyId,
+            row.BankCompanyAccountId, row.Label, row.LastFour, row.CurrencyId, row.LimitAmountText,
+            row.CardExpectedVersion?.ToString(CultureInfo.InvariantCulture), row.Reason, (FinanceCompanyCardProposalStatusV1)row.Status,
+            string.Equals(row.ProposedBy, context.ActorId, StringComparison.Ordinal), row.ProposedAtUtc, row.DecidedAtUtc,
+            row.DecisionReason, row.Version.ToString(CultureInfo.InvariantCulture));
+
+    internal static FinanceCompanyCardSpendViewV1 SpendView(FinanceCompanyCardSpendRow row) => new FinanceCompanyCardSpendViewV1(row.Id,
+        row.CompanyId, row.CardId, row.SpentOn, row.AmountText, row.DocumentReference, row.SpenderUserId, row.ExpenseItemId,
+        row.Description, row.StatementId, (FinanceCompanyCardSpendStatusV1)row.Status, row.CancelReason,
+        row.Version.ToString(CultureInfo.InvariantCulture));
+
+    private FinanceCompanyCardProposalRow NewProposal(FinanceContext context, ProposeFinanceCompanyCardV1 request, Guid bankParty,
+        Guid bankAccount, string label, string lastFour, Guid currency, long? expected, DateTimeOffset now) => new FinanceCompanyCardProposalRow
+    {
+        Id = request.ProposalId, CompanyId = context.CompanyId, CardId = request.CardId, Kind = (int)request.Kind, BankPartyId = bankParty,
+        BankCompanyAccountId = bankAccount, Label = label, LastFour = lastFour, CurrencyId = currency, CardExpectedVersion = expected,
+        LimitAmountText = request.Kind == FinanceCompanyCardProposalKindV1.Close ? null : Canonical(request.LimitAmount!),
+        Reason = request.Reason, Status = FinanceCompanyCardStates.Proposed, ProposedBy = context.ActorId, ProposedAtUtc = now, Version = 1,
+    };
+
+    private static bool ValidProposal(ProposeFinanceCompanyCardV1 request)
+    {
+        if (request.ProposalId == Guid.Empty || request.CardId == Guid.Empty || !Enum.IsDefined(request.Kind)
+            || !Text(request.Reason, ReasonMaximumLength)) return false;
+        return request.Kind switch
+        {
+            FinanceCompanyCardProposalKindV1.Open => request.CardExpectedVersion is null && request.BankPartyId is { } bank && bank != Guid.Empty
+                && request.BankCompanyAccountId is { } account && account != Guid.Empty && Text(request.Label, LabelMaximumLength)
+                && request.LastFour is { Length: 4 } lastFour && lastFour.All(char.IsAsciiDigit)
+                && request.CurrencyId is { } currency && currency != Guid.Empty && Amount(request.LimitAmount),
+            FinanceCompanyCardProposalKindV1.ChangeLimit => Version(request.CardExpectedVersion, out _) && Amount(request.LimitAmount)
+                && CardFieldsAbsent(request),
+            FinanceCompanyCardProposalKindV1.Close => Version(request.CardExpectedVersion, out _) && request.LimitAmount is null
+                && CardFieldsAbsent(request),
+            _ => false,
+        };
+    }
+
+    private static bool CardFieldsAbsent(ProposeFinanceCompanyCardV1 request) => request.BankPartyId is null
+        && request.BankCompanyAccountId is null && request.Label is null && request.LastFour is null && request.CurrencyId is null;
+
+    private static string Canonical(string amount)
+    {
+        FinanceExactDecimalText.TryParsePositive(amount, out var parsed);
+        return parsed.Text;
+    }
+
+    private async Task<FinanceCompanyCardCommandResultV1?> ExpenseItemAsync(FinanceContext context, Guid itemId, CancellationToken cancellationToken)
+    {
+        ReadResult<ExpenseItemCatalogView> catalog;
+        try { catalog = await expenseItems.ReadAsync(context, cancellationToken); }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        { catalog = new ReadResult<ExpenseItemCatalogView>(ReadOutcome.Unavailable, null); }
+        if (await FenceAsync(context, FinanceAction.RecordCompanyCard, cancellationToken) is { } fenced) return Refused(context, fenced);
+        if (catalog.Outcome == ReadOutcome.Denied) return Refused(context, CommandOutcome.Denied);
+        if (catalog.Outcome != ReadOutcome.Found || catalog.Resource is null)
+            return Refused(context, CommandOutcome.Unavailable, FinanceCompanyCardCodesV1.Unavailable);
+        return catalog.Resource.Items.Any(x => x.Id == itemId) ? null
+            : Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.ExpenseItemInvalid);
+    }
+
+    private async Task<FinanceCompanyCardCommandResultV1?> CurrencyAsync(FinanceContext context, Guid currencyId,
+        CancellationToken cancellationToken)
+    {
+        IReadOnlyList<MoneyCurrencyCandidateV1> candidates;
+        try
+        {
+            candidates = MoneyCurrencyCandidatesV1.EnsureWellFormed(
+                await currencies.GetMoneyCurrencyCandidatesAsync(CurrencyOperation, cancellationToken));
+        }
+        catch (SettingsPrerequisiteException exception)
+        {
+            if (await FenceAsync(context, FinanceAction.ProposeCompanyCard, cancellationToken) is { } fenced) return Refused(context, fenced);
+            return exception.Code == "settings_access_denied" ? Refused(context, CommandOutcome.Denied)
+                : Refused(context, CommandOutcome.Unavailable, FinanceCompanyCardCodesV1.Unavailable);
+        }
+        if (await FenceAsync(context, FinanceAction.ProposeCompanyCard, cancellationToken) is { } after) return Refused(context, after);
+        return candidates.Any(x => x.CurrencyId == currencyId) ? null
+            : Refused(context, CommandOutcome.ValidationFailed, "currency_not_a_candidate");
+    }
+
+    /// <summary>The issuing bank's party account, read through Counterparty ownership (fail-closed).</summary>
+    private async Task<FinanceCompanyCardCommandResultV1?> BankAsync(FinanceContext context, Guid partyId, Guid accountId,
+        CancellationToken cancellationToken)
+    {
+        if (parties is null) return Refused(context, CommandOutcome.Unavailable, FinanceCompanyCardCodesV1.Unavailable);
+        FinanceCreditLenderAnswerV1? answer;
+        try { answer = await parties.ReadAsync(context.CompanyId, partyId, accountId, cancellationToken); }
+        catch (Exception exception) when (exception is not OperationCanceledException) { answer = null; }
+        if (await FenceAsync(context, FinanceAction.ProposeCompanyCard, cancellationToken) is { } fenced) return Refused(context, fenced);
+        if (answer is null || answer.CompanyId != context.CompanyId || answer.PartyId != partyId
+            || answer.CompanyPartyAccountId != accountId || answer.Status == FinanceCreditLenderStatusV1.Unavailable)
+            return Refused(context, CommandOutcome.Unavailable, FinanceCompanyCardCodesV1.Unavailable);
+        return answer.Status == FinanceCreditLenderStatusV1.Available ? null
+            : Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.BankNotAvailable);
+    }
+
+    private async Task<FinanceCompanyCardCommandResultV1?> PriorAsync(FinanceContext context, CommandMetadata metadata, string command,
+        string payload, FinanceAction action, CancellationToken cancellationToken)
+    {
+        var key = FinanceCommandKeys.Hash(metadata.IdempotencyKey);
+        var prior = await database.CompanyCardCommands.AsNoTracking()
+            .SingleOrDefaultAsync(x => x.CommandName == command && x.KeyHash == key, cancellationToken);
+        if (prior is null) return null;
+        if (await FenceAsync(context, action, cancellationToken) is { } fenced) return Refused(context, fenced);
+        if (prior.ActorId != context.ActorId || prior.PayloadHash != payload) return Refused(context, CommandOutcome.IdempotencyConflict);
+        try
+        {
+            var stored = JsonSerializer.Deserialize<FinanceCompanyCardCommandResultV1>(prior.ResultJson, Json) ?? throw new JsonException();
+            return stored with { Replayed = true };
+        }
+        catch (JsonException) { return Refused(context, CommandOutcome.Unavailable, FinanceCompanyCardCodesV1.Unavailable); }
+    }
+
+    private void AddCommand(FinanceContext context, CommandMetadata metadata, string command, string payload,
+        FinanceCompanyCardCommandResultV1 result) =>
+        database.CompanyCardCommands.Add(new FinanceCompanyCardCommandRow
+        {
+            CompanyId = context.CompanyId, CommandName = command, KeyHash = FinanceCommandKeys.Hash(metadata.IdempotencyKey),
+            ActorId = context.ActorId, PayloadHash = payload, ResultJson = JsonSerializer.Serialize(result, Json),
+        });
+
+    private async Task<FinanceCompanyCardCommandResultV1> TerminalAsync(FinanceContext context, CommandMetadata metadata, string command,
+        string payload, FinanceAction action, FinanceCompanyCardCommandResultV1 refusal, CancellationToken cancellationToken)
+    {
+        database.ChangeTracker.Clear();
+        AddCommand(context, metadata, command, payload, refusal);
+        return await SaveAsync(context, metadata, command, payload, action, refusal, cancellationToken);
+    }
+
+    private async Task<FinanceCompanyCardCommandResultV1> SaveAsync(FinanceContext context, CommandMetadata metadata, string command,
+        string payload, FinanceAction action, FinanceCompanyCardCommandResultV1 result, CancellationToken cancellationToken)
+    {
+        if (await FenceAsync(context, action, cancellationToken) is { } fenced)
+        {
+            database.ChangeTracker.Clear();
+            return Refused(context, fenced);
+        }
+        try
+        {
+            await database.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (exception is DbUpdateConcurrencyException
+            || exception.InnerException is SqlException { Number: 2601 or 2627 })
+        {
+            if (FinanceTreasuryTransaction.RequiresFullRollback(database)) throw;
+            database.ChangeTracker.Clear();
+            return await PriorAsync(context, metadata, command, payload, action, cancellationToken)
+                ?? Refused(context, CommandOutcome.VersionConflict, "concurrent_change");
+        }
+        return result;
+    }
+
+    private void Audit(FinanceContext context, CommandMetadata metadata, FinanceAuditEnvelope envelope, string entity, Guid id,
+        string eventType, string operation, long? versionBefore, long versionAfter, string before, string after,
+        string? approvalContextJson, string reason) =>
+        audit.Enqueue(new AuditEventDraft(context.CompanyId, eventType, entity, id.ToString("D"), operation, versionBefore,
+            versionAfter, AuditActorTypes.User, context.ActorId, envelope.PermissionCode, envelope.RoleCodes, before, after, reason,
+            approvalContextJson, AuditAiInvolvement.None, AiContextJson: null, envelope.SourceChannel, envelope.ClientIpAddress,
+            envelope.UserAgent, context.CorrelationId, context.CausationId, metadata.IdempotencyKey));
+
+    private static string Serialize<T>(T value) => JsonSerializer.Serialize(value, Json);
+
+    private async Task<CommandOutcome?> FenceAsync(FinanceContext context, FinanceAction action, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!Same(context)) return CommandOutcome.Denied;
+        foreach (var required in new[] { action, FinanceAction.ReadCompanyCards }.Distinct())
+        {
+            var decision = await permissions.CheckAsync(context, required, null, cancellationToken);
+            if (!Same(context)) return CommandOutcome.Denied;
+            if (decision != PermissionDecision.Allowed)
+                return decision == PermissionDecision.Denied ? CommandOutcome.Denied : CommandOutcome.Unavailable;
+        }
+        return null;
+    }
+
+    private async Task<ReadOutcome?> ReadFenceAsync(FinanceContext context, CancellationToken cancellationToken) =>
+        await FenceAsync(context, FinanceAction.ReadCompanyCards, cancellationToken) switch
+        {
+            null => null,
+            CommandOutcome.Denied => ReadOutcome.Denied,
+            _ => ReadOutcome.Unavailable,
+        };
+
+    private bool Same(FinanceContext context) => context is not null && company.IsResolved
+        && company.CompanyId == context.CompanyId && context.CompanyId != Guid.Empty && user.IsAuthenticated
+        && user.UserId == context.ActorId && user.CanAccessCompany(context.CompanyId)
+        && Text(context.ActorId, IdentityMaximumLength) && Text(context.CorrelationId, IdentityMaximumLength)
+        && (context.CausationId is null || Text(context.CausationId, IdentityMaximumLength));
+
+    private static bool Key(CommandMetadata? metadata) => metadata is not null && Text(metadata.IdempotencyKey, IdentityMaximumLength);
+
+    private static bool Text(string? value, int maximum) =>
+        !string.IsNullOrWhiteSpace(value) && value.Length <= maximum && value == value.Trim();
+
+    private static bool Amount(string? value) =>
+        value is { Length: > 0 and <= AmountMaximumLength } && FinanceExactDecimalText.TryParsePositive(value, out _);
+
+    private static bool Version(string? text, out long version)
+    {
+        version = 0;
+        return text is { Length: > 0 and <= 19 } && text[0] != '0' && text.All(char.IsAsciiDigit)
+            && long.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out version) && version >= 1;
+    }
+
+    internal static string PayloadHash<T>(string command, T request) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(command + "|" + JsonSerializer.Serialize(request, Json))))
+            .ToLowerInvariant();
+
+    private static FinanceCompanyCardCommandResultV1 Refused(FinanceContext context, CommandOutcome outcome, string? code = null) =>
+        new FinanceCompanyCardCommandResultV1(outcome, code, OriginalCorrelationId: context?.CorrelationId);
+}
+
+public sealed record FinanceCompanyCardEnvelopes(FinanceAuditEnvelope Propose, FinanceAuditEnvelope Approve, FinanceAuditEnvelope Record);
