@@ -20,7 +20,7 @@ Geri dönüş: main'de squash commit'inin geri alınması ayrı PR + ayrı onay 
 ## 2. Erken yalıtılmış derleme planı (yürütülmedi)
 | Dal | Son SHA | Bağlanmamış satırlar | Şema yardımcıları |
 |---|---|---|---|
-| A `claude/baglanti-talepler-20261220` | `e8433d47b0a44d90ee18d2991143821ee3575d98` | `AddSalesContractCommitmentsAndShipmentRequests` çağrı satırı; yeni izin adları (A listeleyecek); `sales/capabilities.ts`; KAPSAM.csv satırı (RK notu dalda var) | 2 migration (20261220090000, 20261220100000) Designer + ModelSnapshot yok |
+| A `claude/baglanti-talepler-20261220` | `62dc74122c1e3222454e43e1548c908c8b8022a7` | `services.AddSalesContractCommitmentsAndShipmentRequests();` (AddSalesModule sonu); izin `sales.contracts.commitment.increase.approve` (kayıt şart; diğer üçü isteğe bağlı); yetenekler `sales.orders.shipment-requests`, `sales.contracts.commitment.increase-approve`; 13 KAPSAM satırı (RK notu dalda var) | 2 migration (20261220090000, 20261220100000) Designer + ModelSnapshot yok |
 | B `claude/belge-yazdirma-20261220` | `b0c592cba6a37935da136ee61d4a79c2670aa21f` | slnx'e Printing projeleri ve test projesi; Api.csproj referansı; `PrintingHostComposition` çağrısı; 4 izin adı; yetenek + rota; KAPSAM.csv; tetik `None` | `InitialPrinting` elle yazıldı, Designer + Snapshot yok |
 
 Geçici kopya şartı: bağlantılar ve Designer/Snapshot yalnız tek kullanımlık bir derleme kopyasında yapılır; dallara geri yazılmaz.
