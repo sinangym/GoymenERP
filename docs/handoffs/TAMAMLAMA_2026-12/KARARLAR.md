@@ -72,3 +72,38 @@ K-08: #1450–#1455 tek yeni oturuma devir hazırlanır, başlatılmaz. K-09: pa
 - **OPEN-PRINT-03:** banka ödemesinde hazırlayanın açık "Kontrol ettim ve onaya gönder" adımı iş kuralıdır; yalnız başarıyla iletilen güncel sürüm onaylanabilir; mevcut bağımsız onay korunur, ikinci yönetici onayı yok. Orijinal dekont o anda mevcut ve doğrulanmışsa tek otomatik iş; dekont banka işleminden sonra oluşuyorsa boş belge/ERP özeti basılmaz, sonradan ekleme ve ayrı baskı kararı akışı sunulur. Masraf ödemelerinde tüm işlemlere banka dekontu şartı yok; banka ve kasa belge gereksinimleri ayrılır. Banka tahsilatında otomatik baskı şimdilik kapalı (işlev kapsamda kalır). B Finance durum geçişlerini değiştirmeden önce dosya sahibi, kapsam ve kabul senaryosunu sunar. Fiziksel yazıcıya bağlanılmaz.
 - **Eksik eşleme:** gerçekleşmiş/doğrulanmış dış işlem kaydedilir ve "muhasebeleşmeyi bekliyor" izlenir; başlatılmamış ödeme/transfer taslakta bekler; tekrar ikinci stok/cari/nakit hareketi üretmez; fiziksel iade mali iade onayı değildir; eksik fişe bağlı mahsup ve ilgili kapanış ilerlemez; tahmini/kısmi fiş ve Mikro aktarımı yok; AG-080 fazla ödeme engeli korunur; hesaplar mali müşavir teyidi ister.
 - **P15:** 81 P0 açılış değerlendirmesinde kalır; 36 yeni görev açılmaz; topluca kapsam dışı sayılmaz. Kullanılmayacak işlev için kapsam kararı ancak kapalı kalma, diğer akışlara etki, sorumlu ve yeniden değerlendirme tarihiyle sunulur.
+
+## Altıncı karar seti (R8, 20 Aralık 2026)
+
+- **#1473 / GOV-D21:** 19–20 Aralık dondurmasına istisna yok. #1473 acil önceliğini korur; kontroller salt okunur izlenir, yeniden
+  çalıştırma ve otomatik birleştirme yok. En erken 21 Aralık (Türkiye saati) yalnız 1. işlem (main) için ayrı onay istenir; başvuru
+  öncesi head `d83458161a…`, main `ca8e2c6c97…`, çakışma, tam CI ve bağımsız inceleme kanıtı yeniden kontrol edilir. Devam eden,
+  atlanan veya iptal edilen iş başarılı sayılmaz. Aynı hesaptaki iki COMMENTED kaydı GitHub APPROVED sayısına girmez; ajan
+  bağımsızlığı oturum kayıtlarıyla kanıtlanamıyorsa açıkça yazılır. 2. işlem (tren-13) 1. işlemden ve main kontrollerinden sonra ayrı.
+- **R8 tek seferlik doğrulama:** taban `507943f124…`, A `a073e3ac34…`, B `584da96ce5…` için yeni izole derleme ve hedefli test.
+  Yalnız orkestratöre aittir; A–H oturumlarına çalıştırma izni geçmez. Sonuç sonraki commit'lere taşınmaz.
+- **R7 temizliği:** `/var/tmp/iso-r7` ve `isor7` koşullu temizlik onayı (kanıt korunduktan sonra, güvenle doğrulanabilen kısım).
+- **AG-058-11 → AG-177, AG-058-12 → AG-178:** canlı öncesi zorunlu uygulama işleri; 72 → **74**. 70 işletme kabul maddesi, 81 P15
+  P0 kaydı ve Codex teknik ciddiyetleri ayrı kalır. İkisi de K3; son sürümde iki bağımsız inceleme, gerçek SQL ve ekran kanıtı olmadan
+  kapanmaz (bu kural şimdi çalıştırma yetkisi vermez). AG-177 sahibi G (WorkInbox kaynağı dosyası açıldı; iki ön yüz dosyası F #1451
+  sonrası). AG-178 sahibi E (sekiz dosya, dar kapsam). Çakışan dosyalar bekler, bağımsız bölümler sürer.
+- **A, 20→22 t:** onay mercii mevcut satış siparişi onay yetkilisi; otomatik yetki yok. 22 t onaylıysa yalnız sevk talebi değişiminde
+  yeni ticari onay yok. 20 t onaylıysa +2 t için aynı şirket, sözleşme, satır ve geçerli revizyonu kapsayan bağımsız onay; mevcut
+  onay kapsıyorsa ikinci kez istenmez; eski 20 t onayının farklı kişiden gelmesi tek başına yetmez. Kapsam yoksa revizyon başlatma veya
+  artış talebini bağımsız onaya iletme yolu sunulur; 422 çıkmazı yok. `sales.contracts.allocation.increase.approve` yalnız gerekirse
+  mevcut satış onay rolü için öneri listesine girer; tavan aşma yetkisi vermez. 100→120 için `sales.contracts.commitment.increase.approve`
+  ayrı kalır. `Math.Min` sorusu doğrulama sorusudur, kanıtsız kusur açılmaz.
+- **A, C9 kapsamda:** hazırlayan yalnız kendi bekleyen revizyonunu gerekçe ve beklenen sürümle geri çeker; onaylı sürüm, arada yapılmış
+  sevkler ve bağımsız satırlar korunur; tekrar ikinci etki üretmez; onayla yarışta tek karar; sipariş iptali ayrı.
+- **B, ADR-PRT-002 altı cevap:** iş kuralı olarak B'ye iletildi (hazırlayan kendi güncel taslağını açık teyitle gönderir; eski bekleyen
+  taslaklar gönderilmemiş; dekontsuz gönderim açık uyarıyla, baskısız; onayda belge yeniden doğrulanır, değişen taslak eski gönderimle
+  onaylanamaz; sonradan eklenen orijinal için ayrı yetkili gerekçeli "Belgeyi bas"; masrafta yeni gönderim adımı yok). Banka ödemesinde
+  tek otomatik tetik: doğrulanmış orijinal dekontla başarıyla kalıcılaşan gönderim; fiziksel yazıcı kanıtı gelene kadar otomatik baskı
+  kapalı. ADR-PRT-002'deki Codex yazarlığı atfı düzeltilecek (K-02: Codex yalnız inceleyici). B'ye Finance geçişi ve ortak kayıt
+  yazma izni yok. Finance banka ödemesi geçişi için tek yazar ataması bekliyor (öneri: `hazirlik/17` son bölüm).
+- **P15:** 81 kayıt açılış değerlendirmesinde; 10/7/35/29 tarihsel; 52 = 2–4. gruplarda kod veya karar+kod. 15 sahipsiz kayıt için
+  koordinasyon dağılımı: H (043, 231, 233, 234, 235, 251, 255, 399, 181), açılış/mutabakat (067, 225, 452; Finans katkı), E (057, 205,
+  208). Bu dağılım geliştirme izni değildir; öneriler `hazirlik/17`.
+- **Değişmeyen:** 13 oturum sınırı; C/D/E 21, G/H 22 Aralık; F O-4 bekler; yeni oturum yok; Codex O-5 yeniden başlamaz; #1469 birleşene
+  veya kapanana kadar `PartyLedgerService.cs`'de ikinci yazar yok; ücret, rol, kalıcı kurulum, CI, PR, merge, migration uygulama,
+  gerçek veri, canlı işlem ve O-8 yürütme izni yok.

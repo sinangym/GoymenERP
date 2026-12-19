@@ -45,3 +45,7 @@ Kurulum 10 sn, NuGet geri yükleme 36 sn, npm ci 8 sn, taban derleme 165 sn, bir
 
 ## Temizlik
 Arka planda kalan derleme süreçleri durduruldu. Geçici klasörün silinmesi bu oturumun otomatik kip kuralıyla engelli (`rm -rf` yasak); klasör yalnız ayrı kullanıcıya açık (izin 700), içinde kimlik bilgisi yok. Silme ayrıca kullanıcı onayı bekler.
+
+> **R8 notu (sonradan eklendi):** R7 derlemesinde MSBuild düğüm yeniden kullanımı kapatılmamıştı. Ağa açık geri yükleme adımından kalan
+> düğümlerin ağ kapalı derlemede yeniden kullanılmış olma ihtimali dışlanamıyor; R7'nin "derleme sırasında ağ kapalı" ifadesi bu açıdan
+> kesin değildir. R7 sonuçları yalnız karşılaştırma içindir. R8'de bu düzeltildi (`hazirlik/18`).

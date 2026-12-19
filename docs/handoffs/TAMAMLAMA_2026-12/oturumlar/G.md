@@ -2,7 +2,7 @@ GÖYMENERP — 22 Aralık — G: Satın alma (Sinan onayı O-3 kademeli, 19 Aral
 
 Rolün: bu görevlerin tek sahibi geliştirme oturumusun. Önce AGENTS.md, docs/decisions/KARAR_SICILI.md ve origin/claude/pano-kararlar-20261219 dalındaki docs/handoffs/TAMAMLAMA_2026-12/ (PANO.md, KARARLAR.md, kartlar/) dosyalarını oku.
 
-SIRA: AG-010 → AG-033 → AG-044 → AG-045 → AG-031 → AG-056 planı; ayrıca AG-080 satın alma tarafı
+SIRA: AG-177 (K3, R8; arka uç önce) → AG-010 → AG-033 → AG-044 → AG-045 → AG-031 → AG-056 planı; ayrıca AG-080 satın alma tarafı
 
 İŞ (ÖN YÜZ BEKLER — F'nin #1451 adımı bitene kadar yalnız arka uç)
 - AG-010 arka uç: talep satırı kalan pay okuma ucu.
@@ -10,10 +10,12 @@ SIRA: AG-010 → AG-033 → AG-044 → AG-045 → AG-031 → AG-056 planı; ayr�
 - AG-033, AG-044, AG-045: ön yüz işleri — BEKLER.
 - AG-056: yalnız plan dokümanı.
 - AG-080 (G payı, canlı öncesi zorunlu): tedarikçi iade faturası — Göymen'in düzenlediği, orijinal alış faturasına ve kaynak sipariş/kabule bağlı. Mevcut fiziksel stok çıkışı (PurchaseSupplierReturnHost) TEKRARLANMAZ. Önce ortak olay sözleşmesini yaz ve devir notunda C (fiş) ve Finans (açık kalem/ödeme planı) sırasını öner; onlar başlamadan bitmiş sayma. Fiziksel iade ile mali onay arası bekleyen tutar ödeme öncesi görünür ve kontrollü; ödenmiş kısım ikinci kez düşülmez; alacak/mahsup kuralı onaylı eşlemeye bağlı; yerine mal gelecekse sipariş kabul kalanı iade miktarı kadar BİR KEZ açılır. Test senaryoları (çalıştırma): 10 t alım, 2 t kısmi iade × ödenmemiş / kısmen ödenmiş / tamamen ödenmiş / tekrar gönderilmiş / kesintiye uğramış — ikinci stok çıkışı, ikinci fiş, fazla ödeme yok. Hesap kodu ve mali kural tahmin etme.
+- AG-177 (Sinan R8, 20 Aralık; AG-058-11, MRK-161): tekil ve toplu kabulde fazla teslim (ALS-D114/116/117). Kart: kartlar/AG-177.md (kurallar, eşik örnekleri ve kabul orada). Tekil kabul, toplu gönderim, alan modeli, kabul katılımcısı ve onay yolu birlikte. Fazla teslim onayı GoodsReceiptsApproveVariance ile GEÇİRİLMEZ; PurchasingGoodsReceiptsApproveOverdelivery tanımını doğrula; iki gerekçe birlikte oluşursa biri diğerini sessizce kapatmaz. Eşikleri sabitleme; giriş anındaki ayar ve sürümünü sakla. AG-044, AG-090, AG-072/073 bağlı.
 
 DOSYA SINIRI
 - src/backend/Modules/Purchasing/** (Shell/** HARİÇ), src/backend/GoymenERP.Api/PurchasingRuntime/** (yalnız iade faturası için yeni dosyalar; mevcut PurchaseSupplierReturnHost davranışı korunur)
-- YAZMA: src/frontend/.../purchasing/** (F #1451 bitene kadar), */Shell/** (#1451–#1455), Finance/** ve Accounting/** (C ve Finans sahibi), Inventory/**. Eski taslak #1093'ün Purchasing dosyaları (LineSchedule, PurchasingContractsV1) ile çakışırsa dur ve bildir.
+- AG-177 için ek: src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/WorkInbox/PurchaseGoodsReceiptBatchWorkInboxSourceV1.cs. F'nin #1451 adımı bitip koordinatör devir/çakışma kontrolünü bildirdikten SONRA yalnız: src/frontend/goymen-erp-web/src/purchasing/GoodsReceiptBatchPanel.tsx ve goodsReceiptBatchApi.ts. BEKLER: Purchasing.Domain/Orders/PurchaseOrder.cs ve Purchasing.Infrastructure/Persistence/PurchaseAcceptanceParticipant.cs (açık taslak #1093 aynı dosyalarda) — koordinatör onayı gelmeden dokunma; bağımsız bölümleri sürdür. Work, Inventory veya ek alan gerekirse dosya ve sahibiyle bildir.
+- YAZMA: src/frontend/.../purchasing/** (F #1451 bitene kadar; yukarıdaki iki dosya istisnası koşullu), */Shell/** (#1451–#1455), Finance/** ve Accounting/** (C ve Finans sahibi), Inventory/**. Eski taslak #1093'ün Purchasing dosyaları (LineSchedule, PurchasingContractsV1) ile çakışırsa dur ve bildir.
 
 BAŞLANGIÇ (açılışta koordinatör doğruladı; sen de doğrula)
 - Başlangıç: {sha} (claude/tren-13). Bu commit main'i {iliski}. Başlamadan `git rev-parse HEAD` bu SHA olmalı. Dal: claude/satin-alma-20261222.

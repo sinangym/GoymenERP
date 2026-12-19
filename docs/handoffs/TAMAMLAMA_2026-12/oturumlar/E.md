@@ -2,16 +2,18 @@ GÖYMENERP — 21 Aralık — E: Satış, sevkiyat ve fatura (Sinan onayı O-3 k
 
 Rolün: bu görevlerin tek sahibi geliştirme oturumusun. Önce AGENTS.md, docs/decisions/KARAR_SICILI.md ve origin/claude/pano-kararlar-20261219 dalındaki docs/handoffs/TAMAMLAMA_2026-12/ (PANO.md, KARARLAR.md, kartlar/) dosyalarını oku.
 
-SIRA: AG-062 → AG-081 → AG-049
+SIRA: AG-062 → AG-178 (K3, R8) → AG-081 → AG-049
 
 İŞ
 - AG-062: faturaya hazır adayda grup anahtarı (vade, fatura türü) — SalesDispatchReadService.cs ve SalesInvoiceCandidatesPage.tsx.
 - AG-081: faturalanmamış kesin sevkin TAM iptali (dar çekirdek; kısmi ve faturalı düzeltme Ocak). Sevkiyat sorumlusu talep eder, satış müdürü BAĞIMSIZ onaylar (aynı kişi olamaz). Onay anında: fiziksel çıkış durumu, resmî belge (irsaliye/e-irsaliye) durumu, fatura yokluğu, sipariş/tahsis/etiket/bağlantı miktarları yeniden kontrol edilir. Stok ters hareketi tek seferlik; mal fiilen çıktıysa dönüş doğrulanmadan stok yaratılmaz. Müşteri iadesi varsayılan düzeltme değildir. Stok, etiket, tahsis, sipariş ve finans hareketleri mutabık kalır.
 - AG-049: Sipariş 360 miktar kovaları — A oturumunun AG-079 çıktısı push edilene kadar BEKLER; T−Ü, Ü−S, T−S ayrı gösterimine (Sinan AG-110 kararı) uyar.
+- AG-178 (Sinan R8, 20 Aralık; AG-058-12, MRK-057): 101. fiziksel tahsisin kesin sevki. Kart: kartlar/AG-178.md (kurallar ve kabul orada). Sayfa 100 kalabilir; kullanıcı 100'den fazla etkin tahsisin tamamına ulaşır; kesin sevk sunucusu hedefi kimlikle ve liste penceresinden bağımsız çözer; mevcut istemciler ve v2 davranışı korunur; yetki, şirket, sipariş, satır, etiket, etkinlik, kalan, sürüm kontrolleri korunur. Testler: 99/100/101/150, 100 kapalı + 1 etkin, 100'den fazla etkin, yanlış şirket/sipariş, eski sürüm, tekrar → tek stok çıkışı. AG-071 ile ilişkilendir.
 
 DOSYA SINIRI
 - src/backend/Modules/Sales/**/SalesDispatchReadService*.cs, src/frontend/.../sales/SalesInvoiceCandidatesPage.tsx, src/frontend/.../sales/SalesDraftDeliveryProgress.tsx (A'dan ayrıldı)
 - src/backend/Modules/Logistics/** içinde kesin sevk (DefiniteShipment) dosyaları — Loading/** HARİÇ; Api'de yeni çapraz modül iptal sunucusu dosyası.
+- AG-178 için (yalnız fiziksel tahsis okuma ve kesin sevk seçimi): Inventory.Application/InventoryPhysicalAllocationReadContractsV1.cs; Inventory.Infrastructure/Persistence/SqlInventoryPhysicalAllocationReader.cs; Inventory.Infrastructure/InventoryPhysicalAllocationReadService.cs; GoymenERP.Api/LogisticsRuntime/LogisticsRealizationTransactionRunner.cs; GoymenERP.Api/Endpoints/InventoryEndpoints.cs (yalnız fiziksel tahsis GET tanımı ve TryReadPhysicalAllocationQuery — BEKLER: açık taslak #1099 aynı dosyada; koordinatör onayı gelmeden dokunma); src/frontend/.../logistics/RealizationCommands.tsx; logistics/api.ts (yalnız fetchShipmentAllocations); logistics/realizationContract.ts (yalnız ilgili liste sözleşmesi ve çözücüsü). H bu dosyalara yazmaz.
 - YAZMA: Sales/** geri kalanı ve Logistics/**/Loading/** (A'nın), SalesDraftService.ShipmentReport/OpenOrderReport ve SalesShipmentReportContractsV1.cs (#1478), Logistics/**/Shell/** (#1453–#1455).
 
 BAŞLANGIÇ (açılışta koordinatör doğruladı; sen de doğrula)

@@ -1,10 +1,10 @@
-# Tamamlama panosu — 72 zorunlu görev
+# Tamamlama panosu — 74 zorunlu görev
 
 Güncelleme: 19 Aralık 2026. Kaynak: tamamlama planı v2 envanteri ve kullanıcı kararları (`KARARLAR.md`).
 
-Bu pano **72 zorunlu görevi** izler (70 + AG-080 + AG-176, Sinan 19 Aralık). 70 işletme kabul maddesi ayrı listededir ve bu panoyla karıştırılmaz.
+Bu pano **74 zorunlu görevi** izler (70 + AG-080 + AG-176, Sinan 19 Aralık; + AG-177 + AG-178, Sinan 20 Aralık R8). 70 işletme kabul maddesi ayrı listededir ve bu panoyla karıştırılmaz.
 
-- Kesime kadar (25 Aralık): 64 (AG-080 ve AG-176 dahil)
+- Kesime kadar (25 Aralık): 66 (AG-080, AG-176, AG-177, AG-178 dahil)
 - Kesim sonrası planlı: 8
 
 Durum yalnız kanıtla değişir. Kanıtı olmayan iş “tamamlandı” sayılmaz. Erişilemeyen iş “doğrulanamadı” yazılır.
@@ -83,6 +83,8 @@ Durum yalnız kanıtla değişir. Kanıtı olmayan iş “tamamlandı” sayılm
 | [AG-113](kartlar/AG-113.md) | Otomatik baskı tetikleyicisi: hazırlayan 'onaya sun' dediğinde özgün dekont kuyruğa girer | Belge ve yazdırma oturumu B (20 Ara açıldı; dal claude/belge-yazdirma-20261220, son SHA 584da96ce5 (test düzeltmesi + ADR-PRT-002 önerisi), derlenmedi/çalıştırılmadı; tetik kapalı) | Kesime kadar (25 Aralık) | N | — | Açık |
 | [AG-080](kartlar/AG-080.md) | Tedarikçi iadesinin cari, finans ve muhasebe etkisi | Satın alma oturumu G (pay: C, Finans) | Kesime kadar (25 Aralık) | N | — | Açık |
 | [AG-176](kartlar/AG-176.md) | Müşteri iadesi ve fatura kuruş bütünlüğü (3 alt görev) | E oturumu (koordinatör; pay: Finans) | Kesime kadar (25 Aralık) | P1 | — (E 21 Aralık) | Açık |
+| [AG-177](kartlar/AG-177.md) | Tekil ve toplu mal kabulünde fazla teslim (AG-058-11, MRK-161) | G oturumu (22 Aralık) | Kesime kadar (25 Aralık) | K3 | — (G 22 Aralık) | Açık |
+| [AG-178](kartlar/AG-178.md) | 101. fiziksel tahsisin kesin sevki (AG-058-12, MRK-057) | E oturumu (21 Aralık) | Kesime kadar (25 Aralık) | K3 | — (E 21 Aralık) | Açık |
 
 ## Korunan çalışma (O-1, 19 Aralık 2026)
 
@@ -114,8 +116,8 @@ Her görevin tek sahibi vardır. İki oturum aynı ortak dosyaya yazmaz. Devirde
 | B Belge ve yazdırma | AG-112, 113, 111 (AI'sız kısım) | Açık, çalışıyor |
 | C Muhasebe köprüsü | AG-007, 067, 078, 022 + AG-080 fiş payı | 21 Aralık açılacak (onaylı) |
 | D Platform ve yetkilendirme | AG-006, 064 (yalnız test), 046, 034, 039 | 21 Aralık açılacak (onaylı) |
-| E Satış, sevkiyat, fatura | AG-062, 081, 049 | 21 Aralık açılacak (onaylı) |
-| G Satın alma | AG-010/031 arka uç, AG-080; ön yüz bekler | 22 Aralık açılacak (onaylı) |
+| E Satış, sevkiyat, fatura | AG-062, 081, 049, AG-176 (koordinatör), AG-178 | 21 Aralık açılacak (onaylı) |
+| G Satın alma | AG-010/031 arka uç, AG-080, AG-177; ön yüz bekler | 22 Aralık açılacak (onaylı) |
 | H Üretim, fason, stok | AG-041; AG-020 ve AG-042 karar bekler | 22 Aralık açılacak (onaylı, yalnız bağımsız iş) |
 | F Kapalı ekranlar | #1450–#1455 | O-4 bekliyor |
 
