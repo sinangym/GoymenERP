@@ -100,9 +100,9 @@ ulaşamıyor. Bu yüzden ilk işlem için "güncel başarı kanıtı" PR CI'sın
 | Alan | İçerik |
 |---|---|
 | Amaç | Tren tabanı + tek aday PR'ın birleşik ağacında pinleri bir kez üretip tam CI'yı içerik testlerine kadar koşturmak |
-| Kapsam | `claude/tren-13` @ 7040b66c + tek PR (ilk aday #1488, `7bdd65d262500c7e05dfd7b69b48065f4424fa47`) mekanik birleşimi + pin/envanter yeniden üretimi (recovery, release manifest, ilişkisel envanter); başka içerik yok |
+| Kapsam (§9.1 sonrası güncellendi) | `claude/tren-13` @ 7040b66c + tek chore commit'i: #1445 için recovery/release yeniden pin ve `tools/relational_inventory/finance.txt`'e #1445'in 5 SQL fact satırı; yalnız üretici çıktısı. İsteğe bağlı ikinci aşama: aynı aday üzerine #1488 (`7bdd65d262500c7e05dfd7b69b48065f4424fa47`) mekanik birleşimi. #1441 dahil değil. |
 | Kimlikler | Geçici dal `claude/tren-13-aday-1488-<zaman>`; taslak PR hedef `claude/tren-13`, birleştirilmez |
-| Beklenen fark | #1488'in 3 dosyası + üretici çıktıları (pin dosyaları); recovery sayımının tren tabanından gelen kısmı ayrıca ölçülür |
+| Beklenen fark | Pin dosyaları (recovery 2145 / 461 migration, release manifest, guard parmak izleri) + `finance.txt` 5 satır; ikinci aşamada #1488'in 3 dosyası |
 | Yetkili yazar | Tren oturumu (tek uygulayıcı) |
 | Maliyet | GitHub-hosted CI (açık depo); ücretli kaynak yok. Bir tam CI koşusu (~1 saat) |
 | Temizlik | Taslak PR kapatılır; geçici dal silinmesi ayrı izin (silme engeli aşılmaz) |
@@ -229,3 +229,59 @@ Bu turda bulgu bazında kaynak doğrulaması **yapılmadı**; yalnız kayıt ve 
   bir CI talebidir.
 - O-8: sabit aday, yalıtılmış ortam, ayrılmış test veritabanı, yürütücü, bağımsız onaycı, yedek ve geri yükleme kanıtı
   eksik. Prova ve test DB migration'ı ayrı izin. 4 Ocak hazır beyanı yok.
+
+## 9. R11 sonrası gelen kanıtlar (19 Ara 23.47–23.55 UTC; diğer oturumların verisi, onay değil)
+
+### 9.1 Tren — #1488'in iki ayrı kanıtı (yerel ölçüm, yazım yok)
+
+- **Recovery 2140 → 2145:** main `ca8e2c6c` 2140; tren `7040b66c` 2145; tren + #1488 birleşik yerel ağaç (itilmedi,
+  tree `33e73110`) 2145, liste tren ile aynı. Artan 5 dosyanın hepsi trende zaten olan **#1445** (`70b657cb`)
+  kaynaklı (ExpensePaymentService.RecordApproval.cs, `20261215110653_AddExpensePaymentRecordApproval` migration +
+  Designer, iki WorkInbox kaynağı). Migration 460 → 461. Yalnız tren head'inde yeniden pin kapatır; #1488 kapatamaz.
+- **SQL envanteri 3126 (ayrı neden):** `tools/verify_rcsi_relational_acceptance.py` BROAD listesi
+  `tools/relational_inventory/*.txt`'ten 3126 ad okur. Keşfedilen fazlalık: #1445'in 5 SQL fact'i `finance.txt`'te yok.
+  Test kaydı eksiği; recovery'den bağımsız. #1488 SQL fact eklemez. #1441 bu 5'i kendi 6 fact'iyle ekliyor.
+- Sonuç: #1488'in kırmızısı tren tabanının iki pin/kayıt borcundan gelir; #1488'in içerik testleri hiç koşmadı.
+  Tren oturumunun GOV-D9 ayrımı §3.2 ile aynı.
+- Tren oturumunun geçici aday önerisi: tren + #1441 + tek chore(pins). Bu kaydın önerisi daha dar: **tren + yalnız
+  taban borcunu kapatan tek chore commit'i** (#1445 için yeniden pin ve `finance.txt`'e 5 satır; yalnız üretici
+  çıktısı ve envanter satırı). #1441 K3'tür, kendi kırmızıları ve inceleme şartı vardır; tabanın yeşile dönmesi onun
+  kanıtına bağlanmaz. Karar Sinan'da (talep §3.3 bu dar biçimle güncellendi).
+
+### 9.2 UX/menü — AG-181
+
+- `claude/ux-menu-20261208-ag181` @ `e5299e2c976f0293463dff170c4a19d52584c01e` (taban 7040b66c, tek commit; ls-remote ile
+  doğrulandı). Dosyalar: `PaintSelectionEditor.tsx`, `PaintSelectionEditor.test.tsx` (6 test metni), `paintSelectionText.ts`.
+  Kök neden: dört alanın girişi yoktu, seçim her alanı null nesneden kuruluyordu. Test, tsc ve lint koşulmadı.
+- Açık: geçersiz alan null gönderiliyor, uyarı var ama kaydı engellemiyor (bağlantı PlanCreatePage/PlanEditForm'da —
+  aynı yazarın AG-179 dosyaları; kapsam içi takip). perimeterMm'in sunucu ölçeği teyit edilmedi. Hız yokken kısmi
+  önizleme (MRK-400) sunucu tarafında açık ve karar bekleyen başlık.
+- Genişletilmiş kabul (önizleme, kaydetme, geri okuma, sürüm, renk, hazırlayan/onaylayan) aynı dalda sürüyor.
+- **Finans ekranı devri henüz yapılmadı:** AG-181 kalan fark ve kanıt durumu kayda geçmedi.
+
+### 9.3 B
+
+- Değişiklik yok (`4fcfa726`). Bugün hiçbir Finance komutu baskı olayını yayımlamıyor (tetik yok). Finans'ın olay adı ve
+  geri çekme sözleşmesi kesinleşince B tüketici aboneliğini ekleyecek (devir tablosu sıra 4). Altı test çalıştırma
+  kanıtı bekliyor.
+
+### 9.4 A — D7 ve yeni bulgular (kaynak okuması; çalışma kanıtı değil)
+
+- D7: REST ve Work aynı `ApproveDraftAsync` → `StateCommandAsync` → `RequireRevisionRequestFitAsync` kancasına varır.
+  DI'da tek örnek; With*Safety ve WithRevisionRequestFit alan kurup aynı örneği döndürür. Bağlama sonrası iki yol da aynı
+  çelişkide 409 `sales_revision_conflicts_requests` verir. Kanca replay kontrolünden sonra çalışır; 409 kaydedilmez.
+- **Yeni bulgu 1 — müşteri kabulü:** Kanca yalnız ApproveV1'de çalışıyor. Revizyonu tamamlayan son adım
+  RecordCustomerAcceptanceV1 ise talep çelişkisi orada yeniden ölçülmüyor. Ayrıca HoldOf iç onay verilmiş ama müşteri
+  kabulü bekleyen revizyonu yürürlükte sayıyor; sevk tavanı ise son kabul edilmiş revizyonu esas alıyor. İki kural
+  hizalanmalı.
+- **Yeni bulgu 2 — yarış penceresi:** Talep komutu satırı revizyon açılmadan önce okuyup defter kaydını onayın defter
+  okumasından sonra yazarsa, ikisi birlikte geçebilir; ortak kilit ya da sürüm belirteci yok. Öneri: talep/tahsis kaydı
+  sipariş başlığı sürümünü eşzamanlılık koşulu yapsın ya da onay satır defter sürümlerini koşul alsın.
+- **Taban:** shipped ≤ loaded istisnasız; loaded ≤ instructed istisnalı (`Loaded − Instructed ≤ ApprovedPlanExcess`).
+  Onaylı plan fazlasıyla yüklenen miktar son onaylı miktarı aşarsa geri çekme below_floor ile durur — ihtiyatlı, ama
+  meşru bir geri çekmeyi de engelleyebilir. **İşletme kararı gerektirir** (açık; bu turda sorulmadı, 4 Ocak'ı
+  engellemez çünkü davranış ihtiyatlı yönde).
+- Stoklu ürün faturası koruması sevk tabanından geliyor; ayrı "stok satırı faturalanan" okuması yok — kaynaktan
+  doğrulanacak.
+- Kapsam: bulgu 1 ve 2'nin düzeltmesi A'nın AG-110 (C5) kendi Satış dosyaları içindedir; yalnız kod ve test metni olarak
+  A'ya açıldı. Ortak kayıt dosyası ve şema yok; şema gerekiyorsa ayrı getirilir.
