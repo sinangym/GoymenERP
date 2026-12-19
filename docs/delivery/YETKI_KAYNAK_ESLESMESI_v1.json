@@ -2,10 +2,10 @@
   "version": "1.0",
   "source_commit": "01822f12dfb67e8fb80d3763f78ee101a70b8e10",
   "source_path": "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs",
-  "count": 327,
+  "count": 331,
   "critical_count": 17,
-  "company_wide_count": 312,
-  "role_matrix_rows": 327,
+  "company_wide_count": 316,
+  "role_matrix_rows": 330,
   "original_matrix_rows": 306,
   "added_proposal_rows": [
     "counterparty.parties.group-company-link.update",
@@ -16276,6 +16276,120 @@
       "semantic_authorization": "NOT_VERIFIED",
       "sensitive_field_behavior": "OWNER_REVIEW_REQUIRED",
       "notes": "Lexical navigation only: a reference is not proof of an endpoint guard, grant or effective user access. Inventory row added on the tren-8 combined tree; role proposal from Sinan's draft decision (Issue #1189 7657376509 md.8), not a grant."
+    },
+    {
+      "permission": "finance.dbs.read",
+      "constant": "FinanceDbsRead",
+      "critical": false,
+      "company_wide_only": true,
+      "role_proposals": {
+        "FIN": "+",
+        "FINM": "+"
+      },
+      "proposal_status": "ÖNERİ",
+      "evidence": {
+        "backend": {
+          "occurrences": 4,
+          "locations": [
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:2191",
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:2538",
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:839",
+            "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Contracts/FinanceDbsV1.cs:12"
+          ]
+        },
+        "frontend": {
+          "occurrences": 0,
+          "locations": []
+        },
+        "test": {
+          "occurrences": 0,
+          "locations": []
+        },
+        "capability": {
+          "occurrences": 0,
+          "locations": []
+        }
+      },
+      "semantic_authorization": "NOT_VERIFIED",
+      "sensitive_field_behavior": "OWNER_REVIEW_REQUIRED",
+      "notes": "Lexical navigation only: a reference is not proof of an endpoint guard, grant or effective user access. FNS-D201 (E-41) DBS inventory row; role proposal is a draft (ÖNERİ), not a grant."
+    },
+    {
+      "permission": "finance.dbs.propose",
+      "constant": "FinanceDbsPropose",
+      "critical": false,
+      "company_wide_only": true,
+      "role_proposals": {
+        "FIN": "+"
+      },
+      "proposal_status": "ÖNERİ",
+      "evidence": {
+        "backend": {
+          "occurrences": 6,
+          "locations": [
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:2192",
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:2539",
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:840",
+            "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Contracts/FinanceDbsV1.cs:13",
+            "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceDbsServiceV1.cs:207",
+            "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceDbsServiceV1.cs:43"
+          ]
+        },
+        "frontend": {
+          "occurrences": 0,
+          "locations": []
+        },
+        "test": {
+          "occurrences": 0,
+          "locations": []
+        },
+        "capability": {
+          "occurrences": 0,
+          "locations": []
+        }
+      },
+      "semantic_authorization": "NOT_VERIFIED",
+      "sensitive_field_behavior": "OWNER_REVIEW_REQUIRED",
+      "notes": "Lexical navigation only: a reference is not proof of an endpoint guard, grant or effective user access. FNS-D201 (E-41) DBS inventory row; role proposal is a draft (ÖNERİ), not a grant."
+    },
+    {
+      "permission": "finance.dbs.approve",
+      "constant": "FinanceDbsApprove",
+      "critical": false,
+      "company_wide_only": true,
+      "role_proposals": {
+        "FINM": "K",
+        "GM": "K"
+      },
+      "proposal_status": "ÖNERİ",
+      "evidence": {
+        "backend": {
+          "occurrences": 6,
+          "locations": [
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:2193",
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:2540",
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:841",
+            "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Contracts/FinanceDbsV1.cs:14",
+            "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceDbsServiceV1.cs:309",
+            "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceDbsServiceV1.cs:44"
+          ]
+        },
+        "frontend": {
+          "occurrences": 0,
+          "locations": []
+        },
+        "test": {
+          "occurrences": 0,
+          "locations": []
+        },
+        "capability": {
+          "occurrences": 0,
+          "locations": []
+        }
+      },
+      "semantic_authorization": "NOT_VERIFIED",
+      "sensitive_field_behavior": "OWNER_REVIEW_REQUIRED",
+      "notes": "Lexical navigation only: a reference is not proof of an endpoint guard, grant or effective user access. FNS-D201 (E-41) DBS inventory row; role proposal is a draft (ÖNERİ), not a grant."
     }
   ],
   "working_source_extension": "ROL-D27/WP3, ROL-D26/ALS-D132 CLASSIFY-MIN and ALS-D130 NOPO-MIN extend the historical lexical map to 314 permissions; proposal only, no grants or runtime acceptance. The tren-8 combined tree adds 8 Finance permissions (P2-f1a, P2-f1b, FX-F1) as inventory rows (327); their role proposals come from Sinan's draft decisions (Issue #1189 7657376509 md.8, 7657448424 md.1), still no grant."

@@ -59,36 +59,36 @@ public sealed class FinanceDbsServiceV1(
 
     public async Task<ReadResult<FinanceDbsWorkspaceV1>> WorkspaceAsync(FinanceContext context, CancellationToken cancellationToken)
     {
-        if (await ReadFenceAsync(context, cancellationToken) is { } refused) return new(refused, null);
+        if (await ReadFenceAsync(context, cancellationToken) is { } refused) return new ReadResult<FinanceDbsWorkspaceV1>(refused, null);
         var lines = await database.DbsLines.AsNoTracking().OrderBy(x => x.Direction).ThenBy(x => x.CreatedAtUtc).ThenBy(x => x.Id)
             .ToListAsync(cancellationToken);
         var open = await OpenAssignmentsAsync(lines.Select(x => x.Id).ToArray(), cancellationToken);
         var pending = await database.DbsProposals.AsNoTracking().Where(x => x.Status == FinanceDbsStates.Proposed)
             .OrderBy(x => x.ProposedAtUtc).ThenBy(x => x.Id).ToListAsync(cancellationToken);
-        if (await ReadFenceAsync(context, cancellationToken) is { } late) return new(late, null);
+        if (await ReadFenceAsync(context, cancellationToken) is { } late) return new ReadResult<FinanceDbsWorkspaceV1>(late, null);
         var views = new List<FinanceDbsLineViewV1>();
         foreach (var line in lines)
         {
-            if (LineView(line, open.Where(x => x.LineId == line.Id)) is not { } view) return new(ReadOutcome.Unavailable, null);
+            if (LineView(line, open.Where(x => x.LineId == line.Id)) is not { } view) return new ReadResult<FinanceDbsWorkspaceV1>(ReadOutcome.Unavailable, null);
             views.Add(view);
         }
-        return new(ReadOutcome.Found, new FinanceDbsWorkspaceV1(views, pending.Select(x => ProposalView(x, context)).ToArray()));
+        return new ReadResult<FinanceDbsWorkspaceV1>(ReadOutcome.Found, new FinanceDbsWorkspaceV1(views, pending.Select(x => ProposalView(x, context)).ToArray()));
     }
 
     public async Task<ReadResult<FinanceDbsLineDetailV1>> LineAsync(FinanceContext context, Guid lineId,
         CancellationToken cancellationToken)
     {
-        if (await ReadFenceAsync(context, cancellationToken) is { } refused) return new(refused, null);
+        if (await ReadFenceAsync(context, cancellationToken) is { } refused) return new ReadResult<FinanceDbsLineDetailV1>(refused, null);
         var line = await database.DbsLines.AsNoTracking().SingleOrDefaultAsync(x => x.Id == lineId, cancellationToken);
         var assignments = line is null ? [] : await database.DbsAssignments.AsNoTracking().Where(x => x.LineId == lineId)
             .OrderBy(x => x.Status).ThenBy(x => x.DueDate).ThenBy(x => x.Id).ToListAsync(cancellationToken);
         var proposals = line is null ? [] : await database.DbsProposals.AsNoTracking().Where(x => x.LineId == lineId)
             .OrderBy(x => x.ProposedAtUtc).ThenBy(x => x.Id).ToListAsync(cancellationToken);
-        if (await ReadFenceAsync(context, cancellationToken) is { } late) return new(late, null);
-        if (line is null) return new(ReadOutcome.NotFound, null);
+        if (await ReadFenceAsync(context, cancellationToken) is { } late) return new ReadResult<FinanceDbsLineDetailV1>(late, null);
+        if (line is null) return new ReadResult<FinanceDbsLineDetailV1>(ReadOutcome.NotFound, null);
         if (LineView(line, assignments.Where(x => x.Status == FinanceDbsStates.AssignmentOpen)) is not { } view)
-            return new(ReadOutcome.Unavailable, null);
-        return new(ReadOutcome.Found, new FinanceDbsLineDetailV1(view, assignments.Select(AssignmentView).ToArray(),
+            return new ReadResult<FinanceDbsLineDetailV1>(ReadOutcome.Unavailable, null);
+        return new ReadResult<FinanceDbsLineDetailV1>(ReadOutcome.Found, new FinanceDbsLineDetailV1(view, assignments.Select(AssignmentView).ToArray(),
             proposals.Select(x => ProposalView(x, context)).ToArray()));
     }
 
@@ -432,7 +432,7 @@ public sealed class FinanceDbsServiceV1(
     }
 
     private FinanceDbsProposalRow NewProposal(FinanceContext context, ProposeFinanceDbsLineV1 request, int direction, Guid bankParty,
-        Guid bankAccount, Guid? counterpartyParty, Guid? counterpartyAccount, Guid currency, long? expected) => new()
+        Guid bankAccount, Guid? counterpartyParty, Guid? counterpartyAccount, Guid currency, long? expected) => new FinanceDbsProposalRow()
     {
         Id = request.ProposalId, CompanyId = context.CompanyId, LineId = request.LineId, Kind = (int)request.Kind,
         Direction = direction, BankPartyId = bankParty, BankCompanyAccountId = bankAccount, CounterpartyPartyId = counterpartyParty,
@@ -501,14 +501,14 @@ public sealed class FinanceDbsServiceV1(
             line.Version.ToString(CultureInfo.InvariantCulture));
     }
 
-    internal static FinanceDbsProposalViewV1 ProposalView(FinanceDbsProposalRow row, FinanceContext context) => new(row.Id,
+    internal static FinanceDbsProposalViewV1 ProposalView(FinanceDbsProposalRow row, FinanceContext context) => new FinanceDbsProposalViewV1(row.Id,
         row.CompanyId, row.LineId, (FinanceDbsProposalKindV1)row.Kind, (FinanceDbsDirectionV1)row.Direction, row.BankPartyId,
         row.BankCompanyAccountId, row.CounterpartyPartyId, row.CounterpartyCompanyAccountId, row.CurrencyId, row.LimitAmountText,
         row.LineExpectedVersion?.ToString(CultureInfo.InvariantCulture), row.Reason, (FinanceDbsProposalStatusV1)row.Status,
         string.Equals(row.ProposedBy, context.ActorId, StringComparison.Ordinal), row.ProposedAtUtc, row.DecidedAtUtc,
         row.DecisionReason, row.Version.ToString(CultureInfo.InvariantCulture));
 
-    internal static FinanceDbsAssignmentViewV1 AssignmentView(FinanceDbsAssignmentRow row) => new(row.Id, row.CompanyId, row.LineId,
+    internal static FinanceDbsAssignmentViewV1 AssignmentView(FinanceDbsAssignmentRow row) => new FinanceDbsAssignmentViewV1(row.Id, row.CompanyId, row.LineId,
         row.OpenItemId, row.AmountText, row.DueDate, row.Reference, (FinanceDbsAssignmentStatusV1)row.Status,
         row.SettlementAllocationId, row.CancelReason, row.CreatedAtUtc, row.ClosedAtUtc,
         row.Version.ToString(CultureInfo.InvariantCulture));

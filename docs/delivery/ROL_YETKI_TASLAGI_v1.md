@@ -708,6 +708,9 @@ Kayıtlı izinlerin eşlik tablosuna eklenmesidir. v1.4.6'da sekiz satırın rol
 | `finance.given-instrument.status.change` | · | · | · | · | · | · | · | · | · | · | · | + | + | · | · | · | KARARLI | ROL-D52 (SINAN-CEVAP 7657448424 md.1 (Issue #1189, 12 Aralık 2026; mevcut müşteri çeki düzeni): Finans ve Finans Müdürü. Rol taslağı kararıdır; grant insan kapısıdır ve Sinan'ın ilk atama paketine ayrıca açık onayını ister.) |
 | `finance.party-offsets.propose` | · | · | · | · | · | · | · | · | · | · | · | + | · | · | · | · | KARARLI | ROL-D51 (SINAN-CEVAP 7657376509 md.8 (Issue #1189, 12 Aralık 2026; FX-F1/FX-F3): Finans personeli önerir; hazırlayan ile onaylayan aynı kişi olamaz (servis zorlar). Rol taslağı kararıdır; grant insan kapısıdır ve Sinan'ın ilk atama paketine ayrıca açık onayını ister.) |
 | `finance.party-offsets.approve` | K | · | · | · | · | · | · | · | · | · | · | · | K | · | · | · | KARARLI | ROL-D51 (SINAN-CEVAP 7657376509 md.8 (Issue #1189, 12 Aralık 2026; FX-F1/FX-F3): Finans Müdürü onaylar, GM onaylarda üst yedektir (ROL-D35); hazırlayan onaylayamaz (servis zorlar). Rol taslağı kararıdır; grant insan kapısıdır ve Sinan'ın ilk atama paketine ayrıca açık onayını ister.) |
+| `finance.dbs.read` | · | · | · | · | · | · | · | · | · | · | · | + | + | · | · | · | ÖNERİ | FNS-D201 (E-41) DBS hatları, kullanım ve yansıtmaları okuma. Öneri; grant insan kapısıdır. |
+| `finance.dbs.propose` | · | · | · | · | · | · | · | · | · | · | · | + | · | · | · | · | ÖNERİ | FNS-D201 (E-41) DBS hattı önerme ve açık kalem yansıtma/kapama/iptal; hazırlayan onaylayamaz (servis zorlar). Öneri; grant insan kapısıdır. |
+| `finance.dbs.approve` | K | · | · | · | · | · | · | · | · | · | · | · | K | · | · | · | ÖNERİ | FNS-D201 (E-41) DBS hattı önerisini onaylama/reddetme (cari mahsupla aynı dört göz biçimi, ROL-D51 benzetmesi). Öneri; grant insan kapısıdır. |
 
 ### 2.4 v1.4 eklemeleri (ROL-D24, ROL-D25; öneri, atama insan kapısı)
 
