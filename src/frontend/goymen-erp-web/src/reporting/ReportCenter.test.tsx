@@ -214,6 +214,86 @@ describe('report centre', () => {
     expect(run.url).toContain('to=2026-11-30')
   })
 
+  it('YOL-D143: lists every party account per currency read-only with server totals, side texts, an empty TL figure and a marked account', async () => {
+    const ACCOUNT_A = '55000000-0000-4000-8000-000000000101'
+    const ACCOUNT_B = '55000000-0000-4000-8000-000000000102'
+    const ACCOUNT_C = '55000000-0000-4000-8000-000000000103'
+    const PARTY_A = '53000000-0000-4000-8000-000000000101'
+    const PARTY_B = '53000000-0000-4000-8000-000000000102'
+    const PARTY_C = '53000000-0000-4000-8000-000000000103'
+    const TRY = '9e60dcf0-f4bd-5bca-b464-f9a2db98e31a'
+    const USD = '9c000000-0000-4000-8000-000000000102'
+    const balancesDefinition = {
+      id: 'party-balances', ownerModule: 'finance', canExport: true, parameters: [],
+      columns: [
+        { id: 'partyCode', kind: 'text' }, { id: 'partyName', kind: 'text' }, { id: 'companyAccountId', kind: 'identifier' },
+        { id: 'partyId', kind: 'identifier' }, { id: 'currencyId', kind: 'identifier' }, { id: 'debitTotal', kind: 'number' },
+        { id: 'creditTotal', kind: 'number' }, { id: 'balance', kind: 'number' }, { id: 'balanceSide', kind: 'text' },
+        { id: 'tryEquivalent', kind: 'number' }, { id: 'tryEquivalentSide', kind: 'text' }, { id: 'tryEquivalentState', kind: 'text' },
+        { id: 'tryRateDay', kind: 'date' }, { id: 'calculation', kind: 'text' },
+      ],
+    }
+    const balancesTable = {
+      companyId: COMPANY_A, reportId: 'party-balances', parameters: {}, columns: balancesDefinition.columns.map((column) => column.id),
+      rows: [
+        ['CAR-000001', 'SENTETIK Cari A', ACCOUNT_A, PARTY_A, TRY, '250.50', '1000', '749.50', 'Credit', '749.50', 'Credit', 'Calculated', '2026-12-19', 'Calculated'],
+        ['CAR-000001', 'SENTETIK Cari A', ACCOUNT_A, PARTY_A, USD, '100.005', '40', '60.005', 'Debit', null, null, 'Unavailable', '2026-12-19', 'Calculated'],
+        ['CAR-000002', 'SENTETIK Cari B', ACCOUNT_B, PARTY_B, null, '0', '0', '0', 'Zero', '0.00', 'Zero', 'Calculated', '2026-12-19', 'Calculated'],
+        ['CAR-000003', 'SENTETIK Cari C', ACCOUNT_C, PARTY_C, null, null, null, null, null, null, null, null, null, 'TooManyFacts'],
+      ],
+      page: 1, pageSize: 50, hasMore: false,
+      summary: [{ id: 'accounts', value: '3' }, { id: 'accountsNotCalculated', value: '1' }, { id: 'pageRows', value: '4' }],
+      sourceStatuses: [], generatedAtUtc: '2026-12-19T09:00:00Z',
+    }
+    const calls = installFetch({ capabilities: [], respond: (url) => {
+      if (url.endsWith('/reporting/reports')) return json(catalog([balancesDefinition]))
+      if (url.includes('/reporting/saved-views?')) return json({ ...noViews, reportId: 'party-balances' })
+      if (url.includes('/reporting/reports/party-balances?')) return json(balancesTable)
+      return undefined
+    } })
+    mount('/raporlar')
+    expect(await screen.findByRole('link', { name: 'Cari bakiye listesi' })).toBeTruthy()
+    expect(screen.getByText(T.descriptions['party-balances'])).toBeTruthy()
+    cleanup()
+
+    mount('/raporlar/party-balances')
+    const user = userEvent.setup()
+    await screen.findByRole('heading', { level: 1, name: 'Cari bakiye listesi' })
+    await user.click(screen.getByRole('button', { name: T.run }))
+    expect(await screen.findByText('100.005')).toBeTruthy()
+    // Server texts as sent; each currency its own row; no sum across currencies on the screen.
+    expect(screen.getAllByRole('row')).toHaveLength(5)
+    expect(screen.getAllByText('749.50')).toHaveLength(2)
+    expect(screen.getAllByText('Alacak').length).toBeGreaterThanOrEqual(2)
+    expect(screen.getByText('Borç')).toBeTruthy()
+    expect(screen.getAllByText('Sıfır').length).toBeGreaterThanOrEqual(2)
+    expect(screen.getByText(T.cellValueLabels['party-balances'].tryEquivalentState.Unavailable)).toBeTruthy()
+    expect(screen.getByText(T.cellValueLabels['party-balances'].calculation.TooManyFacts)).toBeTruthy()
+    // An empty cell of this report is empty by design (no currency, no TL figure), never "bilinmiyor".
+    expect(screen.queryByText(T.unknownCell)).toBeNull()
+    expect(screen.getAllByText(T.emptyCellLabels['party-balances']).length).toBeGreaterThan(0)
+    expect(screen.getByRole('columnheader', { name: T.columnLabels.debitTotal })).toBeTruthy()
+    expect(screen.getByRole('columnheader', { name: T.columnLabels.tryEquivalent })).toBeTruthy()
+    expect(screen.getByText(T.summaryLabels.accountsNotCalculated)).toBeTruthy()
+    // Account and currency never leave a selection (the server appends them too).
+    expect(screen.getByRole('checkbox', { name: T.columnLabels.companyAccountId })).toHaveProperty('disabled', true)
+    expect(screen.getByRole('checkbox', { name: T.columnLabels.currencyId })).toHaveProperty('disabled', true)
+    expect(calls.filter((call) => call.method === 'POST')).toHaveLength(0)
+  })
+
+  it('YOL-D143: names a company over the account bound instead of showing a cut list', async () => {
+    installFetch({ capabilities: [], respond: (url) => {
+      if (url.endsWith('/reporting/reports')) return json(catalog([{ ...agingDefinition, id: 'party-balances', ownerModule: 'finance', parameters: [] }]))
+      if (url.includes('/reporting/saved-views?')) return json({ ...noViews, reportId: 'party-balances' })
+      if (url.includes('/reporting/reports/party-balances')) return problem(503, 'reporting_source_too_many_accounts')
+      return undefined
+    } })
+    mount('/raporlar/party-balances')
+    await userEvent.setup().click(await screen.findByRole('button', { name: T.run }))
+    expect(await screen.findByRole('alert')).toHaveProperty('textContent', T.problems.reporting_source_too_many_accounts)
+    expect(screen.queryByRole('table')).toBeNull()
+  })
+
   it('keeps the same idempotency key when a saved-view outcome is unknown and drops it once applied', async () => {
     let attempts = 0
     const calls = installFetch({ capabilities: [], respond: (url, init) => {

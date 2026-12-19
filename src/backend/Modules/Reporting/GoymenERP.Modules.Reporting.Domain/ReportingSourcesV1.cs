@@ -100,6 +100,47 @@ public sealed record ReportingCustomerReturnSourcePageV1(
     IReadOnlyList<ReportingCustomerReturnSourceRowV1> Rows,
     bool HasMore);
 
+/// <summary>
+/// YOL-D143 (Sinan, #1189 7871425141): every party (cari) account of the company — with or without movements — and, per currency,
+/// the Finance party ledger's all-time totals (Toplam borç / Toplam alacak / Bakiye and its side) with the balance's informational
+/// TL equivalent. Counterparty names the accounts, Finance answers the numbers with its own summary rule and TL calculator; the
+/// report centre only checks and lays out the owner's exact texts (never recomputed, never added across currencies).
+/// </summary>
+public interface IReportingPartyBalanceSourceV1
+{
+    Task<ReportingPartyBalanceSourceV1> ReadAsync(Guid companyId, CancellationToken cancellationToken = default);
+}
+
+/// <summary>
+/// One row: one account in one currency. An account with no recorded fact is ONE row with no currency and zero amounts; an
+/// account Finance could not sum (more facts than its technical bound) is ONE row with <paramref name="Calculated"/> false and no
+/// currency or amount. <paramref name="BalanceSide"/> and <paramref name="TryEquivalentSide"/> are <c>Debit</c>, <c>Credit</c> or
+/// <c>Zero</c>; <paramref name="TryEquivalentState"/> is <c>Calculated</c> (the amount is given) or <c>Unavailable</c> (no rate of
+/// the day: the amount is empty, never guessed).
+/// </summary>
+public sealed record ReportingPartyBalanceSourceRowV1(
+    Guid PartyId,
+    Guid CompanyAccountId,
+    string PartyCode,
+    string PartyName,
+    bool Calculated,
+    Guid? CurrencyId,
+    string? DebitTotal,
+    string? CreditTotal,
+    string? Balance,
+    string? BalanceSide,
+    string? TryEquivalent,
+    string? TryEquivalentSide,
+    string? TryEquivalentState,
+    DateOnly? TryRateDay);
+
+/// <summary><paramref name="WindowFull"/>: the company has more accounts than one run may read; the centre refuses (never a cut list).</summary>
+public sealed record ReportingPartyBalanceSourceV1(
+    ReportingSourceOutcomeV1 Outcome,
+    Guid CompanyId,
+    IReadOnlyList<ReportingPartyBalanceSourceRowV1> Rows,
+    bool WindowFull);
+
 /// <summary>The label trace (recall / traceability) as the stock owner walks it.</summary>
 public interface IReportingRecallSourceV1
 {
@@ -204,8 +245,12 @@ public sealed record ReportingTrialBalanceSourceV1(
 
 /// <summary>Defaults registered by the module: a source the host has not replaced answers "not connected", never "nothing".</summary>
 public sealed class ReportingNotConnectedSourcesV1 : IReportingStockAgingSourceV1, IReportingOtifSourceV1, IReportingRecallSourceV1,
-    IReportingIntercompanySourceV1, IReportingTrialBalanceSourceV1, IReportingPartyAgingSourceV1, IReportingCustomerReturnSourceV1
+    IReportingIntercompanySourceV1, IReportingTrialBalanceSourceV1, IReportingPartyAgingSourceV1, IReportingCustomerReturnSourceV1,
+    IReportingPartyBalanceSourceV1
 {
+    Task<ReportingPartyBalanceSourceV1> IReportingPartyBalanceSourceV1.ReadAsync(Guid companyId, CancellationToken cancellationToken) =>
+        Task.FromResult(new ReportingPartyBalanceSourceV1(ReportingSourceOutcomeV1.NotConnected, companyId, [], false));
+
     public Task<ReportingPartyAgingSourceV1> ReadAsync(Guid companyId, bool receivable, CancellationToken cancellationToken = default) =>
         Task.FromResult(new ReportingPartyAgingSourceV1(ReportingSourceOutcomeV1.NotConnected, companyId, [], false));
 

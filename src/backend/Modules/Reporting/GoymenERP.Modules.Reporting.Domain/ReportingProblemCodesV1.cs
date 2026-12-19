@@ -13,6 +13,9 @@ public static class ReportingProblemCodesV1
     public const string SourceNotConnected = "reporting_source_not_connected";
     public const string SourceNotFound = "reporting_source_not_found";
     public const string SourceWindowFull = "reporting_source_window_full";
+
+    /// <summary>YOL-D143: the company has more party accounts than one party balance list run may read (refused, never cut).</summary>
+    public const string SourceTooManyAccounts = "reporting_source_too_many_accounts";
     public const string TimeZoneUnavailable = "reporting_time_zone_unavailable";
     public const string CommandMetadataInvalid = "reporting_command_metadata_invalid";
     public const string SameKeyPayloadMismatch = "reporting_same_key_payload_mismatch";

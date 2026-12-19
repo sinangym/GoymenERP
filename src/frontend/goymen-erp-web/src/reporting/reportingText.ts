@@ -3,6 +3,13 @@ import { CUSTOMER_RETURN_STATE_TEXT, CUSTOMER_RETURN_TEXT } from '../sales/custo
 
 const RETURN = CUSTOMER_RETURN_TEXT.common
 
+/** YOL-D143: the party balance list's balance / TL figure sides (wire value → text; the export uses the same texts). */
+const PARTY_BALANCE_SIDE_TEXT: Record<string, string> = {
+  Debit: 'Borç',
+  Credit: 'Alacak',
+  Zero: 'Sıfır',
+}
+
 export const REPORTING_TEXT = {
   heading: 'Rapor merkezi',
   subject: 'raporlar',
@@ -55,11 +62,13 @@ export const REPORTING_TEXT = {
     'party-aging': 'Alacak / borç yaşlandırma',
     'customer-returns': 'Müşteri iadeleri',
     'receivable-aging-summary': 'Müşteri alacak yaşlandırması (para birimine göre)',
+    'party-balances': 'Cari bakiye listesi',
   } as Record<string, string>,
   /** A report's one-line note under its title (where the decision gives one). */
   descriptions: {
     'customer-returns': 'Salt okunur: tüm müşteri iadeleri görüntülenir ve dışa aktarılır. Yeni iade yalnız ilgili satış faturasının içinden başlatılır.',
     'receivable-aging-summary': 'Açık müşteri alacakları her para birimi için ayrı toplanır; para birimleri birbirine çevrilmez ve toplanmaz.',
+    'party-balances': 'Salt okunur: şirketin tüm cari hesapları (hareketi olmayanlar dahil) listelenir; tüm kayıtlı hareketlerin toplam borcu, toplam alacağı ve bakiyesi her para birimi için ayrı satırdadır. Para birimleri birbirine çevrilmez ve toplanmaz. TL karşılığı yalnız bilgi amaçlıdır: kur tarihindeki TCMB döviz satış kuruyla hesaplanır, kur yoksa boş kalır.',
   } as Record<string, string>,
   parameterLabels: {
     asOf: 'Ölçüm tarihi', productId: 'Ürün kimliği',
@@ -83,14 +92,35 @@ export const REPORTING_TEXT = {
     customerDocumentNo: RETURN.customerDocumentNo, customerDocumentDate: RETURN.customerDocumentDate, originalDocumentNo: RETURN.originalInvoice,
     state: RETURN.state, lineTotalAmount: RETURN.lineTotal, isShipmentLinked: RETURN.shipmentLinked, needsReview: RETURN.needsReview,
     lineCount: RETURN.lineCount, createdAt: RETURN.createdAt, customerReturnId: 'İade kimliği',
+    debitTotal: 'Toplam borç', creditTotal: 'Toplam alacak', balance: 'Bakiye', balanceSide: 'Bakiye yönü', tryEquivalent: 'TL karşılığı',
+    tryEquivalentSide: 'TL karşılığı yönü', tryEquivalentState: 'TL karşılığı durumu', tryRateDay: 'Kur tarihi', calculation: 'Hesaplama',
   } as Record<string, string>,
   /** Display texts of a report's wire enum cells (report id → column id → wire value → text); unknown values show as sent. */
   cellValueLabels: {
     'customer-returns': { state: CUSTOMER_RETURN_STATE_TEXT as Record<string, string> },
+    'party-balances': {
+      balanceSide: PARTY_BALANCE_SIDE_TEXT,
+      tryEquivalentSide: PARTY_BALANCE_SIDE_TEXT,
+      tryEquivalentState: {
+        Calculated: 'Hesaplandı',
+        Unavailable: 'Hesaplanamadı (kur tarihinde TCMB döviz satış kuru bulunamadı)',
+      },
+      calculation: {
+        Calculated: 'Hesaplandı',
+        TooManyFacts: 'Hesaplanamadı (hareket sayısı okuma sınırını aşıyor)',
+      },
+    },
   } as Record<string, Record<string, Record<string, string>>>,
+  /**
+   * A report's text for an empty cell where "bilinmiyor" would mislead (report id → text). YOL-D143: a party balance row without a
+   * currency (an account with no movement, or one not calculated) or without a TL figure is empty by design, not unknown.
+   */
+  emptyCellLabels: {
+    'party-balances': '—',
+  } as Record<string, string>,
   summaryLabels: {
     pageTotalKg: 'Sayfa toplamı kg', unknownAgeKg: 'Yaşı bilinmeyen kg', pageLines: 'Sayfadaki satır', groups: 'Cari hesap / para birimi grubu', currencies: 'Para birimi', unmeasuredLines: 'Miktarı belirlenemeyen satır', otifLines: 'Zamanında ve tam satır', otifPercent: 'OTIF oranı (%)', events: 'Hareket', labels: 'Etiket',
-    customers: 'Müşteri', pageRows: 'Sayfadaki satır', windowFull: 'İz sınırı doldu', productionStatus: 'Üretim bilgisi',
+    customers: 'Müşteri', pageRows: 'Sayfadaki satır', accounts: 'Cari hesap', accountsNotCalculated: 'Hesaplanamayan cari hesap', windowFull: 'İz sınırı doldu', productionStatus: 'Üretim bilgisi',
     partyStatus: 'Cari bilgisi', partyNameStatus: 'Cari unvanı bilgisi',
     baseUnitPositionsNotAged: 'Yaşlandırmaya dahil edilmeyen temel birimli (adet, metre vb.) stok pozisyonu',
   } as Record<string, string>,
@@ -104,6 +134,7 @@ export const REPORTING_TEXT = {
     reporting_source_not_connected: 'Bu raporun kaynağı henüz bağlı değil; sayı gösterilmez.',
     reporting_source_unavailable: 'Kaynak modül şu anda yanıt veremiyor.',
     reporting_source_window_full: 'Açık kalem sayısı okuma sınırını aştı; eksik liste bütün gibi gösterilmez.',
+    reporting_source_too_many_accounts: 'Cari hesap sayısı bir raporun okuyabileceği sınırı aştı; eksik liste bütün gibi gösterilmez.',
     reporting_time_zone_unavailable: 'İş günü saat dilimi okunamadı.',
     reporting_saved_view_invalid: 'Görünüm bilgisi geçersiz.',
     reporting_saved_view_name_taken: 'Bu adla etkin bir görünümünüz var.',

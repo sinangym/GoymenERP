@@ -61,6 +61,7 @@ public static class ReportingCatalogV1
     public const string PartyAging = "party-aging";
     public const string CustomerReturns = "customer-returns";
     public const string ReceivableAgingSummary = "receivable-aging-summary";
+    public const string PartyBalances = "party-balances";
 
     public const string DirectionReceivable = "receivable";
     public const string DirectionPayable = "payable";
@@ -176,6 +177,24 @@ public static class ReportingCatalogV1
             // YOL-D115: the dishonoured cheque / protested note part of the currency's total, shown apart (already inside the buckets).
             Col("dishonouredAmount", ReportingColumnKindV1.Number),
         ]),
+        // YOL-D143 (Sinan, #1189 7871425141; E-31, H-7/E-45): "Cari bakiye listesi" — every party account of the company, with
+        // or without movements, and per currency the party ledger's all-time totals and balance (Finance's own summary rule)
+        // with the balance's informational TL equivalent (FNS-D163/D164). Read-only; currencies are never added together
+        // (OPEN-012/AT-011). Gated as the party ledger (its read and amount read: every row carries amounts) plus the party
+        // read (the account list, party code and name come from Counterparty). No parameter: all recorded facts. No new
+        // permission.
+        new(PartyBalances, "finance", [ErpPermissions.FinancePartyLedgerRead, ErpPermissions.FinancePartyLedgerAmountRead,
+            ErpPermissions.CounterpartyPartiesRead],
+        [],
+        [
+            Col("partyCode", ReportingColumnKindV1.Text), Col("partyName", ReportingColumnKindV1.Text),
+            Col("companyAccountId", ReportingColumnKindV1.Identifier), Col("partyId", ReportingColumnKindV1.Identifier),
+            Col("currencyId", ReportingColumnKindV1.Identifier), Col("debitTotal", ReportingColumnKindV1.Number),
+            Col("creditTotal", ReportingColumnKindV1.Number), Col("balance", ReportingColumnKindV1.Number),
+            Col("balanceSide", ReportingColumnKindV1.Text), Col("tryEquivalent", ReportingColumnKindV1.Number),
+            Col("tryEquivalentSide", ReportingColumnKindV1.Text), Col("tryEquivalentState", ReportingColumnKindV1.Text),
+            Col("tryRateDay", ReportingColumnKindV1.Date), Col("calculation", ReportingColumnKindV1.Text),
+        ]),
     ];
 
     /// <summary>
@@ -188,6 +207,8 @@ public static class ReportingCatalogV1
         PartyAging => ["dishonouredInstrument"],
         CustomerReturns => ["customerReturnId"],
         ReceivableAgingSummary => ["currencyId"],
+        // YOL-D143: a row is one account in one currency (two currencies of one account are never one row).
+        PartyBalances => ["companyAccountId", "currencyId"],
         _ => [],
     };
 

@@ -78,6 +78,14 @@ public static class ReportingTextsTrV1
         ["lineCount"] = "Satır",
         ["createdAt"] = "Oluşturulma (UTC)",
         ["customerReturnId"] = "İade kimliği",
+        // YOL-D143: the party balance list.
+        ["debitTotal"] = "Toplam borç",
+        ["creditTotal"] = "Toplam alacak",
+        ["tryEquivalent"] = "TL karşılığı",
+        ["tryEquivalentSide"] = "TL karşılığı yönü",
+        ["tryEquivalentState"] = "TL karşılığı durumu",
+        ["tryRateDay"] = "Kur tarihi",
+        ["calculation"] = "Hesaplama",
     };
 
     /// <summary>Source status labels; the same texts the report screen shows (reportingText.ts summaryLabels).</summary>
@@ -88,6 +96,13 @@ public static class ReportingTextsTrV1
         ["partyStatus"] = "Cari bilgisi",
         ["partyNameStatus"] = "Cari unvanı bilgisi",
         ["baseUnitPositionsNotAged"] = "Yaşlandırmaya dahil edilmeyen temel birimli (adet, metre vb.) stok pozisyonu",
+    };
+
+    private static readonly IReadOnlyDictionary<string, string> PartyBalanceSides = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["Debit"] = "Borç",
+        ["Credit"] = "Alacak",
+        ["Zero"] = "Sıfır",
     };
 
     /// <summary>
@@ -109,6 +124,22 @@ public static class ReportingTextsTrV1
                     ["Finalized"] = "Kesinleşti",
                     ["Rejected"] = "Reddedildi",
                     ["Cancelled"] = "İptal edildi",
+                },
+            },
+            // YOL-D143: the party balance list's sides and states, as the report screen shows them (reportingText.ts).
+            [ReportingCatalogV1.PartyBalances] = new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.Ordinal)
+            {
+                ["balanceSide"] = PartyBalanceSides,
+                ["tryEquivalentSide"] = PartyBalanceSides,
+                ["tryEquivalentState"] = new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["Calculated"] = "Hesaplandı",
+                    ["Unavailable"] = "Hesaplanamadı (kur tarihinde TCMB döviz satış kuru bulunamadı)",
+                },
+                ["calculation"] = new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["Calculated"] = "Hesaplandı",
+                    ["TooManyFacts"] = "Hesaplanamadı (hareket sayısı okuma sınırını aşıyor)",
                 },
             },
         };

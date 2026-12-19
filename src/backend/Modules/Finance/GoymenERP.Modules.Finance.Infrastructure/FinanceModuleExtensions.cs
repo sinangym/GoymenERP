@@ -240,6 +240,9 @@ public static class FinanceModuleExtensions
         // B-05 / M-03 (FNS-D14, KLN-D3): the party-account read port (Cari Hesaplar list, one account's summary and open
         // items) over the same sub-ledger and the same two ledger authorities; no writer, no new master.
         services.AddScoped<IPartyLedgerReadServiceV1>(CreatePartyLedgerReadService);
+        // YOL-D143 (#1189 7871425141): the report centre's party balance list, each account by the same all-time summary rule
+        // and each currency's TL figure by the same calculator. It carries no authority; the report centre fences.
+        services.AddScoped<IFinancePartyBalanceListReadPortV1>(CreatePartyBalanceListReadPort);
         services.AddScoped<IFinanceFxValuationServiceV1>(CreateFxValuationService);
         // FX-E (FNS-D162): the realized exchange difference report and invoice candidates over the stored facts; read-only.
         services.AddScoped<IFinanceRealizedExchangeDifferenceReportServiceV1>(provider =>
@@ -776,6 +779,15 @@ public static class FinanceModuleExtensions
                 : null,
             provider.GetRequiredService<TimeProvider>(),
             provider.GetRequiredService<IFinanceOpenItemReadServiceV1>());
+
+    private static FinancePartyBalanceListReadPortV1 CreatePartyBalanceListReadPort(IServiceProvider provider) =>
+        new FinancePartyBalanceListReadPortV1(
+            CreatePartyLedgerService(provider),
+            provider.GetRequiredService<ICompanyContext>(),
+            provider.GetService<ISettingsExchangeRateResolverV1>() is { } rates
+                ? new SettingsFinanceTryRateSourceV1(rates)
+                : null,
+            provider.GetRequiredService<TimeProvider>());
 
     private static PartyLedgerReadService CreatePartyLedgerReadService(IServiceProvider provider) =>
         new PartyLedgerReadService(
