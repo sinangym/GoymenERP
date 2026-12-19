@@ -486,6 +486,7 @@ public static partial class SalesEndpoints
         MapDeliveryScheduleCommand(drafts);
         MapDeliverySchedules(drafts);
         MapDeliveryProgress(drafts);
+        MapShipmentStatus(drafts);
         MapLoadingProgress(drafts);
         MapCustomerReturns(drafts);
         MapStatus(drafts);
@@ -1054,6 +1055,37 @@ public static partial class SalesEndpoints
         })
             .WithName("GetSalesOrderDraftDeliveryProgressV1")
             .Produces<SalesOrderDraftDeliveryProgressResponse>()
+            .ProducesErpCodeLessNotFound()
+            .ProducesErpServiceUnavailable()
+            .ProducesErpAuthenticatedProblems();
+    }
+
+    /// <summary>
+    /// H-8 / YOL-D143 (#1189 7873662869): per line the API-41 open remainder and the allocation owner's active allocation
+    /// kilograms — the Sevkiyat raporu's own two figures for this order — under the draft read (the delivery progress's name and
+    /// fence); another company's draft is 404. Read-only.
+    /// </summary>
+    private static void MapShipmentStatus(RouteGroupBuilder drafts)
+    {
+        drafts.MapGet("/{id:guid}/shipment-status", async (
+            Guid id,
+            HttpContext httpContext,
+            [FromServices] ISalesDraftService service,
+            ICorrelationContext correlation,
+            CancellationToken cancellationToken) =>
+        {
+            SetPrivateNoStore(httpContext.Response);
+            try
+            {
+                return Results.Json(await service.GetDraftShipmentStatusAsync(id, cancellationToken), SalesDraftJson.Options);
+            }
+            catch (SalesDraftServiceException exception)
+            {
+                return DraftProblem(exception, correlation);
+            }
+        })
+            .WithName("GetSalesOrderDraftShipmentStatusV1")
+            .Produces<SalesOrderDraftShipmentStatusResponse>()
             .ProducesErpCodeLessNotFound()
             .ProducesErpServiceUnavailable()
             .ProducesErpAuthenticatedProblems();

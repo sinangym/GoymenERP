@@ -549,6 +549,18 @@ public sealed partial class SalesDraftHttpAcceptanceTests(GoymenErpApiFactory fa
             return Progress(draftId);
         }
 
+        /// <summary>H-8: what the stub answers the shipment-status read with; the draft ids asked reach <see cref="ShipmentStatusReads"/>.</summary>
+        public Func<Guid, Task<SalesOrderDraftShipmentStatusResponse>> ShipmentStatus { get; set; } =
+            _ => throw new SalesDraftServiceException(404, "not_found");
+
+        public List<Guid> ShipmentStatusReads { get; } = [];
+
+        public Task<SalesOrderDraftShipmentStatusResponse> GetDraftShipmentStatusAsync(Guid draftId, CancellationToken cancellationToken = default)
+        {
+            ShipmentStatusReads.Add(draftId);
+            return ShipmentStatus(draftId);
+        }
+
         /// <summary>DEC-SAL-005: what the stub answers the loading-progress read with.</summary>
         public Func<Guid, Task<SalesOrderDraftLoadingProgressResponse>> LoadingProgress { get; set; } =
             _ => throw new SalesDraftServiceException(404, "not_found");

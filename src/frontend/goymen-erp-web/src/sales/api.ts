@@ -48,6 +48,7 @@ import {
   decodeDraftRevisions,
   decodeDeliverySchedules,
   decodeDeliveryProgress,
+  decodeShipmentStatus,
   decodeLoadingProgress,
   decodeCustomerReturns,
   decodeCancellation,
@@ -61,6 +62,7 @@ import {
   salesDraftDeliverySchedulePath,
   salesDraftDeliverySchedulesPath,
   salesDraftDeliveryProgressPath,
+  salesDraftShipmentStatusPath,
   salesDraftLoadingProgressPath,
   salesDraftCustomerReturnsPath,
   salesDraftCancellationImpactPath,
@@ -89,6 +91,7 @@ import {
   type DraftDeliveryScheduleRequest,
   type DeliverySchedules,
   type DeliveryProgress,
+  type ShipmentStatus,
   type LoadingProgress,
   type LoadingProgressBinding,
   type CustomerReturns,
@@ -315,6 +318,22 @@ export async function fetchDraftDeliveryProgress(
   if (raw.status !== 200) return { type: 'http', status: raw.status, body: raw.body }
   const progress = decodeDeliveryProgress(raw.body, detail)
   return progress === null ? { type: 'malformed' } : { type: 'ok-single', data: progress }
+}
+
+/**
+ * H-8 / YOL-D143: per line of `detail` the API-41 open remainder and the active allocation kg (the Sevkiyat raporu's own
+ * figures), read-only under the draft read, afresh on every request. Data only when it describes exactly this detail.
+ */
+export async function fetchDraftShipmentStatus(
+  detail: DraftDetail,
+  companyId: string,
+  signal?: AbortSignal,
+): Promise<ViewOutcome<ShipmentStatus>> {
+  const raw = await request(salesDraftShipmentStatusPath(detail.draft.id), { headers: headers(companyId) }, signal)
+  if ('failure' in raw) return readFailure(raw.failure)
+  if (raw.status !== 200) return { type: 'http', status: raw.status, body: raw.body }
+  const status = decodeShipmentStatus(raw.body, detail)
+  return status === null ? { type: 'malformed' } : { type: 'ok-single', data: status }
 }
 
 /**

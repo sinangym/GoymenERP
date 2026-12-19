@@ -153,12 +153,15 @@ public sealed partial class SalesDraftService
         return new OpenOrderPage(results, position, exhausted);
     }
 
-    /// <summary>One request's state: its work budgets (order batches, orders) and the SAT-D130 tolerances it read.</summary>
-    private sealed class OpenOrderRun(Scope scope, string? permission, ISalesReportReadStore store, SalesOpenOrderReportFilter filter)
+    /// <summary>
+    /// One request's state: its work budgets (order batches, orders) and the SAT-D130 tolerances it read. The order's own
+    /// shipment status (<see cref="GetDraftShipmentStatusAsync"/>) measures one restored order and reads no report store (null).
+    /// </summary>
+    private sealed class OpenOrderRun(Scope scope, string? permission, ISalesReportReadStore? store, SalesOpenOrderReportFilter filter)
     {
         public Scope Scope => scope;
         public string? Permission => permission;
-        public ISalesReportReadStore Store => store;
+        public ISalesReportReadStore Store => store ?? throw new SalesDraftServiceException(503, "service_unavailable");
         public SalesOpenOrderReportFilter Filter => filter;
 
         /// <summary>SAT-D130: the tolerance per business date, read once per request (null = not readable, fail-closed).</summary>

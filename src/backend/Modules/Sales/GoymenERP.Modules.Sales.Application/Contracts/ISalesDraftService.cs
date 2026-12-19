@@ -103,6 +103,11 @@ public interface ISalesDraftService
     Task<SalesOrderDraftDeliveryProgressResponse> GetDraftDeliveryProgressAsync(Guid draftId,
         CancellationToken cancellationToken = default);
 
+    // H-8 / YOL-D143 (#1189 7873662869) — per line the API-41 open remainder and the allocation owner's active allocation kilograms
+    // (the Sevkiyat raporu's own two figures), under the draft read; read-only, nothing is written.
+    Task<SalesOrderDraftShipmentStatusResponse> GetDraftShipmentStatusAsync(Guid draftId,
+        CancellationToken cancellationToken = default);
+
     // DEC-SAL-005 — per line the current loading-instruction facts from Logistics, under the draft read. The read creates
     // nothing and adds no Logistics or Work authority; the loading owner remains the only source of these quantities.
     Task<SalesOrderDraftLoadingProgressResponse> GetDraftLoadingProgressAsync(Guid draftId,

@@ -210,6 +210,11 @@ export interface HarnessConfig {
    */
   readonly onDeliveryProgress?: (url: string, companyId: string | null) => Response | Promise<Response>
   /**
+   * H-8 / YOL-D143: GET `/sales/drafts/{id}/shipment-status`; default: every line of the detail this harness last served for
+   * that draft open in full (API-41's remainder = the line quantity) with no allocation (a 404 when it served none).
+   */
+  readonly onShipmentStatus?: (url: string, companyId: string | null) => Response | Promise<Response>
+  /**
    * DEC-SAL-005: GET `/sales/drafts/{id}/loading-progress`; default: no loading instruction for the lines of the detail
    * this harness last served for that draft — the owner's real zeros (a 404 when it served none).
    */
@@ -433,6 +438,9 @@ export function installFetch(config: HarnessConfig = {}) {
         if (call.method === 'GET' && /\/sales\/drafts\/[^/?]+\/delivery-progress$/.test(url)) {
           return config.onDeliveryProgress?.(url, call.companyId) ?? nothingDelivered(details.get(url.replace(/\/delivery-progress$/, '')))
         }
+        if (call.method === 'GET' && /\/sales\/drafts\/[^/?]+\/shipment-status$/.test(url)) {
+          return config.onShipmentStatus?.(url, call.companyId) ?? nothingAllocated(details.get(url.replace(/\/shipment-status$/, '')))
+        }
         if (call.method === 'GET' && /\/sales\/drafts\/[^/?]+\/loading-progress$/.test(url)) {
           return config.onLoadingProgress?.(url, call.companyId) ?? nothingLoaded(details.get(url.replace(/\/loading-progress$/, '')))
         }
@@ -537,6 +545,20 @@ function nothingDelivered(detail: unknown): Response {
     lines: body.lines.map((line) => ({
       lineId: line.lineId, lineNo: line.lineNo, orderUnitId: line.orderUnitId, ordered: line.quantity,
       shipped: '0', delivered: '0', remaining: line.quantity, excess: '0', shippedBy: [],
+    })),
+  })
+}
+
+/** H-8: the default shipment status — every line of the served detail open in full and without an allocation. */
+function nothingAllocated(detail: unknown): Response {
+  const body = detail as { draft?: { version?: unknown }; lines?: { lineId: string; lineNo: number; orderUnitId: string; orderUnitCode?: string; quantity: string }[] } | undefined
+  if (typeof body?.draft?.version !== 'string' || !Array.isArray(body.lines)) return json({ status: 404 }, 404)
+  return json({
+    draftVersion: body.draft.version,
+    lines: body.lines.map((line) => ({
+      lineId: line.lineId, lineNo: line.lineNo, orderUnitId: line.orderUnitId, unitCode: line.orderUnitCode ?? 'kg',
+      remainingState: 'Measured', remaining: line.quantity, unmeasuredReason: null,
+      readyState: 'None', readyKg: '0', readyCount: 0,
     })),
   })
 }

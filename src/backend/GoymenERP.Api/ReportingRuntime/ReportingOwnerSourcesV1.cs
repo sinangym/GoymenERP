@@ -585,11 +585,10 @@ internal sealed class ReportingSalesShipmentSourceV1(IServiceProvider services, 
             }
 
             if (!Current(companyId)) return Empty(ReportingSourceOutcomeV1.Denied, companyId);
-            if (held is null || held.CompanyId != companyId || held.OrderId != orderId || held.Lines is null
-                || held.Lines.Any(line => line is null || line.OrderLineId == Guid.Empty || line.ActiveCount < 1 || line.ActiveRemainingKg <= 0m)
-                || held.Lines.Select(line => line.OrderLineId).Distinct().Count() != held.Lines.Count)
+            // The order screen's shipment status validates the same answer with the same shared rule (H-8, #1189 7873662869).
+            if (SalesOrderReadyAllocationV1.Lines(held, companyId, orderId) is not { } lines)
                 return Empty(ReportingSourceOutcomeV1.Unavailable, companyId);
-            ready[orderId] = held.Lines.ToDictionary(line => line.OrderLineId);
+            ready[orderId] = lines;
         }
 
         var rows = new List<ReportingShipmentSourceLineV1>(listed.Length);
@@ -620,11 +619,7 @@ internal sealed class ReportingSalesShipmentSourceV1(IServiceProvider services, 
     private const string Measured = "Measured";
 
     private static (string State, string? Kg, int? Count) Ready(IReadOnlyDictionary<Guid, SalesOrderLineAllocationV1>? order, Guid lineId) =>
-        order is null ? ("Unreadable", null, null)
-        : order.TryGetValue(lineId, out var held)
-            ? ("Allocated", held.ActiveRemainingKg.ToString("0.############################", System.Globalization.CultureInfo.InvariantCulture),
-                held.ActiveCount)
-            : ("None", "0", 0);
+        SalesOrderReadyAllocationV1.Line(order, lineId);
 
     private bool Current(Guid companyId) => company.IsResolved && company.CompanyId == companyId;
 
