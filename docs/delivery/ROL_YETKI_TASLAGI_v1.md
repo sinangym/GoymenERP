@@ -262,7 +262,7 @@ bazında** atanır (§4).
 
 GM'nin sayısı yüksek kalır, çünkü ROL-D3 gereği her müdür onayının yedek onaycısıdır ve müdürlerin okumalarını taşır.
 
-### 2.2 Hiçbir role önerilmeyen izinler (20)
+### 2.2 Hiçbir role önerilmeyen izinler (23)
 
 | İzin | Neden / insan kapısı adayı |
 |---|---|
@@ -276,6 +276,7 @@ GM'nin sayısı yüksek kalır, çünkü ROL-D3 gereği her müdür onayının y
 | `counterparty.parties.tax-identity.approve` | Critical. Muhasebe Müdürü, yedeği GM; hazırlayandan farklı kişi. ROL-D44: rol paketine girer. |
 | `ai.email.send` | AI-D55/D56: kayda bağlı somut gönderimin insan onayı; hiçbir role öneri yok (29 Kasım C7 eki). |
 | `purchasing.unordered-service-control.decide` | ALS-D133: gerçek yetkili insan tarafından atanır; otomatik öneri yok (29 Kasım hizmet kabul eki). |
+| `accounting.mikro-export.read` / `.manage` / `.owners.manage` | İP-17 / K1 (FNS-D138): kayıtlı, rol önerisi yok. NEEDS-SINAN Issue #1189 7874572073; grant insan kapısı. |
 
 Kayıtta Critical olmayıp yalnız Sistem Yöneticisi'ne önerilen 5 ad: `settings.policies.publish-critical` (ROL-D22),
 `settings.login-rate-limit.manage`, `settings.segregation-of-duties.manage`, `settings.notification-retention.manage`,
@@ -708,6 +709,9 @@ Kayıtlı izinlerin eşlik tablosuna eklenmesidir. v1.4.6'da sekiz satırın rol
 | `finance.given-instrument.status.change` | · | · | · | · | · | · | · | · | · | · | · | + | + | · | · | · | KARARLI | ROL-D52 (SINAN-CEVAP 7657448424 md.1 (Issue #1189, 12 Aralık 2026; mevcut müşteri çeki düzeni): Finans ve Finans Müdürü. Rol taslağı kararıdır; grant insan kapısıdır ve Sinan'ın ilk atama paketine ayrıca açık onayını ister.) |
 | `finance.party-offsets.propose` | · | · | · | · | · | · | · | · | · | · | · | + | · | · | · | · | KARARLI | ROL-D51 (SINAN-CEVAP 7657376509 md.8 (Issue #1189, 12 Aralık 2026; FX-F1/FX-F3): Finans personeli önerir; hazırlayan ile onaylayan aynı kişi olamaz (servis zorlar). Rol taslağı kararıdır; grant insan kapısıdır ve Sinan'ın ilk atama paketine ayrıca açık onayını ister.) |
 | `finance.party-offsets.approve` | K | · | · | · | · | · | · | · | · | · | · | · | K | · | · | · | KARARLI | ROL-D51 (SINAN-CEVAP 7657376509 md.8 (Issue #1189, 12 Aralık 2026; FX-F1/FX-F3): Finans Müdürü onaylar, GM onaylarda üst yedektir (ROL-D35); hazırlayan onaylayamaz (servis zorlar). Rol taslağı kararıdır; grant insan kapısıdır ve Sinan'ın ilk atama paketine ayrıca açık onayını ister.) |
+| `accounting.mikro-export.read` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | YOK | İP-17 / K1 (FNS-D138): Mikro aktarım satırlarını, sahiplerini ve paketlerini okuma. NEEDS-SINAN Issue #1189 7874572073: rol önerisi seçilmedi; rol/kişi ataması ve grant insan kapısıdır. |
+| `accounting.mikro-export.manage` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | YOK | İP-17 / K1 (FNS-D138): Mikro aktarım satırı hazırlama, paket oluşturma, Mikro fiş numarası kaydı/düzeltme, ret ve yeniden hazırlama. NEEDS-SINAN Issue #1189 7874572073: rol önerisi seçilmedi; rol/kişi ataması ve grant insan kapısıdır. |
+| `accounting.mikro-export.owners.manage` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | YOK | İP-17 / K1 (FNS-D138): Mikro aktarım kaynak türü sahibini (sorumlu kişi) belirleme. NEEDS-SINAN Issue #1189 7874572073: rol önerisi seçilmedi; rol/kişi ataması ve grant insan kapısıdır. |
 
 ### 2.4 v1.4 eklemeleri (ROL-D24, ROL-D25; öneri, atama insan kapısı)
 

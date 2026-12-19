@@ -2,10 +2,10 @@
   "version": "1.0",
   "source_commit": "01822f12dfb67e8fb80d3763f78ee101a70b8e10",
   "source_path": "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs",
-  "count": 327,
+  "count": 330,
   "critical_count": 17,
-  "company_wide_count": 312,
-  "role_matrix_rows": 327,
+  "company_wide_count": 315,
+  "role_matrix_rows": 330,
   "original_matrix_rows": 306,
   "added_proposal_rows": [
     "counterparty.parties.group-company-link.update",
@@ -16276,7 +16276,141 @@
       "semantic_authorization": "NOT_VERIFIED",
       "sensitive_field_behavior": "OWNER_REVIEW_REQUIRED",
       "notes": "Lexical navigation only: a reference is not proof of an endpoint guard, grant or effective user access. Inventory row added on the tren-8 combined tree; role proposal from Sinan's draft decision (Issue #1189 7657376509 md.8), not a grant."
+    },
+    {
+      "permission": "accounting.mikro-export.read",
+      "constant": "AccountingMikroExportRead",
+      "critical": false,
+      "company_wide_only": true,
+      "role_proposals": {},
+      "proposal_status": "YOK",
+      "evidence": {
+        "backend": {
+          "occurrences": 10,
+          "locations": [
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:1565",
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:2133",
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:2480",
+            "src/backend/GoymenERP.Api/Endpoints/AccountingEndpoints.MikroExport.cs:30",
+            "src/backend/GoymenERP.Api/Endpoints/AccountingEndpoints.MikroExport.cs:51",
+            "src/backend/GoymenERP.Api/Endpoints/AccountingEndpoints.MikroExport.cs:134",
+            "src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Application/AccountingMikroExportServiceV1.cs:30",
+            "src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Application/AccountingMikroExportServiceV1.cs:48",
+            "src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Application/AccountingMikroExportServiceV1.cs:54",
+            "src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Application/AccountingMikroExportV1.cs:19"
+          ]
+        },
+        "frontend": {
+          "occurrences": 0,
+          "locations": []
+        },
+        "test": {
+          "occurrences": 3,
+          "locations": [
+            "tests/GoymenERP.Api.IntegrationTests/AccountingPermissionRegistrationTests.cs:31",
+            "tests/GoymenERP.Identity.UnitTests/AccountingPermissionRegistrationTests.cs:38",
+            "tests/GoymenERP.Identity.UnitTests/AccountingPermissionRegistrationTests.cs:58"
+          ]
+        },
+        "capability": {
+          "occurrences": 0,
+          "locations": []
+        }
+      },
+      "semantic_authorization": "NOT_VERIFIED",
+      "sensitive_field_behavior": "OWNER_REVIEW_REQUIRED",
+      "notes": "Lexical navigation only: a reference is not proof of an endpoint guard, grant or effective user access. Inventory row added for İP-17 / K1 (#1477); no role proposal and no grant (NEEDS-SINAN Issue #1189 7874572073)."
+    },
+    {
+      "permission": "accounting.mikro-export.manage",
+      "constant": "AccountingMikroExportManage",
+      "critical": false,
+      "company_wide_only": true,
+      "role_proposals": {},
+      "proposal_status": "YOK",
+      "evidence": {
+        "backend": {
+          "occurrences": 16,
+          "locations": [
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:1568",
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:2134",
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:2481",
+            "src/backend/GoymenERP.Api/Endpoints/AccountingEndpoints.MikroExport.cs:63",
+            "src/backend/GoymenERP.Api/Endpoints/AccountingEndpoints.MikroExport.cs:73",
+            "src/backend/GoymenERP.Api/Endpoints/AccountingEndpoints.MikroExport.cs:85",
+            "src/backend/GoymenERP.Api/Endpoints/AccountingEndpoints.MikroExport.cs:97",
+            "src/backend/GoymenERP.Api/Endpoints/AccountingEndpoints.MikroExport.cs:109",
+            "src/backend/GoymenERP.Api/Endpoints/AccountingEndpoints.MikroExport.cs:121",
+            "src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Application/AccountingMikroExportServiceV1.cs:86",
+            "src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Application/AccountingMikroExportServiceV1.cs:109",
+            "src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Application/AccountingMikroExportServiceV1.cs:134",
+            "src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Application/AccountingMikroExportServiceV1.cs:150",
+            "src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Application/AccountingMikroExportServiceV1.cs:164",
+            "src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Application/AccountingMikroExportServiceV1.cs:176",
+            "src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Application/AccountingMikroExportV1.cs:22"
+          ]
+        },
+        "frontend": {
+          "occurrences": 0,
+          "locations": []
+        },
+        "test": {
+          "occurrences": 3,
+          "locations": [
+            "tests/GoymenERP.Api.IntegrationTests/AccountingPermissionRegistrationTests.cs:32",
+            "tests/GoymenERP.Identity.UnitTests/AccountingPermissionRegistrationTests.cs:39",
+            "tests/GoymenERP.Identity.UnitTests/AccountingPermissionRegistrationTests.cs:59"
+          ]
+        },
+        "capability": {
+          "occurrences": 0,
+          "locations": []
+        }
+      },
+      "semantic_authorization": "NOT_VERIFIED",
+      "sensitive_field_behavior": "OWNER_REVIEW_REQUIRED",
+      "notes": "Lexical navigation only: a reference is not proof of an endpoint guard, grant or effective user access. Inventory row added for İP-17 / K1 (#1477); no role proposal and no grant (NEEDS-SINAN Issue #1189 7874572073)."
+    },
+    {
+      "permission": "accounting.mikro-export.owners.manage",
+      "constant": "AccountingMikroExportOwnersManage",
+      "critical": false,
+      "company_wide_only": true,
+      "role_proposals": {},
+      "proposal_status": "YOK",
+      "evidence": {
+        "backend": {
+          "occurrences": 6,
+          "locations": [
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:1571",
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:2135",
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:2482",
+            "src/backend/GoymenERP.Api/Endpoints/AccountingEndpoints.MikroExport.cs:39",
+            "src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Application/AccountingMikroExportServiceV1.cs:72",
+            "src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Application/AccountingMikroExportV1.cs:25"
+          ]
+        },
+        "frontend": {
+          "occurrences": 0,
+          "locations": []
+        },
+        "test": {
+          "occurrences": 3,
+          "locations": [
+            "tests/GoymenERP.Api.IntegrationTests/AccountingPermissionRegistrationTests.cs:33",
+            "tests/GoymenERP.Identity.UnitTests/AccountingPermissionRegistrationTests.cs:40",
+            "tests/GoymenERP.Identity.UnitTests/AccountingPermissionRegistrationTests.cs:60"
+          ]
+        },
+        "capability": {
+          "occurrences": 0,
+          "locations": []
+        }
+      },
+      "semantic_authorization": "NOT_VERIFIED",
+      "sensitive_field_behavior": "OWNER_REVIEW_REQUIRED",
+      "notes": "Lexical navigation only: a reference is not proof of an endpoint guard, grant or effective user access. Inventory row added for İP-17 / K1 (#1477); no role proposal and no grant (NEEDS-SINAN Issue #1189 7874572073)."
     }
   ],
-  "working_source_extension": "ROL-D27/WP3, ROL-D26/ALS-D132 CLASSIFY-MIN and ALS-D130 NOPO-MIN extend the historical lexical map to 314 permissions; proposal only, no grants or runtime acceptance. The tren-8 combined tree adds 8 Finance permissions (P2-f1a, P2-f1b, FX-F1) as inventory rows (327); their role proposals come from Sinan's draft decisions (Issue #1189 7657376509 md.8, 7657448424 md.1), still no grant."
+  "working_source_extension": "ROL-D27/WP3, ROL-D26/ALS-D132 CLASSIFY-MIN and ALS-D130 NOPO-MIN extend the historical lexical map to 314 permissions; proposal only, no grants or runtime acceptance. The tren-8 combined tree adds 8 Finance permissions (P2-f1a, P2-f1b, FX-F1) as inventory rows (327); their role proposals come from Sinan's draft decisions (Issue #1189 7657376509 md.8, 7657448424 md.1), still no grant. İP-17 / K1 (#1477) adds the 3 Accounting Mikro export permissions as inventory rows without a role proposal (YOK; NEEDS-SINAN Issue #1189 7874572073), still no grant."
 }

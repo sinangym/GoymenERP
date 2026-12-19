@@ -165,7 +165,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
         // tren-8 combined tree (Program.cs OpenAPI startup): re-fingerprinted on the train head (8f7d37ef -> b9023a46).
         // #1189 7657376509 item 7: passes the Finance risk port to the Sales reference read handler (DI only); no generation,
         // network or hosted-service change (b9023a46 -> 355a9c75).
-        "355a9c75e02cf8a24e23d3edb4bee44636f8dc4a12c99fb29ab612043474c231";
+        // İP-17 / K1 (#1477): the host Mikro Cari code adapter registration and the Mikro export endpoint map; no generation,
+        // network or hosted-service change (355a9c75 -> bbc83893).
+        "bbc8389333f8f3453c9ea50d647382efb480624152862674def36d6f8028d357";
     private const string ReviewedOpenApiGenerationModeFingerprint =
         "74ff9d4e8033732b06b8b6639699ce97781a967b3a3f658da4c8571d7573da50";
     private const string ReviewedProductManufacturingTechnicalRegistrationPath =
@@ -297,7 +299,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
             // W8 source repairs: producer-recomputed fingerprint; existing review scope retained.
             ["tools/relational_inventory/accounting.txt"] =
                 // Source candidate cf039b3eb: measured 745e8991 -> 317dab3a; semantic K3 acceptance remains pending.
-                "70863c0d310f95fa6d56dd5a7e8b1a79a8f11511ce69aefd507a831938c70b45",
+                // İP-17 / K1 (#1477): +4 Mikro export SQL facts (ready/in-file/in-Mikro, Down guard, unique number, number race)
+                // (70863c0d… -> 9dc91cee…).
+                "9dc91cee299bccb61f3716da1aa2ee058edef9afac662ac66202a2b97c500cbc",
 
             // counterparty
             // AT-009: +2 real-SQL fresh-authority interleavings (duplicate read and same-key winner replay).
@@ -1212,7 +1216,10 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Re-measured for B-04b: the source document admission rows (company-scoped with the CompanyId
                 // filter and company-leading keys); the write guard admits only the status facts of the admission.
                 // Source candidate cf039b3eb: measured f880ce05 -> bcaf7d0b; semantic K3 acceptance remains pending.
-                "bcaf7d0b3e2551dc581067ad7af7163ae027e81a9958299fdc3834fad9cc3fea",
+                // İP-17 / K1 (#1477): ConfigureMikroExport (company-scoped rows, batches and owners with the CompanyId filter,
+                // in the MikroExport partial) and its write guard (rows change only by state facts, batches never)
+                // (bcaf7d0b -> c6c61cd2).
+                "c6c61cd2f952882db34edbae31a63d04254c43a79a7a074d87484c1b13457e7f",
             // INV-2 (#293, ADR-INV-001 option A): company-scoped like Organization; every tenant
             // row and AuditEvent carries the CompanyId filter. A standard entry, not an exception.
             // Re-measured for AT-037: StockCounts and StockCountDecisions, each with the CompanyId query filter and a
@@ -1360,6 +1367,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 ["src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/AccountingFiscalClassificationSharesStoreV1.cs"] = ("AccountingDbContext", 6),
                 // Exact native result DTO construction sites, no explicit context construction; source fingerprint required; K3 pending.
                 ["src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/AccountingCostProposalStaleOutboxSourceV1.cs"] = ("AccountingDbContext", 2),
+                // İP-17 / K1 (#1477): exact native result/view DTO construction sites (and one JsonSerializerOptions), no explicit context construction.
+                ["src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/AccountingMikroExportStoreV1.cs"] = ("AccountingDbContext", 9),
                 // Native owner result DTO constructions, not new DbContext; exact sites and source fingerprint, K3 pending.
                 ["src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Persistence/WorkApprovalInboxMeasurementStoreV1.cs"] = ("WorkDbContext", 1),
                 // Native owner result DTO constructions, not new DbContext; exact sites and source fingerprint, K3 pending.
@@ -1719,6 +1728,10 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Train-2 source pin only; K3 acceptance pending. Fixed SELECT MIN_ACTIVE_ROWVERSION() only, no caller SQL/data; native company-filtered bounded outbox rows below commit horizon.
                 ["src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/AccountingCostProposalStaleOutboxSourceV1.cs"] = new("df0b4fdec0b9b802344088c349b2663e682cdd6ddca1f17ae06b1274471d9f61",
                     new Dictionary<string, int>(StringComparer.Ordinal) { ["SqlQueryRaw"] = 1 }),
+                // İP-17 / K1 (#1477): SqlException deadlock/unique-violation classification only (1205, 2601, 2627) in the owner's
+                // Serializable EF transaction; no raw command, SQL text or new connection.
+                ["src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/AccountingMikroExportStoreV1.cs"] = new("673c6322310a9f2bc9b42a577d76426eb73beee94f9987b31c9eb7313f6f1d9b",
+                    new Dictionary<string, int>(StringComparer.Ordinal) { ["Microsoft.Data.SqlClient"] = 1 }),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
                 ["src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Persistence/WorkApprovalInboxMeasurementStoreV1.cs"] = new("5b104cbbcb7eb25a47cefacbf47ca672b80d064d2ab172cd7996e47414ef3aff", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
@@ -2587,7 +2600,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                  + "AccountingModuleExtensions.cs"] =
                     new(
                 // Source candidate cf039b3eb: measured b7b0655e -> 08235548; semantic K3 acceptance remains pending.
-                        "082355487e842367b727dc6c2303773e33e71acf7023b0908ee00695da02cdbe",
+                // İP-17 / K1 (#1477): the Mikro export store/service and the fail-closed Cari code source default; no bypass,
+                // Ensure/Migrate or initialization change (08235548 -> fefd7e5f).
+                        "fefd7e5f0bdf678140ad3da061abf9aaea7167a3b9e0384063cb793adde11d9e",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["EnsureCreatedAsync"] = 1,
@@ -7322,6 +7337,10 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // instrument exists, then restores the previous check text (forward fix). One SQL call, no data rewrite.
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261214113014_AddReopenedReceivableInstrumentSettlement.cs"] =
                     new("e5e2726135e9e4bda9d7a962f46abfb688fb5de0d59b8229878fefba860b29c5", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
+                // İP-17 / K1 (#1477): Mikro export rows, batches and owners; Up is pure DDL. Down refuses (52672) while a Mikro export
+                // row, batch or owner exists; forward fix. One SQL call, no data rewrite.
+                ["src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/Migrations/20261219174745_AddMikroExport.cs"] =
+                    new("faf6f93c7100d73527631ef15cb3546eb5bfa8889f4d3decc213dea85ed23900", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // FX-F (FNS-D157): party offsets and their receipts; the Down refuses (52584, used by no other migration) while an
                 // offset or a receipt exists (forward fix). Up is pure DDL.
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261209235741_AddPartyOffsets.cs"] =
