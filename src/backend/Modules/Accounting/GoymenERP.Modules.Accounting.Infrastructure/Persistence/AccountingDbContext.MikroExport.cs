@@ -103,12 +103,12 @@ public sealed partial class AccountingDbContext
     {
         foreach (var entry in ChangeTracker.Entries<AccountingMikroExportRow>().Where(x => x.State == EntityState.Modified))
         {
-            var before = (AccountingMikroExportRowStatusV1)entry.OriginalValues.GetValue<int>(nameof(AccountingMikroExportRow.Status));
+            var before = (AccountingMikroExportRowStatusV1)entry.Property(x => x.Status).OriginalValue;
             var after = (AccountingMikroExportRowStatusV1)entry.Entity.Status;
-            var originalKind = entry.OriginalValues.GetValue<string?>(nameof(AccountingMikroExportRow.SourceKind));
+            var originalKind = entry.Property(x => x.SourceKind).OriginalValue;
             if (!AccountingMikroExportRulesV1.CanMove(before, after)
                 || originalKind is not null && !string.Equals(originalKind, entry.Entity.SourceKind, StringComparison.Ordinal)
-                || entry.Entity.Version != entry.OriginalValues.GetValue<long>(nameof(AccountingMikroExportRow.Version)) + 1)
+                || entry.Entity.Version != entry.Property(x => x.Version).OriginalValue + 1)
             {
                 throw new InvalidOperationException("Mikro aktarım satırı yalnız izinli bir durum adımıyla ve bir sürüm ilerleyerek değişir.");
             }
@@ -116,7 +116,7 @@ public sealed partial class AccountingDbContext
 
         foreach (var entry in ChangeTracker.Entries<AccountingMikroExportOwnerRow>().Where(x => x.State == EntityState.Modified))
         {
-            if (entry.Entity.Version != entry.OriginalValues.GetValue<long>(nameof(AccountingMikroExportOwnerRow.Version)) + 1)
+            if (entry.Entity.Version != entry.Property(x => x.Version).OriginalValue + 1)
                 throw new InvalidOperationException("Mikro kayıt sahibi satırı bir sürüm ilerleyerek değişir.");
         }
     }

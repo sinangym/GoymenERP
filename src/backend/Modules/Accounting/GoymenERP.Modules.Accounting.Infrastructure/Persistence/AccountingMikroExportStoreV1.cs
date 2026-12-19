@@ -386,10 +386,13 @@ public sealed class AccountingMikroExportStoreV1(
         }
     }
 
+    // The four reviewed 1205 shapes (raw, save-wrapped, and both inside the non-retrying strategy's wrapper), plus the
+    // unique-index loser (2601/2627) and a lost row-version race: each is a concurrent change, never a business refusal.
     internal static bool IsRace(Exception error) => error is DbUpdateConcurrencyException
         || error is SqlException { Number: 1205 }
         || error is DbUpdateException { InnerException: SqlException { Number: 1205 or 2601 or 2627 } }
-        || error is InvalidOperationException { InnerException: SqlException { Number: 1205 } };
+        || error is InvalidOperationException { InnerException: SqlException { Number: 1205 } }
+        || error is InvalidOperationException { InnerException: DbUpdateException { InnerException: SqlException { Number: 1205 } } };
 
     private void RequireClean()
     {
