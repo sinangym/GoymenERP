@@ -53,7 +53,6 @@ public static class SalesContractCommitmentRegistration
             serviceProvider.GetRequiredService<ICorrelationContext>(),
             serviceProvider.GetRequiredService<ISalesShipmentRequestStore>(),
             serviceProvider.GetRequiredService<ISalesOrderDraftStore>(),
-            serviceProvider.GetRequiredService<TimeProvider>(),
             serviceProvider.GetService<ISalesOrderDeliveryReadPortV1>(),
             serviceProvider.GetRequiredService<ISalesContractCommitmentStore>());
 }

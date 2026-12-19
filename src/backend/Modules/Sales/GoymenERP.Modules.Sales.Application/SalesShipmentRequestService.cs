@@ -24,7 +24,6 @@ public sealed class SalesShipmentRequestService(
     ICorrelationContext correlation,
     ISalesShipmentRequestStore requests,
     ISalesOrderDraftStore orders,
-    TimeProvider timeProvider,
     ISalesOrderDeliveryReadPortV1? deliveries = null,
     ISalesContractCommitmentStore? determinations = null) : ISalesShipmentRequestService
 {
