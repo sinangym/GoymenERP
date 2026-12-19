@@ -290,6 +290,11 @@ const ISSUE_TEXT: Readonly<Record<string, string>> = {
   pos_commission_bearer_invalid: 'Komisyonu üstlenen taraf geçersiz.',
   // SINAN-CEVAP 7545246157
   manual_bank_payment_purpose_required: 'Ödemenin amacını seçin: tedarikçi ödemesi ya da müşteriye avans iadesi.',
+  // FNS-D214/D216/D217 (cash book date rule, cash receipt four-eyes)
+  cash_movement_future_dated: 'Kasa hareketi bugünden ileri bir tarihle kaydedilemez.',
+  finance_business_day_unavailable: 'Şirket iş günü şu anda belirlenemiyor; kayıt yapılmadı.',
+  cash_receipt_rejection_not_business_day: 'Ret günü değişti; kaydı yenileyip yeniden deneyin.',
+  finance_approver_is_recorder: 'Kaydı yapan kişi kendi onay veya ret kararını veremez; başka bir yetkili karar vermeli.',
 }
 
 export function issueText(code: string): string {
