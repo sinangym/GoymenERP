@@ -31,10 +31,16 @@ import {
   type PendingPlanCreateSlot,
 } from './pendingPlanStore'
 import { PlanPreviewPanel } from './PlanPreviewPanel'
-import { cutToLengthDraftInput, planPreviewInput, usePlanPreview, type CutToLengthLineDraft } from './usePlanPreview'
+import {
+  cutToLengthDraftInput,
+  planPreviewInput,
+  usePlanPreview,
+  type CutToLengthLineDraft,
+  type PlanPreviewState,
+} from './usePlanPreview'
 import { CutToLengthLinesEditor } from './CutToLengthLinesEditor'
 import { CUT_LINE_TEXT } from './planEditText'
-import { TARGET_BASIS_LABEL } from './manufacturingText'
+import { SLITTING_NET_WIDTH_TEXT, slittingNetWidthRefusalText, TARGET_BASIS_LABEL } from './manufacturingText'
 import { PLAN_CREATE_TEXT, PLAN_FORM_TEXT, readFailureText, saveFailureText } from './planText'
 import styles from './PlanPage.module.css'
 import { Button } from '../ui/Button'
@@ -111,7 +117,47 @@ function newId(): string {
 }
 
 function commandFailure(outcome: Extract<SavePlanOutcome, { type: 'failed' }>): string {
-  return saveFailureText(outcome.status, outcome.code)
+  // AG-179: a net-width refusal (wider than a planned coil, or unreadable) is named as such, not as a generic rule.
+  const netWidth = outcome.status === 401 || outcome.status === 403
+    ? null
+    : slittingNetWidthRefusalText(outcome.code, outcome.field)
+  return netWidth ?? saveFailureText(outcome.status, outcome.code)
+}
+
+/** The slitting engine's answer id (SLT-001…007) in the server preview; its values are read, never recomputed. */
+const SLITTING_PLAN_FORMULA = 'SLT-001…007'
+
+/**
+ * AG-179: what the server said about the net usable width for the present content — per roll, the used and remaining
+ * width it computed, its refusal (e.g. bands wider than the net width), or that it could not compute without a net width;
+ * or a preview refusal about the net width itself. Nothing is calculated here.
+ */
+function netWidthServerAnswers(preview: PlanPreviewState, labelOf: (parentRollId: string) => string): readonly string[] {
+  const T = SLITTING_NET_WIDTH_TEXT
+  if (preview.status.type === 'refused') {
+    if (preview.status.status === 401 || preview.status.status === 403) return []
+    const text = slittingNetWidthRefusalText(preview.status.code, preview.status.field)
+    return text === null ? [] : [text]
+  }
+  if (!preview.current || preview.last === null) return []
+  const lines: string[] = []
+  for (const roll of preview.last.preview.rolls) {
+    const answer = roll.answers.find((candidate) => candidate.formula === SLITTING_PLAN_FORMULA)
+    if (answer === undefined) continue
+    const label = labelOf(roll.parentRollId)
+    if (answer.outcome === 'Computed') {
+      const used = answer.values.find((value) => value.name === 'totalUsedWidthMm')?.value
+      const remaining = answer.values.find((value) => value.name === 'remainingWidthMm')?.value
+      if (used !== undefined && remaining !== undefined) lines.push(T.computed(label, used, remaining))
+    } else if (answer.outcome === 'Refused') {
+      lines.push(answer.refusalCode === 'engine_used_width_exceeds_net_width'
+        ? T.exceeded(label)
+        : T.refusedOther(label, answer.refusalCode ?? answer.outcome))
+    } else if (answer.missingParameters.includes('netUsableWidthMm')) {
+      lines.push(T.unavailable(label))
+    }
+  }
+  return lines
 }
 
 function positiveKilograms(value: string): boolean {
@@ -157,6 +203,8 @@ function PlanCreate({ namespace, preselect }: {
   const [slittingEnabled, setSlittingEnabled] = useState(false)
   const [slitLines, setSlitLines] = useState<readonly SlitLineForm[]>([])
   const [windingTargetKg, setWindingTargetKg] = useState('')
+  // AG-179: typed by the user only; never prefilled (and never from the parent roll's gross width).
+  const [netUsableWidthMm, setNetUsableWidthMm] = useState('')
   // M01.3: no row by default — a CutToLength plan without authored rows sends no cut definition.
   const [cutLines, setCutLines] = useState<readonly CutToLengthLineDraft[]>([])
   const [formError, setFormError] = useState<string | null>(null)
@@ -333,6 +381,7 @@ function PlanCreate({ namespace, preselect }: {
       enabled: slittingActive,
       lines: slitLines.map((line, index) => ({ ...line, label: PLAN_CREATE_TEXT.band(index + 1) })),
       windingTargetKg,
+      netUsableWidthMm,
     },
     // Authored rows are validated before preview AND save; only a CutToLength line sends them.
     cutToLengthLine && cutLines.length > 0 ? cutToLengthDraftInput(cutLines) : null,
@@ -343,6 +392,9 @@ function PlanCreate({ namespace, preselect }: {
     : basePreviewInput.type === 'ready' ? { type: 'ready' as const, request: { ...basePreviewInput.request, processSpec: paintSpec } } : basePreviewInput
     : basePreviewInput
   const preview = usePlanPreview(companyId, previewInput, authBoundary)
+  // The request builder's own verdict on the typed net width (one grammar, in usePlanPreview), not a second check here.
+  const netWidthInvalid = slittingActive && netUsableWidthMm !== '' && basePreviewInput.type === 'incomplete'
+    && basePreviewInput.reasons.includes(SLITTING_NET_WIDTH_TEXT.invalidFormat)
 
   function labelOf(parentRollId: string): string {
     return inputs.find((input) => input.candidate.labelId === parentRollId)?.candidate.labelCode ?? parentRollId
@@ -626,9 +678,35 @@ function PlanCreate({ namespace, preselect }: {
                 <div className={styles.formGrid}>
                   <label htmlFor="plan-winding-target-kg">{PLAN_CREATE_TEXT.windingTarget}</label>
                   <input id="plan-winding-target-kg" inputMode="decimal" value={windingTargetKg} onChange={(event) => setWindingTargetKg(event.target.value)} />
+                  <label htmlFor="plan-net-usable-width-mm">{SLITTING_NET_WIDTH_TEXT.label}</label>
+                  <input
+                    id="plan-net-usable-width-mm"
+                    inputMode="decimal"
+                    value={netUsableWidthMm}
+                    aria-invalid={netWidthInvalid}
+                    aria-describedby={netUsableWidthMm === '' || netWidthInvalid
+                      ? 'plan-net-usable-width-help plan-net-usable-width-state'
+                      : 'plan-net-usable-width-help'}
+                    onChange={(event) => setNetUsableWidthMm(event.target.value)}
+                  />
                 </div>
+                <p id="plan-net-usable-width-help" className={styles.muted}>{SLITTING_NET_WIDTH_TEXT.help}</p>
+                {netUsableWidthMm === '' ? (
+                  <p id="plan-net-usable-width-state" className={styles.error} data-testid="slitting-net-width-state" data-state="missing">
+                    {SLITTING_NET_WIDTH_TEXT.missing}
+                  </p>
+                ) : netWidthInvalid ? (
+                  <p id="plan-net-usable-width-state" className={styles.error} role="alert" data-testid="slitting-net-width-state" data-state="invalid">
+                    {SLITTING_NET_WIDTH_TEXT.invalidFormat}
+                  </p>
+                ) : null}
               </>
-            ) : null}
+            ) : (
+              <p className={styles.note} data-testid="slitting-net-width-state" data-state="no-definition">
+                {SLITTING_NET_WIDTH_TEXT.noDefinition}
+              </p>
+            )}
+            <NetWidthServerAnswers lines={slittingActive ? netWidthServerAnswers(preview, labelOf) : []} />
           </fieldset>
         ) : null}
         {cutToLengthLine ? (
@@ -644,5 +722,16 @@ function PlanCreate({ namespace, preselect }: {
         </div>
       </form>
     </main>
+  )
+}
+
+function NetWidthServerAnswers({ lines }: { readonly lines: readonly string[] }) {
+  return (
+    <section aria-labelledby="plan-net-width-server-heading" aria-live="polite" data-testid="slitting-net-width-server" hidden={lines.length === 0}>
+      <h3 id="plan-net-width-server-heading">{SLITTING_NET_WIDTH_TEXT.serverHeading}</h3>
+      <ul>
+        {lines.map((line) => <li key={line}>{line}</li>)}
+      </ul>
+    </section>
   )
 }

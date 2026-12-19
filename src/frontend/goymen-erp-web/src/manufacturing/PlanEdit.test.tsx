@@ -958,3 +958,66 @@ describe('plan revision contract and transport', () => {
     expect(refused).toMatchObject({ type: 'failed', status: 422, code: 'manufacturing_plan_revision_no_change' })
   })
 })
+
+/**
+ * AG-179 / MRK-231: `RevisePlanRequestV1` carries no slitting spec, so the server keeps the stored one. The edit shows the
+ * stored net usable width read-only — no editable field whose change would be silently ignored — never sends a slitting
+ * spec in the revision, and previews with exactly the stored spec. Synthetic (SENTETIK) values.
+ */
+describe('AG-179: net usable width is read-only in the edit', () => {
+  const STORED_SPEC = { lines: [{ bandWidthMm: '250', count: 4 }], windingTargetKg: null, netUsableWidthMm: '1230' }
+
+  it('shows the stored net width read-only, previews with it and sends no slitting spec in the revision', async () => {
+    const user = userEvent.setup()
+    const fake = server(undefined, [planRevision()], plan({ slittingSpec: STORED_SPEC }))
+    const recorded = installFetch({ capabilities: EDITOR_CAPABILITIES, respond: fake.respond })
+    renderAt(`/uretim/plan/${PLAN}`)
+
+    await openEditForm(user)
+    const section = screen.getByTestId('plan-edit-net-width')
+    expect(within(section).getByRole('heading', { name: 'Net kullanılabilir en' })).toBeTruthy()
+    expect(within(section).getByText('1230 mm')).toBeTruthy()
+    expect(within(section).getByText(/düzenleme net eni değiştirmez/)).toBeTruthy()
+    // No input of any kind for the net width: nothing on screen can look changed while the server keeps the old value.
+    expect(within(section).queryByRole('textbox')).toBeNull()
+    expect(within(section).queryByRole('spinbutton')).toBeNull()
+    expect(screen.queryByRole('textbox', { name: 'Net kullanılabilir en (mm)' })).toBeNull()
+
+    await waitFor(() => expect(previews(recorded).at(-1)?.slittingSpec).toEqual(STORED_SPEC))
+
+    await changeFirstRollKg(user, '900', 'Yalnız kg değişti')
+    await waitFor(() => expect(requestsFor(recorded, `/manufacturing/plans/${PLAN}/revision`, 'POST')).toHaveLength(1))
+    const [sent] = requestsFor(recorded, `/manufacturing/plans/${PLAN}/revision`, 'POST')
+    expect(sent.body).not.toHaveProperty('slittingSpec')
+    expect(JSON.stringify(sent.body)).not.toContain('netUsableWidthMm')
+  })
+
+  it('a stored definition without a net width says so read-only and that the edit cannot add it', async () => {
+    const user = userEvent.setup()
+    const fake = server(undefined, [planRevision()], plan({ slittingSpec: { ...STORED_SPEC, netUsableWidthMm: null } }))
+    const recorded = installFetch({ capabilities: EDITOR_CAPABILITIES, respond: fake.respond })
+    renderAt(`/uretim/plan/${PLAN}`)
+
+    await openEditForm(user)
+    const section = screen.getByTestId('plan-edit-net-width')
+    expect(within(section).getByText('Girilmemiş')).toBeTruthy()
+    expect(within(section).getByText(/manufacturing_plan_parameters_unavailable/)).toBeTruthy()
+    expect(within(section).getByText(/bu düzenleme ekranından eklenemez/)).toBeTruthy()
+    expect(within(section).queryByRole('textbox')).toBeNull()
+    // The preview carries the stored spec as it is: an explicit null, never a gross-width stand-in.
+    await waitFor(() => expect(previews(recorded).at(-1)?.slittingSpec).toEqual({ ...STORED_SPEC, netUsableWidthMm: null }))
+  })
+
+  it('a slitting plan with no definition says the edit adds none', async () => {
+    const user = userEvent.setup()
+    const fake = server()
+    installFetch({ capabilities: EDITOR_CAPABILITIES, respond: fake.respond })
+    renderAt(`/uretim/plan/${PLAN}`)
+
+    await openEditForm(user)
+    const section = screen.getByTestId('plan-edit-net-width')
+    expect(within(section).getByText(/Planda dilme tanımı yok/)).toBeTruthy()
+    expect(within(section).queryByText('Girilmemiş')).toBeNull()
+    expect(within(section).queryByRole('textbox')).toBeNull()
+  })
+})

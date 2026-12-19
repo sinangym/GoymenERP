@@ -602,3 +602,43 @@ export const PLAN_ALLOCATION_SHORTFALL_TEXT = {
   help: 'Bu miktarlar reddedilen işlemin anına aittir. Ayrılabilir ve eksik miktarı stok kaynağı bildirdi; güncel girdi okuması bu red anının yerine geçmez.',
   product: 'Ürün', label: 'Etiket', version: 'Red anındaki etiket sürümü', requested: 'İstenen kg', available: 'Ayrılabilir kg', missing: 'Eksik kg',
 } as const
+
+/**
+ * AG-179 / MRK-231: the slitting plan's net usable width (netUsableWidthMm). Three cases are named apart — no slitting
+ * definition, a definition without a net width, an invalid net width — and the gross (parent roll) width is never shown or
+ * sent in its place. Every number shown next to these texts is the server's own answer; no width formula runs here.
+ */
+export const SLITTING_NET_WIDTH_TEXT = {
+  label: 'Net kullanılabilir en (mm)',
+  help: 'Planda girilen net en. Ana rulonun brüt eni yerine kullanılmaz ve otomatik doldurulmaz; boş bırakılırsa planda net en yoktur.',
+  noDefinition:
+    'Dilme tanımı yok: bant satırları ve net kullanılabilir en planda yok. Önizleme bunları eksik parametre olarak gösterir; hesap tamamlanmaz.',
+  missing:
+    'Net kullanılabilir en girilmedi. Planın hesabı ve onayı bu değer olmadan tamamlanmaz (manufacturing_plan_parameters_unavailable); brüt en yerine kullanılmaz.',
+  invalidFormat: 'Net kullanılabilir en sıfırdan büyük ve en fazla üç ondalıklı mm olmalıdır.',
+  serverHeading: 'Net en için sunucu hesabı',
+  computed: (roll: string, usedMm: string, remainingMm: string) =>
+    `${roll}: kullanılan en ${usedMm} mm, kalan en ${remainingMm} mm.`,
+  exceeded: (roll: string) =>
+    `${roll}: bantların toplam eni net kullanılabilir eni aşıyor; sunucu hesabı reddetti (engine_used_width_exceeds_net_width).`,
+  refusedOther: (roll: string, code: string) => `${roll}: sunucu hesabı reddetti (${code}).`,
+  unavailable: (roll: string) => `${roll}: net kullanılabilir en olmadan hesap yapılmadı.`,
+  exceedsParent:
+    'Net kullanılabilir en, seçilen ana rulonun eninden büyük; sunucu kabul etmedi (manufacturing_plan_net_width_exceeds_parent).',
+  serverInvalid: 'Net kullanılabilir en sunucuda geçersiz sayıldı (slittingSpec.netUsableWidthMm).',
+  readOnlyHeading: 'Net kullanılabilir en',
+  readOnlyValue: (mm: string) => `${mm} mm`,
+  readOnlyMissing: 'Girilmemiş',
+  readOnlyNote:
+    'Bu düzenleme net eni değiştirmez: düzenleme isteği dilme tanımı taşımaz ve sunucu planın kayıtlı tanımını korur.',
+  readOnlyMissingNote:
+    'Planda net kullanılabilir en yok; onay bu değer olmadan reddedilir (manufacturing_plan_parameters_unavailable). Net en bu düzenleme ekranından eklenemez.',
+  readOnlyNoDefinition: 'Planda dilme tanımı yok; bu düzenleme dilme tanımı veya net en eklemez.',
+} as const
+
+/** The preview/save refusal codes and field that are about the net usable width, or null for any other answer. */
+export function slittingNetWidthRefusalText(code: string | null, field: string | null): string | null {
+  if (code === 'manufacturing_plan_net_width_exceeds_parent') return SLITTING_NET_WIDTH_TEXT.exceedsParent
+  if (field === 'slittingSpec.netUsableWidthMm') return SLITTING_NET_WIDTH_TEXT.serverInvalid
+  return null
+}

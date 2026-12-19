@@ -589,3 +589,55 @@ describe('decodePlanPreview', () => {
     expect(decodePlanPreview({ ...answer(request), target: { basis: 'InputMass', kg: '5', outcome: 'Computed', targetMinusPlannedInputKg: '-5', missingParameters: [] } })?.target?.targetMinusPlannedInputKg).toBe('-5')
   })
 })
+
+/**
+ * AG-179 / MRK-231: the request builder carries the typed net usable width into the preview and the save. An empty
+ * field is an explicit "not entered" (null), never a default and never a gross width; an invalid one sends nothing and
+ * says why. The bound against the parent coil is the server's rule and is not checked here.
+ */
+describe('planPreviewInput — slitting net usable width (AG-179)', () => {
+  const BANDS = [{ label: 'Bant 1', bandWidthMm: '250', count: '4' }]
+  const INVALID = 'Net kullanılabilir en sıfırdan büyük ve en fazla üç ondalıklı mm olmalıdır.'
+
+  it('sends the typed net width as typed, with no rounding', () => {
+    for (const typed of ['1230', '1230.000', '1229.5', '0.001']) {
+      expect(planPreviewInput(WORK_CENTER, [row('12.5')], '', '', {
+        enabled: true, lines: BANDS, windingTargetKg: '', netUsableWidthMm: typed,
+      })).toMatchObject({ type: 'ready', request: { slittingSpec: { netUsableWidthMm: typed } } })
+    }
+  })
+
+  it('an empty net width is an explicit null: the missing value is sent as missing, not filled', () => {
+    const input = planPreviewInput(WORK_CENTER, [row('12.5')], '', '', {
+      enabled: true, lines: BANDS, windingTargetKg: '', netUsableWidthMm: '',
+    })
+    expect(input).toEqual({
+      type: 'ready',
+      request: {
+        workCenterId: WORK_CENTER,
+        inputs: [{ parentRollId: ROLL, plannedKg: '12.5', expectedLabelVersion: '7' }],
+        target: null,
+        slittingSpec: { lines: [{ bandWidthMm: '250', count: 4 }], windingTargetKg: null, netUsableWidthMm: null },
+      },
+    })
+  })
+
+  it('an invalid net width makes the content incomplete with its own reason and sends nothing', () => {
+    for (const typed of ['0', '0.000', '-1230', '1230.0001', '1,230', 'abc', ' 1230', '01230']) {
+      expect(planPreviewInput(WORK_CENTER, [row('12.5')], '', '', {
+        enabled: true, lines: BANDS, windingTargetKg: '', netUsableWidthMm: typed,
+      })).toEqual({ type: 'incomplete', reasons: [INVALID] })
+    }
+  })
+
+  it('no slitting definition sends an explicit null spec; a legacy caller sends no net width member', () => {
+    expect(planPreviewInput(WORK_CENTER, [row('12.5')], '', '', {
+      enabled: false, lines: BANDS, windingTargetKg: '', netUsableWidthMm: '1230',
+    })).toMatchObject({ type: 'ready', request: { slittingSpec: null } })
+
+    const legacy = planPreviewInput(WORK_CENTER, [row('12.5')], '', '', {
+      enabled: true, lines: BANDS, windingTargetKg: '',
+    })
+    expect(legacy.type === 'ready' ? legacy.request.slittingSpec : undefined).not.toHaveProperty('netUsableWidthMm')
+  })
+})

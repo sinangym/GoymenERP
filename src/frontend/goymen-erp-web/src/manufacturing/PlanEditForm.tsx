@@ -20,6 +20,10 @@ import type { PlanProcessSpecView } from './contract'
  *
  * Üretim U2-a / U2-b1: the stored line speed and process spec are not edited here yet (U2-c); like the cut lines they
  * travel unchanged in every revision, since the server reads an omitted member as "none" and would clear them.
+ *
+ * AG-179 / MRK-231: `RevisePlanRequestV1` carries no slitting spec, so the server keeps the stored one. The net usable
+ * width is therefore shown READ-ONLY here (the stored value, or that none was entered) — never an editable field whose
+ * change the server would silently ignore — and the preview keeps sending the stored spec.
  */
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
@@ -28,7 +32,7 @@ import type { WorkCenterSummary } from '../organization/contract'
 import { useAuthBoundary } from '../shell/useAuthBoundary'
 import { isKilogramText, type ProductionPlanView } from './contract'
 import { CUT_LINE_TEXT, PLAN_EDIT_TEXT } from './planEditText'
-import { TARGET_BASIS_LABEL } from './manufacturingText'
+import { SLITTING_NET_WIDTH_TEXT, TARGET_BASIS_LABEL } from './manufacturingText'
 import { PLAN_FORM_TEXT, readFailureText } from './planText'
 import type { CapturedPlanCommercialContext, PlanRevision } from './planRevisionContract'
 import { sameLineSpeed, sameProcessSpec, type PlanTargetBasis, type RevisePlanRequest } from './planCommandApi'
@@ -459,6 +463,8 @@ export function PlanEditForm({ companyId, plan, current, busy, onSubmit, onCance
           </div>
         </fieldset>
 
+        {plan.process === 'Slitting' ? <StoredNetWidth plan={plan} /> : null}
+
         {cutEditable ? (
           <fieldset disabled={busy || released}>
             <legend>{CUT_LINE_TEXT.legend}</legend>
@@ -487,6 +493,32 @@ export function PlanEditForm({ companyId, plan, current, busy, onSubmit, onCance
           <Button type="button" disabled={busy} onClick={onCancel}>{PLAN_EDIT_TEXT.cancel}</Button>
         </div>
       </form>
+    </section>
+  )
+}
+
+/** AG-179: the stored net usable width, read-only; a revision cannot change it (the server keeps the stored spec). */
+function StoredNetWidth({ plan }: { readonly plan: ProductionPlanView }) {
+  const T = SLITTING_NET_WIDTH_TEXT
+  const spec = plan.slittingSpec
+  const netWidth = spec?.netUsableWidthMm ?? null
+  return (
+    <section aria-labelledby="plan-edit-net-width-heading" data-testid="plan-edit-net-width">
+      <h3 id="plan-edit-net-width-heading">{T.readOnlyHeading}</h3>
+      {spec === null ? (
+        <p className={styles.note} data-state="no-definition">{T.readOnlyNoDefinition}</p>
+      ) : (
+        <>
+          <dl>
+            <dt>{T.label}</dt>
+            <dd data-state={netWidth === null ? 'missing' : 'stored'}>
+              {netWidth === null ? T.readOnlyMissing : T.readOnlyValue(netWidth)}
+            </dd>
+          </dl>
+          <p className={styles.note}>{T.readOnlyNote}</p>
+          {netWidth === null ? <p className={styles.error} data-state="missing">{T.readOnlyMissingNote}</p> : null}
+        </>
+      )}
     </section>
   )
 }

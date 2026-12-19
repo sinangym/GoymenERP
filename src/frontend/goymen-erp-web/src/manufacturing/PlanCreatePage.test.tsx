@@ -88,6 +88,8 @@ function installPlanApi(options: {
   readonly commitThenLoseFirstSave?: boolean
   readonly refuseFirstSave?: boolean
   readonly physicalCapRefusal?: boolean
+  /** AG-179: the first save is refused with this server problem (status, stable code, optional field). */
+  readonly firstSaveProblem?: { readonly status: number; readonly code: string; readonly field?: string }
   readonly candidates?: () => unknown
   readonly preview?: (body: Record<string, unknown>) => Response | Promise<Response>
   readonly capabilities?: readonly string[]
@@ -131,6 +133,10 @@ function installPlanApi(options: {
         if (options.physicalCapRefusal && saves === 1) {
           return problem(422, { code: 'manufacturing_plan_label_not_usable', field: 'inputs[0].plannedKg' })
         }
+        if (options.firstSaveProblem !== undefined && saves === 1) {
+          const { status, ...body } = options.firstSaveProblem
+          return problem(status, body)
+        }
         const request = JSON.parse(init.body as string) as {
           planId: string
           workCenterId: string
@@ -139,6 +145,7 @@ function installPlanApi(options: {
           slittingSpec?: {
             lines: Array<{ bandWidthMm: string; count: number }>
             windingTargetKg: string | null
+            netUsableWidthMm?: string | null
           } | null
           cutToLengthSpec?: {
             lines: Array<{ lineId: string; sequence: number; lengthMm: string; count: number }>
@@ -166,6 +173,10 @@ function installPlanApi(options: {
                 windingTargetKg: request.slittingSpec.windingTargetKg === null
                   ? null
                   : canonicalDecimal(request.slittingSpec.windingTargetKg),
+                // AG-179: the server stores the plan-entered net width as sent (its canonical text).
+                ...(request.slittingSpec.netUsableWidthMm == null
+                  ? {}
+                  : { netUsableWidthMm: canonicalDecimal(request.slittingSpec.netUsableWidthMm) }),
               },
         })
         storedRevision = planRevision({
@@ -907,5 +918,199 @@ describe('pending plan create across the session boundary', () => {
       getItem.mockRestore()
     }
     expect(saveRequests(recorded)).toHaveLength(0)
+  })
+})
+
+/**
+ * AG-179 / MRK-231 — the slitting plan's net usable width on create. Three cases are shown apart (no definition, a
+ * definition without a net width, an invalid net width); the preview may answer 200 and the missing piece is still named.
+ * The R10 examples are the SERVER's answers, mocked here as fixed SENTETIK responses keyed by what the form sent: the
+ * screen only shows them (no width formula runs in the UI or in these tests).
+ */
+describe('AG-179: slitting net usable width on create', () => {
+  type SlitBody = {
+    slittingSpec?: { lines: Array<{ bandWidthMm: string; count: number }>; netUsableWidthMm?: string | null } | null
+  }
+  const SLT_PLAN = 'SLT-001…007'
+
+  /** The server's SLT-001…007 answer for one content, as fixed data (R10 examples on a 1.250/1.230 mm coil). */
+  const SERVER_SLT_ANSWERS: Record<string, Record<string, unknown>> = {
+    '4x250@1230': {
+      outcome: 'Computed',
+      values: [
+        { name: 'kgPerMillimetreWidth', value: '0.7321' },
+        { name: 'totalUsedWidthMm', value: '1000' },
+        { name: 'remainingWidthMm', value: '230' },
+        { name: 'planKg', value: '732.1' },
+        { name: 'remainingKg', value: '168.4' },
+      ],
+      missingParameters: [],
+      refusalCode: null,
+      refusedParameter: null,
+    },
+    '4x310@1230': {
+      outcome: 'Refused',
+      values: [],
+      missingParameters: [],
+      refusalCode: 'engine_used_width_exceeds_net_width',
+      refusedParameter: 'lines',
+    },
+    '3x410@1230': {
+      outcome: 'Computed',
+      values: [
+        { name: 'kgPerMillimetreWidth', value: '0.7321' },
+        { name: 'totalUsedWidthMm', value: '1230' },
+        { name: 'remainingWidthMm', value: '0' },
+        { name: 'planKg', value: '900.5' },
+        { name: 'remainingKg', value: '0' },
+      ],
+      missingParameters: [],
+      refusalCode: null,
+      refusedParameter: null,
+    },
+  }
+  const NO_NET_WIDTH = {
+    outcome: 'Unavailable',
+    values: [],
+    missingParameters: ['netUsableWidthMm'],
+    refusalCode: null,
+    refusedParameter: null,
+  }
+
+  /** The base answer plus the SLT-001…007 answer the server gives for the sent content (looked up, never computed). */
+  function slittingPreview(body: Record<string, unknown>) {
+    const base = previewAnswer(body)
+    const spec = (body as SlitBody).slittingSpec
+    if (spec === undefined || spec === null) return base
+    const key = spec.lines.map((line) => `${line.count}x${line.bandWidthMm}`).join('+')
+    const slt = spec.netUsableWidthMm == null ? NO_NET_WIDTH : SERVER_SLT_ANSWERS[`${key}@${spec.netUsableWidthMm}`]
+    if (slt === undefined) return base
+    return {
+      ...base,
+      rolls: base.rolls.map((roll) => ({
+        ...roll,
+        answers: [{ formula: SLT_PLAN, formulaVersion: 'GDC-SLT/1 (master v3 §28.4)', ...slt }, ...roll.answers],
+      })),
+      hasRefusal: slt.outcome === 'Refused',
+    }
+  }
+
+  const slitPreviews = (recorded: ReturnType<typeof installFetch>) =>
+    requestsFor(recorded, '/manufacturing/plans/preview', 'POST').map((request) => request.body as SlitBody)
+
+  async function authorBands(user: ReturnType<typeof userEvent.setup>, count: string, width: string, netWidth: string) {
+    await user.click(screen.getByRole('checkbox', { name: 'Sıralı bant planı ekle' }))
+    await user.type(screen.getByLabelText('Bant 1 genişliği mm'), width)
+    await user.type(screen.getByLabelText('Bant 1 adedi'), count)
+    if (netWidth !== '') await user.type(screen.getByRole('textbox', { name: 'Net kullanılabilir en (mm)' }), netWidth)
+  }
+
+  const state = () => screen.getByTestId('slitting-net-width-state')
+  const serverAnswers = () => screen.getByTestId('slitting-net-width-server')
+
+  it('names the three cases apart: no definition, a definition without a net width, an invalid net width', async () => {
+    const user = userEvent.setup()
+    const recorded = installPlanApi({ preview: (body) => json(slittingPreview(body)) })
+    renderAt('/uretim/plan/yeni')
+    await fillPlan(user)
+
+    // 1. No slitting definition: said as such; the preview (200) names what is missing and the body has no spec.
+    expect(state().getAttribute('data-state')).toBe('no-definition')
+    expect(state().textContent).toContain('Dilme tanımı yok')
+    await waitFor(() => expect(slitPreviews(recorded).at(-1)?.slittingSpec).toBeNull())
+    expect(screen.queryByRole('textbox', { name: 'Net kullanılabilir en (mm)' })).toBeNull()
+
+    // 2. A definition without a net width: an explicit null is sent and the screen says the net width is missing,
+    // although the preview answers 200.
+    await authorBands(user, '4', '250', '')
+    expect(state().getAttribute('data-state')).toBe('missing')
+    expect(state().textContent).toContain('Net kullanılabilir en girilmedi')
+    expect(state().textContent).toContain('manufacturing_plan_parameters_unavailable')
+    const field = screen.getByRole('textbox', { name: 'Net kullanılabilir en (mm)' }) as HTMLInputElement
+    expect(field.value).toBe('')
+    expect(field.getAttribute('aria-describedby')).toContain('plan-net-usable-width-help')
+    await waitFor(() => expect(slitPreviews(recorded).at(-1)?.slittingSpec).toEqual({
+      lines: [{ bandWidthMm: '250', count: 4 }], windingTargetKg: null, netUsableWidthMm: null,
+    }))
+    expect(await within(serverAnswers()).findByText('LBL-0007: net kullanılabilir en olmadan hesap yapılmadı.')).toBeTruthy()
+
+    // 3. An invalid net width: its own state and reason; nothing with it is previewed or saved.
+    await user.type(field, '1230.0005')
+    expect(state().getAttribute('data-state')).toBe('invalid')
+    expect(state().getAttribute('role')).toBe('alert')
+    expect(field.getAttribute('aria-invalid')).toBe('true')
+    expect(state().textContent).toBe('Net kullanılabilir en sıfırdan büyük ve en fazla üç ondalıklı mm olmalıdır.')
+    await user.click(screen.getByRole('button', { name: 'Taslak planı kaydet' }))
+    expect(saveRequests(recorded)).toHaveLength(0)
+    expect(slitPreviews(recorded).some((body) => body.slittingSpec?.netUsableWidthMm === '1230.0005')).toBe(false)
+
+    // Never a gross width: every net width the form ever sent is the typed one or an explicit null.
+    for (const body of slitPreviews(recorded)) {
+      const sent = body.slittingSpec?.netUsableWidthMm
+      expect(sent === undefined || sent === null || '1230.0005'.startsWith(sent)).toBe(true)
+    }
+  })
+
+  it('4×250 on a 1.230 mm net width: the server answer "230 mm kalır" is shown and the save carries the typed net width', async () => {
+    const user = userEvent.setup()
+    const recorded = installPlanApi({ preview: (body) => json(slittingPreview(body)) })
+    renderAt('/uretim/plan/yeni')
+    await fillPlan(user)
+    await authorBands(user, '4', '250', '1230')
+
+    expect(await within(serverAnswers()).findByText('LBL-0007: kullanılan en 1000 mm, kalan en 230 mm.')).toBeTruthy()
+    expect(screen.queryByTestId('slitting-net-width-state')).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Taslak planı kaydet' }))
+    await screen.findByText('Taslak plan kaydedildi')
+    expect(saveRequests(recorded)[0].body).toMatchObject({
+      slittingSpec: { lines: [{ bandWidthMm: '250', count: 4 }], windingTargetKg: null, netUsableWidthMm: '1230' },
+    })
+  })
+
+  it('4×310 on a 1.230 mm net width: the server refusal is shown as the bands exceeding the net width', async () => {
+    const user = userEvent.setup()
+    installPlanApi({ preview: (body) => json(slittingPreview(body)) })
+    renderAt('/uretim/plan/yeni')
+    await fillPlan(user)
+    await authorBands(user, '4', '310', '1230')
+
+    expect(await within(serverAnswers()).findByText(
+      'LBL-0007: bantların toplam eni net kullanılabilir eni aşıyor; sunucu hesabı reddetti (engine_used_width_exceeds_net_width).',
+    )).toBeTruthy()
+    expect(within(serverAnswers()).queryByText(/kalan en/)).toBeNull()
+  })
+
+  it('3×410 on a 1.230 mm net width: the server answer is an exact fit (0 mm left)', async () => {
+    const user = userEvent.setup()
+    installPlanApi({ preview: (body) => json(slittingPreview(body)) })
+    renderAt('/uretim/plan/yeni')
+    await fillPlan(user)
+    await authorBands(user, '3', '410', '1230')
+
+    expect(await within(serverAnswers()).findByText('LBL-0007: kullanılan en 1230 mm, kalan en 0 mm.')).toBeTruthy()
+  })
+
+  it('a 1.220 mm coil refuses a 1.230 mm net width: the preview and the save refusal name it; the net width is sent as typed', async () => {
+    const user = userEvent.setup()
+    const recorded = installPlanApi({
+      preview: (body) => (body as SlitBody).slittingSpec?.netUsableWidthMm === '1230'
+        ? problem(422, { code: 'manufacturing_plan_net_width_exceeds_parent' })
+        : json(slittingPreview(body)),
+      firstSaveProblem: { status: 422, code: 'manufacturing_plan_net_width_exceeds_parent' },
+    })
+    renderAt('/uretim/plan/yeni')
+    await fillPlan(user)
+    await authorBands(user, '3', '400', '1230')
+
+    const exceeds =
+      'Net kullanılabilir en, seçilen ana rulonun eninden büyük; sunucu kabul etmedi (manufacturing_plan_net_width_exceeds_parent).'
+    expect(await within(serverAnswers()).findByText(exceeds)).toBeTruthy()
+    // The preview never blocks the save: the server decides it and its refusal is named the same way.
+    await user.click(screen.getByRole('button', { name: 'Taslak planı kaydet' }))
+    await waitFor(() => expect(screen.getAllByRole('alert').some((alert) => alert.textContent === exceeds)).toBe(true))
+    expect(saveRequests(recorded)).toHaveLength(1)
+    expect(saveRequests(recorded)[0].body).toMatchObject({ slittingSpec: { netUsableWidthMm: '1230' } })
+    // The form stays editable for a corrected net width.
+    expect(screen.getByRole('textbox', { name: 'Net kullanılabilir en (mm)' }).hasAttribute('disabled')).toBe(false)
   })
 })

@@ -23,6 +23,7 @@ import type { SecuritySnapshot } from '../shell/authBoundary'
 import type { AuthBoundary } from '../shell/useAuthBoundary'
 import { isKilogramText, type CutToLengthSpecView } from './contract'
 import { CUT_LINE_TEXT } from './planEditText'
+import { SLITTING_NET_WIDTH_TEXT } from './manufacturingText'
 import { previewPlan, type PlanPreview, type PlanPreviewRequest } from './planPreview'
 import type { CutToLengthSpecRequest, PlanTargetBasis, SlittingSpecRequest } from './planCommandApi'
 import type { CapturedPlanCommercialContext } from './planRevisionContract'
@@ -43,6 +44,11 @@ export interface SlittingSpecFormInput {
   readonly enabled: boolean
   readonly lines: readonly { readonly label: string; readonly bandWidthMm: string; readonly count: string }[]
   readonly windingTargetKg: string
+  /**
+   * AG-179: the net usable width exactly as typed; '' = not entered (sent as an explicit null, never defaulted or filled
+   * from the gross width). Omitted by legacy callers, whose request then carries no such member.
+   */
+  readonly netUsableWidthMm?: string
 }
 
 /** One authored cut line as typed, with the place-in-list name its refusals use. */
@@ -193,11 +199,18 @@ function slittingSpecRequest(input: SlittingSpecFormInput | undefined, reasons: 
   if (input.windingTargetKg !== '' && !positiveKilograms(input.windingTargetKg)) {
     reasons.push('Sarım hedefi kg sıfırdan büyük bir sayı olmalıdır.')
   }
+  const netWidth = input.netUsableWidthMm
+  // AG-179: the same Ö2 millimetre grammar as a band width; its bound against the coil is the server's rule.
+  if (netWidth !== undefined && netWidth !== '' && !POSITIVE_MILLIMETRES.test(netWidth)) {
+    reasons.push(SLITTING_NET_WIDTH_TEXT.invalidFormat)
+  }
   if (reasons.length > 0) return null
   return {
     // `positiveInt32` above proves this exact conversion is lossless and inside the backend's `int` contract.
     lines: input.lines.map((line) => ({ bandWidthMm: line.bandWidthMm, count: Number(line.count) })),
     windingTargetKg: input.windingTargetKg === '' ? null : input.windingTargetKg,
+    // Sent as typed (no rounding); an empty field is an explicit "not entered", never a gross-width stand-in.
+    ...(netWidth === undefined ? {} : { netUsableWidthMm: netWidth === '' ? null : netWidth }),
   }
 }
 
