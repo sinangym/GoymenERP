@@ -127,6 +127,7 @@ import { SalesDraftSourcePlan } from './SalesDraftSourcePlan'
 import { SalesDraftDeliveryScheduleForm } from './SalesDraftDeliveryScheduleForm'
 import { SalesDraftDeliveryScheduleHistory } from './SalesDraftDeliveryScheduleHistory'
 import { SalesDraftDeliveryProgress } from './SalesDraftDeliveryProgress'
+import { SalesShipmentRequestsPanel } from './SalesShipmentRequestsPanel'
 import { SalesDraftCustomerReturns } from './SalesDraftCustomerReturns'
 import { SalesOrderStatusAxes } from './SalesOrderStatusAxes'
 import { customerAcceptedFallback, previousRevision } from './orderStatus'
@@ -423,10 +424,19 @@ export function SalesDraftDetailPage() {
       deliveryProgress={
         namespace !== null && companyId !== null && outcome.data.draft.companyId === companyId
           && (outcome.data.draft.approvalState === APPROVAL_STATE.approved || outcome.data.draft.revision !== REV_0) ? (
-          <SalesDraftDeliveryProgress
-            key={`delivery-progress:${namespace}:${shell.routeEntryGeneration}:${outcome.data.draft.id}`}
-            detail={outcome.data}
-          />
+          <>
+            <SalesDraftDeliveryProgress
+              key={`delivery-progress:${namespace}:${shell.routeEntryGeneration}:${outcome.data.draft.id}`}
+              detail={outcome.data}
+            />
+            {/* AG-109 (DEC-SAL-003): the versioned shipment requests of the approved order's lines; a request never moves stock. */}
+            {outcome.data.draft.approvalState === APPROVAL_STATE.approved ? (
+              <SalesShipmentRequestsPanel
+                key={`shipment-requests:${namespace}:${shell.routeEntryGeneration}:${outcome.data.draft.id}`}
+                detail={outcome.data}
+              />
+            ) : null}
+          </>
         ) : null
       }
       customerReturns={
