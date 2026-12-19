@@ -221,6 +221,30 @@ public sealed class AiCommandPipelineTests
     }
 
     [Fact]
+    public async Task A_command_permission_held_only_on_one_site_is_not_described_to_the_planner()
+    {
+        var harness = new Harness();
+        harness.Authority.SiteScoped.Add(ToolPermission);
+
+        await harness.Service().ProposeAsync(Proposal());
+
+        Assert.DoesNotContain(Assert.Single(harness.Provider.Requests).AvailableTools, tool => tool.ToolId == ToolId);
+    }
+
+    [Fact]
+    public async Task An_unreadable_permission_image_sends_nothing_and_is_recorded_as_an_operation_failure()
+    {
+        var harness = new Harness();
+        harness.Authority.FailBatch = true;
+
+        var result = await harness.Service().ProposeAsync(Proposal());
+
+        Assert.Equal(AiCommandStatusV1.Unavailable, result.Status);
+        Assert.Equal(0, harness.Provider.Calls);
+        Assert.Equal(SecurityEventReasonCodesV1.OperationFailed, Assert.Single(harness.Writer.Events).ReasonCode);
+    }
+
+    [Fact]
     public async Task A_revoked_tool_permission_refuses_execution_and_the_owner_never_runs()
     {
         var harness = new Harness();
@@ -1437,12 +1461,33 @@ public sealed class AiCommandPipelineTests
 
         public void Revoke(string permission) => grants.Remove(permission);
 
+        /// <summary>Permissions held only on one site: granted, but not company wide.</summary>
+        public HashSet<string> SiteScoped { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>The batched permission image cannot be read (the owner store fails).</summary>
+        public bool FailBatch { get; set; }
+
         public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken cancellationToken = default) =>
-            Task.FromResult(companyId == GrantedCompany && grants.Contains(permission)
-                && !revokedFor.Contains((currentUser() ?? string.Empty, permission))
-                ? new PermissionScope(true, true, new HashSet<string>(StringComparer.Ordinal) { RoleCode }, new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>())
-                : PermissionScope.Denied);
+            Task.FromResult(ScopeOf(permission, companyId));
+
+        public Task<AuthorityRevalidationBatch?> RevalidatePermissionScopesAsync(IReadOnlyCollection<string> permissions, Guid companyId,
+            CancellationToken cancellationToken = default)
+        {
+            if (FailBatch) throw new InvalidOperationException("SENTETIK owner store failure");
+            return Task.FromResult<AuthorityRevalidationBatch?>(new AuthorityRevalidationBatch(companyId, currentUser() ?? string.Empty,
+                new AuthorizationSnapshot("SENTETIK-coherent-authority",
+                    companyId == GrantedCompany ? new HashSet<Guid> { companyId } : new HashSet<Guid>(),
+                    permissions.ToDictionary(permission => permission, permission => ScopeOf(permission, companyId), StringComparer.Ordinal))));
+        }
+
+        private PermissionScope ScopeOf(string permission, Guid companyId) =>
+            companyId == GrantedCompany && grants.Contains(permission) && !revokedFor.Contains((currentUser() ?? string.Empty, permission))
+                ? new PermissionScope(true, !SiteScoped.Contains(permission), new HashSet<string>(StringComparer.Ordinal) { RoleCode },
+                    SiteScoped.Contains(permission) ? new HashSet<Guid> { SiteOnlyScope } : new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>())
+                : PermissionScope.Denied;
     }
+
+    private static readonly Guid SiteOnlyScope = Guid.Parse("eeeeeeee-0000-4000-8000-0000000000e2");
 
     private sealed class RecordingWriter : ISecurityEventWriterV1
     {

@@ -329,6 +329,30 @@ public sealed partial class AiAskServiceTests
     }
 
     [Fact]
+    public async Task A_permission_held_only_on_one_site_is_not_described_to_the_planner()
+    {
+        var harness = new Harness();
+        harness.Authority.SiteScoped.Add(ToolPermission);
+
+        await harness.Service().AskAsync(Ask());
+
+        Assert.DoesNotContain(Assert.Single(harness.Provider.Requests).AvailableTools, tool => tool.ToolId == ToolId);
+    }
+
+    [Fact]
+    public async Task An_unreadable_permission_image_sends_nothing_and_is_recorded_as_an_operation_failure()
+    {
+        var harness = new Harness();
+        harness.Authority.BeforeBatchRead = () => throw new InvalidOperationException("SENTETIK owner store failure");
+
+        var result = await harness.Service().AskAsync(Ask());
+
+        Assert.Equal(AiAskStatusV1.Unavailable, result.Status);
+        Assert.Equal(0, harness.Provider.Calls);
+        Assert.Equal(SecurityEventReasonCodesV1.OperationFailed, Assert.Single(harness.Writer.Events).ReasonCode);
+    }
+
+    [Fact]
     public async Task A_missing_tool_permission_records_ai_authz_denied_with_the_tool_fields()
     {
         var harness = new Harness();
@@ -979,9 +1003,14 @@ public sealed partial class AiAskServiceTests
         public Task<AuthorizationSnapshot> GetAuthorizationSnapshotAsync(Guid companyId, IReadOnlyCollection<string> permissions, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException("The AI runtime measures scopes, not snapshots.");
 
+        /// <summary>Permissions held only on one site: granted, but not company wide.</summary>
+        public HashSet<string> SiteScoped { get; } = new(StringComparer.Ordinal);
+
         private PermissionScope ScopeOf(string permission, Guid companyId) =>
             companyId == Company && grants.Contains(permission)
-                ? new PermissionScope(true, true, new HashSet<string>(StringComparer.Ordinal) { "ROLE-SENTETIK" }, new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>())
+                ? new PermissionScope(true, !SiteScoped.Contains(permission), new HashSet<string>(StringComparer.Ordinal) { "ROLE-SENTETIK" },
+                    SiteScoped.Contains(permission) ? new HashSet<Guid> { Guid.Parse("eeeeeeee-0000-4000-8000-0000000000e3") } : new HashSet<Guid>(),
+                    new HashSet<Guid>(), new HashSet<Guid>())
                 : PermissionScope.Denied;
     }
 

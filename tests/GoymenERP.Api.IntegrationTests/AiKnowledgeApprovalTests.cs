@@ -548,6 +548,11 @@ public sealed class AiKnowledgeApprovalTests
             Assert.Equal(1, content.RootElement.GetProperty("withheldLocalOnlyCount").GetInt32());
         }
 
+        // A grant limited to one site is not enough: the note needs the permission company wide (AI-D87).
+        authority.GrantSiteScoped(ErpPermissions.WorkNotesWrite);
+        Assert.Equal(AiToolOutcomeV1.NotFound, (await new ReleaseKnowledgeLookupAiTool(new FixedAiReleaseKnowledgeSource(package), approvals,
+            authority, new FixedTime(Now)).ReadAsync(byId, Context(Company))).Outcome);
+
         authority.Grant(ErpPermissions.WorkNotesWrite);
         var granted = await tool.ReadAsync(byId, Context(Company));
         Assert.Equal(AiToolOutcomeV1.Succeeded, granted.Outcome);
@@ -791,13 +796,24 @@ public sealed class AiKnowledgeApprovalTests
     private sealed class GrantingAuthority : IErpAuthorityRevalidationService
     {
         private readonly HashSet<string> granted = new(StringComparer.Ordinal);
+        private readonly HashSet<string> siteScoped = new(StringComparer.Ordinal);
         public List<string> Asked { get; } = [];
 
-        public void Grant(string permission) => granted.Add(permission);
+        public void Grant(string permission)
+        {
+            siteScoped.Remove(permission);
+            granted.Add(permission);
+        }
+
+        /// <summary>A grant limited to one site: held, but not company wide.</summary>
+        public void GrantSiteScoped(string permission) => siteScoped.Add(permission);
 
         public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken cancellationToken = default)
         {
             Asked.Add(permission);
+            if (companyId == Company && siteScoped.Contains(permission))
+                return Task.FromResult(new PermissionScope(true, false, new HashSet<string>(["SENTETIK_ROLE"]),
+                    new HashSet<Guid>([Guid.Parse("eeeeeeee-0000-4000-8000-0000000000e1")]), new HashSet<Guid>(), new HashSet<Guid>()));
             return Task.FromResult(granted.Contains(permission) && companyId == Company
                 ? new PermissionScope(true, true, new HashSet<string>(["SENTETIK_ROLE"]), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>())
                 : PermissionScope.Denied);

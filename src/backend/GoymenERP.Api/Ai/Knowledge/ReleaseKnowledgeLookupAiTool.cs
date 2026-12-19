@@ -87,7 +87,8 @@ public sealed partial class ReleaseKnowledgeLookupAiTool(
             candidates = package.Search(query.Keyword!);
         }
 
-        // Fresh permission check per named permission, in the server company; an unregistered name is never granted.
+        // Fresh permission check per named permission, in the server company, company wide like the tool's own gate (AI-D87);
+        // an unregistered name is never granted.
         var granted = new Dictionary<string, bool>(StringComparer.Ordinal);
         var readable = new List<AiReleaseNote>();
         foreach (var note in candidates)
@@ -98,7 +99,8 @@ public sealed partial class ReleaseKnowledgeLookupAiTool(
                 if (!granted.TryGetValue(permission, out var holds))
                 {
                     holds = ErpPermissions.IsKnown(permission)
-                            && (await authority.RevalidatePermissionScopeAsync(permission, context.CompanyId, cancellationToken)).IsGranted;
+                            && await authority.RevalidatePermissionScopeAsync(permission, context.CompanyId, cancellationToken)
+                                is { IsGranted: true, IsCompanyWide: true };
                     granted[permission] = holds;
                 }
 

@@ -98,14 +98,24 @@ public sealed class AiCommandPipeline(
             return await RefuseAsync(caller, null, null, AiCommandStatusV1.Invalid, AiCommandReasonCodesV1.InvalidProposal, null, cancellationToken);
         }
 
-        AiModelPlanV1 plan;
+        // AI-D87: the planner sees only the tools this user may run; the proposal is still re-checked before it runs. A permission
+        // image that cannot be read sends nothing, and it is recorded as an operation failure, not a provider failure.
+        AiModelToolV1[] available;
         try
         {
-            // AI-D87: the planner sees only the tools this user may run; the proposal is still re-checked before it runs.
-            var available = (await GrantedDescriptorsAsync(
+            available = (await AiToolAuthorityFilterV1.GrantedAsync(authority,
                     catalog.Descriptors.Where(descriptor => descriptor.DataClass <= caller.Limits.MaxDataClass), caller.CompanyId, cancellationToken))
                 .Select(descriptor => new AiModelToolV1(descriptor.ToolId, descriptor.Version, descriptor.DataClass, descriptor.FieldAllowlist))
                 .ToArray();
+        }
+        catch (AiToolAuthorityUnavailableException)
+        {
+            return await RefuseAsync(caller, null, null, AiCommandStatusV1.Unavailable, AiCommandReasonCodesV1.PipelineUnavailable, null, cancellationToken);
+        }
+
+        AiModelPlanV1 plan;
+        try
+        {
             plan = await provider.PlanAsync(new AiModelRequestV1(question, available, hint), cancellationToken);
         }
         catch (AiExternalEgressRefusedException)
@@ -1042,7 +1052,8 @@ public sealed class AiCommandPipeline(
                 or AiCommandReasonCodesV1.PreviewHashMismatch or AiCommandReasonCodesV1.PreviewExpired or AiCommandReasonCodesV1.PreviewStale
                 or AiCommandReasonCodesV1.AuthorityChanged =>
                 (SecurityEventTypesV1.AiRequestRefused, SecurityEventReasonCodesV1.AiApprovalMissing),
-            AiCommandReasonCodesV1.OwnerFailed => (SecurityEventTypesV1.AiRequestRefused, SecurityEventReasonCodesV1.OperationFailed),
+            AiCommandReasonCodesV1.OwnerFailed or AiCommandReasonCodesV1.PipelineUnavailable =>
+                (SecurityEventTypesV1.AiRequestRefused, SecurityEventReasonCodesV1.OperationFailed),
             _ => (SecurityEventTypesV1.AiRequestRefused, SecurityEventReasonCodesV1.PolicyRefused),
         };
         await securityEvents.WriteAsync(
@@ -1123,36 +1134,6 @@ public sealed class AiCommandPipeline(
     }
 
     private DateTimeOffset Now() => timeProvider.GetUtcNow().ToUniversalTime();
-
-    /// <summary>The descriptors whose every required permission this user holds company wide (AI-D87).</summary>
-    private async Task<IReadOnlyList<AiToolDescriptorV1>> GrantedDescriptorsAsync(
-        IEnumerable<AiToolDescriptorV1> descriptors, Guid companyId, CancellationToken cancellationToken)
-    {
-        var granted = new Dictionary<string, bool>(StringComparer.Ordinal);
-        var result = new List<AiToolDescriptorV1>();
-        foreach (var descriptor in descriptors)
-        {
-            var all = true;
-            foreach (var permission in descriptor.RequiredPermissions)
-            {
-                if (!granted.TryGetValue(permission, out var held))
-                {
-                    held = IsCompanyWideGrant(await authority.RevalidatePermissionScopeAsync(permission, companyId, cancellationToken));
-                    granted[permission] = held;
-                }
-
-                if (!held)
-                {
-                    all = false;
-                    break;
-                }
-            }
-
-            if (all) result.Add(descriptor);
-        }
-
-        return result;
-    }
 
     private static bool IsCompanyWideGrant(PermissionScope? scope) => scope is { IsGranted: true, IsCompanyWide: true };
 
