@@ -71,6 +71,7 @@ describe('reference list contract', () => {
       'CardStatementPayment',
     )
     expect(decodeReferenceListView('expenseType', { kind: 'ExpenseType', entries: [ENTRY] })?.entries[0]).not.toHaveProperty('purpose')
+    expect(decodeReferenceListView('serviceType', { kind: 'ServiceType', entries: [marked] })).toBeNull()
     for (const purpose of ['Other', null, ''])
       expect(decodeReferenceListView('expenseType', { kind: 'ExpenseType', entries: [{ ...ENTRY, purpose }] })).toBeNull()
   })

@@ -147,12 +147,13 @@ export function normalizeReferenceListName(text: string): string | null {
   return trimmed
 }
 
-function decodeEntry(raw: unknown): ReferenceListEntry | null {
+function decodeEntry(raw: unknown, list: ReferenceListId): ReferenceListEntry | null {
   if (!isRecord(raw)) return null
   const marked = Object.hasOwn(raw, 'purpose')
   if (!hasExactKeys(raw, marked ? [...ENTRY_FIELDS, 'purpose'] : ENTRY_FIELDS)) return null
   const { id, code, name, active, version, recordedBy, recordedAtUtc, purpose } = raw
-  if (marked && !REFERENCE_LIST_PURPOSES.includes(purpose as ReferenceListPurpose)) return null
+  // Only an expense type carries a reserved use (`SettingsReferenceListPurposesV1.AllowedFor`).
+  if (marked && (list !== 'expenseType' || !REFERENCE_LIST_PURPOSES.includes(purpose as ReferenceListPurpose))) return null
   if (!isGuid(id) || !isReferenceListCode(code)) return null
   if (typeof name !== 'string' || normalizeReferenceListName(name) !== name) return null
   if (typeof active !== 'boolean' || typeof version !== 'string' || !POSITIVE_VERSION.test(version)) return null
@@ -172,7 +173,7 @@ export function decodeReferenceListView(list: ReferenceListId, raw: unknown): Re
   const ids = new Set<string>()
   const codes = new Set<string>()
   for (const item of entries) {
-    const entry = decodeEntry(item)
+    const entry = decodeEntry(item, list)
     if (entry === null || ids.has(entry.id) || codes.has(entry.code)) return null
     ids.add(entry.id)
     codes.add(entry.code)
