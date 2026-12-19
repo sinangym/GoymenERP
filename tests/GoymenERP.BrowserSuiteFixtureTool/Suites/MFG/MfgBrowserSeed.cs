@@ -36,6 +36,9 @@ public sealed class MfgBrowserSeed : IBrowserSuiteFixture
     public const string ReaderActor = "mfg-reader";
     /// <summary>MFG-ORD: the close is its own authority — read + close, and no fact permission.</summary>
     public const string CloserActor = "mfg-closer";
+    /// <summary>URT-D2 (U2-d): the plan's preparer never approves it; a separate SENTETIK actor holding only the plan
+    /// read and approve names (and the reads the plan screen needs) approves the plans the recorder prepares.</summary>
+    public const string ApproverActor = "mfg-approver";
     public const string OrganizationActor = "company-a-user";
     public const string CariActor = "group-bootstrap-admin";
     private const int CustomerRole = 1;
@@ -344,8 +347,10 @@ public sealed class MfgBrowserSeed : IBrowserSuiteFixture
             throw new InvalidOperationException(
                 "The customer-owned plan did not capture the exact genuine Product and Settings snapshot.");
         }
+        // URT-D66 / URT-D70: a plan is approved only with a termin not before the Istanbul business day; the recorder keeps it.
+        await EnterTerminAsync(context, CustomerPlanId, customerPlan, "customer-owned-plan-termin", cancellationToken);
         var approvedCustomerPlan = await context.PostJsonAsync(
-            RecorderActor,
+            ApproverActor,
             CompanyGdc,
             $"{ManufacturingPath}/plans/{CustomerPlanId:D}/approval",
             new { expectedVersion = 1 },
@@ -447,8 +452,10 @@ public sealed class MfgBrowserSeed : IBrowserSuiteFixture
             cancellationToken);
         RequireString(plan, "status", "Draft", "Approved");
 
+        // URT-D66 / URT-D70: a plan is approved only with a termin not before the Istanbul business day; the recorder keeps it.
+        await EnterTerminAsync(context, PlanId, plan, "plan-termin", cancellationToken);
         var approved = await context.PostJsonAsync(
-            RecorderActor,
+            ApproverActor,
             CompanyGdc,
             $"{ManufacturingPath}/plans/{PlanId:D}/approval",
             new { expectedVersion = 1 },
@@ -474,6 +481,7 @@ public sealed class MfgBrowserSeed : IBrowserSuiteFixture
             ["recorderActor"] = RecorderActor,
             ["readerActor"] = ReaderActor,
             ["closerActor"] = CloserActor,
+            ["approverActor"] = ApproverActor,
             ["companyId"] = CompanyGdc.ToString("D"),
             ["workCenterId"] = workCenterId.ToString("D"),
             ["orderId"] = OrderId.ToString("D"),
@@ -641,5 +649,28 @@ public sealed class MfgBrowserSeed : IBrowserSuiteFixture
             throw new InvalidOperationException(
                 $"The seed expected {property} in [{string.Join(", ", allowed)}], the API answered '{value}'.");
         }
+    }
+
+    /// <summary>The fixed SENTETIK termin lead from the Istanbul business day (the browser spec's TERMIN_LEAD_DAYS).</summary>
+    private const int TerminLeadDays = 7;
+
+    private static async Task EnterTerminAsync(
+        BrowserSuiteFixtureContext context, Guid planId, JsonElement plan, string step, CancellationToken cancellationToken)
+    {
+        TimeZoneInfo istanbul = TimeZoneInfo.FindSystemTimeZoneById("Europe/Istanbul");
+        DateOnly termin = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, istanbul).DateTime)
+            .AddDays(TerminLeadDays);
+        await context.PostJsonAsync(
+            RecorderActor,
+            CompanyGdc,
+            $"{ManufacturingPath}/plans/{planId:D}/due-date",
+            new
+            {
+                expectedVersion = plan.GetProperty("version").GetInt64(),
+                expectedDueDateRevision = plan.GetProperty("dueDateRevision").GetInt64(),
+                requestedDueDate = termin.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+            },
+            step,
+            cancellationToken);
     }
 }

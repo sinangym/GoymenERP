@@ -460,6 +460,7 @@ class WorkflowTests(unittest.TestCase):
             "recorderActor": "mfg-recorder",
             "readerActor": "mfg-reader",
             "closerActor": "mfg-closer",
+            "approverActor": "mfg-approver",
             "companyId": company_id,
             "workCenterId": "10000000-0000-0000-0000-000000000002",
             "orderId": "10000000-0000-0000-0000-000000000003",
@@ -539,7 +540,7 @@ class WorkflowTests(unittest.TestCase):
                     validator.seed_export("mfg", seed)
 
     def test_mfg_fixture_output_rejects_cross_type_bypasses(self):
-        actor_keys = {"recorderActor", "readerActor", "closerActor"}
+        actor_keys = {"recorderActor", "readerActor", "closerActor", "approverActor"}
         scalar_keys = {
             "issueRollCode", "replayRollCode", "conflictRollCode", "listRollCode",
             "closeRollCode", "planCreateRollCode", "planReplayRollCode", "planRefusalRollCode",

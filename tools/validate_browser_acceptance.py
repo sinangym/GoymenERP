@@ -878,7 +878,7 @@ SUITE_FIXTURE_OUTPUTS: dict[str, frozenset[str]] = {
     # through the real Organization API) and the plan -> approval -> order it writes through the real API.
     # MFG-ORD adds the closer actor; the list and the close need no further seeded row.
     "mfg": frozenset({
-        "recorderActor", "readerActor", "closerActor", "companyId", "workCenterId", "orderId", "rollId",
+        "recorderActor", "readerActor", "closerActor", "approverActor", "companyId", "workCenterId", "orderId", "rollId",
         "issueRollId", "issueRollCode", "replayRollId", "replayRollCode", "conflictRollId",
         "conflictRollCode", "listRollId", "listRollCode", "closeRollId", "closeRollCode",
         "planCreateRollId", "planCreateRollCode", "planReplayRollId", "planReplayRollCode",
@@ -1016,7 +1016,7 @@ def seed_export(suite: str, seed: object) -> str:
                 and int(seed["openItemCount"]) >= 51,
                 "fin01 openItemCount must be a numeric string of at least 51")
         require(seed["companyId"] != seed["otherCompanyId"], "fin01 seed companies must be distinct")
-    mfg_actor_keys = frozenset({"recorderActor", "readerActor", "closerActor"})
+    mfg_actor_keys = frozenset({"recorderActor", "readerActor", "closerActor", "approverActor"})
     mfg_exact_text = {
         "issueRollCode": "SYN-MFG-ROLL-2",
         "replayRollCode": "SYN-MFG-ROLL-3",

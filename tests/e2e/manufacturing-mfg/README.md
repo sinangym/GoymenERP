@@ -31,7 +31,7 @@ MFG plan `/uretim/plan/yeni` ve `/uretim/plan/:planId` (MFG-PLAN-EDIT: taslak d�
 
 ## Girdiler (varsayılan yok)
 - BROWSER-CI sözleşmesi: `BROWSER_E2E_AUTHORIZED_BASE_URL`, `BROWSER_E2E_API_BASE_URL`, `BROWSER_E2E_ARTIFACTS_DIR`, `BROWSER_E2E_JUNIT_FILE`, `BROWSER_E2E_TESTED_COMMIT`.
-- `BROWSER_E2E_MFG_SEED` (JSON): `recorderActor`, `readerActor`, `closerActor`, `companyId`, `workCenterId`, `orderId`, `rollId`.
+- `BROWSER_E2E_MFG_SEED` (JSON): `recorderActor`, `readerActor`, `closerActor`, `approverActor`, `companyId`, `workCenterId`, `orderId`, `rollId`.
   - a2 2. parçanın seed adımı bu değerleri sentetik test-DB grant'leriyle birlikte yazar.
   - recorder: mevcut Manufacturing izinleri ile plan read; plan ekranının gerçek Organization/Inventory
     okumaları, public opening-count komutu ve Product uygunluk ölçümü için gereken mevcut dar izinler, company-wide.
