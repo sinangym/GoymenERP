@@ -54,3 +54,19 @@ Değişmez: tahmini veya kısmi fiş yok; Mikro aktarımı yok; boşluk görün�
 
 ## 5. Mali müşavir için dokuz açık kural ailesi (boş liste)
 S-3 ve 29 satırlık formda bulunmayan kurallar: müşteri iadesi, tedarikçiye ödeme, mahsup, ret ve ters fiş, çek/senet hareketleri, tedarikçiye iade faturası, ödeme planı, kur farkı, banka masraf/komisyon. Boş Excel formu Sinan'a ayrıca verilir; gerçek hesap ve dökümler yalnız yetkili şirket ortamında kalır.
+
+## 6. R7 — eksik eşlemede işlem başına tablo (4. bölümün yerine geçer)
+Ayrım: **gerçekleşmiş ve doğrulanmış dış işlem** kayıt altına alınır ve "muhasebeleşmeyi bekliyor" olarak izlenir; **henüz başlatılmamış ödeme/transfer** taslakta korunur, ilgili adım bekler. Tüm işlemlerin koşulsuz devamı onaylanmadı. Hesaplar ve istisnalar mali müşavir teyidi olmadan kesinleşmez.
+
+| İşlem | Gerçekleşme kanıtı (saklanır: kanıt, şirket, tutar, belge, işlem kimliği) | Eksik eşlemede bekleyen adım | Tekrar güvenliği |
+|---|---|---|---|
+| Satış faturası kesinleşme | Resmî belge (ETTN/no), fatura kimliği | Muhasebe fişi | Aynı kaynak+sürüm için tek fiş; tekrar ikinci cari hareket üretmez |
+| Müşteri iadesi | Kabul edilmiş iade kimliği, resmî iade belgesi | Muhasebe fişi | Tek kesinleşmiş iade, tek cari etki (AG-176) |
+| Alış faturası | Resmî belge, fatura kimliği | Muhasebe fişi | Tek fiş, tek açık borç |
+| Tedarikçi iadesi | İade belgesi + fiziksel çıkış kimliği | Mali iade onayı ayrı; fiş bekler; fazla ödeme engeli (AG-080) | Fiziksel iade tek başına mali iade onayı değildir; ikinci stok çıkışı yok |
+| Gerçekleşmiş banka ödemesi / tahsilat / masraf ödemesi | Banka dekontu veya hareket kimliği, tutar | Muhasebe fişi | Tekrar ikinci nakit hareketi üretmez |
+| **Yeni** ödeme, virman, döviz işlemi | — (henüz gerçekleşmedi) | Güvenli kesinleştirme için zorunlu bilgi eksikse taslak korunur, gönderim/onay/kayıt adımı bekler | Taslak anahtarı korunur; çift gönderim yok |
+| Çek/senet hareketi | Belge no, hareket kimliği | Muhasebe fişi | Tek hareket |
+| Mahsup (eksik fişe bağlı) | — | **Bekler** | — |
+| İlgili şirket/dönem kapanışı | — | **Tam mutabakat olmadan ilerlemez** | — |
+| Mikro aktarımı | — | Eksik kaynak aktarılmaz; tahmini veya kısmi fiş yok | Tek fiş, tek aktarım |

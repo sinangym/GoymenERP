@@ -30,9 +30,25 @@ Kaynak kesim: `claude/tren-13` @ 507943f12443005ab258921eb249856eb6a6723d. Dosya
 | Finance `FinanceOpenItemReadService.EconomicDate.cs`, `FinanceOpenItem*` | Finans dosya sahibi | yok |
 | Platform/cari IBAN dosyaları (AG-034) | D | AG-034 kartındaki kapsam |
 
-**A'nın Satış alanı ↔ E:** A'nın dalı (`claude/baglanti-talepler-20261220` @ e8433d47b0) Sales içinde yalnız ContractCommitment/ShipmentRequest dosyalarına, `SalesDbContext.cs`'e ve `Api/Endpoints/SalesEndpoints.cs`'te iki Map satırına dokunuyor. Yukarıdaki E dosyalarının hiçbirine dokunmuyor. Ortak nokta: `SalesDbContext.cs` (A) ve trende tek seferde yenilenecek Sales pin'leri; E yeni Sales migration'ı yazmaz.
+**A'nın Satış alanı ↔ E (R7 yeniden karşılaştırma):** R6 karşılaştırması eski A sürümü e8433d47b0 ile yapılmıştı. A'nın erken derleme sürümü `62dc74122c1e3222454e43e1548c908c8b8022a7` ve dalın bugünkü ucu `d78dbab5625773bbdb72abf4b66269547db15026` ile yeniden bakıldı: iki sürüm de yukarıdaki E ve Finans dosyalarının **hiçbirine** dokunmuyor. A'nın Sales içindeki ortak noktaları: `SalesDbContext.cs`, `SalesEndpoints.cs` (iki Map satırı) ve d78dbab562'de `SalesDraftService.cs` (iki satırlık kanca) + `SalesDraftService.RevisionRequestFit.cs`. E bu dosyalara yazmaz; E yeni Sales migration'ı yazmaz. E 21 Aralık'ta açıldığında son A ucu yeniden `git ls-remote` ile karşılaştırılır.
 
 **Finans ↔ #1469:** `PartyLedgerService.cs` ve testleri yalnız #1469'da. AG-176.2 #1469 birleşene veya kapanana kadar bekler.
+
+## Yeni yazma sınırı gereken yerler (tam dosya adları; R7 bunu onaylamadı)
+E (AG-176.1, AG-176.3, AG-062):
+- `src/backend/Modules/Sales/GoymenERP.Modules.Sales.Application/SalesCustomerReturnService.cs`
+- `src/backend/Modules/Sales/GoymenERP.Modules.Sales.Domain/CustomerReturns/SalesCustomerReturnCalculator.cs`
+- `src/backend/Modules/Sales/GoymenERP.Modules.Sales.Domain/Invoices/SalesInvoiceCalculator.cs`
+- `src/backend/Modules/Sales/GoymenERP.Modules.Sales.Application/SalesDispatchReadService.cs`
+- `src/frontend/goymen-erp-web/src/sales/invoiceFinalizationContract.ts`
+- `src/frontend/goymen-erp-web/src/sales/customerReturnContract.ts`
+- `src/frontend/goymen-erp-web/src/logistics/customerReturnContract.ts`
+- `src/backend/GoymenERP.Api/Shell/FinanceInvoiceAcceptanceHost.cs` (Shell ortak alanı; açılışta F yığını kontrolü)
+Finans dosya sahibi (AG-176.1 Finans tarafı, AG-176.2):
+- `src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceInvoiceAcceptanceService.cs`
+- `src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceOpenItemReadService.cs`, `FinanceOpenItemReadService.EconomicDate.cs`, `FinanceOpenItemReadService.PartyBalanceTransfers.cs`
+- `src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/PartyLedgerService.cs` — **#1469'un sahipliği korunur; #1469 birleşene veya kapanana kadar ikinci yazan yok.**
+- İlgili testler: `tests/GoymenERP.Sales.UnitTests/**` içindeki iade/fatura hesaplayıcı testleri, `tests/GoymenERP.Finance.UnitTests/FinanceOpenItemReadServiceTests*.cs`, `PartyLedgerServiceTests*.cs` (#1469 sonrası).
 
 ## Tek ek kapsam önerisi (onay bekler; oturumlara iletilmedi)
 1. E'nin bugünkü sınırına şu dosyaların eklenmesi: `SalesCustomerReturnService.cs`, `SalesCustomerReturnCalculator.cs`, `SalesInvoiceCalculator.cs`, `SalesDispatchReadService.cs`, `src/sales/invoiceFinalizationContract.ts`, `src/sales/customerReturnContract.ts`, `src/logistics/customerReturnContract.ts`, `Api/Shell/FinanceInvoiceAcceptanceHost.cs`.
