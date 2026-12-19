@@ -16,7 +16,7 @@
 # Native known/unknown base transfer cost and cancellation/rollback facts: source only; real SQL NOT_RUN.
 # Receipt-line cost identity: +1 theory x2; real SQL acceptance pending.
 # P2-b (YOL-D51): +1 opening batch preview/submit/decision fact; executed locally on SQL Server 2022.
-# YOL-D144 ready stock: +1 source fact; real SQL NOT_RUN here.
+# YOL-D144 ready stock: +1 fact (R2b: base-unit rows, company B, cross-window fingerprint); real SQL executed locally on SQL Server 2022: passed.
 GoymenERP.Api.IntegrationTests.InventoryOpeningLocationPortSqlServerRelationalAcceptanceTests.The_host_port_reads_GDCs_own_hall_active_the_supplier_depot_external_and_company_Bs_location_not_found
 GoymenERP.Api.IntegrationTests.InventoryOpeningProductEligibilitySqlServerRelationalAcceptanceTests.A_kg_card_is_stock_eligible_in_GDC_and_company_B_gets_the_Settings_answer_through_the_port
 GoymenERP.Api.IntegrationTests.InventoryReadApiSqlServerRelationalAcceptanceTests.A_reader_with_both_grants_sees_the_label_and_its_stock_position_by_position

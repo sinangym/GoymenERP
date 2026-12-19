@@ -15,20 +15,9 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence;
 /// allocations so a response is never assembled across a concurrent write. This is an observation,
 /// not a lock or availability promise.
 /// </summary>
-internal sealed class SqlInventoryStockPositionReader(InventoryDbContext db)
-    : IInventoryStockPositionReader, IInventoryBaseUnitStockLabelCounter
+internal sealed partial class SqlInventoryStockPositionReader(InventoryDbContext db)
+    : IInventoryStockPositionReader, IInventoryReadyStockReader
 {
-    /// <summary>
-    /// YOL-D144: how many labels of the company hold a non-zero base-unit balance (pieces, metres…). They are outside the
-    /// kilogram stock-position read; the ready-stock report names the count instead of hiding them.
-    /// </summary>
-    public Task<int> CountBaseUnitStockLabelsAsync(Guid companyId, CancellationToken cancellationToken) =>
-        db.PhysicalBalances.AsNoTracking().OfType<BaseUnitBalanceRow>()
-            .Where(balance => balance.CompanyId == companyId && balance.BaseQuantity != 0m)
-            .Select(balance => balance.LabelId)
-            .Distinct()
-            .CountAsync(cancellationToken);
-
     public async Task<InventoryStockPositionWindow> SearchAsync(
         Guid companyId,
         InventoryStockPositionReadQuery request,

@@ -128,7 +128,8 @@ function Cell({ reportId, column, value, cell }: {
   if (column.kind === 'flag') return <td>{value === 'true' ? T.flagTrue : T.flagFalse}</td>
   const linkText = T.cellLinks[reportId]?.[column.id]
   const to = linkText === undefined ? null : cellLink(reportId, column.id, value, cell)
-  if (to !== null) return <td><Link to={to} title={value}>{linkText}</Link></td>
+  // Each link names its row (the label code) for assistive technology, so the row's links are told apart.
+  if (to !== null) return <td><Link to={to} aria-label={T.cellLinkName(linkText, cell('labelCode'))}>{linkText}</Link></td>
   const label = T.cellValueLabels[reportId]?.[column.id]?.[value]
   if (label !== undefined) return <td>{label}</td>
   if (column.kind === 'instant') return <td><time dateTime={value}>{value}</time></td>
@@ -136,7 +137,14 @@ function Cell({ reportId, column, value, cell }: {
 }
 
 function summaryLabel(id: string) {
-  return id.startsWith('bucketKg:') ? T.bucketPrefix + id.slice('bucketKg:'.length) : T.summaryLabels[id] ?? id
+  if (id.startsWith('bucketKg:')) return T.bucketPrefix + id.slice('bucketKg:'.length)
+  // YOL-D144: a per-unit card ("readyPhysicalBase:m") names its unit as the server sent it.
+  const unit = Object.entries(T.summaryUnitPrefixes).find(([prefix]) => id.startsWith(prefix))
+  return unit === undefined ? T.summaryLabels[id] ?? id : unit[1](id.slice(unit[0].length))
+}
+
+function isCard(reportId: string, id: string) {
+  return (T.summaryCards[reportId] ?? []).includes(id) || (T.summaryCardPrefixes[reportId] ?? []).some((prefix) => id.startsWith(prefix))
 }
 
 function ReportResult({ table, definition, selected, page, onPage, onExport }: {
@@ -145,11 +153,14 @@ function ReportResult({ table, definition, selected, page, onPage, onExport }: {
 }) {
   const shown = definition.columns.map((column, index) => ({ column, index })).filter(({ column }) => selected.includes(column.id))
   const title = T.reports[definition.id] ?? definition.id
-  const highlight = T.rowHighlights[definition.id]
-  // YOL-D144: the summary items a report presents as cards (in the server's values), the rest as the plain list.
+  // The highlight needs its text column on screen (it is a required column; never colour only).
+  const highlight = selected.includes(T.rowHighlights[definition.id]?.column ?? '') ? T.rowHighlights[definition.id] : undefined
+  // YOL-D144: the summary items a report presents as cards (in the server's values), the rest as the plain list. Fixed cards keep
+  // their order; per-unit cards follow in the server's order.
   const cardIds = T.summaryCards[definition.id] ?? []
-  const cards = cardIds.flatMap((id) => table.summary.filter((item) => item.id === id))
-  const listed = table.summary.filter((item) => !cardIds.includes(item.id))
+  const cards = [...cardIds.flatMap((id) => table.summary.filter((item) => item.id === id)),
+    ...table.summary.filter((item) => !cardIds.includes(item.id) && isCard(definition.id, item.id))]
+  const listed = table.summary.filter((item) => !isCard(definition.id, item.id))
   return <>
     {table.rows.length === 0 ? <StateBlock state={{ kind: 'empty-filtered' }} subject={T.subject} />
       : <div className={styles.tableWrap} role="region" aria-label={title} tabIndex={0}>

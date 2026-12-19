@@ -366,9 +366,10 @@ public sealed class ReportingServiceV1(
     /// and — over the labels that record pieces (KLN-D119) — in pieces; they are checked against the rows, never recomputed or
     /// guessed. Each label's figures must keep the screen's identity (physical = available + allocated + blocked) and its
     /// allocations must add up to its allocated kilograms (and pieces); any malformed owner answer fails the whole report (503).
-    /// More labels than one run may read is refused (never a cut list). Base-unit labels (pieces, metres…) are outside the
-    /// kilogram rule: their count is a source status, never zero stock. Rows are ordered by label code and label; a page is a
-    /// slice of that whole list.
+    /// More labels than one run may read is refused (never a cut list). Base-unit labels (pieces, metres…) are listed in their own
+    /// unit ("BaseUnitLabel" rows: unit code and the *Quantity columns, kg columns empty) with the same identity and allocation
+    /// checks, and four cards per unit (Inventory's per-unit totals, checked against the rows; units are never added together or
+    /// converted). Rows are ordered by label code and label; a page is a slice of that whole list.
     /// </summary>
     private async Task<ReportingTableV1> ReadyStockAsync(Actor actor, ReportingReportDefinitionV1 report, ReportingParameterSetV1 set,
         int page, int pageSize, CancellationToken cancellationToken)
@@ -377,14 +378,15 @@ public sealed class ReportingServiceV1(
         RequireStill(actor);
         RequireFound(answer.Outcome, answer.CompanyId, actor);
         if (answer.TooManyLabels) throw new ReportingException(503, ReportingProblemCodesV1.SourceTooManyLabels);
-        if (answer.Totals is not { } totals || answer.BaseUnitLabelsNotListed < 0) throw new ReportingException(503, ReportingProblemCodesV1.SourceUnavailable);
+        if (answer.Totals is not { } totals || answer.BaseUnitLabels is null || answer.BaseUnitTotals is null)
+            throw new ReportingException(503, ReportingProblemCodesV1.SourceUnavailable);
         var labels = new HashSet<Guid>();
         var allocations = new HashSet<Guid>();
         decimal physicalKg = 0, allocatedKg = 0, availableKg = 0, blockedKg = 0;
         long physicalPieces = 0, allocatedPieces = 0, availablePieces = 0, blockedPieces = 0;
         int tracked = 0, incomplete = 0, allocatedLabels = 0;
-        var rows = new List<IReadOnlyList<string?>>();
-        foreach (var label in answer.Labels.OrderBy(label => label.LabelCode, StringComparer.Ordinal).ThenBy(label => label.LabelId))
+        var groups = new List<(string Code, Guid Id, IReadOnlyList<IReadOnlyList<string?>> Rows)>();
+        foreach (var label in answer.Labels)
         {
             if (label.LabelId == Guid.Empty || label.ProductId == Guid.Empty || label.LocationId == Guid.Empty
                 || string.IsNullOrWhiteSpace(label.LabelCode) || !labels.Add(label.LabelId) || !ReadyStockPiecesAreWellFormed(label))
@@ -403,11 +405,8 @@ public sealed class ReportingServiceV1(
             foreach (var allocation in label.Allocations.OrderBy(item => item.SalesOrderId).ThenBy(item => item.AllocationId))
             {
                 var remaining = OwnerNumber(allocation.RemainingKg);
-                var sales = string.Equals(allocation.DemandKind, SalesOrderLineDemand, StringComparison.Ordinal);
-                if (allocation.AllocationId == Guid.Empty || !allocations.Add(allocation.AllocationId) || remaining <= 0
-                    || allocation.RemainingPieces < 0 || (allocation.DemandKind is not null && string.IsNullOrWhiteSpace(allocation.DemandKind))
-                    || sales != (allocation.SalesOrderId is not null) || sales != (allocation.SalesOrderLineId is not null)
-                    || allocation.SalesOrderId == Guid.Empty || allocation.SalesOrderLineId == Guid.Empty)
+                if (!allocations.Add(allocation.AllocationId) || remaining <= 0 || allocation.RemainingPieces < 0
+                    || !ReadyStockDemandIsWellFormed(allocation.AllocationId, allocation.DemandKind, allocation.SalesOrderId, allocation.SalesOrderLineId))
                     throw new ReportingException(503, ReportingProblemCodesV1.SourceUnavailable);
                 allocationKg += remaining;
                 allocationPieces += allocation.RemainingPieces ?? 0;
@@ -415,7 +414,7 @@ public sealed class ReportingServiceV1(
                 [
                     ReadyStockAllocationRow, label.LabelCode, label.LabelId.ToString("D"), label.ProductId.ToString("D"),
                     label.LocationId.ToString("D"), Flag(true), null, Number(remaining), null, null, null, null,
-                    allocation.RemainingPieces?.ToString(CultureInfo.InvariantCulture), null, null, allocation.DemandKind,
+                    allocation.RemainingPieces?.ToString(CultureInfo.InvariantCulture), null, null, null, null, null, null, null, allocation.DemandKind,
                     allocation.SalesOrderId?.ToString("D"), allocation.SalesOrderLineId?.ToString("D"), allocation.AllocationId.ToString("D"),
                 ]);
             }
@@ -432,23 +431,87 @@ public sealed class ReportingServiceV1(
             }
             else if (label.PieceState == ReadyStockPiecesIncomplete) incomplete++;
             if (allocated > 0) allocatedLabels++;
-            rows.Add(
-            [
-                ReadyStockLabelRow, label.LabelCode, label.LabelId.ToString("D"), label.ProductId.ToString("D"), label.LocationId.ToString("D"),
-                Flag(allocated > 0), Number(physical), Number(allocated), Number(available), Number(blocked), label.PieceState,
-                Pieces(label.PhysicalPieces), Pieces(label.AllocatedPieces), Pieces(label.AvailablePieces), Pieces(label.BlockedPieces),
-                null, null, null, null,
-            ]);
-            rows.AddRange(allocationRows);
+            var labelRows = new List<IReadOnlyList<string?>>(allocationRows.Count + 1)
+            {
+                new[]
+                {
+                    ReadyStockLabelRow, label.LabelCode, label.LabelId.ToString("D"), label.ProductId.ToString("D"), label.LocationId.ToString("D"),
+                    Flag(allocated > 0), Number(physical), Number(allocated), Number(available), Number(blocked), label.PieceState,
+                    Pieces(label.PhysicalPieces), Pieces(label.AllocatedPieces), Pieces(label.AvailablePieces), Pieces(label.BlockedPieces),
+                    null, null, null, null, null, null, null, null, null,
+                },
+            };
+            labelRows.AddRange(allocationRows);
+            groups.Add((label.LabelCode, label.LabelId, labelRows));
         }
 
-        // The owner's cards are the sums of the rows it listed (kilograms over all, pieces over Tracked labels only).
+        // Base-unit labels: each in its own unit; the per-unit sums are kept apart (one unit is never added to another).
+        var units = new Dictionary<Guid, (string Code, int Labels, decimal Physical, decimal Allocated, decimal Available, decimal Blocked)>();
+        foreach (var label in answer.BaseUnitLabels)
+        {
+            if (label.LabelId == Guid.Empty || label.ProductId == Guid.Empty || label.LocationId == Guid.Empty || label.UnitId == Guid.Empty
+                || string.IsNullOrWhiteSpace(label.LabelCode) || string.IsNullOrWhiteSpace(label.UnitCode) || !labels.Add(label.LabelId)
+                || (units.TryGetValue(label.UnitId, out var known) && known.Code != label.UnitCode)
+                || units.Any(unit => unit.Key != label.UnitId && unit.Value.Code == label.UnitCode))
+                throw new ReportingException(503, ReportingProblemCodesV1.SourceUnavailable);
+            var physical = OwnerNumber(label.Physical);
+            var allocated = OwnerNumber(label.Allocated);
+            var available = OwnerNumber(label.Available);
+            var blocked = OwnerNumber(label.Blocked);
+            if (physical <= 0 || allocated < 0 || available < 0 || blocked < 0 || physical != available + allocated + blocked
+                || (allocated > 0) != (label.Allocations.Count > 0))
+                throw new ReportingException(503, ReportingProblemCodesV1.SourceUnavailable);
+            decimal allocationQuantity = 0;
+            var allocationRows = new List<IReadOnlyList<string?>>(label.Allocations.Count);
+            foreach (var allocation in label.Allocations.OrderBy(item => item.SalesOrderId).ThenBy(item => item.AllocationId))
+            {
+                var remaining = OwnerNumber(allocation.RemainingQuantity);
+                if (!allocations.Add(allocation.AllocationId) || remaining <= 0
+                    || !ReadyStockDemandIsWellFormed(allocation.AllocationId, allocation.DemandKind, allocation.SalesOrderId, allocation.SalesOrderLineId))
+                    throw new ReportingException(503, ReportingProblemCodesV1.SourceUnavailable);
+                allocationQuantity += remaining;
+                allocationRows.Add(
+                [
+                    ReadyStockAllocationRow, label.LabelCode, label.LabelId.ToString("D"), label.ProductId.ToString("D"),
+                    label.LocationId.ToString("D"), Flag(true), null, null, null, null, null, null, null, null, null, label.UnitCode, null,
+                    Number(remaining), null, null, allocation.DemandKind, allocation.SalesOrderId?.ToString("D"),
+                    allocation.SalesOrderLineId?.ToString("D"), allocation.AllocationId.ToString("D"),
+                ]);
+            }
+
+            if (allocationQuantity != allocated) throw new ReportingException(503, ReportingProblemCodesV1.SourceUnavailable);
+            var sum = units.TryGetValue(label.UnitId, out var current) ? current
+                : (Code: label.UnitCode, Labels: 0, Physical: 0m, Allocated: 0m, Available: 0m, Blocked: 0m);
+            units[label.UnitId] = (label.UnitCode, sum.Labels + 1, sum.Physical + physical, sum.Allocated + allocated,
+                sum.Available + available, sum.Blocked + blocked);
+            if (allocated > 0) allocatedLabels++;
+            var labelRows = new List<IReadOnlyList<string?>>(allocationRows.Count + 1)
+            {
+                new[]
+                {
+                    ReadyStockBaseUnitLabelRow, label.LabelCode, label.LabelId.ToString("D"), label.ProductId.ToString("D"),
+                    label.LocationId.ToString("D"), Flag(allocated > 0), null, null, null, null, null, null, null, null, null, label.UnitCode,
+                    Number(physical), Number(allocated), Number(available), Number(blocked), null, null, null, null,
+                },
+            };
+            labelRows.AddRange(allocationRows);
+            groups.Add((label.LabelCode, label.LabelId, labelRows));
+        }
+
+        // The owner's cards are the sums of the rows it listed (kilograms over all, pieces over Tracked labels only, each base unit
+        // over its own labels).
         if (OwnerNumber(totals.PhysicalKg) != physicalKg || OwnerNumber(totals.AllocatedKg) != allocatedKg
             || OwnerNumber(totals.AvailableKg) != availableKg || OwnerNumber(totals.BlockedKg) != blockedKg
             || totals.PieceTrackedLabels != tracked || totals.PieceIncompleteLabels != incomplete
             || totals.PhysicalPieces != physicalPieces || totals.AllocatedPieces != allocatedPieces
-            || totals.AvailablePieces != availablePieces || totals.BlockedPieces != blockedPieces)
+            || totals.AvailablePieces != availablePieces || totals.BlockedPieces != blockedPieces
+            || answer.BaseUnitTotals.Count != units.Count
+            || answer.BaseUnitTotals.Select(unit => unit.UnitId).Distinct().Count() != units.Count
+            || !answer.BaseUnitTotals.All(unit => units.TryGetValue(unit.UnitId, out var sum) && sum.Code == unit.UnitCode
+                && sum.Labels == unit.Labels && sum.Physical == OwnerNumber(unit.Physical) && sum.Allocated == OwnerNumber(unit.Allocated)
+                && sum.Available == OwnerNumber(unit.Available) && sum.Blocked == OwnerNumber(unit.Blocked)))
             throw new ReportingException(503, ReportingProblemCodesV1.SourceUnavailable);
+        var rows = groups.OrderBy(group => group.Code, StringComparer.Ordinal).ThenBy(group => group.Id).SelectMany(group => group.Rows).ToArray();
         var skip = (long)(page - 1) * pageSize;
         var slice = rows.Skip((int)Math.Min(skip, int.MaxValue)).Take(pageSize).ToArray();
         var summary = new List<ReportingSummaryItemV1>
@@ -463,19 +526,41 @@ public sealed class ReportingServiceV1(
                 new ReportingSummaryItemV1("readyPhysicalPieces", Count(physicalPieces)), new ReportingSummaryItemV1("readyAllocatedPieces", Count(allocatedPieces)),
                 new ReportingSummaryItemV1("readyAvailablePieces", Count(availablePieces)), new ReportingSummaryItemV1("readyBlockedPieces", Count(blockedPieces)),
             ]);
+        // YOL-D144 ("birimi olan ailelerde adet/metre"): four cards per base unit, keyed by the unit's code, in unit-code order.
+        foreach (var unit in units.Values.OrderBy(unit => unit.Code, StringComparer.Ordinal))
+            summary.AddRange(
+            [
+                new ReportingSummaryItemV1(ReadyBasePhysicalPrefix + unit.Code, Number(unit.Physical)),
+                new ReportingSummaryItemV1(ReadyBaseAllocatedPrefix + unit.Code, Number(unit.Allocated)),
+                new ReportingSummaryItemV1(ReadyBaseAvailablePrefix + unit.Code, Number(unit.Available)),
+                new ReportingSummaryItemV1(ReadyBaseBlockedPrefix + unit.Code, Number(unit.Blocked)),
+            ]);
         summary.AddRange(
         [
             new ReportingSummaryItemV1("labels", Count(labels.Count)), new ReportingSummaryItemV1("allocatedLabels", Count(allocatedLabels)), new ReportingSummaryItemV1("pieceTrackedLabels", Count(tracked)),
-            new ReportingSummaryItemV1("pieceIncompleteLabels", Count(incomplete)), new ReportingSummaryItemV1("pageRows", Count(slice.Length)),
+            new ReportingSummaryItemV1("pieceIncompleteLabels", Count(incomplete)), new ReportingSummaryItemV1("baseUnitLabels", Count(answer.BaseUnitLabels.Count)),
+            new ReportingSummaryItemV1("pageRows", Count(slice.Length)),
         ]);
-        IReadOnlyList<ReportingSummaryItemV1> statuses = answer.BaseUnitLabelsNotListed == 0 ? []
-            : [new ReportingSummaryItemV1("baseUnitLabelsNotListed", Count(answer.BaseUnitLabelsNotListed))];
-        return Table(actor, report, set, slice, page, pageSize, skip + slice.Length < rows.Count, summary, statuses);
+        return Table(actor, report, set, slice, page, pageSize, skip + slice.Length < rows.Length, summary, []);
 
         static string? Pieces(int? value) => value?.ToString(CultureInfo.InvariantCulture);
         static string Count(long value) => value.ToString(CultureInfo.InvariantCulture);
     }
 
+    /// <summary>An allocation names its id; a sales order line allocation names its order and line, any other demand neither.</summary>
+    private static bool ReadyStockDemandIsWellFormed(Guid allocationId, string? demandKind, Guid? salesOrderId, Guid? salesOrderLineId)
+    {
+        var sales = string.Equals(demandKind, SalesOrderLineDemand, StringComparison.Ordinal);
+        return allocationId != Guid.Empty && (demandKind is null || !string.IsNullOrWhiteSpace(demandKind))
+            && sales == (salesOrderId is not null) && sales == (salesOrderLineId is not null)
+            && salesOrderId != Guid.Empty && salesOrderLineId != Guid.Empty;
+    }
+
+    private const string ReadyStockBaseUnitLabelRow = "BaseUnitLabel";
+    private const string ReadyBasePhysicalPrefix = "readyPhysicalBase:";
+    private const string ReadyBaseAllocatedPrefix = "readyAllocatedBase:";
+    private const string ReadyBaseAvailablePrefix = "readyAvailableBase:";
+    private const string ReadyBaseBlockedPrefix = "readyBlockedBase:";
     private const string ReadyStockLabelRow = "Label";
     private const string ReadyStockAllocationRow = "Allocation";
     private const string ReadyStockPiecesNotTracked = "NotTracked";

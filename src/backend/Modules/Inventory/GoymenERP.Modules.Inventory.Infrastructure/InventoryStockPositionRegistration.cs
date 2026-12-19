@@ -2,6 +2,7 @@ using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Inventory.Application;
 using GoymenERP.Modules.Inventory.Infrastructure.Persistence;
+using GoymenERP.Modules.Settings.Application.Contracts.V1;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace GoymenERP.Modules.Inventory.Infrastructure;
@@ -14,11 +15,13 @@ public static class InventoryStockPositionRegistration
         services.AddScoped<InventoryStockPositionService>(CreateService);
         services.AddScoped<IInventoryStockPositionsV1>(provider =>
             provider.GetRequiredService<InventoryStockPositionService>());
-        // YOL-D144: the report centre's ready-stock read over the same capture and component rule (authority-free owner port).
+        // YOL-D144: the report centre's ready-stock read over the same capture and component rule (authority-free owner port);
+        // base-unit labels are named by Settings' unit identity (no permission; absent -> base-unit stock is unavailable).
         services.AddScoped<IInventoryReadyStockReportReadPortV1>(provider =>
         {
             var reader = provider.GetService<InventoryDbContext>() is { } db ? new SqlInventoryStockPositionReader(db) : null;
-            return new InventoryReadyStockReportReadPortV1(provider.GetRequiredService<ICompanyContext>(), reader, reader);
+            return new InventoryReadyStockReportReadPortV1(provider.GetRequiredService<ICompanyContext>(), reader, reader,
+                provider.GetService<ISettingsUnitIdentityCatalogV1>());
         });
         return services;
     }

@@ -97,6 +97,10 @@ public static class ReportingTextsTrV1
         ["allocatedPieces"] = "Tahsisli adet",
         ["availablePieces"] = "Kullanılabilir adet",
         ["blockedPieces"] = "Bloklu adet",
+        ["physicalQuantity"] = "Fiziksel miktar (birimiyle)",
+        ["allocatedQuantity"] = "Tahsisli miktar (birimiyle)",
+        ["availableQuantity"] = "Kullanılabilir miktar (birimiyle)",
+        ["blockedQuantity"] = "Bloklu miktar (birimiyle)",
         ["demandKind"] = "Tahsis türü",
         ["salesOrderId"] = "Sipariş kimliği",
         ["salesOrderLineId"] = "Sipariş satırı kimliği",
@@ -111,7 +115,6 @@ public static class ReportingTextsTrV1
         ["partyStatus"] = "Cari bilgisi",
         ["partyNameStatus"] = "Cari unvanı bilgisi",
         ["baseUnitPositionsNotAged"] = "Yaşlandırmaya dahil edilmeyen temel birimli (adet, metre vb.) stok pozisyonu",
-        ["baseUnitLabelsNotListed"] = "Listeye alınmayan temel birimli (adet, metre vb.) stok etiketi",
     };
 
     private static readonly IReadOnlyDictionary<string, string> PartyBalanceSides = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -164,6 +167,7 @@ public static class ReportingTextsTrV1
                 ["rowKind"] = new Dictionary<string, string>(StringComparer.Ordinal)
                 {
                     ["Label"] = "Etiket",
+                    ["BaseUnitLabel"] = "Temel birimli etiket",
                     ["Allocation"] = "Tahsis",
                 },
                 ["pieceState"] = new Dictionary<string, string>(StringComparer.Ordinal)

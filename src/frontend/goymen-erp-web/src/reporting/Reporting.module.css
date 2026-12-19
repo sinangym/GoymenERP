@@ -13,7 +13,7 @@
 .note { color: var(--goy-ds-color-text-secondary, #48505d); font-size: var(--goy-ds-font-size-md, 0.84375rem); }
 .problem { padding: var(--goy-ds-space-2, 8px); border: 1px solid var(--goy-ds-color-border-danger, #d14343); border-radius: var(--goy-ds-radius-md, 8px); }
 .cards { display: grid; gap: var(--goy-ds-space-2, 8px); grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); margin: 0; padding: 0; list-style: none; }
-.cardValue { display: block; font-size: var(--goy-ds-font-size-lg, 1.125rem); font-variant-numeric: tabular-nums; }
-/* YOL-D144: a highlighted row also carries a text badge in its flag cell (never colour only). */
-.highlighted { background: var(--goy-ds-color-surface-warning, #fff7e0); }
-.badge { font-weight: 600; }
+.cardValue { display: block; font-size: var(--goy-ds-font-size-h2, 1rem); font-variant-numeric: tabular-nums; }
+/* YOL-D144: a highlighted row also carries a text badge in its (required) flag cell, so the mark is never colour only. */
+.highlighted { background: var(--goy-ds-color-accent-soft, #edf1fe); }
+.badge { font-weight: 600; color: var(--goy-ds-color-warning, #8f5400); }

@@ -124,18 +124,24 @@ public sealed class ReportingDomainTests
             ("physicalKg", ReportingColumnKindV1.Number), ("allocatedKg", ReportingColumnKindV1.Number), ("availableKg", ReportingColumnKindV1.Number),
             ("blockedKg", ReportingColumnKindV1.Number), ("pieceState", ReportingColumnKindV1.Text), ("physicalPieces", ReportingColumnKindV1.Number),
             ("allocatedPieces", ReportingColumnKindV1.Number), ("availablePieces", ReportingColumnKindV1.Number),
-            ("blockedPieces", ReportingColumnKindV1.Number), ("demandKind", ReportingColumnKindV1.Text),
-            ("salesOrderId", ReportingColumnKindV1.Identifier), ("salesOrderLineId", ReportingColumnKindV1.Identifier),
+            ("blockedPieces", ReportingColumnKindV1.Number), ("unitCode", ReportingColumnKindV1.Text),
+            ("physicalQuantity", ReportingColumnKindV1.Number), ("allocatedQuantity", ReportingColumnKindV1.Number),
+            ("availableQuantity", ReportingColumnKindV1.Number), ("blockedQuantity", ReportingColumnKindV1.Number),
+            ("demandKind", ReportingColumnKindV1.Text), ("salesOrderId", ReportingColumnKindV1.Identifier), ("salesOrderLineId", ReportingColumnKindV1.Identifier),
             ("allocationId", ReportingColumnKindV1.Identifier),
         }, report.Columns.Select(column => (column.Id, column.Kind)).ToArray());
-        Assert.Equal(["rowKind", "labelId", "allocationId"], ReportingCatalogV1.RequiredColumns(ReportingCatalogV1.ReadyStock));
+        // The highlight flag is required: a highlighted row always carries its "Tahsisli" text (never colour only).
+        Assert.Equal(["rowKind", "labelId", "allocated", "allocationId"], ReportingCatalogV1.RequiredColumns(ReportingCatalogV1.ReadyStock));
         Assert.All(report.Columns, column => Assert.NotEqual(column.Id, ReportingTextsTrV1.Header(column.Id)));
         Assert.Equal(("Fiziksel kg", "Tahsisli kg", "Kullanılabilir kg", "Bloklu kg"),
             (ReportingTextsTrV1.Header("physicalKg"), ReportingTextsTrV1.Header("allocatedKg"), ReportingTextsTrV1.Header("availableKg"),
                 ReportingTextsTrV1.Header("blockedKg")));
         Assert.Equal(("Etiket", "Tahsis", "Satış siparişi"), (ReportingTextsTrV1.CellValue(report.Id, "rowKind", "Label"),
             ReportingTextsTrV1.CellValue(report.Id, "rowKind", "Allocation"), ReportingTextsTrV1.CellValue(report.Id, "demandKind", "sales.order-line")));
-        Assert.StartsWith("Listeye alınmayan temel birimli", ReportingTextsTrV1.SourceStatusLabels["baseUnitLabelsNotListed"]);
+        // Base-unit labels are listed in their own unit (no longer a "not listed" count).
+        Assert.Equal(("Temel birimli etiket", "Birim", "Fiziksel miktar (birimiyle)"), (ReportingTextsTrV1.CellValue(report.Id, "rowKind", "BaseUnitLabel"),
+            ReportingTextsTrV1.Header("unitCode"), ReportingTextsTrV1.Header("physicalQuantity")));
+        Assert.False(ReportingTextsTrV1.SourceStatusLabels.ContainsKey("baseUnitLabelsNotListed"));
     }
 
     [Theory]

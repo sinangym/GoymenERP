@@ -465,7 +465,7 @@ internal sealed class ReportingCounterpartyFinancePartyBalanceSourceV1(IServiceP
 
 /// <summary>
 /// YOL-D144 (Sinan, S-18 / E-23): "Hazır stok" through Inventory's own ready-stock read (the stock-position screen's capture and
-/// component rule; no authority there — the report centre measures the screen's two reads before and after). The company is
+/// component rule for kilogram labels, base-unit labels in their own unit; no authority there — the report centre measures the screen's two reads before and after). The company is
 /// checked before and after the owner call; an answer for another company or a label of another company is Unavailable; more
 /// labels than the owner's bound is TooManyLabels (refused, never cut). A host without the Inventory port answers NotConnected.
 /// </summary>
@@ -483,9 +483,11 @@ internal sealed class ReportingInventoryReadyStockSourceV1(IServiceProvider serv
             case InventoryReadyStockReportOutcomeV1.Denied:
                 return Empty(ReportingSourceOutcomeV1.Denied, companyId);
             case InventoryReadyStockReportOutcomeV1.TooManyLabels when answer.CompanyId == companyId:
-                return new(ReportingSourceOutcomeV1.Found, companyId, [], null, 0, true);
+                return new(ReportingSourceOutcomeV1.Found, companyId, [], null, [], [], true);
             case InventoryReadyStockReportOutcomeV1.Found when answer.CompanyId == companyId && answer.Totals is not null
-                && answer.Labels.All(label => label.Position.CompanyId == companyId):
+                && answer.BaseUnitLabels is not null && answer.BaseUnitTotals is not null
+                && answer.Labels.All(label => label.Position.CompanyId == companyId)
+                && answer.BaseUnitLabels.All(label => label.CompanyId == companyId):
                 break;
             default:
                 return Empty(ReportingSourceOutcomeV1.Unavailable, companyId);
@@ -501,10 +503,16 @@ internal sealed class ReportingInventoryReadyStockSourceV1(IServiceProvider serv
             .ToArray(),
             new ReportingReadyStockTotalsV1(totals.PhysicalKg, totals.BlockedKg, totals.AllocatedKg, totals.AvailableKg, totals.PieceTrackedLabels,
                 totals.PieceIncompleteLabels, totals.PhysicalPieces, totals.BlockedPieces, totals.AllocatedPieces, totals.AvailablePieces),
-            answer.BaseUnitLabelsNotListed, false);
+            answer.BaseUnitLabels.Select(label => new ReportingReadyStockSourceBaseUnitLabelV1(label.LabelId, label.LabelCode, label.ProductId,
+                label.LocationId, label.UnitId, label.UnitCode, label.Physical, label.Blocked, label.Allocated, label.Available,
+                label.Allocations.Select(allocation => new ReportingReadyStockSourceBaseUnitAllocationV1(allocation.AllocationId,
+                    allocation.RemainingQuantity, allocation.DemandKind, allocation.SalesOrderId, allocation.SalesOrderLineId)).ToArray())).ToArray(),
+            answer.BaseUnitTotals.Select(unit => new ReportingReadyStockBaseUnitTotalsV1(unit.UnitId, unit.UnitCode, unit.Labels, unit.Physical,
+                unit.Blocked, unit.Allocated, unit.Available)).ToArray(),
+            false);
     }
 
-    private static ReportingReadyStockSourceV1 Empty(ReportingSourceOutcomeV1 outcome, Guid companyId) => new(outcome, companyId, [], null, 0, false);
+    private static ReportingReadyStockSourceV1 Empty(ReportingSourceOutcomeV1 outcome, Guid companyId) => new(outcome, companyId, [], null, [], [], false);
 }
 
 public static class ReportingRuntimeServiceCollectionExtensions

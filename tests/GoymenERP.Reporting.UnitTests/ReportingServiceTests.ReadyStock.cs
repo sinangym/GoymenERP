@@ -34,9 +34,16 @@ public sealed partial class ReportingServiceTests
         harness.ReadyStock.Labels.Add(ReadyLabelRow(3, "SYN-RS-003", "3", "1", "2", "0", "Incomplete", 5, null, null, 0,
             new ReportingReadyStockSourceAllocationV1(ReadyAllocation(2), "1", null, "manufacturing.plan-input", null, null)));
         harness.ReadyStock.Totals = new("22.125", "2", "5.5", "14.625", 1, 1, 10, 2, 3, 5);
-        harness.ReadyStock.BaseUnitLabelsNotListed = 2;
+        // Base-unit labels in their own unit (metres, pieces), never converted to kilograms.
+        harness.ReadyStock.BaseUnitLabels.Add(new(ReadyLabel(5), "SYN-RS-004", ReadyProduct, ReadyLocation, ReadyPiece, "adet", "10", "0", "0", "10", []));
+        harness.ReadyStock.BaseUnitLabels.Add(new(ReadyLabel(4), "SYN-RS-002M", ReadyProduct, ReadyLocation, ReadyMetre, "m", "15", "2.5", "4", "8.5",
+            [new ReportingReadyStockSourceBaseUnitAllocationV1(ReadyAllocation(3), "4", "sales.order-line", ReadyOrder, ReadyOrderLine)]));
+        harness.ReadyStock.BaseUnitTotals = [new(ReadyPiece, "adet", 1, "10", "0", "0", "10"), new(ReadyMetre, "m", 1, "15", "2.5", "4", "8.5")];
         return harness;
     }
+
+    private static readonly Guid ReadyMetre = Guid.Parse("564b68b4-02a8-5e72-af2a-4f5cb9b91702");
+    private static readonly Guid ReadyPiece = Guid.Parse("5e0cbe45-61cc-541a-834a-366355de36e5");
 
     private static Task<ReportingTableV1> RunReadyStock(ReportingHarness harness, int? page = null, int? pageSize = null) =>
         harness.Service(Reader, ReadyStockRead).RunAsync("ready-stock", new Dictionary<string, string?>(), page, pageSize);
@@ -65,35 +72,52 @@ public sealed partial class ReportingServiceTests
         var table = await RunReadyStock(harness);
         Assert.Equal(new[] { ReportingHarness.Company }, harness.ReadyStock.Asked.ToArray());
         Assert.Equal(ReportingCatalogV1.Find("ready-stock")!.Columns.Select(column => column.Id), table.Columns);
-        Assert.Equal(new[] { "Label", "Label", "Allocation", "Label", "Allocation" }, table.Rows.Select(row => row[0]).ToArray());
-        Assert.Equal(new[] { "SYN-RS-001", "SYN-RS-002", "SYN-RS-002", "SYN-RS-003", "SYN-RS-003" }, table.Rows.Select(row => row[1]).ToArray());
+        Assert.Equal(new[] { "Label", "Label", "Allocation", "BaseUnitLabel", "Allocation", "Label", "Allocation", "BaseUnitLabel" },
+            table.Rows.Select(row => row[0]).ToArray());
+        Assert.Equal(new[] { "SYN-RS-001", "SYN-RS-002", "SYN-RS-002", "SYN-RS-002M", "SYN-RS-002M", "SYN-RS-003", "SYN-RS-003", "SYN-RS-004" },
+            table.Rows.Select(row => row[1]).ToArray());
         // A free label: not highlighted, kilograms only (kg-only label: no piece figure).
         Assert.Equal(new string?[] { "Label", "SYN-RS-001", ReadyLabel(1).ToString("D"), ReadyProduct.ToString("D"), ReadyLocation.ToString("D"),
-            "false", "7", "0", "7", "0", "NotTracked", null, null, null, null, null, null, null, null }, table.Rows[0].ToArray());
+            "false", "7", "0", "7", "0", "NotTracked", null, null, null, null, null, null, null, null, null, null, null, null, null },
+            table.Rows[0].ToArray());
         // An allocated piece-tracking label and its sales allocation row with the order link.
-        Assert.Equal(new string?[] { "true", "12.125", "4.5", "5.625", "2", "Tracked", "10", "3", "5", "2", null, null, null, null },
-            table.Rows[1].Skip(5).ToArray());
+        Assert.Equal(new string?[] { "true", "12.125", "4.5", "5.625", "2", "Tracked", "10", "3", "5", "2", null, null, null, null, null, null, null,
+            null, null }, table.Rows[1].Skip(5).ToArray());
         Assert.Equal(new string?[] { "Allocation", "SYN-RS-002", ReadyLabel(2).ToString("D"), ReadyProduct.ToString("D"), ReadyLocation.ToString("D"),
-            "true", null, "4.5", null, null, null, null, "3", null, null, "sales.order-line", ReadyOrder.ToString("D"), ReadyOrderLine.ToString("D"),
-            ReadyAllocation(1).ToString("D") }, table.Rows[2].ToArray());
+            "true", null, "4.5", null, null, null, null, "3", null, null, null, null, null, null, null, "sales.order-line", ReadyOrder.ToString("D"),
+            ReadyOrderLine.ToString("D"), ReadyAllocation(1).ToString("D") }, table.Rows[2].ToArray());
+        // A base-unit label in its own unit: the kg and piece columns stay empty (never converted), the unit and its four
+        // quantities are set; its allocation row carries the allocated quantity in the same unit and the order link.
+        Assert.Equal(new string?[] { "BaseUnitLabel", "SYN-RS-002M", ReadyLabel(4).ToString("D"), ReadyProduct.ToString("D"), ReadyLocation.ToString("D"),
+            "true", null, null, null, null, null, null, null, null, null, "m", "15", "4", "8.5", "2.5", null, null, null, null }, table.Rows[3].ToArray());
+        Assert.Equal(new string?[] { "Allocation", "SYN-RS-002M", ReadyLabel(4).ToString("D"), ReadyProduct.ToString("D"), ReadyLocation.ToString("D"),
+            "true", null, null, null, null, null, null, null, null, null, "m", null, "4", null, null, "sales.order-line", ReadyOrder.ToString("D"),
+            ReadyOrderLine.ToString("D"), ReadyAllocation(3).ToString("D") }, table.Rows[4].ToArray());
+        Assert.Equal(new string?[] { "false", null, null, null, null, null, null, null, null, null, "adet", "10", "0", "10", "0" },
+            table.Rows[7].Skip(5).Take(15).ToArray());
         // Another demand keeps only its kind (no order link); unknown pieces stay unknown.
-        Assert.Equal(new string?[] { "true", "3", "1", "2", "0", "Incomplete", "5", null, null, "0" }, table.Rows[3].Skip(5).Take(10).ToArray());
-        Assert.Equal(new string?[] { "manufacturing.plan-input", null, null, ReadyAllocation(2).ToString("D") }, table.Rows[4].Skip(15).ToArray());
+        Assert.Equal(new string?[] { "true", "3", "1", "2", "0", "Incomplete", "5", null, null, "0" }, table.Rows[5].Skip(5).Take(10).ToArray());
+        Assert.Equal(new string?[] { "manufacturing.plan-input", null, null, ReadyAllocation(2).ToString("D") }, table.Rows[6].Skip(20).ToArray());
         Assert.Equal(new[]
         {
             new ReportingSummaryItemV1("readyPhysicalKg", "22.125"), new ReportingSummaryItemV1("readyAllocatedKg", "5.5"),
             new ReportingSummaryItemV1("readyAvailableKg", "14.625"), new ReportingSummaryItemV1("readyBlockedKg", "2"),
             new ReportingSummaryItemV1("readyPhysicalPieces", "10"), new ReportingSummaryItemV1("readyAllocatedPieces", "3"),
             new ReportingSummaryItemV1("readyAvailablePieces", "5"), new ReportingSummaryItemV1("readyBlockedPieces", "2"),
-            new ReportingSummaryItemV1("labels", "3"), new ReportingSummaryItemV1("allocatedLabels", "2"),
+            // Four cards per base unit, in unit-code order; metres and pieces are never added together or to kilograms.
+            new ReportingSummaryItemV1("readyPhysicalBase:adet", "10"), new ReportingSummaryItemV1("readyAllocatedBase:adet", "0"),
+            new ReportingSummaryItemV1("readyAvailableBase:adet", "10"), new ReportingSummaryItemV1("readyBlockedBase:adet", "0"),
+            new ReportingSummaryItemV1("readyPhysicalBase:m", "15"), new ReportingSummaryItemV1("readyAllocatedBase:m", "4"),
+            new ReportingSummaryItemV1("readyAvailableBase:m", "8.5"), new ReportingSummaryItemV1("readyBlockedBase:m", "2.5"),
+            new ReportingSummaryItemV1("labels", "5"), new ReportingSummaryItemV1("allocatedLabels", "3"),
             new ReportingSummaryItemV1("pieceTrackedLabels", "1"), new ReportingSummaryItemV1("pieceIncompleteLabels", "1"),
-            new ReportingSummaryItemV1("pageRows", "5"),
+            new ReportingSummaryItemV1("baseUnitLabels", "2"), new ReportingSummaryItemV1("pageRows", "8"),
         }, table.Summary.ToArray());
-        Assert.Equal(new[] { new ReportingSummaryItemV1("baseUnitLabelsNotListed", "2") }, table.SourceStatuses.ToArray());
+        Assert.Empty(table.SourceStatuses);
 
         // A page is a slice of the whole ordered list; the cards stay the whole list's.
         var second = await RunReadyStock(harness, 2, 2);
-        Assert.Equal(new[] { "Allocation", "Label" }, second.Rows.Select(row => row[0]).ToArray());
+        Assert.Equal(new[] { "Allocation", "BaseUnitLabel" }, second.Rows.Select(row => row[0]).ToArray());
         Assert.True(second.HasMore);
         Assert.Contains(new ReportingSummaryItemV1("readyPhysicalKg", "22.125"), second.Summary);
     }
@@ -106,6 +130,8 @@ public sealed partial class ReportingServiceTests
         harness.ReadyStock.Totals = new("7", "0", "0", "7", 0, 0, 0, 0, 0, 0);
         var table = await RunReadyStock(harness);
         Assert.DoesNotContain(table.Summary, item => item.Id.EndsWith("Pieces", StringComparison.Ordinal));
+        Assert.DoesNotContain(table.Summary, item => item.Id.Contains("Base:", StringComparison.Ordinal));
+        Assert.Contains(new ReportingSummaryItemV1("baseUnitLabels", "0"), table.Summary);
         Assert.Empty(table.SourceStatuses);
 
         var empty = new ReportingHarness();
@@ -165,7 +191,44 @@ public sealed partial class ReportingServiceTests
         Assert.Equal(unavailable, await RunWith(source => source.Labels[0] = source.Labels[0] with { PieceState = "Estimated" }));
         Assert.Equal(unavailable, await RunWith(source => source.Totals = source.Totals! with { AvailableKg = "14.6" }));
         Assert.Equal(unavailable, await RunWith(source => source.Totals = source.Totals! with { PhysicalPieces = 15 }));
-        Assert.Equal(unavailable, await RunWith(source => source.BaseUnitLabelsNotListed = -1));
+    }
+
+    [Fact]
+    public async Task A_malformed_base_unit_owner_answer_fails_the_whole_report_closed()
+    {
+        async Task<(int, string)> RunWith(Action<FakeReadyStock> arrange)
+        {
+            var harness = WithReadyStock();
+            arrange(harness.ReadyStock);
+            return await Code(() => RunReadyStock(harness));
+        }
+
+        var unavailable = (503, ReportingProblemCodesV1.SourceUnavailable);
+        Assert.Equal(unavailable, await RunWith(source => source.BaseUnitLabels.Add(source.BaseUnitLabels[0] with { LabelId = ReadyLabel(1) })));
+        Assert.Equal(unavailable, await RunWith(source => source.BaseUnitLabels[0] = source.BaseUnitLabels[0] with { Physical = "0", Available = "0" }));
+        Assert.Equal(unavailable, await RunWith(source => source.BaseUnitLabels[1] = source.BaseUnitLabels[1] with { Available = "9" }));
+        Assert.Equal(unavailable, await RunWith(source => source.BaseUnitLabels[1] = source.BaseUnitLabels[1] with
+        {
+            Allocations = [source.BaseUnitLabels[1].Allocations[0] with { RemainingQuantity = "3" }],
+        }));
+        Assert.Equal(unavailable, await RunWith(source => source.BaseUnitLabels[1] = source.BaseUnitLabels[1] with
+        {
+            Allocations = [source.BaseUnitLabels[1].Allocations[0] with { AllocationId = ReadyAllocation(1) }],
+        }));
+        // A unit named two ways, two units under one code, an empty unit code.
+        Assert.Equal(unavailable, await RunWith(source => source.BaseUnitLabels.Add(source.BaseUnitLabels[1] with
+        {
+            LabelId = ReadyLabel(6), LabelCode = "SYN-RS-006", UnitCode = "metre", Allocations = [], Allocated = "0", Available = "12.5",
+        })));
+        Assert.Equal(unavailable, await RunWith(source => source.BaseUnitLabels[0] = source.BaseUnitLabels[0] with { UnitCode = "m" }));
+        Assert.Equal(unavailable, await RunWith(source => source.BaseUnitLabels[0] = source.BaseUnitLabels[0] with { UnitCode = " " }));
+        // Per-unit cards that are not the sums of that unit's rows, a missing unit, a unit added to another.
+        Assert.Equal(unavailable, await RunWith(source => source.BaseUnitTotals[1] = source.BaseUnitTotals[1] with { Available = "8" }));
+        Assert.Equal(unavailable, await RunWith(source => source.BaseUnitTotals[1] = source.BaseUnitTotals[1] with { Labels = 2 }));
+        Assert.Equal(unavailable, await RunWith(source => source.BaseUnitTotals.RemoveAt(0)));
+        Assert.Equal(unavailable, await RunWith(source => source.BaseUnitTotals =
+            [new(ReadyMetre, "m", 2, "25", "2.5", "4", "18.5")]));
+        Assert.Equal(unavailable, await RunWith(source => source.BaseUnitTotals[0] = source.BaseUnitTotals[0] with { UnitCode = "pcs" }));
     }
 
     [Fact]
@@ -189,10 +252,17 @@ public sealed partial class ReportingServiceTests
         var csv = await harness.Service(Reader, [.. ReadyStockRead, ErpPermissions.ReportingExport]).ExportAsync("ready-stock",
             request with { Format = "csv" });
         var lines = Encoding.UTF8.GetString(csv.Content, 3, csv.Content.Length - 3).Split("\r\n");
-        Assert.Equal("Etiket,Tahsisli kg,Sipariş kimliği,Satır türü,Etiket kimliği,Tahsis kimliği", lines[0]);
-        Assert.Equal($"SYN-RS-002,4.5,{ReadyOrder:D},Tahsis,{ReadyLabel(2):D},{ReadyAllocation(1):D}", lines[3]);
-        Assert.Equal(5, csv.RowCount);
+        Assert.Equal("Etiket,Tahsisli kg,Sipariş kimliği,Satır türü,Etiket kimliği,Tahsisli,Tahsis kimliği", lines[0]);
+        Assert.Equal($"SYN-RS-002,4.5,{ReadyOrder:D},Tahsis,{ReadyLabel(2):D},Evet,{ReadyAllocation(1):D}", lines[3]);
+        Assert.Equal(8, csv.RowCount);
         var xlsx = await harness.Service(Reader, [.. ReadyStockRead, ErpPermissions.ReportingExport]).ExportAsync("ready-stock", request);
-        Assert.Equal(5, xlsx.RowCount);
+        Assert.Equal(8, xlsx.RowCount);
+
+        // A base-unit label exports in its own unit: the unit and its quantity, never a kilogram figure.
+        var units = await harness.Service(Reader, [.. ReadyStockRead, ErpPermissions.ReportingExport]).ExportAsync("ready-stock",
+            request with { Format = "csv", Columns = ["labelCode", "unitCode", "physicalQuantity", "physicalKg"] });
+        var unitLines = Encoding.UTF8.GetString(units.Content, 3, units.Content.Length - 3).Split("\r\n");
+        Assert.Equal("Etiket,Birim,Fiziksel miktar (birimiyle),Fiziksel kg,Satır türü,Etiket kimliği,Tahsisli,Tahsis kimliği", unitLines[0]);
+        Assert.Equal($"SYN-RS-002M,m,15,,Temel birimli etiket,{ReadyLabel(4):D},Evet,", unitLines[4]);
     }
 }

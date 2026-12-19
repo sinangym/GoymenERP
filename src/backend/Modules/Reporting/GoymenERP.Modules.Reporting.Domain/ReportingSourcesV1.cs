@@ -144,7 +144,8 @@ public sealed record ReportingPartyBalanceSourceV1(
 /// <summary>
 /// YOL-D144 (Sinan, S-18 / E-23): "Hazır stok" — every stocked label of the company (finished labels are not listed, KLN-D146)
 /// with the stock-position screen's own components, its recorded piece counts and its active allocations (with the sales order
-/// they belong to), and the four cards over them. Inventory answers all of it with its own rule; the report centre only checks
+/// they belong to), the base-unit labels (pieces, metres…) in their own unit, and the four cards over them (kilograms, pieces,
+/// and per base unit). Inventory answers all of it with its own rule; the report centre only checks
 /// the owner's figures and lays them out (never recomputed).
 /// </summary>
 public interface IReportingReadyStockSourceV1
@@ -199,17 +200,53 @@ public sealed record ReportingReadyStockTotalsV1(
     int AllocatedPieces,
     int AvailablePieces);
 
+/// <summary>One active allocation of a base-unit label, in the label's own unit (see <see cref="ReportingReadyStockSourceAllocationV1"/>).</summary>
+public sealed record ReportingReadyStockSourceBaseUnitAllocationV1(
+    Guid AllocationId,
+    string RemainingQuantity,
+    string? DemandKind,
+    Guid? SalesOrderId,
+    Guid? SalesOrderLineId);
+
+/// <summary>
+/// YOL-D144: one stocked label held in a base unit (pieces, metres…), in its own recorded unit only (<paramref name="UnitCode"/>,
+/// Settings' unit code): physical = free + blocked, available = free − allocated. Never converted to kilograms.
+/// </summary>
+public sealed record ReportingReadyStockSourceBaseUnitLabelV1(
+    Guid LabelId,
+    string LabelCode,
+    Guid ProductId,
+    Guid LocationId,
+    Guid UnitId,
+    string UnitCode,
+    string Physical,
+    string Blocked,
+    string Allocated,
+    string Available,
+    IReadOnlyList<ReportingReadyStockSourceBaseUnitAllocationV1> Allocations);
+
+/// <summary>The owner's four cards of one base unit (over that unit's labels only; units are never added together).</summary>
+public sealed record ReportingReadyStockBaseUnitTotalsV1(
+    Guid UnitId,
+    string UnitCode,
+    int Labels,
+    string Physical,
+    string Blocked,
+    string Allocated,
+    string Available);
+
 /// <summary>
 /// <paramref name="TooManyLabels"/>: the company has more stocked labels than one run may read; the centre refuses (never a cut
-/// list). <paramref name="BaseUnitLabelsNotListed"/>: labels held in a base unit (pieces, metres…) the kilogram stock-position
-/// rule does not cover; shown as a count, never as zero stock.
+/// list). <paramref name="BaseUnitLabels"/>: labels held in a base unit (pieces, metres…), each in its own unit, with their
+/// cards per unit in <paramref name="BaseUnitTotals"/>.
 /// </summary>
 public sealed record ReportingReadyStockSourceV1(
     ReportingSourceOutcomeV1 Outcome,
     Guid CompanyId,
     IReadOnlyList<ReportingReadyStockSourceLabelV1> Labels,
     ReportingReadyStockTotalsV1? Totals,
-    int BaseUnitLabelsNotListed,
+    IReadOnlyList<ReportingReadyStockSourceBaseUnitLabelV1> BaseUnitLabels,
+    IReadOnlyList<ReportingReadyStockBaseUnitTotalsV1> BaseUnitTotals,
     bool TooManyLabels);
 
 /// <summary>The label trace (recall / traceability) as the stock owner walks it.</summary>
@@ -320,7 +357,7 @@ public sealed class ReportingNotConnectedSourcesV1 : IReportingStockAgingSourceV
     IReportingPartyBalanceSourceV1, IReportingReadyStockSourceV1
 {
     Task<ReportingReadyStockSourceV1> IReportingReadyStockSourceV1.ReadAsync(Guid companyId, CancellationToken cancellationToken) =>
-        Task.FromResult(new ReportingReadyStockSourceV1(ReportingSourceOutcomeV1.NotConnected, companyId, [], null, 0, false));
+        Task.FromResult(new ReportingReadyStockSourceV1(ReportingSourceOutcomeV1.NotConnected, companyId, [], null, [], [], false));
 
     Task<ReportingPartyBalanceSourceV1> IReportingPartyBalanceSourceV1.ReadAsync(Guid companyId, CancellationToken cancellationToken) =>
         Task.FromResult(new ReportingPartyBalanceSourceV1(ReportingSourceOutcomeV1.NotConnected, companyId, [], false));
