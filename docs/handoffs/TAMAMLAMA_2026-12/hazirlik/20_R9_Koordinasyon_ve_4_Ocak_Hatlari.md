@@ -543,3 +543,66 @@ Yanıt bekleyen önceki açıklar (yeniden sorulmaz):
 - Finans oturumunun sorumluluk kabulü;
 - #1473 yetki çelişkisi incelemesi;
 - AG-058-11 teslim partisi seçeneği.
+
+## 12. R9 sonrası devir kayıtları (20 Aralık, ~01.20 TR)
+
+### 12.1 op-1 — birleştiren koordinatör
+
+| Alan | Değer |
+|---|---|
+| Kaynak head | `d83458161a23a41bccfbf77dd283aafb2c7fbd7e` |
+| Hedef main | `ca8e2c6c978368757d06db7078b72c3fe6de09a4` |
+| Sonuç | `e0917ca4db55dbd1796c0c48115b00602cb51dc6` |
+| Beyan edilen zaman | ~21.41 UTC |
+| GitHub kaydı (merged_at) | 21.42.47 UTC |
+| Karar kaynağı (beyan) | Issue #1189 yorumları 7872477426 ve 7873315091 |
+
+Koordinatör R8'i görmediğini ve bundan sonra main'e merge etmeyeceğini bildirdi.
+
+### 12.2 op-2 — tren oturumu
+
+| Alan | Değer |
+|---|---|
+| Commit | `7040b66c` |
+| Ebeveynler | ^1 `507943f1`, ^2 `e0917ca4` |
+| Remerge-diff | 0 |
+| Beyan edilen push zamanı | ~21.45 UTC |
+| GitHub activity API | 21.43.28 UTC |
+| Dayanak (beyan) | Koordinatörün 21.42 UTC mesajı ("yalnız tren dalına merge") |
+
+Tren oturumu bu yazımın GOV-D21 dondurması içinde yapıldığını kendisi kabul etti. İşlemi tekrarlamayacağını ve geri almayacağını bildirdi.
+
+### 12.3 Issue #1189 yorum 7875692606 (22.16.55 UTC)
+
+Başka bir oturumun aktardığı "SINAN-CEVAP": "Her main ve tren işlemi önce orkestrasyon oturumuna kaydedilir… Orkestrasyon onaylasın."
+
+- Bu oturumdan doğrulanamadı.
+- R9'da bu oturuma doğrudan verilen talimat: "O-6, main ve tren yazımı için yeni onay yok."
+- Orkestrasyon, Sinan doğrudan teyit edene kadar hiçbir main/tren işlemini onaylamaz.
+
+### 12.4 Tren oturumunun 21 Aralık kuyruğu (kesim 22 Aralık 09.00 UTC)
+
+Sıra:
+
+1. #1488
+2. #1441
+3. #1472
+4. #1440
+5. #1466/#1467
+6. FX (#1470, #1479, #1485)
+7. #1475
+8. UX yığını (#1469, #1474, #1481, #1478, #1484, #1482, #1487)
+9. #1477
+10. Test bloğu (L04 spec, #1483 → #1486)
+11. İP-27 #1450–#1455
+12. tren-13 → main
+
+Durum: onaysız, bekliyor. Sinan'a soruldu.
+
+### 12.5 B
+
+- Yeni uç: `4fcfa7263eddc30565e7b012856fe223e252f650` (taban `b8bb526a`).
+- Yedi dosya değişti. Finance, Work ve migration yok.
+- `PrintJobService.EnqueueAsync`, belge daha önce basılmışsa `DocumentAlreadyPrinted` sonucunu döndürür.
+- Altı güvence örneği yazıldı (`PrintJobServiceTests.Guarantees.cs`); çalıştırılmadı.
+- Sonraki çalıştırma talebinde B'nin tam SHA'sı bu uçtur.
