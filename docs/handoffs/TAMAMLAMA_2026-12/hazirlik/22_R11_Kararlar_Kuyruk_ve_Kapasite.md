@@ -250,8 +250,8 @@ Bu turda bulgu bazında kaynak doğrulaması **yapılmadı**; yalnız kayıt ve 
 
 ### 9.2 UX/menü — AG-181
 
-- `claude/ux-menu-20261208-ag181` @ `e5299e2c976f0293463dff170c4a19d52584c01e` (taban 7040b66c, tek commit; ls-remote ile
-  doğrulandı). Dosyalar: `PaintSelectionEditor.tsx`, `PaintSelectionEditor.test.tsx` (6 test metni), `paintSelectionText.ts`.
+- `claude/ux-menu-20261208-ag181` @ `e5299e2c976f0293463dff170c4a19d52584c01e` (taban 7040b66c; bildirilen ilk commit). 23.56 UTC'de `ls-remote` ucu
+  `03143722b1e910080bca0ffb4ced0755ae2dcbd6` gösteriyor (genişletilmiş kabul için ek commit; içeriği henüz bildirilmedi). Dosyalar: `PaintSelectionEditor.tsx`, `PaintSelectionEditor.test.tsx` (6 test metni), `paintSelectionText.ts`.
   Kök neden: dört alanın girişi yoktu, seçim her alanı null nesneden kuruluyordu. Test, tsc ve lint koşulmadı.
 - Açık: geçersiz alan null gönderiliyor, uyarı var ama kaydı engellemiyor (bağlantı PlanCreatePage/PlanEditForm'da —
   aynı yazarın AG-179 dosyaları; kapsam içi takip). perimeterMm'in sunucu ölçeği teyit edilmedi. Hız yokken kısmi
