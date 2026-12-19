@@ -25,7 +25,8 @@ public sealed class SalesShipmentRequestService(
     ISalesShipmentRequestStore requests,
     ISalesOrderDraftStore orders,
     TimeProvider timeProvider,
-    ISalesOrderDeliveryReadPortV1? deliveries = null) : ISalesShipmentRequestService
+    ISalesOrderDeliveryReadPortV1? deliveries = null,
+    ISalesContractCommitmentStore? determinations = null) : ISalesShipmentRequestService
 {
     private const string WritePermission = SalesPermissionManifestV1.OrdersDeliveryScheduleWrite;
     private const string ReadPermission = SalesPermissionManifestV1.DraftsRead;
@@ -130,6 +131,13 @@ public sealed class SalesShipmentRequestService(
         var draft = await StoreAsync(scope, WritePermission, () => orders.FindDraftAsync(orderId, cancellationToken), cancellationToken)
             ?? throw new SalesDraftServiceException(404, "not_found");
         var line = SalesShipmentRequestLine.Of(draft, orderLineId) ?? throw new SalesDraftServiceException(404, "not_found");
+        if (determinations is not null)
+        {
+            // R6: a line bound to a bağlantı takes requests only up to its determined product quantity.
+            var determined = await StoreAsync(scope, WritePermission,
+                () => determinations.FindLineDeterminationAsync(orderLineId, cancellationToken), cancellationToken);
+            line = line with { DeterminedQuantity = determined };
+        }
         var shippedByLine = needsShipped
             ? await ShippedAsync(scope, WritePermission, orderId, required: true, cancellationToken)
             : null;
@@ -153,6 +161,11 @@ public sealed class SalesShipmentRequestService(
             return await TerminalAsync(scope, envelope, requestHash, commandName, orderLineId,
                 new SalesDraftTerminalRefusal(422, SalesShipmentRequestProblemCodesV1.ExceedsLine, [new("quantity", exception.Code)]),
                 cancellationToken);
+        }
+        catch (SalesRuleException exception) when (exception.Code == SalesRuleCodes.ShipmentRequestAboveDetermination)
+        {
+            // R6: the extra share needs its own product determination revision first (the screen offers it on the same page).
+            throw new SalesDraftServiceException(422, exception.Code, [new("quantity", exception.Code)]);
         }
         catch (SalesRuleException exception) when (exception.Code == SalesRuleCodes.StateConflict)
         {

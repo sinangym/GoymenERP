@@ -26,6 +26,7 @@ const wire = (overrides: Body = {}): Body => ({
   determinedNotShippedQuantity: '25', notShippedQuantity: '85', openShipmentRequestQuantity: '5', version: '3',
   createdBy: 'synthetic-seller',
   createdAtUtc: '2026-12-20T06:00:00+00:00',
+  increaseProposals: [],
   allocations: [{
     allocationId: ALLOCATION, orderId: ORDER, orderLineId: LINE, productId: PRODUCT, revision: 2, quantity: '22', isActive: true,
     revisions: [
@@ -97,5 +98,23 @@ describe('SalesContractCommitmentPanel', () => {
     await waitFor(() => expect(send).toHaveBeenCalledTimes(2))
     const [first, second] = send.mock.calls.map((call: any[]) => call[0] as PendingCommitmentAction)
     expect(second.key).toBe(first.key)
+  })
+
+  it('proposes an increase at the commitment version and offers no decision without the decide capability (R6)', async () => {
+    const send = vi.fn(async (_: PendingCommitmentAction): Promise<OrderCommandOutcome<CommitmentMutation>> => ({ type: 'offline' }))
+    const pending = commitment({ increaseProposals: [{
+      proposalId: '1c1c1c1c-1c1c-4c1c-8c1c-1c1c1c1c1c1c', proposalNo: 1, fromQuantity: '100', toQuantity: '120', state: 'Pending',
+      proposedBy: 'synthetic-seller', proposedAtUtc: '2026-12-20T08:00:00+00:00', reason: null, decidedBy: null, decidedAtUtc: null,
+      decisionReason: null }] })
+    render(<CommitmentView contractId={CONTRACT} commitment={pending} canWrite send={send} onRecorded={vi.fn()} />)
+    expect(screen.queryByRole('button', { name: T.approveIncrease })).toBeNull()
+    expect(screen.queryByTestId(`sales-contract-commitment-${CONTRACT}-propose-increase`)).toBeNull()
+    cleanup()
+
+    render(<CommitmentView contractId={CONTRACT} commitment={commitment()} canWrite send={send} onRecorded={vi.fn()} />)
+    fireEvent.change(screen.getByLabelText(T.increaseQuantity), { target: { value: '120' } })
+    fireEvent.click(screen.getByRole('button', { name: T.proposeIncrease }))
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(1))
+    expect(send.mock.calls[0][0]).toMatchObject({ kind: 'propose-increase', payload: { expectedVersion: '3', quantity: '120', reason: null } })
   })
 })

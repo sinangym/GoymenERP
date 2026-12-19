@@ -277,6 +277,13 @@ public sealed class SalesShipmentRequestLedger
             throw new SalesRuleException(SalesRuleCodes.TooManyLines, $"Bir satır en fazla {MaximumRevisions} sevk talebi sürümü taşır.");
         }
 
+        if (revision.Delta > 0m && line.DeterminedQuantity is { } determined && RequestedQuantity + revision.Delta > determined)
+        {
+            throw new SalesRuleException(SalesRuleCodes.ShipmentRequestAboveDetermination,
+                "Talep, satır için belirlenmiş ürün miktarını aşıyor; ek miktar önce ürün belirleme revizyonuyla onaylanmalı. Belirlenmiş: "
+                + determined.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+
         if (RequestedQuantity + revision.Delta > line.LineQuantity)
         {
             throw new SalesRuleException(SalesRuleCodes.ShipmentRequestExceedsLine,
@@ -409,6 +416,12 @@ public enum SalesShipmentRequestHold
 public sealed record SalesShipmentRequestLine(Guid CompanyId, Guid OrderId, Guid OrderLineId, Guid UnitId, decimal LineQuantity,
     int QuantityScale, bool IsOpen, SalesShipmentRequestHold Hold = SalesShipmentRequestHold.None)
 {
+    /// <summary>
+    /// R6: when the line is bound to a bağlantı, the product quantity determined for it (its allocation's last revision); the line's
+    /// requests never exceed it. Null = the line is not bound (only the line quantity caps).
+    /// </summary>
+    public decimal? DeterminedQuantity { get; init; }
+
     public static SalesShipmentRequestLine? Of(SalesOrderDraft draft, Guid lineId)
     {
         ArgumentNullException.ThrowIfNull(draft);

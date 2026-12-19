@@ -52,6 +52,28 @@ internal sealed class ContractAllocationRevisionRow : ISalesTenantRow
     public string CorrelationId { get; set; } = string.Empty;
 }
 
+/// <summary>
+/// R6: one bağlantı increase proposal (<c>sales.ContractCommitmentIncreases</c>). The facts never change; only the decision moves
+/// once, Pending (1) → Approved (2) | Rejected (3), never by the proposer (CK_ContractCommitmentIncreases_MakerChecker).
+/// </summary>
+internal sealed class ContractCommitmentIncreaseRow : ISalesTenantRow
+{
+    public Guid CompanyId { get; set; }
+    public Guid ProposalId { get; set; }
+    public Guid ContractId { get; set; }
+    public int ProposalNo { get; set; }
+    public decimal FromQuantity { get; set; }
+    public decimal ToQuantity { get; set; }
+    public int State { get; set; }
+    public string ProposedBy { get; set; } = string.Empty;
+    public DateTimeOffset ProposedAtUtc { get; set; }
+    public string? Reason { get; set; }
+    public string? DecidedBy { get; set; }
+    public DateTimeOffset? DecidedAtUtc { get; set; }
+    public string? DecisionReason { get; set; }
+    public string CorrelationId { get; set; } = string.Empty;
+}
+
 /// <summary>AG-079 (ADR-011 §2–§8): the commitment commands' own attempt records (append-only).</summary>
 internal sealed class ContractCommitmentAttemptRow : ISalesTenantRow
 {
@@ -86,13 +108,29 @@ public sealed partial class SalesDbContext
     /// <summary>CK_ContractCommitmentAttempts_Command: only the commitment's own versioned commands record here.</summary>
     internal const string ContractCommitmentAttemptCommandConstraint =
         "[CommandName] IN (N'" + SalesContractCommitmentCommands.RecordV1 + "', N'" + SalesContractCommitmentCommands.BindV1 + "', N'"
-        + SalesContractCommitmentCommands.ReviseV1 + "', N'" + SalesContractCommitmentCommands.WithdrawV1 + "')";
+        + SalesContractCommitmentCommands.ReviseV1 + "', N'" + SalesContractCommitmentCommands.WithdrawV1 + "', N'"
+        + SalesContractCommitmentCommands.ProposeIncreaseV1 + "', N'" + SalesContractCommitmentCommands.ApproveIncreaseV1 + "', N'"
+        + SalesContractCommitmentCommands.RejectIncreaseV1 + "')";
 
     /// <summary>CK_ContractCommitmentAttempts_Outcome: a recorded attempt has no refusal; a refusal carries its JSON and is never a record.</summary>
     internal const string ContractCommitmentAttemptOutcomeConstraint =
         "([Outcome] = 1 AND [RefusalJson] IS NULL) "
         + "OR ([Outcome] = 2 AND [RefusalJson] IS NOT NULL AND ISJSON([RefusalJson]) = 1 "
         + "AND [CommandName] <> N'" + SalesContractCommitmentCommands.RecordV1 + "')";
+
+    /// <summary>CK_ContractCommitmentIncreases_State: Pending without a decision; Approved/Rejected with one; a rejection has a reason.</summary>
+    internal const string ContractCommitmentIncreaseStateConstraint =
+        "[ToQuantity] > [FromQuantity] AND [FromQuantity] > 0 AND [ProposalNo] >= 1 AND ("
+        + "([State] = 1 AND [DecidedBy] IS NULL AND [DecidedAtUtc] IS NULL AND [DecisionReason] IS NULL) "
+        + "OR ([State] = 2 AND [DecidedBy] IS NOT NULL AND [DecidedAtUtc] IS NOT NULL AND [DecisionReason] IS NULL) "
+        + "OR ([State] = 3 AND [DecidedBy] IS NOT NULL AND [DecidedAtUtc] IS NOT NULL AND [DecisionReason] IS NOT NULL "
+        + "AND LEN([DecisionReason]) > 0))";
+
+    /// <summary>CK_ContractCommitmentIncreases_MakerChecker (R6): the decider is never the proposer, compared ordinally.</summary>
+    internal const string ContractCommitmentIncreaseMakerCheckerConstraint =
+        "[DecidedBy] IS NULL OR [DecidedBy] COLLATE Latin1_General_100_BIN2 <> [ProposedBy] COLLATE Latin1_General_100_BIN2";
+
+    internal DbSet<ContractCommitmentIncreaseRow> ContractCommitmentIncreases => Set<ContractCommitmentIncreaseRow>();
 
     internal DbSet<ContractCommitmentRow> ContractCommitments => Set<ContractCommitmentRow>();
 
@@ -155,6 +193,36 @@ public sealed partial class SalesDbContext
             .HasPrincipalKey(x => new { x.CompanyId, x.ContractId })
             .OnDelete(DeleteBehavior.Restrict);
         revision.HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);
+
+        var increase = modelBuilder.Entity<ContractCommitmentIncreaseRow>();
+        increase.ToTable("ContractCommitmentIncreases", Schema, table =>
+        {
+            table.HasCheckConstraint("CK_ContractCommitmentIncreases_Identity",
+                "[CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [ProposalId] <> '00000000-0000-0000-0000-000000000000' "
+                + "AND [ContractId] <> '00000000-0000-0000-0000-000000000000' AND LEN([ProposedBy]) > 0 AND LEN([CorrelationId]) > 0");
+            table.HasCheckConstraint("CK_ContractCommitmentIncreases_State", ContractCommitmentIncreaseStateConstraint);
+            table.HasCheckConstraint("CK_ContractCommitmentIncreases_MakerChecker", ContractCommitmentIncreaseMakerCheckerConstraint);
+        });
+        increase.HasKey(x => new { x.CompanyId, x.ProposalId });
+        increase.Property(x => x.FromQuantity).HasPrecision(18, SalesContractCommitment.MaximumQuantityScale);
+        increase.Property(x => x.ToQuantity).HasPrecision(18, SalesContractCommitment.MaximumQuantityScale);
+        increase.Property(x => x.ProposedBy).HasMaxLength(SalesContractCommitment.MaximumActorLength).IsRequired();
+        increase.Property(x => x.DecidedBy).HasMaxLength(SalesContractCommitment.MaximumActorLength);
+        increase.Property(x => x.Reason).HasMaxLength(SalesContractCommitment.MaximumReasonLength);
+        increase.Property(x => x.DecisionReason).HasMaxLength(SalesContractCommitment.MaximumReasonLength);
+        increase.Property(x => x.CorrelationId).HasMaxLength(128).IsRequired();
+        increase.HasIndex(x => new { x.CompanyId, x.ContractId, x.ProposalNo }).IsUnique()
+            .HasDatabaseName("UX_ContractCommitmentIncreases_No");
+        // At most one pending proposal per bağlantı.
+        increase.HasIndex(x => new { x.CompanyId, x.ContractId }).IsUnique().HasFilter("[State] = 1")
+            .HasDatabaseName("UX_ContractCommitmentIncreases_Pending");
+        increase.HasOne<OrganizationCompanyReference>().WithMany().HasForeignKey(x => x.CompanyId)
+            .OnDelete(DeleteBehavior.Restrict);
+        increase.HasOne<ContractCommitmentRow>().WithMany()
+            .HasForeignKey(x => new { x.CompanyId, x.ContractId })
+            .HasPrincipalKey(x => new { x.CompanyId, x.ContractId })
+            .OnDelete(DeleteBehavior.Restrict);
+        increase.HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);
 
         var attempt = modelBuilder.Entity<ContractCommitmentAttemptRow>();
         attempt.ToTable("ContractCommitmentAttempts", Schema, table =>

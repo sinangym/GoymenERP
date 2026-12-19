@@ -21,6 +21,32 @@ public enum SalesContractAllocationChange
     Released = 4,
 }
 
+/// <summary>R6 (Sinan, 19 Dec 2026): the state of one bağlantı increase proposal.</summary>
+public enum SalesContractIncreaseState
+{
+    Pending = 1,
+    Approved = 2,
+    Rejected = 3,
+}
+
+/// <summary>
+/// R6: a commercial revision proposal that raises the bağlantı (e.g. 100 → 120 t). Until it is approved the ceiling stays
+/// <see cref="FromQuantity"/>; the approval applies the difference once; a rejection keeps the old quantity. The proposer never
+/// decides their own proposal. Nothing here creates an order, a shipment or a stock movement.
+/// </summary>
+public sealed record SalesContractIncreaseProposal(
+    Guid ProposalId,
+    int ProposalNo,
+    decimal FromQuantity,
+    decimal ToQuantity,
+    SalesContractIncreaseState State,
+    string ProposedBy,
+    DateTimeOffset ProposedAtUtc,
+    string? Reason,
+    string? DecidedBy,
+    DateTimeOffset? DecidedAtUtc,
+    string? DecisionReason);
+
 /// <summary>
 /// One revision of one allocation. The allocation's identity (<see cref="AllocationId"/>) never changes; every change appends the
 /// next <see cref="Revision"/>; only the LAST revision counts (K-04: "yalnız son geçerli sürüm sayılır"). <see cref="Quantity"/> is
@@ -105,7 +131,154 @@ public sealed class SalesContractCommitment
     public int QuantityScale => MaximumQuantityScale;
 
     /// <summary>The bağlantı quantity (e.g. 100 t).</summary>
-    public decimal CommittedQuantity { get; }
+    public decimal CommittedQuantity { get; private set; }
+
+    private readonly List<SalesContractIncreaseProposal> proposals = [];
+    private readonly HashSet<Guid> changedProposals = [];
+
+    /// <summary>R6: every increase proposal, in number order (decided ones stay).</summary>
+    public IReadOnlyList<SalesContractIncreaseProposal> IncreaseProposals => proposals.AsReadOnly();
+
+    /// <summary>R6: the pending increase, or null. At most one is pending.</summary>
+    public SalesContractIncreaseProposal? PendingIncrease => proposals.FirstOrDefault(item => item.State == SalesContractIncreaseState.Pending);
+
+    /// <summary>The proposals added or decided since this instance was created or restored (what one save writes).</summary>
+    public IReadOnlyList<SalesContractIncreaseProposal> ChangedProposals =>
+        [.. proposals.Where(item => changedProposals.Contains(item.ProposalId))];
+
+    /// <summary>
+    /// R6: proposes raising the bağlantı to <paramref name="toQuantity"/> (above the current quantity, exact). Only one proposal is
+    /// pending at a time. The ceiling does not move until the approval.
+    /// </summary>
+    public SalesContractIncreaseProposal ProposeIncrease(long expectedVersion, Guid proposalId, decimal toQuantity, string actorId,
+        string? reason, DateTimeOffset now)
+    {
+        RequireVersion(expectedVersion);
+        Identity.Require(proposalId, nameof(proposalId));
+        var actor = RequireActor(actorId);
+        if (PendingIncrease is not null)
+        {
+            throw new SalesRuleException(SalesRuleCodes.StateConflict, "Bağlantının bekleyen bir artış önerisi var.");
+        }
+
+        var to = RequirePositive(toQuantity, SalesRuleCodes.ContractCommitmentQuantityInvalid);
+        if (to <= CommittedQuantity)
+        {
+            throw new SalesRuleException(SalesRuleCodes.ContractCommitmentQuantityInvalid,
+                "Artış önerisi mevcut bağlantı miktarından büyük olmalıdır (azaltma bu yolla yapılmaz).");
+        }
+
+        var proposal = new SalesContractIncreaseProposal(proposalId, proposals.Count + 1, CommittedQuantity, to,
+            SalesContractIncreaseState.Pending, actor, now.ToUniversalTime(), RequireReason(reason, required: false), null, null, null);
+        proposals.Add(proposal);
+        changedProposals.Add(proposalId);
+        Step(now);
+        return proposal;
+    }
+
+    /// <summary>
+    /// R6: approves the pending increase. Never by its proposer. Re-checked at approval: the version, that the proposal still starts
+    /// from today's quantity and that the bound total fits. Only the difference is applied, once.
+    /// </summary>
+    public SalesContractIncreaseProposal ApproveIncrease(long expectedVersion, Guid proposalId, string actorId, DateTimeOffset now)
+    {
+        RequireVersion(expectedVersion);
+        var (index, pending, actor) = RequireDecidable(proposalId, actorId);
+        if (pending.FromQuantity != CommittedQuantity || AllocatedQuantity > pending.ToQuantity)
+        {
+            throw new SalesRuleException(SalesRuleCodes.StateConflict,
+                "Artış önerisi bugünkü bağlantıyla uyuşmuyor; otomatik kabul yok, öneri yeniden hazırlanmalı.");
+        }
+
+        var decided = pending with
+        {
+            State = SalesContractIncreaseState.Approved, DecidedBy = actor, DecidedAtUtc = now.ToUniversalTime(), DecisionReason = null,
+        };
+        proposals[index] = decided;
+        changedProposals.Add(proposalId);
+        CommittedQuantity = decided.ToQuantity;
+        Step(now);
+        return decided;
+    }
+
+    /// <summary>R6: rejects the pending increase with a reason (never by its proposer); the bağlantı keeps its quantity.</summary>
+    public SalesContractIncreaseProposal RejectIncrease(long expectedVersion, Guid proposalId, string actorId, string? reason,
+        DateTimeOffset now)
+    {
+        RequireVersion(expectedVersion);
+        var text = RequireReason(reason, required: true);
+        var (index, pending, actor) = RequireDecidable(proposalId, actorId);
+        var decided = pending with
+        {
+            State = SalesContractIncreaseState.Rejected, DecidedBy = actor, DecidedAtUtc = now.ToUniversalTime(), DecisionReason = text,
+        };
+        proposals[index] = decided;
+        changedProposals.Add(proposalId);
+        Step(now);
+        return decided;
+    }
+
+    private (int Index, SalesContractIncreaseProposal Pending, string Actor) RequireDecidable(Guid proposalId, string actorId)
+    {
+        var actor = RequireActor(actorId);
+        var index = proposals.FindIndex(item => item.ProposalId == proposalId);
+        if (index < 0)
+        {
+            throw new SalesRuleException(SalesRuleCodes.ContractAllocationNotFound, "Artış önerisi bu bağlantıda bulunamadı.");
+        }
+
+        var pending = proposals[index];
+        if (pending.State != SalesContractIncreaseState.Pending)
+        {
+            throw new SalesRuleException(SalesRuleCodes.StateConflict, "Artış önerisi zaten karara bağlanmış.");
+        }
+
+        if (string.Equals(pending.ProposedBy, actor, StringComparison.Ordinal))
+        {
+            throw new SalesRuleException(SalesRuleCodes.ContractSelfDecision, "Artışı hazırlayan kendi artışını onaylayamaz ya da reddedemez.");
+        }
+
+        return (index, pending, actor);
+    }
+
+    private void Step(DateTimeOffset now)
+    {
+        UpdatedAtUtc = now.ToUniversalTime();
+        Version = checked(Version + 1);
+    }
+
+    /// <summary>Persistence only: restores the stored increase proposals (validated; the last approved one names today's quantity).</summary>
+    public void RestoreIncreaseProposals(IReadOnlyList<SalesContractIncreaseProposal> stored)
+    {
+        ArgumentNullException.ThrowIfNull(stored);
+        if (proposals.Count != 0 || changedProposals.Count != 0)
+        {
+            throw new InvalidOperationException("Artış önerileri yalnız bir kez geri yüklenir.");
+        }
+
+        var pendingCount = 0;
+        for (var index = 0; index < stored.Count; index++)
+        {
+            var item = stored[index];
+            var consistent = item.ProposalNo == index + 1 && item.ToQuantity > item.FromQuantity && item.FromQuantity > 0m
+                && Enum.IsDefined(item.State) && !string.IsNullOrWhiteSpace(item.ProposedBy)
+                && (item.State == SalesContractIncreaseState.Pending
+                    ? item.DecidedBy is null && item.DecidedAtUtc is null
+                    : item.DecidedBy is { } by && !string.Equals(by, item.ProposedBy, StringComparison.Ordinal) && item.DecidedAtUtc is not null);
+            if (!consistent || (item.State == SalesContractIncreaseState.Pending && ++pendingCount > 1))
+            {
+                throw new InvalidOperationException("Kayıtlı bağlantı artış önerileri tutarsız.");
+            }
+        }
+
+        var lastApproved = stored.LastOrDefault(item => item.State == SalesContractIncreaseState.Approved);
+        if (lastApproved is not null && lastApproved.ToQuantity != CommittedQuantity)
+        {
+            throw new InvalidOperationException("Kayıtlı bağlantı miktarı son onaylı artışla uyuşmuyor.");
+        }
+
+        proposals.AddRange(stored);
+    }
 
     /// <summary>The sum of the LAST revision of every allocation (0 for a withdrawn or released one).</summary>
     public decimal AllocatedQuantity { get; private set; }

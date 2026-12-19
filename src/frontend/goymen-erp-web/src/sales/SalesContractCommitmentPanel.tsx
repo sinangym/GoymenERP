@@ -16,11 +16,15 @@ import { generateOrderAttemptKey, type OrderCommandOutcome } from './orderAttemp
 import { SALES_CONTRACT_CAPABILITY } from './salesContract'
 import {
   bindSalesContractAllocation,
+  decideSalesContractIncrease,
+  proposeSalesContractIncrease,
   fetchSalesContractCommitment,
   recordSalesContractCommitment,
   reviseSalesContractAllocation,
   withdrawSalesContractAllocation,
   type BindAllocationBody,
+  type DecideIncreaseBody,
+  type ProposeIncreaseBody,
   type CommitmentMutation,
   type RecordCommitmentBody,
   type ReviseAllocationBody,
@@ -42,6 +46,15 @@ export type PendingCommitmentAction =
   | { readonly kind: 'bind'; readonly key: string; readonly payload: BindAllocationBody }
   | { readonly kind: 'revise'; readonly key: string; readonly allocationId: string; readonly payload: ReviseAllocationBody }
   | { readonly kind: 'withdraw'; readonly key: string; readonly allocationId: string; readonly payload: WithdrawAllocationBody }
+  | { readonly kind: 'propose-increase'; readonly key: string; readonly payload: ProposeIncreaseBody }
+  | { readonly kind: 'decide-increase'; readonly key: string; readonly proposalId: string; readonly decision: 'approval' | 'rejection';
+      readonly payload: DecideIncreaseBody }
+
+/**
+ * R6: the shell capability for deciding a bağlantı increase. NOT REGISTERED (the permission name is only proposed; which role
+ * decides is NEEDS-SINAN), so the decision buttons stay hidden until the shell publishes it.
+ */
+export const SALES_CONTRACT_INCREASE_DECIDE_CAPABILITY = 'sales.contracts.commitment.increase-approve' as const
 
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const QUANTITY = /^(0|[1-9][0-9]*)(\.[0-9]+)?$/
@@ -59,6 +72,7 @@ export function SalesContractCommitmentPanel({ contractId }: { readonly contract
   const companyId = shell.activeContext?.scopeMode === 'single' ? shell.activeContext.companyId : null
   const canRead = namespace !== null && companyId !== null && hasCapability(shell, SALES_CONTRACT_CAPABILITY.list)
   const canWrite = canRead && hasCapability(shell, SALES_CONTRACT_CAPABILITY.create)
+  const canDecideIncrease = canRead && hasCapability(shell, SALES_CONTRACT_INCREASE_DECIDE_CAPABILITY)
   const boundary = useAuthBoundary()
   const query = useQuery({
     queryKey: [namespace ?? 'no-context', shell.routeEntryGeneration, 'sales-contract-commitment', contractId],
@@ -84,7 +98,11 @@ export function SalesContractCommitmentPanel({ contractId }: { readonly contract
         ? await bindSalesContractAllocation(contractId, action.payload, context)
         : action.kind === 'revise'
           ? await reviseSalesContractAllocation(contractId, action.allocationId, action.payload, context)
-          : await withdrawSalesContractAllocation(contractId, action.allocationId, action.payload, context)
+          : action.kind === 'withdraw'
+            ? await withdrawSalesContractAllocation(contractId, action.allocationId, action.payload, context)
+            : action.kind === 'propose-increase'
+              ? await proposeSalesContractIncrease(contractId, action.payload, context)
+              : await decideSalesContractIncrease(contractId, action.proposalId, action.decision, action.payload, context)
     if (outcome.type === 'http') boundary.report(outcome.status, snapshot)
     return outcome
   }
@@ -106,6 +124,7 @@ export function SalesContractCommitmentPanel({ contractId }: { readonly contract
       contractId={contractId}
       commitment={data.data}
       canWrite={canWrite}
+      canDecideIncrease={canDecideIncrease}
       send={send}
       onRecorded={() => void query.refetch()}
     />
@@ -114,11 +133,12 @@ export function SalesContractCommitmentPanel({ contractId }: { readonly contract
 
 /** The presentational half (tested without the shell): the numbers, the history and the forms. */
 export function CommitmentView({
-  contractId, commitment, canWrite, send, onRecorded,
+  contractId, commitment, canWrite, canDecideIncrease = false, send, onRecorded,
 }: {
   readonly contractId: string
   readonly commitment: SalesContractCommitment | null
   readonly canWrite: boolean
+  readonly canDecideIncrease?: boolean
   readonly send: (action: PendingCommitmentAction) => Promise<OrderCommandOutcome<CommitmentMutation>>
   readonly onRecorded: () => void
 }) {
@@ -131,6 +151,8 @@ export function CommitmentView({
   const [orderId, setOrderId] = useState('')
   const [orderLineId, setOrderLineId] = useState('')
   const [bindQuantity, setBindQuantity] = useState('')
+  const [increase, setIncrease] = useState({ quantity: '', reason: '' })
+  const [decisionReason, setDecisionReason] = useState('')
   const [revision, setRevision] = useState<Readonly<Record<string, { quantity: string; reason: string }>>>({})
   const id = `sales-contract-commitment-${contractId}`
 
@@ -244,6 +266,54 @@ export function CommitmentView({
             </div>
           )}
         </>
+      )}
+      {commitment === null ? null : (
+        <div data-testid={`${id}-increases`}>
+          <h5>{T.increaseHeading}</h5>
+          {commitment.increaseProposals.length === 0 ? <p className={pages.muted}>{T.noIncrease}</p> : (
+            <ul>
+              {commitment.increaseProposals.map((proposal) => (
+                <li key={proposal.proposalId} data-testid={`${id}-increase-${proposal.proposalNo}`}>
+                  {T.increaseFact(proposal.fromQuantity, proposal.toQuantity, T.increaseState[proposal.state], proposal.proposedBy)}
+                  {proposal.decisionReason === null ? null : ` · ${proposal.decisionReason}`}
+                  {proposal.state === 'Pending' && canDecideIncrease ? (
+                    <span className={pages.actions}>
+                      <label htmlFor={`${id}-increase-reason`}>{T.reason}</label>
+                      <input id={`${id}-increase-reason`} value={decisionReason} disabled={locked}
+                        onChange={(event) => setDecisionReason(event.target.value)} />
+                      <Button type="button" variant="primary" disabled={locked} onClick={() => void run({
+                        kind: 'decide-increase', key: generateOrderAttemptKey(), proposalId: proposal.proposalId, decision: 'approval',
+                        payload: { expectedVersion: commitment.version, reason: null } })}>{T.approveIncrease}</Button>
+                      <Button type="button" variant="secondary" disabled={locked} onClick={() => {
+                        if (decisionReason.trim() === '') { setNotice({ text: T.reasonRequired, supportCode: null }); return }
+                        void run({ kind: 'decide-increase', key: generateOrderAttemptKey(), proposalId: proposal.proposalId,
+                          decision: 'rejection', payload: { expectedVersion: commitment.version, reason: decisionReason.trim() } })
+                      }}>{T.rejectIncrease}</Button>
+                    </span>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          )}
+          {canWrite && commitment.increaseProposals.every((proposal) => proposal.state !== 'Pending') ? (
+            <form className={pages.actions} data-testid={`${id}-propose-increase`} onSubmit={(event) => {
+              event.preventDefault()
+              if (!isPositiveQuantity(increase.quantity.trim())) { setNotice({ text: T.invalidQuantity, supportCode: null }); return }
+              void run({ kind: 'propose-increase', key: generateOrderAttemptKey(), payload: {
+                expectedVersion: commitment.version, quantity: increase.quantity.trim(),
+                reason: increase.reason.trim() === '' ? null : increase.reason.trim() } })
+            }}>
+              <label htmlFor={`${formId}-increase-quantity`}>{T.increaseQuantity}</label>
+              <input id={`${formId}-increase-quantity`} inputMode="decimal" value={increase.quantity} disabled={locked}
+                onChange={(event) => setIncrease({ ...increase, quantity: event.target.value })} />
+              <label htmlFor={`${formId}-increase-note`}>{T.reason}</label>
+              <input id={`${formId}-increase-note`} value={increase.reason} disabled={locked}
+                onChange={(event) => setIncrease({ ...increase, reason: event.target.value })} />
+              <Button type="submit" variant="secondary" disabled={locked}>{T.proposeIncrease}</Button>
+            </form>
+          ) : null}
+          <p className={pages.muted}>{T.noAutomaticLine}</p>
+        </div>
       )}
       {canWrite && commitment === null ? (
         <form className={pages.actions} data-testid={`${id}-record`} onSubmit={(event) => {

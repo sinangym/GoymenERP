@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace GoymenERP.Modules.Sales.Infrastructure.Persistence.Migrations
 {
     /// <summary>
-    /// AG-079 / AG-108 (SAT-D524, K-04): the bağlantı ledger, its append-only allocation revisions and the commitment attempts.
+    /// AG-079 / AG-108 (SAT-D524, K-04): the bağlantı ledger, its append-only allocation revisions, the R6 increase proposals and the commitment attempts.
     /// Pure DDL in Up. Down is a forward fix: it refuses (THROW 52621) while any bağlantı is recorded, then drops.
     /// NOTE (this branch): written by hand without the .NET SDK; the <c>.Designer.cs</c> target model and the updated
     /// <c>SalesDbContextModelSnapshot.cs</c> are generated with dotnet-ef on the train head together with the pins.
@@ -143,6 +143,66 @@ namespace GoymenERP.Modules.Sales.Infrastructure.Persistence.Migrations
                         onDelete: ReferentialAction.Restrict);
                 });
 
+            migrationBuilder.CreateTable(
+                name: "ContractCommitmentIncreases",
+                schema: "sales",
+                columns: table => new
+                {
+                    CompanyId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                    ProposalId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                    ContractId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                    ProposalNo = table.Column<int>(type: "int", nullable: false),
+                    FromQuantity = table.Column<decimal>(type: "decimal(18,3)", precision: 18, scale: 3, nullable: false),
+                    ToQuantity = table.Column<decimal>(type: "decimal(18,3)", precision: 18, scale: 3, nullable: false),
+                    State = table.Column<int>(type: "int", nullable: false),
+                    ProposedBy = table.Column<string>(type: "nvarchar(128)", maxLength: 128, nullable: false),
+                    ProposedAtUtc = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: false),
+                    Reason = table.Column<string>(type: "nvarchar(4000)", maxLength: 4000, nullable: true),
+                    DecidedBy = table.Column<string>(type: "nvarchar(128)", maxLength: 128, nullable: true),
+                    DecidedAtUtc = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: true),
+                    DecisionReason = table.Column<string>(type: "nvarchar(4000)", maxLength: 4000, nullable: true),
+                    CorrelationId = table.Column<string>(type: "nvarchar(128)", maxLength: 128, nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_ContractCommitmentIncreases", x => new { x.CompanyId, x.ProposalId });
+                    table.CheckConstraint("CK_ContractCommitmentIncreases_Identity",
+                        "[CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [ProposalId] <> '00000000-0000-0000-0000-000000000000' "
+                        + "AND [ContractId] <> '00000000-0000-0000-0000-000000000000' AND LEN([ProposedBy]) > 0 AND LEN([CorrelationId]) > 0");
+                    table.CheckConstraint("CK_ContractCommitmentIncreases_State", SalesDbContext.ContractCommitmentIncreaseStateConstraint);
+                    table.CheckConstraint("CK_ContractCommitmentIncreases_MakerChecker",
+                        SalesDbContext.ContractCommitmentIncreaseMakerCheckerConstraint);
+                    table.ForeignKey(
+                        name: "FK_ContractCommitmentIncreases_ContractCommitments_CompanyId_ContractId",
+                        columns: x => new { x.CompanyId, x.ContractId },
+                        principalSchema: "sales",
+                        principalTable: "ContractCommitments",
+                        principalColumns: new[] { "CompanyId", "ContractId" },
+                        onDelete: ReferentialAction.Restrict);
+                    table.ForeignKey(
+                        name: "FK_ContractCommitmentIncreases_Companies_CompanyId",
+                        column: x => x.CompanyId,
+                        principalSchema: "organization",
+                        principalTable: "Companies",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
+                });
+
+            migrationBuilder.CreateIndex(
+                name: "UX_ContractCommitmentIncreases_No",
+                schema: "sales",
+                table: "ContractCommitmentIncreases",
+                columns: new[] { "CompanyId", "ContractId", "ProposalNo" },
+                unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "UX_ContractCommitmentIncreases_Pending",
+                schema: "sales",
+                table: "ContractCommitmentIncreases",
+                columns: new[] { "CompanyId", "ContractId" },
+                unique: true,
+                filter: "[State] = 1");
+
             migrationBuilder.CreateIndex(
                 name: "UX_ContractAllocationRevisions_Sequence",
                 schema: "sales",
@@ -176,6 +236,7 @@ namespace GoymenERP.Modules.Sales.Infrastructure.Persistence.Migrations
                 END;
                 """);
 
+            migrationBuilder.DropTable(name: "ContractCommitmentIncreases", schema: "sales");
             migrationBuilder.DropTable(name: "ContractAllocationRevisions", schema: "sales");
             migrationBuilder.DropTable(name: "ContractCommitmentAttempts", schema: "sales");
             migrationBuilder.DropTable(name: "ContractCommitments", schema: "sales");

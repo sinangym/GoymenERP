@@ -31,7 +31,17 @@ public static class SalesContractCommitmentCommands
     /// <summary>POST /api/v1/sales/contracts/{id}/commitment/allocations/{allocationId}/withdrawal — withdraw (reason).</summary>
     public const string WithdrawV1 = "sales.contract.commitment.withdraw.v1";
 
-    public static bool IsCommitmentCommand(string? name) => name is RecordV1 or BindV1 or ReviseV1 or WithdrawV1;
+    /// <summary>R6: POST .../commitment/increases — propose raising the bağlantı (commercial revision proposal).</summary>
+    public const string ProposeIncreaseV1 = "sales.contract.commitment.increase-propose.v1";
+
+    /// <summary>R6: POST .../commitment/increases/{proposalId}/approval.</summary>
+    public const string ApproveIncreaseV1 = "sales.contract.commitment.increase-approve.v1";
+
+    /// <summary>R6: POST .../commitment/increases/{proposalId}/rejection (a reason).</summary>
+    public const string RejectIncreaseV1 = "sales.contract.commitment.increase-reject.v1";
+
+    public static bool IsCommitmentCommand(string? name) => name is RecordV1 or BindV1 or ReviseV1 or WithdrawV1
+        or ProposeIncreaseV1 or ApproveIncreaseV1 or RejectIncreaseV1;
 }
 
 /// <summary>Routes and technical bounds (not policies).</summary>
@@ -41,6 +51,17 @@ public static class SalesContractCommitmentApiV1
     public const string AllocationsPath = "/api/v1/sales/contracts/{id}/commitment/allocations";
     public const string AllocationRevisionsPath = "/api/v1/sales/contracts/{id}/commitment/allocations/{allocationId}/revisions";
     public const string AllocationWithdrawalPath = "/api/v1/sales/contracts/{id}/commitment/allocations/{allocationId}/withdrawal";
+
+    public const string IncreasesPath = "/api/v1/sales/contracts/{id}/commitment/increases";
+    public const string IncreaseApprovalPath = "/api/v1/sales/contracts/{id}/commitment/increases/{proposalId}/approval";
+    public const string IncreaseRejectionPath = "/api/v1/sales/contracts/{id}/commitment/increases/{proposalId}/rejection";
+
+    /// <summary>
+    /// R6 — a PROPOSED permission name for deciding a bağlantı increase. NOT REGISTERED in ErpPermissions (the coordinator adds it on
+    /// the train); until then the approval/rejection answers the code-less 503 <c>permission_unregistered</c>. Which role of the
+    /// sales approval chain holds it is NEEDS-SINAN (no role is guessed; grants are a human gate).
+    /// </summary>
+    public const string IncreaseApprovePermission = "sales.contracts.commitment.increase.approve";
 
     /// <summary>"Bağlantı kalan" report: every commitment of the company with its committed, bound and remaining quantity.</summary>
     public const string RemainingReportPath = "/api/v1/sales/contract-commitments";
@@ -96,6 +117,14 @@ public sealed record BindSalesContractAllocationRequest(string ExpectedVersion, 
 /// <summary>A new revision of an allocation: the commitment's expected version, the new total quantity and an optional reason.</summary>
 public sealed record ReviseSalesContractAllocationRequest(string ExpectedVersion, string Quantity, string? Reason = null);
 
+/// <summary>R6: propose a new (higher) bağlantı quantity at the commitment's expected version, with an optional reason.</summary>
+public sealed record ProposeSalesContractCommitmentIncreaseRequest(string ExpectedVersion, string Quantity, string? Reason = null);
+
+/// <summary>R6: one increase proposal as read.</summary>
+public sealed record SalesContractIncreaseProposalView(Guid ProposalId, int ProposalNo, string FromQuantity, string ToQuantity,
+    string State, string ProposedBy, DateTimeOffset ProposedAtUtc, string? Reason, string? DecidedBy, DateTimeOffset? DecidedAtUtc,
+    string? DecisionReason);
+
 /// <summary>Withdraw an allocation: the commitment's expected version and a required reason.</summary>
 public sealed record WithdrawSalesContractAllocationRequest(string ExpectedVersion, string Reason);
 
@@ -145,7 +174,8 @@ public sealed record SalesContractCommitmentView(
     string Version,
     string CreatedBy,
     DateTimeOffset CreatedAtUtc,
-    IReadOnlyList<SalesContractAllocationView> Allocations);
+    IReadOnlyList<SalesContractAllocationView> Allocations,
+    IReadOnlyList<SalesContractIncreaseProposalView> IncreaseProposals);
 
 public sealed record SalesContractCommitmentListResponse(IReadOnlyList<SalesContractCommitmentView> Items);
 
@@ -190,6 +220,20 @@ public static class SalesContractCommitmentJson
         if (request.Quantity is null || request.Reason?.Length > SalesContractCommitment.MaximumReasonLength)
         {
             throw new JsonException("Invalid revision.");
+        }
+
+        _ = SalesContractJson.ParseDecimal(request.Quantity, positive: true);
+        return request;
+    }
+
+    public static ProposeSalesContractCommitmentIncreaseRequest ReadProposeIncrease(string json)
+    {
+        var request = JsonSerializer.Deserialize<ProposeSalesContractCommitmentIncreaseRequest>(json, SalesDraftJson.Options)
+            ?? throw new JsonException("Request body is required.");
+        RequireVersion(request.ExpectedVersion);
+        if (request.Quantity is null || request.Reason?.Length > SalesContractCommitment.MaximumReasonLength)
+        {
+            throw new JsonException("Invalid increase.");
         }
 
         _ = SalesContractJson.ParseDecimal(request.Quantity, positive: true);
@@ -277,6 +321,9 @@ public interface ISalesContractCommitmentStore
 
     Task<SalesContractCommitment?> FindCommitmentAsync(Guid contractId, CancellationToken cancellationToken = default);
 
+    /// <summary>R6: the last allocation revision quantity of <paramref name="orderLineId"/> (its determined product), or null when unbound.</summary>
+    Task<decimal?> FindLineDeterminationAsync(Guid orderLineId, CancellationToken cancellationToken = default);
+
     /// <summary>The company's commitments, newest first, at most <paramref name="limit"/>.</summary>
     Task<IReadOnlyList<SalesContractCommitment>> ListCommitmentsAsync(int limit, CancellationToken cancellationToken = default);
 }
@@ -299,6 +346,18 @@ public interface ISalesContractCommitmentService
 
     Task<SalesContractCommitmentCommandResult> WithdrawAllocationAsync(Guid contractId, Guid allocationId,
         WithdrawSalesContractAllocationRequest request, SalesCommandMetadata metadata, CancellationToken cancellationToken = default);
+
+    /// <summary>R6: propose raising the bağlantı; the ceiling stays until the approval.</summary>
+    Task<SalesContractCommitmentCommandResult> ProposeIncreaseAsync(Guid contractId, ProposeSalesContractCommitmentIncreaseRequest request,
+        SalesCommandMetadata metadata, CancellationToken cancellationToken = default);
+
+    /// <summary>R6: approve the pending increase (never by its proposer); only the difference is applied, once.</summary>
+    Task<SalesContractCommitmentCommandResult> ApproveIncreaseAsync(Guid contractId, Guid proposalId, SalesDraftStateCommandRequest request,
+        SalesCommandMetadata metadata, CancellationToken cancellationToken = default);
+
+    /// <summary>R6: reject the pending increase with a reason; the bağlantı keeps its quantity.</summary>
+    Task<SalesContractCommitmentCommandResult> RejectIncreaseAsync(Guid contractId, Guid proposalId, SalesDraftStateCommandRequest request,
+        SalesCommandMetadata metadata, CancellationToken cancellationToken = default);
 
     Task<SalesContractCommitmentView> GetCommitmentAsync(Guid contractId, CancellationToken cancellationToken = default);
 

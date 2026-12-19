@@ -143,4 +143,21 @@ public sealed class SalesShipmentRequestLedgerTests
         Assert.Throws<InvalidOperationException>(() =>
             SalesShipmentRequestLedger.Restore(Company, Order, OrderLine, Ton, 20m, T0, 2, T0, ledger.Revisions));
     }
+
+    [Fact]
+    public void A_bound_line_takes_requests_only_up_to_its_determined_product_quantity()
+    {
+        var ledger = Empty();
+        var request = Guid.NewGuid();
+        var bound = Line(30m) with { DeterminedQuantity = 20m };
+        ledger.Request(0, request, bound, 20m, Monday, null, Seller, T0);
+
+        Assert.Equal(SalesRuleCodes.ShipmentRequestAboveDetermination,
+            CodeOf(() => ledger.Revise(1, request, bound, 22m, Monday, null, 0m, Seller, null, T0)));
+        Assert.Equal(20m, ledger.RequestedQuantity);
+
+        // After the product determination is revised to 22 t the same revision is accepted (only +2 t moves).
+        var revised = ledger.Revise(1, request, bound with { DeterminedQuantity = 22m }, 22m, Monday, null, 0m, Seller, null, T0);
+        Assert.Equal(2m, revised.Delta);
+    }
 }

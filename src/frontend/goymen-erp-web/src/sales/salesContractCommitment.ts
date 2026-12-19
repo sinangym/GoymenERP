@@ -42,6 +42,21 @@ export interface SalesContractAllocation {
   readonly revisions: readonly SalesContractAllocationRevision[]
 }
 
+/** R6: one bağlantı increase proposal (the ceiling moves only on approval by someone other than the proposer). */
+export interface SalesContractIncreaseProposal {
+  readonly proposalId: string
+  readonly proposalNo: number
+  readonly fromQuantity: string
+  readonly toQuantity: string
+  readonly state: 'Pending' | 'Approved' | 'Rejected'
+  readonly proposedBy: string
+  readonly proposedAtUtc: string
+  readonly reason: string | null
+  readonly decidedBy: string | null
+  readonly decidedAtUtc: string | null
+  readonly decisionReason: string | null
+}
+
 export interface SalesContractCommitment {
   readonly contractId: string
   readonly contractNo: number
@@ -65,6 +80,7 @@ export interface SalesContractCommitment {
   readonly createdBy: string
   readonly createdAtUtc: string
   readonly allocations: readonly SalesContractAllocation[]
+  readonly increaseProposals: readonly SalesContractIncreaseProposal[]
 }
 
 export interface RecordCommitmentBody { readonly unitId: string; readonly quantity: string }
@@ -125,7 +141,10 @@ function decodeAllocation(value: unknown): SalesContractAllocation | null {
 export function decodeSalesContractCommitment(value: unknown, expectedContractId?: string): SalesContractCommitment | null {
   if (!exact(value, ['contractId', 'contractNo', 'partyId', 'companyAccountId', 'unitId', 'committedQuantity', 'allocatedQuantity',
     'productUndeterminedQuantity', 'shippedQuantity', 'determinedNotShippedQuantity', 'notShippedQuantity',
-    'openShipmentRequestQuantity', 'version', 'createdBy', 'createdAtUtc', 'allocations'])) return null
+    'openShipmentRequestQuantity', 'version', 'createdBy', 'createdAtUtc', 'allocations', 'increaseProposals'])) return null
+  if (!Array.isArray(value.increaseProposals)) return null
+  const proposals = value.increaseProposals.map(decodeProposal)
+  if (proposals.some((item) => item === null)) return null
   const optionalQuantity = (item: unknown) => item === null || isQuantity(item)
   if (!optionalQuantity(value.shippedQuantity) || !optionalQuantity(value.determinedNotShippedQuantity)
     || !optionalQuantity(value.notShippedQuantity) || !optionalQuantity(value.openShipmentRequestQuantity)
@@ -148,8 +167,32 @@ export function decodeSalesContractCommitment(value: unknown, expectedContractId
     notShippedQuantity: value.notShippedQuantity as string | null,
     openShipmentRequestQuantity: value.openShipmentRequestQuantity as string | null, version: value.version, createdBy: value.createdBy, createdAtUtc: value.createdAtUtc,
     allocations: allocations as SalesContractAllocation[],
+    increaseProposals: proposals as SalesContractIncreaseProposal[],
   }
 }
+
+function decodeProposal(value: unknown): SalesContractIncreaseProposal | null {
+  if (!exact(value, ['proposalId', 'proposalNo', 'fromQuantity', 'toQuantity', 'state', 'proposedBy', 'proposedAtUtc', 'reason',
+    'decidedBy', 'decidedAtUtc', 'decisionReason'])) return null
+  if (!isGuid(value.proposalId) || !isPositiveInt(value.proposalNo) || !isQuantity(value.fromQuantity) || !isQuantity(value.toQuantity)
+    || !(value.state === 'Pending' || value.state === 'Approved' || value.state === 'Rejected') || !isText(value.proposedBy)
+    || !isInstant(value.proposedAtUtc) || !(value.reason === null || isText(value.reason))
+    || !(value.decidedBy === null || isText(value.decidedBy)) || !(value.decidedAtUtc === null || isInstant(value.decidedAtUtc))
+    || !(value.decisionReason === null || isText(value.decisionReason))) return null
+  return {
+    proposalId: value.proposalId, proposalNo: value.proposalNo, fromQuantity: value.fromQuantity, toQuantity: value.toQuantity,
+    state: value.state, proposedBy: value.proposedBy, proposedAtUtc: value.proposedAtUtc, reason: value.reason as string | null,
+    decidedBy: value.decidedBy as string | null, decidedAtUtc: value.decidedAtUtc as string | null,
+    decisionReason: value.decisionReason as string | null,
+  }
+}
+
+export const salesContractIncreasesPath = (contractId: string) => `${salesContractCommitmentPath(contractId)}/increases`
+export const salesContractIncreaseDecisionPath = (contractId: string, proposalId: string, decision: 'approval' | 'rejection') =>
+  `${salesContractIncreasesPath(contractId)}/${encodeURIComponent(proposalId)}/${decision}`
+
+export interface ProposeIncreaseBody { readonly expectedVersion: string; readonly quantity: string; readonly reason: string | null }
+export interface DecideIncreaseBody { readonly expectedVersion: string; readonly reason: string | null }
 
 export function decodeSalesContractCommitmentList(value: unknown): readonly SalesContractCommitment[] | null {
   if (!exact(value, ['items']) || !Array.isArray(value.items)) return null
@@ -223,6 +266,19 @@ export const withdrawSalesContractAllocation = (contractId: string, allocationId
   command(salesContractAllocationPath(contractId, allocationId, 'withdrawal'), {
     expectedVersion: body.expectedVersion, reason: body.reason,
   }, STATE_COMMAND_STATUS, contractId, context, signal)
+
+/** R6: propose raising the bağlantı (the ceiling stays until another person approves it). */
+export const proposeSalesContractIncrease = (contractId: string, body: ProposeIncreaseBody, context: CommitmentCommandContext,
+  signal?: AbortSignal) =>
+  command(salesContractIncreasesPath(contractId), { expectedVersion: body.expectedVersion, quantity: body.quantity, reason: body.reason },
+    STATE_COMMAND_STATUS, contractId, context, signal)
+
+/** R6: approve (no reason member) or reject (reason required) the pending increase. */
+export const decideSalesContractIncrease = (contractId: string, proposalId: string, decision: 'approval' | 'rejection',
+  body: DecideIncreaseBody, context: CommitmentCommandContext, signal?: AbortSignal) =>
+  command(salesContractIncreaseDecisionPath(contractId, proposalId, decision),
+    decision === 'approval' ? { expectedVersion: body.expectedVersion } : { expectedVersion: body.expectedVersion, reason: body.reason },
+    STATE_COMMAND_STATUS, contractId, context, signal)
 
 /** Kept for the report screen's future route: the list path of the contracts the report numbers refer to. */
 export const SALES_CONTRACTS_LIST_PATH = SALES_CONTRACTS_PATH

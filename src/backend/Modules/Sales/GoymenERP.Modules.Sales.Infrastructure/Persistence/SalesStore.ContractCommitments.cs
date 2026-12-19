@@ -127,15 +127,49 @@ public sealed partial class SalesStore : ISalesContractCommitmentStore
         var now = timeProvider.GetUtcNow();
         mutate(item, now);
         var appended = item.PendingRevisions;
-        if (appended.Count == 0 || item.Version != versionBefore + 1 || item.ContractId != row.ContractId || item.CompanyId != companyId
+        var proposals = item.ChangedProposals;
+        if ((appended.Count == 0 && proposals.Count != 1) || (appended.Count != 0 && proposals.Count != 0)
+            || item.Version != versionBefore + 1 || item.ContractId != row.ContractId || item.CompanyId != companyId
             || item.Revisions.Count != countBefore + appended.Count
-            || appended.Any(revision => !string.Equals(revision.RecordedBy, actorId, StringComparison.Ordinal)))
+            || appended.Any(revision => !string.Equals(revision.RecordedBy, actorId, StringComparison.Ordinal))
+            || proposals.Any(proposal => !string.Equals(proposal.DecidedBy ?? proposal.ProposedBy, actorId, StringComparison.Ordinal)))
         {
             throw new InvalidOperationException("Bağlantı değişikliği tam olarak bir sürüm ilerletir, aktörün adına sürüm ekler ve kaydı değiştirmez.");
         }
 
         row.AllocatedQuantity = item.AllocatedQuantity;
+        row.CommittedQuantity = item.CommittedQuantity;
         row.UpdatedAtUtc = item.UpdatedAtUtc;
+        foreach (var proposal in proposals)
+        {
+            var stored = await dbContext.ContractCommitmentIncreases
+                .SingleOrDefaultAsync(candidate => candidate.ProposalId == proposal.ProposalId, cancellationToken);
+            if (stored is null)
+            {
+                dbContext.ContractCommitmentIncreases.Add(new ContractCommitmentIncreaseRow
+                {
+                    CompanyId = companyId,
+                    ProposalId = proposal.ProposalId,
+                    ContractId = item.ContractId,
+                    ProposalNo = proposal.ProposalNo,
+                    FromQuantity = proposal.FromQuantity,
+                    ToQuantity = proposal.ToQuantity,
+                    State = (int)proposal.State,
+                    ProposedBy = proposal.ProposedBy,
+                    ProposedAtUtc = proposal.ProposedAtUtc,
+                    Reason = proposal.Reason,
+                    CorrelationId = envelope.CorrelationId.Trim(),
+                });
+            }
+            else
+            {
+                stored.State = (int)proposal.State;
+                stored.DecidedBy = proposal.DecidedBy;
+                stored.DecidedAtUtc = proposal.DecidedAtUtc;
+                stored.DecisionReason = proposal.DecisionReason;
+            }
+        }
+
         row.Version = item.Version;
         var sequence = countBefore;
         foreach (var revision in appended)
@@ -212,6 +246,17 @@ public sealed partial class SalesStore : ISalesContractCommitmentStore
         return row is null ? null : await RestoreCommitmentAsync(row, tracked: false, cancellationToken);
     }
 
+    public async Task<decimal?> FindLineDeterminationAsync(Guid orderLineId, CancellationToken cancellationToken = default)
+    {
+        RequireResolvedCompany();
+        var last = await dbContext.ContractAllocationRevisions.AsNoTracking()
+            .Where(candidate => candidate.OrderLineId == orderLineId)
+            .OrderByDescending(candidate => candidate.Revision)
+            .Select(candidate => (decimal?)candidate.Quantity)
+            .FirstOrDefaultAsync(cancellationToken);
+        return last;
+    }
+
     public async Task<IReadOnlyList<SalesContractCommitment>> ListCommitmentsAsync(int limit, CancellationToken cancellationToken = default)
     {
         RequireResolvedCompany();
@@ -245,11 +290,20 @@ public sealed partial class SalesStore : ISalesContractCommitmentStore
             throw new InvalidOperationException("Kayıtlı bağlantı tahsis sırası kesintili.");
         }
 
-        return SalesContractCommitment.Restore(row.ContractId, row.CompanyId, row.PartyId, row.CompanyAccountId, row.UnitId,
+        var commitment = SalesContractCommitment.Restore(row.ContractId, row.CompanyId, row.PartyId, row.CompanyAccountId, row.UnitId,
             row.CommittedQuantity, row.AllocatedQuantity, row.CreatedBy, row.CreatedAtUtc, row.Version, row.UpdatedAtUtc,
             [.. revisions.Select(candidate => new SalesContractAllocationRevision(candidate.AllocationId, candidate.Revision,
                 candidate.OrderId, candidate.OrderLineId, candidate.ProductId, candidate.Quantity, candidate.Delta,
                 (SalesContractAllocationChange)candidate.Change, candidate.RecordedBy, candidate.RecordedAtUtc, candidate.Reason))]);
+        var increases = await dbContext.ContractCommitmentIncreases.AsNoTracking()
+            .Where(candidate => candidate.ContractId == row.ContractId)
+            .OrderBy(candidate => candidate.ProposalNo)
+            .ToListAsync(cancellationToken);
+        commitment.RestoreIncreaseProposals([.. increases.Select(candidate => new SalesContractIncreaseProposal(candidate.ProposalId,
+            candidate.ProposalNo, candidate.FromQuantity, candidate.ToQuantity, (SalesContractIncreaseState)candidate.State,
+            candidate.ProposedBy, candidate.ProposedAtUtc, candidate.Reason, candidate.DecidedBy, candidate.DecidedAtUtc,
+            candidate.DecisionReason))]);
+        return commitment;
     }
 
     private Task<ContractCommitmentAttemptRow?> FindCommitmentAttemptAsync(string commandName, string keyHash,

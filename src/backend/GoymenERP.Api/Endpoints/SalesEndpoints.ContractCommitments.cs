@@ -50,6 +50,26 @@ public static partial class SalesEndpoints
                     cancellationToken))
             .Accepts<WithdrawSalesContractAllocationRequest>("application/json");
 
+        // R6: the bağlantı increase is a commercial revision proposal; the ceiling stays until a decider who is not the proposer
+        // approves it (the decision permission is a proposed, not yet registered name: 503 until registered).
+        MapCommitmentCommand(contracts, "/{id:guid}/commitment/increases", "ProposeSalesContractCommitmentIncreaseV1",
+            SalesContractCommitmentApiV1.CommandStatus,
+            async (service, id, _, json, metadata, cancellationToken) =>
+                await service.ProposeIncreaseAsync(id, SalesContractCommitmentJson.ReadProposeIncrease(json), metadata, cancellationToken))
+            .Accepts<ProposeSalesContractCommitmentIncreaseRequest>("application/json");
+
+        MapCommitmentCommand(contracts, "/{id:guid}/commitment/increases/{proposalId:guid}/approval",
+            "ApproveSalesContractCommitmentIncreaseV1", SalesContractCommitmentApiV1.CommandStatus,
+            async (service, id, proposalId, json, metadata, cancellationToken) =>
+                await service.ApproveIncreaseAsync(id, proposalId, SalesContractJson.ReadApproval(json), metadata, cancellationToken))
+            .Accepts<SalesDraftStateCommandRequest>("application/json");
+
+        MapCommitmentCommand(contracts, "/{id:guid}/commitment/increases/{proposalId:guid}/rejection",
+            "RejectSalesContractCommitmentIncreaseV1", SalesContractCommitmentApiV1.CommandStatus,
+            async (service, id, proposalId, json, metadata, cancellationToken) =>
+                await service.RejectIncreaseAsync(id, proposalId, SalesContractJson.ReadRejection(json), metadata, cancellationToken))
+            .Accepts<SalesDraftStateCommandRequest>("application/json");
+
         contracts.MapGet("/{id:guid}/commitment", async (
             Guid id,
             HttpContext httpContext,
@@ -128,7 +148,9 @@ public static partial class SalesEndpoints
                 return Results.StatusCode(StatusCodes.Status415UnsupportedMediaType);
             }
 
-            var allocationId = httpContext.Request.RouteValues.TryGetValue("allocationId", out var raw)
+            // The second route id is the allocation's or (R6) the increase proposal's.
+            var allocationId = (httpContext.Request.RouteValues.TryGetValue("allocationId", out var raw)
+                    || httpContext.Request.RouteValues.TryGetValue("proposalId", out raw))
                 && Guid.TryParse(raw?.ToString(), out var parsed) ? parsed : Guid.Empty;
             string json;
             using (var reader = new StreamReader(httpContext.Request.Body, Encoding.UTF8))
@@ -171,7 +193,8 @@ public static partial class SalesEndpoints
             .ProducesErpUnsupportedMediaType()
             .ProducesErpConflict(SalesDraftProblemCodesV1.VersionConflict, SalesDraftProblemCodesV1.StateConflict,
                 SalesContractCommitmentProblemCodesV1.LineAlreadyBound, SalesContractCommitmentProblemCodesV1.AlreadyRecorded,
-                SalesContractCommitmentProblemCodesV1.Missing, SalesDraftProblemCodesV1.SameKeyPayloadMismatch,
+                SalesContractCommitmentProblemCodesV1.Missing, SalesContractProblemCodesV1.SelfDecision,
+                SalesDraftProblemCodesV1.SameKeyPayloadMismatch,
                 SalesDraftProblemCodesV1.ConcurrentChange)
             .ProducesErpUnprocessableEntity("validation_failed", SalesContractCommitmentProblemCodesV1.Exceeded,
                 SalesContractCommitmentProblemCodesV1.QuantityInvalid, SalesContractCommitmentProblemCodesV1.CustomerMismatch,

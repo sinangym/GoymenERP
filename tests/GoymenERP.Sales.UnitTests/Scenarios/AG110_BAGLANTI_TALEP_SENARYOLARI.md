@@ -64,3 +64,19 @@ düşülmez).
   sırası (C9); +2 t ürün belirleme açık onay adımı (B1–B4); A2–A5 senaryolarının revizyon/iptal tarafı.
 - Bekleyen revizyon sırasında mevcut revizyon durum makinesi DEĞİŞTİRİLMEDİ (sipariş iç onayda yine "Hazırlanıyor"a döner);
   Seçenek 3 yalnız sevk talebi okumasında uygulanıyor.
+
+## R6 (Sinan, 19 Aralık) — bu dalda
+
+| # | Durum | Olay | Beklenen | Kod |
+|---|---|---|---|---|
+| R1 | T=100 t | 120 t artış önerilir | Tavan 100 t kalır; önerilen bağlantıya yeni bağlama 100'ü aşamaz | UYGULANDI (domain + test) |
+| R2 | R1 | Hazırlayan kendi artışını onaylar | Reddedilir (maker≠checker), terminal ret kaydedilir | UYGULANDI |
+| R3 | R1 | Başka yetkili onaylar | Sürüm ve "100'den başlıyor mu" yeniden kontrol; yalnız +20 t bir kez; T=120 | UYGULANDI; onay izni ÖNERİLEN ad, kayıtlı değil → 503 (NEEDS-SINAN rol) |
+| R4 | R1 | Ret (gerekçe zorunlu) | T=100 korunur | UYGULANDI |
+| R5 | Artış | — | Sipariş, sevk ya da stok hareketi üretmez | UYGULANDI (hiçbir başka kayda yazmaz) |
+| R6 | Satır bağlı, Ü(satır)=20 | Sevk talebi 22 t | Reddedilir (`sales_shipment_request_above_determination`); önce tahsis 22'ye revize edilir, sonra yalnız +2 t işlenir | UYGULANDI (domain + test) |
+| R7 | Uygun sipariş satırı yok | Ürün belirleme | Otomatik satır AÇILMAZ (DEC-SAL-002); ekran sipariş/revizyon sürecini başlatmayı söyler | UYGULANDI (yalnız metin; sipariş ekranına bağlantı yok) |
+
+Açık: R6'daki "+2 t için açık onay" bu dalda kullanıcının tahsisi açıkça yeni sürümle artırmasıdır; ayrı bir ikinci kişi onayı
+istenip istenmediği NEEDS-SINAN. Onay anında tahsis/sevk/ticari koşulların yeniden kontrolü artış için sürüm + başlangıç miktarı +
+bağlı toplam ile sınırlıdır; sevk ve ticari koşul kontrolü yok.

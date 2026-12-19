@@ -201,4 +201,52 @@ public sealed class SalesContractCommitmentTests
         Assert.Throws<InvalidOperationException>(() => SalesContractCommitment.Restore(commitment.ContractId, Company, Party, Account,
             Ton, 21m, 22m, Seller, T0, 3, T0, commitment.Revisions));
     }
+
+    [Fact]
+    public void An_increase_waits_for_another_persons_approval_and_the_ceiling_stays_until_then()
+    {
+        var commitment = Commitment();
+        commitment.Bind(1, Guid.NewGuid(), Line(100m), 100m, Seller, T0);
+        var proposal = commitment.ProposeIncrease(2, Guid.NewGuid(), 120m, Seller, "SENTETIK ek ihtiyaç", T0);
+
+        Assert.Equal(100m, commitment.CommittedQuantity);
+        Assert.Equal(SalesRuleCodes.ContractCommitmentExceeded,
+            CodeOf(() => commitment.Bind(3, Guid.NewGuid(), Line(10m), 5m, Seller, T0)));
+        Assert.Equal(SalesRuleCodes.ContractSelfDecision,
+            CodeOf(() => commitment.ApproveIncrease(3, proposal.ProposalId, Seller, T0)));
+        Assert.Equal(SalesRuleCodes.StateConflict,
+            CodeOf(() => commitment.ProposeIncrease(3, Guid.NewGuid(), 130m, Seller, null, T0)));
+
+        commitment.ApproveIncrease(3, proposal.ProposalId, Planner, T0);
+
+        Assert.Equal(120m, commitment.CommittedQuantity);
+        Assert.Equal(20m, commitment.Remaining);
+        Assert.Equal(SalesRuleCodes.StateConflict,
+            CodeOf(() => commitment.ApproveIncrease(4, proposal.ProposalId, Planner, T0)));
+    }
+
+    [Fact]
+    public void A_rejected_increase_keeps_the_old_quantity_and_needs_a_reason()
+    {
+        var commitment = Commitment();
+        var proposal = commitment.ProposeIncrease(1, Guid.NewGuid(), 120m, Seller, null, T0);
+
+        Assert.Equal(SalesRuleCodes.ContractReasonRequired,
+            CodeOf(() => commitment.RejectIncrease(2, proposal.ProposalId, Planner, " ", T0)));
+        commitment.RejectIncrease(2, proposal.ProposalId, Planner, "SENTETIK fiyat uymadı", T0);
+
+        Assert.Equal(100m, commitment.CommittedQuantity);
+        Assert.Equal(SalesContractIncreaseState.Rejected, Assert.Single(commitment.IncreaseProposals).State);
+    }
+
+    [Fact]
+    public void An_increase_must_raise_the_quantity()
+    {
+        var commitment = Commitment();
+
+        Assert.Equal(SalesRuleCodes.ContractCommitmentQuantityInvalid,
+            CodeOf(() => commitment.ProposeIncrease(1, Guid.NewGuid(), 100m, Seller, null, T0)));
+        Assert.Equal(SalesRuleCodes.ContractCommitmentQuantityInvalid,
+            CodeOf(() => commitment.ProposeIncrease(1, Guid.NewGuid(), 90m, Seller, null, T0)));
+    }
 }

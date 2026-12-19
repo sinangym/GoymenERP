@@ -2622,11 +2622,19 @@ public sealed partial class SalesDbContext(DbContextOptions<SalesDbContext> opti
                     ContractAttemptRow => [],
                     // AG-079 / AG-108 (SAT-D524): the bağlantı ledger moves only its bound total (the version is the token); the
                     // allocation revisions and the attempts are APPEND-ONLY.
+                    // R6: an approved increase raises the committed quantity (the increase row explains it; checked by the domain).
                     ContractCommitmentRow =>
                     [
-                        nameof(ContractCommitmentRow.AllocatedQuantity), nameof(ContractCommitmentRow.UpdatedAtUtc),
+                        nameof(ContractCommitmentRow.AllocatedQuantity), nameof(ContractCommitmentRow.CommittedQuantity),
+                        nameof(ContractCommitmentRow.UpdatedAtUtc),
                     ],
                     ContractAllocationRevisionRow => [],
+                    // R6: an increase proposal moves only along its one decision.
+                    ContractCommitmentIncreaseRow =>
+                    [
+                        nameof(ContractCommitmentIncreaseRow.State), nameof(ContractCommitmentIncreaseRow.DecidedBy),
+                        nameof(ContractCommitmentIncreaseRow.DecidedAtUtc), nameof(ContractCommitmentIncreaseRow.DecisionReason),
+                    ],
                     ContractCommitmentAttemptRow => [],
                     // AG-109 (DEC-SAL-003): a line's shipment request ledger moves only its requested total (the version is the
                     // token); the request revisions and the attempts are APPEND-ONLY.

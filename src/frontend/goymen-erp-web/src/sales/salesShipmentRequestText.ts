@@ -38,6 +38,8 @@ export const SALES_SHIPMENT_REQUEST_TEXT = {
   failedWithCode: (code: string) => `İşlem kaydedilmedi (${code}).`,
   problem: {
     sales_shipment_request_exceeds_line: 'Satırın sevk talepleri satır miktarını aşamaz; aynı miktar iki talepte kullanılamaz.',
+    sales_shipment_request_above_determination:
+      'Talep, satır için belirlenmiş ürün miktarını aşıyor. Önce bağlantı ekranında ürün belirlemesini (tahsis) yeni sürümle artırın; ek miktar onaylanmadan sevke açılmaz.',
     sales_shipment_request_quantity_invalid: 'Miktar geçersiz ya da ona karşı sevk edilmiş miktarın altında.',
     sales_shipment_request_address_too_long: 'Teslim adresi çok uzun.',
     sales_contract_allocation_unchanged: 'Yeni sürüm hiçbir şeyi değiştirmiyor.',

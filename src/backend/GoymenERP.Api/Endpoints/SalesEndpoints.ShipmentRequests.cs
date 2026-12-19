@@ -127,7 +127,8 @@ public static partial class SalesEndpoints
             .ProducesErpConflict(SalesDraftProblemCodesV1.VersionConflict, SalesDraftProblemCodesV1.StateConflict,
                 SalesDraftProblemCodesV1.SameKeyPayloadMismatch, SalesDraftProblemCodesV1.ConcurrentChange)
             .ProducesErpUnprocessableEntity("validation_failed", SalesShipmentRequestProblemCodesV1.ExceedsLine,
-                SalesShipmentRequestProblemCodesV1.QuantityInvalid, SalesShipmentRequestProblemCodesV1.AddressTooLong,
+                SalesShipmentRequestProblemCodesV1.QuantityInvalid, SalesShipmentRequestProblemCodesV1.AboveDetermination,
+                SalesShipmentRequestProblemCodesV1.AddressTooLong,
                 SalesShipmentRequestProblemCodesV1.Unchanged)
             .ProducesErpCodeLessNotFound()
             .ProducesErpServiceUnavailable();

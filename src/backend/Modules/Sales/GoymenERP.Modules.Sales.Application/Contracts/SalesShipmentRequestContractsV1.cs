@@ -39,6 +39,9 @@ public static class SalesShipmentRequestProblemCodesV1
 
     public const string QuantityInvalid = SalesRuleCodes.ShipmentRequestQuantityInvalid;
 
+    /// <summary>422 (R6): the line's requests would exceed its determined product quantity; revise the determination first.</summary>
+    public const string AboveDetermination = SalesRuleCodes.ShipmentRequestAboveDetermination;
+
     public const string AddressTooLong = SalesRuleCodes.ShipmentRequestAddressTooLong;
 
     public const string Unchanged = SalesRuleCodes.ContractAllocationUnchanged;

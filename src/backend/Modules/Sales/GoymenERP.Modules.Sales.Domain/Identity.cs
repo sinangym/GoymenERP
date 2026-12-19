@@ -585,6 +585,12 @@ public static class SalesRuleCodes
     /// <summary>AG-109: a shipment request quantity is not positive, over-scale, or below what was already shipped against it.</summary>
     public const string ShipmentRequestQuantityInvalid = "sales_shipment_request_quantity_invalid";
 
+    /// <summary>
+    /// R6 (Sinan, 19 Dec 2026): the line is bound to a bağlantı and its requests would exceed the product determined for it (e.g. 20 t
+    /// determined, 22 t asked); the extra share needs its own product determination revision first — never used unapproved.
+    /// </summary>
+    public const string ShipmentRequestAboveDetermination = "sales_shipment_request_above_determination";
+
     /// <summary>AG-109: the shipment request is not one of the named order line.</summary>
     public const string ShipmentRequestNotFound = "sales_shipment_request_not_found";
 
