@@ -59,4 +59,9 @@ internal static class ReferenceListReads
         CancellationToken cancellationToken) =>
         database.ReferenceListEntries.AsNoTracking()
             .AnyAsync(row => row.Kind == kindCode && row.Code == code, cancellationToken);
+
+    public static Task<bool> PurposeExistsAsync(SettingsDbContext database, string kindCode, string purpose,
+        CancellationToken cancellationToken) =>
+        database.ReferenceListEntries.AsNoTracking()
+            .AnyAsync(row => row.Kind == kindCode && row.Purpose == purpose, cancellationToken);
 }

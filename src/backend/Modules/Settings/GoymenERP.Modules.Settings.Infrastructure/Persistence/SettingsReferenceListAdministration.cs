@@ -58,7 +58,7 @@ internal sealed class SettingsReferenceListAdministration(
         {
             var latest = Latest(snapshot);
             return new SettingsReferenceListEntryViewV1(snapshot.Entry.EntryId, snapshot.Entry.Code, latest.Name,
-                latest.Active, Text(latest.Version), latest.RecordedBy, latest.RecordedAtUtc);
+                latest.Active, Text(latest.Version), latest.RecordedBy, latest.RecordedAtUtc) { Purpose = snapshot.Entry.Purpose };
         }).ToArray();
         return new SettingsReferenceListViewV1(kindCode, entries);
     }
@@ -89,9 +89,18 @@ internal sealed class SettingsReferenceListAdministration(
             return Unstored(reasonRefusal, metadata);
         }
 
+        // FNS-D201 (E-42): a reserved use only on the list that admits it; it is fixed with the entry.
+        if (request.Purpose is { } requested && !SettingsReferenceListPurposesV1.AllowedFor(kind, requested))
+        {
+            return Unstored(Answers.Invalid("Bu listede bu kullanım işareti verilemez."), metadata);
+        }
+
         var code = request.Code!;
         var keyHash = IdempotencyHash.ComputeKey(metadata.IdempotencyKey);
-        var requestHash = IdempotencyHash.ComputePayload(new { Kind = kindCode, Code = code, Name = name, Reason = reason });
+        // A request without a reserved use hashes exactly as before the field existed (replays stay stable).
+        var requestHash = request.Purpose is null
+            ? IdempotencyHash.ComputePayload(new { Kind = kindCode, Code = code, Name = name, Reason = reason })
+            : IdempotencyHash.ComputePayload(new { Kind = kindCode, Code = code, Name = name, Reason = reason, request.Purpose });
         if (await FindExecutionAsync(CreateCommandName, keyHash, cancellationToken) is { } existing)
         {
             await RequireStillAsync(permission, companyId, metadata, cancellationToken);
@@ -104,6 +113,13 @@ internal sealed class SettingsReferenceListAdministration(
                 keyHash, requestHash, metadata, permission, companyId, cancellationToken));
         }
 
+        if (request.Purpose is { } purpose
+            && await ReadAsync(() => ReferenceListReads.PurposeExistsAsync(database, kindCode, purpose, cancellationToken)))
+        {
+            return Done("create", metadata, kindCode, null, await StoreRefusalAsync(CreateCommandName, Answers.PurposeConflict(),
+                keyHash, requestHash, metadata, permission, companyId, cancellationToken));
+        }
+
         var now = timeProvider.GetUtcNow();
         var entry = new ReferenceListEntryRow
         {
@@ -111,6 +127,7 @@ internal sealed class SettingsReferenceListAdministration(
             EntryId = Guid.NewGuid(),
             Kind = kindCode,
             Code = code,
+            Purpose = request.Purpose,
             CreatedAtUtc = now,
             CreatedBy = metadata.ActorId,
         };
@@ -128,7 +145,10 @@ internal sealed class SettingsReferenceListAdministration(
         database.ReferenceListEntries.Add(entry);
         database.ReferenceListEntryVersions.Add(version);
         Audit(CreatedEvent, "Create", companyId, entry.EntryId, null, version.Version, permission, scope, "{}",
-            Image(entry, version), reason, "Referans listesi kaydı oluşturuldu; gerekçe kayıt içeriğindedir", metadata);
+            entry.Purpose is null ? Image(entry, version) : new
+            {
+                entry.EntryId, entry.Kind, entry.Code, entry.Purpose, version.Version, version.Name, version.Active,
+            }, reason, "Referans listesi kaydı oluşturuldu; gerekçe kayıt içeriğindedir", metadata);
         await RequireStillAsync(permission, companyId, metadata, cancellationToken);
         return Done("create", metadata, kindCode, entry.EntryId, await SaveChangeAsync(CreateCommandName,
             Answers.NoContent(), keyHash, requestHash, metadata, Answers.CodeConflict(), permission, companyId, cancellationToken));
@@ -540,6 +560,10 @@ internal sealed class SettingsReferenceListAdministration(
         public static SettingsReferenceListCommandAnswerV1 CodeConflict() =>
             Problem(409, SettingsReferenceListProblemCodesV1.CodeConflict, "Kod kullanılıyor.",
                 "Bu listede aynı kodla bir kayıt zaten var; kod değiştirilemez, mevcut kaydı güncelleyin.");
+
+        public static SettingsReferenceListCommandAnswerV1 PurposeConflict() =>
+            Problem(409, SettingsReferenceListProblemCodesV1.PurposeConflict, "İşaret kullanılıyor.",
+                "Bu listede bu kullanım için işaretli bir kayıt zaten var; şirket başına yalnız bir kayıt işaretlenebilir.");
 
         public static SettingsReferenceListCommandAnswerV1 EntryNotFound() =>
             Problem(404, SettingsReferenceListProblemCodesV1.EntryNotFound, "Kayıt bulunamadı.",

@@ -157,6 +157,13 @@ describe('expense item catalog decoder', () => {
   ])('refuses malformed named owner entries: %j', patch => {
     expect(decodeExpenseItemCatalog({ companyId: COMPANY, items: [{ ...namedItem, ...patch }] }, COMPANY)).toBeNull()
   })
+  it('keeps only a true card statement payment flag on a named owner entry', () => {
+    const statement = { ...namedItem, isCardStatementPayment: true }
+    expect(decodeExpenseItemCatalog({ companyId: COMPANY, items: [statement] }, COMPANY)?.items).toEqual([statement])
+    for (const flag of [false, null, 'true'])
+      expect(decodeExpenseItemCatalog({ companyId: COMPANY, items: [{ ...namedItem, isCardStatementPayment: flag }] }, COMPANY)).toBeNull()
+    expect(decodeExpenseItemCatalog({ companyId: COMPANY, items: [{ id: ITEM, code: 'general-expense', isCardStatementPayment: true }] }, COMPANY)).toBeNull()
+  })
   it('rejects duplicate identities and foreign scope also for named entries', () => {
     expect(decodeExpenseItemCatalog({ companyId: COMPANY, items: [namedItem, namedItem] }, COMPANY)).toBeNull()
     expect(decodeExpenseItemCatalog({ companyId: OTHER, items: [namedItem] }, COMPANY)).toBeNull()

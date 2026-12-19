@@ -75,6 +75,7 @@ public sealed class FinanceCompanyCardServiceTests
     [InlineData("missing")]
     [InlineData("other-account")]
     [InlineData("awaiting-approval")]
+    [InlineData("not-statement-item")]
     public async Task Only_a_later_recorded_bank_expense_payment_in_the_card_currency_within_the_open_balance_pays_a_statement(string fault)
     {
         await using var run = new Run();
@@ -91,6 +92,7 @@ public sealed class FinanceCompanyCardServiceTests
             "exceeds" => await run.SeedExpensePaymentAsync("100.01"),
             "other-account" => await run.SeedExpensePaymentAsync("100.00", account: Guid.NewGuid()),
             "awaiting-approval" => await run.SeedExpensePaymentAsync("100.00", recordApproval: ExpensePaymentRecordApprovals.Pending),
+            "not-statement-item" => await run.SeedExpensePaymentAsync("100.00", item: run.ExpenseItem),
             _ => Guid.NewGuid(),
         };
         var expected = fault switch
@@ -101,6 +103,7 @@ public sealed class FinanceCompanyCardServiceTests
             "exceeds" => FinanceCompanyCardCodesV1.PaymentExceedsBalance,
             "other-account" => FinanceCompanyCardCodesV1.PaymentFromOtherAccount,
             "awaiting-approval" => FinanceCompanyCardCodesV1.PaymentAwaitingApproval,
+            "not-statement-item" => FinanceCompanyCardCodesV1.PaymentNotStatementItem,
             _ => FinanceCompanyCardCodesV1.PaymentNotFound,
         };
 
@@ -318,6 +321,7 @@ public sealed class FinanceCompanyCardServiceTests
         public Guid Lira { get; } = SettingsCurrencyIdentitiesV1.TurkishLira;
         public Guid ExpenseItem { get; } = Guid.NewGuid();
         public Guid PaymentAccount { get; } = Guid.NewGuid();
+        public Guid StatementItem { get; } = Guid.NewGuid();
         public FinanceDbContext Db { get; }
         public FinanceContext ProposerContext { get; }
         public FinanceContext ApproverContext { get; }
@@ -346,7 +350,7 @@ public sealed class FinanceCompanyCardServiceTests
         private FinanceCompanyCardServiceV1 Service(FinanceDbContext db, CompanyContext company, Guid companyId, string actor,
             FinanceAction? denied) =>
             new(db, company, new User(companyId, actor), new Permissions(denied), new Currencies(Lira), new PartyPort(),
-                new ExpenseItems(ExpenseItem), Audit,
+                new ExpenseItems(ExpenseItem, StatementItem), Audit,
                 new(new(FinanceCompanyCardPermissionsV1.Propose, ["SENTETIK-YETKI"], "Web"),
                     new(FinanceCompanyCardPermissionsV1.Approve, ["SENTETIK-YETKI"], "Web"),
                     new(FinanceCompanyCardPermissionsV1.Record, ["SENTETIK-YETKI"], "Web")), TimeProvider.System);
@@ -390,14 +394,14 @@ public sealed class FinanceCompanyCardServiceTests
 
         public async Task<Guid> SeedExpensePaymentAsync(string amount, ExpensePaymentSourceKind sourceKind = ExpensePaymentSourceKind.Bank,
             int status = ExpensePaymentStatuses.Recorded, Guid? currency = null, bool before = false, bool rejected = false,
-            Guid? account = null, int? recordApproval = null)
+            Guid? account = null, int? recordApproval = null, Guid? item = null)
         {
             var id = Guid.NewGuid();
             var at = before ? DateTimeOffset.UnixEpoch : DateTimeOffset.UtcNow.AddMinutes(1);
             Db.ExpensePayments.Add(new()
             {
                 Id = id, CompanyId = Company, Version = 3, SourceKind = (int)sourceKind, TreasuryAccountId = account ?? PaymentAccount,
-                ExpenseItemId = ExpenseItem, CurrencyId = currency ?? Lira, AmountText = amount, ProfileId = "SENTETIK",
+                ExpenseItemId = item ?? StatementItem, CurrencyId = currency ?? Lira, AmountText = amount, ProfileId = "SENTETIK",
                 ProfileVersion = "1", OccurredOn = DueDay, Description = "SENTETIK kart ekstresi ödemesi", Status = status,
                 PreparedBy = RecorderId, PreparedAtUtc = at, RecordedBy = status == ExpensePaymentStatuses.Recorded ? RecorderId : null,
                 RecordedAtUtc = status == ExpensePaymentStatuses.Recorded ? at : null, PaymentConfirmed = true, RecordApproval = recordApproval,
@@ -422,9 +426,10 @@ public sealed class FinanceCompanyCardServiceTests
         public ValueTask DisposeAsync() => Db.DisposeAsync();
     }
 
-    private sealed class ExpenseItems(Guid item) : IFinanceExpenseItemCatalog
+    private sealed class ExpenseItems(Guid item, Guid statementItem) : IFinanceExpenseItemCatalog
     {
-        public IReadOnlyList<ExpenseItemView> Items { get; } = [new(item, "SENTETIK-KART")];
+        public IReadOnlyList<ExpenseItemView> Items { get; } =
+            [new(item, "SENTETIK-KART"), new(statementItem, "SENTETIK-EKSTRE") { IsCardStatementPayment = true }];
     }
 
     private sealed class PartyPort : IFinanceCreditLenderPortV1

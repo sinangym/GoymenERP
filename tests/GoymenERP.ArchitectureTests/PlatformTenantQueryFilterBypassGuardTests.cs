@@ -613,7 +613,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Setup file role catalogue: +1 initial-reference roles SQL fact, ordinal-sorted (a4078787 -> 1ba0df3e).
                 // AiKnowledge terminal-refusal race: +1 deterministic same-key/other-key SQL fact, ordinal-sorted (1ba0df3e -> 24f67b28).
                 // E-35 (FNS-D209): +1 cash receipt/cash voucher series SQL fact, ordinal-sorted (24f67b28 -> 762dbdbd).
-                "762dbdbd39448a2c71973595a72cf78d442c09ca5c0441f836be9bcc93b2cc1e",
+                // FNS-D201 (E-42): +1 reference list purpose SQL fact, in the file order (762dbdbd -> 4bc4af83).
+                "4bc4af83cad7b4240a4948f8b2473cf800f91b92b6b2574058ee08e652f75b95",
 
             // product
             // DEC-CAR-003: +4 ProductDeactivationSqlServerRelationalAcceptanceTests facts (d7dbec7f… -> ddeead62…).
@@ -2762,7 +2763,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 ["src/backend/Modules/Finance/"
                  + "GoymenERP.Modules.Finance.Infrastructure/FinanceCompanyCardServiceV1.cs"] =
                     new(
-                        "fecf0e5566bf3e0a89942b81a2d5d66c98faf6b3f1ce2f30aecf856a373ac16a",
+                        // SINAN-CEVAP Issue #1189 7874145060: only the Settings-marked statement payment expense type links;
+                        // SqlClient count unchanged (fecf0e55 -> 0fabe83a).
+                        "0fabe83a30d429fd78ce1f8b5d78d23236ecbc17c0b78aac2c85717ec2aa9f3a",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1
@@ -3334,7 +3337,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 ["src/backend/Modules/Settings/GoymenERP.Modules.Settings.Infrastructure/"
                  + "Persistence/SettingsReferenceListAdministration.cs"] =
                     new(
-                        "768ea2caf3f70c9edeb0d82981f3304b30797ad4f01e20e57631bd6d4171c159",
+                        // FNS-D201 (E-42): an expense type may be created with the reserved card statement payment purpose (one per
+                        // company); no database API added (768ea2ca -> b4e83a42).
+                        "b4e83a421673092bf1a140053010812d8c2707743b4665905155ff0f52479626",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                         [".FindAsync"] = 1,
@@ -3345,7 +3350,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 ["src/backend/Modules/Settings/GoymenERP.Modules.Settings.Infrastructure/"
                  + "Persistence/SettingsReferenceListReaderV1.cs"] =
                     new(
-                        "90362beaa729c2508589757d8d3bc1f14cb481638a710f937ed9eb6dd0c7b49d",
+                        // FNS-D201 (E-42): the entry's reserved purpose is published and a stored unknown purpose is malformed
+                        // (90362bea -> 81a05e5c).
+                        "81a05e5c252d8c57717ba231788a50f1e0055881fc9b16336163ac06596122a2",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                         [".FindAsync"] = 1
@@ -7624,6 +7631,10 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // the Down refuses (52588, used by no other migration) while a cash series row exists (forward fix). One SQL call.
                 ["src/backend/Modules/Settings/GoymenERP.Modules.Settings.Infrastructure/Persistence/Migrations/20261214203948_AddCashDocumentNumberSeries.cs"] =
                     new("5264411843474552148a664690e4b473f94ee61a72480d832b11b65385422944", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
+                // FNS-D201 (E-42): the reference list entry's reserved purpose (pure DDL Up); the Down refuses (52593, used by no
+                // other migration) while an entry carries a purpose (forward fix). One SQL call.
+                ["src/backend/Modules/Settings/GoymenERP.Modules.Settings.Infrastructure/Persistence/Migrations/20261219203053_AddReferenceListEntryPurpose.cs"] =
+                    new("340ef9d77bc41a268764e42ff5722c315eaa3009479631495509830a09b1d1a6", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // Tren-1 W8; K3 review pending. Deployment-time Down refuses recorded owner history loss; Financial policy or bank source history exists; AddFinancePolicyFamilies is not rolled back (forward fix). 1 lexical Sql call(s).
                 ["src/backend/Modules/Settings/GoymenERP.Modules.Settings.Infrastructure/Persistence/Migrations/20261117220044_AddFinancePolicyFamilies.cs"] =
                     new("3d7264a234b9c41fa1738da1f9870b7a2327a55e8ccbf0a79d1e3dbc439f8381", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),

@@ -45,6 +45,21 @@ public sealed partial class ExpensePaymentServiceTests
         Assert.Throws<InvalidOperationException>(() => catalog.Items);
     }
 
+    [Fact]
+    public async Task The_settings_marked_card_statement_payment_expense_type_is_flagged_and_no_other()
+    {
+        var marked = new SettingsReferenceListEntryV1(Guid.NewGuid(), "KART_EKSTRE", "SENTETIK kart ekstresi ödemesi", true, 1)
+        {
+            Purpose = SettingsReferenceListPurposesV1.CardStatementPayment,
+        };
+        var plain = new SettingsReferenceListEntryV1(Guid.NewGuid(), "KIRA", "SENTETIK kira", true, 1);
+        var reader = new CatalogReader { Snapshot = new(Company, SettingsReferenceListKindV1.ExpenseType, true, [marked, plain]) };
+        var items = (await new SettingsFinanceExpenseItemCatalog(new CatalogCompany(), new CatalogUser(), reader)
+            .ReadAsync(CatalogContext(), default)).Resource!.Items;
+        Assert.True(Assert.Single(items, x => x.Id == marked.Id).IsCardStatementPayment);
+        Assert.False(Assert.Single(items, x => x.Id == plain.Id).IsCardStatementPayment);
+    }
+
     [Theory]
     [InlineData("company")]
     [InlineData("kind")]
@@ -57,6 +72,8 @@ public sealed partial class ExpensePaymentServiceTests
     [InlineData("name")]
     [InlineData("duplicate-id")]
     [InlineData("duplicate-code")]
+    [InlineData("unknown-purpose")]
+    [InlineData("two-statement-items")]
     public async Task Settings_expense_catalog_malformed_owner_answer_is_unavailable_without_a_general_expense_fallback(string fault)
     {
         var row = new SettingsReferenceListEntryV1(Guid.NewGuid(), "TYPE_1", "SENTETIK kayıt", true, 1);
@@ -74,6 +91,9 @@ public sealed partial class ExpensePaymentServiceTests
             "name" => reader.Snapshot with { Entries = [row with { Name = "bad\nname" }] },
             "duplicate-id" => reader.Snapshot with { Entries = [row, row with { Code = "SECOND" }] },
             "duplicate-code" => reader.Snapshot with { Entries = [row, row with { Id = Guid.NewGuid() }] },
+            "unknown-purpose" => reader.Snapshot with { Entries = [row with { Purpose = "Other" }] },
+            "two-statement-items" => reader.Snapshot with { Entries = [row with { Purpose = SettingsReferenceListPurposesV1.CardStatementPayment },
+                row with { Id = Guid.NewGuid(), Code = "SECOND", Purpose = SettingsReferenceListPurposesV1.CardStatementPayment }] },
             _ => throw new InvalidOperationException()
         };
         var answer = await new SettingsFinanceExpenseItemCatalog(new CatalogCompany(), new CatalogUser(), reader).ReadAsync(CatalogContext(), default);

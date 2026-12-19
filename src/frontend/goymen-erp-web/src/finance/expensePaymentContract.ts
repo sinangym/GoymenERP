@@ -109,6 +109,8 @@ export interface ExpenseItem {
   readonly id: string
   readonly code: string
   readonly displayName?: string
+  /** FNS-D201: the one Settings expense type the company card statement payment is made with. */
+  readonly isCardStatementPayment?: true
 }
 
 export interface ExpenseItemCatalog {
@@ -405,7 +407,11 @@ export function decodeExpenseItemCatalog(value: unknown, companyId: string): Exp
   for (const raw of value.items) {
     if (!isRecord(raw)) return null
     const named = Object.hasOwn(raw, 'displayName')
-    if (!hasExactKeys(raw, named ? ['id', 'code', 'displayName'] : ['id', 'code'])) return null
+    // The server writes the card statement payment flag only when it is true.
+    const statement = Object.hasOwn(raw, 'isCardStatementPayment')
+    if (statement && (raw.isCardStatementPayment !== true || !named)) return null
+    const fields = named ? ['id', 'code', 'displayName'] : ['id', 'code']
+    if (!hasExactKeys(raw, statement ? [...fields, 'isCardStatementPayment'] : fields)) return null
     if (!isBoundUuid(raw.id) || typeof raw.code !== 'string') return null
     // Settings-owned entries carry their stored name; the two-field legacy contract remains unchanged.
     if (named) {
@@ -415,7 +421,10 @@ export function decodeExpenseItemCatalog(value: unknown, companyId: string): Exp
     } else if (!CODE_PATTERN.test(raw.code)) return null
     if (seen.has(raw.id)) return null
     seen.add(raw.id)
-    items.push({ id: raw.id, code: raw.code, ...(named ? { displayName: raw.displayName as string } : {}) })
+    items.push({
+      id: raw.id, code: raw.code, ...(named ? { displayName: raw.displayName as string } : {}),
+      ...(statement ? { isCardStatementPayment: true as const } : {}),
+    })
   }
   return { companyId, items }
 }

@@ -108,12 +108,16 @@ public sealed class SettingsReferenceListReaderV1 : ISettingsReferenceListReader
             || !string.Equals(entry.Kind, kindCode, StringComparison.Ordinal)
             || !ReferenceListRulesV1.IsCode(entry.Code)
             || latest.Version <= 0
-            || !ReferenceListRulesV1.IsStoredName(latest.Name))
+            || !ReferenceListRulesV1.IsStoredName(latest.Name)
+            || (entry.Purpose is not null && !SettingsReferenceListPurposesV1.IsKnown(entry.Purpose)))
         {
             return null;
         }
 
-        return new SettingsReferenceListEntryV1(entry.EntryId, entry.Code, latest.Name, latest.Active, latest.Version);
+        return new SettingsReferenceListEntryV1(entry.EntryId, entry.Code, latest.Name, latest.Active, latest.Version)
+        {
+            Purpose = entry.Purpose,
+        };
     }
 
     /// <summary>

@@ -74,7 +74,13 @@ export interface ReferenceListEntry {
   readonly version: string
   readonly recordedBy: string
   readonly recordedAtUtc: string
+  /** FNS-D201: the entry's reserved use, fixed at creation; absent for an ordinary entry. */
+  readonly purpose?: ReferenceListPurpose
 }
+
+/** The reserved uses an entry may carry (`SettingsReferenceListPurposesV1`); only an expense type takes one. */
+export const REFERENCE_LIST_PURPOSES = ['CardStatementPayment'] as const
+export type ReferenceListPurpose = (typeof REFERENCE_LIST_PURPOSES)[number]
 
 export interface ReferenceListView {
   readonly kind: ReferenceListKind
@@ -85,6 +91,7 @@ export interface CreateReferenceListEntryBody {
   readonly code: string
   readonly name: string
   readonly reason: string
+  readonly purpose?: ReferenceListPurpose
 }
 
 export interface RecordReferenceListEntryBody {
@@ -141,13 +148,19 @@ export function normalizeReferenceListName(text: string): string | null {
 }
 
 function decodeEntry(raw: unknown): ReferenceListEntry | null {
-  if (!isRecord(raw) || !hasExactKeys(raw, ENTRY_FIELDS)) return null
-  const { id, code, name, active, version, recordedBy, recordedAtUtc } = raw
+  if (!isRecord(raw)) return null
+  const marked = Object.hasOwn(raw, 'purpose')
+  if (!hasExactKeys(raw, marked ? [...ENTRY_FIELDS, 'purpose'] : ENTRY_FIELDS)) return null
+  const { id, code, name, active, version, recordedBy, recordedAtUtc, purpose } = raw
+  if (marked && !REFERENCE_LIST_PURPOSES.includes(purpose as ReferenceListPurpose)) return null
   if (!isGuid(id) || !isReferenceListCode(code)) return null
   if (typeof name !== 'string' || normalizeReferenceListName(name) !== name) return null
   if (typeof active !== 'boolean' || typeof version !== 'string' || !POSITIVE_VERSION.test(version)) return null
   if (typeof recordedBy !== 'string' || recordedBy.trim().length === 0 || !isInstant(recordedAtUtc)) return null
-  return { id: id.toLowerCase(), code, name, active, version, recordedBy, recordedAtUtc }
+  return {
+    id: id.toLowerCase(), code, name, active, version, recordedBy, recordedAtUtc,
+    ...(marked ? { purpose: purpose as ReferenceListPurpose } : {}),
+  }
 }
 
 /** One list's view. Another list's kind, a repeated id or code, or one bad entry fails the whole answer. */

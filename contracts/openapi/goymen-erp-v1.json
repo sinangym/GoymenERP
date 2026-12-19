@@ -350806,6 +350806,12 @@
               "null",
               "string"
             ]
+          },
+          "purpose": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -357335,6 +357341,9 @@
               "null",
               "string"
             ]
+          },
+          "isCardStatementPayment": {
+            "type": "boolean"
           }
         }
       },
@@ -420095,6 +420104,12 @@
           "recordedAtUtc": {
             "type": "string",
             "format": "date-time"
+          },
+          "purpose": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

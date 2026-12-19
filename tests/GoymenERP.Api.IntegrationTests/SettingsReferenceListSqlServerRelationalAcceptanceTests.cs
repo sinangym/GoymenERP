@@ -118,6 +118,50 @@ public sealed class SettingsReferenceListSqlServerRelationalAcceptanceTests
         Assert.Equal(1, await run.CountAsync("SELECT COUNT(*) FROM [settings].[ReferenceListEntryVersions]"));
     }
 
+    [SqlServerFact]
+    public async Task One_expense_type_per_company_is_created_as_the_card_statement_payment_and_the_mark_never_moves_on_real_sql()
+    {
+        // FNS-D201 (E-42; SINAN-CEVAP Issue #1189 7874145060): the reserved purpose is given only at creation, only on the expense
+        // type list and only once per company; the owner port publishes it and the Down refuses while a marked entry exists.
+        await using var run = await HostRun.StartAsync();
+        var guard = Assert.IsType<SqlOperation>(new AddReferenceListEntryPurpose().DownOperations[0]).Sql;
+        await run.ExecuteAsync(guard);
+        var subject = await run.GrantAsync(TestUsers.CompanyA, CompanyA, Manage);
+        using var client = run.Client(subject, CompanyA);
+        const string purpose = SettingsReferenceListPurposesV1.CardStatementPayment;
+        await run.CommandAsync(client, Expenses + "/entries", "statement",
+            new CreateSettingsReferenceListEntryRequestV1("KART_EKSTRE", "SENTETIK kart ekstresi ödemesi", "SENTETIK", purpose));
+        await run.CommandAsync(client, Expenses + "/entries", "plain", new CreateSettingsReferenceListEntryRequestV1("KIRA", "SENTETIK kira", "SENTETIK"));
+        using (var second = await client.SendAsync(Json(Expenses + "/entries", "second",
+                   new CreateSettingsReferenceListEntryRequestV1("KART_2", "SENTETIK ikinci", "SENTETIK", purpose))))
+            await ProblemAsync(second, HttpStatusCode.Conflict, SettingsReferenceListProblemCodesV1.PurposeConflict);
+        using (var wrongList = await client.SendAsync(Json(Root + "/service-types/entries", "service",
+                   new CreateSettingsReferenceListEntryRequestV1("HIZMET", "SENTETIK hizmet", "SENTETIK", purpose))))
+            await ProblemAsync(wrongList, HttpStatusCode.BadRequest, SettingsReferenceListProblemCodesV1.RequestInvalid);
+        using (var unknown = await client.SendAsync(Json(Expenses + "/entries", "unknown",
+                   new CreateSettingsReferenceListEntryRequestV1("BASKA", "SENTETIK başka", "SENTETIK", "Other"))))
+            await ProblemAsync(unknown, HttpStatusCode.BadRequest, SettingsReferenceListProblemCodesV1.RequestInvalid);
+
+        var entries = (await run.ReadAsync(client, Expenses)).Entries;
+        Assert.Equal(purpose, Assert.Single(entries, x => x.Code == "KART_EKSTRE").Purpose);
+        Assert.Null(Assert.Single(entries, x => x.Code == "KIRA").Purpose);
+        await using (var port = run.Port(CompanyA))
+        {
+            var list = await port.Value.ListAsync(CompanyA, SettingsReferenceListKindV1.ExpenseType);
+            Assert.Equal(purpose, Assert.Single(list.Entries, x => x.Purpose is not null).Purpose);
+        }
+
+        // The database admits a second mark of the company's list nowhere and a mark on another list nowhere.
+        var twice = await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(
+            "UPDATE [settings].[ReferenceListEntries] SET [Purpose] = N'" + purpose + "' WHERE [Code] = 'KIRA'"));
+        Assert.Equal(2601, twice.Number);
+        var other = await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(
+            "UPDATE [settings].[ReferenceListEntries] SET [Purpose] = N'Other' WHERE [Code] = 'KIRA'"));
+        Assert.Equal(547, other.Number);
+        var refused = await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(guard));
+        Assert.Equal(52593, refused.Number);
+    }
+
     private static HttpRequestMessage Json(string path, string key, object body)
     {
         var request = new HttpRequestMessage(HttpMethod.Post, path)

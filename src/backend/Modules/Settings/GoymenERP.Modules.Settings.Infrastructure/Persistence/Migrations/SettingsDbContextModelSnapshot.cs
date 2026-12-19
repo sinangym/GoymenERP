@@ -2418,10 +2418,21 @@ namespace GoymenERP.Modules.Settings.Infrastructure.Persistence.Migrations
                         .HasColumnType("varchar(16)")
                         .UseCollation("Latin1_General_100_BIN2");
 
+                    b.Property<string>("Purpose")
+                        .HasMaxLength(32)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(32)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
                     b.HasKey("CompanyId", "EntryId");
 
                     b.HasIndex("CompanyId", "Kind", "Code")
                         .IsUnique();
+
+                    b.HasIndex("CompanyId", "Kind", "Purpose")
+                        .IsUnique()
+                        .HasDatabaseName("UX_SettingsReferenceListEntries_Purpose")
+                        .HasFilter("[Purpose] IS NOT NULL");
 
                     b.ToTable("ReferenceListEntries", "settings", t =>
                         {
@@ -2432,6 +2443,8 @@ namespace GoymenERP.Modules.Settings.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_SettingsReferenceListEntries_Identity", "[CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [EntryId] <> '00000000-0000-0000-0000-000000000000'");
 
                             t.HasCheckConstraint("CK_SettingsReferenceListEntries_Kind", "[Kind] IN ('ExpenseType','ServiceType','PaintColor','ScrapKind')");
+
+                            t.HasCheckConstraint("CK_SettingsReferenceListEntries_Purpose", "[Purpose] IS NULL OR ([Kind] = 'ExpenseType' AND [Purpose] IN ('CardStatementPayment'))");
                         });
                 });
 

@@ -19,6 +19,11 @@ public sealed partial class SettingsDbContext
     internal const string ReferenceListCodeCheck =
         "LEN([Code]) BETWEEN 1 AND 32 AND [Code] NOT LIKE '%[^A-Z0-9._-]%' AND LEFT([Code], 1) LIKE '[A-Z0-9]'";
 
+    // FNS-D201 (E-42): only an expense type may carry a reserved use, and only a known one.
+    internal const string ReferenceListPurposeCheck =
+        "[Purpose] IS NULL OR ([Kind] = '" + SettingsReferenceListKindsV1.ExpenseTypeCode + "' AND [Purpose] IN ('"
+        + SettingsReferenceListPurposesV1.CardStatementPayment + "'))";
+
     internal DbSet<ReferenceListEntryRow> ReferenceListEntries => Set<ReferenceListEntryRow>();
 
     internal DbSet<ReferenceListEntryVersionRow> ReferenceListEntryVersions => Set<ReferenceListEntryVersionRow>();
@@ -36,9 +41,14 @@ public sealed partial class SettingsDbContext
             table.HasCheckConstraint("CK_SettingsReferenceListEntries_Kind", ReferenceListKindCheck);
             table.HasCheckConstraint("CK_SettingsReferenceListEntries_Code", ReferenceListCodeCheck);
             table.HasCheckConstraint("CK_SettingsReferenceListEntries_Created", "LEN(LTRIM(RTRIM([CreatedBy]))) > 0");
+            table.HasCheckConstraint("CK_SettingsReferenceListEntries_Purpose", ReferenceListPurposeCheck);
         });
         entry.HasKey(x => new { x.CompanyId, x.EntryId });
         entry.HasIndex(x => new { x.CompanyId, x.Kind, x.Code }).IsUnique();
+        // One entry per company list carries a reserved use.
+        entry.HasIndex(x => new { x.CompanyId, x.Kind, x.Purpose }).IsUnique().HasFilter("[Purpose] IS NOT NULL")
+            .HasDatabaseName("UX_SettingsReferenceListEntries_Purpose");
+        entry.Property(x => x.Purpose).HasMaxLength(32).IsUnicode(false).UseCollation(binaryCollation);
         entry.Property(x => x.Kind).HasMaxLength(16).IsUnicode(false).UseCollation(binaryCollation);
         entry.Property(x => x.Code).HasMaxLength(SettingsReferenceListInputLimitsV1.CodeMaximumLength).IsUnicode(false)
             .UseCollation(binaryCollation);
