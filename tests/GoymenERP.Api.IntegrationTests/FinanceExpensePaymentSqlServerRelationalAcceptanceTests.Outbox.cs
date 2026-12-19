@@ -93,6 +93,8 @@ public sealed partial class FinanceExpensePaymentSqlServerRelationalAcceptanceTe
             new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
         Assert.Equal(row.Id, source.EventId);
         Assert.Equal(original, source.Source);
+        // FNS-D220: published at record while the virman waits (FNS-D208), at the recorded version.
+        Assert.Equal((CashTransferApprovalStatusV1.Pending, 1L), (source.Source.Approval!.Status, row.AggregateVersion));
         Assert.Equal((from, to), (source.Source.Preparation.SourceAccountId, source.Source.Preparation.TargetAccountId));
         Assert.Equal(1, await verify.CashTransfers.CountAsync());
         Assert.Equal(1, await verify.CashTransferCommands.CountAsync());

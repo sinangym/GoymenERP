@@ -340,6 +340,7 @@ function TransferList({ companyId, listKey, codes, names, onOpen }: ListProps) {
       align: 'end',
       cell: (row) => `${amountText(row.preparation.targetMoney.amount)} ${currencyShown(row.preparation.targetMoney.currencyId, codes)}`,
     },
+    { key: 'approval', header: T.columnApproval, cell: (row) => approvalShown(row) },
     {
       key: 'action',
       header: T.columnAction,
@@ -397,6 +398,11 @@ function TransferDetail({ companyId, transferId, binding, codes, names, onClose 
   </section>
 }
 
+/** FNS-D208/D221: a virman's approval state (same currency or exchange); a transfer recorded before the rule needs none. */
+function approvalShown(transfer: CashTransferView): string {
+  return transfer.approval === undefined ? T.approvalNotRequired : T.approvalStatus[transfer.approval.status]
+}
+
 function TransferFacts({ transfer, codes, names }: {
   readonly transfer: CashTransferView
   readonly codes: CurrencyCodes
@@ -419,6 +425,16 @@ function TransferFacts({ transfer, codes, names }: {
     <div><dt>{T.referenceShort}</dt><dd>{preparation.reference ?? T.noValue}</dd></div>
     <div><dt>{T.recordedBy}</dt><dd>{transfer.recordedBy}</dd></div>
     <div><dt>{T.recordedAt}</dt><dd><Instant value={transfer.recordedAtUtc} /></dd></div>
+    <div><dt>{T.columnApproval}</dt><dd>{approvalShown(transfer)}</dd></div>
+    {transfer.approval?.status === 'Pending' ? <div><dt>{T.approvalMeaning}</dt><dd>{T.approvalPendingMeaning}</dd></div> : null}
+    {transfer.approval === undefined || transfer.approval.status === 'Pending' ? null : <>
+      <div><dt>{T.decidedBy}</dt><dd>{transfer.approval.decidedBy}</dd></div>
+      <div><dt>{T.decidedAt}</dt><dd><Instant value={transfer.approval.decidedAtUtc} /></dd></div>
+    </>}
+    {transfer.approval?.status === 'Rejected' ? <>
+      <div><dt>{T.rejectionReason}</dt><dd>{transfer.approval.rejectionReason}</dd></div>
+      <div><dt>{T.reversalOccurredOn}</dt><dd>{formatDate(transfer.approval.reversalOccurredOn)}</dd></div>
+    </> : null}
     {transfer.exchange === undefined ? null : <ExchangeFacts exchange={transfer.exchange} />}
   </dl>
 }

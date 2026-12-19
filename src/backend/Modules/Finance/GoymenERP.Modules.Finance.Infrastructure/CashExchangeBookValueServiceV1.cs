@@ -41,7 +41,11 @@ public sealed partial class CashExchangeBookValueServiceV1(FinanceDbContext db, 
             var rows = await query.OrderBy(x => x.Id).Take(PageSize + 1).ToArrayAsync(ct);
             if (!await Allowed(context, null, ct)) return new ReadResult<CashExchangeBookValueCandidatePageV1>(ReadOutcome.Denied, null);
             if (rows.Any(x => x.CompanyId != context.CompanyId)) return new ReadResult<CashExchangeBookValueCandidatePageV1>(ReadOutcome.Unavailable, null);
-            var views = rows.Take(PageSize).Select(CashTransferService.View).ToArray();
+            var page = rows.Take(PageSize).ToArray();
+            // FNS-D226: the list shows each exchange's own approval state (a rejected one reads as rejected).
+            var transferDecisions = await CashTransferService.DecisionsAsync(db, page.Select(x => x.Id).ToArray(), ct);
+            if (!await Allowed(context, null, ct)) return new ReadResult<CashExchangeBookValueCandidatePageV1>(ReadOutcome.Denied, null);
+            var views = page.Select(x => CashTransferService.View(x, transferDecisions.GetValueOrDefault(x.Id))).ToArray();
             return new ReadResult<CashExchangeBookValueCandidatePageV1>(ReadOutcome.Found, new CashExchangeBookValueCandidatePageV1(context.CompanyId, views, rows.Length > PageSize ? views[^1].Id : null));
         }
         catch (Exception ex) when (ex is DbException or JsonException or InvalidOperationException)
@@ -61,7 +65,11 @@ public sealed partial class CashExchangeBookValueServiceV1(FinanceDbContext db, 
             if (!await Allowed(context, null, ct)) return new ReadResult<CashExchangeBookValueWorkspaceV1>(ReadOutcome.Denied, null);
             var decisions = await db.CashExchangeBookValueDecisions.AsNoTracking().Where(x => x.TransferId == transferId).ToArrayAsync(ct);
             if (!await Allowed(context, null, ct)) return new ReadResult<CashExchangeBookValueWorkspaceV1>(ReadOutcome.Denied, null);
-            return new ReadResult<CashExchangeBookValueWorkspaceV1>(ReadOutcome.Found, new CashExchangeBookValueWorkspaceV1(context.CompanyId, CashTransferService.View(transfer),
+            var transferDecision = (await CashTransferService.DecisionsAsync(db, [transfer.Id], ct)).GetValueOrDefault(transfer.Id);
+            if (!await Allowed(context, null, ct)) return new ReadResult<CashExchangeBookValueWorkspaceV1>(ReadOutcome.Denied, null);
+            // FNS-D226: the workspace shows the exchange's own approval state; a closed proposal reads as rejected with
+            // "işlem reddedildi". The book value proof keeps binding the record-time view (its hash never changes).
+            return new ReadResult<CashExchangeBookValueWorkspaceV1>(ReadOutcome.Found, new CashExchangeBookValueWorkspaceV1(context.CompanyId, CashTransferService.View(transfer, transferDecision),
                 proposals.Select(x => View(x, decisions.SingleOrDefault(d => d.ProposalId == x.Id))).ToArray()));
         }
         catch (Exception ex) when (ex is DbException or JsonException or InvalidOperationException)
@@ -85,6 +93,10 @@ public sealed partial class CashExchangeBookValueServiceV1(FinanceDbContext db, 
             var source = CashTransferService.View(transfer);
             if (source.Version != request.ExpectedTransferVersion) return Failure(context, CommandOutcome.VersionConflict, "cash_exchange_source_changed");
             if (source.Exchange is null) return Failure(context, CommandOutcome.Unavailable, "cash_exchange_legacy_source_unreadable");
+            // FNS-D226: a rejected exchange takes no new book value proposal.
+            var rejected = await TransferRejectedAsync(transfer.Id, ct);
+            if (!await Allowed(context, permission, ct)) return Failure(context, CommandOutcome.Denied);
+            if (rejected) return Failure(context, CommandOutcome.VersionConflict, TransferRejectedCode);
             if (!TargetMatchesSource(source, request.TargetFunctionalValueTl))
                 return Failure(context, CommandOutcome.ValidationFailed, "cash_exchange_target_functional_value_mismatch");
             var all = await db.CashExchangeBookValueProposals.AsNoTracking().Where(x => x.TransferId == transfer.Id).Select(x => x.Id).ToArrayAsync(ct);
@@ -274,6 +286,13 @@ public sealed partial class CashExchangeBookValueServiceV1(FinanceDbContext db, 
         var approve = await authority.RevalidatePermissionScopeAsync(CashExchangeBookValuePermissionsV1.Approve, c.CompanyId, ct);
         return Same(c) && approve.IsGranted && approve.IsCompanyWide;
     }
+    /// <summary>FNS-D226: the refusal of a book value proposal for a rejected exchange.</summary>
+    internal const string TransferRejectedCode = "cash_exchange_book_value_transfer_rejected";
+
+    private Task<bool> TransferRejectedAsync(Guid transferId, CancellationToken ct) =>
+        db.CashTransferDecisions.AsNoTracking()
+            .AnyAsync(x => x.TransferId == transferId && x.Decision == CashTransferDecisions.Rejected, ct);
+
     internal static string Hash(string text) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text))).ToLowerInvariant();
     internal static bool Valid(ProposeCashExchangeBookValueV1 r) => r.TransferId != Guid.Empty && r.ExpectedTransferVersion == "1"
         && Text(r.SourceBookValueTl, 128) && FinanceExactDecimalText.TryParsePositive(r.SourceBookValueTl, out var amount) && amount.Text == r.SourceBookValueTl
@@ -301,7 +320,9 @@ public sealed partial class CashExchangeBookValueServiceV1(FinanceDbContext db, 
             || preparation.TargetFunctionalValueTl is not null && !TargetMatchesSource(source, preparation.TargetFunctionalValueTl)
             || !Text(p.PreparedBy, 128) || p.PreparedAtUtc == default || p.PreparedAtUtc.Offset != TimeSpan.Zero
             || (d is not null && (d.CompanyId != p.CompanyId || d.ProposalId != p.Id || d.TransferId != p.TransferId
-                || d.PreparedBy != p.PreparedBy || !Text(d.DecidedBy, 128) || d.DecidedBy == p.PreparedBy || d.DecidedAtUtc < p.PreparedAtUtc
+                || d.PreparedBy != p.PreparedBy || !Text(d.DecidedBy, 128)
+                || d.DecidedBy == p.PreparedBy && (d.Approved || d.Reason != FinanceDbContext.TransferRejectedClosureReason)
+                || d.DecidedAtUtc < p.PreparedAtUtc
                 || d.DecidedAtUtc.Offset != TimeSpan.Zero || (d.Approved ? d.Reason is not null : !Text(d.Reason, 1000))))) throw new JsonException();
         return new CashExchangeBookValueViewV1(p.Id, p.CompanyId, p.TransferId, source.Version, p.TransferSourceHash, preparation.SourceBookValueTl,
             preparation.Evidence, preparation.Reason, p.PreparedBy, p.PreparedAtUtc,

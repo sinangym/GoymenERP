@@ -79,6 +79,9 @@ public sealed class CashTransferServiceTests
         var sourceEvent = await verify.OutboxMessages.SingleAsync();
         Assert.Equal((row.Id, row.Version, FinanceFinancialMovementEventsV1.CashTransferRecorded),
             (sourceEvent.AggregateId, sourceEvent.AggregateVersion, sourceEvent.EventType));
+        // FNS-D208/D220: the virman is recorded first (its event is published now) and then waits for another person.
+        Assert.True(row.RequiresApproval);
+        Assert.Equal(CashTransferApprovalStatusV1.Pending, committed.Resource.Approval!.Status);
         var audit = await verify.Set<AuditEvent>().SingleAsync();
         Assert.Equal("finance.cash-transfer.recorded.v1", audit.EventType);
     }
@@ -227,6 +230,9 @@ public sealed class CashTransferServiceTests
             (row.Kind, row.SourceCurrencyId, row.SourceAmountText, row.TargetCurrencyId, row.TargetAmountText,
                 row.RateText));
         Assert.NotNull(row.ExchangeSnapshotJson);
+        // FNS-D221/D222: a currency exchange recorded from now on waits for another person's decision as well.
+        Assert.True(row.RequiresApproval);
+        Assert.Equal(CashTransferApprovalStatusV1.Pending, committed.Resource!.Approval!.Status);
         Assert.Single(await verify.CashTransferCommands.ToListAsync());
     }
 

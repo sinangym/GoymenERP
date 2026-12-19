@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { decodeWorkDecisionPreview, sendWorkDecision, isWorkDecisionRequest, isWorkDecisionKind, isSalesWorkDecisionKind, workDecisionReasonLimit, workDecisionLocalUtc, WORK_DECISION_KINDS, COUNTERPARTY_WORK_DECISION_CAPABILITY, isCounterpartyWorkDecisionKind } from './workDecisionApi'
 import { decodeDelegation, decodeDelegationPage, decodePeople } from './workDelegationApi'
 import { isCashReceiptWorkRequest } from './workCashReceiptDecision'
+import { isCashTransferWorkRequest } from './workCashTransferDecision'
 const company='aaaaaaaa-0000-4000-8000-000000000001', id='cccccccc-0000-4000-8000-000000000001'
 const kind='finance.cash-account.v1' as const
 const preview={companyId:company,kind,itemId:id,documentLabel:'SENTETIK kasa',sourceVersion:'7',pending:true,approvalReasonRequired:false,references:[],rules:[]}
@@ -367,7 +368,7 @@ it('decodes exact loss options among the mounted owner kinds without changing ot
  const value={...preview,kind:lossKind,approvalReasonRequired:true,rejectionSupported:true,inventoryTransferLoss:lossOptions}
  expect(isWorkDecisionKind(lossKind)).toBe(true)
  expect(WORK_DECISION_KINDS.filter(kind=>kind===lossKind)).toHaveLength(1)
- expect(WORK_DECISION_KINDS).toHaveLength(66)
+ expect(WORK_DECISION_KINDS).toHaveLength(67)
  expect(decodeWorkDecisionPreview(value,company,lossKind,id)).not.toBeNull()
  for(const delta of [{companyId:id},{itemId:company},{sourceVersion:'0'},{approvalReasonRequired:false},{rejectionSupported:false},
   {inventoryTransferLoss:null},{inventoryTransferLoss:{...lossOptions,requestNumber:0}},{inventoryTransferLoss:{...lossOptions,requestNumber:1.5}},
@@ -417,7 +418,7 @@ it('mounts both Counterparty purposes once among seventeen and pins their actual
   'counterparty.tax-identity-change.v1':'cari.tax-identity-change.work-decision',
   'counterparty.legal-name-change.v1':'cari.legal-name-change.work-decision',
  })
- expect(WORK_DECISION_KINDS).toHaveLength(66)
+ expect(WORK_DECISION_KINDS).toHaveLength(67)
  for(const cp of cpKinds){
   expect(isWorkDecisionKind(cp)).toBe(true);expect(isCounterpartyWorkDecisionKind(cp)).toBe(true)
   expect(WORK_DECISION_KINDS.filter(kind=>kind===cp)).toEqual([cp])
@@ -552,7 +553,7 @@ const overageRequest={...request,reason:'İnsan karar gerekçesi',inventoryTrans
 it.each([null,0,2147483647])('keeps the exact nine-field human overage proposal and nullable pieces=%s',pieceCount=>{
  const value={...overagePreview,inventoryTransferOverage:{...overageProposal,pieceCount}}
  expect(WORK_DECISION_KINDS.filter(kind=>kind===overageKind)).toEqual([overageKind])
- expect(WORK_DECISION_KINDS).toHaveLength(66)
+ expect(WORK_DECISION_KINDS).toHaveLength(67)
  expect(decodeWorkDecisionPreview(value,company,overageKind,id)).toEqual(value)
 })
 it('refuses malformed, foreign, unbound or hidden overage proof instead of rendering a partial proposal',()=>{
@@ -603,7 +604,7 @@ const weighingEvaluation={dispatchNoteId:weighingNote,instructionId:weighingInst
 const weighingPreview={...preview,kind:weighingKind,sourceVersion:'1',rejectionSupported:false,
  references:[{role:'dispatch-note',label:'SENTETIK irsaliye',recordId:weighingNote,link:null},{role:'loading-instruction',label:'SENTETIK talimat',recordId:weighingInstruction,link:null}],logisticsWeighingDifference:weighingEvaluation}
 it('keeps exactly seventeen immutable evaluation fields and eight native product fields without numeric coercion',()=>{
- expect(WORK_DECISION_KINDS.filter(kind=>kind===weighingKind)).toEqual([weighingKind]);expect(WORK_DECISION_KINDS).toHaveLength(66)
+ expect(WORK_DECISION_KINDS.filter(kind=>kind===weighingKind)).toEqual([weighingKind]);expect(WORK_DECISION_KINDS).toHaveLength(67)
  expect(Object.keys(weighingEvaluation)).toHaveLength(17);expect(Object.keys(weighingEvaluation.products[0]!)).toHaveLength(8)
  expect(decodeWorkDecisionPreview(weighingPreview,company,weighingKind,id)).toEqual(weighingPreview)
  for(const bandLevel of ['NotEvaluated','None','Warning','Approval','Block'])
@@ -897,7 +898,7 @@ const customerRequest={expectedVersion:'1',approve:true,reason:null,delegationId
 it('publishes customer-return among the exact 27 purposes and preserves all native human fields and the minimum occurrence instant',()=>{
  const decoded=decodeWorkDecisionPreview(customerPreview,company,customerKind,id)
  expect(decoded?.logisticsCustomerReturn).toEqual(customerFacts);expect(Object.keys(decoded!.logisticsCustomerReturn!)).toHaveLength(15)
- expect(isWorkDecisionKind(customerKind)).toBe(true);expect(WORK_DECISION_KINDS.filter(kind=>kind===customerKind)).toEqual([customerKind]);expect(WORK_DECISION_KINDS).toHaveLength(66)
+ expect(isWorkDecisionKind(customerKind)).toBe(true);expect(WORK_DECISION_KINDS.filter(kind=>kind===customerKind)).toEqual([customerKind]);expect(WORK_DECISION_KINDS).toHaveLength(67)
  expect(workDecisionReasonLimit(customerKind)).toBeUndefined()
  for(const status of ['Approved','Rejected'])expect(decodeWorkDecisionPreview({...customerPreview,pending:false,sourceVersion:'2',logisticsCustomerReturn:{...customerFacts,status}},company,customerKind,id)).not.toBeNull()
  expect(decodeWorkDecisionPreview({...preview,logisticsCustomerReturn:customerFacts},company,kind,id)).toBeNull()
@@ -965,7 +966,7 @@ const manualPaymentPreview={...preview,kind:manualPaymentKind,rejectionSupported
  {role:'bank-account',recordId:id,label:'SENTETIK banka hesabı',link:null},{role:'currency',recordId:id,label:'SENTETIK döviz',link:null}],
  rules:[{ruleCode:'finance.manual-bank-payment-approval-required',threshold:null,actual:'125.25',deviation:null,unit:null}]}
 it('publishes the 27th manual payment purpose with the existing generic owner-authorized preview and no new typed body',()=>{
- expect(WORK_DECISION_KINDS).toHaveLength(66);expect(WORK_DECISION_KINDS.filter(kind=>kind===manualPaymentKind)).toEqual([manualPaymentKind])
+ expect(WORK_DECISION_KINDS).toHaveLength(67);expect(WORK_DECISION_KINDS.filter(kind=>kind===manualPaymentKind)).toEqual([manualPaymentKind])
  expect(decodeWorkDecisionPreview(manualPaymentPreview,company,manualPaymentKind,id)).not.toBeNull()
  expect(decodeWorkDecisionPreview({...manualPaymentPreview,pending:false},company,manualPaymentKind,id)).not.toBeNull()
  for(const delta of [{companyId:id},{itemId:company},{kind:'finance.cash-account.v1'},{sourceVersion:'0'},{sourceVersion:'01'},{sourceVersion:'7\n'},
@@ -996,7 +997,7 @@ const ibanPreview={...preview,kind:ibanKind,rejectionSupported:false,bankAccount
  references:[{role:'bank-account',recordId:id,label:'SENTETIK banka hesabı',link:null}],
  rules:[{ruleCode:'finance.bank-account-iban-change-approval-required',threshold:null,actual:null,deviation:null,unit:null}]}
 it('accepts the exact eight-field human IBAN proposal and leaves historical current values unchanged',()=>{
- expect(WORK_DECISION_KINDS).toHaveLength(66)
+ expect(WORK_DECISION_KINDS).toHaveLength(67)
  expect(decodeWorkDecisionPreview(ibanPreview,company,ibanKind,id)?.bankAccountIbanChange).toEqual(ibanHuman)
  const current='SENTETIK eski değer'
  expect(decodeWorkDecisionPreview({...ibanPreview,bankAccountIbanChange:{...ibanHuman,currentIban:current}},company,ibanKind,id)?.bankAccountIbanChange?.currentIban).toBe(current)
@@ -1036,7 +1037,7 @@ const packagePreview={...preview,kind:packageKind,documentLabel:'v7',approvalRea
 const packageRequest={...request,reason:'SENTETIK karar',productPackageStandard:{effectiveFrom:'2026-12-01'}}
 describe('Product package standard native purpose',()=>{
  it('binds the exact version id and full human table without changing the native header version',()=>{
-  expect(WORK_DECISION_KINDS).toHaveLength(66)
+  expect(WORK_DECISION_KINDS).toHaveLength(67)
   expect(decodeWorkDecisionPreview(packagePreview,company,packageKind,id)).toEqual(packagePreview)
   expect(decodeWorkDecisionPreview({...packagePreview,pending:false},company,packageKind,id)).not.toBeNull()
   expect(decodeWorkDecisionPreview({...packagePreview,sourceVersion:'9223372036854775807',documentLabel:'v9223372036854775807'},company,packageKind,id)).not.toBeNull()
@@ -1134,7 +1135,7 @@ describe('WP8 party credit limit native purpose',()=>{
   expect(decodeWorkDecisionPreview({...value,partyCreditLimit:{...human,amount}},company,limitKind,id)).toBeNull()
  })
  it('decodes exactly nine human fields and preserves native Set text and Remove nulls',()=>{
-  expect(WORK_DECISION_KINDS).toHaveLength(66);expect(WORK_DECISION_KINDS.filter(item=>item===limitKind)).toEqual([limitKind])
+  expect(WORK_DECISION_KINDS).toHaveLength(67);expect(WORK_DECISION_KINDS.filter(item=>item===limitKind)).toEqual([limitKind])
   expect(decodeWorkDecisionPreview(value,company,limitKind,id)?.partyCreditLimit).toEqual(human)
   expect(decodeWorkDecisionPreview({...value,pending:false,sourceVersion:'3',partyCreditLimit:{...human,currentRevision:'4'}},company,limitKind,id)?.partyCreditLimit?.amount).toBe('00123.4500')
   expect(decodeWorkDecisionPreview({...value,references:refs.slice(0,2),partyCreditLimit:{...human,kind:'Remove',currencyId:null,amount:null}},company,limitKind,id)?.partyCreditLimit?.amount).toBeNull()
@@ -1185,7 +1186,7 @@ describe('WP8 official invoice import immutable human preview', () => {
  const value={...preview,kind:importKind,sourceVersion:'1',rejectionSupported:false,officialInvoiceImport:human,rules:[{ruleCode:'finance.official-invoice-import-approval',threshold:null,actual:null,deviation:null,unit:null}]}
  const body={expectedVersion:'1',approve:true,reason:null,delegationId:null}
  it('accepts exact Pending1 and terminal Approved2 while retaining native amount text',()=>{
-  expect(isWorkDecisionKind(importKind)).toBe(true);expect(WORK_DECISION_KINDS).toHaveLength(66)
+  expect(isWorkDecisionKind(importKind)).toBe(true);expect(WORK_DECISION_KINDS).toHaveLength(67)
   expect(decodeWorkDecisionPreview(value,company,importKind,id)).toEqual(value)
   const approved={...value,pending:false,sourceVersion:'2',officialInvoiceImport:{...human,batch:{...batch,status:'Approved',version:'2',approvedBy:'SENTETIK checker',approvedAtUtc:'2026-11-27T09:00:00Z'}}}
   expect(decodeWorkDecisionPreview(approved,company,importKind,id)).toEqual(approved)
@@ -1230,7 +1231,7 @@ describe('WP8 official sales invoice native decision proof',()=>{
  const value={...preview,kind:officialKind,documentLabel:invoice.officialNo,sourceVersion:'1',rejectionSupported:true,references:refs,rules:[rule],officialSalesInvoice:invoice}
  const body={expectedVersion:'1',approve:true,reason:null,delegationId:null}
  it('reuses the native decoder, binds case-insensitive GUID context and retains raw exact amounts',()=>{
-  expect(WORK_DECISION_KINDS).toHaveLength(66);expect(isWorkDecisionKind(officialKind)).toBe(true);expect(workDecisionReasonLimit(officialKind)).toBe(1000)
+  expect(WORK_DECISION_KINDS).toHaveLength(67);expect(isWorkDecisionKind(officialKind)).toBe(true);expect(workDecisionReasonLimit(officialKind)).toBe(1000)
   expect(decodeWorkDecisionPreview(value,company.toUpperCase(),officialKind,id.toUpperCase())).toBe(value)
   expect(decodeWorkDecisionPreview(value,company,officialKind,id)?.officialSalesInvoice?.payableAmount).toBe('00123.4500')
  })
@@ -1379,7 +1380,7 @@ function expensePreview(companyId:string,itemId:string,version='9007199254740993
 describe('native expense Work approval',()=>{
  it('reuses native13/preparation9 without money conversion, fixed version1 or a new calendar policy',()=>{
   const value=expensePreview(company,id);expect(decodeWorkDecisionPreview(value,company,expenseKind,id)).toEqual(value)
-  expect(WORK_DECISION_KINDS.filter(kind=>kind===expenseKind)).toEqual([expenseKind]);expect(WORK_DECISION_KINDS).toHaveLength(66)
+  expect(WORK_DECISION_KINDS.filter(kind=>kind===expenseKind)).toEqual([expenseKind]);expect(WORK_DECISION_KINDS).toHaveLength(67)
   for(const version of ['1','9007199254740993','9223372036854775806'])expect(decodeWorkDecisionPreview(expensePreview(company,id,version),company,expenseKind,id)).not.toBeNull()
   value.expensePayment.payment.preparation.money.amount='000'+'9'.repeat(70)+'.'+'0'.repeat(70)+'1';expect(decodeWorkDecisionPreview(value,company,expenseKind,id)).not.toBeNull()
  })
@@ -1434,7 +1435,7 @@ describe('WP8 normal journal published typed owner contract',()=>{
  it('preserves full native lines and lossless Int64 text in the single published kind',()=>{
   const value=normalJournalFixture(company,id,'9223372036854775807')
   expect(decodeWorkDecisionPreview(value,company,journalKind,id)?.normalJournalDraft).toEqual(value.normalJournalDraft)
-  expect(WORK_DECISION_KINDS.filter(value=>value===journalKind)).toEqual([journalKind]);expect(WORK_DECISION_KINDS).toHaveLength(66)
+  expect(WORK_DECISION_KINDS.filter(value=>value===journalKind)).toEqual([journalKind]);expect(WORK_DECISION_KINDS).toHaveLength(67)
   expect(isWorkDecisionKind(journalKind)).toBe(true)
   const many=normalJournalFixture(company,id)
   many.normalJournalDraft.draft.lines=Array.from({length:501},(_,index)=>({...many.normalJournalDraft.draft.lines[index%2]!,lineNumber:index+1}))
@@ -1581,5 +1582,42 @@ describe('cash receipt Onaylarım contract (FNS-D214)',()=>{
   expect(isCashReceiptWorkRequest({expectedVersion:'0',approve:true,reason:null,delegationId:null})).toBe(false)
   expect(isWorkDecisionRequest({expectedVersion:'2',approve:false,reason:'SENTETIK ret',delegationId:null},cashKind)).toBe(true)
   expect(isWorkDecisionRequest({expectedVersion:'2',approve:false,reason:'SENTETIK ret',delegationId:null,occurredOn:'2026-12-15'},cashKind)).toBe(false)
+ })
+})
+
+describe('virman Onaylarım contract (FNS-D208/D215)',()=>{
+ const transferKind='finance.cash-transfer.v1' as const
+ const roles=['cash-transfer','source-account','target-account','currency']
+ const ids=roles.map((_,i)=>`eeeeeeee-0000-4000-8000-00000000001${i+1}`)
+ const transferPreview=(itemId:string)=>({companyId:company,kind:transferKind,itemId,documentLabel:'SENTETIK VRM-1',sourceVersion:'1',pending:true,approvalReasonRequired:false,rejectionSupported:true,
+  references:roles.map((role,i)=>({role,recordId:i===0?itemId:ids[i]!,label:'SENTETIK '+role,link:null})),
+  rules:[{ruleCode:'finance.cash-transfer-approval-required',threshold:null,actual:'250',deviation:null,unit:null}]})
+ it('accepts the owner preview and refuses missing roles, a foreign virman, a second rule or another version',()=>{
+  const value=transferPreview(id)
+  expect(decodeWorkDecisionPreview(value,company,transferKind,id)).toEqual(value)
+  expect(decodeWorkDecisionPreview({...value,sourceVersion:'2',pending:false},company,transferKind,id)).not.toBeNull()
+  expect(workDecisionReasonLimit(transferKind)).toBe(1000)
+  expect(WORK_DECISION_KINDS.filter(row=>row===transferKind)).toEqual([transferKind])
+  for(const delta of [{rejectionSupported:false},{references:value.references.slice(1)},{references:value.references.map((r,i)=>i===0?{...r,recordId:ids[1]!}:r)},
+   {rules:[...value.rules,...value.rules]},{rules:[{...value.rules[0]!,actual:'0'}]},{rules:[{...value.rules[0]!,ruleCode:'finance.cash-receipt-approval-required'}]},{sourceVersion:'3'}])
+   expect(decodeWorkDecisionPreview({...value,...delta},company,transferKind,id)).toBeNull()
+ })
+ it('accepts a currency exchange naming its target currency once (FNS-D221)',()=>{
+  const value=transferPreview(id)
+  const target={role:'target-currency',recordId:'eeeeeeee-0000-4000-8000-000000000021',label:'SENTETIK target-currency',link:null}
+  const exchange={...value,references:[...value.references,target]}
+  expect(decodeWorkDecisionPreview(exchange,company,transferKind,id)).toEqual(exchange)
+  for(const references of [[...value.references,target,target],[...value.references,{...target,recordId:'not-a-uuid'}],[...value.references.slice(1),target]])
+   expect(decodeWorkDecisionPreview({...value,references},company,transferKind,id)).toBeNull()
+ })
+ it('sends approve without a reason and reject with a trimmed reason, version 1 and never a date',()=>{
+  expect(isCashTransferWorkRequest({expectedVersion:'1',approve:true,reason:null,delegationId:null})).toBe(true)
+  expect(isCashTransferWorkRequest({expectedVersion:'1',approve:true,reason:'x',delegationId:null})).toBe(false)
+  expect(isCashTransferWorkRequest({expectedVersion:'1',approve:false,reason:'SENTETIK yanlış hesap',delegationId:null})).toBe(true)
+  expect(isCashTransferWorkRequest({expectedVersion:'1',approve:false,reason:'SENTETIK yanlış hesap',delegationId:id})).toBe(false)
+  for(const reason of [null,'',' boşluklu ','x'.repeat(1001)])expect(isCashTransferWorkRequest({expectedVersion:'1',approve:false,reason,delegationId:null})).toBe(false)
+  expect(isCashTransferWorkRequest({expectedVersion:'2',approve:true,reason:null,delegationId:null})).toBe(false)
+  expect(isWorkDecisionRequest({expectedVersion:'1',approve:false,reason:'SENTETIK ret',delegationId:null},transferKind)).toBe(true)
+  expect(isWorkDecisionRequest({expectedVersion:'1',approve:false,reason:'SENTETIK ret',delegationId:null,occurredOn:'2026-12-15'},transferKind)).toBe(false)
  })
 })

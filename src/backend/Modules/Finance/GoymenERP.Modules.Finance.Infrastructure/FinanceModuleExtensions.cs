@@ -179,6 +179,8 @@ public static class FinanceModuleExtensions
         services.AddScoped<IWorkInboxSourceV1, WorkInbox.FinanceManualReceiptReversalWorkInboxSourceV1>();
         // E-35 (FNS-D207/D210): recorded cash receipts waiting for the second person (finance.manual-receipt.approve).
         services.AddScoped<IWorkInboxSourceV1, WorkInbox.FinanceCashReceiptWorkInboxSourceV1>();
+        // FNS-D208/D210: recorded virmans waiting for the second person (finance.cash-transfers.approve).
+        services.AddScoped<IWorkInboxSourceV1, WorkInbox.FinanceCashTransferWorkInboxSourceV1>();
         services.AddScoped<IWorkInboxSourceV1, WorkInbox.FinanceExpensePaymentWorkInboxSourceV1>();
         // FNS-D208/D210: recorded expense payments waiting for the second person (finance.expense-payment.approve).
         services.AddScoped<IWorkInboxSourceV1, WorkInbox.FinanceRecordedExpensePaymentWorkInboxSourceV1>();
@@ -205,6 +207,8 @@ public static class FinanceModuleExtensions
         // balance guard above to answer Sufficient (FNS-D11).
         services.TryAddScoped<IFinanceCurrencyExchangeRateRule, UnavailableCurrencyExchangeRateRule>();
         services.AddScoped<ICashTransferService>(CreateCashTransferService);
+        // FNS-D208/D210/D213/D215: approving or rejecting a recorded virman is the transfer owner's own command.
+        services.AddScoped<ICashTransferApprovalService>(CreateCashTransferApprovalService);
         services.AddScoped<IReversalProposalService>(provider =>
             CreateReversalProposalService(provider).WithApprovalSafety());
         services.AddScoped<IPaymentReversalProposalService>(provider =>
@@ -629,6 +633,23 @@ public static class FinanceModuleExtensions
             new SettingsFinanceDocumentNumberReservationV1(provider.GetRequiredService<FinanceDbContext>(),
                 provider.GetService<ISettingsDocumentNumberSeriesV1>()),
             bankEvidence: provider.GetService<IFinanceBankTransactionEvidenceV1>());
+    }
+
+    private static CashTransferApprovalService CreateCashTransferApprovalService(IServiceProvider provider)
+    {
+        var permissions = provider.GetRequiredService<FinancePermissionPort>();
+        return new CashTransferApprovalService(
+            provider.GetRequiredService<FinanceDbContext>(),
+            provider.GetRequiredService<ICompanyContext>(),
+            provider.GetRequiredService<ICurrentUser>(),
+            permissions,
+            provider.GetRequiredService<IFinanceTreasuryBalanceGuard>(),
+            provider.GetRequiredService<IFinanceRecordPeriodRule>(),
+            provider.GetRequiredService<IAuditEventCollector>(),
+            Envelope(provider, FinancePermissionNames.CashTransferApprove, permissions,
+                FinanceAction.ApproveRecordedCashTransfer),
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<IAuditTransactionWriterV1>());
     }
 
     /// <summary>FX-A/FX-C: the Settings TCMB forex selling rate source, or null when the host composes no rate record.</summary>

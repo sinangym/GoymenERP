@@ -76,6 +76,8 @@ public sealed class FinancePermissionPort(
         // FNS-D24: the transfer's own names; Unavailable (503) until the central registry knows them.
         FinanceAction.ReadCashTransfers => FinancePermissionNames.CashTransferRead,
         FinanceAction.CommitCashTransfer => FinancePermissionNames.CashTransferCommit,
+        // FNS-D208/D210: the approval after record (registered, granted to nobody).
+        FinanceAction.ApproveRecordedCashTransfer => FinancePermissionNames.CashTransferApprove,
         // API-23: the payment reversal's own names; Unavailable (503) until the central registry knows them.
         FinanceAction.ProposePaymentReversal => FinancePermissionNames.PaymentReversePropose,
         FinanceAction.ApprovePaymentReversal => FinancePermissionNames.PaymentReverseApprove,

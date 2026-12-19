@@ -75,9 +75,10 @@ EXPECTED_DB_CONTEXT_DECLARATION_FINGERPRINT = (
 # #86 on tren-11 e97cbdbd (+#1365 migration): helper measured 457 migrations.
 # E-35 cash payment (AddCashTreasuryMovements, AddCashDocumentNumberSeries) on tren-11: helper measured 459 migrations.
 # E-35 cash receipt (AddCashReceiptRejections): helper measured 460 migrations.
-EXPECTED_MIGRATION_COUNT = 460
+# #1441 resync over tren-13 (#1445 AddExpensePaymentRecordApproval + #1441 AddCashTransferApprovals): helper measured 462 migrations.
+EXPECTED_MIGRATION_COUNT = 462
 EXPECTED_MIGRATION_DECLARATION_FINGERPRINT = (
-    '7fbac96870977f47ea83150188cc7a00c8b756d32f2380208943275794868874'
+    '5e3c21678d70c367e3cf49586ca7acbfb3f3a8259e26e698e1bc6c3f5324ca04'
 )
 # tren-1 wave 3 integration: +7 durable stores from platform/alis_cari/uretim/finans/kimlik and
 # +1 from stok_lojistik (product.profile-weight-attempts); every new classification is
@@ -161,12 +162,13 @@ EXPECTED_DURABLE_STORE_COUNT = 78
 # E-35 Onaylarım (+2 Work inbox source files) and FNS-D216 (cash date check): helper measured 2140 risky inputs, 460 migrations.
 # Merged with #1414 head e00d9864 (CustomerInstrumentService reopened-risk change; same file set): helper measured 2140 risky inputs.
 # FNS-D217 (cash date check on expense payment and cash reversals; same file set): helper measured 2140 risky inputs.
-EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 2140
+# #1441 resync over tren-13 (#1445 record-first expense payment + #1441 virman approvals): helper measured 2149 risky inputs.
+EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 2149
 # AK-2b remaining-movement piece counts (KLN-D119): producer re-measured; 1484 inputs, 349 migrations; K3 pending.
 # AK-1..AK-8 + AK-3b/4b/7b/8b and golden EK1 switches: producer re-measured; 1505 inputs, 357 migrations; K3 pending.
 # (earlier) AK-1..AK-8 integration (piece/kg package): producer re-measured; 1498 inputs, 354 migrations; K3 pending.
 EXPECTED_RISKY_SOURCE_SURFACE_FINGERPRINT = (
-    '691f55c7668dcacd6e7955739367c44f10f27c2151c0ff6b2404f13ed45c1d14'
+    'f673e080de9285fdacad8dcdfed1fce2cfca1aa5b73beaea5810e9f993b25808'
 )
 RISKY_SOURCE_TOKENS = (
     "DbContext",
@@ -1970,13 +1972,13 @@ REVIEWED_LIVE_SOURCE_SHA256 = {
     'src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchasingStore.InvoiceImports.cs': '087ef79936d91f86345379055410440d9d398fac469ee49452c11da0e5e24249',
     'src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.SubcontractLifecycle.cs': '583995aaf2ce4411664bda8e31e726079d86a6176a3e0b3baf3a35b8e976a789',
     # W8 actual Finance outbox owner sources; technical inventory, K3 review pending.
-    'src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceFinancialMovementOutboxV1.cs': 'c0483f7503aea2b2c09f161b95fe6521941e7b62f37f1617b5aff9ee51727f6e',
+    'src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceFinancialMovementOutboxV1.cs': '689318d1348c0083c1c4de9e21bf4fa0efaeb1c3d85aed9826a6da3d628ed841',
     'src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceCreditMovementServiceV1.cs': '9cf1c1d146cf191cac33ac90796d17acd0d6d23ceaef634b7af90886cdceac7b',
     "src/backend/Modules/Identity/GoymenERP.Modules.Identity.Infrastructure/Services/IdentityCompanySetupService.cs": 'a3fa5e5ff32fcf0f46eadef3b29e999f1688905219ee94998fc0dd93a5a7e406',
     "src/backend/Modules/Organization/GoymenERP.Modules.Organization.Infrastructure/Persistence/OrganizationCompanySetupInboxConsumer.cs": '189e07903bbbc13b01140f5c435ad55c873ed6eec72330245ffd9a18949a5c52',
     "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/CounterpartyCommandService.Deactivation.cs": "6f44d4f0d467bf3f80f95e84f4d63eb662cbec25a18282fbbf050d211314d827",
     "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/CounterpartyCommandService.Merge.cs": '5c336a2483f6b84d8bcc25d02da50f3eaf712e2937d6d1f7cf51229811dcbfbf',
-    "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/CashTransferService.cs": '8fd7e6a93b8899fe6ad23fc741c83a505710c4073e350b953a00f32dfaf3b43b',
+    "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/CashTransferService.cs": 'd9a343984e5d06bf33163b7d5c5939fda367c1b11b55854c8fa55b2ce67a4556',
     "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinancePartyCollateralService.cs": '8c763c8d7a6990c901e50488981ab36e46b79004c4cff89e6b20f4e8d686467e',
     "src/backend/Modules/Identity/GoymenERP.Modules.Identity.Infrastructure/Bootstrap/FounderBootstrapService.cs": "4c377e3caa4740adbc809ddbb3b5e09dff96f11f623e5088908a70a426db5be0",
     "src/backend/Modules/Identity/GoymenERP.Modules.Identity.Infrastructure/Services/IdentityAccessAssignmentService.Plumbing.cs": '9e4f99bc9c1f85f4bd576015d88a1b73b3665b6c1f2e753f4fa3e3b097aba1fb',
@@ -2018,7 +2020,7 @@ REVIEWED_LIVE_SOURCE_SHA256 = {
     "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.CustomerReturns.cs": 'f513bf3ea08f171158ffb503fda98cde20e76d420311526097c73264456af503',
     "src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Persistence/WorkDesiredStateStoreV2.cs": "c8b78e13e5a6b5d2075730346a718dbf48672ca47356de212271240a7f76b472",
     "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceInvoiceAcceptanceService.cs": "f58cbd4f72a68b91df38f64cafbf47dcccae5b3751c62a970fec1597c082cd5d",
-    "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/ExpensePaymentService.cs": 'd390142e087203615fdf8e7b6a4336a312844626c2d315ac9643878759590247',
+    "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/ExpensePaymentService.cs": '361fedc53529bbe9dc54edaf7ed5a79f82ffbf90838e35cded862964ebd3a45b',
     "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinancePartyCreditLimitService.cs": '4af167d2e287dbd8bd8c66a5660efcf8b49aff9620ceb56f2f9592122bf83cf9',
     # YOL-D76 revision fix (applied line released with its limit): value from print_recovery_actuals.py; K3 review pending.
     "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceCreditLimitOpeningBatchService.Store.cs": '5bc63aebc747b739c1429ddd0650f1768a8f070df6c995a9aac9d42893938acc',

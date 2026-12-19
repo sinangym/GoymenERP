@@ -144,6 +144,9 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
 
     internal DbSet<CashTransferCommandRow> CashTransferCommands => Set<CashTransferCommandRow>();
 
+    /// <summary>FNS-D208/D213: the one decision on a recorded virman (approval, or the rejection that is its reversal).</summary>
+    internal DbSet<CashTransferDecisionRow> CashTransferDecisions => Set<CashTransferDecisionRow>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
@@ -1434,6 +1437,10 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         });
         entity.HasKey(x => x.Id);
         entity.HasAlternateKey(x => new { x.CompanyId, x.Id });
+        // FNS-D204/D208: a decision row names its transfer together with the transfer's own recorder and its approval
+        // rule, so the database ties the decision's recorder copy (checked against the decider) to the transfer itself.
+        entity.HasAlternateKey(x => new { x.CompanyId, x.Id, x.RecordedBy, x.RequiresApproval })
+            .HasName("AK_CashTransfers_CompanyId_Id_RecordedBy_RequiresApproval");
         entity.Property(x => x.Id).ValueGeneratedNever();
         entity.Property(x => x.Version).IsConcurrencyToken();
         entity.Property(x => x.SourceAmountText).HasColumnType("varchar(max)").IsUnicode(false).IsRequired();
@@ -1485,6 +1492,53 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         command.HasOne<OrganizationCompanyReference>().WithMany().HasForeignKey(x => x.CompanyId)
             .OnDelete(DeleteBehavior.Restrict);
         command.HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);
+
+        ConfigureCashTransferDecisions(modelBuilder);
+    }
+
+    /// <summary>
+    /// FNS-D208/D213/D215: one decision per virman by someone other than its recorder (binary comparison, as the service's
+    /// ordinal one). An approval carries no reversal day and no reason; a rejection (its reversal) carries both.
+    /// </summary>
+    internal const string CashTransferDecisionCheck =
+        "[Id] <> '00000000-0000-0000-0000-000000000000' AND [CompanyId] <> '00000000-0000-0000-0000-000000000000' "
+        + "AND [TransferId] <> '00000000-0000-0000-0000-000000000000' "
+        + "AND LEN([RecordedBy]) > 0 AND LEN([DecidedBy]) > 0 AND LEN([CorrelationId]) > 0 "
+        + "AND [DecidedBy] COLLATE Latin1_General_100_BIN2 <> [RecordedBy] COLLATE Latin1_General_100_BIN2 "
+        + "AND (([Decision] = 2 AND [ReversalOccurredOn] IS NULL AND [Reason] IS NULL) "
+        + "OR ([Decision] = 3 AND [ReversalOccurredOn] IS NOT NULL AND [Reason] IS NOT NULL AND LEN(LTRIM(RTRIM([Reason]))) > 0)) "
+        + "AND [TransferRequiresApproval] = 1";
+
+    private void ConfigureCashTransferDecisions(ModelBuilder modelBuilder)
+    {
+        var entity = modelBuilder.Entity<CashTransferDecisionRow>();
+        entity.ToTable("CashTransferDecisions", Schema, table =>
+            table.HasCheckConstraint("CK_CashTransferDecisions_Shape", CashTransferDecisionCheck));
+        entity.HasKey(x => x.Id);
+        entity.Property(x => x.Id).ValueGeneratedNever();
+        entity.Property(x => x.RecordedBy).HasMaxLength(128).UseCollation(IdentityCollation).IsRequired();
+        entity.Property(x => x.DecidedBy).HasMaxLength(128).UseCollation(IdentityCollation).IsRequired();
+        entity.Property(x => x.ReversalOccurredOn).HasColumnType("date");
+        entity.Property(x => x.Reason).HasMaxLength(1000);
+        entity.Property(x => x.CorrelationId).HasMaxLength(128).IsRequired();
+        // One decision per virman: a second decider loses the race on this index and gets the winner's answer.
+        entity.HasIndex(x => new { x.CompanyId, x.TransferId }, "UX_CashTransferDecisions_Transfer").IsUnique();
+        // The treasury ledger reads the rejections (the reversals) by their day.
+        entity.HasIndex(x => new { x.CompanyId, x.Decision, x.ReversalOccurredOn }, "IX_CashTransferDecisions_Reversal");
+        // FNS-D204/D208 (#1441 review): the recorder copy and the approval rule are the transfer's own (composite key), so
+        // the decider check above compares with the transfer's real recorder and a transfer recorded before the rule
+        // (RequiresApproval = 0) cannot take a decision.
+        entity.HasOne<CashTransferRow>().WithMany()
+            .HasForeignKey(x => new { x.CompanyId, x.TransferId, x.RecordedBy, x.TransferRequiresApproval })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id, x.RecordedBy, x.RequiresApproval })
+            .HasConstraintName("FK_CashTransferDecisions_CashTransfers_Transfer")
+            .OnDelete(DeleteBehavior.Restrict);
+        // The book value counter record names the decision with its transfer and its kind (a rejection).
+        entity.HasAlternateKey(x => new { x.CompanyId, x.TransferId, x.Id, x.Decision })
+            .HasName("AK_CashTransferDecisions_Transfer_Decision");
+        entity.HasOne<OrganizationCompanyReference>().WithMany().HasForeignKey(x => x.CompanyId)
+            .OnDelete(DeleteBehavior.Restrict);
+        entity.HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);
     }
 
     /// <summary>SINAN-CEVAP 7545246157: null (saved before the field) or one of <see cref="ManualBankPaymentPurpose"/>.</summary>
@@ -2712,6 +2766,9 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         if (ChangeTracker.Entries<CashTransferRow>()
                 .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted)
             || ChangeTracker.Entries<CashTransferCommandRow>()
+                .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted)
+            // FNS-D208/D213: the decision on a virman (and the rejection's reversal) is written once and never changes.
+            || ChangeTracker.Entries<CashTransferDecisionRow>()
                 .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted))
         {
             throw new InvalidOperationException("Virman ve döviz bozdurma kayıtları ile komut kayıtları append-only'dir.");

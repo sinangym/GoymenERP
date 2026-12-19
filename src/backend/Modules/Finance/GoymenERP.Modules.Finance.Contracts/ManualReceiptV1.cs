@@ -190,6 +190,9 @@ public enum FinanceAction
     SetBankAccountCode,
     // E-35 / FNS-D210: approving or rejecting a RECORDED receipt (FNS-D207/D211); finance.manual-receipt.approve.
     ApproveRecordedReceipt,
+    // FNS-D208/D210: approving or rejecting a RECORDED virman (record first, then another person); its own name,
+    // finance.cash-transfers.approve. Appended so no earlier member's value moves.
+    ApproveRecordedCashTransfer,
 }
 public enum PermissionDecision { Unavailable, Denied, Allowed }
 
