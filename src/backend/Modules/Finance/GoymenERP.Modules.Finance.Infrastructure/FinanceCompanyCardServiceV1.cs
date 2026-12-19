@@ -56,8 +56,6 @@ public sealed class FinanceCompanyCardServiceV1(
     private const string ProposalEntity = "Finance.CompanyCardProposal";
     private const string SpendEntity = "Finance.CompanyCardSpend";
     private const string StatementEntity = "Finance.CompanyCardStatement";
-    // The bank account state the money path accepts (ManualBankPaymentService, GivenInstrumentService).
-    private const int ApprovedBankAccountStatus = 2;
     private const int IdentityMaximumLength = 128;
     private const int ReasonMaximumLength = 1000;
     private const int AmountMaximumLength = 64;
@@ -128,9 +126,9 @@ public sealed class FinanceCompanyCardServiceV1(
     {
         if (await FenceAsync(context, FinanceAction.RecordCompanyCard, cancellationToken) is { } refusal) return Refused(context, refusal);
         if (!Key(metadata) || request is null || request.SpendId == Guid.Empty || request.CardId == Guid.Empty
-            || request.SpentOn == default || !Amount(request.Amount) || !Text(request.DocumentReference, ReferenceMaximumLength)
+            || request.SpentOn == default || !Amount(request.Amount) || !FreeText(request.DocumentReference, ReferenceMaximumLength)
             || !Text(request.SpenderUserId, IdentityMaximumLength) || request.ExpenseItemId == Guid.Empty
-            || (request.Description is not null && !Text(request.Description, DescriptionMaximumLength)))
+            || (request.Description is not null && !FreeText(request.Description, DescriptionMaximumLength)))
             return Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.RequestInvalid);
         return await RunAsync(context, () => SpendCoreAsync(context, metadata, request, cancellationToken), cancellationToken);
     }
@@ -140,7 +138,7 @@ public sealed class FinanceCompanyCardServiceV1(
     {
         if (await FenceAsync(context, FinanceAction.RecordCompanyCard, cancellationToken) is { } refusal) return Refused(context, refusal);
         if (!Key(metadata) || spendId == Guid.Empty || request is null || !Version(request.ExpectedVersion, out _)
-            || !Text(request.Reason, ReasonMaximumLength))
+            || !FreeText(request.Reason, ReasonMaximumLength))
             return Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.RequestInvalid);
         return await RunAsync(context, () => CancelSpendCoreAsync(context, metadata, spendId, request, cancellationToken), cancellationToken);
     }
@@ -151,7 +149,7 @@ public sealed class FinanceCompanyCardServiceV1(
         if (await FenceAsync(context, FinanceAction.RecordCompanyCard, cancellationToken) is { } refusal) return Refused(context, refusal);
         if (!Key(metadata) || request is null || request.StatementId == Guid.Empty || request.CardId == Guid.Empty
             || !Version(request.CardExpectedVersion, out _) || request.StatementDate == default || request.DueDate == default
-            || (request.Reference is not null && !Text(request.Reference, ReferenceMaximumLength)))
+            || (request.Reference is not null && !FreeText(request.Reference, ReferenceMaximumLength)))
             return Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.RequestInvalid);
         if (request.DueDate < request.StatementDate)
             return Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.DueBeforeStatement);
@@ -232,7 +230,7 @@ public sealed class FinanceCompanyCardServiceV1(
     {
         if (await FenceAsync(context, FinanceAction.ApproveCompanyCard, cancellationToken) is { } refusal) return Refused(context, refusal);
         if (!Key(metadata) || proposalId == Guid.Empty || request is null || !Version(request.ExpectedVersion, out _)
-            || (request.Reason is not null && !Text(request.Reason, ReasonMaximumLength)) || (!approve && request.Reason is null))
+            || (request.Reason is not null && !FreeText(request.Reason, ReasonMaximumLength)) || (!approve && request.Reason is null))
             return Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.RequestInvalid);
         return await RunAsync(context, () => DecideCoreAsync(context, metadata, proposalId, request, approve, cancellationToken),
             cancellationToken);
@@ -612,12 +610,12 @@ public sealed class FinanceCompanyCardServiceV1(
     private static bool ValidProposal(ProposeFinanceCompanyCardV1 request)
     {
         if (request.ProposalId == Guid.Empty || request.CardId == Guid.Empty || !Enum.IsDefined(request.Kind)
-            || !Text(request.Reason, ReasonMaximumLength)) return false;
+            || !FreeText(request.Reason, ReasonMaximumLength)) return false;
         return request.Kind switch
         {
             FinanceCompanyCardProposalKindV1.Open => request.CardExpectedVersion is null && request.BankPartyId is { } bank && bank != Guid.Empty
                 && request.BankCompanyAccountId is { } account && account != Guid.Empty
-                && request.PaymentBankAccountId is { } payFrom && payFrom != Guid.Empty && Text(request.Label, LabelMaximumLength)
+                && request.PaymentBankAccountId is { } payFrom && payFrom != Guid.Empty && FreeText(request.Label, LabelMaximumLength)
                 && request.LastFour is { Length: 4 } lastFour && lastFour.All(char.IsAsciiDigit)
                 && request.CurrencyId is { } currency && currency != Guid.Empty && Amount(request.LimitAmount),
             FinanceCompanyCardProposalKindV1.ChangeLimit => Version(request.CardExpectedVersion, out _) && Amount(request.LimitAmount)
@@ -677,7 +675,7 @@ public sealed class FinanceCompanyCardServiceV1(
         CancellationToken cancellationToken)
     {
         var account = await database.BankAccounts.AsNoTracking().SingleOrDefaultAsync(x => x.Id == accountId, cancellationToken);
-        return account is null || account.Status != ApprovedBankAccountStatus || account.MoneyMovementEligible != true
+        return account is null || account.Status != FinanceBankAccountService.Approved || account.MoneyMovementEligible != true
             || account.CurrencyId != currencyId
             ? Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.PaymentBankAccountNotAvailable)
             : null;
@@ -795,7 +793,10 @@ public sealed class FinanceCompanyCardServiceV1(
     private static bool Key(CommandMetadata? metadata) => metadata is not null && Text(metadata.IdempotencyKey, IdentityMaximumLength);
 
     private static bool Text(string? value, int maximum) =>
-        !string.IsNullOrWhiteSpace(value) && value.Length <= maximum && value == value.Trim() && !HoldsCardNumber(value);
+        !string.IsNullOrWhiteSpace(value) && value.Length <= maximum && value == value.Trim();
+
+    /// <summary>A user-written free text (label, document, description, reason, statement reference): never a whole card number.</summary>
+    private static bool FreeText(string? value, int maximum) => Text(value, maximum) && !HoldsCardNumber(value!);
 
     /// <summary>
     /// #1479 review A P3: only the last four digits of a card are ever stored, so a free text that carries a whole card number

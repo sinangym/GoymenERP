@@ -165,6 +165,15 @@ public sealed class FinanceCompanyCardServiceTests
         Assert.Equal(accepted ? CommandOutcome.Succeeded : CommandOutcome.ValidationFailed, result.Outcome);
     }
 
+    [Fact]
+    public async Task A_numeric_idempotency_key_is_not_a_free_text_and_is_accepted()
+    {
+        await using var run = new Run();
+        var card = await run.OpenCardAsync("10.00");
+        var spend = await run.Recorder.RecordSpendAsync(run.RecorderContext, new("4111111111111111"), run.Spend(card, "1.00"), default);
+        Assert.Equal(CommandOutcome.Succeeded, spend.Outcome);
+    }
+
     [Theory]
     [InlineData("12345")]
     [InlineData("12a4")]
