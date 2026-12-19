@@ -908,7 +908,14 @@ public sealed class LogisticsPersistenceModelTests
         var declarations = provider.GetDeclarations().Where(item =>
             !item.CapabilityId.StartsWith("logistics.subcontract-deliveries.", StringComparison.Ordinal)).ToList();
         Assert.Equal("1.18", provider.ContractVersion);
-        Assert.Equal(19, declarations.Count);
+        Assert.Equal(20, declarations.Count);
+        // 1.18: the dispatch note weighing-difference read is a detail control under its existing read name only.
+        var weighingRead = Assert.Single(declarations, item => item.CapabilityId == LogisticsShellCapabilityProvider.WeighingDifferenceReadCapabilityId);
+        Assert.Equal("logistics.weighing-differences.read", weighingRead.CapabilityId);
+        Assert.Equal(LogisticsShellCapabilityProvider.DetailCapabilityId, weighingRead.ParentCapabilityId);
+        Assert.Equal([LogisticsPermissionManifestV1.InstructionsRead, LogisticsPermissionManifestV1.WeighingDifferencesRead],
+            weighingRead.RequiredPermissions);
+        Assert.True(weighingRead.ImplementationAvailable);
         Assert.All(declarations, declaration => Assert.Equal(
             declaration.CapabilityId is not (LogisticsShellCapabilityProvider.PlanExcessPrepareCapabilityId
                 or LogisticsShellCapabilityProvider.PlanExcessApproveCapabilityId), declaration.ImplementationAvailable));
@@ -979,6 +986,7 @@ public sealed class LogisticsPersistenceModelTests
                 ("logistics.shipments.record", "L-02-DETAIL"),
                 ("logistics.transfer-departures.record", "STK-S8-DEPARTURE"),
                 ("logistics.weighing-difference.work-decision", "L-WEIGHING-DIFFERENCE-WORK-DECISION"),
+                ("logistics.weighing-differences.read", "L-02-DETAIL"),
             ],
             declarations.OrderBy(declaration => declaration.CapabilityId, StringComparer.Ordinal)
                 .Select(declaration => (declaration.CapabilityId, declaration.ScreenId)).ToArray());
