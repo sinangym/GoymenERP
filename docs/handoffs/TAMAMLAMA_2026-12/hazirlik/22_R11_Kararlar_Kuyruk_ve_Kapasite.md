@@ -285,3 +285,20 @@ Bu turda bulgu bazında kaynak doğrulaması **yapılmadı**; yalnız kayıt ve 
   doğrulanacak.
 - Kapsam: bulgu 1 ve 2'nin düzeltmesi A'nın AG-110 (C5) kendi Satış dosyaları içindedir; yalnız kod ve test metni olarak
   A'ya açıldı. Ortak kayıt dosyası ve şema yok; şema gerekiyorsa ayrı getirilir.
+
+### 9.5 Ek (19 Ara 23.56–23.57 UTC)
+
+- **AG-181:** UX `03143722b1e910080bca0ffb4ced0755ae2dcbd6` = e5299e2c + yalnız test commit'i. Kanıt seviyesi "yazılmış
+  test". Yol bazında: önizleme, kaydetme (`sameProcessSpec` doğrulaması), geri okuma, sürüm ve renk korunuyor;
+  hazırlayan ≠ onaylayan mevcut (`self_approval` 422). Kalan: (1) geçersiz alanın kaydı engellemesi — UX'e kapsam içi
+  açıldı; (2) perimeterMm ölçeği; (3) MRK-400 sunucu. **Finans ekran devri kalan fark (1) yazılıp bildirilince
+  başlar** (R11: form tamamlanınca); ekran seçimi Finans ölçümünü bekliyor (geçici DBS-2).
+- Birleşik aday notu: `PlanCreatePage.test.tsx` ve `PlanEdit.test.tsx` iki dalda değişiyor; metin çakışmasını aynı
+  yazar çözer.
+- **Dar geçici aday için engel (tren oturumu):** #1445'in iki mimari guard borcu üretici çıktısı değil, incelenmiş guard
+  kaydıdır: (1) `20261215110653_AddExpensePaymentRecordApproval` içindeki `migrationBuilder.Sql` için
+  ReviewedMigrationMutationSources kaydı; (2) ExpensePaymentService'in FinanceDbContext kullanım sayısı 5 → 9. Bugün
+  yalnız #1441'de (68cd81f9). Bunlar #1441 olmadan eklenmezse ArchitectureTests iki kalemle kırmızı kalır.
+  Seçenekler: (a) "kısmi yeşil" — kırmızı başarılı sayılamayacağı için **bu kayıt kabul etmez**; (b) #1441 sahibinden
+  yalnız bu iki guard kaydını içeren küçük K3 PR (iki bağımsız inceleme), adaya eklenir — **öneri**; (c) #1441'i adaya
+  dahil etmek — #1441'in kendi kırmızılarını adaya taşır.
