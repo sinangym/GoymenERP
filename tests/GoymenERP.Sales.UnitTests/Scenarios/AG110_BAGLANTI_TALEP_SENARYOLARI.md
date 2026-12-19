@@ -147,3 +147,44 @@ DEĞİLSE kabul edilir. Sipariş onayının domain'inde onaylayan ≠ hazırlaya
 | R9-3 | Kapsam yoksa metin gerçek ekran ve komutu adıyla söyler | UYGULANDI ('Revizyon oluştur', `POST .../quantity-revision`, 'Onaya gönder') |
 | R9-4 | C5 bağlantısı | BULGU: `SalesDraftService.cs:1072` çağırıyor; `SalesDraftService.RevisionRequestFit.cs:38` bağımlılık yoksa erken dönüyor; `SalesModuleExtensions.cs:74` fabrika zincirinde `WithRevisionRequestFit` YOK → kontrol üretimde ETKİN DEĞİL. |
 | R9-5 | 99/100/101/200/201 sipariş | UYGULANDI: 100'lük gruplar, her grup ve sipariş doğrulanır; boş liste geçerli, eksik cevap değil; herhangi bir grup hatasında kısmi onay/bırakma yok. Test: `SalesContractCommitmentDeliveryBatchTests`. |
+
+## R10 (Sinan, 20 Aralık) — bağlama tarifi ve gerçek DI senaryoları (yazıldı, ÇALIŞTIRILMADI)
+
+### Bağlama tarifi (tek entegrasyon yazarı uygular; bu oturum SalesModuleExtensions.cs'e yazmaz)
+1. `AddSalesModule` içinde, `SalesStore` kaydından SONRA ve tek kez: `services.AddSalesContractCommitmentsAndShipmentRequests();`
+   (`ISalesContractCommitmentStore`, `ISalesShipmentRequestStore`, `ISalesShipmentRequestReadPortV1` aynı kapsamlı `SalesStore`'a
+   çözülür; servisler ve `ISalesShipmentRequestHoldReadPortV1` kayıt dosyasındadır).
+2. Satır 74'teki zincir korunur ve SONUNA eklenir:
+   `CreateDraftService(sp).WithRequestApprovalSafety()…WithRemainderDecisionSafety()`
+   `.WithRevisionRequestFit(sp.GetRequiredService<ISalesShipmentRequestStore>(), sp.GetRequiredService<ISalesContractCommitmentStore>())`
+   — iki depo da aynı kapsamın `SalesStore`'u; `WithRevisionRequestFit` `this` döndürür, güvenlik sarmalayıcılarını değiştirmez.
+3. Doğrulanacak açık nokta: `With*Safety` sarmalayıcıları onay çağrısını `StateCommandAsync` dışında bir yola (ör. Work karar yolu
+   `ApproveWorkDecision…`) yönlendiriyorsa `RequireRevisionRequestFitAsync` o yolda da çağrılmalı; bu oturum o yolu değiştirmedi.
+
+### Gerçek DI senaryoları (Api entegrasyon testi; sahte yok, `WebApplicationFactory` + gerçek SQL)
+| # | Kurulum | Olay | Beklenen |
+|---|---|---|---|
+| D1 | Bağlama yapılmış host; `ISalesDraftService` DI'dan çözülür | Bileşim | `SalesDraftService` içinde iki depo dolu (C5 etkin); `ISalesContractCommitmentService`, `ISalesShipmentRequestService`, `ISalesShipmentRequestHoldReadPortV1` çözülür |
+| D2 | Onaylı sipariş, satır A 20 t; A'da 12 t sevk talebi | Miktar revizyonu A → 10 t, onaya gönder, başka kişi onaylar | 409 `sales_revision_conflicts_requests` (`lines[1]`); sipariş PendingApproval kalır |
+| D3 | D2 + talebin kalanı geri çekilir (talep 0'a iner) | Aynı onay yeniden | Onay geçer |
+| D4 | Onaylı sipariş, satır B bağlantıya 15 t bağlı | Satır revizyonuyla B kaldırılır, onay | 409 (`removedLines[2]`) |
+| D5 | Satırda talep/tahsis yok | Revizyon onayı | Geçer (geçerli revizyon) |
+| D6 | Sales deposu okuma sırasında hata | Revizyon onayı | 503 `revision_impact_unavailable`, onay yok |
+| D7 | Aynı kurallar Work karar yolu (Onaylarım) üzerinden | D2/D4/D6 | Aynı sonuçlar (aynı kanca) |
+
+### Kaynak soruları — kanıt
+- **Ret sonrası geri çekme:** `Reject` başlık satırına onaylayanı ve ret gerekçesini yazar, kendi denetim olayını üretir ve revizyonun
+  kaldırmalarını geri alır (`RevertRemovalsOf`). Geri çekme başlıktaki onay sütunlarını arşivdeki onayla DEĞİŞTİRİR; ret olgusu
+  satırda kalmaz, iki yerde korunur: retin kendi denetim olayı + geri çekme denetim olayının önceki durumu (`approvalState`,
+  `decidedBy`, `rejectionReason`, `submittedBy` — R10'da eklendi). Talep bekletmeleri: geri çekme sonrası sipariş Approved,
+  `HoldOf` = None; talep defterleri değişmez. Aynı kişi: yalnız revizyonu açan (`ArchivedBy`) geri çeker; reddeden onaylayan
+  farklıysa 409 `sales_revision_withdrawal_not_preparer`. Onay yarışı: başlık sürümü tek sonucu seçer. Tekrar: aynı anahtar kayıtlı
+  sonucu verir; yeni anahtar 409 state_conflict (bekleyen yok). Ardından iptal: Approved sipariş kendi iptal komutuyla, kendi etki
+  kontrolleriyle — ayrı karar.
+- **Taban:** Lojistik sözleşmesi `delivered ≤ shipped ≤ loaded ≤ instructed` (SalesDraftCancellationContractsV1.cs:73-77) ve
+  `ReadLoadingAnswerAsync` `Shipped > Loaded` cevabını reddeder; yani `Loaded` sevk edileni İÇERİR (kümülatif). `Math.Max(Shipped,
+  Loaded)` = `Loaded`; toplama yok, çift sayma yok. Örnek: 6 t sevk + 4 t sevk edilmemiş yük → Loaded = 10, taban 10; 8 t'ye dönüş
+  422 `sales_revision_withdrawal_below_floor` (gizleme yok). Hizmet satırı: aktif fatura miktarı ayrıca taban. Stoklu ürün
+  faturası irsaliyeye (kesin sevke) bağlıdır; faturalanan ≤ sevk edilen ≤ yüklenen olduğundan `Loaded` tabanı onu da kapsar.
+  Karşı örnek kurulamadı; talimat verilmiş ama yüklenmemiş miktar (`Instructed`) taban sayılmaz — talimat son onaylı tavana göre
+  verildiği için (sözleşme: instructed ≤ onaylı miktar) son onaylı miktarı aşamaz; bu varsayım Lojistik tarafında sınanmalı.

@@ -79,6 +79,11 @@ public sealed partial class SalesStore
         await RevisionWithdrawalFencesAsync(cancellationToken);
         var versionBefore = draft.Version;
         var revisionBefore = draft.Revision;
+        // R10 (1): the header row's approval columns are overwritten by the restored approval; the pending revision's own approval
+        // facts (a submission, a REJECTION with its decider and reason) are kept in the audit trail here, beside the rejection's own
+        // audit event, so the first rejection and its approver are never lost.
+        var stateBefore = draft.ApprovalState;
+        var approvalBefore = draft.Approval;
         var allBefore = draft.AllLines.Select(line => (line.Id, line.IsRemoved)).ToArray();
         var now = timeProvider.GetUtcNow();
         var facts = mutate(draft, now);
@@ -135,6 +140,12 @@ public sealed partial class SalesStore
         var before = new
         {
             state = "PendingRevision",
+            approvalState = stateBefore.ToString(),
+            submittedBy = approvalBefore.SubmittedBy,
+            submittedAtUtc = approvalBefore.SubmittedAtUtc,
+            decidedBy = approvalBefore.DecidedBy,
+            decidedAtUtc = approvalBefore.DecidedAtUtc,
+            rejectionReason = approvalBefore.RejectionReason,
             withdrawnRevision = facts.WithdrawnRevision,
             version = versionBefore,
             pendingLines = facts.PendingLines.Select(line => new
