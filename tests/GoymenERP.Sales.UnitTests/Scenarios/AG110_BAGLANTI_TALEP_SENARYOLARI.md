@@ -91,3 +91,28 @@ bağlı toplam ile sınırlıdır; sevk ve ticari koşul kontrolü yok.
 | C9 | Öneri varken iptal | ZATEN REDDEDİLİYOR (yeniden onaydaki sipariş iptal edilemez). EKSİK: bekleyen revizyonu geri çekip son onaylı sürüme dönen komut yok; durum makinesi değişikliği gerektirir, bu dalda yapılmadı. |
 | R6 onay | Artış onayında tam kontrol | EKLENDİ: ticari koşul bugün geçerli mi, kesin sevk (Lojistik) ve aktif tahsis (Stok) okunur; biri okunamazsa 409 `sales_contract_increase_recheck_unavailable` (alan adı nedeni söyler), onay yok. |
 | HoldOf | Birim testi | YAZILDI: `SalesShipmentRequestHoldTests` (4 test, çalıştırılmadı). |
+
+## R7 (Sinan, 19 Aralık akşamı) — 20→22 t
+
+Üç miktar ayrıdır ve birbirinin yerine kullanılmaz: **onaylı ürün belirleme** (bağlantı tahsisinin son sürümü, Ü), **açık sevk
+talebi** (AG-109 defteri) ve **fiziksel tahsis** (Stok). Aynı miktar iki kez düşülmez: T−Ü / Ü−S / T−S yalnız Ü ve S ile
+hesaplanır; açık talep ve Stok tahsisi ayrı gösterilir.
+
+Mevcut zincirin kontrolü: sipariş revizyonu (miktar) bağımsız onay zinciriyle (`sales.orders.approve`) onaylanır; satırın onaylı
+miktarı bu zincirin sözüdür. Bu dalda ürün belirleme artışı o zincire BAĞLANDI: artış yalnız (a) satır onaylı ve bekleyen
+revizyonda değişmemişse, (b) yeni toplam onaylı satır miktarını aşmıyorsa ve (c) siparişi onaylayan kişi artışı yapan kişi
+DEĞİLSE kabul edilir. Sipariş onayının domain'inde onaylayan ≠ hazırlayan kuralı yok; (c) bunu ürün belirleme için ayrıca arar.
+(c) sağlanmazsa ayrı bir ürün belirleme onay adımı GEREKİR — bu adım YAZILMADI; önerilen izin
+`sales.contracts.allocation.increase.approve`, rol NEEDS-SINAN. Bugün bu durumda artış reddedilir
+(`sales_contract_allocation_needs_independent_approval`).
+
+| # | Durum | Olay | Beklenen | Kod |
+|---|---|---|---|---|
+| R7-1 | Satır onaylı 20 t (başka kişi onayladı), Ü=20 | Sevk talebi 22 t | Ret `sales_shipment_request_above_determination`; önce sipariş revizyonu 20→22 bağımsız onaylanır, sonra Ü 22'ye revize edilir (yalnız +2 t bir kez), sonra talep 22 t | UYGULANDI (domain + test) |
+| R7-2 | R7-1, sipariş revizyonu bekliyor | Ü'yü 22'ye çıkarma | Ret (satır bekleyen revizyonda değişti; AG-110 Seçenek 3) | UYGULANDI |
+| R7-3 | Satırı onaylayan = ürün belirleyen | Ü artışı | Ret `sales_contract_allocation_needs_independent_approval` (ayrı onay adımı yok) | UYGULANDI (ret); onay adımı YOK |
+| R7-4 | Satır onaylı 22 t, Ü=22, talep 20 t | Talep 20→22 | Yeni ticari onay ARANMAZ; mevcut sevk talebi yetkisi yeter; yalnız +2 t; satır toplamı/Ü sınırı kontrol edilir | UYGULANDI |
+| R7-5 | Ü toplamı tavanda (100) | Ü artışı | Ret `sales_contract_commitment_exceeded`; ayrı ticari artış revizyonu (100→120, yalnız onaylı +20 bir kez) | UYGULANDI |
+| R7-6 | Eşzamanlı: iki kişi aynı bağlantıda artış yapar | Aynı sürümle iki komut | Biri kaydedilir; diğeri sürüm çakışması (409), terminal ret kaydı; onay anında yeniden doğrulama | UYGULANDI (sürüm belirteci); gerçek SQL testi YAZILMADI |
+| R7-7 | Eşzamanlı: sipariş revizyonu onaylanırken satırda talep/Ü artışı | — | Revizyon onayı talep/Ü yeni miktara sığmıyorsa reddedilir (C5) | UYGULANDI (kapalı: `WithRevisionRequestFit` trende) |
+| R7-8 | Talep 22, yükleme ve Stok tahsisi var | Kontrol | Net sevk, diğer açık talepler, yüklemeler, tahsisler aynı miktarı iki kez düşmez | KISMİ: talep satır toplamı + Ü sınırı var; yükleme/Stok tahsisi kontrolü Lojistik/Stok tarafında (devir) |

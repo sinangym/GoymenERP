@@ -386,6 +386,7 @@ public sealed class SalesContractCommitment
         }
 
         var amount = RequireAllocationQuantity(quantity, line, allowZero: false);
+        RequireIndependentCover(line, actor);
         return Append(new SalesContractAllocationRevision(allocationId, 1, line.OrderId, line.OrderLineId, line.ProductId, amount,
             amount, SalesContractAllocationChange.Bound, actor, now.ToUniversalTime(), null), now);
     }
@@ -413,6 +414,11 @@ public sealed class SalesContractCommitment
         if (amount == current.Quantity)
         {
             throw new SalesRuleException(SalesRuleCodes.ContractAllocationUnchanged, "Yeni sürüm aynı miktarı taşıyor; kaydedilecek fark yok.");
+        }
+
+        if (amount > current.Quantity)
+        {
+            RequireIndependentCover(line, actor);
         }
 
         return Append(current with
@@ -586,6 +592,22 @@ public sealed class SalesContractCommitment
         Version = checked(Version + 1);
     }
 
+    /// <summary>
+    /// R7: an increase of the determined product (a bind, or a revision upwards) rides on the order approval chain — the order line
+    /// is approved at a quantity covering the new total (checked by <see cref="RequireLine"/> / the line quantity bound, which is the
+    /// APPROVED quantity of an unchanged line) and the order's approver is someone other than the actor. The user's own revision of the
+    /// determination is never commercial authority by itself.
+    /// </summary>
+    private static void RequireIndependentCover(SalesContractBindableLine line, string actor)
+    {
+        if (line.ApprovedBy is not { Length: > 0 } approver || string.Equals(approver, actor, StringComparison.Ordinal))
+        {
+            throw new SalesRuleException(SalesRuleCodes.ContractAllocationNeedsIndependentApproval,
+                "Ürün belirleme artışı, hazırlayandan farklı bir kişinin onayını ister: siparişin bu miktarı kapsayan onayı başka bir "
+                + "kişi tarafından verilmiş olmalı (sipariş revizyonu). Ayrı ürün belirleme onay adımı henüz yok.");
+        }
+    }
+
     private void RequireLine(SalesContractBindableLine line)
     {
         Identity.Require(line.OrderId, nameof(line.OrderId));
@@ -703,6 +725,12 @@ public sealed record SalesContractBindableLine(
     int QuantityScale,
     bool IsOpen)
 {
+    /// <summary>
+    /// R7: who approved the order revision in force (the order approval chain's decider); null when the order is not approved. A
+    /// determination increase by this same person is not independently approved.
+    /// </summary>
+    public string? ApprovedBy { get; init; }
+
     /// <summary>The facts of <paramref name="lineId"/> on <paramref name="draft"/>, or null when the draft has no such line.</summary>
     public static SalesContractBindableLine? Of(SalesOrderDraft draft, Guid lineId)
     {
@@ -713,8 +741,16 @@ public sealed record SalesContractBindableLine(
             return null;
         }
 
-        var open = draft.State == SalesDraftState.Draft && !line.IsRemoved && !draft.IsLineClosed(line.Id);
+        // R7 / AG-110 Option 3: only a line of the approved revision in force — approved and not changed by a pending revision —
+        // is open, so its quantity IS the approved quantity (the order approval chain's word) and caps the determination.
+        var open = ShipmentRequests.SalesShipmentRequestLine.HoldOf(draft, line) == ShipmentRequests.SalesShipmentRequestHold.None;
+        var approvedBy = draft.ApprovalState == InternalApprovalState.Approved
+            ? draft.Approval.DecidedBy
+            : draft.ArchivedRevisions.LastOrDefault()?.Approval.DecidedBy;
         return new SalesContractBindableLine(draft.CompanyId, draft.Id, line.Id, draft.Header.PartyId, draft.Header.CompanyAccountId,
-            line.Product.ProductId, line.OrderUnit.UnitId, line.Quantity.Value, SalesOrderDraft.AppliedScale(line.OrderUnit), open);
+            line.Product.ProductId, line.OrderUnit.UnitId, line.Quantity.Value, SalesOrderDraft.AppliedScale(line.OrderUnit), open)
+        {
+            ApprovedBy = approvedBy,
+        };
     }
 }

@@ -33,10 +33,12 @@ public sealed class SalesContractCommitmentTests
     private static SalesContractCommitment Commitment(decimal committed = 100m) =>
         SalesContractCommitment.Create(ActiveContract(), Ton, committed, Seller, T0);
 
+    private const string OrderApprover = "synthetic-order-approver";
+
     private static SalesContractBindableLine Line(decimal quantity = 60m, Guid? lineId = null, bool open = true, Guid? party = null,
-        Guid? unit = null, Guid? orderId = null) =>
+        Guid? unit = null, Guid? orderId = null, string? approvedBy = OrderApprover) =>
         new(Company, orderId ?? Guid.NewGuid(), lineId ?? Guid.NewGuid(), party ?? Party, Account, Product, unit ?? Ton, quantity, 3,
-            open);
+            open) { ApprovedBy = approvedBy };
 
     private static SalesContractIncreaseApprovalFacts Facts(bool inEffect = true, decimal shipped = 0m) => new(inEffect, shipped, 0);
 
@@ -256,5 +258,34 @@ public sealed class SalesContractCommitmentTests
             CodeOf(() => commitment.ProposeIncrease(1, Guid.NewGuid(), 100m, Seller, null, T0)));
         Assert.Equal(SalesRuleCodes.ContractCommitmentQuantityInvalid,
             CodeOf(() => commitment.ProposeIncrease(1, Guid.NewGuid(), 90m, Seller, null, T0)));
+    }
+
+    [Fact]
+    public void A_determination_increase_rides_on_an_order_approval_by_someone_else_and_never_on_the_actors_own_word()
+    {
+        var commitment = Commitment();
+        var allocation = Guid.NewGuid();
+        var lineId = Guid.NewGuid();
+        var orderId = Guid.NewGuid();
+
+        // R7: the order was approved by the same person who determines → no independent cover.
+        Assert.Equal(SalesRuleCodes.ContractAllocationNeedsIndependentApproval,
+            CodeOf(() => commitment.Bind(1, allocation, Line(22m, lineId, orderId: orderId, approvedBy: Seller), 20m, Seller, T0)));
+        Assert.Equal(SalesRuleCodes.ContractAllocationNeedsIndependentApproval,
+            CodeOf(() => commitment.Bind(1, allocation, Line(22m, lineId, orderId: orderId, approvedBy: null), 20m, Seller, T0)));
+
+        // Approved line 20 t by another person: 20 t determined; 22 t is above the approved line (an order revision first).
+        commitment.Bind(1, allocation, Line(20m, lineId, orderId: orderId), 20m, Seller, T0);
+        Assert.Equal(SalesRuleCodes.ContractAllocationAboveLine,
+            CodeOf(() => commitment.Revise(2, allocation, Line(20m, lineId, orderId: orderId), 22m, Seller, null, T0)));
+
+        // After the order revision 20 → 22 t is approved by another person, the +2 t determination is covered and moves once.
+        var revised = commitment.Revise(2, allocation, Line(22m, lineId, orderId: orderId), 22m, Seller, null, T0);
+        Assert.Equal(2m, revised.Delta);
+        Assert.Equal(78m, commitment.Remaining);
+
+        // A decrease needs no commercial cover.
+        commitment.Revise(3, allocation, Line(22m, lineId, orderId: orderId, approvedBy: Seller), 21m, Seller, null, T0);
+        Assert.Equal(79m, commitment.Remaining);
     }
 }

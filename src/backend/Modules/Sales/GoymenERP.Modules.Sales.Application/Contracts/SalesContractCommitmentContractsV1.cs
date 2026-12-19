@@ -101,6 +101,13 @@ public static class SalesContractCommitmentProblemCodesV1
     /// <summary>422: the bound quantity is above the order line's quantity.</summary>
     public const string AboveLine = SalesRuleCodes.ContractAllocationAboveLine;
 
+    /// <summary>
+    /// 422 (R7): a determination increase without an independent commercial approval — the order line's approved quantity must cover
+    /// it and the order's approver must be someone else (order revision first). The separate determination approval step is not built
+    /// (proposed permission <c>sales.contracts.allocation.increase.approve</c>).
+    /// </summary>
+    public const string NeedsIndependentApproval = SalesRuleCodes.ContractAllocationNeedsIndependentApproval;
+
     /// <summary>422: the revision carries the current quantity again.</summary>
     public const string Unchanged = SalesRuleCodes.ContractAllocationUnchanged;
 

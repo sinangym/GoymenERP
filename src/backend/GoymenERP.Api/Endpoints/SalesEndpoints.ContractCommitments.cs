@@ -200,6 +200,7 @@ public static partial class SalesEndpoints
             .ProducesErpUnprocessableEntity("validation_failed", SalesContractCommitmentProblemCodesV1.Exceeded,
                 SalesContractCommitmentProblemCodesV1.QuantityInvalid, SalesContractCommitmentProblemCodesV1.CustomerMismatch,
                 SalesContractCommitmentProblemCodesV1.AboveLine, SalesContractCommitmentProblemCodesV1.Unchanged,
+                SalesContractCommitmentProblemCodesV1.NeedsIndependentApproval,
                 SalesContractCommitmentProblemCodesV1.UnitMismatch)
             .ProducesErpCodeLessNotFound()
             .ProducesErpServiceUnavailable();

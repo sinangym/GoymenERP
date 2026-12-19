@@ -570,6 +570,13 @@ public static class SalesRuleCodes
     /// <summary>AG-079: the contract carries no bağlantı quantity yet.</summary>
     public const string ContractCommitmentMissing = "sales_contract_commitment_missing";
 
+    /// <summary>
+    /// R7 (Sinan, 19 Dec 2026): a product determination INCREASE needs the commercial authority of someone other than the person
+    /// determining it. It is covered by the order approval chain only when the order line's approved quantity covers the new total
+    /// and the order's approver is not the actor; otherwise it is refused (the separate determination approval step is not built).
+    /// </summary>
+    public const string ContractAllocationNeedsIndependentApproval = "sales_contract_allocation_needs_independent_approval";
+
     /// <summary>AG-079: the allocation is not one of this bağlantı (or of the named order line).</summary>
     public const string ContractAllocationNotFound = "sales_contract_allocation_not_found";
 

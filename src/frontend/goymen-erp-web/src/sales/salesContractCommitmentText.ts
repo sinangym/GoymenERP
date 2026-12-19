@@ -61,7 +61,9 @@ export const SALES_CONTRACT_COMMITMENT_TEXT = {
     sales_contract_commitment_line_already_bound: 'Satır zaten bağlı; miktar değişikliği için yeni sürüm kullanın.',
     sales_contract_commitment_already_recorded: 'Bu sözleşmenin bağlantı miktarı zaten kayıtlı.',
     sales_contract_commitment_missing: 'Sözleşmede bağlantı miktarı yok.',
-    sales_contract_allocation_above_line: 'Bağlanan miktar satır miktarını aşamaz.',
+    sales_contract_allocation_above_line: 'Bağlanan miktar siparişin onaylı satır miktarını aşamaz; önce sipariş revizyonu onaylanmalı.',
+    sales_contract_allocation_needs_independent_approval:
+      'Ürün belirleme artışı başka bir kişinin onayını ister: siparişin bu miktarı kapsayan onayını sizden farklı biri vermiş olmalı.',
     sales_contract_allocation_unchanged: 'Yeni sürüm aynı miktarı taşıyor.',
     sales_unit_mismatch: 'Satırın birimi bağlantının birimi değil.',
     version_conflict: 'Bağlantı başka bir işlemle değişti; yenileyip yeniden deneyin.',
