@@ -450,7 +450,7 @@ Yalnız öneri: izin ataması veya seed değişikliği değildir. `IK` insan kap
 | `finance.expense-payment.record` | · | · | · | · | · | · | · | · | · | · | · | + | · | · | · | · | ÖNERİ | Onaylı masrafın kaydı; NEEDS-SINAN (kart 'record' kuralı). |
 | `finance.cash-transfers.read` | + | · | · | · | · | · | · | · | · | · | · | + | + | · | · | · | ÖNERİ | Virman okuması. |
 | `finance.cash-transfers.commit` | · | · | · | · | · | · | · | · | · | · | · | + | · | · | · | · | KARARLI | ROL-D11: tek adımda kalır (kabul edilen risk, SoD-12). |
-| `finance.cash-transfers.approve` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | YOK | FNS-D208/D221 (Sinan 14–15 Aralık 2026, KASA K5 ve EK3): virman ve döviz bozdurma onayı; kaydeden onaylayamaz. Rol ataması NEEDS-SINAN (EK3 Sınırlar); hiçbir role öneri yok. |
+| `finance.cash-transfers.approve` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | YOK | FNS-D208/D221 (Sinan 14–15 Aralık 2026, KASA K5 ve EK3): virman ve döviz bozdurma onayı; kaydeden onaylayamaz. Rol ataması NEEDS-SINAN (KASA Sınırlar, FNS-D210 grant kartı); hiçbir role öneri yok. |
 | `finance.customer-instrument.read` | + | · | · | · | · | · | · | · | · | · | · | + | + | · | · | · | ÖNERİ | Çek/senet okuması. |
 | `finance.customer-instrument.amount.read` | + | · | · | · | · | · | · | · | · | · | · | + | + | · | · | · | ÖNERİ | Çek/senet tutarı. |
 | `finance.customer-instrument.receive` | · | · | · | · | · | · | · | · | · | · | · | + | · | · | · | · | KARARLI | ROL-D11: çek/senet kayıtları tek adımda kalır. |

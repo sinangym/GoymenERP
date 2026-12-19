@@ -10989,12 +10989,17 @@
           ]
         },
         "frontend": {
-          "occurrences": 0,
-          "locations": []
+          "occurrences": 1,
+          "locations": [
+            "src/frontend/goymen-erp-web/src/work/inboxKinds/financeAccountingText.ts:130"
+          ]
         },
         "test": {
-          "occurrences": 0,
-          "locations": []
+          "occurrences": 2,
+          "locations": [
+            "src/frontend/goymen-erp-web/src/work/WorkDecisionPage.test.tsx:1860",
+            "src/frontend/goymen-erp-web/src/work/inboxKinds/financeAccounting.test.ts:94"
+          ]
         },
         "capability": {
           "occurrences": 0,
@@ -11518,8 +11523,10 @@
           ]
         },
         "frontend": {
-          "occurrences": 0,
-          "locations": []
+          "occurrences": 1,
+          "locations": [
+            "src/frontend/goymen-erp-web/src/work/inboxKinds/financeAccountingText.ts:131"
+          ]
         },
         "test": {
           "occurrences": 0,
