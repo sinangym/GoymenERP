@@ -15,7 +15,8 @@ const noteId = '20110000-0000-4000-8000-000000000003', product = '20110000-0000-
 const shipment = '20110000-0000-4000-8000-000000000005', recordId = '20110000-0000-4000-8000-000000000006'
 const instruction = '20110000-0000-4000-8000-000000000007'
 const shell = (companyId = company): ShellState => ({ ...initialShellState, phase: 'idle', activeContext: {
-  userId: 'synthetic-operator', scopeMode: 'single', companyId, capabilityGeneration: 'synthetic', capabilities: [],
+  userId: 'synthetic-operator', scopeMode: 'single', companyId, capabilityGeneration: 'synthetic',
+  capabilities: ['logistics.weighing-differences.read'],
 } })
 const note: DispatchNote = { dispatchNoteId: noteId, status: 'Draft', number: null, createdBy: 'synthetic', createdAtUtc: '2026-11-17T00:00:00Z',
   approvedBy: null, approvedAtUtc: null, cancelledBy: null, cancelledAtUtc: null, cancelReason: null, eDispatchNumber: null,
@@ -34,6 +35,16 @@ function mount(state = shell()) {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); resetForbiddenDispatchKilogramReadsForTests(); boundary.report.mockClear() })
 
 describe('Dispatch kilogram source contract and screen', () => {
+  it('without the weighing-difference read capability issues no read, reports nothing and renders nothing', async () => {
+    const fetch = vi.fn(async () => json(value()))
+    vi.stubGlobal('fetch', fetch)
+    const base = shell()
+    const { container } = mount({ ...base, activeContext: { ...base.activeContext!, capabilities: [] } })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(fetch).not.toHaveBeenCalled()
+    expect(boundary.report).not.toHaveBeenCalled()
+    expect(container.innerHTML).toBe('')
+  })
   it('preserves decimal text and rejects a foreign company, missing proof field, duplicate source and floating point kg', () => {
     expect(decodeDispatchKilograms(value(), company, noteId)).toEqual(value())
     expect(decodeDispatchKilograms(value(), other, noteId)).toBeNull()

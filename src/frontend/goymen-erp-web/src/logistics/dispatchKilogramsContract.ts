@@ -77,3 +77,9 @@ export function decodeKgResponse(v: unknown, company: string, note: string): KgR
   const record = decodeDispatchKilograms(v.record, company, note)
   return record === null ? null : { record, isReplay: v.isReplay, originalCorrelationId: v.originalCorrelationId }
 }
+
+/**
+ * Detail control (Logistics 1.18): the dispatch note's weighing-difference panel (STK-S24) under the existing read name
+ * `logistics.weighing-differences.read`. A child of the instruction detail, not a route; without it the panel issues no read.
+ */
+export const DISPATCH_KG_CAPABILITY = Object.freeze({ read: 'logistics.weighing-differences.read' })

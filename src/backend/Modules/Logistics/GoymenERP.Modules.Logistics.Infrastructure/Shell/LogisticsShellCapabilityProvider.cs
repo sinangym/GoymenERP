@@ -35,7 +35,9 @@ public sealed partial class LogisticsShellCapabilityProvider : IShellCapabilityP
     // 1.17: LOJ-D22 pairs the native return-weighing control and entry under existing authority.
     // WP8 paired Work decisions and all existing native screen availability remain unchanged.
     // Source availability is not SQL/browser/CI acceptance or environment activation.
-    public const string OwnerContractVersion = "1.17";
+    // 1.18: the dispatch note's weighing-difference read becomes a detail control under its existing read name, so the
+    // panel reads only when the shell grants it (a forbidden read had re-fenced the shell and blanked the page).
+    public const string OwnerContractVersion = "1.18";
     public const string TransferDeparturesCapabilityId = LogisticsPermissionManifestV1.TransferDeparturesRecord;
     public const string PlanExcessPrepareCapabilityId = "logistics.shipments.plan-excess.prepare";
     public const string PlanExcessApproveCapabilityId = "logistics.shipments.plan-excess.approve";
@@ -58,6 +60,7 @@ public sealed partial class LogisticsShellCapabilityProvider : IShellCapabilityP
     public const string CustomerReturnsApproveCapabilityId = "logistics.customer-returns.approve";
     public const string CustomerReturnsWeighingRecordCapabilityId = "logistics.customer-returns.record-weighing";
     public const string CustomerReturnsRejectCapabilityId = "logistics.customer-returns.reject";
+    public const string WeighingDifferenceReadCapabilityId = "logistics.weighing-differences.read";
     public const string CustomerReturnWorkDecisionCapabilityId = "logistics.customer-return.work-decision";
     public const string CustomerReturnWorkDecisionRoutePath = "/onaylarim/logistics.customer-return.v1/:approvalId";
     public const string SalesWorkCapabilityId = "logistics.operations-work.sales";
@@ -155,6 +158,13 @@ public sealed partial class LogisticsShellCapabilityProvider : IShellCapabilityP
             ShellCapabilityScopeRequirement.CompanyWide,
             [LogisticsPermissionManifestV1.InstructionsRead, LogisticsPermissionManifestV1.CustomerReturnsRead,
                 LogisticsPermissionManifestV1.CustomerReturnsDecision],
+            ImplementationAvailable: true, ParentCapabilityId: DetailCapabilityId),
+        // 1.18: the dispatch note weighing-difference panel (STK-S24) under the existing read name only. A declaration grants
+        // nothing; without it the panel issues no read, so a missing grant no longer re-fences the shell.
+        new ShellCapabilityDeclaration(WeighingDifferenceReadCapabilityId, DetailCapabilityId, DetailRoutePath, DetailScreenId,
+            ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, ShellCapabilityContextRequirement.SingleOrAuthorizedMultiCompanyRead,
+            ShellCapabilityScopeRequirement.CompanyWide,
+            [LogisticsPermissionManifestV1.InstructionsRead, LogisticsPermissionManifestV1.WeighingDifferencesRead],
             ImplementationAvailable: true, ParentCapabilityId: DetailCapabilityId),
         new ShellCapabilityDeclaration("logistics.weighing-difference.work-decision", "logistics.weighing-difference-work-decision",
             "/onaylarim/logistics.weighing-difference.v1/:approvalId", "L-WEIGHING-DIFFERENCE-WORK-DECISION",
