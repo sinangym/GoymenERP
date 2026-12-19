@@ -4,6 +4,8 @@ Rolün: bu görevlerin tek sahibi geliştirme oturumusun. Önce AGENTS.md, docs/
 
 SIRA: AG-062 → AG-178 (K3, R8) → AG-081 → AG-049
 
+R9 EKİ (20 Aralık, Sinan): AG-178'de #1099 ayrık (transfer kaydı trende zaten var); R8 sınırında ilerle. Yalnız limiti yükseltmek yetmez: liste sayfasından bağımsız tekil çözüm ve tüm etkin seçimler erişilebilir olmalı. AG-058-25 (müşteriye fason hizmet faturası; yalnız tartım varsa faturalama hakkı 0): yalnız gerçek dosya ve bağımlılık sırasını çıkar, yazma izni yok. AG-081'i sessizce genişletme; AG-049'u plandan düşürme. Ayrıntı: hazirlik/20.
+
 İŞ
 - AG-062: faturaya hazır adayda grup anahtarı (vade, fatura türü) — SalesDispatchReadService.cs ve SalesInvoiceCandidatesPage.tsx.
 - AG-081: faturalanmamış kesin sevkin TAM iptali (dar çekirdek; kısmi ve faturalı düzeltme Ocak). Sevkiyat sorumlusu talep eder, satış müdürü BAĞIMSIZ onaylar (aynı kişi olamaz). Onay anında: fiziksel çıkış durumu, resmî belge (irsaliye/e-irsaliye) durumu, fatura yokluğu, sipariş/tahsis/etiket/bağlantı miktarları yeniden kontrol edilir. Stok ters hareketi tek seferlik; mal fiilen çıktıysa dönüş doğrulanmadan stok yaratılmaz. Müşteri iadesi varsayılan düzeltme değildir. Stok, etiket, tahsis, sipariş ve finans hareketleri mutabık kalır.

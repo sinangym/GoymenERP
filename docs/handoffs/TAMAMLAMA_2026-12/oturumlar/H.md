@@ -4,6 +4,11 @@ Rolün: bu görevlerin tek sahibi geliştirme oturumusun. Önce AGENTS.md, docs/
 
 SIRA: AG-041 (bağımsız); AG-020 ve AG-042 karar bekliyor
 
+R9 EKİ (20 Aralık, Sinan): AG-041'den sonra ve çakışma yoksa yalnız InventoryStore.StockCounts.cs içinde sayım onayında mevcut kg ve adet tahsis güvencesini uygula (MRK-181 / AG-058-22). Ortak StockLedger değiştirilmez. Kabul: 100 kg/10 adet, başka siparişe 60 kg/8 adet ayrılmışken 70 kg/7 adet sayım reddedilir; 70 kg/8 adet diğer koşullarla geçebilir. Aynı etiketin 30 kg/3 adet üretim çıkışı ayrı doğrulanır. Üretim yolu (ConsumePlanAllocationAsync) bekletilir; ayrık düzenleme izni yok.
+MRK-255: H koordinatör ve fiziksel dönüş okumasının tek sahibidir. Önce şirket, dış lokasyon, hizmet satırı, gönderim ve kesin dönüş kimliği, birim, sürüm, iptal ve geri alma bağını tam dosya yollarıyla çıkar. Yeni sözleşme, Lojistik ve ortak kayıt yazımı açılmadı. Mevcut yetki içinde güvenilir bir okuma varsa kanıtla.
+AG-058-15 / MRK-251: hizmet siparişi bağını ilk onay, yeniden onay ve bağı kaldırma anında ayrı izle. AG-042 emanet kabul kararını kendiliğinden verme.
+4 Ocak hatları (dilme, boru/profil, boy kesme, boyama) ve açık P1'ler: hazirlik/20 §5–§6. Yazma izni yok.
+
 İŞ
 - AG-041: üretim planı–satış siparişi bağını ekrandan kurma ve üretim ihtiyacı listesi. Arka uç bağ ucu var (POST /manufacturing/plans/{planId}/sales-order-link); ön yüz çağıran yok.
 - AG-020 (ürün ailesi taslağına bağlı) ve AG-042 (emanet/müşteri malı kuralına bağlı): KOD YAZMA; kararları tahmin etme. Yalnız gereken soruları NEEDS-SINAN olarak ilet.

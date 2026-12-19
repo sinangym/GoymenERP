@@ -52,24 +52,13 @@ P15 önceliği ile Codex ciddiyeti ayrı tutuldu.
 | AG-058-24 | MRK-043 | P0 | P2 | H, İP-25 |
 | AG-058-26 | Çok satırlı fason yükleme | — | P2 | F, #1453 ve O-4 bekler; kapalı ekran açılmaz |
 
-## MRK-231 (net kullanılabilir en)
+## MRK-231 (net kullanılabilir en) — R9'da düzeltildi
 
-- Arka uç alanı kabul eder: `ManufacturingApiV1.cs` 50/199, doğrulama 1172–1175.
-- `SlittingApproval.cs` 62: önizleme rulo parametresi `NetUsableWidthMm: null`. Satır 142: `spec.NetUsableWidthMm ?? roll.NetUsableWidthMm`.
-- `planCommandApi.ts` alanı yalnız isteğe bağlı tip (30) ve geri okuma eşitliği (147) olarak tanır.
-- `PlanCreatePage.tsx` ve `usePlanPreview.ts` alanı hiç göndermez (0 geçiş).
-- Sonuç: ekrandan net en girilemez; motor brüt eni kullanır. **Statik doğrulandı.**
-- Örnekler:
-  - 1.250 mm brüt, 1.230 net, 4×250 mm: iki girişte de sığar (1.000 mm).
-  - 4×310 mm (1.240 mm): brütte sığar, nette taşar; bugün sessizce onaylanabilir.
-- Sahip: H (MRK-231, İP-23). Ön yüz dosyaları H listesinde yok; şerit kuralına göre ön yüz Claude şeridindedir, H içinde tutulması ayrı izin ister.
+Bu bölümdeki ilk yorum ("motor brüt eni kullanır; 4×310 sessizce onaylanabilir") yanlıştı. Net en yokken motor Unavailable döner ve onay `manufacturing_plan_parameters_unavailable` (422) ile durur; brüt en otomatik kullanılmaz. Gerçek açık, net enin ekrandan girilememesi. Kanıt ve örnekler: hazirlik/20 §5.1.
 
-## SAT-D376/402/388 (ortak tartı paylaştırması)
+## SAT-D376/402/388 (ortak tartı paylaştırması) — R9'da düzeltildi
 
-- `SalesSubcontractDeliveryWeighingHost.cs` 45–52, Lojistik'in `LoadedKgAtWeighing` değerini Satış'ın `TheoreticalKg` alanına geçirir.
-- `SalesInvoiceService.SubcontractService.cs` 334–354 paylaştırmayı bu değerle yapar.
-- Sonuç: oran yüklenen etiket kg'ıdır (örnekte 610/390), sipariş teorik kg'ı (600/400) değildir.
-- SAT-D376 "teorik kg oranı" der ama teorik kg'ın kaynağını tanımlamaz. Bu bir **tanım sorusudur**, kod hatası diye kilitlenmedi.
+"Tanım sorusu" yanlıştı. KLN-D113 TK-3 (`SINAN_KARARLARI_2026-11-16_DALGA5_EK24.md`:105, 118) teorik kg kaynağını Lojistik `LoadedKgAtWeighing` olarak kararlaştırmış; kod buna uyuyor. Yeni karar istenmez. Ayrıntı: hazirlik/20 §7.1.
 
 ## AG-058-13 ve AG-058-14
 
@@ -95,6 +84,6 @@ Seçenek: kg sapmasının tabanı, önceden onaylanmış ve sürümlü teslim pa
 
 1. AG-058-16: G'ye üç satın alma dosyası verilsin mi; H dönüş okuma portunu mu yazsın?
 2. Eski taslaklar #1102/#1109/#1155 ile çakışan `PlanAllocations.cs` ve `ManufacturingApiV1.cs` dosyalarında ayrık bölge düzenlemesine izin verilsin mi? (R8 #1093/#1099 sorusuyla aynı tür.)
-3. SAT-D376'daki "teorik kg" yüklenen etiket kg'ı mı, sipariş/plan teorik kg'ı mı?
+3. ~~SAT-D376 teorik kg tanımı~~ — R9: KLN-D113 TK-3 ile zaten kararlı; soru geri çekildi.
 
 K3 ve gerçek SQL şartı bu bulguların hepsinde sürer. Bu belge uygulama başlatmaz.

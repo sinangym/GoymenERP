@@ -4,6 +4,9 @@ Rolün: bu görevlerin tek sahibi geliştirme oturumusun. Önce AGENTS.md, docs/
 
 SIRA: AG-177 (K3, R8; arka uç önce) → AG-010 → AG-033 → AG-044 → AG-045 → AG-031 → AG-056 planı; ayrıca AG-080 satın alma tarafı
 
+R9 EKİ (20 Aralık, Sinan): AG-177'de yalnız bağımsız kısımlar. #1093'ün termin dilimleri trende (#1101) var; onaylı teslim partisine kesin bağ kurulmadan 4.000 kg kısmi teslimin paydası olarak kullanma. '10.000 kg kalan, iki ayrı beklentide 4.000 kg' sorusu açık. ALS-D114 ve KLN-D45 ayrı korunur. Ön yüz yalnız F #1451 devrinden sonra.
+MRK-255 (giden fason) satın alma tarafının tek yazarı G'dir. AG-033 sonrası ve H'nin doğruladığı fiziksel dönüş kaynağı hazır olduğunda yalnız şu dosyalar: src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Domain/Services/PurchaseServiceOrder.cs, src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchaseIncomingInvoiceMatchSource.Services.cs, src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchasingStore.ServiceInvoiceBindings.cs. Yol değişmişse başka dosyaya geçme. Başka dosya gerekiyorsa tam yolu ve tek sahibini koordinatöre getir. Örnek: 1.000 kg gönderim, 400 kg dönüş, 250 kg faturalı → ek hak 150 kg. Aynı kesin dönüş kabul ve faturada iki kez kullanılmaz. İptal yalnız özgün hakkı geri açar. Normal hizmet alımına dönüş şartı eklenmez. Çalıştırma izni değildir.
+
 İŞ (ÖN YÜZ BEKLER — F'nin #1451 adımı bitene kadar yalnız arka uç)
 - AG-010 arka uç: talep satırı kalan pay okuma ucu.
 - AG-031 arka uç: karma siparişte satır bazında onay (Work onay sözleşmesini okuyarak).

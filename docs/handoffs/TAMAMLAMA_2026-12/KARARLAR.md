@@ -107,3 +107,46 @@ K-08: #1450–#1455 tek yeni oturuma devir hazırlanır, başlatılmaz. K-09: pa
 - **Değişmeyen:** 13 oturum sınırı; C/D/E 21, G/H 22 Aralık; F O-4 bekler; yeni oturum yok; Codex O-5 yeniden başlamaz; #1469 birleşene
   veya kapanana kadar `PartyLedgerService.cs`'de ikinci yazar yok; ücret, rol, kalıcı kurulum, CI, PR, merge, migration uygulama,
   gerçek veri, canlı işlem ve O-8 yürütme izni yok.
+
+## Yedinci karar seti (R9, 20 Aralık 2026)
+
+Kaynak: Sinan'ın R9 talimatı. Ayrıntı ve kanıt: `hazirlik/20_R9_Koordinasyon_ve_4_Ocak_Hatlari.md`.
+
+- **#1473:** main ve tren-13'teki içerik korunur. Geri alma, tekrar birleştirme, otomatik birleştirme ve yeniden koşum yok.
+  Koruma geçmiş işleme geriye dönük yetki vermez. 21 Aralık birleştirme talebi (op-1) kapatıldı. Karar çelişkisinin
+  incelemesi açık.
+- **Tek koordinasyon noktası:** Çelişen talimatlar orkestrasyon oturumunda toplanır. Her main/tren işlemi şu alanlarla
+  izlenir: işlem, kaynak ve hedef tam SHA, kapsam, karar kaynağı, zaman, tek uygulayıcı, kullanım durumu. Çelişkide yalnız
+  o işlem bekler. GOV-D21 diğer işler için sürer; dondurmanın bitişi kendiliğinden işlem başlatmaz. O-6 ile main ve tren
+  yazımı için yeni onay yok.
+- **A:**
+  - C9'da A seçeneği: hazırlayanın geri çekmesiyle son onaylı ticari içerik Approved durumuna döner; sürüm sayacı geri
+    alınmaz; geri çekme ile ret ayrı olaylardır.
+  - Kısmi bağlı satırda, başka dağılım yoksa önce bağlı pay kullanılır (30/20/21 → bağlı 0, serbest 9).
+  - 20→22 t artışında farklı ve yetkili kişinin güncel revizyon onayı yeterlidir.
+  - Yalnız kendi Satış dosyaları.
+- **B ve Finance:** Banka ödeme gönderim geçişinin Finance sorumlusu mevcut Finans (FX/DBS/kart) oturumudur. Atama yazma
+  izni değildir; sorumluluk kabulü bekleniyor. B baskı sınırında kalır. Codex yalnız inceleyicidir.
+- **Eski taslaklar:** #1093, #1099, #1102, #1109 ve #1155 kapatılmaz, değiştirilmez, birleştirilmez. Aynı yöntemde ikinci
+  yazar olmaz. #1102/#1109/#1155 alanında (`ConsumePlanAllocationAsync`) ayrık düzenleme izni yoktur.
+- **Dar ve koşullu yazma izinleri** (yalnız ilgili oturumun kendi dalı ve doğrudan test metinleri; çalıştırma izni değildir):
+  - **H:** AG-041'den sonra ve çakışma yoksa `InventoryStore.StockCounts.cs` içinde sayım onayında kg ve adet tahsis
+    güvencesi (MRK-181). Ortak StockLedger değiştirilmez. Üretim yolu kapanmadan bulgu kapanmaz.
+  - **H — MRK-255:** H koordinatör ve fiziksel dönüş okumasının tek sahibidir. Yeni sözleşme, Lojistik ve ortak kayıt
+    yazımı açılmadı.
+  - **G — MRK-255 satın alma tarafı:** AG-033 sonrası ve doğrulanmış fiziksel dönüş kaynağı hazır olduğunda yalnız şu üç
+    dosya: `Purchasing.Domain/Services/PurchaseServiceOrder.cs`,
+    `Purchasing.Infrastructure/Persistence/PurchaseIncomingInvoiceMatchSource.Services.cs`,
+    `Purchasing.Infrastructure/Persistence/PurchasingStore.ServiceInvoiceBindings.cs`.
+- **4 Ocak 2027 hatları:** DİLME (BANT), BORU/PROFİL, BOY KESME ve BOYAMA. Soğuk hadde listede yok. MRK-233 sicilde kalır.
+  Hat teyidi AG-020, AG-042, değerleme, rol ve ekran kararlarının yerine geçmez.
+- **TK-3:** Fason ortak tartıda teorik kg kaynağı `LoadedKgAtWeighing`tır (KLN-D113 TK-3). Yeni karar istenmez.
+- **Değişmeyen:**
+  - 13 oturum sınırı.
+  - C/D/E 21 Aralık, G/H 22 Aralık öncesi açılmaz.
+  - F O-4 bekler. AI kapalı. CC-005 bekler.
+  - #1469 sonuçlanana kadar `PartyLedgerService.cs` için ikinci yazar yok.
+  - Codex O-5 yeniden başlamaz.
+  - Ortak kod, izin ataması, pin, OpenAPI, CI, PR, merge, tren yazımı, migration, canlı veri, Mikro, baskı, ücretli kaynak
+    ve O-8 yürütmesi yok.
+  - R8 derleme izni bitti; yeniden derleme, test ve silme yok.

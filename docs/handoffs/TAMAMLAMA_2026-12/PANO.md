@@ -7,6 +7,7 @@ Bu pano **74 zorunlu görevi** izler (70 + AG-080 + AG-176, Sinan 19 Aralık; + 
 - Kesime kadar (25 Aralık): 66 (AG-080, AG-176, AG-177, AG-178 dahil)
 - Kesim sonrası planlı: 8
 
+> 20 Aralık (R9): #1473 içeriği korunur, 21 Aralık op-1 talebi kapatıldı; yetki izi ve 4 Ocak hat durumu `hazirlik/20`. Dört hatta (dilme, boru/profil, boy kesme, boyama) açık P1 engeller var; 4 Ocak hazır beyanı yok.
 > 19 Aralık 21:42Z: #1473 main'e girdi (`e0917ca4db`) ve tren-13 `7040b66cf6`'ya hizalandı — ikisi de başka oturumlarca; R8 kararıyla çelişki `hazirlik/14` §5'te.
 
 Durum yalnız kanıtla değişir. Kanıtı olmayan iş “tamamlandı” sayılmaz. Erişilemeyen iş “doğrulanamadı” yazılır.
