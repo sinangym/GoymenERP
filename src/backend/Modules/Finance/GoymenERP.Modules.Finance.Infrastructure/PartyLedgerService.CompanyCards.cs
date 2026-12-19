@@ -22,17 +22,23 @@ public sealed partial class PartyLedgerService
     private async Task<List<PartyLedgerFact>?> CompanyCardPaymentFactsAsync(Guid partyId, Guid accountId, DateOnly? lower,
         DateOnly? upper, int take, CancellationToken cancellationToken)
     {
-        var reads = await (from spend in dbContext.CompanyCardSpends.AsNoTracking()
-                           join item in dbContext.OpenItems.AsNoTracking()
-                               on new { spend.CompanyId, Id = spend.PayableOpenItemId!.Value } equals new { item.CompanyId, item.Id }
-                           where spend.PayableOpenItemId != null && item.PartyId == partyId && item.CompanyAccountId == accountId
-                               && ((lower == null || spend.SpentOn >= lower) && (upper == null || spend.SpentOn <= upper)
-                                   || spend.CancelledOn != null && (lower == null || spend.CancelledOn >= lower)
-                                       && (upper == null || spend.CancelledOn <= upper))
-                           orderby spend.SpentOn, spend.Id
-                           select new CompanyCardPaymentRead(spend.Id, item.CurrencyId, spend.AmountText, spend.SpentOn,
-                               spend.CreatedAtUtc, spend.Status, spend.CancelledOn, spend.ClosedAtUtc))
-            .Take(take).ToListAsync(cancellationToken);
+        // #1492 review B P3-3: the payment rows (by their day) and the cancellation rows (by theirs) are read separately, each up
+        // to the cap, so a range of many cancellations is never cut by payments outside it; a full read trips the caller's cap.
+        var spends = from spend in dbContext.CompanyCardSpends.AsNoTracking()
+                     join item in dbContext.OpenItems.AsNoTracking()
+                         on new { spend.CompanyId, Id = spend.PayableOpenItemId!.Value } equals new { item.CompanyId, item.Id }
+                     where spend.PayableOpenItemId != null && item.PartyId == partyId && item.CompanyAccountId == accountId
+                     select new { spend, item.CurrencyId };
+        var paid = await spends.Where(x => (lower == null || x.spend.SpentOn >= lower) && (upper == null || x.spend.SpentOn <= upper))
+            .OrderBy(x => x.spend.SpentOn).ThenBy(x => x.spend.Id).Take(take)
+            .Select(x => new CompanyCardPaymentRead(x.spend.Id, x.CurrencyId, x.spend.AmountText, x.spend.SpentOn,
+                x.spend.CreatedAtUtc, x.spend.Status, x.spend.CancelledOn, x.spend.ClosedAtUtc)).ToListAsync(cancellationToken);
+        var undone = await spends.Where(x => x.spend.CancelledOn != null && (lower == null || x.spend.CancelledOn >= lower)
+                && (upper == null || x.spend.CancelledOn <= upper))
+            .OrderBy(x => x.spend.CancelledOn).ThenBy(x => x.spend.Id).Take(take)
+            .Select(x => new CompanyCardPaymentRead(x.spend.Id, x.CurrencyId, x.spend.AmountText, x.spend.SpentOn,
+                x.spend.CreatedAtUtc, x.spend.Status, x.spend.CancelledOn, x.spend.ClosedAtUtc)).ToListAsync(cancellationToken);
+        var reads = paid.Concat(undone).DistinctBy(x => x.SpendId).ToList();
         var facts = new List<PartyLedgerFact>(reads.Count);
         foreach (var read in reads)
         {

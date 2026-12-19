@@ -401,8 +401,11 @@ public sealed class FinanceCompanyCardServiceV1(
         if (item.Version != expected)
             return await TerminalAsync(context, metadata, PayableSpendCommand, payload, FinanceAction.RecordCompanyCard,
                 Refused(context, CommandOutcome.VersionConflict, FinanceCompanyCardCodesV1.VersionConflict), cancellationToken);
+        // #1492 review B P3-2: a foreign-currency payable (one carrying its booking rate) is not closed by card: the realized
+        // exchange difference of a card closing is not decided (NEEDS-SINAN), so it is refused rather than silently dropped.
         if (item.Direction != FinanceOpenItemDirectionCodes.Payable || item.Status != FinanceOpenItemStatuses.Open
-            || item.CurrencyId != card.CurrencyId || item.EconomicDate is not { } itemDay || request.SpentOn < itemDay)
+            || item.CurrencyId != card.CurrencyId || item.ExchangeRateText is not null
+            || item.EconomicDate is not { } itemDay || request.SpentOn < itemDay)
             return Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.PayableNotEligible);
         var amount = Parsed(request.Amount);
         if (!FinanceExactDecimalText.TryParseNonNegative(item.OutstandingAmountText, out var outstanding))

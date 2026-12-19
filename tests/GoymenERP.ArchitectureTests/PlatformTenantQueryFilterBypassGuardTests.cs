@@ -2769,8 +2769,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                     new(
                         // SINAN-CEVAP Issue #1189 7874145060: only the Settings-marked statement payment expense type links;
                         // SqlClient count unchanged (fecf0e55 -> 0fabe83a).
-                        // KK-1b: a supplier invoice paid by card closes the payable in the same save; SqlClient count unchanged (0fabe83a -> d1ed1e4d).
-                        "d1ed1e4d1d26b294027ef1658783d4bcefbb5995de611c13647d6f84ee6b4e2b",
+                        // KK-1b: a supplier invoice paid by card closes the payable in the same save; SqlClient count unchanged (0fabe83a -> db3cc2d4; #1492 B P3-2 foreign payable refused).
+                        "db3cc2d407037f12c050b3a210dfcfb0290eea3ac2509c244a90b719458799b0",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1

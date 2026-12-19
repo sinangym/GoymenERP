@@ -29,6 +29,7 @@ girilir. Tedarikçinin borcu o tutar kadar kapanır, borç karta geçer; para ha
 tahsil ettiğinde ödeme ekstre ödemesiyle kaydedilir. Bu harcama ekstreye fiş gibi girer; gider faturada kaldığı için
 ikinci kez gider sayılmaz. Tedarikçinin cari ekstresinde "Şirket kartıyla ödendi" satırı görünür. Ekstreye girmemiş
 bir kart ödemesi iptal edilirse tedarikçinin borcu iptal günüyle geri gelir. Kartla ödenmiş bir faturanın iptali ve
-bakiye devri bu ekranlardan yapılamaz; tedarikçi borcunun devredilmiş ya da DBS'ye yansıtılmış kalemi kartla ödenemez.
+bakiye devri bu ekranlardan yapılamaz (kart ödemesi iptal edilmiş olsa da; düzeltme iade faturasıyla yapılır). Dövizli
+tedarikçi borcu şimdilik kartla ödenemez; tedarikçi borcunun devredilmiş ya da DBS'ye yansıtılmış kalemi kartla ödenemez.
 
 Kesim günü, son ödeme günü kuralı ve gecikme uygulaması henüz karara bağlanmadı; ekstre tarihleri her ekstrede elle girilir.

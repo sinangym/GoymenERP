@@ -94,6 +94,7 @@ public sealed class FinanceCompanyCardServiceTests
     [InlineData("exceeds")]
     [InlineData("stale")]
     [InlineData("missing")]
+    [InlineData("foreign")]
     public async Task Only_an_open_payable_in_the_card_currency_at_its_version_within_its_outstanding_is_paid_by_card(string fault)
     {
         await using var run = new Run();
@@ -103,13 +104,14 @@ public sealed class FinanceCompanyCardServiceTests
             "receivable" => await run.SeedPayableAsync("100.00", FinanceOpenItemDirectionCodes.Receivable),
             "currency" => await run.SeedPayableAsync("100.00", currency: Guid.NewGuid()),
             "missing" => Guid.NewGuid(),
+            "foreign" => await run.SeedPayableAsync("100.00", bookingRate: "1"),
             _ => await run.SeedPayableAsync("100.00"),
         };
         var request = run.PayableSpend(card, item, fault == "exceeds" ? "100.01" : "100.00", fault == "stale" ? "2" : "1");
         var refused = await run.Recorder.RecordPayableSpendAsync(run.RecorderContext, new("refused"), request, default);
         var expected = fault switch
         {
-            "receivable" or "currency" => FinanceCompanyCardCodesV1.PayableNotEligible,
+            "receivable" or "currency" or "foreign" => FinanceCompanyCardCodesV1.PayableNotEligible,
             "exceeds" => FinanceCompanyCardCodesV1.PayableExceedsOutstanding,
             "stale" => FinanceCompanyCardCodesV1.VersionConflict,
             _ => FinanceCompanyCardCodesV1.PayableNotFound,
@@ -493,7 +495,8 @@ public sealed class FinanceCompanyCardServiceTests
         public Guid SupplierAccount { get; } = Guid.NewGuid();
 
         /// <summary>SENTETIK: an open supplier invoice installment (payable) of the card's currency, admitted on InvoiceDay.</summary>
-        public async Task<Guid> SeedPayableAsync(string amount, int direction = FinanceOpenItemDirectionCodes.Payable, Guid? currency = null)
+        public async Task<Guid> SeedPayableAsync(string amount, int direction = FinanceOpenItemDirectionCodes.Payable, Guid? currency = null,
+            string? bookingRate = null)
         {
             var id = Guid.NewGuid();
             Db.OpenItems.Add(new()
@@ -506,6 +509,7 @@ public sealed class FinanceCompanyCardServiceTests
                 SourceBatchVersion = "1", SourceBatchChecksum = new string('a', 64), PartyId = Supplier,
                 CompanyAccountId = SupplierAccount, CurrencyId = currency ?? Lira, OriginalAmountText = amount,
                 OutstandingAmountText = amount, Status = FinanceOpenItemStatuses.Open, Version = 1, EconomicDate = InvoiceDay,
+                ExchangeRateText = bookingRate, FunctionalAmountText = bookingRate is null ? null : amount,
                 CreatedBy = RecorderId, UpdatedBy = RecorderId, CreatedAtUtc = DateTimeOffset.UnixEpoch, UpdatedAtUtc = DateTimeOffset.UnixEpoch,
             });
             await Db.SaveChangesAsync(); Db.ChangeTracker.Clear(); return id;
