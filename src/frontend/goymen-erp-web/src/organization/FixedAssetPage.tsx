@@ -4,7 +4,8 @@
  *
  * The number is given by the server and never changes; the screen proposes no value. A card stands in an active location
  * of the company and may carry a class from the Settings list; custodian, serial and Mikro code are optional free text.
- * Nothing is deleted: a card no longer used is recorded as "Elden çıkarıldı". No depreciation or amount exists (YOL-D3).
+ * Nothing is deleted: a card no longer used is recorded as "Elden çıkarıldı". No depreciation or book value exists (YOL-D3); the
+ * acquisition date and amount are optional (Sinan #1189 7874116494).
  * Each write carries an Idempotency-Key and is audited server-side; an unknown outcome keeps the same key for "retry"; a
  * version conflict or a vanished card closes the form and re-reads.
  */

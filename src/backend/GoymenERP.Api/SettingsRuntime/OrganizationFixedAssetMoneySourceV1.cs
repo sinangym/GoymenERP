@@ -7,8 +7,9 @@ namespace GoymenERP.Api.SettingsRuntime;
 /// <summary>
 /// İP-15 (Sinan #1189 7874116494): the host adapter that answers Organization's acquisition-amount question from the Settings
 /// money profile of <see cref="OrganizationFixedAssetAcquisitionV1.OperationV1"/>. Only an active profile of the same company,
-/// currency and operation in force on the date is answered; everything else (no authored profile, another company, a
-/// Settings refusal) is <c>null</c> (fail closed). No scale is invented.
+/// currency and operation in force on the date is <c>Found</c>. No authored profile, or none active on the date, is
+/// <c>NotFound</c> (a business answer). A Settings read failure or malformed answer (another company, a bad scale) is
+/// <c>Unavailable</c>; a Settings access denial is <see cref="UnauthorizedAccessException"/>. No scale is invented.
 /// </summary>
 internal sealed class OrganizationFixedAssetMoneySourceV1(ISettingsPrerequisiteProvider profiles) : IOrganizationFixedAssetMoneySourceV1
 {
@@ -17,7 +18,9 @@ internal sealed class OrganizationFixedAssetMoneySourceV1(ISettingsPrerequisiteP
         .Select(currency => new OrganizationFixedAssetChoiceV1(currency.CurrencyId, currency.Code, currency.DisplayLabel))
         .ToArray();
 
-    public async Task<OrganizationFixedAssetMoneyProfileV1?> GetAsync(Guid companyId, Guid currencyId, DateOnly effectiveOn,
+    private const string AccessDenied = "settings_access_denied";
+
+    public async Task<OrganizationFixedAssetMoneyLookupV1> GetAsync(Guid companyId, Guid currencyId, DateOnly effectiveOn,
         CancellationToken cancellationToken)
     {
         MoneyProfileV1 profile;
@@ -26,18 +29,33 @@ internal sealed class OrganizationFixedAssetMoneySourceV1(ISettingsPrerequisiteP
             profile = await profiles.GetMoneyProfileAsync(currencyId, OrganizationFixedAssetAcquisitionV1.OperationV1,
                 effectiveOn, cancellationToken);
         }
+        catch (SettingsPrerequisiteException exception) when (exception.Code == SettingsPrerequisiteCodesV1.MoneyProfileNotFound)
+        {
+            return Answer(OrganizationFixedAssetMoneyOutcomeV1.NotFound);
+        }
+        catch (SettingsPrerequisiteException exception) when (exception.Code == AccessDenied)
+        {
+            throw new UnauthorizedAccessException();
+        }
         catch (SettingsPrerequisiteException)
         {
-            return null;
+            return Answer(OrganizationFixedAssetMoneyOutcomeV1.Unavailable);
         }
 
-        return profile.CompanyId == companyId && profile.CurrencyId == currencyId
-            && string.Equals(profile.Operation, OrganizationFixedAssetAcquisitionV1.OperationV1, StringComparison.Ordinal)
-            && profile.IsActive && profile.EffectiveFrom <= effectiveOn
+        if (profile.CompanyId != companyId || profile.CurrencyId != currencyId
+            || !string.Equals(profile.Operation, OrganizationFixedAssetAcquisitionV1.OperationV1, StringComparison.Ordinal)
+            || profile.Scale is < 0 or > 28 || profile.CurrencyCode.Length != 3)
+        {
+            return Answer(OrganizationFixedAssetMoneyOutcomeV1.Unavailable);
+        }
+
+        return profile.IsActive && profile.EffectiveFrom <= effectiveOn
             && (profile.EffectiveThrough is not { } through || through >= effectiveOn)
-            && profile.Scale is >= 0 and <= 28 && profile.CurrencyCode.Length == 3
-            ? new OrganizationFixedAssetMoneyProfileV1(currencyId, profile.CurrencyCode, profile.Scale,
-                profile.Profile.ProfileId, profile.Profile.Version)
-            : null;
+            ? new OrganizationFixedAssetMoneyLookupV1(OrganizationFixedAssetMoneyOutcomeV1.Found,
+                new OrganizationFixedAssetMoneyProfileV1(currencyId, profile.CurrencyCode, profile.Scale,
+                    profile.Profile.ProfileId, profile.Profile.Version))
+            : Answer(OrganizationFixedAssetMoneyOutcomeV1.NotFound);
     }
+
+    private static OrganizationFixedAssetMoneyLookupV1 Answer(OrganizationFixedAssetMoneyOutcomeV1 outcome) => new(outcome, null);
 }

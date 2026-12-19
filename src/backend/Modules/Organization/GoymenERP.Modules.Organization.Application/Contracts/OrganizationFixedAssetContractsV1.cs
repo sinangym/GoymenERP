@@ -4,7 +4,8 @@ namespace GoymenERP.Modules.Organization.Application.Contracts;
 /// İP-15 / FNS-D146, FNS-D153 (YOL-D72; Sinan #1189 7871291061 "basit demirbaş kartı: kod, ad, yer, zimmet"): the Organization
 /// owner's name for the company's fixed asset cards. Registered, NOT granted: no role, seed or user receives it here (a human
 /// grant gate). Company-wide only. Not Critical. Depreciation and the official register stay in Mikro (YOL-D3): the card
-/// carries no depreciation, amount or ledger field.
+/// carries no depreciation, book value or ledger field; its only amount is the optional acquisition amount (Sinan #1189
+/// 7874116494).
 /// </summary>
 public static class OrganizationFixedAssetPermissionManifestV1
 {
@@ -212,17 +213,34 @@ public interface IOrganizationFixedAssetClassSourceV1
     Task<IReadOnlyList<OrganizationFixedAssetChoiceV1>?> ListActiveAsync(Guid companyId, CancellationToken cancellationToken);
 }
 
-/// <summary>The Settings money profile a card's acquisition amount is exact at (fail closed: <c>null</c> when unavailable).</summary>
+/// <summary>The Settings money profile a card's acquisition amount is exact at.</summary>
 public sealed record OrganizationFixedAssetMoneyProfileV1(Guid CurrencyId, string CurrencyCode, int Scale, Guid ProfileId, long Version);
 
 /// <summary>
+/// <c>Found</c>: an active profile of the company, currency and operation in force on the date. <c>NotFound</c>: none is
+/// authored or in force (a business answer the user can fix in Settings). <c>Unavailable</c>: Settings could not be read or
+/// answered malformed data (an infrastructure failure: 503, never stored under the command key).
+/// </summary>
+public enum OrganizationFixedAssetMoneyOutcomeV1
+{
+    Found = 1,
+    NotFound = 2,
+    Unavailable = 3,
+}
+
+/// <summary>The lookup answer; <c>Profile</c> is set only when <c>Outcome</c> is <c>Found</c>.</summary>
+public sealed record OrganizationFixedAssetMoneyLookupV1(OrganizationFixedAssetMoneyOutcomeV1 Outcome,
+    OrganizationFixedAssetMoneyProfileV1? Profile);
+
+/// <summary>
 /// The consumer port Organization asks for the money profile of <see cref="OrganizationFixedAssetAcquisitionV1.OperationV1"/>
-/// in one currency on one date. The host adapts the Settings prerequisite provider; the module default and every failure
-/// answer <c>null</c> (fail closed). It carries no authority.
+/// in one currency on one date. The host adapts the Settings prerequisite provider; the module default is
+/// <c>Unavailable</c> (fail closed). A Settings access denial is <see cref="UnauthorizedAccessException"/>. It carries no
+/// authority.
 /// </summary>
 public interface IOrganizationFixedAssetMoneySourceV1
 {
-    Task<OrganizationFixedAssetMoneyProfileV1?> GetAsync(Guid companyId, Guid currencyId, DateOnly effectiveOn,
+    Task<OrganizationFixedAssetMoneyLookupV1> GetAsync(Guid companyId, Guid currencyId, DateOnly effectiveOn,
         CancellationToken cancellationToken);
 
     /// <summary>The Settings currency identities an amount may be entered in (Id, ISO code, name); empty when unwired.</summary>

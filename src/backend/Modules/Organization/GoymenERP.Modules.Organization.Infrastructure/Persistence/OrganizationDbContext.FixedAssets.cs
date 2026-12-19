@@ -9,7 +9,8 @@ namespace GoymenERP.Modules.Organization.Infrastructure.Persistence;
 /// the company query filter and are insert-only (the context write guard refuses an update or delete of a company-owned
 /// record). The number is unique per company and so is its sequence; a version's location is a location of the same company
 /// (composite foreign key on the location's alternate key). The version primary key is the concurrency fence. No
-/// depreciation, amount or ledger column exists (YOL-D3). Nothing is seeded.
+/// depreciation, book value or ledger column exists (YOL-D3); the optional acquisition amount is text with its money
+/// profile snapshot (Sinan #1189 7874116494). Nothing is seeded.
 /// </summary>
 public sealed partial class OrganizationDbContext
 {

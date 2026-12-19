@@ -2399,7 +2399,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                  + "Persistence/OrganizationFixedAssetService.cs"] =
                     new(
                         // Re-fingerprinted for Sinan #1189 7874116494: the optional acquisition amount (Money, Settings profile port); SqlClient use unchanged; choices carry the Settings currency identities (3d434b56 -> 8c5082d0).
-                        "8c5082d0094e8781578c00e5b3dc9bdfaa9f4b5431e2b6ace2e85da9b1cfd7b3",
+                        // K3-REVIEW-A P2-1/P3-3: money-profile refusals are not stored under the key; an over-long fraction is refused, never rounded; SqlClient use unchanged (8c5082d0 -> c8dedff2).
+                        "c8dedff23fb39547890034b726bccd52b99ef11c9c70357bc40cfe65354f8d05",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                         ["Microsoft.Data.SqlClient"] = 1

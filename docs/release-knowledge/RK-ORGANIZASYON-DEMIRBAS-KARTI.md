@@ -13,7 +13,7 @@ kıymet kodu bulunur.
 
 Alış tarihi ve alış tutarı isteğe bağlıdır. Tutar girilirse para birimi ve alış tarihi de girilir. Tutar, Ayarlar >
 Para profilleri'ndeki "Demirbaş alış tutarı" profilinin ondalık sayısına tam uymalıdır; yuvarlanmaz. O para birimi ve
-tarih için profil tanımlı değilse tutar kabul edilmez, kart tutarsız kaydedilebilir. Alış faturası bağlantısı canlıdan
+tarih için profil tanımlı değilse tutar kabul edilmez, kart tutar girilmeden kaydedilebilir. Alış faturası bağlantısı canlıdan
 sonra gelecektir.
 
 Kart silinmez. Değişiklikler gerekçeyle yeni sürüm olarak kaydedilir ve denetim kaydına geçer. Durum kullanımda, arızalı

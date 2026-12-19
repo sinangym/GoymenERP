@@ -17,8 +17,8 @@ namespace GoymenERP.Modules.Organization.Infrastructure.Persistence;
 /// cards. Module placement (Organization, next to the locations a card stands in) is an implementation detail (reversible;
 /// coordinator, 19 Dec).
 /// <list type="bullet">
-/// <item><b>Nothing is chosen here</b>: no depreciation, amount, invoice link or ledger field (YOL-D3; the invoice link, date
-/// and amount of FNS-D146 are NEEDS-SINAN); nothing is seeded; the number is the next of the company (FNS-D153; format
+/// <item><b>Nothing is chosen here</b>: no depreciation, book value, invoice link or ledger field (YOL-D3; the acquisition date
+/// and amount are optional per Sinan #1189 7874116494, the invoice link comes after go-live); nothing is seeded; the number is the next of the company (FNS-D153; format
 /// ASSUMPTION-IP15-FA-1).</item>
 /// <item><b>Company-scoped</b>: rows carry the server-resolved company in their key, under the company query filter and the
 /// context write guard; a card's location is an active location of the same company (also a composite foreign key); a class
@@ -128,8 +128,8 @@ internal sealed class OrganizationFixedAssetService(
         var (moneyRefusal, profile) = await ResolveMoneyAsync(companyId, card, null, cancellationToken);
         if (moneyRefusal is not null)
         {
-            return Done("create", metadata, null, await StoreRefusalAsync(CreateCommandName, moneyRefusal, keyHash,
-                requestHash, metadata, Permission, companyId, cancellationToken));
+            // Not stored under the key: the answer depends on Settings, which may be authored or readable on a retry.
+            return Done("create", metadata, null, Unstored(moneyRefusal, metadata));
         }
 
         for (var attempt = 1; ; attempt++)
@@ -259,8 +259,8 @@ internal sealed class OrganizationFixedAssetService(
         var (moneyRefusal, profile) = await ResolveMoneyAsync(companyId, card, current, cancellationToken);
         if (moneyRefusal is not null)
         {
-            return Done("record", metadata, fixedAssetId, await StoreRefusalAsync(RecordCommandName, moneyRefusal,
-                keyHash, requestHash, metadata, Permission, companyId, cancellationToken));
+            // Not stored under the key: the answer depends on Settings, which may be authored or readable on a retry.
+            return Done("record", metadata, fixedAssetId, Unstored(moneyRefusal, metadata));
         }
 
         var next = card.ToRow(companyId, fixedAssetId, checked(current.Version + 1), timeProvider.GetUtcNow(), metadata.ActorId,
@@ -404,7 +404,18 @@ internal sealed class OrganizationFixedAssetService(
         }
 
         normalized = (value / 1.0000000000000000000000000000m).ToString(CultureInfo.InvariantCulture);
-        return true;
+        // decimal keeps at most 28-29 significant digits and TryParse rounds beyond that silently; the amount is never
+        // rounded, so the parsed value must spell exactly the input (leading integer and trailing fraction zeros aside).
+        return string.Equals(normalized, Canonical(text), StringComparison.Ordinal);
+    }
+
+    private static string Canonical(string text)
+    {
+        var dot = text.IndexOf('.', StringComparison.Ordinal);
+        var integer = (dot < 0 ? text : text[..dot]).TrimStart('0');
+        var fraction = dot < 0 ? string.Empty : text[(dot + 1)..].TrimEnd('0');
+        integer = integer.Length == 0 ? "0" : integer;
+        return fraction.Length == 0 ? integer : $"{integer}.{fraction}";
     }
 
     /// <summary>
@@ -427,17 +438,21 @@ internal sealed class OrganizationFixedAssetService(
             return (null, new OrganizationFixedAssetMoneyProfileV1(storedCurrency, storedCode, 0, storedProfile, storedVersion));
         }
 
-        OrganizationFixedAssetMoneyProfileV1? profile;
+        // Settings answers "not authored yet" and "cannot be read" with the same code (the owner's convention), so both are
+        // one refusal that is NOT stored under the command key (K3-REVIEW-A P2-1): a retry with the same key is decided
+        // again once the profile is authored or Settings is readable. An unexpected failure is 503 (key not consumed).
+        OrganizationFixedAssetMoneyLookupV1 lookup;
         try
         {
-            profile = await money.GetAsync(companyId, card.AcquisitionCurrencyId!.Value, card.AcquiredOn!.Value, cancellationToken);
+            lookup = await money.GetAsync(companyId, card.AcquisitionCurrencyId!.Value, card.AcquiredOn!.Value, cancellationToken);
         }
         catch (Exception exception) when (exception is not OperationCanceledException and not UnauthorizedAccessException)
         {
-            profile = null;
+            throw new OrganizationFixedAssetUnavailableException();
         }
 
-        if (profile is null || profile.CurrencyId != card.AcquisitionCurrencyId)
+        if (lookup is not { Outcome: OrganizationFixedAssetMoneyOutcomeV1.Found, Profile: { } profile }
+            || profile.CurrencyId != card.AcquisitionCurrencyId)
         {
             return (Answers.MoneyProfileUnavailable(), null);
         }
@@ -842,8 +857,8 @@ internal sealed class OrganizationFixedAssetService(
                 "Sınıf bu şirketin demirbaş sınıfları listesinde aktif bir kayıt olmalıdır.");
 
         public static OrganizationFixedAssetCommandAnswerV1 MoneyProfileUnavailable() =>
-            Problem(409, OrganizationFixedAssetProblemCodesV1.MoneyProfileUnavailable, "Para profili yok.",
-                "Bu para birimi ve tarih için demirbaş alış tutarı para profili Ayarlar'da tanımlı değil; tutarı boş bırakın veya profili tanımlatın.");
+            Problem(409, OrganizationFixedAssetProblemCodesV1.MoneyProfileUnavailable, "Para profili kullanılamıyor.",
+                "Bu para birimi ve tarih için demirbaş alış tutarı para profili Ayarlar'da tanımlı değil ya da şu anda okunamıyor; tutarı boş bırakın, profili tanımlatın veya biraz sonra tekrar deneyin.");
 
         public static OrganizationFixedAssetCommandAnswerV1 NumberExhausted() =>
             Problem(409, OrganizationFixedAssetProblemCodesV1.NumberExhausted, "Numara aralığı doldu.",

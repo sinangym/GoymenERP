@@ -85,7 +85,7 @@ export function fixedAssetRefusalText(status: number, code: string | null): stri
     case FIXED_ASSET_PROBLEM.classInvalid:
       return 'Sınıf demirbaş sınıfları listesinde aktif olmalıdır.'
     case FIXED_ASSET_PROBLEM.moneyProfileUnavailable:
-      return 'Bu para birimi ve tarih için demirbaş alış tutarı para profili Ayarlar\'da tanımlı değil; tutarı boş bırakın veya profili tanımlatın.'
+      return 'Bu para birimi ve tarih için demirbaş alış tutarı para profili Ayarlar\'da tanımlı değil ya da şu anda okunamıyor; tutarı boş bırakın, profili tanımlatın veya biraz sonra tekrar deneyin.'
     case FIXED_ASSET_PROBLEM.numberExhausted:
       return 'Demirbaş numara aralığı doldu; sistem yöneticisine bildirin.'
     case FIXED_ASSET_PROBLEM.idempotencyConflict:

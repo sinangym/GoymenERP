@@ -4,15 +4,15 @@ namespace GoymenERP.Modules.Organization.Infrastructure.Persistence;
 
 /// <summary>
 /// The module default of <see cref="IOrganizationFixedAssetMoneySourceV1"/>: no money profile source is wired, so every
-/// amount is refused (fail closed). The host replaces it with the Settings money profile adapter.
+/// amount is unavailable (503, fail closed, nothing stored). The host replaces it with the Settings money profile adapter.
 /// </summary>
 internal sealed class UnavailableOrganizationFixedAssetMoneySourceV1 : IOrganizationFixedAssetMoneySourceV1
 {
-    public Task<OrganizationFixedAssetMoneyProfileV1?> GetAsync(Guid companyId, Guid currencyId, DateOnly effectiveOn,
+    public Task<OrganizationFixedAssetMoneyLookupV1> GetAsync(Guid companyId, Guid currencyId, DateOnly effectiveOn,
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return Task.FromResult<OrganizationFixedAssetMoneyProfileV1?>(null);
+        return Task.FromResult(new OrganizationFixedAssetMoneyLookupV1(OrganizationFixedAssetMoneyOutcomeV1.Unavailable, null));
     }
 
     public IReadOnlyList<OrganizationFixedAssetChoiceV1> Currencies => [];
