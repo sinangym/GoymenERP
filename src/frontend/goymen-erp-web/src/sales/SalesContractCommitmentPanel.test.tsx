@@ -1,0 +1,88 @@
+/**
+ * AG-079 / AG-108 (SAT-D524, K-04): the bağlantı panel shows the server's committed / bound / remaining text (20 → 22 leaves 78),
+ * the strict decoder refuses an unknown key, a bind sends the commitment's version, the exceeded refusal is named "ayrı ticari
+ * revizyon", and an unknown outcome keeps the same key for the retry. Checked through the presentational view with a stub
+ * transport (the contract screen is not routed yet). Every identity is synthetic.
+ */
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import type { OrderCommandOutcome } from './orderAttempt'
+import { decodeSalesContractCommitment, type CommitmentMutation, type SalesContractCommitment } from './salesContractCommitment'
+import { SALES_CONTRACT_COMMITMENT_TEXT as T } from './salesContractCommitmentText'
+import { CommitmentView, type PendingCommitmentAction } from './SalesContractCommitmentPanel'
+
+type Body = Record<string, any>
+
+const CONTRACT = '5c5c5c5c-5c5c-4c5c-8c5c-5c5c5c5c5c5c'
+const ORDER = '6d6d6d6d-6d6d-4d6d-8d6d-6d6d6d6d6d6d'
+const LINE = '7e7e7e7e-7e7e-4e7e-8e7e-7e7e7e7e7e7e'
+const PRODUCT = '8f8f8f8f-8f8f-4f8f-8f8f-8f8f8f8f8f8f'
+const ALLOCATION = '9a9a9a9a-9a9a-4a9a-8a9a-9a9a9a9a9a9a'
+
+const wire = (overrides: Body = {}): Body => ({
+  contractId: CONTRACT, contractNo: 1, partyId: '11111111-1111-4111-8111-111111111111',
+  companyAccountId: '22222222-2222-4222-8222-222222222222', unitId: '33333333-3333-4333-8333-333333333333',
+  committedQuantity: '100', allocatedQuantity: '22', remainingQuantity: '78', version: '3', createdBy: 'synthetic-seller',
+  createdAtUtc: '2026-12-20T06:00:00+00:00',
+  allocations: [{
+    allocationId: ALLOCATION, orderId: ORDER, orderLineId: LINE, productId: PRODUCT, revision: 2, quantity: '22', isActive: true,
+    revisions: [
+      { revision: 1, quantity: '20', delta: '20', change: 'Bound', productId: PRODUCT, recordedBy: 'synthetic-seller',
+        recordedAtUtc: '2026-12-20T06:00:00+00:00', reason: null },
+      { revision: 2, quantity: '22', delta: '2', change: 'Revised', productId: PRODUCT, recordedBy: 'synthetic-seller',
+        recordedAtUtc: '2026-12-20T07:00:00+00:00', reason: null },
+    ],
+  }],
+  ...overrides,
+})
+
+const commitment = (overrides: Body = {}) => decodeSalesContractCommitment(wire(overrides)) as SalesContractCommitment
+
+afterEach(cleanup)
+
+describe('SalesContractCommitmentPanel', () => {
+  it('decodes the server text strictly and refuses an unknown key', () => {
+    expect(decodeSalesContractCommitment(wire())?.remainingQuantity).toBe('78')
+    expect(decodeSalesContractCommitment({ ...wire(), extra: true })).toBeNull()
+    expect(decodeSalesContractCommitment(wire(), '00000000-0000-4000-8000-000000000001')).toBeNull()
+  })
+
+  it('shows committed, bound and remaining as the server sent them', () => {
+    render(<CommitmentView contractId={CONTRACT} commitment={commitment()} canWrite={false} send={vi.fn()} onRecorded={vi.fn()} />)
+    expect(screen.getByTestId(`sales-contract-commitment-${CONTRACT}-numbers`).textContent)
+      .toBe(`${T.committed('100')} · ${T.allocated('22')} · ${T.remaining('78')}`)
+    expect(screen.queryByTestId(`sales-contract-commitment-${CONTRACT}-bind`)).toBeNull()
+  })
+
+  it('binds with the commitment version and names the exceeded refusal', async () => {
+    const send = vi.fn(async (_: PendingCommitmentAction): Promise<OrderCommandOutcome<CommitmentMutation>> => ({
+      type: 'http', status: 422,
+      problem: { status: 422, code: 'sales_contract_commitment_exceeded', correlationId: 'corr-1', errors: [] } as any,
+    }))
+    render(<CommitmentView contractId={CONTRACT} commitment={commitment()} canWrite send={send} onRecorded={vi.fn()} />)
+    fireEvent.change(screen.getByLabelText(T.orderId), { target: { value: ORDER } })
+    fireEvent.change(screen.getByLabelText(T.orderLineId), { target: { value: '0b0b0b0b-0b0b-4b0b-8b0b-0b0b0b0b0b0b' } })
+    fireEvent.change(screen.getAllByLabelText(T.quantity)[0], { target: { value: '79' } })
+    fireEvent.click(screen.getByRole('button', { name: T.bind }))
+
+    await waitFor(() => expect(screen.getByTestId(`sales-contract-commitment-${CONTRACT}-notice`).textContent)
+      .toContain(T.problem.sales_contract_commitment_exceeded))
+    const action = send.mock.calls[0][0]
+    expect(action.kind).toBe('bind')
+    expect(action.kind === 'bind' ? action.payload : null).toEqual({
+      expectedVersion: '3', orderId: ORDER, orderLineId: '0b0b0b0b-0b0b-4b0b-8b0b-0b0b0b0b0b0b', quantity: '79' })
+  })
+
+  it('keeps the same key for the retry of an unknown outcome', async () => {
+    const send = vi.fn(async (): Promise<OrderCommandOutcome<CommitmentMutation>> => ({ type: 'network-error' }))
+    render(<CommitmentView contractId={CONTRACT} commitment={null} canWrite send={send} onRecorded={vi.fn()} />)
+    fireEvent.change(screen.getByLabelText(T.unitId), { target: { value: '33333333-3333-4333-8333-333333333333' } })
+    fireEvent.change(screen.getByLabelText(T.quantity), { target: { value: '100' } })
+    fireEvent.click(screen.getByRole('button', { name: T.record }))
+    await waitFor(() => expect(screen.getByTestId(`sales-contract-commitment-${CONTRACT}-retry`)).toBeTruthy())
+    fireEvent.click(screen.getByTestId(`sales-contract-commitment-${CONTRACT}-retry`))
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(2))
+    const [first, second] = send.mock.calls.map((call: any[]) => call[0] as PendingCommitmentAction)
+    expect(second.key).toBe(first.key)
+  })
+})
