@@ -1,0 +1,43 @@
+# #1473, erken yalıtılmış derleme ve prova-1 engelleri (R6, 19 Aralık 2026, 20:31Z okuması)
+
+Yalnız okuma yapıldı; hiçbir işlem yürütülmedi.
+
+## 1. PR #1473 — vite 8.3.7 (GHSA-p4f5-76q4-ffq7)
+| Alan | Değer |
+|---|---|
+| Kaynak (head) | `d83458161a23a41bccfbf77dd283aafb2c7fbd7e` (`claude/vite-8-3-7-1797620000`) |
+| Taban (main) | `ca8e2c6c978368757d06db7078b72c3fe6de09a4`; PR tabanı = güncel main (1 ileri / 0 geri) |
+| Fark | 2 dosya: `src/frontend/goymen-erp-web/package.json` (+1/−1), `package-lock.json` (+203/−138) |
+| Kural | Issue #1189 yorum 7872477426 (Sinan, "Doğrudan main'e, acil", #1415 emsali; yalnız sürüm + lockfile). Bağımlılık güvenliği: iki bağımsız exact-head review |
+| Review | SEC-REVIEW-A APPROVE ve SEC-REVIEW-B APPROVE, ikisi de `d83458161a` üzerinde |
+| Kontroller | 32 koşu: 20 success, **12 in_progress** (SQL ilişkisel A1–A3, B1–B4, C1–C3; backend api-2, api-3). Başlangıç 18:36Z; en uzun biten iş 43 dk. Bitmeyen başarı sayılmaz |
+| Merge koşulu | 12 koşunun `success` bitmesi; merge anında head ve main SHA'sının yeniden doğrulanması |
+
+Main'e squash sonrası otomatik çalışacaklar (`on: push: branches: main`): `ci.yml`, `c01-real-browser-e2e.yml`, `cari-c02-link-acceptance.yml`, `ui-catalog-validation.yml` (ilk üçü yol filtreli; frontend dosyaları filtreye girer). GitHub-hosted koşucu, depo herkese açık: ücret yok. Deploy, environment veya secret yüzeyi yok.
+tren-13'e yazma: tren dalına push hiçbir iş akışını tetiklemez (yalnız PR ve main push). tren head'inde CI yine koşmamış kalır.
+Geri dönüş: main'de squash commit'inin geri alınması ayrı PR + ayrı onay ister (main'e doğrudan push yasak). tren-13'te merge commit'inin geri alınması ayrı onay ister.
+
+## 2. Erken yalıtılmış derleme planı (yürütülmedi)
+| Dal | Son SHA | Bağlanmamış satırlar | Şema yardımcıları |
+|---|---|---|---|
+| A `claude/baglanti-talepler-20261220` | `e8433d47b0a44d90ee18d2991143821ee3575d98` | `AddSalesContractCommitmentsAndShipmentRequests` çağrı satırı; yeni izin adları (A listeleyecek); `sales/capabilities.ts`; KAPSAM.csv satırı (RK notu dalda var) | 2 migration (20261220090000, 20261220100000) Designer + ModelSnapshot yok |
+| B `claude/belge-yazdirma-20261220` | `b0c592cba6a37935da136ee61d4a79c2670aa21f` | slnx'e Printing projeleri ve test projesi; Api.csproj referansı; `PrintingHostComposition` çağrısı; 4 izin adı; yetenek + rota; KAPSAM.csv; tetik `None` | `InitialPrinting` elle yazıldı, Designer + Snapshot yok |
+
+Geçici kopya şartı: bağlantılar ve Designer/Snapshot yalnız tek kullanımlık bir derleme kopyasında yapılır; dallara geri yazılmaz.
+İlk hedefli testler: `GoymenERP.Sales.UnitTests` (bağlantı/talep), `GoymenERP.Printing.UnitTests`, Finance `FinanceReceiptDocumentOutboxV1Tests`, Vitest `src/sales`, `src/print`.
+
+| Etki | Ne olur | Süre |
+|---|---|---|
+| Kurulum | .NET 10 SDK + npm paketleri tek kullanımlık ortama | Ölçülmedi |
+| Derleme | Çözüm derlemesi + `dotnet ef` ile Designer/Snapshot üretimi | Ölçülmedi |
+| Test | Yalnız yukarıdaki hedefli birim + Vitest; gerçek SQL yok | Ölçülmedi |
+| CI | Yok (PR açılmaz, main'e yazılmaz) | — |
+| Migration | Hiçbir veritabanına uygulanmaz | — |
+
+Masraf oturumunun "8.543/8.543 geçti" beyanı sürüm ve ham kanıt olmadan doğrulanmış sayılmaz.
+
+## 3. Prova-1 engelleri
+- Zorunlu kontrolleri geçmiş, kesimi temsil eden sabit aday **yok**: tren-13 head'inde hiç CI koşmadı; main `ca8e2c6c` kesimi temsil etmez.
+- main tabanlı sınırlı teknik prova şunları dışarıda bırakır: tren-13'teki 149 commit (finans ekranları, masraf ödemesi ve ret karşı kaydı, açılış partileri, 3 migration), A ve B'nin işleri, AG-176.
+- Eksik: ortam, yürüten, bağımsız onaylayan, veritabanı ayrımı, yedek ve geri yükleme kanıtı; O-8 yürütme onayı ve test DB migration onayı (ayrı).
+- Takvim ayrı tutulur: 23 Aralık gerçek döküm, 25 Aralık kesim, 26–27 Aralık prova-2, 4 Ocak kullanım. İki başarılı prova, zorunlu review'lar, P0/P1 kapanışı ve ayrı canlıya geçiş onayı korunur.

@@ -1,5 +1,7 @@
 # O-5 Codex bulgularının görev planına eşlenmesi (R5, 19 Aralık 2026)
 
+> **R6 düzeltmesi (19 Aralık):** İlk rapor 3 P1, 6 P2, 2 öneri olarak düzeltildi; altı yeni bulgu ile toplam **5 P1, 10 P2, 2 öneri = 17 kimlik**. AG-058 kapsamı ayrı: 1.107 yöntem-yol çiftinin 179'u incelendi, 928'i kalan; 179'un 17'sinde etkin ekran bağlantısı teyit edilmedi (bu 17 bulgu kimliği değildir). A/B dal içerikleri tarihî kesime atfedilmez. Aşağıdaki "Karar bekliyor" ve "Ayrı görev önerisi" satırları R6 ile kapandı: AG-176 (`kartlar/AG-176.md`), AG-058-05 → AG-062, AG-058-07 → AG-034; ayrıntı `hazirlik/11`.
+
 Kaynak: Codex statik inceleme, `claude/tren-13` @ 507943f12443005ab258921eb249856eb6a6723d (bugünkü tren head'i de bu SHA). Ağ kilidi doğrulanmadı. Yeni test, K3 incelemesi veya canlı kullanım onayı yok. Sayım geçici: özet P1 3 / P2 5 / öneri 2; ayrıntıda 11 kimlik (3 P1, 6 P2, 2 öneri). Codex açıklayana kadar kimlikler korunur; benzersiz hata veya yeni görev olarak toplanmaz. AG-058: 1.013 yol / 1.107 yöntem-yol; ayrıntılı 67 (liste teyit edilecek), kalan 1.040.
 
 MRK eşleşmeleri önceki denetimle konu eşleşmesidir; aynı kök neden ayrıca doğrulanacak. Açık PR'daki değişiklik ana sürüme geçmiş sayılmaz.
