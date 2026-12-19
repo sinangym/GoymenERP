@@ -1013,17 +1013,30 @@ test('L04-09 AT-055: the loader drafts a dispatch note from the definite shipmen
     await expect(sales.getByTestId(`logistics-dispatch-note-${sent.dispatchNoteId}`)).toBeVisible({ timeout: 30_000 })
     await sales.close()
 
-    // Lifecycle (user decision 2026-09-30): the loader approves the draft in the detail — the server assigns the company series
-    // number — then records the hand-entered e-İrsaliye number, then cancels it with a reason. The cancelled note stays visible
-    // with its number, and its shipment is released: a NEW draft is prepared from the same shipment (correction = cancel + new).
+    // Lifecycle (user decision 2026-09-30, ROL-D14): a separate approver approves the draft in the detail — the server assigns
+    // the company series number; the preparing loader may not (logistics_dispatch_note_self_approval). The loader then records
+    // the hand-entered e-İrsaliye number and cancels it with a reason. The cancelled note stays visible with its number, and its
+    // shipment is released: a NEW draft is prepared from the same shipment (correction = cancel + new).
     const notePath = `${draftPath}/${sent.dispatchNoteId}`
-    const panel = page.getByTestId(`logistics-dispatch-note-lifecycle-${sent.dispatchNoteId}`)
-    const approveAnswer = page.waitForResponse((response) => response.request().method() === 'POST'
+    // ROL-D14 (WP6): the owner refuses the approval by the draft's preparer (logistics_dispatch_note_self_approval); the
+    // instruction preparer, a different actor, holds the approval in this suite (l04.override.yml BROWSER_L04_PREPARER).
+    const approver = await page.context().newPage()
+    await signInAs(approver, preparerActor)
+    await openDetail(approver, createdId)
+    const approveAnswer = approver.waitForResponse((response) => response.request().method() === 'POST'
       && new URL(response.url()).pathname === `${notePath}/approve`)
-    await panel.getByTestId('logistics-dispatch-note-approve').click()
+    await approver.getByTestId(`logistics-dispatch-note-lifecycle-${sent.dispatchNoteId}`)
+      .getByTestId('logistics-dispatch-note-approve').click()
     const approved = await approveAnswer
     expect(approved.status()).toBe(200)
     expect(approved.request().postDataJSON()).toEqual({ expectedVersion: reading.instruction.version })
+    await expect(approver.getByTestId(`logistics-dispatch-note-${sent.dispatchNoteId}`)
+      .getByTestId('logistics-dispatch-note-status')).toHaveText('Onaylandı')
+    await approver.close()
+
+    // The loader reopens the detail and continues on the approved note.
+    await openDetail(page, createdId)
+    const panel = page.getByTestId(`logistics-dispatch-note-lifecycle-${sent.dispatchNoteId}`)
     await expect(block.getByTestId('logistics-dispatch-note-status')).toHaveText('Onaylandı')
     await expect(block.getByTestId('logistics-dispatch-note-number')).toHaveText(/^IRS-\d{6}$/)
     const erpNumber = (await block.getByTestId('logistics-dispatch-note-number').textContent()) ?? ''
