@@ -300,7 +300,26 @@ Kök: `src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/
   izi ve talep beklemeleri nasıl tutulur; aynı/farklı kişi, onay yarışı, tekrar ve sonraki iptal ayrı. (2)
   ReadLoadingAsync / ReadInvoicedServiceLinesAsync: yüklenen sevk edilen payı içeriyor mu, Math.Max doğru taban mı, stoklu
   ürün faturalarını hangi kaynak korur; örnek 6 t sevk + 4 t yüklenmiş sevk edilmemiş, 8 t'ye dönüş.
-- Yazılmış ama koşulmamış testler "geçti" değildir.
+- **A'nın R10 yanıtı (19 Ara 23.19 UTC; veri):**
+  - Yeni uç: `25729733d2021c48a604a47dd91eef47bf8423bc`. `e3579d35`'e göre +52 satır, 2 dosya:
+    `SalesStore.RevisionWithdrawal.cs` (geri çekme audit olayına önceki ret durumu eklendi) ve senaryo dosyası
+    `AG110_BAGLANTI_TALEP_SENARYOLARI.md`. `SalesModuleExtensions.cs` değişmedi.
+  - Tarif: `AddSalesModule` içinde SalesStore kaydından sonra tek kez `AddSalesContractCommitmentsAndShipmentRequests()`.
+    Satır 74 zinciri korunur, sonuna `.WithRevisionRequestFit(ISalesShipmentRequestStore, ISalesContractCommitmentStore)`
+    eklenir.
+  - **Açık risk (A'nın kendisi bildirdi):** `RequireRevisionRequestFitAsync` yalnız `SalesDraftService.cs`:1072'den
+    çağrılıyor (bu oturum doğruladı). Work karar yolu ya da With*Safety sarmalayıcıları onayı başka yoldan yürütüyorsa,
+    kontrol orada çalışmayabilir. D7 senaryosu bunu sınar. Bağlama yapılmadan kontrol etkin sayılmaz.
+  - D1–D7 senaryoları yalnız metin olarak var; C# testi yazılmadı. Gerekçe: bağlama yapılmadan host servisleri çözemiyor
+    ve relational inventory A'nın sınırı dışında.
+  - Soru 1 yanıtı: Ret satırda kalmıyor; retin kendi audit olayında ve geri çekme olayının önceki durumunda korunuyor.
+    Yalnız revizyonu açan kişi geri çekebiliyor (başkası 409 not_preparer). Yarışta başlık sürümü tek kazananı seçiyor.
+    Tekrar aynı anahtarla kayıtlı sonucu döndürüyor. Talep defterlerine dokunulmuyor.
+  - Soru 2 yanıtı: Sözleşmede delivered ≤ shipped ≤ loaded ≤ instructed zinciri var (`SalesDraftCancellationContractsV1.cs`
+    73–77; bu oturum doğruladı). Bu yüzden `Math.Max(Shipped, Loaded) = Loaded`. 6 t sevk + 4 t yük → taban 10; 8 t'ye
+    dönüş 422 below_floor ile reddediliyor. Açık varsayım: talimat verilmiş ama yüklenmemiş miktar taban sayılmıyor;
+    Lojistik tarafında sınanmalı.
+- Yazılmış testler "geçti" değildir.
 
 ### 9.2 B ve Finance
 
