@@ -211,3 +211,13 @@ gerçekleşeni doğrula).
   Rejected kabul eder; Withdrawn → StateConflict). Yalnız SalesOrderDraftApprovalTests.cs değişti (listeye ad + Withdrawn ret
   doğrulaması); A dalı `addbdfaa40e9a12ed870732e6f95fa8aa3402a80` (önceki fe2cc35b). Derleme exit 0; filtre exit 0 — 64/64; tam
   paket exit 1 — 3.351 geçti, 3 kaldı (b/c/d, Sinan yanıtı bekleniyor). SQL atlandı (Docker daemon yok).
+
+## 13. Tarihli ek — 20 Aralık 12.03 UTC (UX/menü yerel koşu kaydı, karar 3; Actions yok)
+
+- AG-179 @ 6a8af55d: tsc -b exit 0, lint exit 0, Vitest src/manufacturing exit 0 — 49 dosya, 942/942.
+- AG-181 ilk koşu @ 169e0e3b: tsc exit 2 (PlanCreatePage önizleme kolunda null daraltması), Vitest 941 geçti / 2 kaldı (test hatası).
+  Düzeltilmiş tekrar (ayrı) @ 09a387be (tsc + iki test düzeltmesi): tsc 0, lint 0, Vitest 943/943.
+- Birleşik aday `claude/ux-menu-20261208-ag179-181` @ `9682a92cf02e2dd14f5a8926de91daaf30c8b711` (1483e060 + 09a387be merge, çakışmasız):
+  tsc 0, lint 0, Vitest src/manufacturing 955/955. Tam ön yüz paketi, build ve CI koşulmadı.
+- Not (değiştirilmedi): oluşturma sayfasında kayıt reddi mesajı değer düzeltilince değil, sonraki denemede temizleniyor; sayfanın
+  diğer retleriyle aynı davranış.
