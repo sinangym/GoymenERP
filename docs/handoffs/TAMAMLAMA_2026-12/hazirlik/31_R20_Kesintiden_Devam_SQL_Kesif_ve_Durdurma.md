@@ -267,3 +267,11 @@ Sinan'ın kararı: işi kalmayan oturumlar kapatılsın; Orchestration ana koord
   - SQL kapanış: S23.
   - İP-27: S4/#1491.
   - S15 ve S16 için koda başlamadan önce süre tahmini isteniyor.
+
+- 17.55 [İ] Oturumların planlarına verilen onaylar. Hepsi var olan kararların uygulamasıdır, yeni karar yoktur:
+  - **A, S15 (yaklaşık 1,5 gün) ve S16 (yaklaşık 2–2,5 gün):** Koda başlama onayı verildi. Sıra S15 → S16 → S24. PR'lar tren-14'e gider. S16'daki Release yorumu PR'da "Orchestration uygulama yorumu" olarak yazılacak. Satır kilidi için gereken DI satırı UX/entegrasyon tarafında, son gün 24 Aralık.
+  - **S24:** Satış S5 senaryosu ve R18'in 17 örneği C# relational fact olarak yazılacak. A'ya yalnız sales.txt satırları için izin verildi; pin'ler tren başında yapılacak. .github değişikliği yok.
+  - **S7:** K1c'nin üstüne, yalnız frontend olan "Kaynak belgeyi aç" commit'i onaylandı. İki K3 delta incelemesi alacak.
+  - **S23:** Rol paketi için ayrı dal onaylandı (claude/rol-taslagi-s1a). Tek push ve tek draft PR. EK6 zaten main'de.
+  - **#1489:** Tren-14'te #1491'den hemen sonra girer.
+  - **S17:** UX yerel dilimi hazırlıyor; push onay bekliyor.
