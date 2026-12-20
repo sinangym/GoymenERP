@@ -257,3 +257,8 @@ Uygulama karşılıkları alıntı dışında: `hazirlik/29_R18_Alti_Karar_ve_58
 13. **Kasa gönderimi:** "Bankadaki gibi yalnız hazırlayan göndersin. Finans iki türü ve doğrudan testlerini yerelde düzeltsin."
 
 - Sınırlar: #1501 taslak, push/birleştirme yok; yeni rol, sütun, matris kuralı yok; G 22 Aralık; 8–11 numaraları değişmez.
+
+### Ek — 20 Aralık 2026 13.47 UTC civarı (R20 ile aynı mesaj; yeni set açılmadı)
+
+Sinan'ın doğrudan yanıtı (orkestrasyonun Finans sorusuna): "Finans ayrı inceleme dalına gönderilebilir."
+Uygulama (alıntı dışında): yalnız karar-13 yerel başı, yeni ve PR'sız bir inceleme dalına tek push; #1501 kaynak dalı ve taslak durumu değişmez; PR, etiket, elle tetikleme, birleştirme yok. Ayrıntı `hazirlik/31` §1.

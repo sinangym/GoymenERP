@@ -1,0 +1,66 @@
+# R20 — Kesintiden devam: SQL keşif hatası, ikinci rol, durdurma kapsamı
+
+Temel kesit: `claude/pano-kararlar-20261219` @ 8a05ea8b0e7cb204d03323d1f9740cb98755568c (hazirlik/30 son eki 13.28 UTC).
+R20 yeni işletme kararı içermez; maddeleri **teknik öneri [Ö]**. Aynı mesajda Sinan'ın bir **doğrudan kararı [K]** var (§1).
+Sınıflar: [K] karar · [Ö] öneri · [B] sahip beyanı · [İ] orkestratör okuması · [Ç] çalışma sonucu · [KA] bağımsız kabul.
+
+## §0 Kesinti karşılaştırması (13.47 UTC) [İ]
+
+- Kesintiden önceki son tamamlanmış adım: hazirlik/30 §9 13.28 eki (8a05ea8b; #1502 otomatik durdurma varsayılan kapalı).
+- Kesinti sırasında ilerleyen uç: **#1503 51ac1941 → b5a058d0b37d3bec72edd0730cc5944fa0dba247** (13.39.26 UTC; ikinci ebeveyn #1500 a6256a6f). Diğerleri aynı: #1477 a0bd4214, #1497 72e9a355, #1499 6e0e1487, #1500 a6256a6f, #1501 8790547a, #1502 e75510a2.
+- main e0917ca4, tren-13 7040b66c; aday dalı uzakta yok; hazirlik/31 yoktu; bekleyen bildirim yok.
+- 21.01 ve 21.05 UTC gelmedi; o saatlere ait işlem yapılmadı. Zamanlanmış görev (21.05) mevcut, değiştirilmedi; yeni görev oluşturulmadı.
+
+## §1 Finans inceleme dalı [K]
+
+Sinan: "Finans ayrı inceleme dalına gönderilebilir." (R20 ile aynı mesaj, saat ≈13.47 UTC okunuş.)
+Finans'a iletilen sınır (13.48 UTC, teslim edildi): yalnız yerel karar-13 başı → yeni PR'sız dal `claude/fns-manual-submit-review-20261220`, tek push, force yok;
+önce yerel başın iş akışlarının 8790547a ile aynı olduğu doğrulanacak. [İ] 8790547a'da ci.yml, Cari C006, C-01 ve UI catalog `push` tetikleri yalnız `main`;
+browser-acceptance dispatch, openapi-generate label. Farklıysa gönderilmeyecek. #1501 ve taslak durumu değişmez; PR/etiket/dispatch/rerun yok.
+İstenen: tam baş, ağaç, ebeveyn, 8790547a'ya göre --stat, dalda koşu başlamadığı kanıtı. Henüz gönderim yok.
+
+## §2 #1500 / #1503 SQL keşif hatası [İ]
+
+- #1500 a6256a6f CI 50629229813: SQL-A 156224014127, SQL-B 156224014177, SQL-C 156224014063 ve sonuç okuyucular 156224340602/156224340655 ortak ilk hata
+  "Relational inventory line finance.txt:302 is malformed" (R20 günlük okuması; orkestratör yalnız satırları doğruladı).
+- [İ] a6256a6f `finance.txt` 302–303: `FinanceExpenseClaimHttpAcceptanceTests.Claim_commands_keep_the_key_…` ve `…The_vault_and_the_claim_routes_resolve_together_…` (dosya 621 satır).
+  Sınıf adı `SqlServerRelationalAcceptanceTests` ile bitmiyor; keşif filtresi ve 112–115/189–193 kuralı bu sınıfı almaz. İçerik testlerine gelinmedi.
+- #1503 b5a058d0 CI 50632429056 (SQL 156234064072/103/063868): aynı kök, 303–304. Recovery 156234064079: 2.174 (#1500'de 2.169) — ayrı konu.
+- Eski #1503 51ac1941 hatası (3.145 beklenen, 3.150 bulunan, 5 fazla RecordFirst) bu kökü düzeltmez.
+- Küme hesabı (yalnız finance.txt farklı adlar): 577+5=582 (aday, esas); #1503 b5a058d0 588 (R20 doğruladı); 593 ve 598 koşullu.
+- [Ö] masraf sahibine iletildi (13.48): sınıfı `…SqlServerRelationalAcceptanceTests` ile biten ada çevir, testleri kaldırma, filtreyi gevşetme; ayrıştırma, keşifte birer kez, gerçekten koşma ayrı kanıt.
+  Kök #1500'de çözülür, üst dal sonra yeniden doğrulanır. Adayın dört ortak dosyasına içerik/sabit kopyalanmaz.
+
+## §3 Masraf: DI ve ikinci rol
+
+- [İ/R20] DI döngüsü kaynakta giderilmiş (OwnerLinkPorts 202–214). İstenen ek: doğru şirket/sahip/sürümle başarılı fiş açılışı; eşzamanlı iki beyan aynı içerik → tek kabul + açıklanan ret.
+- [KA değil] 6430352546 ve 6430358815 (a6256a6f, COMMENTED) fff772dc..a6256a6f farkını kapsar; önceki itirazlar kapandı, ama son içeriğin tamamına iki bağımsız kabul sayılmaz.
+- [B] 24/24 SQL, 3.332/3.332 Finans birim (yazar).
+- [İ/R20] #1503 b5a058d0'da Decision.cs 51ac1941 ile aynı → **ikinci rol riski açık ve öncelikli**. Kanıt istendi (13.48). Eski/yeni matris seçimi yapılmaz.
+
+## §4 #1502 e75510a2 [İ/R20] → [Ö]
+
+- TransitionStop testi yeniden açılışta Onaylarım için yalnız "423 değil" arıyor; 503 geçer; iki etiket hem yol hem işaret ayrışıyor; kasa rastgele kimlik. Test Onaylarım başarısını/503'ü ölçmüyor.
+- 503 ayrımı için #1476 8b8a4e64 ile e75510a2 karşılaştırma planı ve iki yönlü kapsam riskleri (ret muafiyeti 464–465 vs Onaylarım 117–118; çok gruplu yollar) mutabakat sahibine iletildi (13.48).
+- [B] 28/28 hedefli yerel; 503 "önceden var" beyanı ölçülene kadar beyan olarak kalır. Otomatik durdurma: hazirlik/30 §9 sonucu korunur.
+- e75510a2'de yeni tam görüş yok (son okuma).
+
+## §5 Birleşim listesi [Ö]
+
+27 POST (Mikro 7, #1501 zinciri 15, Masraf 3, #1441 tam ürün 2) ve iki Onaylarım türü (finance.expense-claim.v1, finance.cash-transfer.v1) e75510a2 listelerinde yok.
+Ayrı listeler olarak trene iletildi (13.48); sorumluluk: birleşim anında tek sorumlu (tren). #1502'ye şimdiden yazılmaz; dokuz dosyalık adaya girmez.
+Henüz trende olmayanlar varmış veya 29 çalışan hata gibi sayılmaz.
+
+## §6 Değişmeyen açıklar
+
+#1497 BuildTimeContract testi ("vm" makine adı açıklaması B'nin hipotezi; kesin neden ilan edilmedi). #1477 son uçta yalnız DELTA-OK; #1499 üç seçim için özgün kart aranıyor
+(FNS-D138/D200, D236/239, KIM-D92'den türetilmez). K1c açık. A 17 SQL örneği koşulmadı; S5 ve iki tam inceleme açık. G 22 Aralık. AG-007/AG-176 açık. O-5 R16 başlatılmadı.
+
+## §7 Bildirimler (13.48 UTC; hepsi teslim edildi, yanıt yok)
+
+| Alıcı | İçerik |
+|---|---|
+| Finans | [K] inceleme dalı sınırı |
+| Masraf | §2 iki test adı, §3 DI/ikinci rol kanıtı |
+| Mutabakat | §4 test ölçümü, 503 planı, kapsam riskleri |
+| Tren | §5 27 POST + 2 tür, ayrı listeler |
