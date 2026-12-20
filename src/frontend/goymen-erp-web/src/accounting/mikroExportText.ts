@@ -75,7 +75,7 @@ export const MIKRO_TEXT = {
   notFound: 'Fiş bu şirkette bulunamadı.',
   versionConflict: 'Satır siz bakarken değişti; liste yeniden okundu.',
   concurrent: 'Aynı anda başka bir değişiklik oldu; liste yeniden okundu.',
-  idempotencyConflict: 'Aynı istek anahtarı başka bir içerikle kullanılmış; işlem yapılmadı.',
+  idempotencyConflict: 'Bu istek daha önce başka bir içerikle gönderilmiş; işlem yapılmadı.',
   stateConflict: 'Fiş bu işlem için uygun durumda değil.',
   validation: 'İstek geçersiz.',
   unknown: 'Sonuç bilinmiyor (bağlantı ya da sunucu). Aynı isteği yeniden gönderin; ikinci bir işlem oluşmaz.',
