@@ -203,3 +203,16 @@ düzeltme incelenmedi. Madde 3 ve 6 için kod yok.
 `1483e060b338fe3ed9691efab62466fac070fe6e` (ebeveynler 6a8af55d ve 169e0e3b). Çakışma yok; ortak test dosyalarında iki
 tarafın eklemeleri bağımsız. Derleme/test/CI yok; kanıt düzeyi yazılmış test. Sıradaki: Finans ekranı devri (bekliyor) ve
 #1478 entegrasyon satırları.
+
+**PR-1 yerel hazırlık (00.48 UTC, #1441 yazarının bildirimi; push ve PR yok):** yerel dal `claude/mimari-koruma-1445-1797800000`,
+taban `7040b66c…`, head `70de79aa3cdecd5762f520e8888d430e741c9c05`, ağaç `4fd21757b0b2fd4890562b5f412380e81c8b5605`; tek dosya
+`PlatformTenantQueryFilterBypassGuardTests.cs` +6/−1. (1) `20261215110653` kaydı `{Sql=1}`; Down korumaları THROW 52596/52597.
+(2) 5 → 9: sayılan şey FinanceDbContext anan dosyadaki hedef türlü `new(` eşleşmeleri; dört ek, `RecordApprovalView`
+içindeki sonuç DTO'su kuruluşları (869–874). Bağlantı sayısı değil.
+- **İhlal:** yazar yerelde `dotnet test tests/GoymenERP.ArchitectureTests` koşturdu (R12 §8 yerel test izni vermez). Sonuç
+  kanıt sayılmaz; yazara durması bildirildi.
+- **Bildirilen bulgu (doğrulanmadı):** aynı head'de mimari grubunda 3 kırmızı kalıyor; tren-13'te kapsam dışı bayat parmak
+  izleri: runtime bypass (FinanceModuleExtensions.cs, ExpensePaymentService.cs, Api/Ai/AiAskService.cs), Platform DbContext
+  (FinanceDbContext.cs), reviewed typed-call (bir dosya). Dar PR-1'in mimari işi doğal koşuda kırmızı çıkacak.
+- Uygulama: R12 kapsamı aynen (seçenek a). Mimari kırmızısı "beklenen, kapsam dışı" olarak ilk hatalardan ayrı raporlanır.
+  Kapsam genişletme yalnız Sinan kararıyla.
