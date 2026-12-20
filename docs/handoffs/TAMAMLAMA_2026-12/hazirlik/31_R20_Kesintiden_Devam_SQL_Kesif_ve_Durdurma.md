@@ -174,3 +174,7 @@ Sinan'ın kararı: işi kalmayan oturumlar kapatılsın; Orchestration ana koord
   - Açık kalemler: koruma pinleri; RCSI finance.txt; P3'ler (h1 başlığı, kasa adının port dışında okunması, kopya liste gövdesi); yarış testi ve E2E koşulmadı.
 - [K] 14.50 UTC K1c üç karar (KARARLAR eki) mutabakat/Mikro oturumuna iletildi; kodsuz fiş değişikliği iki K3 incelemesinin kapsamına alınacak.
 - [İ] 14.50 UTC K1c oturumu #1189'a SINAN-CEVAP satırı yazılmasını istedi; reddedildi (GitHub yorumu yok, Sinan adına imza yok). Kayıt KARARLAR 14.50 eki; 7885362903'ün #1189'da kapanışı yalnız Sinan'ın yazacağı satırla olur.
+- [KA] 14.52 UTC #1502 iki tam K3 incelemesi tamamlandı: A 6430716257 ve B 6430796227. İkisi de COMMENTED ve e75510a2 üzerinde (doğrulandı). P0–P2 yok. B, SQL'de Down guard'ı denedi ve geniş integration koşusunu 214/214 geçirdi [B].
+  - B'nin politika niteliğindeki P3'leri README'de NEEDS-SINAN 7885736810 madde 1–4 altında açık kalem olarak kayıtlı (satır 1020–1036, doğrulandı): `FinalizeSalesCustomerReturnV1` madde 3'te; `RecordInventoryLabelTransformationV1` Stock grubunda.
+  - [İ] Süreç seçimi: #1502 e75510a2'de dondurulur. Düzeltme turu ayrı yığın dalda yapılır; PR yok, yeni baş iki tam K3 incelemesi alır.
+  - 7885736810'un dört maddesi için Sinan'a sunulacak seçenek metni istendi.

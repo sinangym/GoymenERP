@@ -12,7 +12,7 @@ Orchestration tutar. Son güncelleme 20 Aralık 2026 ~14.15 UTC. Sınır: toplam
 | K1c dalı | 6c5e2bde | uzakta, PR yok | — | kodsuz fiş bekletme değişikliği + 2 tam K3 inceleme (14.50 kararları) | #1499 |
 | #1500 | a6256a6f | CI kırmızı | fark ×2 (fff772dc..a6256a6f) | finance.txt sınıf adı kökü | — |
 | #1501 | 8790547a (yerel cc4df497) | taslak | fark ×2 (442ece2d→cc4df497, ağaç eşleşti) | pin, RCSI, P3; tren adayında | karar 13 |
-| #1502 | e75510a2 | CI iptal (C-01, C006) | tam: A 6430716257; B bekleniyor | ölçüm geldi; 3(A) düzeltme turu + 2 K3 inceleme | NEEDS-SINAN 7885736810 m.4 |
+| #1502 | e75510a2 | CI iptal (C-01, C006) | tam ×2: A 6430716257, B 6430796227 | e75510a2 dondu; düzeltme ayrı yığın dalda; 7885736810 seçenekleri | NEEDS-SINAN 7885736810 m.4 |
 | #1503 | 8fc071ce | açık | b5a058d0'da K3 CHANGES ×2 | taslağa döndürme (14.20 kararı) + iki K3 inceleme | #1500 |
 | #1439 | — | main bekliyor | — | 21 Ara tek işlem onayı | R10 |
 | İP-27 (#1483→#1486, #1491→#1489, #1450–#1455) | — | hazır beyanı | — | tekil değerlendirme 21.05 | — |
