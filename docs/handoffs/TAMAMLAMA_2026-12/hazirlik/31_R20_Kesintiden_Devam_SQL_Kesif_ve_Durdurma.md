@@ -187,3 +187,9 @@ Sinan'ın kararı: işi kalmayan oturumlar kapatılsın; Orchestration ana koord
 - [K] 15.15 UTC Sinan: onay görünümü ve M1–M3 (KARARLAR eki); masraf ve mutabakat oturumlarına iletildi. M4 ve taslağa döndürmenin onaylayana açılması cevapsız; bugünkü davranış sürer.
 - [İ] Koordinatör #1189 SINAN-CEVAP satırı istedi; reddedildi.
 - [B] 15.53 UTC K1c 6c5e2bde: B incelemesi REQUEST-CHANGES (yalnız dosyada). Ekranda iki P2: yenilemede seçili fişin sessizce düşmesi (karar 7'ye aykırı) ve yanlış sekmeye yazım. Karar 2 değişikliğiyle aynı turda düzeltiliyor.
+- [B] 15.57 UTC m3b 1bb2e6f9: iki tam K3 incelemesi başladı; sonuçlar dosyada tutulacak. Tek Decide ucunda toplanan retler m3b README:970'te bilinen sınır olarak kayıtlı. m3c devam ediyor.
+- [İ] 15.55 UTC koordinatöre yanıt: #1189 satırları durur. K3 kanıtı olan inceleyici PR review'ları (COMMENT) sürer; Sinan adına karar ya da imza yazılmaz.
+- [B] 16.12 UTC masraf hazır başlar:
+  - #1500 ef477d0: yalnız belge (RK) satırı.
+  - #1503 f07c0bb: beş P2 düzeltmesi, yerel testler 919/919.
+  - [İ] Bu başlarda B'nin P1'i, fiş kilidi ve salt okunur görünüm kararı yok. Push durduruldu; üçü eklenince iki PR tek seferde push edilecek. Yeni #1503 başı iki tam K3 incelemesi alacak.
