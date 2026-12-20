@@ -136,3 +136,15 @@ push veya merge yapılmadı.
 |---|---|---|
 | Masraf sahibi | §1 ikinci onay riski + §2 DI/fiş/CI ve aday dosyaları çakışması | teslim edildi; yanıt yok |
 | Tren | §3 iki ağaç ayrımı, 21.01 sırası, #1500 çakışması | teslim edildi; yanıt yok |
+
+## §8 Ek — 20 Ara 13.14 UTC
+
+- **Tren** [B]: R19 notu alındı. 110/110 ve 421/424 yalnız d730abb3 (ağaç 6f8233d0) kaydı;
+  da09be6a'ya veya birleşik adaya aktarılmıyor. #1500 a6256a6f adaya girmez. 21.01'de şartlar
+  tutarsa yalnız 3b057dd9 push edilecek; PR yok. Henüz gerçekleşmedi.
+- **#1497 72e9a355** [İ]: iki tam K3 görüşü 6430335462 (13.08.24Z) ve 6430349351 (13.11.47Z),
+  ikisi de bu tam uçta, GitHub durumu COMMENTED (APPROVED değil). Sahibin beyanı [B]: 13→14 argüman,
+  lateAcceptance decoder ve "açık kalem" metni kapandı; CSV/XLSX kanıtı ayrı okuyucuyla. §4'teki
+  "inceleme 0/2" bu uç için 2/2 tam görüş olarak güncellenir; bağımsızlık kanıtı ayrı değerlendirilir.
+  CI 50626291210 iptal durumu değişmedi; zincir #1476 → #1493 → #1498 → #1497. Tren girişi R10
+  21.05 değerlendirmesine kalır; peşin onay yok.
