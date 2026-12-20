@@ -318,3 +318,7 @@ Sinan'ın kararı: işi kalmayan oturumlar kapatılsın; Orchestration ana koord
   - A'ya S15 SQL fact'ine devam onayı.
   - K1c bulgusu: (a) seçildi; kalan boşluk Sinan'a S27 olarak soruldu.
   - PR'sız dallara kalıcı push izni A ve UX'e verildi, auto mode reddi üzerine geri alındı. Her push yine ayrı onayla.
+- 18.40 [Ç] Push'lar:
+  - S17: 7bf230c4 push edildi; ls-remote ile doğrulandı. UX, kalıcı izni geri alma düzeltmesini aldı.
+  - S9a: 899da0bf push edildi; ls-remote ile doğrulandı.
+- 18.41 [İ] bfef7013 (RK, KAPSAM ve katalog) için tek push onayı verildi. Şart: RK'deki "yayinda" durumu README'deki tanıma göre kontrol edilecek.
