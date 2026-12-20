@@ -224,3 +224,9 @@ Sinan'ın kararı: işi kalmayan oturumlar kapatılsın; Orchestration ana koord
   - Çalışma ayrı yığın dalda yapılacak; iki tam K3 incelemesi gerekecek.
   - Sıra: önce fiş dilimi, sonra 3b. Zaman sınırı 21 Ara gün sonu; aşılırsa 3b'ye geçilecek.
   - Kasa okuma izni rolde yoksa grant gerekecek; bu insan kapısı ve Sinan'a iletilecek.
+
+## 15. Toplu soru turu (20 Ara ~17.30 UTC)
+
+- [K] Sinan "bütün oturumlarda bekleyen soruları buradan sor" dedi. 11 oturuma 15 dakikalık toplama mesajı gönderildi.
+- [K] 17.40 UTC dört karar alındı: M4, taslağa döndürme yetkisi, ret nedeni, O-4 (KARARLAR eki).
+- F talimatı `oturumlar/F.md` olarak eklendi. G/H açılış tetikleyicisi F'yi de kapsayacak şekilde güncellendi. #1450–#1455'in mevcut sahibi bir oturumsa yeni oturum açılmaz, F görevi ona verilir (çakışma kontrolü).

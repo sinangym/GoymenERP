@@ -21,6 +21,6 @@ Orchestration tutar. Son güncelleme 20 Aralık 2026 ~14.15 UTC. Sınır: toplam
 | #1466 (AI) | — | taslak, durduruldu | — | yok (K-01) | — |
 | C/D/E | — | 21 Ara 06.00 açılış | — | kontrol sonrası başlama | tren-13 |
 | G/H | — | 22 Ara 06.00 açılış | — | kontrol sonrası başlama | #1451 (G ön yüz) |
-| F | — | açılmaz | — | O-4 | — |
+| F | — | 22 Ara 06.00 açılış (O-4 onaylı) | — | ön şartlar raporu | #1441 ortak dosyalar |
 | O-5 | — | R15'te durur | — | — | — |
 | "Sayfalama ve GPT" yerel işi | 42a7b9c5 (#1425, main'de) | kapandı; eski kapsayıcı içeriği bilinmiyor | — | yok | — |

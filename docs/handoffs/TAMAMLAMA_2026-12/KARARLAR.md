@@ -314,3 +314,10 @@ Ayrıntı `hazirlik/31` §14; merkezi tablo `hazirlik/KOORDINASYON_DURUM.md`.
   - Etiket dönüşümü Stok'ta kalır.
   - Her uç kendi kodunda doğrulanır.
 - M4 banka/kasa daraltması ve taslağa döndürmenin onaylayana açılması: kart cevaplanmadı; bugünkü davranış sürer.
+
+### Ek — 20 Aralık 2026 ~17.40 UTC (seçenek kartı, toplu sorular)
+
+- 7885736810 M4 banka/kasa: "İkisi birlikte (Önerilen)". Bugünkü davranış kalır.
+- Masraf taslağa döndürme yetkisi: "Hayır, sahip ve yönetici (Önerilen)". Onaylayan beyanı taslağa döndüremez, reddeder.
+- Onaylarım'da tam ret nedeni: "Canlıdan sonra (Önerilen)". Kesime kadar genel cümle kalır.
+- O-4: "22 Aralık'ta açılsın (Önerilen)". F, G ve H ile 22 Aralık'ta açılır; yalnız #1450–#1455 dosyaları. Bağımlılık, çakışma ve oturum sınırı kontrolü yapılır.
