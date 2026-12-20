@@ -301,3 +301,16 @@ Ayrıntı `hazirlik/31` §14; merkezi tablo `hazirlik/KOORDINASYON_DURUM.md`.
 - Hazırla adımında makbuz okuma izni yoksa: "Olduğu gibi (Önerilen)". İstek bütünüyle reddedilir (403); rol okuma iznini içermelidir.
 - Kodsuz Hazır fiş (7885362903): "Gerekçeyle beklesin (Önerilen)". Fiş "Cari rolü belirsiz" gerekçesiyle Kuyruk'ta bekler; kural ya da eşleme tanımlanınca yeniden değerlendirilir.
 - Hesap kodu eksikliği: "Ekran yok, süreçte (Önerilen)". Kod muhasebe paket sürecinde tamamlanır; fiş gerekçesiyle bekler; yeni ekran yok.
+
+### Ek — 20 Aralık 2026 ~15.15 UTC (seçenek kartları) — masraf onay görünümü ve NEEDS-SINAN 7885736810
+
+- Masraf (#1503): onaylayan, karar vereceği beyanın satırlarını ve fişlerini salt okunur görür: "Salt okunur görünsün (Önerilen)".
+- 7885736810 M1 fatura: "Cari kapalıyken dursun (Önerilen)". Fatura kesim, iptal ve içe aktarma uçları Cari durdurulunca durur.
+- M2 kur farkı: "Değer yazan dursun (Önerilen)". Ekstre eşleştirme açık; defter değeri Kasa ile, kur farkı etkilediği grupla durur.
+- M3 stoğa yakın adımlar: "Değer değiştiren dursun (Önerilen)".
+  - Stok değerini değiştirenler Stok durdurulunca durur.
+  - Müşteri iadesini kesinleştirme Stok ya da Cari durdurulunca durur.
+  - Belge, ayırma, tartım ve yükleme açık kalır.
+  - Etiket dönüşümü Stok'ta kalır.
+  - Her uç kendi kodunda doğrulanır.
+- M4 banka/kasa daraltması ve taslağa döndürmenin onaylayana açılması: kart cevaplanmadı; bugünkü davranış sürer.
