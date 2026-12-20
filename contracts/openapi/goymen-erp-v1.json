@@ -419962,7 +419962,6 @@
       },
       "TransitionGroupStoppedProblemContract": {
         "required": [
-          "type",
           "title",
           "status",
           "detail",
@@ -419971,9 +419970,6 @@
         ],
         "type": "object",
         "properties": {
-          "type": {
-            "type": "string"
-          },
           "title": {
             "type": "string"
           },
@@ -419985,13 +419981,8 @@
             "type": "string"
           },
           "code": {
+            "pattern": "^(transition_group_stopped)$",
             "type": "string"
-          },
-          "correlationId": {
-            "type": [
-              "null",
-              "string"
-            ]
           },
           "groups": {
             "minItems": 1,
@@ -420005,9 +419996,12 @@
               ],
               "type": "string"
             }
+          },
+          "traceId": {
+            "type": "string"
           }
         },
-        "description": "A stopped reconciliation group refused the write before the module (code transition_group_stopped). groups names the stopped group(s) of this write among Party, Bank, Cash and Stock, in that order; nothing was recorded and the Idempotency-Key was not consumed."
+        "description": "A stopped reconciliation group refused the write before the module (code transition_group_stopped). groups names the stopped group(s) of this write among Party, Bank, Cash and Stock, in that order; nothing was recorded and the Idempotency-Key was not consumed. The body has no type; traceId is the framework's request trace."
       },
       "TransitionGroupViewV1": {
         "required": [

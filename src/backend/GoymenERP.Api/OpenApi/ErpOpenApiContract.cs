@@ -1067,6 +1067,12 @@ public static partial class ErpOpenApiContract
                     || groupsSchema is not OpenApiSchema { Items: OpenApiSchema groupSchema } concreteGroups)
                     throw new InvalidOperationException("The transition 423 schema has no groups array.");
                 SetIntegerProperty(stoppedSchema, "status", nullable: false);
+                // K3 review P3-4: the one code this body carries, in the house problem-code pattern form.
+                if (stoppedSchema.Properties?.TryGetValue("code", out var stoppedCode) != true
+                    || stoppedCode is not OpenApiSchema concreteStoppedCode)
+                    throw new InvalidOperationException("The transition 423 schema has no code.");
+                concreteStoppedCode.Pattern =
+                    $"^({GoymenERP.Modules.Settings.Application.Contracts.V1.TransitionProblemCodesV1.GroupStopped})$";
                 groupSchema.Type = JsonSchemaType.String;
                 groupSchema.Enum = GoymenERP.Modules.Settings.Application.Contracts.V1.TransitionGroupsV1.All
                     .Select(group => (System.Text.Json.Nodes.JsonNode)System.Text.Json.Nodes.JsonValue.Create(group)!)
@@ -1074,7 +1080,8 @@ public static partial class ErpOpenApiContract
                 concreteGroups.MinItems = 1;
                 stoppedSchema.Description = "A stopped reconciliation group refused the write before the module "
                     + "(code transition_group_stopped). groups names the stopped group(s) of this write among Party, Bank, "
-                    + "Cash and Stock, in that order; nothing was recorded and the Idempotency-Key was not consumed.";
+                    + "Cash and Stock, in that order; nothing was recorded and the Idempotency-Key was not consumed. "
+                    + "The body has no type; traceId is the framework's request trace.";
                 document.Components.Schemas[nameof(TransitionGroupStoppedProblemContract)] = stoppedSchema;
             }
 
@@ -2159,11 +2166,11 @@ public sealed class ErpProblemDetailsContract
     public ErpVersionConflictContract? Conflict { get; init; }
 }
 
-// Documentation only (review A P3-2): the 423 TransitionWriteStopMiddleware writes; ErpProblemDetailsContract plus "groups".
+// Documentation only (review A P3-2): exactly the 423 TransitionWriteStopMiddleware writes. Results.Problem gives 423 no
+// default "type" (it is not in the framework's status-to-type table) and the host's platform writer leaves 423 alone, so the
+// body carries no "type" and no "correlationId"; the framework's problem writer adds "traceId" (K3 review P2).
 public sealed class TransitionGroupStoppedProblemContract
 {
-    public required string Type { get; init; }
-
     public required string Title { get; init; }
 
     public required int Status { get; init; }
@@ -2172,9 +2179,9 @@ public sealed class TransitionGroupStoppedProblemContract
 
     public required string Code { get; init; }
 
-    public string? CorrelationId { get; init; }
-
     public required IReadOnlyList<string> Groups { get; init; }
+
+    public string TraceId { get; init; } = string.Empty;
 }
 
 public sealed class ErpCodeLessProblemDetailsContract

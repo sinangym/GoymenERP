@@ -220,6 +220,11 @@ public sealed class TransitionWriteStopMiddlewareTests
         Assert.Equal(TransitionDecisionDirectionV1.Reject, Of("{\"APPROVE\":false}"));
         Assert.Equal(TransitionDecisionDirectionV1.Reject, Of("{\"appr\\u006fve\":false}"));
         Assert.Equal(TransitionDecisionDirectionV1.Approve, Of("{\"approve\":true}"));
+        // Review B P3-3: a leading UTF-8 BOM is skipped as the endpoint's stream deserializer skips it; only one, only leading.
+        Assert.Equal(TransitionDecisionDirectionV1.Reject, Of("\uFEFF{\"approve\":false}"));
+        Assert.Equal(TransitionDecisionDirectionV1.Approve, Of("\uFEFF{\"approve\":true}"));
+        Assert.Equal(TransitionDecisionDirectionV1.Unknown, Of("\uFEFF\uFEFF{\"approve\":false}"));
+        Assert.Equal(TransitionDecisionDirectionV1.Unknown, Of("{\"approve\":false}\uFEFF"));
         foreach (var unknown in new[] { "{\"approve\":false,\"APPROVE\":false}", "{\"approve\":\"false\"}", "{}", "null", "false",
                      "{\"nested\":{\"approve\":false}}", "{\"approve\":false", "\u0000" })
             Assert.Equal(TransitionDecisionDirectionV1.Unknown, Of(unknown));
@@ -325,6 +330,85 @@ public sealed class TransitionWriteStopMiddlewareTests
         }
     }
 
+    [Fact]
+    public async Task The_decision_body_is_read_only_when_one_of_its_kinds_approve_or_reject_groups_is_stopped()
+    {
+        await using var host = await StartAsync();
+        const string batch = "purchasing.goods-receipt-batch.v1";
+        // Review A P3-1: nothing stopped — neither direction's body is buffered or read by the guard.
+        foreach (var approve in new[] { true, false })
+            await AssertWroteAsync(await host.DecideAsync(batch, CompanyA, approve), "open batch");
+        // Party is not a group of this kind: still not read.
+        host.Switches.Stop(CompanyA, TransitionGroupsV1.Party);
+        await AssertWroteAsync(await host.DecideAsync(batch, CompanyA, false), "batch while only party stopped");
+        Assert.Equal([false, false, false], host.Buffered.ToArray());
+
+        // Its approve group stopped: the body is read (buffered) and the reject goes through with the whole body.
+        host.Switches.Stop(CompanyA, TransitionGroupsV1.Stock);
+        await AssertWroteAsync(await host.DecideAsync(batch, CompanyA, false), "reject while stock stopped");
+        Assert.Equal([false, false, false, true], host.Buffered.ToArray());
+    }
+
+    [Fact]
+    public async Task A_BOM_prefixed_reject_is_read_as_a_reject_and_an_unreadable_switch_still_lets_a_balanceless_reject_through()
+    {
+        await using var host = await StartAsync();
+        host.Switches.Stop(CompanyA, TransitionGroupsV1.Stock);
+        const string batch = "purchasing.goods-receipt-batch.v1";
+        static ByteArrayContent Bom(string json)
+        {
+            var content = new ByteArrayContent([0xEF, 0xBB, 0xBF, .. System.Text.Encoding.UTF8.GetBytes(json)]);
+            content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json");
+            return content;
+        }
+
+        // Review B P3-3: the endpoint's stream deserializer skips a BOM, so the guard does too — a BOM reject is a reject.
+        await AssertWroteAsync(await host.DecideAsync(batch, CompanyA, Bom(DecisionBody(false))), "BOM reject");
+        await AssertStoppedAsync(await host.DecideAsync(batch, CompanyA, Bom(DecisionBody(true))), [TransitionGroupsV1.Stock]);
+        // The endpoint got the whole body (its reader, like the real stream deserializer, drops the BOM).
+        Assert.Equal([$"decision|{batch}|{DecisionBody(false)}"], host.Handled.ToArray());
+
+        // Switches unreadable: the reject that writes no balance stays open, its approve fails closed with the platform 503.
+        await AssertWroteAsync(await host.DecideAsync(batch, Unavailable, false), "reject while switches unreadable");
+        using var refused = await host.DecideAsync(batch, Unavailable, true);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, refused.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_chunked_decision_body_without_Content_Length_is_read_alike_and_over_64_KiB_takes_the_approve_groups()
+    {
+        await using var host = await StartAsync();
+        host.Switches.Stop(CompanyA, TransitionGroupsV1.Stock);
+        const string batch = "purchasing.goods-receipt-batch.v1";
+        await AssertWroteAsync(await host.DecideAsync(batch, CompanyA, new ChunkedContent(DecisionBody(false))), "small chunked reject");
+        Assert.Equal([(long?)null], host.Lengths.ToArray());
+        // Review A P3-2: no Content-Length announces the size; the guard stops reading after 64 KiB + 1 and fails closed.
+        var large = "{\"approve\":false,\"reason\":\"" + new string('x', TransitionWriteStopMiddleware.DecisionBodyLimitBytes) + "\"}";
+        await AssertStoppedAsync(await host.DecideAsync(batch, CompanyA, new ChunkedContent(large)), [TransitionGroupsV1.Stock]);
+        Assert.Equal(1, host.Handled.Count(handled => handled.StartsWith($"decision|{batch}|", StringComparison.Ordinal)));
+    }
+
+    /// <summary>A JSON body with no computable length, so it is sent without Content-Length (chunked).</summary>
+    private sealed class ChunkedContent : HttpContent
+    {
+        private readonly byte[] bytes;
+
+        public ChunkedContent(string json)
+        {
+            bytes = System.Text.Encoding.UTF8.GetBytes(json);
+            Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json");
+        }
+
+        protected override Task SerializeToStreamAsync(Stream stream, System.Net.TransportContext? context) =>
+            stream.WriteAsync(bytes, 0, bytes.Length);
+
+        protected override bool TryComputeLength(out long length)
+        {
+            length = 0;
+            return false;
+        }
+    }
+
     private static string DecisionBody(bool approve) =>
         "{\"expectedVersion\":\"1\",\"approve\":" + (approve ? "true" : "false") + ",\"reason\":\"SENTETIK karar\"}";
 
@@ -338,6 +422,7 @@ public sealed class TransitionWriteStopMiddlewareTests
             using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
             Assert.Equal(TransitionProblemCodesV1.GroupStopped, body.RootElement.GetProperty("code").GetString());
             Assert.Equal(groups, body.RootElement.GetProperty("groups").EnumerateArray().Select(group => group.GetString()).ToArray());
+            TransitionStopSqlSupport.AssertMatchesStoppedSchema(body.RootElement);
         }
     }
 
@@ -363,6 +448,8 @@ public sealed class TransitionWriteStopMiddlewareTests
     {
         var switches = new FakeSwitches();
         var handled = new ConcurrentQueue<string>();
+        var buffered = new ConcurrentQueue<bool>();
+        var lengths = new ConcurrentQueue<long?>();
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
         builder.Services.AddRouting();
@@ -394,19 +481,28 @@ public sealed class TransitionWriteStopMiddlewareTests
 
         app.MapPost("/api/v1/work/decisions/{kind}/{id:guid}", async (string kind, HttpContext context) =>
         {
+            buffered.Enqueue(context.Request.Body.CanSeek);
+            lengths.Enqueue(context.Request.ContentLength);
             using var reader = new StreamReader(context.Request.Body);
             handled.Enqueue($"decision|{kind}|{await reader.ReadToEndAsync()}");
             return Results.Text("wrote");
         }).WithName(TransitionGroupWriteMapV1.WorkDecisionOperation);
 
         await app.StartAsync();
-        return new Host(app, switches, handled);
+        return new Host(app, switches, handled, buffered, lengths);
     }
 
-    private sealed class Host(WebApplication app, FakeSwitches switches, ConcurrentQueue<string> handled) : IAsyncDisposable
+    private sealed class Host(WebApplication app, FakeSwitches switches, ConcurrentQueue<string> handled,
+        ConcurrentQueue<bool> buffered, ConcurrentQueue<long?> lengths) : IAsyncDisposable
     {
         public FakeSwitches Switches => switches;
         public IReadOnlyCollection<string> Handled => handled;
+
+        /// <summary>Per decision that reached the endpoint: whether its body had been made seekable (buffered by the guard).</summary>
+        public IReadOnlyCollection<bool> Buffered => buffered;
+
+        /// <summary>Per decision that reached the endpoint: its Content-Length (null when sent chunked).</summary>
+        public IReadOnlyCollection<long?> Lengths => lengths;
 
         public Task<HttpResponseMessage> SendAsync(string operation, Guid? company, HttpMethod? method = null, string? key = null,
             string? user = null)
@@ -423,6 +519,10 @@ public sealed class TransitionWriteStopMiddlewareTests
             {
                 Content = new StringContent(body, System.Text.Encoding.UTF8, mediaType),
             }, company, null, null);
+
+        public Task<HttpResponseMessage> DecideAsync(string kind, Guid company, HttpContent content) =>
+            SendAsync(new HttpRequestMessage(HttpMethod.Post, $"/api/v1/work/decisions/{kind}/{Guid.NewGuid():D}") { Content = content },
+                company, null, null);
 
         private Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, Guid? company, string? key, string? user)
         {
