@@ -642,6 +642,7 @@ public sealed partial class AccountingSubledgerReconciliationV1Tests
     private sealed class FakeParties : IFinancePartyBalanceAsOfReadV1
     {
         public IReadOnlyList<FinancePartyBalanceAsOfCurrencyV1> Currencies { get; set; } = [];
+        public IReadOnlyList<FinancePartyLateAcceptanceV1> LateAcceptances { get; set; } = [];
         public DateOnly? ThroughDate { get; set; }
         public ReadOutcome Outcome { get; set; } = ReadOutcome.Found;
         public List<DateOnly> Calls { get; } = [];
@@ -653,7 +654,7 @@ public sealed partial class AccountingSubledgerReconciliationV1Tests
             Assert.Equal((Company, Actor.ToString("D")), (context.CompanyId, context.ActorId));
             return Task.FromResult(Outcome == ReadOutcome.Found
                 ? new ReadResult<FinancePartyBalanceAsOfViewV1>(ReadOutcome.Found,
-                    new FinancePartyBalanceAsOfViewV1(context.CompanyId, ThroughDate ?? throughDate, 2, Currencies))
+                    new FinancePartyBalanceAsOfViewV1(context.CompanyId, ThroughDate ?? throughDate, 2, Currencies, LateAcceptances))
                 : new ReadResult<FinancePartyBalanceAsOfViewV1>(Outcome, null));
         }
     }

@@ -408,6 +408,88 @@ public sealed class PartyLedgerServiceTests
         Assert.Equal(new ReadResult<FinancePartyBalanceAsOfViewV1>(ReadOutcome.Unavailable, null), await ReadAsync(To));
     }
 
+    [Fact]
+    public async Task The_dated_party_balance_notes_invoices_accepted_after_the_date_with_an_earlier_document_date_and_changes_no_balance()
+    {
+        // İP-08 / M1c (SINAN-CEVAP #1189 7884027915 item 5 (a)): the ledger dates an open item by its admission day; an
+        // invoice accepted after the date but dated on or before it is noted, never added to the balance.
+        await using var run = new Run();
+        await run.SeedStoryAsync();
+
+        async Task<ReadResult<FinancePartyBalanceAsOfViewV1>> ReadAsync(DateOnly through, IFinancePermissionPort? permissions = null)
+        {
+            await using var reader = run.PartyBalances("reader", Company, permissions);
+            return await reader.Service.ReadAuthorizedAsync(reader.Context, through, CancellationToken.None);
+        }
+
+        var before = await ReadAsync(To);
+        Assert.Empty(before.Resource!.LateAcceptances);
+        await using (var db = run.Context(Company))
+        {
+            var october = new DateTimeOffset(2026, 10, 2, 0, 15, 0, TimeSpan.Zero);
+            db.OpenItems.AddRange(
+                // Noted: a sales invoice of 09-05 accepted 10-02 (500.00 receivable) and a purchase invoice of 09-30 accepted
+                // 10-02 (120.00 payable): net 380.00 debit in two items.
+                LateItem(FinanceOpenItemSourceKinds.ApprovedOfficialInvoiceInstallment, "500.00", new DateOnly(2026, 9, 5), october),
+                LateItem(FinanceOpenItemSourceKinds.ApprovedOfficialIncomingInvoiceInstallment, "120.00", To, october),
+                // Not noted: dated after the date, without a recorded economic date (never guessed), an opening item, and an
+                // invoice accepted on the date itself (the ledger already counts it).
+                LateItem(FinanceOpenItemSourceKinds.ApprovedOfficialInvoiceInstallment, "7.00", new DateOnly(2026, 10, 1), october),
+                LateItem(FinanceOpenItemSourceKinds.ApprovedOfficialInvoiceInstallment, "8.00", null, october),
+                LateItem(FinanceOpenItemSourceKinds.OpeningReceivableInvoice, "9.00", new DateOnly(2026, 9, 1), october),
+                LateItem(FinanceOpenItemSourceKinds.ApprovedOfficialInvoiceInstallment, "10.00", new DateOnly(2026, 9, 2),
+                    new DateTimeOffset(2026, 9, 30, 23, 59, 0, TimeSpan.Zero)));
+            await db.SaveChangesAsync();
+        }
+
+        var noted = await ReadAsync(new DateOnly(2026, 9, 29));
+        Assert.Equal(ReadOutcome.Found, noted.Outcome);
+        var late = Assert.Single(noted.Resource!.LateAcceptances);
+        // 09-29: the 09-30 purchase invoice is after the date and the 10.00 one accepted 09-30 is after it too.
+        Assert.Equal((Currency, 2, PartyLedgerBalanceSide.Debit, "510.00"),
+            (late.CurrencyId, late.OpenItemCount, late.Amount.Side, late.Amount.Amount.Money!.Amount));
+
+        var monthEnd = await ReadAsync(To);
+        late = Assert.Single(monthEnd.Resource!.LateAcceptances);
+        Assert.Equal((Currency, 2, PartyLedgerBalanceSide.Debit, "380.00"),
+            (late.CurrencyId, late.OpenItemCount, late.Amount.Side, late.Amount.Amount.Money!.Amount));
+        // The balance is the ledger's own: the 10.00 accepted on 09-30 is in it, the noted items are not.
+        Assert.Equal(
+            before.Resource.Currencies.Select(currency => (currency.CurrencyId, currency.Balance.Side)).ToArray(),
+            monthEnd.Resource.Currencies.Select(currency => (currency.CurrencyId, currency.Balance.Side)).ToArray());
+        Assert.Equal("1028.00", monthEnd.Resource.Currencies.Single(currency => currency.CurrencyId == Currency).Balance.Amount.Money!.Amount);
+
+        // After the acceptance day the ledger counts them: nothing is noted.
+        Assert.Empty((await ReadAsync(new DateOnly(2026, 10, 2))).Resource!.LateAcceptances);
+
+        var redacted = Assert.Single((await ReadAsync(To, new DenyAmount())).Resource!.LateAcceptances);
+        Assert.Equal((2, (PartyLedgerBalanceSide?)null, AmountDisclosure.Redacted, (MoneyText?)null),
+            (redacted.OpenItemCount, redacted.Amount.Side, redacted.Amount.Amount.Disclosure, redacted.Amount.Amount.Money));
+
+        // A noted row the note cannot tell withholds the whole answer.
+        await using (var db = run.Context(Company))
+        {
+            var broken = LateItem(FinanceOpenItemSourceKinds.ApprovedOfficialInvoiceInstallment, "1,5", new DateOnly(2026, 9, 3),
+                new DateTimeOffset(2026, 10, 3, 0, 0, 0, TimeSpan.Zero));
+            db.OpenItems.Add(broken);
+            await db.SaveChangesAsync();
+        }
+
+        Assert.Equal(new ReadResult<FinancePartyBalanceAsOfViewV1>(ReadOutcome.Unavailable, null), await ReadAsync(To));
+    }
+
+    private static FinanceOpenItemRow LateItem(string kind, string amount, DateOnly? economicDate, DateTimeOffset admitted) =>
+        new()
+        {
+            Direction = FinanceOpenItemDirectionCodes.ForSourceKind(kind)!.Value,
+            Id = Guid.NewGuid(), CompanyId = Company, SourceKind = kind, SourceId = Guid.NewGuid(), SourceLineId = Guid.NewGuid(),
+            SourceVersion = "1", SourceBatchId = Guid.NewGuid(), SourceBatchVersion = "synthetic-v1",
+            SourceBatchChecksum = new string('f', 64), PartyId = Party, CompanyAccountId = Account, CurrencyId = Currency,
+            OriginalAmountText = amount, OutstandingAmountText = amount, EconomicDate = economicDate, DueOn = To,
+            Status = FinanceOpenItemStatuses.Open, Version = 1, CreatedBy = "synthetic", CreatedAtUtc = admitted,
+            UpdatedBy = "synthetic", UpdatedAtUtc = admitted,
+        };
+
     private static PartyLedgerRequest Request(DateOnly? from = null, DateOnly? to = null) =>
         new(Party, Account, from ?? From, to ?? To);
 

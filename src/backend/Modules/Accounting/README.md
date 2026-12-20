@@ -727,6 +727,28 @@ CORRECTION-MIN: `20261129111600_AddAccountingFiscalCorrections` adds company-sco
   dağıtılmamış tahsilat Eşit kalır; fişsiz tahsilat tutarı kadar Fark verir (gerçek SQL testi). Fark çıkarsa satırda
   hesap listesiyle grup olarak görünür; hangi hesapta olduğu ayrıca incelenir. Not: cari defter açık kalemi **kabul
   edildiği UTC güne** yazar (belge tarihine değil); geç kabul edilen fatura, kabul gününden önceki tarihte Fark gösterir.
+- **Geç kabul notu (İP-08 / M1c; SINAN-CEVAP #1189 7884027915 madde 5, seçenek (a)):** fark notla gösterilir, okuma
+  kuralı değişmez. Finance tarihli cari bakiyesi (`IFinancePartyBalanceAsOfReadV1`) ayrıca `LateAcceptances` döner:
+  asOf'tan **sonra** kabul edilmiş (`OpenItems.CreatedAtUtc` UTC günü > asOf) ama kayıtlı ekonomik (belge) tarihi
+  (`OpenItems.EconomicDate`) asOf'a eşit/önce olan resmî fatura açık kalemleri (`ApprovedOfficialInvoiceInstallment`,
+  `ApprovedOfficialIncomingInvoiceInstallment`; açılış ve çek kalemleri fatura değildir), para birimi bazında sayısı ve
+  kayıtlı ilk tutarlarının cari defter tarafındaki neti (alacak borç +, borç alacak −). Ekonomik tarihi olmayan eski satır
+  nota tahminle girmez. Tutar `ReadPartyLedgerAmount` olmadan gizlenir (`Redacted`; mutabakat satırı o zaman zaten
+  `Denied`); bozuk satır veya cari defter sınırından (`PartyBalanceRules.MaximumFacts`) fazla satır cevabı `Unavailable`
+  yapar, asla kesik not. Accounting notu `Party` satırına aynı para biriminde `lateAcceptance` olarak koyar
+  (`code = party_late_acceptance`, `itemCount`, `amount` = mizan işaretinde tam ondalık metin); not yoksa `null`.
+  **Fark, durum ve tolerans (0) değişmez**; not yalnız açıklar ve kanıt özetine (`sha256:`) girer. Notun tutarı farkla
+  aynıysa farkın tamamı geç kabuldendir; farklıysa kalan kısım ayrıca incelenir. Fatura iptalleri ve tahsilatlar nota
+  girmez. Gerçek SQL testi: Kasım tarihli fatura bugün kabul edilir → 30 Kasım raporu Fark 1440 + not 1440 (1 kalem);
+  bugünün raporu Eşit, not yok.
+- **Çek hesapları cari grubuna dahil edilebilir (madde 6):** eşleme tablosu hesap kodundan sınıf çıkarmaz; portföydeki ve
+  bankadaki müşteri çeki hesapları (ör. 101/121 alt hesapları) `Party` grubuna eşlenebilir (kod değişikliği gerekmedi).
+  DEC-FIN-016 / EK3 S1b: müşteri çeki tahsil edilene kadar cari alacak açık kalır (çek alınınca cari defterde olgu
+  oluşmaz), mizan ise çek fişinde 120'yi alacaklandırıp çek hesabını borçlandırır. Bu yüzden cari grubu 120 + çek
+  hesaplarının toplamıyla cari defter eşleşir; çek hesabı gruba eşlenmezse çek tutarı kadar Fark çıkar. **Hesap
+  değerlerini muhasebe girer**; seed/varsayılan eşleme yoktur. Gerçek SQL testi: müşteri çeki gerçek Finance servisiyle
+  alınır, çek fişi (101 borç / 120 alacak) SENTETIK test girdisi olarak yazılır (Accounting'de çek fişi üreticisi henüz
+  yok) → yalnız 120 eşliyken Fark −500, 101 de cari grubuna eşlenince Eşit.
 - **Maker-checker** (FNS-D140; SINAN-CEVAP #1189 7873792060 madde 2): `POST /api/v1/accounting/subledger-control-accounts`
   (yeni satır) ve `POST …/{id}/state` (etkin/pasif isteği) yalnız **onay bekleyen değişiklik** yazar
   (`accounting.subledger-reconciliation.manage`); değişiklik `POST …/{id}/approval` ile, ayrı ad
@@ -777,5 +799,6 @@ CORRECTION-MIN: `20261129111600_AddAccountingFiscalCorrections` adds company-sco
 - Rapor yazmaz ve hiçbir yazma yolunu durdurmaz (otomatik durdurma M3'ün işi). Ekran M2'de.
 - **Migration** `20261219173625_AddSubledgerControlAccounts`: Up saf DDL. Down, herhangi bir satır varken her drop'tan
   önce **THROW 52671** ile reddeder (forward fix); boş tablo geri alınabilir (gerçek SQL testi Down'ı migrator ile çalıştırır).
-- Açık noktalar (NEEDS-SINAN, ayarlanabilir): eşleme değerleri; rol/grant (üç ad kayıtlı, kimseye verilmedi);
+- Açık noktalar (NEEDS-SINAN, ayarlanabilir): eşleme değerleri (çek hesaplarının cari grubuna girebileceği #1189
+  7884027915 madde 6 ile kararlaştı; hangi hesaplar olduğu muhasebe verisidir); rol/grant (üç ad kayıtlı, kimseye verilmedi);
   FNS-D136 limiti (bu dilimde kullanılmıyor).

@@ -15,8 +15,13 @@ Cari hesaplar (alıcılar, satıcılar, verilen ve alınan avanslar gibi eşlenm
 grubu olarak karşılaştırılır: bu hesapların mizandaki toplamı, cari defterdeki bütün carilerin o tarihe kadarki net
 bakiyelerinin toplamıyla karşılaştırılır. Tahsil edilip fişi kesilmiş ama faturaya henüz dağıtılmamış bir tahsilat fark
 yaratmaz; fişi kesilmemiş bir tahsilat ise tutarı kadar fark gösterir. Fark çıkarsa hangi hesapta olduğu ayrıca incelenir.
-Cari defter, açık kalemi sisteme kabul edildiği güne yazar. Banka ve kasa satırı tek bir banka ya da kasa hesabının o tarihe
-kadarki hareket bakiyesini gösterir.
+Cari defter faturayı kabul edildiği güne, mizan belge tarihine yazar. Seçilen tarihten sonra kabul edilen eski tarihli
+faturaların farkı düzeltilmez; cari satırında notla (sayı ve tutar) açıklanır.
+
+Müşteri çeki hesapları cari grubuna eşlenebilir: çek tahsil edilene kadar cari borç açık kalır, mizanda çek hesabına
+geçer; eşlenmezse çek tutarı kadar fark görünür. Hesapları muhasebe girer.
+
+Banka ve kasa satırı tek bir banka ya da kasa hesabının o tarihe kadarki hareket bakiyesini gösterir.
 
 Her satır bir para birimidir; farklı para birimleri toplanmaz ve çevrilmez. Bir hesap belirli bir para birimiyle sınırlı
 olsa bile başka para birimindeki bakiyesi kaybolmaz, o para biriminin satırında hesabıyla birlikte görünür. Fark sıfırsa

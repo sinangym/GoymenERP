@@ -1494,3 +1494,10 @@ okuyucunun ortak kaynağı) ve cari defterin kendi sınır okumasını (`ReadBou
 eklenmez, kesilmez) kullanır; her hesabın kapanış bakiyesi para birimi bazında toplanır. Yetki cari defterinkidir
 (`ReadPartyLedger` önce/sonra; tutar `ReadPartyLedgerAmount` yoksa `Redacted`). Okunamayan tek hesap bütün cevabı
 `Unavailable` yapar. ASSUMPTION-FIN-PARTY-BALANCE-ASOF-CAP: en çok 20000 cari hesap (teknik bellek sınırı). Yazma yok.
+
+İP-08 / M1c (SINAN-CEVAP #1189 7884027915 madde 5, seçenek (a)): aynı cevap ayrıca `LateAcceptances` (dar, bilgi amaçlı
+ek) taşır: asOf'tan sonraki bir UTC gününde kabul edilmiş ama `EconomicDate`'i asOf'a eşit/önce olan resmî fatura açık
+kalemleri (satış ve alış taksit kalemleri), para birimi bazında sayı ve kayıtlı `OriginalAmountText` netinin cari defter
+tarafı (alacak borç, borç alacak). Bakiye ve okuma kuralı değişmez (cari defter açık kalemi kabul gününe yazmaya devam
+eder). `EconomicDate`'i olmayan satır nota girmez. Tutar `ReadPartyLedgerAmount` yoksa `Redacted`; bozuk satır veya
+`PartyBalanceRules.MaximumFacts`'tan fazla satır cevabı `Unavailable` yapar. Yeni izin, tablo veya migration yok.

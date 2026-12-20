@@ -12,12 +12,26 @@ namespace GoymenERP.Modules.Finance.Contracts;
 /// </summary>
 public sealed record FinancePartyBalanceAsOfCurrencyV1(Guid CurrencyId, PartyLedgerBalanceView Balance);
 
-/// <summary>The context company's party balance through <see cref="ThroughDate"/> (inclusive).</summary>
+/// <summary>
+/// İP-08 / M1c (SINAN-CEVAP #1189 7884027915 item 5, option (a): the late-acceptance difference is shown with a note):
+/// one currency of the official invoice open items that the party ledger has NOT yet counted through the date because
+/// Finance admitted (accepted) them after it, although their recorded economic (document) date is on or before it.
+/// <see cref="Amount"/> is the net of their recorded original amounts in the ledger's own sides (a receivable item is a
+/// debit, a payable item a credit), withheld (<c>Redacted</c>) without the ledger amount grant. Information only: it is
+/// not part of <see cref="FinancePartyBalanceAsOfCurrencyV1.Balance"/> and changes no balance.
+/// </summary>
+public sealed record FinancePartyLateAcceptanceV1(Guid CurrencyId, int OpenItemCount, PartyLedgerBalanceView Amount);
+
+/// <summary>
+/// The context company's party balance through <see cref="ThroughDate"/> (inclusive). <see cref="LateAcceptances"/> lists,
+/// per currency, the invoice open items accepted after the date with a document date on or before it (empty when none).
+/// </summary>
 public sealed record FinancePartyBalanceAsOfViewV1(
     Guid CompanyId,
     DateOnly ThroughDate,
     int PartyAccountCount,
-    IReadOnlyList<FinancePartyBalanceAsOfCurrencyV1> Currencies);
+    IReadOnlyList<FinancePartyBalanceAsOfCurrencyV1> Currencies,
+    IReadOnlyList<FinancePartyLateAcceptanceV1> LateAcceptances);
 
 public static class FinancePartyBalanceAsOfRules
 {
@@ -27,13 +41,24 @@ public static class FinancePartyBalanceAsOfRules
     /// read is Unavailable, never cut, because a cut total would be a wrong balance. Not a business policy.
     /// </summary>
     public const int MaximumPartyAccounts = 20000;
+
+    /// <summary>
+    /// The official invoice open item kinds whose late acceptance is noted (M1c): the ledger dates them by their admission
+    /// day, their accounting voucher by the invoice's document date. Opening and instrument items are not invoices.
+    /// </summary>
+    public static IReadOnlyList<string> LateAcceptanceSourceKinds { get; } =
+    [
+        FinanceOpenItemSourceKinds.ApprovedOfficialInvoiceInstallment,
+        FinanceOpenItemSourceKinds.ApprovedOfficialIncomingInvoiceInstallment,
+    ];
 }
 
 /// <summary>
 /// The dated company-wide party balance. Behind the party ledger's authorities: <c>ReadPartyLedger</c> measured before
 /// and after the reads (Denied without it), every amount only with <c>ReadPartyLedgerAmount</c> (otherwise each currency's
 /// balance is <c>Redacted</c>). A party account the ledger cannot tell (an unknown fact, more facts than
-/// <see cref="PartyBalanceRules.MaximumFacts"/>) makes the whole answer Unavailable, never a partial total.
+/// <see cref="PartyBalanceRules.MaximumFacts"/>) makes the whole answer Unavailable, never a partial total. The same cap
+/// bounds the late-acceptance note: more noted items than it make the answer Unavailable, never a cut note.
 /// </summary>
 public interface IFinancePartyBalanceAsOfReadV1
 {
