@@ -214,3 +214,6 @@ Sinan'ın kararı: işi kalmayan oturumlar kapatılsın; Orchestration ana koord
   - Hepsine SQL testi eklendi.
   - Fiş dosyasını açma eklenmedi: Documents okuma ve yükleme için aynı kontrolü kullanıyor.
   - [İ] Tek push onaylandı. Fiş dosyası, 15.15 kararının açık kalemi; Documents'a salt okunur seviye ekleme işi ayrı yığın dalda tasarlanacak. 25 Aralık'a yetişmezse Sinan'a sorulacak.
+- [B] 17.18 UTC K1c yerel 8a1cb9e9: A'nın 6c5e2bde maddeleri kapatıldı (guard sayımı, istek iptali, 401/403/çevrimdışı testleri).
+  - Testler: Accounting 2020/2020, Mikro SQL 22/22, ekran testleri 35/35.
+  - 6e0e1487...8a1cb9e9 üzerinde iki tam K3 incelemesi başladı; migration şartları dahil.

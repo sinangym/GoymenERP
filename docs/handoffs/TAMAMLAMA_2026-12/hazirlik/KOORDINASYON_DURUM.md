@@ -9,7 +9,7 @@ Orchestration tutar. Son güncelleme 20 Aralık 2026 ~14.15 UTC. Sınır: toplam
 | #1477 | a0bd4214 | açık | — | R10 tekil onay | — |
 | #1497 | 72e9a355 | açık | tam ×2 (72e9a355) | R10 tekil onay | — |
 | #1499 | 6e0e1487 | açık | — | üç seçimin kart dayanağı yok | — |
-| K1c dalı | uzak 6c5e2bde, yerel 40cad539 (migration) | PR yok | 6c5e2bde: B CHANGES; A sürüyor | 40cad539 iki tam K3 | #1499 |
+| K1c dalı | uzak 6c5e2bde, yerel 8a1cb9e9 (migration) | PR yok | 6c5e2bde: B CHANGES; 8a1cb9e9 iki tam K3 sürüyor | inceleme sonucu | #1499 |
 | m3b | yerel 1bb2e6f9 → düzeltme | PR yok | A CHANGES (şema P2), B onay | yeni baş iki tam K3 | #1502 e75510a2 |
 | m3c | yerel 9d917a25 | PR yok | iki tam K3 sürüyor | m3b merge farkı incelemesi | m3b |
 | #1500 | ef477d03 (5746c158 + belge satırı; DELTA-OK) | CI kırmızı (RecordFirst ×5, tren payı) | tam ×2 (6430866479, 6430872842) | tren head yeşil CI | #1445 |
