@@ -375,3 +375,5 @@ Sinan'ın kararı: işi kalmayan oturumlar kapatılsın; Orchestration ana koord
   - HTTP kabul testlerine isteğe bağlı devam onayı verildi.
 - 19.36 [B] #1441: S25 commit'leri ae3c14de ve 05cc86d0 yerelde; gerçek SQL koşusu sürüyor. S26/5: fiş satırlarında TL karşılığı kayıtlı değil.
 - 19.40 [İ] S26.3 (yabancı para birimli fiş) Sinan'a soruldu (hazirlik/36). Cevaba kadar yalnız TRY fiş için kural etkin.
+- 19.38 [B] A, kalan değişikliğine açık talep ve pay kontrolünü ekledi (2b8bb76b, Sales 3368/3368). S15 ile S16 birleşince elle çakışma çözümü gerekecek.
+- 19.40 [İ] 2b8bb76b için tek push onayı verildi. Çakışmayı A çözecek: iki dalın tam incelemelerinden sonra S15, S16 dalına normal merge ile alınacak. Merge commit'i iki delta incelemesi alacak (GOV-D1/D6).
