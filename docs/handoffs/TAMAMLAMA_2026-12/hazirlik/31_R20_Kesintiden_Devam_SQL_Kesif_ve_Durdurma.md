@@ -244,3 +244,7 @@ Sinan'ın kararı: işi kalmayan oturumlar kapatılsın; Orchestration ana koord
 - [Ç] 17.35 UTC Finans tek push: #1501 8790547a → cc4df497, taslak (doğrulandı).
   - Run'lar: CI 50657470605, C-01 50657470604, C006 50657470638, UI katalog 50657470614 (başarılı).
   - İki tam K3 incelemesi başlıyor.
+- [KA] 17.40 UTC #1501 cc4df497 (ağaç 14d11104): df739ce→cc4df497 zinciri için iki tam K3 incelemesi alındı, A 6431558694 ve B 6431574385 (COMMENTED, head doğrulandı). İkisinde de P0–P2 yok.
+  - CI 50657470605'teki kırmızılar pin kategorisinde: recovery ve manifest (2140), RCSI 3133 (+2 SQL fact). Tren başında kapanacak.
+  - PR'a genel açıklama yorumu yazıldı (7891350339). Kurala aykırı; uyarıldı.
+  - #1501 tren-14 liste adayı.

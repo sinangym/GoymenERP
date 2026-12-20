@@ -13,7 +13,7 @@ Orchestration tutar. Son güncelleme 20 Aralık 2026 ~14.15 UTC. Sınır: toplam
 | m3b | yerel 1bb2e6f9 → düzeltme | PR yok | A CHANGES (şema P2), B onay | yeni baş iki tam K3 | #1502 e75510a2 |
 | m3c | yerel 9d917a25 | PR yok | iki tam K3 sürüyor | m3b merge farkı incelemesi | m3b |
 | #1500 | b023e087 | CI kırmızı (RecordFirst ×5, tren payı) | tam ×2 (6430866479, 6430872842) | tren head yeşil CI | #1445 |
-| #1501 | 8790547a (yerel cc4df497) | taslak | fark ×2 (442ece2d→cc4df497, ağaç eşleşti) | pin, RCSI, P3; tren adayında | karar 13 |
+| #1501 | cc4df497 (taslak) | CI: pin kırmızıları (trende) | tam ×2 zincir (6431558694, 6431574385) | tren-14 liste adayı | karar 13 |
 | #1502 | e75510a2 | CI iptal (C-01, C006) | tam ×2: A 6430716257, B 6430796227 | e75510a2 dondu; düzeltme + M1–M3 (15.15) yığın dalda; M4 cevapsız | NEEDS-SINAN 7885736810 m.4 |
 | #1503 | 4c167ae0 (3 madde eklendi; fiş dosyası ayrı dilim) | açık | 781aaca: A onay 6431041317, B CHANGES 6431041243 | B P1 + fiş kilidi + salt okunur görünüm (15.15) + 5 P2; yeni baş 2 tam K3 | #1500 |
 | #1439 | — | main bekliyor | — | 21 Ara tek işlem onayı | R10 |
