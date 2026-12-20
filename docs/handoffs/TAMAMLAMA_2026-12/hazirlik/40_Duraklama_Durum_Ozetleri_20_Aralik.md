@@ -12,3 +12,4 @@ Kaynak: oturumların Orchestration'a gönderdiği özetler (oturumun kendi beyan
 | Finans | durdu | #1501 e62f96a6 (zincir K3 ×2 + DELTA-OK); FNS-D201 zinciri #1470…#1496 | S22 (#1469 merge'ünü bekliyor); R10 liste onayı | — |
 | SQL kapanışı | durdu | #1439 f4054eda (CI 35/35, iki APPROVE + GOV-D7); koruma-uat-ip11 56af10a2; rol-taslagi-s1a yalnız yerel e5bb388a | #1439 Faz 0 + R10 kartı (21 Ara 06:00); UAT PR'ı; rol taslağı push + taslak PR | sıra önerisi #1439 → UAT → rol |
 | A | işi bitti | S15 4440dea1, S16 3bd885a1 (uzak, doğrulandı) | — (devir A2'ye) | — |
+| Masraf | durdu (89cf176) | #1500 b023e087 (DELTA-OK ×2); #1503 f198a8b5 (delta ×2 CHANGES: Work tekrarında 404, inbox sayfalama); fiş okuma 5e45c5a0 (A APPROVE / B CHANGES → S33 kararı); 3b-1 claude/ip15-is-avansi yalnız yerel 89cf176 | #1503 iki P2; S33 uygulaması; 3b-1 Finance tarafı (52617), Settings testleri, rol taslağı YOK satırı, ekran, KAPSAM/RK | S34 avans limiti (Sinan) |
