@@ -57,3 +57,23 @@ kuraldır ve her iki seçenekte de kalır (açık talebin altına inilemez).
 - b) Ret (409): önce pay elle azaltılır.
 
 **Cevap:** ____
+
+## S32 — Satış bağlantı/sevk talebi işi 25 Aralık kesimine nasıl girsin?
+
+**Durum.** Sekiz bağımsız incelemenin sekizi de düzeltme istedi. Birleşik listede 14 kod maddesi var (incelemeler/00_...).
+Dördü P1 düzeyinde:
+- R18 testi her koşuda kırılıyor.
+- Başka birimde kaydedilen sevk 0 sayılıyor.
+- Uçların ve servislerin yetki, tekrar ve şirket testleri yok.
+- Pay sınırı sevk edileni saymıyor (S29).
+
+Bu işi yazan oturumun bağlamı dolu. Yalnız ilk üç küçük düzeltmeyi yapabiliyor.
+
+**Seçenekler**
+- a) **(Önerilen)** Kalan düzeltmeler (A4–A14) için tek bir taze oturum açılsın. Aktif oturum sınırı (≤13) içinde kalınır;
+  gerekirse işi biten bir oturum kapatılır. İş 25 Aralık'a yetişmezse satış bağlantı/sevk talebi uçları kesimde kapalı kalır
+  (bağlama yapılmaz) ve tren-15'e kalır.
+- b) Yeni oturum açılmasın. Satış bağlantı/sevk talebi işi bu kesimden çıkarılır; yalnız S15 (kalan → gelecek tedarik) ve
+  hazır olan küçük düzeltmeler girer.
+
+**Cevap:** ____
