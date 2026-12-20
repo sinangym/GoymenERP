@@ -158,3 +158,21 @@ F/O-4, O-7, O-8, AI kapalı. Hiçbir hat P0/P1 kapanışı, iki prova ve operat�
   - `test_generate_release_manifest.py`: :84 sayılar.
   - Beklenen değişim yalnız 2140 → 2145 ve 460 → 461 (+ riskli kaynak özeti). 21 ve 78'in sabit kalacağı üretici çıktısıyla
     teyit edilecek.
+- **Mutabakat sahibi (10.32 UTC, salt okuma yanıtı):**
+  - Serileştirme (#1498): satırda `lateAcceptance` zorunlu, null olabilir; nesne `{code, itemCount, amount}` (üçü zorunlu,
+    amount işaretli kanonik ondalık).
+  - #1497 düzeltmesi sürüyor: M2 ajanı #1498'i #1497'ye merge ediyor (rebase yok). Decoder davranışı: alan yok → malformed;
+    null → not yok; geçerli not → satırda Türkçe not, rapor düşmez; hatalı not veya ilgisiz ek alan → malformed;
+    Redacted/Denied tutarda satır "okunamadı". Yeni head'de iki inceleme ve PR açıklaması güncellemesi planlı. Bu, sahibin
+    mevcut iş kapsamı; orkestrasyon yeni yazma izni vermedi. Alan yokken tüm raporun malformed sayılması bilinçli bir şema
+    seçimi; sunucu ve istemci aynı sürümde olduğu sürece risk yalnız sürüm uyuşmazlığında.
+  - Not yalnız açıklama: fark = mizan − alt defter; not farka, duruma, toleransa girmez (30 Kasım: fark 1.440, not 1.440).
+  - Ekran/CSV/XLSX aynı servis cevabından; not kanıt özetinde; CSV/XLSX'e M2 merge'ünde eklenecek. Bu madde açık.
+  - AG-059-02: #1476 cari okuması şirket geneli, para birimi bazında net bakiye veriyor. Belge bazında 1.000/400/100 zinciri
+    ve 40 avans ayrımı mutabakat raporunda yok, cari ekstrede var. Yeni dilim açılmaz (izin yok); kaynak gösterildi.
+  - **#1477 / K1b:** #1477 (a0bd4214) şirket + MikroVoucherNo üzerinde tekil, yıl ölçütü yok (doğrulandı). Sahibi, #1189
+    7884027915 (09.14 UTC; koordinatörün aktardığı kart, madde 4 "Yıl bazında tekil") dayanağıyla ayrı K1b dalında
+    (`claude/ip17-k1b-mikro-kararlar`, henüz yayımlanmadı) **yeni migration** hazırlıyor: `(CompanyId, Year, MikroVoucherNo)`,
+    Down THROW 52673–52679. Orkestrasyon bu kararı doğrudan teyit almadı; K1b'nin trene girişi karar dayanağının doğrudan
+    teyidine, hangi yılın esas alındığının (belge/fiş yılı) açıklanmasına ve K3 iki bağımsız incelemeye bağlı. Şema
+    prova veya test veritabanına uygulanmaz.
