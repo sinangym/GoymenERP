@@ -81,3 +81,17 @@ AG-007, AG-176, A'nın 30 t / 18 t ve AG-058-41, AG-058-54, dört hat takvimi; 2
 O-5 beklemede (R15 bitti; 1.107 / 130 / 62; AG-058-56 aday). 13 oturum sınırı. Yerel sonuç inceleme/CI kanıtı değildir.
 
 ## 6. Alındı ve sonraki ekler
+
+### 12.50 UTC — #1500 / #1503 CI ilk hata kanıtı (orkestrasyon log okuması; yeniden koşu yok)
+
+| Koşu / iş | İlk gerçek hata |
+|---|---|
+| #1500 50624623215 — Prior SQL failure regression A/B/C (ör. 156209692156) | `Broad SQL Server relational discovery must retain the exact 3143-test reviewed inventory`: beklenen 3.143, keşfedilen 3.148; eksik yok, fazla = **beş RecordFirst testi** (finance.txt'te yok) |
+| #1503 50625199740 — Prior SQL failure regression A/B/C (ör. 156211507671) | Aynı: 3.145 beklenen, 3.150 keşfedilen; fazla = aynı beş RecordFirst testi |
+| #1500 Recovery / Release exact-source proof (156209692384 / …481) | `Reviewed risky C# compilation source surface drifted: expected count=2140 … actual count=2169` → `Accepted recovery inventory could not be reproduced` |
+| #1503 Recovery / Release (156211507461 / …741) | Aynı, actual count=2174 |
+| İki koşuda Backend build/test, SQL relational acceptance, Frontend lint/test/build | Toplayıcı işler (`BACKEND_TEST_GROUPS: FAIL …every TestSDK worker`, `Every SQL shard … must succeed`); ayrı kök değil |
+
+- **Sonuç:** SQL regresyon kırmızısı tren adayının A payının (finance.txt beş ad) düzelttiği aynı açık; dal kendi kodunda değil, tabandaki eksik
+  envanterden. Recovery/release kırmızısı GOV-D8 gereği iş PR'ında pin üretilmemesinden (2.140 tabanı; #1500 +29, #1503 +34 riskli kaynak).
+  Bu sayılar o dalların kendi ağaçlarına aittir; tren adayına veya gelecekteki birleşime sabit olarak taşınmaz.
