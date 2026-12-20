@@ -454,3 +454,8 @@ Sinan'ın kararı: işi kalmayan oturumlar kapatılsın; Orchestration ana koord
   - Fiş okuma dilimi 5e45c5a: f198a8b5'in normal merge'ü. Documents 279/279.
 - 20.07 [İ] İki push için tek seferlik onay verildi: ileri push, PR yorumu yok, fiş okuma dilimine PR yok. İnceleme kapsamı Masraf'a soruldu.
 - 20.09 [KA] S15 dfd849c5, delta incelemesi B: CHANGES. Aynı P2 bulundu (idempotency sözleşmesinde 422 yok). İki P3 var; P3-2 (ölü RemainderBlocked sabiti) A'ya iletildi. 409/422 kod listeleri iki incelemede de doğru bulundu.
+- 20.07 [B] Masraf 3b-1 tasarımını gönderdi (dal claude/ip15-is-avansi, f198a8b üstünde).
+  - Settings: EmployeeAdvancePolicyVersions tablosu, okuma portu ve yönetim ucu; migration'da forward-fix THROW.
+  - Finance: EmployeeAdvances kaydı; S28.1, S28.2 ve S28.4 uygulanıyor.
+  - Ödeme mevcut hazine kaydına referansla bağlanıyor; yeni hareket yok.
+- 20.08 [İ] Tasarım onaylandı. Uygulama tercihi (a): yeni izin adı settings.employee-advance-policy.manage yalnız kayıt edilecek; grant yok, rol taslağında YOK satırı olacak. THROW kodu seçilmeden önce bildirilecek.
