@@ -7,6 +7,8 @@ Bu pano **78 zorunlu görevi** izler (70 + AG-080 + AG-176, Sinan 19 Aralık; + 
 - Kesime kadar (25 Aralık): 70 (AG-080, AG-176, AG-177, AG-178, AG-179…AG-182 dahil)
 - Kesim sonrası planlı: 8
 
+> 20 Aralık (~14.05 UTC): Sinan kararıyla "Orchestration" oturumu ana koordinatör; açık/açılacak oturumlar onay ve sorularını ona yöneltir. İşi biten "Sayfalama ve GPT model optimizasyonu" oturumu arşivlendi. Ayrıntı: `hazirlik/31` §12.
+
 > 20 Aralık (R20, 13.47 UTC): Sinan Finans karar-13 başının ayrı, PR'sız inceleme dalına gönderilmesine izin verdi (#1501 değişmez). #1500/#1503 SQL keşfi iki hatalı test sınıfı adında kesiliyor; #1503 ikinci rol riski açık; #1502 yeniden açılış testi Onaylarım başarısını ölçmüyor. Aday ve 21.01/21.05 beklemede. Ayrıntı: `hazirlik/31`.
 
 > 20 Aralık (R18): Altı Sinan kararı — kart teyit ölçütü (4); AG-177 paydası ve G yazımı (5, 22 Aralık); Mikro yılı = muhasebe takvim yılı (6); eksik Mikro fişi kaynağında düzeltilir, hazırlar ayrıca seçilir (7); A bağlantı veri kısıtını uygulanmamışlığı doğrulanırsa kendi migration'ında sıkılaştırır, yeni sütun yok (12); kasada da yalnız hazırlayan gönderir, Finans yerelde düzeltir (13). Aday uzakta yok, inceleme 0/2, PR yok, işlem 0. #1500/#1503 CI başarısız. Ayrıntı: `hazirlik/29`.

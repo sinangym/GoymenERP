@@ -110,3 +110,16 @@ Sinan seçenek kartında "Kesimden önce düzelt (Önerilen)" seçti; seçenek a
 Finans'a iletilen uygulama (13.58 UTC, teslim edildi): yalnız yerel commit; uzağa push, PR, etiket, CI yok; inceleme dalı uzakta
 442ece2d'de kalır. (Önce hazırlanan, ek push izni içeren ileti kartla çeliştiği için gönderilmedi — otomatik denetim engelledi.) Karar 13, Onaylarım ve onay/kayıt yolu
 değişmez; yeni rol/izin/migration/sütun yok.
+
+## §12 Ek — 14.08 UTC · Oturum temizliği ve ana koordinatör [K]
+
+Sinan'ın kararı: işi kalmayan oturumlar kapatılsın; Orchestration ana koordinatör; açık/açılacak oturumlar onay ve sorularını ona yöneltir.
+- Tarama [İ]: bütün sayfalar okundu; arşivli olmayan 17 oturum (Orchestration dahil). İşi biten yalnız "Sayfalama ve GPT model optimizasyonu"
+  (16 Ara'dan beri tamamlandı) → **arşivlendi**. Kayıt "unpushed_work: true" gösteriyor; dalı `claude/happy-gauss-jpgtrs` uzakta 42a7b9c5'te.
+  Arşiv geri alınabilir.
+- Açık kalanlar ve gerekçe: A, B, Finans, masraf, mutabakat/Mikro, tren, UX, #1441 yazarı, AI arka uç (#1465 payı), İP-27 (#1483/#1486/
+  #1489/#1491/#1450–#1455 tren girişi bekliyor), SQL kapanışı (#1439, İP-11 UAT, rol taslağı), koordinatör (Sinan'a soru bekliyor), Review A/B
+  #1470 (Finans AG-058-54 incelemesi), "ERP'de AI sipariş formu" (#1466 açık taslak).
+- Bildirim: 14 oturuma koordinatör satırı teslim edildi. "ERP'de AI sipariş formu" oturumuna ileti gönderilmedi (AI/CC-005 bekleme sınırı
+  nedeniyle; Sinan'a bildirildi). C/D/E ve G/H açılış görevlerine aynı satır eklendi; oturumlar/C,D,E,G,H.md'ye ek yazıldı.
+- Mevcut kapılar değişmez; yeni oturum açılmadı.

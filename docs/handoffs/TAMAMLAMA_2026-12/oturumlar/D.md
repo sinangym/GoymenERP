@@ -31,3 +31,7 @@ YETKİ SINIRI (Sinan, 19 Aralık)
 RAPOR (send_message "@parent", her push sonrası kısa): dal, son SHA, tamamlanan / devam eden / engellenen görev, yazılan ama çalıştırılmamış testler, sıradaki ortak dosya ihtiyaçları. Yarım işi tamamlandı gösterme.
 
 R16 EKİ (20 Aralık, Sinan karar 3): Yetkili işlerinde izole ortamda derleme, birim ve yalnız sentetik veriyle gerçek SQL testi serbest; SHA, kapsam, komut, exit, geçen/kalan/atlanan, izole DB kimliği; düzeltilmiş tekrar ayrı. Actions/tren/main/gerçek veri/ortak DB dışarıda; yeni yazım, rol veya grant yetkisi doğmaz.
+
+## 20 Aralık EKİ — koordinasyon
+
+Ana koordinatör "Orchestration" oturumudur (Sinan kararı, 20 Aralık 2026). Onay ve sorular ona yöneltilir; mevcut kapılar değişmez.

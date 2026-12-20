@@ -266,3 +266,8 @@ Uygulama (alıntı dışında): yalnız karar-13 yerel başı, yeni ve PR'sız b
 ### Ek — 20 Aralık 2026 ~13.56 UTC (seçenek kartı; yeni set açılmadı)
 
 Soru: düzenlenip taslağa dönen eski banka/kasa ödemesinin listede bulunamaması (yalnız en yeni 50) için kesimden önce ne yapılsın? Sinan'ın seçimi: "Kesimden önce düzelt (Önerilen)" — sonraki sayfa, "taslağa dönen / benim hazırladıklarım" süzgeci, kasa satırı adı; Finans inceleme dalında yerel test + iki bağımsız inceleme; push/PR yok (seçenek metni). Uygulama: `hazirlik/31` §11.
+
+### Ek — 20 Aralık 2026 ~14.05 UTC (yeni set açılmadı)
+
+Sinan'ın doğrudan yazısı: "bütün açık oturumlardan kapanması gereken artık işi kalmayanları kapatalım, sen Orchestration olarak ana kordinatörsün, diğer tüm açık veya açılacak oturumlar bunu bilsin senden onay alıp sana sorabilir"
+Uygulama (alıntı dışında): işi biten oturum arşivlendi; açık oturumlara ve C/D/E, G/H açılış görevlerine koordinatör satırı eklendi. Mevcut kapılar (K-03, R10 tekil işlemler, insan kapıları, makbuzlar) değişmez. Ayrıntı `hazirlik/31` §12.
