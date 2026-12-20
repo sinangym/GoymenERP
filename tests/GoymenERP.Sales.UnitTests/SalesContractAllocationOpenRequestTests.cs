@@ -40,7 +40,8 @@ public sealed class SalesContractAllocationOpenRequestTests
     [Fact]
     public void A_partly_shipped_line_keeps_its_shipped_part_and_its_open_requests_in_the_share()
     {
-        // Review P1-2: share 18 t, 8 t shipped, 10 t still requested -> the floor is 8 + 10 = 18 t (max(requested 18, shipped 8)).
+        // S29 decision (Sinan, 20 Dec 2026): share 18 t, 8 t shipped, 10 t still requested -> the floor is 8 + 10 = 18 t
+        // (max(requested 18, shipped 8)).
         // Lowering to 10 t would return the shipped 8 t to the remaining (bound twice) and leave 18 t requested on a 10 t share.
         var (commitment, allocation, lineId, orderId) = Bound(18m);
 
@@ -80,6 +81,19 @@ public sealed class SalesContractAllocationOpenRequestTests
 
         Assert.Throws<ArgumentOutOfRangeException>(() =>
             commitment.Revise(3, allocation, Line(lineId, orderId, shareFloor: -1m), 22m, Seller, null, T0));
+    }
+
+    [Fact]
+    public void S30_a_release_follows_AG_079_cancel_to_zero_and_close_to_the_shipped_quantity_whatever_the_requests()
+    {
+        // S30 decision (Sinan, 20 Dec 2026): the server's release is not held back by the share floor.
+        var (cancelled, cancelledAllocation, _, _) = Bound(18m);
+        Assert.NotNull(cancelled.Release(cancelledAllocation, 0m, "synthetic-planner", "SENTETIK iptal", T0));
+        Assert.Equal((0m, 100m), (cancelled.AllocatedQuantity, cancelled.Remaining));
+
+        var (closed, closedAllocation, _, _) = Bound(18m);
+        Assert.NotNull(closed.Release(closedAllocation, 8m, "synthetic-planner", "SENTETIK kapama", T0));
+        Assert.Equal((8m, 92m), (closed.AllocatedQuantity, closed.Remaining));
     }
 
     private static (SalesContractCommitment Commitment, Guid Allocation, Guid LineId, Guid OrderId) Bound(decimal bound = 20m)

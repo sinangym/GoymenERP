@@ -279,3 +279,8 @@ Bu bölüm Orchestration'ın uygulama yorumudur, bir Sinan kararı değildir. Da
 - **Bağlanma:** C5 yeniden kontrolü gibi bağlanana kadar kapalıdır (`WithRevisionRequestFit`). Store cevap veremezse 503 döner.
 - **Sınır (SAT-D314 / S15):** kural yalnız sevk talebi ve bağlı pay içindir. Gelecek tedarik ve fiziksel stok tahsisi kalan değişikliğini reddetmez; "tahsis var" reddi geri gelmez.
 - **Örnek:** 2,25 kg satır, 0,9 sevk. 1,8'e revize edilirse 2,0 talep ya da 2,0 pay reddedilir, 1,8 geçer. İptalde 0,95 talep reddedilir, 0,9 geçer. Onay, talepten sonra kaydedilen talepleri yeniden ölçer.
+
+## S29 ve S30 kararları (Sinan, 20 Aralık 2026)
+
+- **S29 (= a):** bağlı pay, satırda sevk edilenin ve açık sevk talebinin toplamının altına inemez; taban max(talep toplamı, sevk edilen). Azaltmada ve geri çekmede uygulanır. Örnek: pay 18 t, 8 t sevk, 10 t açık talep → 10 t'ye indirme ve geri çekme reddedilir.
+- **S30 (= a):** iptal ya da kapanış kaynaklı serbest bırakma AG-079'a döner: iptal edilen sipariş ya da kaldırılan satır 0'a, kapanan sipariş ya da satır fiilen sevk edilene bırakılır. Pay tabanı serbest bırakmayı tutmaz.

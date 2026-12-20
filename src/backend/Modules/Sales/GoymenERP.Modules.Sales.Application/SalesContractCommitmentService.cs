@@ -528,20 +528,13 @@ public sealed class SalesContractCommitmentService(
             ? SalesContractBindableLine.Of(d, l)
             : null;
 
-        // S16 (Sinan, 20 Dec 2026): every line this change lowers (the target and each release) is measured against its OPEN
-        // shipment requests; the store re-reads those request ledgers under the sales order line lock in the same transaction.
+        // S16 / S29 (Sinan, 20 Dec 2026): the target line is measured against its floor (shipped + open shipment requests); the
+        // store re-reads its request ledger under the sales order line lock in the same transaction. S30: releases follow
+        // AG-079 and are not measured.
         var measured = new List<(Guid OrderId, Guid OrderLineId)>();
         if (targetOrderId is { } fencedOrder && targetLineId is { } fencedLine)
         {
             measured.Add((fencedOrder, fencedLine));
-        }
-
-        foreach (var (releaseId, _, _) in releases)
-        {
-            if (current.Current(releaseId) is { } released)
-            {
-                measured.Add((released.OrderId, released.OrderLineId));
-            }
         }
 
         var open = await OpenRequestsAsync(scope, measured, current.UnitId, cancellationToken);
@@ -551,14 +544,8 @@ public sealed class SalesContractCommitmentService(
             target = target with { ShareFloor = targetFloor };
         }
 
-        // S16 release reading — ORCHESTRATION'S IMPLEMENTATION READING, NOT A SINAN DECISION (reviewers check it separately): a
-        // release for a cancelled or closed line keeps at least the line's floor (shipped + open requests) and releases the rest.
-        releases = [.. releases.Select(release =>
-        {
-            var allocation = current.Current(release.AllocationId)!;
-            return (release.AllocationId, Math.Max(release.Kept, Math.Min(allocation.Quantity, open[allocation.OrderLineId].Floor)),
-                release.Reason);
-        })];
+        // S30 decision (Sinan, 20 Dec 2026): AG-079 — a cancelled order or removed line releases to 0, a closed order/line keeps
+        // what was actually shipped (ReleasesAsync); the share floor does not hold a release back.
         IReadOnlyList<SalesShipmentRequestLedgerFence> requestFences =
             [.. open.Select(item => new SalesShipmentRequestLedgerFence(item.Key, item.Value.LedgerVersion))];
 
@@ -630,7 +617,7 @@ public sealed class SalesContractCommitmentService(
     /// than the allocation); without the delivery owner's port nothing is released for it (no guess).
     /// </summary>
     /// <summary>
-    /// S16 + review P1-2 (ORCHESTRATION'S IMPLEMENTATION READING, NOT A SINAN DECISION; basis R6 and K-04): each measured line's
+    /// S16 + S29 decision (Sinan, 20 Dec 2026): each measured line's
     /// FLOOR — what is shipped plus the open shipment requests, i.e. max(requested total, shipped) — and its request ledger version
     /// (null = no ledger). The delivery owner's shipped totals are always read for the measured lines: an owner that is not
     /// composed or cannot answer refuses the change (503, fail-closed — never an assumed zero).

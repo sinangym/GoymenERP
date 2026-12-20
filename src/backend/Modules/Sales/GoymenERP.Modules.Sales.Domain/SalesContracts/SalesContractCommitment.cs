@@ -798,7 +798,7 @@ public sealed record SalesContractBindableLine(
     public int? ApprovedRevision { get; init; }
 
     /// <summary>
-    /// S16 (Sinan, 20 Dec 2026) + review P1-2 (ORCHESTRATION'S IMPLEMENTATION READING, NOT A SINAN DECISION; basis R6 and K-04):
+    /// S16 (Sinan, 20 Dec 2026) + S29 decision (Sinan, 20 Dec 2026):
     /// the least the line's bound share may become — what is already SHIPPED plus the OPEN shipment requests, i.e.
     /// max(requested total, shipped). A decrease or a withdrawal never goes below it, so a shipped quantity never returns to the
     /// bağlantı's remaining (it would be bound twice) and the requests never exceed the share (R6).
