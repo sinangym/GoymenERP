@@ -346,3 +346,12 @@ Sinan'ın kararı: işi kalmayan oturumlar kapatılsın; Orchestration ana koord
   - S17: b54e8ab5 (uzak dal 7bf230c4'teydi; ileri push).
   - Sales entegrasyon dalı: 41b80c4f (yeni dal).
   - İkisinde de PR yok. İki dalın da iki tam incelemesi sürüyor.
+- 19.10 [B] #1441 S25: Gerçek onay yolu ROL-D14'ü #1209'dan beri zaten uyguluyor; açık yalnız politika katmanındaymış. Düzeltme yerelde. A'nın tablo pin'i düzeltmesi: f4a6ada8.
+- 19.12 [İ] f4a6ada8 için tek push onayı verildi.
+- 19.12 [İ] S26 planı onaylandı:
+  - S26a: port, kural ve izin.
+  - S26b: S9a'daki GM adımı.
+  - Kural FNS-D136 kapsamındaki bütün fişlere uygulanır. Normal fiş, ters fiş ve virman yolları K2'ye düşer.
+  - Tutar olarak fişin kayıtlı TL borç toplamı kullanılır.
+- 19.12 [İ] Sinan'a bildirildi: accounting.journal.gm-approve iznine rol verilmezse, GM onayı gereken fiş kesinleşemez. Bu bir insan kapısı.
+- 19.19 [B] Mikro: K1c'nin yeni yerel head'i 7525cd88. S27 atfı, testler ve P3 düzeltmelerini içeriyor. İki delta incelemesi sürüyor. K1d, bu commit'i merge ile alacak; o merge ayrıca incelenecek.
