@@ -23,14 +23,16 @@ import { SETTINGS_CAPABILITY } from './capabilities'
 import type { CommandOutcome } from './discountLimitApi'
 import { createCostCenter, fetchCostCenters, recordCostCenterVersion } from './costCenterApi'
 import {
+  COST_CENTER_DEPARTMENT_KINDS,
   COST_CENTER_INPUT,
   COST_CENTER_LEVEL,
+  isCostCenterDepartmentKind,
   COST_CENTER_STALE_CODES,
   type CostCenter,
   type CostCenterListView,
 } from './costCenterContract'
 import { isReferenceListCode, normalizeReferenceListName } from './referenceListContract'
-import { COST_CENTER_TEXT as T, costCenterRefusalText } from './costCenterText'
+import { COST_CENTER_DEPARTMENT_KIND_LABEL, COST_CENTER_TEXT as T, costCenterRefusalText } from './costCenterText'
 import { Frame, stateOf, useBoundaryRead } from './SalesPolicyParts'
 import { useCommandAttempt, type AttemptStatus } from './useCommandAttempt'
 import styles from './settings.module.css'
@@ -135,7 +137,11 @@ function ListBody({
           <tbody>
             {view.costCenters.map((row) => (
               <tr key={row.id}>
-                <td>{row.parentId === null ? T.department : T.lineOf(byId.get(row.parentId)?.code ?? '')}</td>
+                <td>
+                  {row.parentId === null
+                    ? T.departmentOf(row.departmentKind === null ? '' : COST_CENTER_DEPARTMENT_KIND_LABEL[row.departmentKind])
+                    : T.lineOf(byId.get(row.parentId)?.code ?? '')}
+                </td>
                 <td>{row.code}</td>
                 <td>{row.name}</td>
                 <td>{row.active ? T.active : T.inactive}</td>
@@ -197,8 +203,10 @@ function AddForm({
 }) {
   // Empty fields: the screen never proposes a code or a name (nothing seeded).
   const [code, setCode] = useState('')
+  const [kind, setKind] = useState('')
   const [name, setName] = useState('')
   const [reason, setReason] = useState('')
+  const [kindMissing, setKindMissing] = useState(false)
   const attempt = useCommandAttempt<true>()
   const normalizedName = normalizeReferenceListName(name)
   const formId = parent === null ? 'cost-center-add-department' : `cost-center-add-line-${parent.id}`
@@ -206,8 +214,15 @@ function AddForm({
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (!isReferenceListCode(code) || normalizedName === null) return
+    // A department needs one of the seven FNS-D145 kinds (no default is proposed); a line has none of its own.
+    const departmentKind = parent === null ? (isCostCenterDepartmentKind(kind) ? kind : null) : null
+    if (parent === null && departmentKind === null) {
+      setKindMissing(true)
+      return
+    }
     const body = {
       level: parent === null ? COST_CENTER_LEVEL.department : COST_CENTER_LEVEL.line,
+      departmentKind,
       parentId: parent?.id ?? null,
       code,
       name: normalizedName,
@@ -221,6 +236,20 @@ function AddForm({
     <form className={styles.form} onSubmit={(event) => void submit(event)} aria-labelledby={`${formId}-heading`}>
       <h3 id={`${formId}-heading`}>{parent === null ? T.addDepartmentHeading : T.addLineHeading(parent.code)}</h3>
       <p className={styles.muted}>{T.singleDeciderNote}</p>
+      {parent === null ? (
+        <Field label={T.kindLabel} help={T.kindHelp} error={kindMissing && !isCostCenterDepartmentKind(kind) ? T.kindError : undefined}>
+          {(control) => (
+            <select {...control} required value={kind} onChange={(event) => setKind(event.target.value)}>
+              <option value="">{T.kindPlaceholder}</option>
+              {COST_CENTER_DEPARTMENT_KINDS.map((value) => (
+                <option key={value} value={value}>
+                  {COST_CENTER_DEPARTMENT_KIND_LABEL[value]}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
+      ) : null}
       <Field label={T.codeLabel} help={T.codeHelp} error={code.length > 0 && !isReferenceListCode(code) ? T.codeError : undefined}>
         {(control) => (
           <input

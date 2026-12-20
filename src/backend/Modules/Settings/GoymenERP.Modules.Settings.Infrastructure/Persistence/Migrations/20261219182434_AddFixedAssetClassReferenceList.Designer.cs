@@ -1094,6 +1094,12 @@ namespace GoymenERP.Modules.Settings.Infrastructure.Persistence.Migrations
                         .HasMaxLength(128)
                         .HasColumnType("nvarchar(128)");
 
+                    b.Property<string>("DepartmentKind")
+                        .HasMaxLength(32)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(32)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
                     b.Property<string>("Level")
                         .IsRequired()
                         .HasMaxLength(16)
@@ -1116,6 +1122,8 @@ namespace GoymenERP.Modules.Settings.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_SettingsCostCenters_Code", "LEN([Code]) BETWEEN 1 AND 32 AND [Code] NOT LIKE '%[^A-Z0-9._-]%' AND LEFT([Code], 1) LIKE '[A-Z0-9]'");
 
                             t.HasCheckConstraint("CK_SettingsCostCenters_Created", "LEN(LTRIM(RTRIM([CreatedBy]))) > 0");
+
+                            t.HasCheckConstraint("CK_SettingsCostCenters_DepartmentKind", "([Level] = 'Department' AND [DepartmentKind] IS NOT NULL AND [DepartmentKind] IN ('Production','Warehouse','Sales','Purchasing','FinanceAccounting','Management','Maintenance')) OR ([Level] = 'Line' AND [DepartmentKind] IS NULL)");
 
                             t.HasCheckConstraint("CK_SettingsCostCenters_Identity", "[CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [EntryId] <> '00000000-0000-0000-0000-000000000000'");
 

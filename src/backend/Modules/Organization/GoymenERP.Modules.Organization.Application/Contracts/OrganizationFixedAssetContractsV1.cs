@@ -218,8 +218,9 @@ public sealed record OrganizationFixedAssetMoneyProfileV1(Guid CurrencyId, strin
 
 /// <summary>
 /// <c>Found</c>: an active profile of the company, currency and operation in force on the date. <c>NotFound</c>: none is
-/// authored or in force (a business answer the user can fix in Settings). <c>Unavailable</c>: Settings could not be read or
-/// answered malformed data (an infrastructure failure: 503, never stored under the command key).
+/// authored or in force. <c>Unavailable</c>: Settings could not be read or answered malformed data. Settings answers "not
+/// authored yet" and "cannot be read" with the same code, so the service answers both NotFound and Unavailable with the
+/// same 409 <c>money_profile_unavailable</c>, never stored under the command key; 503 is only an unexpected failure.
 /// </summary>
 public enum OrganizationFixedAssetMoneyOutcomeV1
 {

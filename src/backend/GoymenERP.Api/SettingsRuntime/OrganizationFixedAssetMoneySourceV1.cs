@@ -44,7 +44,7 @@ internal sealed class OrganizationFixedAssetMoneySourceV1(ISettingsPrerequisiteP
 
         if (profile.CompanyId != companyId || profile.CurrencyId != currencyId
             || !string.Equals(profile.Operation, OrganizationFixedAssetAcquisitionV1.OperationV1, StringComparison.Ordinal)
-            || profile.Scale is < 0 or > 28 || profile.CurrencyCode.Length != 3)
+            || profile.Scale is < 0 or > GoymenERP.BuildingBlocks.Monetary.Money.MaximumScale || profile.CurrencyCode.Length != 3)
         {
             return Answer(OrganizationFixedAssetMoneyOutcomeV1.Unavailable);
         }

@@ -79,6 +79,7 @@ public sealed class SettingsCostCenterReaderV1 : ISettingsCostCenterReaderV1
             }
 
             parentActive = department.Active;
+            costCenter = costCenter with { DepartmentKind = department.DepartmentKind };
         }
 
         return new SettingsCostCenterLookupV1(
@@ -97,6 +98,8 @@ public sealed class SettingsCostCenterReaderV1 : ISettingsCostCenterReaderV1
             || entry.EntryId == Guid.Empty || latest.EntryId != entry.EntryId
             || SettingsCostCenterLevelsV1.FromCode(entry.Level) is not { } level
             || (level == SettingsCostCenterLevelV1.Department) != (entry.ParentEntryId is null)
+            || (level == SettingsCostCenterLevelV1.Department) != (entry.DepartmentKind is not null)
+            || (entry.DepartmentKind is not null && SettingsCostCenterDepartmentKindsV1.FromCode(entry.DepartmentKind) is null)
             || !ReferenceListRulesV1.IsCode(entry.Code)
             || latest.Version <= 0
             || !ReferenceListRulesV1.IsStoredName(latest.Name))
@@ -104,7 +107,8 @@ public sealed class SettingsCostCenterReaderV1 : ISettingsCostCenterReaderV1
             return null;
         }
 
+        // A line's kind is filled from its department by the caller; until then it carries a placeholder it never answers with.
         return new SettingsCostCenterV1(entry.EntryId, level, entry.ParentEntryId, entry.Code, latest.Name, latest.Active,
-            latest.Version);
+            latest.Version, SettingsCostCenterDepartmentKindsV1.FromCode(entry.DepartmentKind) ?? default);
     }
 }

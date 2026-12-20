@@ -19,6 +19,7 @@ namespace GoymenERP.Modules.Settings.Infrastructure.Persistence.Migrations
                     CompanyId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
                     EntryId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
                     Level = table.Column<string>(type: "varchar(16)", unicode: false, maxLength: 16, nullable: false, collation: "Latin1_General_100_BIN2"),
+                    DepartmentKind = table.Column<string>(type: "varchar(32)", unicode: false, maxLength: 32, nullable: true, collation: "Latin1_General_100_BIN2"),
                     ParentEntryId = table.Column<Guid>(type: "uniqueidentifier", nullable: true),
                     Code = table.Column<string>(type: "varchar(32)", unicode: false, maxLength: 32, nullable: false, collation: "Latin1_General_100_BIN2"),
                     CreatedAtUtc = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: false),
@@ -29,6 +30,7 @@ namespace GoymenERP.Modules.Settings.Infrastructure.Persistence.Migrations
                     table.PrimaryKey("PK_CostCenters", x => new { x.CompanyId, x.EntryId });
                     table.CheckConstraint("CK_SettingsCostCenters_Code", "LEN([Code]) BETWEEN 1 AND 32 AND [Code] NOT LIKE '%[^A-Z0-9._-]%' AND LEFT([Code], 1) LIKE '[A-Z0-9]'");
                     table.CheckConstraint("CK_SettingsCostCenters_Created", "LEN(LTRIM(RTRIM([CreatedBy]))) > 0");
+                    table.CheckConstraint("CK_SettingsCostCenters_DepartmentKind", "([Level] = 'Department' AND [DepartmentKind] IS NOT NULL AND [DepartmentKind] IN ('Production','Warehouse','Sales','Purchasing','FinanceAccounting','Management','Maintenance')) OR ([Level] = 'Line' AND [DepartmentKind] IS NULL)");
                     table.CheckConstraint("CK_SettingsCostCenters_Identity", "[CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [EntryId] <> '00000000-0000-0000-0000-000000000000'");
                     table.CheckConstraint("CK_SettingsCostCenters_Level", "[Level] IN ('Department','Line')");
                     table.CheckConstraint("CK_SettingsCostCenters_Parent", "([Level] = 'Department' AND [ParentEntryId] IS NULL) OR ([Level] = 'Line' AND [ParentEntryId] IS NOT NULL AND [ParentEntryId] <> [EntryId])");
