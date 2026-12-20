@@ -3,7 +3,7 @@
  "schema": "contracts/ai/release-knowledge-v1.schema.json",
  "generator": "tools/generate_ai_release_knowledge.py",
  "source_root": "docs/release-knowledge",
- "source_set_sha256": "b83fc46bfed508a9119dc5ac0363f507f07e09451fbb96570c61439a82614d62",
+ "source_set_sha256": "43c34bfca3ce7ecb19bec02ec6c82dfe38dc1d46ac8979d42bba5817219ae77a",
  "sources": [
   {
    "path": "docs/release-knowledge/RK-AI-BELGEDEN-TASLAK-DIS-MODEL.md",
@@ -23,7 +23,7 @@
   },
   {
    "path": "docs/release-knowledge/RK-MUHASEBE-MIKRO-AKTARIM.md",
-   "sha256": "ead70e7150454a2ffaf227ffb55975116912ed8fad638df8e12cf484ed987700"
+   "sha256": "b53d1fc27ad24d5c0a0d7e47e395f4d12284048faeb50f9f0a9b7dd485904a3a"
   },
   {
    "path": "docs/release-knowledge/RK-WORK-IS-KUTUSU.md",

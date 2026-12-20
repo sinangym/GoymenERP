@@ -42,7 +42,7 @@ public sealed class FinanceMikroSourcePartyReaderV1(
             if (kind != NormalJournalSourceKindsV1.RecordedManualReceipt)
             {
                 // A named kind without a party contract (expense payment, transfer…) or an unnamed one (K1c: kind not named).
-                items.Add(new(sourceId, null, KindNamed: kind is not null));
+                items.Add(new(sourceId, null, KindNamed: kind is not null, Kind: kind));
                 continue;
             }
 
@@ -67,12 +67,12 @@ public sealed class FinanceMikroSourcePartyReaderV1(
             {
                 case ReadOutcome.Found when result.Resource is { Source: { } source } && source.Id == sourceId
                     && source.CompanyId == companyId && source.PartyId != Guid.Empty:
-                    items.Add(new(sourceId, source.PartyId));
+                    items.Add(new(sourceId, source.PartyId, Kind: kind));
                     break;
                 case ReadOutcome.Found:
                     return new(AccountingMikroPartyCodeOutcomeV1.Unavailable, []);
                 case ReadOutcome.NotFound:
-                    items.Add(new(sourceId, null));
+                    items.Add(new(sourceId, null, Kind: kind));
                     break;
                 case ReadOutcome.Denied:
                     return new(AccountingMikroPartyCodeOutcomeV1.Denied, []);

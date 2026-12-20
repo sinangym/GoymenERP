@@ -26,6 +26,7 @@ import { useShellState } from '../shell/shellContext'
 import { contextKey, contextKeyString, hasCapability } from '../shell/shellState'
 import { useAuthBoundary } from '../shell/useAuthBoundary'
 import { INTEGRATION_CODE_CAPABILITY } from '../cari/integrationCode'
+import { CAPABILITY } from '../shell/capabilities'
 import { ACCOUNTING_CAPABILITY } from './capabilities'
 import styles from './Accounting.module.css'
 import {
@@ -40,6 +41,7 @@ import {
 } from './mikroExportApi'
 import {
   completionTarget,
+  sourceTarget,
   refusedRowIndex,
   type MikroBatch,
   type MikroRowDetail,
@@ -128,6 +130,7 @@ function MikroExport({ namespace }: { readonly namespace: string | null }) {
   const singleCompany = (shell.activeContext?.scopeMode ?? 'single') === 'single' && companyId !== null
   const canManage = hasCapability(shell, ACCOUNTING_CAPABILITY.mikroExportManage)
   const canEditCariCode = hasCapability(shell, INTEGRATION_CODE_CAPABILITY)
+  const canOpenReceipt = hasCapability(shell, CAPABILITY.financeReceiptsDetail)
   const status = statusOf(params.get('sekme'))
   const returnJournal = params.get('fis')
   const returnCompany = params.get('sirket')
@@ -435,6 +438,7 @@ function MikroExport({ namespace }: { readonly namespace: string | null }) {
             <tbody>
               {rows.map(item => (
                 <Row key={item.row.journalId} item={item} status={status} canManage={canManage} canEditCariCode={canEditCariCode}
+                  canOpenReceipt={canOpenReceipt}
                   frozen={frozen} selected={selected.has(item.row.journalId)} highlighted={returnJournal === item.row.journalId}
                   onToggle={(on) => setSelected(current => {
                     const next = new Map(current)
@@ -465,6 +469,7 @@ interface RowProps {
   readonly status: MikroRowStatus
   readonly canManage: boolean
   readonly canEditCariCode: boolean
+  readonly canOpenReceipt: boolean
   readonly frozen: boolean
   readonly selected: boolean
   readonly highlighted: boolean
@@ -502,6 +507,7 @@ function Row(props: RowProps) {
   const { item, status } = props
   const resolution = item.resolution === null ? null : MIKRO_RESOLUTION_TEXT[item.resolution]
   const target = completionTarget(item, props.canEditCariCode)
+  const source = sourceTarget(item, props.canOpenReceipt)
   return (
     <tr data-journal={item.row.journalId} data-highlighted={props.highlighted ? 'true' : undefined}
       aria-current={props.highlighted ? 'true' : undefined}>
@@ -544,6 +550,13 @@ function Row(props: RowProps) {
               </Button>
             ) : resolution?.noPath !== null && resolution?.noPath !== undefined ? (
               <p className={styles.help} data-no-path={item.resolution ?? ''}>{resolution.noPath}</p>
+            ) : null}
+            {source?.kind === 'link' ? (
+              <Button type="button" variant="secondary" size="sm" disabled={props.frozen} onClick={() => props.onComplete(source.path)}>
+                {T.openSource}
+              </Button>
+            ) : source?.kind === 'no-permission' ? (
+              <p className={styles.help} data-source-no-permission="true">{T.sourceNoPermission}</p>
             ) : null}
             {props.canManage ? (
               <Button type="button" variant="ghost" size="sm" disabled={props.frozen} onClick={props.onReevaluate}>{T.reevaluate}</Button>

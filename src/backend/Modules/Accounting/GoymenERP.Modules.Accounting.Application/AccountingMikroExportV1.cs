@@ -249,8 +249,14 @@ public static class AccountingMikroExportResolutionsV1
     };
 }
 
-/// <summary>The source of the journal: its posting purpose (source kind), its source id and, for an invoice, the document.</summary>
-public sealed record AccountingMikroExportSourceRefV1(string PostingPurpose, Guid SourceId, string? DocumentKind, string? DocumentNo);
+/// <summary>
+/// The source of the journal: its posting purpose, its source id and, for an invoice, the document. İP-17 K1d (Sinan S7,
+/// KARARLAR.md "Ek ~17.47 UTC"): <see cref="SourceKind"/> is the kind the active approved package names for a non-invoice
+/// journal's source (e.g. <c>finance.manual-receipt.recorded.v1</c>); null when the package names none, and always null for an
+/// invoice journal (its document is <see cref="DocumentKind"/>).
+/// </summary>
+public sealed record AccountingMikroExportSourceRefV1(string PostingPurpose, Guid SourceId, string? DocumentKind, string? DocumentNo,
+    string? SourceKind);
 
 /// <summary>The Cari of the journal and the code role (sales / purchase) it goes out with.</summary>
 public sealed record AccountingMikroExportPartyRefV1(Guid PartyId, string? Role);
@@ -596,7 +602,7 @@ public interface IAccountingMikroSourcePartyReaderV1
 /// approved package cannot name the source's kind (İP-17 K1c, Sinan karar 2: such a journal without a Cari-role line waits as
 /// <c>counterparty_role_undetermined</c>).
 /// </summary>
-public sealed record AccountingMikroSourcePartyV1(Guid SourceId, Guid? PartyId, bool KindNamed = true);
+public sealed record AccountingMikroSourcePartyV1(Guid SourceId, Guid? PartyId, bool KindNamed = true, string? Kind = null);
 
 public sealed record AccountingMikroSourcePartyAnswerV1(AccountingMikroPartyCodeOutcomeV1 Outcome,
     IReadOnlyList<AccountingMikroSourcePartyV1> Items);

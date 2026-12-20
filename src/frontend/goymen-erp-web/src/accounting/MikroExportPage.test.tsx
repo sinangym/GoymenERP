@@ -13,6 +13,8 @@ import { clearMikroPending } from './pendingMikroExportCommands'
 import { decodeMikroRowDetail, decodeMikroRowDetailPage, refusedRowIndex } from './mikroExportContract'
 import { MIKRO_REASON_LABEL, MIKRO_RESOLUTION_TEXT, MIKRO_TEXT } from './mikroExportText'
 import { INTEGRATION_CODE_CAPABILITY } from '../cari/integrationCode'
+import { CAPABILITY } from '../shell/capabilities'
+import { RECEIPT_SOURCE_KIND } from './mikroExportContract'
 
 const J1 = 'b1000000-0000-4000-8000-000000000001'
 const J2 = 'b1000000-0000-4000-8000-000000000002'
@@ -40,7 +42,8 @@ function detail(journalId: string, status: string, overrides: Record<string, unk
   return {
     row: r,
     resolution: status === 'Queued' ? 'counterparty-code' : null,
-    source: { postingPurpose: 'invoice-source', sourceId: SOURCE, documentKind: 'sales-invoice', documentNo: `SENTETIK-${journalId.slice(-3)}` },
+    source: { postingPurpose: 'invoice-source', sourceId: SOURCE, documentKind: 'sales-invoice', documentNo: `SENTETIK-${journalId.slice(-3)}`,
+      sourceKind: null },
     partyVisible: true,
     party: status === 'Queued' ? { partyId: PARTY, role: 'sales' } : null,
     accountsVisible: true,
@@ -335,7 +338,7 @@ describe('Mikro aktarım screen', () => {
 
   it('shows a role-undetermined row in the queue with its reason and no completion link (Sinan karar 2)', async () => {
     const item = detail(QUEUED, 'Queued', { resolution: 'account-plan', party: null, accounts: [],
-      source: { postingPurpose: 'finance-receipt', sourceId: SOURCE, documentKind: null, documentNo: null } },
+      source: { postingPurpose: 'finance-receipt', sourceId: SOURCE, documentKind: null, documentNo: null, sourceKind: null } },
     { queueReason: 'counterparty_role_undetermined', sourceKind: 'finance-receipt' })
     installFetch({ capabilities: MANAGE_AND_CARI, respond: url => (url.includes('/row-details') ? json(page([item])) : undefined) })
     renderAt(`${ACCOUNTING_ROUTE.mikroExport}?sekme=kuyruk`)
@@ -612,5 +615,48 @@ describe('Mikro aktarım screen', () => {
     expect(await screen.findByText(new RegExp(MIKRO_TEXT.batchCreated(1)))).toBeTruthy()
     const posts = requestsFor(recorded, '/mikro-export/batches', 'POST')
     expect(posts[1]!.headers['Idempotency-Key']).toBe(posts[0]!.headers['Idempotency-Key'])
+  })
+
+  describe('Kaynak belgeyi aç (İP-17 K1d, Sinan S7)', () => {
+    const unresolved = (sourceKind: string | null, reason = 'counterparty_unresolved') => detail(QUEUED, 'Queued', {
+      resolution: 'none', party: null, accounts: [],
+      source: { postingPurpose: 'finance-receipt', sourceId: SOURCE, documentKind: null, documentNo: null, sourceKind },
+    }, { queueReason: reason, sourceKind: 'finance-receipt' })
+    const serve = (item: unknown) => (url: string) => (url.includes('/row-details') ? json(page([item])) : undefined)
+
+    it('opens the source receipt with the receipt detail capability and writes the way back first', async () => {
+      installFetch({ capabilities: [...MANAGE, CAPABILITY.financeReceiptsDetail], respond: serve(unresolved(RECEIPT_SOURCE_KIND)) })
+      const { router } = renderAt(`${ACCOUNTING_ROUTE.mikroExport}?sekme=kuyruk`)
+      fireEvent.click(await screen.findByRole('button', { name: MIKRO_TEXT.openSource }))
+      await waitFor(() => expect(router.state.location.pathname).toBe(`/finans/tahsilatlar/${SOURCE}`))
+      await act(async () => { await router.navigate(-1) })
+      const back = new URLSearchParams(router.state.location.search)
+      expect([back.get('sekme'), back.get('fis'), back.get('sirket')]).toEqual(['kuyruk', QUEUED, COMPANY_A])
+    })
+
+    it('says why without the receipt detail capability', async () => {
+      installFetch({ capabilities: MANAGE, respond: serve(unresolved(RECEIPT_SOURCE_KIND)) })
+      renderAt(`${ACCOUNTING_ROUTE.mikroExport}?sekme=kuyruk`)
+      expect(await screen.findByText(MIKRO_TEXT.sourceNoPermission)).toBeTruthy()
+      expect(screen.queryByRole('button', { name: MIKRO_TEXT.openSource })).toBeNull()
+    })
+
+    it.each([
+      ['a Cari-less kind', 'finance.expense-payment.recorded.v1', 'counterparty_unresolved'],
+      ['a kind the package names none', null, 'counterparty_unresolved'],
+      ['a role-undetermined row', RECEIPT_SOURCE_KIND, 'counterparty_role_undetermined'],
+    ] as const)('draws no source link for %s', async (_label, kind, reason) => {
+      installFetch({ capabilities: [...MANAGE, CAPABILITY.financeReceiptsDetail], respond: serve(unresolved(kind, reason)) })
+      renderAt(`${ACCOUNTING_ROUTE.mikroExport}?sekme=kuyruk`)
+      await screen.findByText(MIKRO_REASON_LABEL[reason])
+      expect(screen.queryByRole('button', { name: MIKRO_TEXT.openSource })).toBeNull()
+      expect(screen.queryByText(MIKRO_TEXT.sourceNoPermission)).toBeNull()
+    })
+
+    it('refuses a detail without the sourceKind field', () => {
+      const item = unresolved(null)
+      const { sourceKind: _kind, ...withoutKind } = item.source
+      expect(decodeMikroRowDetail({ ...item, source: withoutKind })).toBeNull()
+    })
   })
 })

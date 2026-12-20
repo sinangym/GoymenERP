@@ -146,6 +146,8 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         Assert.Equal((5, AccountingMikroExportQueueReasonsV1.CounterpartyRoleUndetermined), (await StatusAsync(run, journal), await ReasonAsync(run, journal)));
         var detail = (await export.Service.ReadRowDetailAsync(journal)).Resource!;
         Assert.Equal(AccountingMikroExportResolutionsV1.AccountPlan, detail.Resolution);
+        // İP-17 K1d (Sinan S7): the row detail names no kind while the package names none.
+        Assert.Null(detail.Source.SourceKind);
         var refused = await export.Service.CreateBatchAsync(new(Guid.NewGuid(), [new(journal, detail.Row.Version)]), Key("k1c-role-batch"));
         Assert.Equal(AccountingMikroExportCodesV1.StateConflict, refused.Code);
         var guard = Assert.IsType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>(
@@ -158,6 +160,9 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         var ready = await export.Service.ReevaluateAsync(journal, new(detail.Row.Version), Key("k1c-role-reevaluate"));
         Assert.Equal(("Ready", "2"), (ready.Resource!.Status, ready.Resource.Version));
         Assert.Equal((1, "-"), (await StatusAsync(run, journal), await ReasonAsync(run, journal)));
+        Assert.Equal((GoymenERP.Modules.Accounting.Application.NormalJournalSourceKindsV1.RecordedExpensePayment, source),
+            ((await export.Service.ReadRowDetailAsync(journal)).Resource!.Source.SourceKind,
+                (await export.Service.ReadRowDetailAsync(journal)).Resource!.Source.SourceId));
         await run.ExecuteAsync(guard);
     }
 

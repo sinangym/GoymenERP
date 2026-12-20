@@ -183,7 +183,7 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         private readonly AccountingDbContext db;
 
         public MikroExportScope(Run run, IAccountingMikroSourcePartyReaderV1? sources = null, Func<Guid, string?>? salesCode = null)
-            : this(run, (_, _, _) => sources, salesCode)
+            : this(run, (_, _, _) => sources, salesCode, null)
         {
         }
 
@@ -194,7 +194,7 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         public static MikroExportScope WithRealFinanceReader(Run run) => new(run, (services, company, correlation) =>
             new GoymenERP.Modules.Accounting.Infrastructure.FinanceMikroSourcePartyReaderV1(new ReceiptKinds(),
                 services.GetRequiredService<GoymenERP.Modules.Finance.Contracts.IManualReceiptService>(), company, new User(), correlation),
-            null);
+            null, null);
 
         /// <summary>
         /// İP-17 K1c (Sinan karar 2): the real Finance source Cari reader with a SENTETIK kind catalog the test changes (it stands
@@ -203,11 +203,12 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         public static MikroExportScope WithKinds(Run run, Func<Guid, string?> kind) => new(run, (services, company, correlation) =>
             new GoymenERP.Modules.Accounting.Infrastructure.FinanceMikroSourcePartyReaderV1(new FuncKinds(kind),
                 services.GetRequiredService<GoymenERP.Modules.Finance.Contracts.IManualReceiptService>(), company, new User(), correlation),
-            null);
+            null, new FuncKinds(kind));
 
+        // İP-17 K1d: the store's kind catalog is the host's real one (the active package), or the test's when it stands for it.
         private MikroExportScope(Run run,
             Func<IServiceProvider, ICompanyContext, ICorrelationContext, IAccountingMikroSourcePartyReaderV1?> sourceReader,
-            Func<Guid, string?>? salesCode)
+            Func<Guid, string?>? salesCode, IApprovedNormalJournalSourceKindCatalogV1? kinds)
         {
             scope = run.Factory.Services.CreateScope();
             var services = scope.ServiceProvider;
@@ -220,7 +221,8 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
             var correlation = new CorrelationContext();
             correlation.Set("SENTETIK-ip17-" + Guid.NewGuid().ToString("N"), null, SourceChannels.Web, null, null);
             var store = new AccountingMikroExportStoreV1(db, company, services.GetRequiredService<IActiveAccountPlanReaderV1>(),
-                new PartyCodes(salesCode), collector, TimeProvider.System, sourceReader(services, company, correlation));
+                new PartyCodes(salesCode), collector, TimeProvider.System, sourceReader(services, company, correlation),
+                kinds ?? services.GetRequiredService<IApprovedNormalJournalSourceKindCatalogV1>());
             Service = new AccountingMikroExportServiceV1(store, new Authority(), company, new User(), correlation);
         }
 

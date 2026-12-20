@@ -835,6 +835,42 @@ public sealed class AccountingMikroExportServiceTests
         Assert.Contains(AccountingMikroExportQueueReasonsV1.CounterpartyRoleUndetermined, AccountingMikroExportQueueReasonsV1.All);
     }
 
+    [Fact]
+    public async Task The_row_detail_names_the_packages_source_kind_and_null_where_it_names_none()
+    {
+        // İP-17 K1d (Sinan S7, KARARLAR.md "Ek ~17.47 UTC"): the screen opens the source receipt only for a named receipt kind.
+        var run = new Run();
+        var receiptSource = Guid.Parse("a1710000-0000-4000-8000-0000000006a1");
+        var unnamedSource = Guid.Parse("a1710000-0000-4000-8000-0000000006a2");
+        run.Kinds[receiptSource] = NormalJournalSourceKindsV1.RecordedManualReceipt;
+        run.UnnamedSources.Add(unnamedSource);
+        run.SeedCariAccount(CompanyA, Receivable, AccountingPostingAccountMappingKeysV1.Receivable);
+        var receipt = await run.SeedJournalAsync(CompanyA, "finance-receipt", Revenue, Receivable, source: receiptSource);
+        var unnamed = await run.SeedJournalAsync(CompanyA, "finance-receipt", Revenue, Receivable, source: unnamedSource);
+        var invoice = await run.SeedInvoiceJournalAsync(CompanyA, "SENTETIK-INV-K1D-1");
+        await run.SetOwnerAsync(CompanyA, "finance-receipt");
+        await run.SetOwnerAsync(CompanyA, AccountingMikroExportSourceKindsV1.SalesInvoice);
+        await run.Service(CompanyA).PrepareAsync(null, Key("prepare"));
+
+        var receiptDetail = (await run.Service(CompanyA).ReadRowDetailAsync(receipt)).Resource!;
+        Assert.Equal((AccountingMikroExportQueueReasonsV1.CounterpartyUnresolved, NormalJournalSourceKindsV1.RecordedManualReceipt, receiptSource),
+            (receiptDetail.Row.QueueReason, receiptDetail.Source.SourceKind, receiptDetail.Source.SourceId));
+        Assert.Null((await run.Service(CompanyA).ReadRowDetailAsync(unnamed)).Resource!.Source.SourceKind);
+        Assert.Null((await run.Service(CompanyA).ReadRowDetailAsync(invoice)).Resource!.Source.SourceKind);
+
+        // The source read already named the kind: the page resolves no kind again. Without the Cari read the source is not
+        // read, and the kind comes from the catalog once per distinct source of the page.
+        run.KindResolves = 0;
+        await run.Service(CompanyA).ListRowDetailsAsync("Queued", 0);
+        Assert.Equal(1, run.KindResolves); // the unnamed source: the reader answered no kind for it
+        run.PartyReadGranted = false;
+        run.KindResolves = 0;
+        var hidden = await run.Service(CompanyA).ListRowDetailsAsync("Queued", 0);
+        Assert.Equal(2, run.KindResolves);
+        Assert.Equal(NormalJournalSourceKindsV1.RecordedManualReceipt,
+            Assert.Single(hidden.Resource!.Items, x => x.Row.JournalId == receipt).Source.SourceKind);
+    }
+
     [Theory]
     [InlineData("Receivable")]
     [InlineData("receivable ")]
@@ -889,6 +925,8 @@ public sealed class AccountingMikroExportServiceTests
         public Dictionary<Guid, Guid> SourceParties { get; } = [];
         public List<Guid> SourceReads { get; } = [];
         public HashSet<Guid> UnnamedSources { get; } = [];
+        public Dictionary<Guid, string> Kinds { get; } = [];
+        public int KindResolves { get; set; }
         public IAccountingMikroSourcePartyReaderV1? SourceReader { get; set; }
         public AccountingMikroPartyCodeOutcomeV1 SourceOutcome { get; set; } = AccountingMikroPartyCodeOutcomeV1.Found;
         public List<AuditEventDraft> Audits { get; } = [];
@@ -899,7 +937,7 @@ public sealed class AccountingMikroExportServiceTests
             companyContext.Set(company);
             var context = Context(companyContext);
             var store = new AccountingMikroExportStoreV1(context, companyContext, new Plan(companyContext, this), new PartyCodes(this),
-                new Collector(Audits), TimeProvider.System, SourceReader ?? new SourcePartyReader(this)) { ReevaluationLimit = ReevaluationLimit, PartyReadLimit = PartyReadLimit };
+                new Collector(Audits), TimeProvider.System, SourceReader ?? new SourcePartyReader(this), new KindCatalog(this)) { ReevaluationLimit = ReevaluationLimit, PartyReadLimit = PartyReadLimit };
             var correlation = new CorrelationContext();
             correlation.Set(correlationId, null, "UnitTest", null, null);
             return new AccountingMikroExportServiceV1(store, new Authority(this), companyContext, new User(company), correlation);
@@ -1115,8 +1153,19 @@ public sealed class AccountingMikroExportServiceTests
                 return Task.FromResult(new AccountingMikroSourcePartyAnswerV1(run.SourceOutcome,
                     run.SourceOutcome == AccountingMikroPartyCodeOutcomeV1.Found
                         ? [.. sourceIds.Select(id => new AccountingMikroSourcePartyV1(id,
-                            run.SourceParties.TryGetValue(id, out var party) ? party : null, !run.UnnamedSources.Contains(id)))]
+                            run.SourceParties.TryGetValue(id, out var party) ? party : null, !run.UnnamedSources.Contains(id),
+                            run.Kinds.GetValueOrDefault(id)))]
                         : []));
+            }
+        }
+
+        // The package's source kind catalog (Accounting's own); counts its reads so the K1d detail read proves its cost.
+        private sealed class KindCatalog(Run run) : IApprovedNormalJournalSourceKindCatalogV1
+        {
+            public Task<string?> ResolveKindAsync(Guid companyId, Guid sourceId, CancellationToken cancellationToken = default)
+            {
+                run.KindResolves++;
+                return Task.FromResult(run.Kinds.TryGetValue(sourceId, out var kind) ? kind : null);
             }
         }
 

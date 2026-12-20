@@ -336702,7 +336702,8 @@
           "postingPurpose",
           "sourceId",
           "documentKind",
-          "documentNo"
+          "documentNo",
+          "sourceKind"
         ],
         "type": "object",
         "properties": {
@@ -336720,6 +336721,12 @@
             ]
           },
           "documentNo": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "sourceKind": {
             "type": [
               "null",
               "string"

@@ -47,6 +47,8 @@ export interface MikroSourceRef {
   readonly sourceId: string
   readonly documentKind: string | null
   readonly documentNo: string | null
+  /** İP-17 K1d (Sinan S7): the kind the active package names for a non-invoice source; null when it names none. */
+  readonly sourceKind: string | null
 }
 
 export interface MikroPartyRef {
@@ -115,7 +117,7 @@ export interface MikroBatch {
 const ROW_KEYS = ['journalId', 'sourceKind', 'journalKind', 'linkedJournalId', 'accountingDate', 'status', 'queueReason', 'batchId',
   'mikroVoucherNo', 'rejectionReason', 'version', 'updatedAtUtc'] as const
 const DETAIL_KEYS = ['row', 'resolution', 'source', 'partyVisible', 'party', 'accountsVisible', 'accounts'] as const
-const SOURCE_KEYS = ['postingPurpose', 'sourceId', 'documentKind', 'documentNo'] as const
+const SOURCE_KEYS = ['postingPurpose', 'sourceId', 'documentKind', 'documentNo', 'sourceKind'] as const
 const PARTY_KEYS = ['partyId', 'role'] as const
 const ACCOUNT_KEYS = ['accountId', 'code', 'name'] as const
 const PAGE_KEYS = ['items', 'nextOffset'] as const
@@ -199,7 +201,7 @@ export function decodeMikroRowDetail(value: unknown): MikroRowDetail | null {
   const row = decodeMikroRow(detail.row)
   const source = record(detail.source)
   if (row === null || source === null || !exactKeys(source, SOURCE_KEYS) || !text(source.postingPurpose) || !guid(source.sourceId)
-    || !nullableText(source.documentKind) || !nullableText(source.documentNo)) return null
+    || !nullableText(source.documentKind) || !nullableText(source.documentNo) || !nullableText(source.sourceKind)) return null
   if (!(detail.resolution === null || oneOf(MIKRO_RESOLUTIONS, detail.resolution))) return null
   // The resolution is the queued reason's: present exactly for a queued row.
   if ((row.status === 'Queued') !== (detail.resolution !== null)) return null
@@ -215,7 +217,8 @@ export function decodeMikroRowDetail(value: unknown): MikroRowDetail | null {
   if (accounts === null || (!detail.accountsVisible && accounts.length > 0)) return null
   return {
     row, resolution: detail.resolution, partyVisible: detail.partyVisible, party, accountsVisible: detail.accountsVisible, accounts,
-    source: { postingPurpose: source.postingPurpose, sourceId: source.sourceId, documentKind: source.documentKind, documentNo: source.documentNo },
+    source: { postingPurpose: source.postingPurpose, sourceId: source.sourceId, documentKind: source.documentKind, documentNo: source.documentNo,
+      sourceKind: source.sourceKind },
   }
 }
 
@@ -315,4 +318,25 @@ export function completionTarget(item: MikroRowDetail, canEditCariCode: boolean)
     return `/cari/${encodeURIComponent(item.party.partyId)}`
   }
   return null
+}
+
+/**
+ * The source kind of a recorded manual receipt (tahsilat): the only source kind whose contract carries a Cari
+ * (`NormalJournalSourceKindsV1.RecordedManualReceipt`, read by `FinanceMikroSourcePartyReaderV1`).
+ */
+export const RECEIPT_SOURCE_KIND = 'finance.manual-receipt.recorded.v1'
+
+export type SourceTarget = { readonly kind: 'link'; readonly path: string } | { readonly kind: 'no-permission' }
+
+/**
+ * İP-17 K1d (Sinan S7): "Kaynak belgeyi aç" for an unresolved Cari. Only a row queued `counterparty_unresolved` whose source the
+ * package names a manual receipt; a role-undetermined row, a null kind and Cari-less kinds (expense payment, transfer, cash
+ * exchange, credit) get nothing. Without the receipt detail capability the reason is shown instead of the link.
+ */
+export function sourceTarget(item: MikroRowDetail, canOpenReceipt: boolean): SourceTarget | null {
+  if (item.row.status !== 'Queued' || item.row.queueReason !== 'counterparty_unresolved') return null
+  if (item.source.sourceKind !== RECEIPT_SOURCE_KIND) return null
+  return canOpenReceipt
+    ? { kind: 'link', path: `/finans/tahsilatlar/${encodeURIComponent(item.source.sourceId)}` }
+    : { kind: 'no-permission' }
 }

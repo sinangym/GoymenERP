@@ -888,6 +888,18 @@ review B P3-5). Numara sahibi okuması yıl koşuluyla yapılır (yeni indeksin 
   sonuçlu komut aynı anahtar ve aynı dondurulmuş gövdeyle (yeniden değerlendirmede aynı `expectedVersion`) yeniden gönderilir;
   ekran yeniden kurulsa da "yeniden gönder" geri gelir (#K1c review B P2-1, P2-2, P3-1..P3-4).
 
+**İP-17 K1d — "Kaynak belgeyi aç" (Sinan S7; kayıt `claude/pano-kararlar-20261219` dalında
+`docs/handoffs/TAMAMLAMA_2026-12/KARARLAR.md`, "Ek ~17.47 UTC", 3fa2db1f: cari kaynak belgeden alınır, çözülemeyen fişten
+kaynak belgeye gidilebilmeli).** Satır görünümündeki kaynak (`source`) `sourceKind` taşır: fatura dışı fişin kaynağını etkin
+onaylı paketin adlandırdığı tür (`IApprovedNormalJournalSourceKindCatalogV1.ResolveKindAsync`), adlandırmıyorsa `null`;
+fatura fişinde her zaman `null` (belge türü `documentKind`'dadır). Kaynak cari okuması türü zaten çözdüyse o kullanılır,
+çözmediyse sayfadaki her ayrı kaynak için bir kez çözülür (Accounting'in kendi kataloğu; başka sahip okuması yok). Ekran
+yalnız `counterparty_unresolved` satırında ve tür `finance.manual-receipt.recorded.v1` (tahsilat; taraf taşıyan tek tür)
+iken "Kaynak belgeyi aç" ile `/finans/tahsilatlar/{sourceId}` açar; `finance.receipts.detail` kabiliyeti yoksa "Kaynak
+tahsilatı görme yetkiniz yok" yazar. `null` tür, carisiz türler (gider ödemesi, transfer, döviz bozdurma, kredi) ve
+`counterparty_role_undetermined` satırında bağlantı yoktur. Dönüş akışı "Eksik bilgiyi tamamla" ile aynıdır
+(`?sekme=kuyruk&fis=&sirket=`, aynı şirket, elle yeniden değerlendirme). Yeni izin ve migration yoktur.
+
 Açık kalanlar:
 - `accounting.mikro-export.*` izinlerinin rol ataması (NEEDS-SINAN, insan kapısı); hiçbir OPEN-* kapanmaz.
 - NEEDS-SINAN #1189 7885362903: fatura dışı fişte cari satırının tanınması. Türü adlanamayan kaynak için seçenek kartı

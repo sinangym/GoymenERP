@@ -24,7 +24,8 @@ public sealed class AccountingMikroExportStoreV1(
     IAccountingMikroPartyCodeSourceV1 partyCodes,
     IAuditEventCollector audit,
     TimeProvider clock,
-    IAccountingMikroSourcePartyReaderV1? sourcePartyReader = null) : IAccountingMikroExportStoreV1
+    IAccountingMikroSourcePartyReaderV1? sourcePartyReader = null,
+    IApprovedNormalJournalSourceKindCatalogV1? sourceKinds = null) : IAccountingMikroExportStoreV1
 {
     private static readonly IAccountingMikroSourcePartyReaderV1 Unrecognized = new UnrecognizedAccountingMikroSourcePartyReaderV1();
 
@@ -93,13 +94,24 @@ public sealed class AccountingMikroExportStoreV1(
 
         var context = await EvaluationContextAsync([.. page.Select(x => x.JournalId)], null, token,
             readCodes: false, readSources: includeParty, tolerant: true);
+        // İP-17 K1d (Sinan S7): the package's kind of each non-invoice row's source. A kind the source read already resolved is
+        // reused; the rest is resolved once per distinct source of the page (Accounting's own catalog, no other owner read).
+        var kinds = new Dictionary<Guid, string?>();
+        foreach (var source in context.Origins.Values.Where(x => !x.IsInvoice && x.RootSource is not null).Select(x => x.RootSource!.Value)
+                     .Distinct())
+        {
+            kinds[source] = context.Read.SourceParties.TryGetValue(source, out var read) && read.Kind is not null
+                ? read.Kind
+                : sourceKinds is null ? null : await sourceKinds.ResolveKindAsync(Company(), source, token);
+        }
+
         await fence(token);
-        return new AccountingMikroExportRowDetailPageV1([.. page.Select(row => Detail(row, context, includeParty, includeAccounts))],
+        return new AccountingMikroExportRowDetailPageV1([.. page.Select(row => Detail(row, context, kinds, includeParty, includeAccounts))],
             rows.Count > PageSize ? offset + PageSize : null);
     }
 
-    private static AccountingMikroExportRowDetailV1 Detail(AccountingMikroExportRow row, EvaluationContext context, bool includeParty,
-        bool includeAccounts)
+    private static AccountingMikroExportRowDetailV1 Detail(AccountingMikroExportRow row, EvaluationContext context,
+        IReadOnlyDictionary<Guid, string?> kinds, bool includeParty, bool includeAccounts)
     {
         var facts = context.Facts[row.JournalId];
         var origin = context.Origins[row.JournalId];
@@ -125,7 +137,8 @@ public sealed class AccountingMikroExportStoreV1(
         var partyVisible = includeParty && (origin.IsInvoice || !context.UnreadSources.Contains(row.JournalId));
         var party = partyVisible && facts.PartyId is { } partyId ? new AccountingMikroExportPartyRefV1(partyId, facts.PartyRole) : null;
         return new AccountingMikroExportRowDetailV1(RowView(row), AccountingMikroExportResolutionsV1.Of(reason),
-            new AccountingMikroExportSourceRefV1(origin.Journal.PostingPurpose, origin.Journal.SourceId, origin.DocumentKind, facts.SourceDocumentNo),
+            new AccountingMikroExportSourceRefV1(origin.Journal.PostingPurpose, origin.Journal.SourceId, origin.DocumentKind, facts.SourceDocumentNo,
+                origin.IsInvoice || origin.RootSource is not { } root ? null : kinds.GetValueOrDefault(root)),
             partyVisible, party, includeAccounts, accounts);
     }
 
@@ -625,7 +638,7 @@ public sealed class AccountingMikroExportStoreV1(
     private sealed record PreRead(IReadOnlyDictionary<Guid, AccountingMikroPartyCodeV1> Parties,
         IReadOnlyDictionary<Guid, AccountingMikroSourcePartyV1> SourceParties);
 
-    private sealed record Origin(JournalRow Journal, bool IsInvoice, string? DocumentKind);
+    private sealed record Origin(JournalRow Journal, bool IsInvoice, string? DocumentKind, Guid? RootSource = null);
 
     private sealed class EvaluationContext(
         Dictionary<Guid, AccountingMikroExportJournalFactsV1> facts,
@@ -748,7 +761,8 @@ public sealed class AccountingMikroExportStoreV1(
                 // party-bearing source (a receipt) whose rule names no Cari line waits unresolved instead of going out codeless.
                 if ((cari.Length > 0 || ruleDrafts.Length > 0) && hasRoot && chains.Sources.TryGetValue(root, out var source))
                     sourceWanted[journal.Id] = source;
-                origins[journal.Id] = new Origin(journal, false, null);
+                origins[journal.Id] = new Origin(journal, false, null,
+                    hasRoot && chains.Sources.TryGetValue(root, out var rootSource) ? rootSource : null);
                 facts[journal.Id] = new AccountingMikroExportJournalFactsV1(companyId, journal.Id, journal.Kind, journal.LinkedJournalId,
                     AccountingMikroExportSourceKindsV1.Classify(journal.PostingPurpose, null),
                     journal.TransactionDate, journal.AccountingDate, journal.CurrencyId, null, null, null, null, role,

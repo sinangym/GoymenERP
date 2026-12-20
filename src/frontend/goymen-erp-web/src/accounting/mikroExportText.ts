@@ -32,6 +32,8 @@ export const MIKRO_TEXT = {
   accountNoCode: 'Mikro hesap planında kodu yok',
   openParty: 'Cari kartını aç',
   complete: 'Eksik bilgiyi tamamla',
+  openSource: 'Kaynak belgeyi aç',
+  sourceNoPermission: 'Kaynak tahsilatı görme yetkiniz yok.',
   reevaluate: 'Yeniden değerlendir',
   // Hazırla
   prepare: 'Hazırla',
