@@ -193,3 +193,8 @@ tam SHA PR'dan önce bildirilecek.
 
 Karar gereken noktalar (Sinan'a soru olarak değil, `NEEDS-SINAN` adayı): ApprovedPlanExcess/below_floor; karma kalan
 iptalinde fiziksel tahsis varken ret kodu. Bu turda hiçbir aday yazma izni almadı; madde 4 A'nın kendi dal kapsamındadır.
+
+**A — madde 4 düzeltmesi (00.48 UTC, A'nın bildirimi):** dal `fe2cc35b564a990a58f92aac4d08292d3c7291b4` (önceki 3a979c01).
+Çit, kural doğrulamasından sonra ve kayıttan hemen önce uygulanıyor (ShipmentRequests ve ContractCommitments); "onay 409 alır"
+metni düzeltildi; senaryo dosyasına R12 bölümü. Yeni birim testi yok; kanıt gerçek SQL S5'e bırakıldı. Derleme/test koşulmadı;
+düzeltme incelenmedi. Madde 3 ve 6 için kod yok.
