@@ -393,3 +393,11 @@ Sinan'ın kararı: işi kalmayan oturumlar kapatılsın; Orchestration ana koord
   - S16: 2b8bb76b, aralık ac84098f..2b8bb76b. Bu aralık C5 uygulama yorumunu ve SAT-D314 sınırını ayrı maddeler olarak kapsıyor.
   - S16'daki ac84098f öncesi AG-110 zincirinin inceleme kapsamı A'ya soruldu.
 - 19.55 [İ] HTTP kabul fact'leri için yeni oturum açılmadı; bu, oturum sınırı (≤13 aktif) değerlendirmesine kaldı.
+- 19.49 [B] UX, wiring dalında 41b80c4f→bdefd3c8 push onayı istedi (f4a6ada8'in çakışmasız normal merge'ü). Yerel sentetik koşu: 71/0/0. Review A APPROVE verdi, review B sürüyor.
+- 19.52 [İ] UX push'u için tek seferlik onay verildi. Şart: uzak dal 41b80c4f'te. Makbuz remerge-diff çıktısını içerecek. 2b8bb76b'nin merge'ü ayrı onaya bağlı.
+- 19.50 [B] #1441, S25 için push onayı istedi:
+  - Dal claude/muhasebe-fis-dort-goz-1797910000, head 05cc86d0.
+  - Accounting unit testleri 1918/0/0.
+  - Bellek içi testler 66/0/39 atlandı.
+  - Daraltılmış gerçek SQL 12/0/0. Geniş koşu 30 dk sınırında durdu, sonuç yok (doğrulanmış sayılmadı).
+- 19.52 [İ] S25 push'u için tek seferlik onay verildi (yeni dal, PR yok). #1441'e S26.3 kararı iletildi. THROW 52611 S26a'ya ayrıldı.
