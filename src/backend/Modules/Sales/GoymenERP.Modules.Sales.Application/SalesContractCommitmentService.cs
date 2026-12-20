@@ -5,6 +5,7 @@ using GoymenERP.Modules.Sales.Application.Contracts;
 using GoymenERP.Modules.Sales.Domain;
 using GoymenERP.Modules.Sales.Domain.Drafts;
 using GoymenERP.Modules.Sales.Domain.SalesContracts;
+using GoymenERP.Modules.Sales.Domain.ShipmentRequests;
 
 namespace GoymenERP.Modules.Sales.Application;
 
@@ -155,7 +156,8 @@ public sealed class SalesContractCommitmentService(
         ArgumentNullException.ThrowIfNull(request);
         return ChangeAsync(contractId, allocationId, SalesContractCommitmentCommands.WithdrawV1, request.ExpectedVersion,
             new { request.ExpectedVersion, request.Reason }, metadata, null,
-            (commitment, _, actor, version, now) => commitment.Withdraw(version, allocationId, actor, request.Reason, now),
+            (commitment, line, actor, version, now) =>
+                commitment.Withdraw(version, allocationId, actor, request.Reason, now, line?.OpenRequested ?? 0m),
             null, WithdrawnAudit, cancellationToken);
     }
 
@@ -525,6 +527,39 @@ public sealed class SalesContractCommitmentService(
             ? SalesContractBindableLine.Of(d, l)
             : null;
 
+        // S16 (Sinan, 20 Dec 2026): every line this change lowers (the target and each release) is measured against its OPEN
+        // shipment requests; the store re-reads those request ledgers under the sales order line lock in the same transaction.
+        var measured = new List<(Guid OrderId, Guid OrderLineId)>();
+        if (targetOrderId is { } fencedOrder && targetLineId is { } fencedLine)
+        {
+            measured.Add((fencedOrder, fencedLine));
+        }
+
+        foreach (var (releaseId, _, _) in releases)
+        {
+            if (current.Current(releaseId) is { } released)
+            {
+                measured.Add((released.OrderId, released.OrderLineId));
+            }
+        }
+
+        var open = await OpenRequestsAsync(scope, measured, current.UnitId, cancellationToken);
+        if (target is not null && targetLineId is { } openLine)
+        {
+            target = target with { OpenRequested = open[openLine].Open };
+        }
+
+        // S16 release reading — ORCHESTRATION'S IMPLEMENTATION READING, NOT A SINAN DECISION (reviewers check it separately): a
+        // release for a cancelled or closed line keeps at least the line's open shipment requests and releases only the rest.
+        releases = [.. releases.Select(release =>
+        {
+            var allocation = current.Current(release.AllocationId)!;
+            return (release.AllocationId, Math.Max(release.Kept, Math.Min(allocation.Quantity, open[allocation.OrderLineId].Open)),
+                release.Reason);
+        })];
+        IReadOnlyList<SalesShipmentRequestLedgerFence> requestFences =
+            [.. open.Select(item => new SalesShipmentRequestLedgerFence(item.Key, item.Value.LedgerVersion))];
+
         await RequireStillAsync(scope, WritePermission, cancellationToken);
         SalesContractCommitmentStoreResult? result;
         try
@@ -537,7 +572,7 @@ public sealed class SalesContractCommitmentService(
                 }
 
                 change(commitment, target, scope.ActorId, expectedVersion, now);
-            }, audit, TargetFence(targetOrderId, drafts), cancellationToken);
+            }, audit, TargetFence(targetOrderId, drafts), cancellationToken, requestFences);
         }
         catch (SalesVersionConflictException exception)
         {
@@ -592,6 +627,45 @@ public sealed class SalesContractCommitmentService(
     /// order that no longer exists here → 0. Closed order or closed line → the definitely shipped quantity of the line (never more
     /// than the allocation); without the delivery owner's port nothing is released for it (no guess).
     /// </summary>
+    /// <summary>
+    /// S16: each measured line's OPEN shipment requests (requested − shipped attributed to them) and its request ledger version
+    /// (null = the line has no ledger). A line with a requested quantity needs the delivery owner's shipped total: an owner that
+    /// is not composed or cannot answer refuses the change (503, fail-closed — never an assumed zero).
+    /// </summary>
+    private async Task<IReadOnlyDictionary<Guid, (decimal Open, long? LedgerVersion)>> OpenRequestsAsync(Scope scope,
+        IReadOnlyList<(Guid OrderId, Guid OrderLineId)> lines, Guid unitId, CancellationToken cancellationToken)
+    {
+        var ledgers = new Dictionary<Guid, (Guid OrderId, SalesShipmentRequestLedger? Ledger)>();
+        foreach (var (orderId, lineId) in lines.Distinct())
+        {
+            var ledger = shipmentRequests is null ? null : await StoreAsync(scope, WritePermission,
+                () => shipmentRequests.FindShipmentRequestsAsync(lineId, cancellationToken), cancellationToken);
+            ledgers[lineId] = (orderId, ledger);
+        }
+
+        var requested = ledgers.Where(item => item.Value.Ledger is { RequestedQuantity: > 0m }).ToArray();
+        var shipped = new Dictionary<Guid, decimal>();
+        if (requested.Length > 0)
+        {
+            if (deliveries is null)
+            {
+                throw new SalesDraftServiceException(503, "service_unavailable");
+            }
+
+            var answers = await GuardedAsync(scope, WritePermission,
+                () => ReadDeliveriesInBatchesAsync(deliveries, [.. requested.Select(item => item.Value.OrderId).Distinct()],
+                    scope.CompanyId, cancellationToken), cancellationToken);
+            foreach (var line in answers.SelectMany(answer => answer.Lines).Where(item => item.UnitId == unitId))
+            {
+                shipped[line.OrderLineId] = shipped.GetValueOrDefault(line.OrderLineId) + line.ShippedQuantity;
+            }
+        }
+
+        return ledgers.ToDictionary(item => item.Key, item => (
+            item.Value.Ledger?.OpenQuantity(shipped.GetValueOrDefault(item.Key)) ?? 0m,
+            item.Value.Ledger is { } stored ? (long?)stored.Version : null));
+    }
+
     private async Task<IReadOnlyList<(Guid AllocationId, decimal Kept, string Reason)>> ReleasesAsync(Scope scope,
         SalesContractCommitment commitment, IReadOnlyDictionary<Guid, SalesOrderDraft> drafts, CancellationToken cancellationToken)
     {

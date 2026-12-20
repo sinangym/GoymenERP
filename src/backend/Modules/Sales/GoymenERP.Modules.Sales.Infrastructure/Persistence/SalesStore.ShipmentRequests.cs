@@ -35,7 +35,8 @@ public sealed partial class SalesStore : ISalesShipmentRequestStore, ISalesShipm
 
     public async Task<SalesShipmentRequestStoreResult> ChangeShipmentRequestsAsync(SalesDraftWriteEnvelope envelope, string requestHash,
         string commandName, Guid orderId, Guid orderLineId, Guid unitId, Action<SalesShipmentRequestLedger, DateTimeOffset> mutate,
-        SalesDraftStateAudit audit, SalesOrderVersionFence orderFence, CancellationToken cancellationToken = default)
+        SalesDraftStateAudit audit, SalesOrderVersionFence orderFence, CancellationToken cancellationToken = default,
+        SalesDeterminationFence? determinationFence = null)
     {
         RequireNoForeignReturnOrSelectedReadMutation();
         ArgumentNullException.ThrowIfNull(mutate);
@@ -60,6 +61,18 @@ public sealed partial class SalesStore : ISalesShipmentRequestStore, ISalesShipm
             return replay.Ledger is null
                 ? throw Refused(SalesDraftStoreCodes.ConcurrentChange, "Bu anahtar kayıtlı bir terminal reddi taşıyor; tekrar aynı reddi alır.")
                 : new SalesShipmentRequestStoreResult(replay.Ledger, SalesDraftWriteOutcome.Replayed, attempt.CorrelationId);
+        }
+
+        if (determinationFence is not null && determinationFence.OrderLineId != orderLineId)
+        {
+            throw new ArgumentException("Belirleme çiti talebin satırını adlandırır.", nameof(determinationFence));
+        }
+
+        // S16: the line lock first, then every read the decision depends on, in this transaction.
+        await using var lineLock = await BeginLineLockedAsync([orderLineId], cancellationToken);
+        if (determinationFence is not null)
+        {
+            await RequireDeterminationAsync(determinationFence, cancellationToken);
         }
 
         var now = timeProvider.GetUtcNow();
@@ -156,6 +169,11 @@ public sealed partial class SalesStore : ISalesShipmentRequestStore, ISalesShipm
             envelope.CausationId,
             envelope.IdempotencyKey));
         await SaveAsync(cancellationToken);
+        if (lineLock is not null)
+        {
+            await lineLock.CommitAsync(cancellationToken);
+        }
+
         return new SalesShipmentRequestStoreResult(ledger, SalesDraftWriteOutcome.Recorded, envelope.CorrelationId.Trim());
     }
 

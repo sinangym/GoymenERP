@@ -29,6 +29,9 @@ public sealed partial class SalesDraftService
         return this;
     }
 
+    /// <summary>S16 / UX integration: the host composition test's observation that the C5 re-check is composed.</summary>
+    internal bool HasRevisionRequestFit => revisionShipmentRequests is not null && revisionDeterminations is not null;
+
     /// <summary>The problem code of a revision approval that conflicts with recorded requests or allocations.</summary>
     public const string RevisionConflictsRequestsCode = "sales_revision_conflicts_requests";
 

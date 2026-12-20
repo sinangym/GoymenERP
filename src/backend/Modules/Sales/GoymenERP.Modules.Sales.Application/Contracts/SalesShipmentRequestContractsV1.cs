@@ -183,7 +183,8 @@ public interface ISalesShipmentRequestStore
     /// not by itself refuse an approval that read the order earlier — see <see cref="SalesOrderVersionFence"/>.)</remarks>
     Task<SalesShipmentRequestStoreResult> ChangeShipmentRequestsAsync(SalesDraftWriteEnvelope envelope, string requestHash,
         string commandName, Guid orderId, Guid orderLineId, Guid unitId, Action<SalesShipmentRequestLedger, DateTimeOffset> mutate,
-        SalesDraftStateAudit audit, SalesOrderVersionFence orderFence, CancellationToken cancellationToken = default);
+        SalesDraftStateAudit audit, SalesOrderVersionFence orderFence, CancellationToken cancellationToken = default,
+        SalesDeterminationFence? determinationFence = null);
 
     Task RecordShipmentRequestRefusalAsync(SalesDraftWriteEnvelope envelope, string requestHash, string commandName, Guid orderLineId,
         SalesDraftTerminalRefusal refusal, CancellationToken cancellationToken = default);
@@ -234,3 +235,16 @@ public sealed record SalesShipmentRequestPortItemV1(Guid CompanyId, Guid OrderId
 /// changed line is still protected by HoldOf and the business Version; the approval-side window is a separate K3 candidate.
 /// </summary>
 public sealed record SalesOrderVersionFence(Guid OrderId, long ExpectedVersion);
+
+/// <summary>
+/// S16 (Sinan, 20 Dec 2026): the line's product determination (its last bağlantı allocation revision; null = never bound) a
+/// shipment request was decided on. The store re-reads it under the sales order line lock in the same transaction and refuses
+/// (409 concurrent change) when a bind, revision, withdrawal or release moved it in between.
+/// </summary>
+public sealed record SalesDeterminationFence(Guid OrderLineId, decimal? Determination);
+
+/// <summary>
+/// S16: the version of a line's shipment request ledger (null = the line had none) a bağlantı allocation change was decided on;
+/// re-read under the sales order line lock, a moved ledger refuses the change (409 concurrent change).
+/// </summary>
+public sealed record SalesShipmentRequestLedgerFence(Guid OrderLineId, long? LedgerVersion);

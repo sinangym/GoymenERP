@@ -598,6 +598,9 @@ public static class SalesRuleCodes
     /// <summary>AG-079: the bound quantity is above the order line's quantity.</summary>
     public const string ContractAllocationAboveLine = "sales_contract_allocation_above_line";
 
+    /// <summary>S16 (Sinan, 20 Dec 2026): a bound share never goes below the line's open shipment requests (requested − shipped).</summary>
+    public const string ContractAllocationBelowOpenRequests = "sales_contract_allocation_below_open_requests";
+
     /// <summary>AG-109 (DEC-SAL-003, K-04): the shipment requests of a line would exceed the line's quantity (the same quantity twice).</summary>
     public const string ShipmentRequestExceedsLine = "sales_shipment_request_exceeds_line";
 

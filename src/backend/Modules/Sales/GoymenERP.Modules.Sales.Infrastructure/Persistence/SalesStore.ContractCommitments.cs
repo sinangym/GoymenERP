@@ -86,7 +86,8 @@ public sealed partial class SalesStore : ISalesContractCommitmentStore
 
     public async Task<SalesContractCommitmentStoreResult?> ChangeCommitmentAsync(SalesDraftWriteEnvelope envelope, string requestHash,
         string commandName, Guid contractId, Action<SalesContractCommitment, DateTimeOffset> mutate, SalesDraftStateAudit audit,
-        SalesOrderVersionFence? orderFence = null, CancellationToken cancellationToken = default)
+        SalesOrderVersionFence? orderFence = null, CancellationToken cancellationToken = default,
+        IReadOnlyList<SalesShipmentRequestLedgerFence>? requestFences = null)
     {
         RequireNoForeignReturnOrSelectedReadMutation();
         ArgumentNullException.ThrowIfNull(mutate);
@@ -113,6 +114,10 @@ public sealed partial class SalesStore : ISalesContractCommitmentStore
             return null;
         }
 
+        // S16: the lines whose shipment requests bound this change are locked first and their ledgers re-read in this transaction.
+        var fences = requestFences ?? [];
+        await using var lineLock = await BeginLineLockedAsync(fences.Select(fence => fence.OrderLineId), cancellationToken);
+        await RequireRequestLedgersAsync(fences, cancellationToken);
         var row = await dbContext.ContractCommitments.SingleOrDefaultAsync(candidate => candidate.ContractId == contractId,
             cancellationToken);
         if (row is null)
@@ -207,6 +212,11 @@ public sealed partial class SalesStore : ISalesContractCommitmentStore
             AttemptOutcomeRecorded, item.ContractId, null, envelope.CorrelationId, now));
         EnqueueCommitmentAudit(envelope, companyId, audit, item, versionBefore, before, appended);
         await SaveAsync(cancellationToken);
+        if (lineLock is not null)
+        {
+            await lineLock.CommitAsync(cancellationToken);
+        }
+
         return new SalesContractCommitmentStoreResult(item, SalesDraftWriteOutcome.Recorded, envelope.CorrelationId.Trim());
     }
 

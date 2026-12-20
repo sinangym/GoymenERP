@@ -130,12 +130,15 @@ public sealed class SalesShipmentRequestService(
         var draft = await StoreAsync(scope, WritePermission, () => orders.FindDraftAsync(orderId, cancellationToken), cancellationToken)
             ?? throw new SalesDraftServiceException(404, "not_found");
         var line = SalesShipmentRequestLine.Of(draft, orderLineId) ?? throw new SalesDraftServiceException(404, "not_found");
+        SalesDeterminationFence? determinationFence = null;
         if (determinations is not null)
         {
             // R6: a line bound to a bağlantı takes requests only up to its determined product quantity.
             var determined = await StoreAsync(scope, WritePermission,
                 () => determinations.FindLineDeterminationAsync(orderLineId, cancellationToken), cancellationToken);
             line = line with { DeterminedQuantity = determined };
+            // S16: the save re-reads the determination under the sales order line lock; a share moved meanwhile refuses (409).
+            determinationFence = new SalesDeterminationFence(orderLineId, determined);
         }
         var shippedByLine = needsShipped
             ? await ShippedAsync(scope, WritePermission, orderId, required: true, cancellationToken)
@@ -148,7 +151,7 @@ public sealed class SalesShipmentRequestService(
         {
             result = await requests.ChangeShipmentRequestsAsync(envelope, requestHash, commandName, orderId, orderLineId, line.UnitId,
                 (ledger, now) => change(ledger, line, shipped, scope.ActorId, expectedVersion, now), audit,
-                new SalesOrderVersionFence(orderId, draft.Version), cancellationToken);
+                new SalesOrderVersionFence(orderId, draft.Version), cancellationToken, determinationFence);
         }
         catch (SalesVersionConflictException exception)
         {

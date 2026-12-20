@@ -329,7 +329,8 @@ public interface ISalesContractCommitmentStore
     /// <see cref="SalesOrderVersionFence"/>); the increase commands pass none.</remarks>
     Task<SalesContractCommitmentStoreResult?> ChangeCommitmentAsync(SalesDraftWriteEnvelope envelope, string requestHash,
         string commandName, Guid contractId, Action<SalesContractCommitment, DateTimeOffset> mutate, SalesDraftStateAudit audit,
-        SalesOrderVersionFence? orderFence = null, CancellationToken cancellationToken = default);
+        SalesOrderVersionFence? orderFence = null, CancellationToken cancellationToken = default,
+        IReadOnlyList<SalesShipmentRequestLedgerFence>? requestFences = null);
 
     Task RecordCommitmentRefusalAsync(SalesDraftWriteEnvelope envelope, string requestHash, string commandName, Guid contractId,
         SalesDraftTerminalRefusal refusal, CancellationToken cancellationToken = default);
