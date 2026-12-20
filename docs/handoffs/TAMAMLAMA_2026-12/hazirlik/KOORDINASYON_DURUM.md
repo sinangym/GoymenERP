@@ -1,0 +1,23 @@
+# Merkezi koordinasyon durumu
+
+Orchestration tutar. Son güncelleme 20 Aralık 2026 ~14.15 UTC. Sınır: toplam açık ≤22, aktif ≤13.
+İnceleme sütunu: **tam** = uçtaki ağacın tamamı; **fark** = yalnız son düzeltme farkı.
+
+| İş / PR | Uç | Durum | İnceleme | Bekleyen | Bağımlılık |
+|---|---|---|---|---|---|
+| Kalıcı aday (9 dosya) | uzakta yok | yerel | — | 21.01 A+E yayını | tren-13 7040b66c |
+| #1477 | a0bd4214 | açık | — | R10 tekil onay | — |
+| #1497 | 72e9a355 | açık | tam ×2 (72e9a355) | R10 tekil onay | — |
+| #1499 | 6e0e1487 | açık | — | üç seçimin kart dayanağı yok | — |
+| #1500 | a6256a6f | CI kırmızı | fark ×2 (fff772dc..a6256a6f) | finance.txt sınıf adı kökü | — |
+| #1501 | 8790547a | taslak | fark (→442ece2d) | AG-058-54 yerel düzeltme + 2 bağımsız inceleme | karar 13 |
+| #1502 | e75510a2 | CI iptal (C-01, C006) | — | ölçüm ajanı sonucu | — |
+| #1503 | 8fc071ce | açık | b5a058d0'da K3 CHANGES ×2 | 8fc071ce iki K3 inceleme; geri çekme kararı | #1500 |
+| #1439 | — | main bekliyor | — | 21 Ara tek işlem onayı | R10 |
+| İP-27 (#1483→#1486, #1491→#1489, #1450–#1455) | — | hazır beyanı | — | tekil değerlendirme 21.05 | — |
+| #1466 (AI) | — | taslak, durduruldu | — | yok (K-01) | — |
+| C/D/E | — | 21 Ara 06.00 açılış | — | kontrol sonrası başlama | tren-13 |
+| G/H | — | 22 Ara 06.00 açılış | — | kontrol sonrası başlama | #1451 (G ön yüz) |
+| F | — | açılmaz | — | O-4 | — |
+| O-5 | — | R15'te durur | — | — | — |
+| "Sayfalama ve GPT" yerel işi | uzak dal 42a7b9c5 | doğrulanmadı | — | salt okunur rapor | — |

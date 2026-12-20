@@ -134,3 +134,14 @@ Sinan'ın kararı: işi kalmayan oturumlar kapatılsın; Orchestration ana koord
 - SQL kapanışı oturumu Sinan'a ait politika sorularını yine Sinan'a sorabileceğini yazdı; tek kanal istendi. #1439 main squash'ı R10 tekil onayına bağlandı.
 - 14.01 UTC [B] SQL kapanışı oturumu: politika soruları yalnız Orchestration üzerinden; #1439 için 21 Ara ~06.00 UTC kontrol çıktısıyla tek işlem onayı isteyecek, onaysız squash yok.
 - 14.03 UTC #1503 yeni uç **8fc071ce61e559b97ab57b18e553df732f74344f** [İ]. [B] ikinci adım kapalı-başarısız (matris kimliği/sürümü değişmişse 422 second_step_unverifiable, ilk dayanak korunur, yazma yok); gün İstanbul; gerçek SQL 31 Ara 21.15Z → 2027-01-01; yerel izole sentetik 805/805; #1500 DI sahici kayıtlarla; eşzamanlı fiş testi P3 açık; eski/yeni matris seçimi yapılmadı. [İ] 8fc071ce finance.txt 304–305 hâlâ uygunsuz sınıf adında → CI kökü çözülmedi; sahibe bildirildi. 14.02 kararlarının bu uçta olup olmadığı ve kapalı-başarısız beyanın çıkış yolu soruldu.
+
+## 14. Danışman metni §6 uygulaması (20 Ara ~14.08–14.15 UTC)
+
+- [K] Sınır 22 açık / 13 aktif (KARARLAR eki). İki açılış tetikleyicisi buna ve "kontrolsüz geliştirme yok" satırına güncellendi (14.10).
+- [Ç] Bildirimler teslim edildi: AI sipariş formu (yeniden başlatma izni değil), masraf (maker≠checker eşleme değişikliğinde de kapalı; matris; #1500 kökü), Finans (yalnız yerel; iki bağımsız inceleme; dokuz dosya ≠ #1501 zinciri).
+- [İ] Geri çekme incelemesi, #1503 8fc071ce `FinanceExpenseClaimServiceV1.cs`:
+  - Geri çekme: Taslak, Gönderildi, İlk onaylı → Geri çekildi (son durum). Yetki: beyan sahibi çalışan ya da yönetim yetkilisi (`CanAccessAsync` 485–493).
+  - Taslağa dönüş ve yeniden gönderim yolu yok; gönderim yalnız Taslak'tan.
+  - Fiş kilidi (`ReceiptReusedAsync` 441–453): geri çekilen beyan fişini tutar, yeni beyanda aynı fiş reddedilir.
+  - Sonuç: ikinci adımda kapalı-başarısız kalan beyanın masrafı yeniden beyan edilemez; çıkmaz. Seçenekler Sinan'a soruldu; cevap gelene dek masraf oturumu davranışı değiştirmez.
+- [İ] "Sayfalama ve GPT" oturumu arşivden çıkarıldı; salt okunur git durumu istendi. Uzak dal var; yerel iş korunmuş sayılmadı.

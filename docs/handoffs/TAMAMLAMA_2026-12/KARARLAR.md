@@ -277,3 +277,13 @@ Uygulama (alıntı dışında): işi biten oturum arşivlendi; açık oturumlara
 - İkinci onay adımında ret: "Yalnız kuraldaki rol (Önerilen)" — ikinci adımda onay da ret de yalnız kuraldaki rolden.
 - Kural ilk adım için rol belirtse de ilk onay: "Hayır, herkes (Önerilen)" — onay yetkisi olan ve beyan sahibi olmayan herkes; rol kısıtı yalnız ikinci adımda.
 Soru koordinatör oturumundan geldi (K3-A 6430486905). Ayrıntı `hazirlik/31` §13.
+
+### Ek — 20 Aralık 2026 ~14.08 UTC (Sinan'ın yapıştırdığı danışman metni §6; yeni set açılmadı) — oturum sınırı ve koordinasyon
+
+- Toplam açık oturum ≤22, eş zamanlı aktif çalışan ≤13; bekleyen ve aktif ayrı izlenir. Orchestration ana koordinatör.
+- C/D/E (21 Ara) ve G/H (22 Ara) takvimde açılabilir; bağımlılık, çalışma alanı çakışması ve aktif sınır kontrolü olmadan geliştirmeye başlamaz.
+- Finans yalnız yerel; push/PR yok; karar 13 korunur; yeni sürüme iki bağımsız inceleme; önceki dokuz dosyalık inceleme #1501 zincirinin tamamı sayılmaz.
+- Masraf: beyanı hazırlayan, çalışan–kullanıcı eşlemesi sonradan değişse de kendi beyanını onaylayamaz. Bekleyen beyan sessizce yeni matrise geçmez; uygulama değişikliği gerekiyorsa önce seçenekler Sinan'a sunulur.
+- #1500 CI kökü çözülür, #1503 yeniden doğrulanır; yerel yeşil tren kabulü değildir. #1439 tek işlem onayı sürer; İP-27 yedi PR tekil; O-5 başlamaz.
+- "ERP'de AI sipariş formu" oturumuna koordinatör bildirimi: AI işini yeniden başlatma izni değildir; CC-005 ve #1466'ya yeni işlem yok.
+Ayrıntı `hazirlik/31` §14; merkezi tablo `hazirlik/KOORDINASYON_DURUM.md`.
