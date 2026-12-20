@@ -837,6 +837,13 @@ public static class ErpPermissions
     public const string FinanceExpenseClaimsManage = "finance.expense-claims.manage";
 
     /// <summary>
+    /// İP-15 / FNS-D142 (Sinan #1189 7874130749, the name as decided): decides a submitted expense claim in Onaylarım. The
+    /// decider is never the claim's employee user, enterer, reviser or submitter (the service enforces it); the second step
+    /// and each step's roles come from the Settings approval matrix. Registered, not granted. Company-wide only. Not Critical.
+    /// </summary>
+    public const string FinanceExpenseClaimsApprove = "finance.expense-claims.approve";
+
+    /// <summary>
     /// FX-F (FNS-D157, FNS-D156, FNS-D144): propose and decide an offset of a party's receivable open item against the same
     /// party account's payable open item; no money movement. The preparer never approves (service rule). Registered,
     /// not granted. Company-wide only; not Critical; no seeded assignment.
@@ -2221,6 +2228,7 @@ public static class ErpPermissions
         FinancePartyBalanceTransfersRecord,
         FinanceExpenseClaimsSubmitOwn,
         FinanceExpenseClaimsManage,
+        FinanceExpenseClaimsApprove,
         FinancePartyOffsetsPropose,
         FinancePartyOffsetsApprove,
         FinanceBankStatementsImport,
@@ -2571,6 +2579,7 @@ public static class ErpPermissions
         FinancePartyBalanceTransfersRecord,
         FinanceExpenseClaimsSubmitOwn,
         FinanceExpenseClaimsManage,
+        FinanceExpenseClaimsApprove,
         FinancePartyOffsetsPropose,
         FinancePartyOffsetsApprove,
         FinanceBankStatementsImport,

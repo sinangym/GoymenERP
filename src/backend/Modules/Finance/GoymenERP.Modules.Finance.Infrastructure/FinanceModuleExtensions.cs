@@ -179,6 +179,8 @@ public static class FinanceModuleExtensions
         services.AddScoped<IWorkInboxSourceV1, WorkInbox.FinanceManualReceiptReversalWorkInboxSourceV1>();
         // E-35 (FNS-D207/D210): recorded cash receipts waiting for the second person (finance.manual-receipt.approve).
         services.AddScoped<IWorkInboxSourceV1, WorkInbox.FinanceCashReceiptWorkInboxSourceV1>();
+        // İP-15 3a-2: the expense claims waiting for their first or second decision (Onaylarım).
+        services.AddScoped<IWorkInboxSourceV1, WorkInbox.FinanceExpenseClaimWorkInboxSourceV1>();
         services.AddScoped<IWorkInboxSourceV1, WorkInbox.FinanceExpensePaymentWorkInboxSourceV1>();
         // FNS-D208/D210: recorded expense payments waiting for the second person (finance.expense-payment.approve).
         services.AddScoped<IWorkInboxSourceV1, WorkInbox.FinanceRecordedExpensePaymentWorkInboxSourceV1>();

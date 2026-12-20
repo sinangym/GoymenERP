@@ -3166,6 +3166,11 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
                         nameof(FinanceExpenseClaimRow.LastSavedAtUtc), nameof(FinanceExpenseClaimRow.SubmittedBy),
                         nameof(FinanceExpenseClaimRow.SubmittedAtUtc), nameof(FinanceExpenseClaimRow.WithdrawnBy),
                         nameof(FinanceExpenseClaimRow.WithdrawnAtUtc), nameof(FinanceExpenseClaimRow.WithdrawReason),
+                        nameof(FinanceExpenseClaimRow.FirstApprovedBy), nameof(FinanceExpenseClaimRow.FirstApprovedAtUtc),
+                        nameof(FinanceExpenseClaimRow.ApprovedBy), nameof(FinanceExpenseClaimRow.ApprovedAtUtc),
+                        nameof(FinanceExpenseClaimRow.RejectedBy), nameof(FinanceExpenseClaimRow.RejectedAtUtc),
+                        nameof(FinanceExpenseClaimRow.RejectionReason), nameof(FinanceExpenseClaimRow.ApprovalPolicyId),
+                        nameof(FinanceExpenseClaimRow.ApprovalPolicyVersion),
                     ],
                     _ => [],
                 };

@@ -41,8 +41,10 @@ public static class FinanceExpenseClaimLimitsV1
 }
 
 /// <summary>
-/// The states of a claim in this slice. A draft is revised freely by its enterer; a submitted claim waits for its decision
-/// and changes no more; a draft or a submitted claim not yet decided can be withdrawn (it is kept, never deleted).
+/// The states of a claim. A draft is revised freely by its enterer; a submitted claim waits for its first decision and
+/// changes no more. <c>FirstApproved</c>: the Settings approval matrix asks for a second step and the first approval is in.
+/// <c>Approved</c>: ready for payment ("ödemeye hazır"). <c>Rejected</c>: refused with a reason (terminal). A draft, a
+/// submitted or a first-approved claim can be withdrawn (it is kept, never deleted).
 /// </summary>
 [JsonConverter(typeof(JsonStringEnumConverter<FinanceExpenseClaimStatusV1>))]
 public enum FinanceExpenseClaimStatusV1
@@ -50,6 +52,9 @@ public enum FinanceExpenseClaimStatusV1
     Draft,
     Submitted,
     Withdrawn,
+    FirstApproved,
+    Approved,
+    Rejected,
 }
 
 /// <summary>Published problem codes of the expense claim routes.</summary>
@@ -66,6 +71,10 @@ public static class FinanceExpenseClaimCodesV1
     public const string ReceiptInvalid = "finance_expense_claim_receipt_invalid";
     public const string StatusInvalid = "finance_expense_claim_status_invalid";
     public const string NotFound = "finance_expense_claim_not_found";
+    /// <summary>The decider is the claim's employee, its enterer, a reviser, its submitter or the first approver.</summary>
+    public const string DeciderExcluded = "finance_expense_claim_decider_excluded";
+    /// <summary>The Settings approval matrix names other roles for this step than the decider's approval grant carries.</summary>
+    public const string ApproverRoleMismatch = "finance_expense_claim_approver_role_mismatch";
     public const string Unavailable = "finance_expense_claim_unavailable";
 }
 
@@ -101,6 +110,11 @@ public sealed record SaveFinanceExpenseClaimDraftV1(
 
 /// <summary>Submits a draft (every line needs its receipt) or withdraws a draft / undecided claim, against its version.</summary>
 public sealed record ChangeFinanceExpenseClaimStateV1(Guid ClaimId, string ExpectedVersion, string Reason);
+
+/// <summary>
+/// One decision on a submitted or first-approved claim (Onaylarım). An approval carries no reason; a rejection carries one.
+/// </summary>
+public sealed record DecideFinanceExpenseClaimV1(Guid ClaimId, string ExpectedVersion, bool Approve, string? Reason);
 
 public sealed record FinanceExpenseClaimLineViewV1(
     int LineNo,
@@ -190,6 +204,15 @@ public interface IFinanceExpenseClaimServiceV1
 
     Task<FinanceExpenseClaimCommandResultV1> WithdrawAsync(FinanceContext context, CommandMetadata metadata,
         ChangeFinanceExpenseClaimStateV1 request, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Approves or rejects a waiting claim under <see cref="FinanceExpenseClaimPermissionsV1.Approve"/> (Sinan 7874130749). The
+    /// decider is never the claim's employee user, its enterer, a reviser, its submitter or (second step) the first
+    /// approver. The second step and the roles of each step come from the Settings approval matrix; an unconfigured matrix
+    /// means one step.
+    /// </summary>
+    Task<FinanceExpenseClaimCommandResultV1> DecideAsync(FinanceContext context, CommandMetadata metadata,
+        DecideFinanceExpenseClaimV1 request, CancellationToken cancellationToken);
 }
 
 /// <summary>One employee as Finance sees it through the Organization owner (minimal data).</summary>

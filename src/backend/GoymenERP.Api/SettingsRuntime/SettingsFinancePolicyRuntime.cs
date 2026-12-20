@@ -68,7 +68,9 @@ public sealed class SettingsFinancePolicyReferences(IIdentityFinancePolicyRoleRe
             (FinanceAction.CommitCashTransfer, "Kasa/banka virman kaydı"), (FinanceAction.RecordCollateral, "Teminat kaydı"),
             (FinanceAction.ProposeOpeningBalance, "Açılış bakiyesi önerisi"), (FinanceAction.ApproveOpeningBalance, "Açılış bakiyesi onayı"),
             (FinanceAction.ProposeCredit, "Kredi önerisi"), (FinanceAction.ApproveCredit, "Kredi onayı"),
-            (FinanceAction.RecordPartyBalanceTransfer, "Cari bakiye aktarımı")
+            (FinanceAction.RecordPartyBalanceTransfer, "Cari bakiye aktarımı"),
+            // İP-15 3a-2 (Sinan #1189 7874130749): the matrix names the second step (and the roles) of a claim approval.
+            (FinanceAction.ApproveExpenseClaim, "Masraf beyanı onayı")
         ];
         var rows = source.Select(x => new SettingsFinanceOperationReferenceV1(FinancePermissionPort.NameOf(x.Action) ?? string.Empty, x.Name)).ToArray();
         if (rows.Any(x => !ErpPermissions.IsKnown(x.Permission))) throw new SettingsPrerequisiteException(SettingsFinancePolicyCodesV1.Unavailable);

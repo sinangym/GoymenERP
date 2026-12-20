@@ -1,0 +1,227 @@
+using System.Globalization;
+using System.Text.Json;
+using GoymenERP.BuildingBlocks.Security;
+using GoymenERP.BuildingBlocks.Work;
+using GoymenERP.Modules.Finance.Contracts;
+using GoymenERP.Modules.Finance.Infrastructure.Persistence;
+using GoymenERP.Modules.Settings.Application.Contracts.V1;
+using Microsoft.EntityFrameworkCore;
+
+namespace GoymenERP.Modules.Finance.Infrastructure;
+
+/// <summary>
+/// İP-15 3a-2 (Sinan #1189 7874130749): the decision on a submitted claim, under
+/// <see cref="FinanceExpenseClaimPermissionsV1.Approve"/> (company-wide, granted to no role here).
+/// <list type="bullet">
+/// <item><b>Maker ≠ checker</b>: the decider is never the claim employee's linked ERP user, its enterer, anyone whose draft
+/// save succeeded (a reviser), its submitter or, at the second step, the first approver.</item>
+/// <item><b>Steps</b>: the Settings approval matrix of the operation <c>finance.expense-claims.approve</c> for the claim
+/// currency, read on the submission day. A rule applies when the claim total reaches its threshold (inclusive, GOV-D16).
+/// An applicable step-2 rule asks for a second approval; an applicable rule of a step limits that step to the roles it
+/// names (ASSUMPTION-IP15-EC-2: the rule's role is matched against the decider's approval grant). No configured matrix
+/// (<c>settings_finance_policy_not_configured</c>) means one step by any holder; any other unavailable answer refuses
+/// (503) rather than guessing.</item>
+/// <item><b>Result</b>: <c>Approved</c> is "ready for payment"; <c>Rejected</c> carries a reason and is terminal.</item>
+/// </list>
+/// </summary>
+public sealed partial class FinanceExpenseClaimServiceV1
+{
+    internal const string DecideCommand = "finance.expense-claim.decide.v1";
+    internal const string SaveDraftCommandName = SaveCommand;
+
+    public async Task<FinanceExpenseClaimCommandResultV1> DecideAsync(FinanceContext context, CommandMetadata metadata,
+        DecideFinanceExpenseClaimV1 request, CancellationToken cancellationToken)
+    {
+        if (await ApproverAsync(context, cancellationToken) is { } refusal) return Refused(refusal);
+        var reason = request?.Reason?.Trim();
+        if (!KeyValid(metadata) || request is null || request.ClaimId == Guid.Empty
+            || !TryVersion(request.ExpectedVersion, out var expected)
+            || (request.Approve
+                ? request.Reason is not null
+                : reason is null || reason.Length is 0 or > FinanceExpenseClaimLimitsV1.ReasonMaximumLength
+                    || reason.Any(char.IsControl)))
+            return Refused(CommandOutcome.ValidationFailed, FinanceExpenseClaimCodesV1.RequestInvalid);
+        var keyHash = FinanceCommandKeys.Hash(metadata.IdempotencyKey);
+        var payload = Hash(new { Command = DecideCommand, request.ClaimId, Expected = expected, request.Approve, Reason = reason });
+        return await FinanceTreasuryTransaction.ExecuteAsync(database,
+            () => DecideCoreAsync(context, metadata, request, expected, reason, keyHash, payload, cancellationToken),
+            () => Task.FromResult(Refused(CommandOutcome.Unavailable, FinanceExpenseClaimCodesV1.Unavailable)),
+            auditOwner, cancellationToken);
+    }
+
+    private async Task<FinanceExpenseClaimCommandResultV1> DecideCoreAsync(FinanceContext context, CommandMetadata metadata,
+        DecideFinanceExpenseClaimV1 request, long expected, string? reason, string keyHash, string payload,
+        CancellationToken cancellationToken)
+    {
+        var prior = await database.ExpenseClaimCommands.AsNoTracking()
+            .SingleOrDefaultAsync(x => x.CommandName == DecideCommand && x.IdempotencyKeyHash == keyHash, cancellationToken);
+        if (prior is not null)
+        {
+            if (await ApproverAsync(context, cancellationToken) is { } late) return Refused(late);
+            if (prior.ActorId != context.ActorId || prior.PayloadHash != payload) return Refused(CommandOutcome.IdempotencyConflict);
+            try
+            {
+                return (JsonSerializer.Deserialize<FinanceExpenseClaimCommandResultV1>(prior.ResultJson, Json)
+                    ?? throw new JsonException()) with { Replayed = true };
+            }
+            catch (JsonException)
+            {
+                return Refused(CommandOutcome.Unavailable, FinanceExpenseClaimCodesV1.Unavailable);
+            }
+        }
+
+        var row = await database.ExpenseClaims.SingleOrDefaultAsync(x => x.Id == request.ClaimId, cancellationToken);
+        if (row is null) return Refused(CommandOutcome.ValidationFailed, FinanceExpenseClaimCodesV1.NotFound);
+        if (row.Version != expected) return Refused(CommandOutcome.VersionConflict);
+        var step = row.Status switch
+        {
+            FinanceExpenseClaimStatuses.Submitted => 1,
+            FinanceExpenseClaimStatuses.FirstApproved => 2,
+            _ => 0,
+        };
+        if (step == 0) return Refused(CommandOutcome.ValidationFailed, FinanceExpenseClaimCodesV1.StatusInvalid);
+        var excluded = await ExcludedDecidersAsync(database, row, cancellationToken);
+        if (excluded.Any(actor => WorkInboxRulesV1.SameUser(actor, context.ActorId)))
+            return Refused(CommandOutcome.Denied, FinanceExpenseClaimCodesV1.DeciderExcluded);
+
+        var next = FinanceExpenseClaimStatuses.Rejected;
+        Guid? policyId = row.ApprovalPolicyId;
+        long? policyVersion = row.ApprovalPolicyVersion;
+        if (request.Approve)
+        {
+            var matrix = await MatrixAsync(context.CompanyId, row, cancellationToken);
+            if (matrix is null) return Refused(CommandOutcome.Unavailable, FinanceExpenseClaimCodesV1.Unavailable);
+            var stepRules = matrix.Applicable(step);
+            if (stepRules.Count > 0)
+            {
+                var roles = permissions.RoleCodesOf(FinanceAction.ApproveExpenseClaim);
+                if (!stepRules.Any(rule => roles.Contains(rule.ApproverRoleCode, StringComparer.Ordinal)))
+                    return Refused(CommandOutcome.Denied, FinanceExpenseClaimCodesV1.ApproverRoleMismatch);
+            }
+
+            next = step == 1 && matrix.Applicable(2).Count > 0
+                ? FinanceExpenseClaimStatuses.FirstApproved
+                : FinanceExpenseClaimStatuses.Approved;
+            policyId = matrix.PolicyId;
+            policyVersion = matrix.PolicyVersion;
+        }
+
+        var employee = await employees.GetAsync(context.CompanyId, row.EmployeeId, cancellationToken);
+        if (employee.Employee is null) return Refused(CommandOutcome.Unavailable, FinanceExpenseClaimCodesV1.Unavailable);
+        var lines = await database.ExpenseClaimLines.AsNoTracking()
+            .Where(x => x.ClaimId == row.Id && x.Revision == row.LinesRevision).OrderBy(x => x.LineNo)
+            .ToListAsync(cancellationToken);
+        if (await ApproverAsync(context, cancellationToken) is { } lateRefusal) return Refused(lateRefusal);
+
+        var before = JsonSerializer.Serialize(Image(row), Json);
+        var now = clock.GetUtcNow();
+        row.Version = checked(row.Version + 1);
+        row.Status = next;
+        row.ApprovalPolicyId = policyId;
+        row.ApprovalPolicyVersion = policyVersion;
+        switch (next)
+        {
+            case FinanceExpenseClaimStatuses.FirstApproved:
+                row.FirstApprovedBy = context.ActorId;
+                row.FirstApprovedAtUtc = now;
+                break;
+            case FinanceExpenseClaimStatuses.Approved:
+                row.ApprovedBy = context.ActorId;
+                row.ApprovedAtUtc = now;
+                break;
+            default:
+                row.RejectedBy = context.ActorId;
+                row.RejectedAtUtc = now;
+                row.RejectionReason = reason;
+                break;
+        }
+
+        var (eventName, action) = next switch
+        {
+            FinanceExpenseClaimStatuses.FirstApproved => ("finance.expense-claim.first-approved.v1", "FirstApprove"),
+            FinanceExpenseClaimStatuses.Approved => ("finance.expense-claim.approved.v1", "Approve"),
+            _ => ("finance.expense-claim.rejected.v1", "Reject"),
+        };
+        return await CompleteAsync(context,
+            (FinanceExpenseClaimPermissionsV1.Approve, permissions.RoleCodesOf(FinanceAction.ApproveExpenseClaim)), metadata,
+            DecideCommand, keyHash, payload, row, eventName, action, row.Version - 1, before,
+            Present(row, lines, employee.Employee), reason ?? (step == 1 ? "Masraf beyanı onaylandı" : "Masraf beyanı ikinci onayı"),
+            cancellationToken);
+    }
+
+    /// <summary>Fresh measurement of the approve name in the request's own company and actor.</summary>
+    private async Task<CommandOutcome?> ApproverAsync(FinanceContext context, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!Same(context)) return CommandOutcome.Denied;
+        var decision = await permissions.CheckAsync(context, FinanceAction.ApproveExpenseClaim, null, cancellationToken);
+        if (!Same(context)) return CommandOutcome.Denied;
+        return decision switch
+        {
+            PermissionDecision.Allowed => null,
+            PermissionDecision.Unavailable => CommandOutcome.Unavailable,
+            _ => CommandOutcome.Denied,
+        };
+    }
+
+    /// <summary>
+    /// The people who may not decide this claim: the employee's linked user, the enterer, every successful draft saver,
+    /// the submitter and (once given) the first approver. Ordinal and distinct.
+    /// </summary>
+    internal static async Task<IReadOnlyList<string>> ExcludedDecidersAsync(FinanceDbContext db, FinanceExpenseClaimRow row,
+        CancellationToken cancellationToken)
+    {
+        var revisers = await db.ExpenseClaimCommands.AsNoTracking()
+            .Where(x => x.CompanyId == row.CompanyId && x.ClaimId == row.Id && x.CommandName == SaveCommand)
+            .Select(x => x.ActorId)
+            .ToListAsync(cancellationToken);
+        return new[] { row.PreparedBy, row.SubmittedBy, row.FirstApprovedBy, row.EmployeeUserId?.ToString("D") }
+            .Concat(revisers)
+            .Where(actor => !string.IsNullOrWhiteSpace(actor))
+            .Select(actor => actor!)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+    }
+
+    internal sealed record ApprovalMatrix(Guid? PolicyId, long? PolicyVersion, decimal Total,
+        IReadOnlyList<SettingsFinanceApprovalRuleV1> Rules)
+    {
+        public IReadOnlyList<SettingsFinanceApprovalRuleV1> Applicable(int step) => Rules
+            .Where(rule => rule.ApprovalStep == step
+                && decimal.Parse(rule.AmountThreshold, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture) <= Total)
+            .ToArray();
+    }
+
+    /// <summary>
+    /// The Settings matrix for this claim: rules of the approve operation in the claim currency on the submission day. Null
+    /// when the owner cannot answer (other than "not configured") or a stored threshold is not a plain decimal.
+    /// </summary>
+    internal async Task<ApprovalMatrix?> MatrixAsync(Guid companyId, FinanceExpenseClaimRow row, CancellationToken cancellationToken)
+    {
+        if (row.SubmittedAtUtc is not { } submittedAt
+            || !decimal.TryParse(row.TotalText, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var total))
+            return null;
+        SettingsFinanceApprovalPolicyReadV1 read;
+        try
+        {
+            read = await approvals.GetAsync(companyId, FinanceExpenseClaimPermissionsV1.Approve, row.CurrencyId,
+                DateOnly.FromDateTime(submittedAt.UtcDateTime), cancellationToken);
+        }
+        catch (SettingsPrerequisiteException)
+        {
+            return null;
+        }
+
+        if (read is null) return null;
+        if (read.Outcome == SettingsFinancePolicyReadOutcomeV1.Unavailable)
+            return read.Reason == SettingsFinancePolicyCodesV1.NotConfigured ? new ApprovalMatrix(null, null, total, []) : null;
+        if (read.Outcome != SettingsFinancePolicyReadOutcomeV1.Available || read.Policy is null || read.Rules is null) return null;
+        var rules = read.Rules.Where(rule => rule.OperationPermission == FinanceExpenseClaimPermissionsV1.Approve
+            && rule.CurrencyId == row.CurrencyId).ToArray();
+        if (rules.Any(rule => rule.ApprovalStep is not (1 or 2) || string.IsNullOrWhiteSpace(rule.ApproverRoleCode)
+                || !decimal.TryParse(rule.AmountThreshold, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out _)))
+            return null;
+        return new ApprovalMatrix(read.Policy.PolicyId, read.Policy.Version, total, rules);
+    }
+}
