@@ -54,8 +54,12 @@ public sealed partial class WorkDecisionHostV1
         await RequireDecisionAuthorityAsync(ExpenseClaim, FinanceExpenseClaimPermissionsV1.Approve, snapshot.CompanyId, actor, token);
         if (result is null || !Enum.IsDefined(result.Outcome)) throw new WorkDecisionException(503);
         if (result.Outcome != CommandOutcome.Succeeded)
+            // The maker ≠ checker and second-step role refusals are business rules of this claim, decided before any save: they
+            // are a 422 here, so Onaylarım can explain them (a 403 of this kind is ambiguous: the post-commit fence answers it too).
             throw new WorkDecisionException(result.Outcome switch
             {
+                CommandOutcome.Denied when result.Code is FinanceExpenseClaimCodesV1.DeciderExcluded
+                    or FinanceExpenseClaimCodesV1.ApproverRoleMismatch => 422,
                 CommandOutcome.Denied => 403, CommandOutcome.Unavailable => 503,
                 CommandOutcome.VersionConflict or CommandOutcome.IdempotencyConflict => 409, _ => 422,
             }, result.Code, result.Replayed, result.OriginalCorrelationId);

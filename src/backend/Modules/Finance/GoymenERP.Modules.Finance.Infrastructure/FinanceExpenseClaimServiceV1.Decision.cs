@@ -99,18 +99,18 @@ public sealed partial class FinanceExpenseClaimServiceV1
         var next = FinanceExpenseClaimStatuses.Rejected;
         Guid? policyId = row.ApprovalPolicyId;
         long? policyVersion = row.ApprovalPolicyVersion;
+        IReadOnlyList<SettingsFinanceApprovalRuleV1>? secondRules = null;
         if (request.Approve || step == 2)
         {
             var matrix = await MatrixAsync(context.CompanyId, row, cancellationToken);
             if (matrix is null) return Refused(CommandOutcome.Unavailable, FinanceExpenseClaimCodesV1.Unavailable);
             if (step == 2)
             {
-                var secondRules = matrix.Applicable(2);
+                secondRules = matrix.Applicable(2);
                 if (matrix.PolicyId is null || matrix.PolicyId != row.ApprovalPolicyId
                     || matrix.PolicyVersion != row.ApprovalPolicyVersion || secondRules.Count == 0)
                     return Refused(CommandOutcome.ValidationFailed, FinanceExpenseClaimCodesV1.SecondStepUnverifiable);
-                var roles = permissions.RoleCodesOf(FinanceAction.ApproveExpenseClaim);
-                if (!secondRules.Any(rule => roles.Contains(rule.ApproverRoleCode, StringComparer.Ordinal)))
+                if (!HoldsRuleRole(secondRules))
                     return Refused(CommandOutcome.Denied, FinanceExpenseClaimCodesV1.ApproverRoleMismatch);
             }
 
@@ -128,6 +128,9 @@ public sealed partial class FinanceExpenseClaimServiceV1
             .Where(x => x.ClaimId == row.Id && x.Revision == row.LinesRevision).OrderBy(x => x.LineNo)
             .ToListAsync(cancellationToken);
         if (await ApproverAsync(context, cancellationToken) is { } lateRefusal) return Refused(lateRefusal);
+        // The late measurement may carry other roles: the second step's rule role is matched again right before the save.
+        if (secondRules is not null && !HoldsRuleRole(secondRules))
+            return Refused(CommandOutcome.Denied, FinanceExpenseClaimCodesV1.ApproverRoleMismatch);
 
         var before = JsonSerializer.Serialize(Image(row), Json);
         var now = clock.GetUtcNow();
@@ -163,6 +166,13 @@ public sealed partial class FinanceExpenseClaimServiceV1
             DecideCommand, keyHash, payload, row, eventName, action, row.Version - 1, before,
             Present(row, lines, employee.Employee), reason ?? (step == 1 ? "Masraf beyanı onaylandı" : "Masraf beyanı ikinci onayı"),
             cancellationToken);
+    }
+
+    /// <summary>Whether the last measurement of the approve name carries a role named by one of <paramref name="rules"/>.</summary>
+    private bool HoldsRuleRole(IReadOnlyList<SettingsFinanceApprovalRuleV1> rules)
+    {
+        var roles = permissions.RoleCodesOf(FinanceAction.ApproveExpenseClaim);
+        return rules.Any(rule => roles.Contains(rule.ApproverRoleCode, StringComparer.Ordinal));
     }
 
     /// <summary>Fresh measurement of the approve name in the request's own company and actor.</summary>

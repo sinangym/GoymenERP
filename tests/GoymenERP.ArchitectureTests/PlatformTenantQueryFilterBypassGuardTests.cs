@@ -432,7 +432,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // and inbox, concurrent approvals), ordinal-sorted; actual SQL run locally (f9192542 -> 79db7466).
                 // İP-15 return to draft (Sinan, 20 December): +1 SQL fact, ordinal-sorted; actual SQL run locally
                 // (79db7466 -> 526ff4d9).
-                "526ff4d902d84ac64d8cc88a34ecfaea26a0575bf0d21c97bd892bae266f2802",
+                // İP-15 3a-2 K3 P2: +1 SQL fact (late rule role), ordinal-sorted; actual SQL run locally (526ff4d9 -> 2deee375).
+                "2deee375cb4e2531027178d7f7fa9eb4c3bba2b5bee2be19658b395d4e8824fe",
 
             // identity
             // SY-01/SY-02: +2 IdentityAccessViewSqlServerRelationalAcceptanceTests facts (b159330c… -> a521143a…).
@@ -2729,7 +2730,10 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // tren-8 combined tree (FinanceModuleExtensions): re-fingerprinted on the train head (dd1a498e -> 0ee08b30).
                         // tren-9 combined tree (FinanceModuleExtensions, #1307/#1317/#1325/#1326/#1333): re-fingerprinted on the train head (0ee08b30 -> 7d2e45ae).
                         // E-35 Onaylarım: registers FinanceCashReceiptWorkInboxSourceV1; no database API added (5f03863d -> 566b7e2e).
-                        "566b7e2ebe072dbd87c3d7ea4f09306384a94b146318dc3ec090051d3efdcc48",
+                        // İP-15: registers the expense claim service, Work inbox source and its ports on top of the base's
+                        // expense payment record-first registrations; no database API added, re-derived with guard_fingerprint.py
+                        // on this tree (566b7e2e -> 5b070e1c).
+                        "5b070e1c3c4397dbdf038fca228ac009e966440d7f2f5ff3836f2fa31debb486",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["EnsureCreatedAsync"] = 1,

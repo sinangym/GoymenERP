@@ -298,6 +298,30 @@ public sealed partial class FinanceExpenseClaimSqlServerRelationalAcceptanceTest
     }
 
     [SqlServerFact]
+    public async Task Losing_the_rule_role_before_the_save_refuses_the_second_step_and_stores_nothing()
+    {
+        await using var run = await Run.StartAsync();
+        run.Matrix = Matrix(("SENTETIK-MUDUR", 2, "10"));
+        var claimId = await SubmittedOwnClaimAsync(run, "late-role");
+        await using (var first = run.Open(ApproverA, [Approve], ["SENTETIK"]))
+            Assert.Equal(FinanceExpenseClaimStatusV1.FirstApproved, (await first.Service.DecideAsync(first.Context,
+                new("SENTETIK-lr-1"), new(claimId, "2", true, null), default)).Resource!.Status);
+        const string decided = "SELECT COUNT(*) FROM finance.ExpenseClaimCommands WHERE CommandName = N'finance.expense-claim.decide.v1'";
+        var before = await run.ScalarAsync<int>(decided);
+
+        // The first measurement carries the rule role; the one right before the save does not (approve and reject).
+        foreach (var approve in new[] { true, false })
+        {
+            await using var manager = run.OpenWithRolesLater(ManagerUser, [Approve], ["SENTETIK-MUDUR"], ["SENTETIK"], 1);
+            var answer = await manager.Service.DecideAsync(manager.Context, new($"SENTETIK-lr-{approve}"),
+                new(claimId, "3", approve, approve ? null : "SENTETIK ret"), default);
+            Assert.Equal((CommandOutcome.Denied, FinanceExpenseClaimCodesV1.ApproverRoleMismatch), (answer.Outcome, answer.Code));
+        }
+        Assert.Equal(before, await run.ScalarAsync<int>(decided));
+        Assert.Equal(3L, await run.ScalarAsync<long>($"SELECT Version FROM finance.ExpenseClaims WHERE Id = '{claimId}'"));
+    }
+
+    [SqlServerFact]
     public async Task Two_concurrent_approvals_of_the_same_claim_store_one_decision()
     {
         await using var run = await Run.StartAsync();

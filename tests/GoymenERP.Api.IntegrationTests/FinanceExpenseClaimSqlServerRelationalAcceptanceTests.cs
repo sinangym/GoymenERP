@@ -292,11 +292,16 @@ public sealed partial class FinanceExpenseClaimSqlServerRelationalAcceptanceTest
         public Scope Open(Guid actor, string[] granted, string[] roles, Guid? companyId = null) =>
             Open(actor, granted, roles, null, 0, companyId);
 
+        /// <summary><paramref name="afterRoles"/>: the roles the grant carries once <paramref name="afterChecks"/> checks were answered.</summary>
+        public Scope OpenWithRolesLater(Guid actor, string[] granted, string[] roles, string[] afterRoles, int afterChecks) =>
+            Open(actor, granted, roles, null, afterChecks, null, afterRoles);
+
         /// <summary><paramref name="after"/>: the names still granted once <paramref name="afterChecks"/> checks were answered.</summary>
         public Scope Open(Guid actor, string[] granted, string[]? after, int afterChecks, Guid? companyId = null) =>
             Open(actor, granted, ["SENTETIK"], after, afterChecks, companyId);
 
-        private Scope Open(Guid actor, string[] granted, string[] roles, string[]? after, int afterChecks, Guid? companyId)
+        private Scope Open(Guid actor, string[] granted, string[] roles, string[]? after, int afterChecks, Guid? companyId,
+            string[]? afterRoles = null)
         {
             var company = new CompanyContext(); company.Set(companyId ?? Company);
             var collector = new AuditEventCollector(); var user = new User(actor.ToString("D"), company.CompanyId);
@@ -304,7 +309,7 @@ public sealed partial class FinanceExpenseClaimSqlServerRelationalAcceptanceTest
                 sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", FinanceDbContext.Schema))
                 .AddInterceptors(new AuditSaveChangesInterceptor(collector, company)).Options;
             var db = new FinanceDbContext(options, company);
-            var authority = new Authority(granted, roles, after, afterChecks);
+            var authority = new Authority(granted, roles, after, afterChecks, afterRoles);
             var permissions = new FinancePermissionPort(authority, company, user);
             var context = new FinanceContext(company.CompanyId, user.UserId, "SENTETIK-expense-claim", null);
             var service = new FinanceExpenseClaimServiceV1(db, company, user, permissions, new Employees(this), new Receipts(this),
@@ -364,15 +369,18 @@ public sealed partial class FinanceExpenseClaimSqlServerRelationalAcceptanceTest
         }
     }
 
-    private sealed class Authority(string[] granted, string[] roles, string[]? after, int afterChecks) : IErpAuthorityRevalidationService
+    private sealed class Authority(string[] granted, string[] roles, string[]? after, int afterChecks, string[]? afterRoles = null)
+        : IErpAuthorityRevalidationService
     {
         private int checks;
 
         public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken token = default)
         {
-            var names = after is not null && checks++ >= afterChecks ? after : granted;
+            var late = (after is not null || afterRoles is not null) && checks++ >= afterChecks;
+            var names = late && after is not null ? after : granted;
+            var held = late && afterRoles is not null ? afterRoles : roles;
             return Task.FromResult(names.Contains(permission)
-                ? new PermissionScope(true, true, new HashSet<string>(roles), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>())
+                ? new PermissionScope(true, true, new HashSet<string>(held), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>())
                 : PermissionScope.Denied);
         }
     }
