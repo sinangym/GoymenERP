@@ -511,3 +511,10 @@ Sinan'ın kararı: işi kalmayan oturumlar kapatılsın; Orchestration ana koord
   - Yerel SQL: R18, S5, S16 yarışı, S3/S2, S7 5/5; S31 2/2; S15 2/2. Bu yerel kanıttır, tren CI'ının yerine geçmez.
   - Mimari: 4 parmak izi kırmızı (tren başında pinlenecek).
 - 21.03 [İ] Sapma kaydedildi: Sinan'ın 20.11 duraklaması ve 20.34 hatırlatması aşıldı. Push onayı verilmedi. A2'ye dur talimatı verildi; yerel commit'ler korunuyor.
+
+### Ek — 20 Ara 21.25 UTC (R10 tetikleyicisi 21.05; A2 son durum)
+
+- [Ç] `claude/tren-13-k3-1445-aday` = 3b057dd9 (ağaç b33909c1); ebeveyn 8fcf3a8c (A: finance.txt'e beş RecordFirst fact) → ebeveyni 7040b66c (= `claude/tren-13` başı). Tabana fark: 5 dosya, +19/−12 (finance.txt, recovery üretici/şema/test, release manifest testi). Aday PR'ı yok; bu SHA'da koşu yok (0). Yayın makbuzu tren oturumundan henüz gelmedi; yukarıdaki salt-okuma doğrulamasıdır.
+- [İ] #1441 başı 68cd81f9 (19 Ara 17.15); 21.05'ten sonra B/C commit'i görünmüyor. #1465 16 Ara'da merge edilmiş; "üç AI kaydı" ayrı doğrulanmadı. d730abb3 ölçümleri birleşik ağaca aktarılmadı. 21.05 kuyruk değerlendirmesi aday yayımından ayrı tutulur; birleştirme emri değildir, duraklama sürdüğü için işlenmedi. #1500/#1503 adaya alınmadı. Finans inceleme dalı adı kesin belirlenemedi; okunmadı.
+- [B] A2 21.09'da durdu: yerel cf7b7f9, uzak 3bd885a1, push yok, ağaç temiz, SQL container silindi. 20.11/20.33 duraklama mesajlarını uzun tur yüzünden 21.09'da okuduğunu bildirdi; madde 2–4 bu arada yapıldı (sapma kaydı). Madde 4 (S30): kod gerekmedi; sevkli talimat iptal edilemiyor, kısmi sevkli sipariş kapanışla biter; artık yarış (son okuma–iptal arası açılan talimat) ve Logistics'in iptal edilmiş siparişe sevki reddi doğrulanmadı.
+- [B] A2 açık soruları: (1) 3bd885a1→cf7b7f9 normal push onayı ("devam" sonrası); (2) S29 "doğrulanmış birim dönüşümü" kaynağı (aday Product IProductPurchaseUnitConversionV1, kaydı yasak dosyalarda) — şu an adaptör yok, başka birimdeki sevkte fail-closed.
