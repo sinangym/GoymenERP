@@ -355,3 +355,6 @@ Sinan'ın kararı: işi kalmayan oturumlar kapatılsın; Orchestration ana koord
   - Tutar olarak fişin kayıtlı TL borç toplamı kullanılır.
 - 19.12 [İ] Sinan'a bildirildi: accounting.journal.gm-approve iznine rol verilmezse, GM onayı gereken fiş kesinleşemez. Bu bir insan kapısı.
 - 19.19 [B] Mikro: K1c'nin yeni yerel head'i 7525cd88. S27 atfı, testler ve P3 düzeltmelerini içeriyor. İki delta incelemesi sürüyor. K1d, bu commit'i merge ile alacak; o merge ayrıca incelenecek.
+- 19.20 [Ç] A, S16 dalına f4a6ada8'i onaylı olarak push etti; ls-remote ile doğrulandı.
+- 19.21 [KA] S17 b54e8ab5 iki tam K3 incelemesinden APPROVE aldı (A review-s17-a, B review-s17-b2). Açık P0–P2 yok; P3'ler takip listesinde. Tren-14 listesine #1484'ün arkasından aday.
+- 19.21 [B] UX, Sales entegrasyon dalına f4a6ada8'i yerelde merge etti (bdefd3c8). Push için onay bekliyor.
