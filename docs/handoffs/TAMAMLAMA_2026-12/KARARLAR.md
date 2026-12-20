@@ -403,7 +403,7 @@ Ayrıntı `hazirlik/31` §14; merkezi tablo `hazirlik/KOORDINASYON_DURUM.md`.
   - AG-020 aile taslağı ve AG-042 emanet kabul usulü Sinan'ın onayına sunulacak.
 - §11 baskı: a, a, a, a önerisi; 10 yıllık saklama, belge saklama politikasıyla birlikte insan onayı bekler.
 
-## Ek — 20 Aralık 2026 ~18.50 UTC: ikinci soru dosyası cevapları (hazirlik/35)
+## Ek — 20 Aralık 2026 ~18.42 UTC: ikinci soru dosyası cevapları (hazirlik/35)
 
 [K] Sinan seçenek kartında "Üçünü de benimse" ve S27 için "Süreçle kapansın" seçeneklerini seçti. Her cevaptaki açıklama, kararın parçasıdır.
 
