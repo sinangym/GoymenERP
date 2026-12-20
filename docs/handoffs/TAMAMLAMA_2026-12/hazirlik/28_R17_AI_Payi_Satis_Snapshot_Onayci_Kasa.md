@@ -70,3 +70,27 @@ test önerisi, CK bulgusu), Finans (10/11, R8 farkı, #1501 taslak), mutabakat/M
 baskı sınırları). Alındı teyitleri §5'e eklenecek.
 
 ## 5. Alındı ve sonraki ekler
+
+### 12.18 UTC — alındı teyitleri ve yanıtlar
+
+- **#1465 sahibi:** alındı, erişilebilir, bekliyor; kapsamı doğru özetledi (yalnız aday dalı, tren devrinden sonra; 4'te AiAskService,
+  5'te iki araç; kaynak ve normalizasyon doğrulaması; PR/AI ürün kodu yok; teslim sonrası bekleme).
+- **#1441 yazarı:** alındı; yalnız kaynak okudu, koşum yok. Üç Finans parmak izinin tek kaynağı #1445 `70b657cb71`: FinanceDbContext'e
+  ExpensePaymentRejections (CK_ExpensePaymentRejections_Shape, UX Payment, IX Account, şirket filtresi, FK Restrict, append-only) ve
+  ExpensePayment CK RecordApproval dalları + concurrency token; FinanceModuleExtensions'a iki DI kaydı; ExpensePaymentService
+  +69/−12, yeni okuma yalnız filtreli AsNoTracking, SqlClient değişmedi, 5→9 new( RecordApprovalView'un dört sonuç nesnesi.
+  IgnoreQueryFilters/ExecuteSql/FromSql eklenmemiş (beyan; inceleme kanıtı değil).
+- **Finans:** alındı; #1501 taslak. Kabul listesi görev kaydına yazıldı (bankada yalnız hazırlayan gönderir; tarihçe kısıtı yok;
+  türe göre iki teyit metni; doğrudan/Work eşliği testleri; Submission.cs pin; AG-058-54 ayrı). Uygulama ayrı yazım izni ve yeni
+  başta iki tam K3 incelemesi ister. **Yeni NEEDS-SINAN:** kasa tediyesinde de yalnız hazırlayan mı gönderir? (Finans önerisi:
+  bankayla aynı kural, yeni rol yok — öneri, karar değil.)
+- **B:** alındı; baskı tarafında kod değişikliği gerekmiyor (orijinal dekontlu kalıcı gönderim başına tek iş, dekontsuz baskı yok,
+  tekrar ikinci kopya üretmez, kasa tetiği yok). Finance outbox olayı ve abonelik bağlantısı B'de açık.
+- **Mutabakat/Mikro:** #1502 tek kök: guard uç adına bağlı, Work dağıtıcısını görmüyor; düzeltme yönü: beş V2 işlem, kasa tediyesinde
+  gerçek TreasuryKind, sınıflanmamış yazma ucunu kırmızı yapan ters yön koruması, otomatik tetik yalnız asOf = iş günü (GET yan
+  etkisini ayrı K3 komutuna taşıma önerisi). Varsayılan kapalı. Düzeltme sonrası iki tam inceleme.
+  **#1497 CI 50620741115 / iş 156197587276 nedeni (log):** `Reviewed risky C# compilation source surface drifted: expected
+  count=2140 … actual count=2153 …` → `Accepted recovery inventory could not be reproduced`. #1497 zinciri (M1+M1b+M1c+M2) 13
+  riskli kaynak ekliyor; GOV-D8 gereği pin tren başında üretilir. **Sonuç:** bu zincir trene girdiğinde kalıcı adayın 2.145'i
+  geçerliliğini yitirir; recovery sabitleri o birleşik ağaçta yeniden üretilmelidir (dokuz dosyalık adaya katılmaz).
+  "Fatura" → "açık kalem" düzeltmesi geliyor; yeni başta iki tam inceleme.
