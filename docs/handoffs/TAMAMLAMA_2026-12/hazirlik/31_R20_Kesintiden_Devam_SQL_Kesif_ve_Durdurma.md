@@ -157,3 +157,7 @@ Sinan'ın kararı: işi kalmayan oturumlar kapatılsın; Orchestration ana koord
   - (2) 3(A) doğrulandı: Banka, Kasa veya Cari kapalıyken ters kayıt reddi doğrudan uçta geçiyor, Onaylarım'da 423 alıyor. İki yol tutarsız.
   - (3) 3(B) çok gruplu yollar ve `party-ledger.read` için 403/423 farkı, NEEDS-SINAN 7885736810 madde 4'ün bilinen sonucu.
   - [İ] Plan uygun bulundu. 3(A) hizalamasının yönü mevcut karar ya da README dayanağıyla kanıtlanacak; dayanak yoksa Sinan'a gelecek. 3(B) bu turda değişmeyecek.
+- [B]+[İ] 14.30 UTC #1502 3(A) yönü: Onaylarım'daki reddin grubu, aynı türün doğrudan ret ucuyla aynı olacak. Dayanak Settings README: NoBalance tanımı (satır 1011), cash-receipt istisnası (satır 997), grup tablosu (984–986). Satırlar e75510a2'de doğrulandı.
+  - Ret gruplu kalanlar: cash-receipt, recorded-expense-payment. Diğer türlerde ret durdurulmaz.
+  - Her türde reddin bakiye ya da stok hareketi yazmadığı türün kendi kodunda doğrulanacak. Yazan bir ret çıkarsa o tür değişmeyecek, NEEDS-SINAN olacak.
+  - Bu turda 3(B) değişmez. Düzeltme iki K3 incelemesinden sonra başlar.
