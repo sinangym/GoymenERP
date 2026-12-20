@@ -63,6 +63,10 @@ public static class OrganizationModuleExtensions
         services.AddScoped<IOrganizationCompanyTaxIdDecisionReadV1>(sp =>
             (IOrganizationCompanyTaxIdDecisionReadV1)sp.GetRequiredService<IOrganizationCompanyTaxIdService>());
         services.TryAddScoped<IOrganizationLocationOperatorEligibilityPortV1, UnavailableOrganizationLocationOperatorEligibilityPortV1>();
+        // İP-15 (FNS-D146): the fixed asset card; its class source defaults to fail-closed until the host wires Settings.
+        services.AddScoped<IOrganizationFixedAssetServiceV1, OrganizationFixedAssetService>();
+        services.TryAddScoped<IOrganizationFixedAssetClassSourceV1, UnavailableOrganizationFixedAssetClassSourceV1>();
+        services.TryAddScoped<IOrganizationFixedAssetMoneySourceV1, UnavailableOrganizationFixedAssetMoneySourceV1>();
         services.AddScoped<IOrganizationTransferDestinationSourceV1, OrganizationTransferDestinationSourceV1>();
         // The module read for other modules' commands: company-scoped, no user permission gate.
         services.AddScoped<IOrganizationLocationStatusReaderV1, OrganizationLocationStatusReader>();

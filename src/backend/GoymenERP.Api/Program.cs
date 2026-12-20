@@ -766,6 +766,7 @@ app.MapSettingsLoginRateLimitEndpoints();
 app.MapSettingsWorkCenterCapacityEndpoints();
 app.MapSettingsReferenceListEndpoints();
 app.MapSettingsCostCenterEndpoints();
+app.MapOrganizationFixedAssetEndpoints();
 app.MapSettingsPurchaseInvoiceVariancePolicyEndpoints();
 app.MapSettingsWarehouseTransferScaleEndpoints();
 app.MapSettingsCollateralTypeEndpoints();

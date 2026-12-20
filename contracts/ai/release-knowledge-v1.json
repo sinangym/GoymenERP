@@ -3,7 +3,7 @@
  "schema": "contracts/ai/release-knowledge-v1.schema.json",
  "generator": "tools/generate_ai_release_knowledge.py",
  "source_root": "docs/release-knowledge",
- "source_set_sha256": "a1dbdf85d0acb4abb2d508e8ecc86e956f575dc37a552881fa64864677462703",
+ "source_set_sha256": "621570ce0763d0c039945bae1ecd21de1fab9bd329a2b15d09854d24fba332c2",
  "sources": [
   {
    "path": "docs/release-knowledge/RK-AI-BELGEDEN-TASLAK-DIS-MODEL.md",
@@ -30,6 +30,10 @@
    "sha256": "a7613de622a0fb2e7d75c1d4fe4ad9d49078da2928747711d52dc5686027bec3"
   },
   {
+   "path": "docs/release-knowledge/RK-ORGANIZASYON-DEMIRBAS-KARTI.md",
+   "sha256": "1c4c7ba0fee7efb60cb9c112ef5aae42727a6bb8a77d2a2e6ead981f1bd6443f"
+  },
+  {
    "path": "docs/release-knowledge/RK-WORK-IS-KUTUSU.md",
    "sha256": "4c4596146da08538ebaf1e6db6aea4ddaac8c62742e7ba7b5dc17f10494875c5"
   },
@@ -42,11 +46,11 @@
  "mask_policy": "ai-d36-person-name-mask-at-generation@1",
  "cloud_eligibility_basis": "AI-D78, AI-D93, AI-D94: kişisel veri üretimde maskelenir; maskeli kayıt ve para tutarı içeren kayıt bulut adayıdır, kapalı veri türünün tanınan değeri dış çıkışta maskelenir; yalnız maskelenmemiş kişisel veri sinyali taşıyan kayıt yerel kalır; belge adı kullanılmaz",
  "statistics": {
-  "note_count": 5,
+  "note_count": 6,
   "excluded_count": 3,
   "masked_note_count": 0,
   "cloud_eligibility_counts": {
-   "bulut_uygun_aday": 5,
+   "bulut_uygun_aday": 6,
    "yerel_kalir": 0
   }
  },
@@ -126,6 +130,34 @@
    ],
    "source": {
     "path": "docs/release-knowledge/RK-FINANS-MASRAF-ODEMESI-DORT-GOZ.md",
+    "line": 9
+   },
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal"
+  },
+  {
+   "id": "RK-ORGANIZASYON-DEMIRBAS-KARTI",
+   "title": "Demirbaş kartı: numara, ad, sınıf, konum, zimmet, alış bilgisi",
+   "text": "Ayarlar > Organizasyon > Demirbaş kartları ekranında şirketin demirbaşları tutulur. Yeni kart açılırken numarayı sistem verir (DMB- ve altı haneli sıra numarası); numara sonradan değişmez ve etikete basılabilir. Kartta ad, konum (şirketin aktif lokasyonlarından biri), isteğe bağlı sınıf (Demirbaş sınıfları listesinden), zimmetli kişi, seri no ve Mikro sabit kıymet kodu bulunur.\n\nAlış tarihi ve alış tutarı isteğe bağlıdır. Tutar girilirse para birimi ve alış tarihi de girilir. Tutar, Ayarlar > Para profilleri'ndeki \"Demirbaş alış tutarı\" profilinin ondalık sayısına tam uymalıdır; yuvarlanmaz. O para birimi ve tarih için profil tanımlı değilse tutar kabul edilmez, kart tutar girilmeden kaydedilebilir. Alış faturası bağlantısı canlıdan sonra gelecektir.\n\nKart silinmez. Değişiklikler gerekçeyle yeni sürüm olarak kaydedilir ve denetim kaydına geçer. Durum kullanımda, arızalı ya da elden çıkarıldı olabilir; kullanılmayan demirbaş \"elden çıkarıldı\" olarak kaydedilir. Amortisman ve resmî defter Mikro'da kalır.\n\nEkranı yalnız `organization.fixed-assets.manage` iznine sahip kişi açar; bu izin hiçbir role hazır verilmez.",
+   "required_permissions": [
+    "organization.fixed-assets.manage"
+   ],
+   "evidence": [
+    {
+     "path": "src/backend/GoymenERP.Api/Endpoints/OrganizationFixedAssetEndpoints.cs",
+     "token": "\"/{fixedAssetId:guid}/versions\""
+    },
+    {
+     "path": "src/frontend/goymen-erp-web/src/organization/fixedAssetText.ts",
+     "token": "Demirbaş kartları"
+    }
+   ],
+   "source": {
+    "path": "docs/release-knowledge/RK-ORGANIZASYON-DEMIRBAS-KARTI.md",
     "line": 9
    },
    "data_class_candidate": "kisisel_veri_isareti_yok",

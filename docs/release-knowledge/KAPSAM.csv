@@ -9,3 +9,8 @@ uc-nokta,POST /api/v1/settings/cost-centers/{costCenterId}/versions,RK-AYARLAR-M
 uc-nokta,GET /api/v1/settings/reference-lists/fixed-asset-classes,RK-AYARLAR-DEMIRBAS-SINIFLARI,-
 uc-nokta,POST /api/v1/settings/reference-lists/fixed-asset-classes/entries,RK-AYARLAR-DEMIRBAS-SINIFLARI,-
 uc-nokta,POST /api/v1/settings/reference-lists/fixed-asset-classes/entries/{entryId}/versions,RK-AYARLAR-DEMIRBAS-SINIFLARI,-
+ekran,organization/FixedAssetPage.tsx,RK-ORGANIZASYON-DEMIRBAS-KARTI,-
+uc-nokta,GET /api/v1/organization/fixed-assets,RK-ORGANIZASYON-DEMIRBAS-KARTI,-
+uc-nokta,GET /api/v1/organization/fixed-assets/choices,RK-ORGANIZASYON-DEMIRBAS-KARTI,-
+uc-nokta,POST /api/v1/organization/fixed-assets,RK-ORGANIZASYON-DEMIRBAS-KARTI,-
+uc-nokta,POST /api/v1/organization/fixed-assets/{fixedAssetId}/versions,RK-ORGANIZASYON-DEMIRBAS-KARTI,-

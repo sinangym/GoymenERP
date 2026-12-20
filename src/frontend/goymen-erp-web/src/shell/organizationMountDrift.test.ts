@@ -30,13 +30,14 @@ import {
 } from '../organization/capabilities'
 
 describe('shell ↔ Organization lane capability ids', () => {
-  it('declares the same six route ids the lane does', () => {
+  it('declares the same seven route ids the lane does', () => {
     expect(CAPABILITY.organizationSitesList).toBe(ORGANIZATION_CAPABILITY.settingsList)
     expect(CAPABILITY.organizationLocationsDetail).toBe(ORGANIZATION_CAPABILITY.locationDetail)
     expect(CAPABILITY.organizationWorkCentersList).toBe(ORGANIZATION_CAPABILITY.workCentersList)
     expect(CAPABILITY.organizationWorkCentersDetail).toBe(ORGANIZATION_CAPABILITY.workCenterDetail)
     expect(CAPABILITY.organizationCompanyTaxId).toBe(ORGANIZATION_CAPABILITY.companyTaxId)
     expect(CAPABILITY.organizationCompanyTaxIdWorkDecision).toBe(ORGANIZATION_CAPABILITY.companyTaxIdWorkDecision)
+    expect(CAPABILITY.organizationFixedAssets).toBe(ORGANIZATION_CAPABILITY.fixedAssets)
   })
 
   it('mounts every ROUTE the lane declares, and nothing that is only a control', () => {
@@ -76,6 +77,7 @@ describe('shell ↔ Organization lane capability ids', () => {
       [CAPABILITY.organizationWorkCentersDetail, ORGANIZATION_CAPABILITY.workCenterDetail],
       [CAPABILITY.organizationCompanyTaxId, ORGANIZATION_CAPABILITY.companyTaxId],
       [CAPABILITY.organizationCompanyTaxIdWorkDecision, ORGANIZATION_CAPABILITY.companyTaxIdWorkDecision],
+      [CAPABILITY.organizationFixedAssets, ORGANIZATION_CAPABILITY.fixedAssets],
     ] as const) {
       expect(CAPABILITY_ROUTE[shellId]).toBe(ORGANIZATION_ROUTE[laneId])
       expect(CAPABILITY_NAV_LABEL[shellId]).toBe(ORGANIZATION_NAV_LABEL[laneId])

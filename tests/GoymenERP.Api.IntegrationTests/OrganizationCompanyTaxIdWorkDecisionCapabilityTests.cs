@@ -16,8 +16,8 @@ public sealed class OrganizationCompanyTaxIdWorkDecisionCapabilityTests
         var provider = new OrganizationShellCapabilityProvider();
         var registry = new ShellCapabilityRegistry([provider],
             new ShellCapabilityAuthorityCatalog([ShellCapabilityRegistry.ComputeCandidateRevision([provider])]));
-        Assert.Equal("1.6", provider.ContractVersion);
-        Assert.Equal(14, registry.Registrations.Count);
+        Assert.Equal("1.7", provider.ContractVersion);
+        Assert.Equal(15, registry.Registrations.Count); // İP-15: + ORG-06 fixed asset cards.
         var purpose = Assert.Single(registry.Registrations, x => x.Declaration.CapabilityId == OrganizationShellCapabilityProvider.CompanyTaxIdWorkDecisionCapabilityId).Declaration;
         Assert.Equal("organization.company-tax-id-change.work-decision", purpose.CapabilityId);
         Assert.Equal("organization-company-tax-id-change-work-decision", purpose.RouteId);

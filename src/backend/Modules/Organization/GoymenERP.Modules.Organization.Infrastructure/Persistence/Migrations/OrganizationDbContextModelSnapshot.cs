@@ -895,6 +895,148 @@ namespace GoymenERP.Modules.Organization.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("GoymenERP.Modules.Organization.Infrastructure.Persistence.FixedAssetRow", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("Number")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(16)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<int>("Sequence")
+                        .HasColumnType("int");
+
+                    b.HasKey("CompanyId", "Id");
+
+                    b.HasIndex("CompanyId", "Number")
+                        .IsUnique();
+
+                    b.HasIndex("CompanyId", "Sequence")
+                        .IsUnique();
+
+                    b.ToTable("FixedAssets", "organization", t =>
+                        {
+                            t.HasCheckConstraint("CK_FixedAssets_Created", "LEN(LTRIM(RTRIM([CreatedBy]))) > 0");
+
+                            t.HasCheckConstraint("CK_FixedAssets_Identity", "[CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [Id] <> '00000000-0000-0000-0000-000000000000'");
+
+                            t.HasCheckConstraint("CK_FixedAssets_Number", "[Sequence] BETWEEN 1 AND 999999 AND LEN([Number]) = 10 AND LEFT([Number], 4) = 'DMB-' AND RIGHT([Number], 6) NOT LIKE '%[^0-9]%' AND TRY_CAST(RIGHT([Number], 6) AS int) = [Sequence]");
+                        });
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Organization.Infrastructure.Persistence.FixedAssetVersionRow", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("FixedAssetId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("Version")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateOnly?>("AcquiredOn")
+                        .HasColumnType("date");
+
+                    b.Property<string>("AcquisitionAmountText")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("AcquisitionCurrencyCode")
+                        .HasMaxLength(3)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(3)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<Guid?>("AcquisitionCurrencyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("ClassId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Custodian")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<Guid>("LocationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("MikroCode")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<Guid?>("MoneyProfileId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long?>("MoneyProfileVersion")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<DateTimeOffset>("RecordedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("RecordedBy")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("SerialNumber")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(16)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.HasKey("CompanyId", "FixedAssetId", "Version");
+
+                    b.HasIndex("CompanyId", "LocationId");
+
+                    b.ToTable("FixedAssetVersions", "organization", t =>
+                        {
+                            t.HasCheckConstraint("CK_FixedAssetVersions_Acquisition", "([AcquisitionAmountText] IS NULL AND [AcquisitionCurrencyId] IS NULL AND [AcquisitionCurrencyCode] IS NULL AND [MoneyProfileId] IS NULL AND [MoneyProfileVersion] IS NULL) OR ([AcquisitionAmountText] IS NOT NULL AND [AcquisitionCurrencyId] IS NOT NULL AND [AcquisitionCurrencyId] <> '00000000-0000-0000-0000-000000000000' AND LEN([AcquisitionCurrencyCode]) = 3 AND [MoneyProfileId] IS NOT NULL AND [MoneyProfileVersion] > 0 AND [AcquiredOn] IS NOT NULL AND LEN([AcquisitionAmountText]) BETWEEN 1 AND 64 AND [AcquisitionAmountText] NOT LIKE '%[^0-9.]%' AND LEFT([AcquisitionAmountText], 1) <> '.' AND RIGHT([AcquisitionAmountText], 1) <> '.' AND LEN([AcquisitionAmountText]) - LEN(REPLACE([AcquisitionAmountText], '.', '')) <= 1 AND [AcquisitionAmountText] LIKE '%[1-9]%')");
+
+                            t.HasCheckConstraint("CK_FixedAssetVersions_Identity", "[CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [FixedAssetId] <> '00000000-0000-0000-0000-000000000000' AND [LocationId] <> '00000000-0000-0000-0000-000000000000' AND ([ClassId] IS NULL OR [ClassId] <> '00000000-0000-0000-0000-000000000000') AND [Version] > 0");
+
+                            t.HasCheckConstraint("CK_FixedAssetVersions_Name", "LEN(LTRIM(RTRIM([Name]))) > 0");
+
+                            t.HasCheckConstraint("CK_FixedAssetVersions_Optional", "([Custodian] IS NULL OR LEN(LTRIM(RTRIM([Custodian]))) > 0) AND ([SerialNumber] IS NULL OR LEN(LTRIM(RTRIM([SerialNumber]))) > 0) AND ([MikroCode] IS NULL OR LEN(LTRIM(RTRIM([MikroCode]))) > 0)");
+
+                            t.HasCheckConstraint("CK_FixedAssetVersions_Recorded", "LEN(LTRIM(RTRIM([RecordedBy]))) > 0 AND LEN(LTRIM(RTRIM([Reason]))) > 0");
+
+                            t.HasCheckConstraint("CK_FixedAssetVersions_Status", "[Status] IN ('InUse','Faulty','Disposed')");
+                        });
+                });
+
             modelBuilder.Entity("GoymenERP.Modules.Organization.Domain.Companies.CompanyTaxIdChangeRequest", b =>
                 {
                     b.HasOne("GoymenERP.Modules.Organization.Domain.Companies.Company", null)
@@ -967,6 +1109,22 @@ namespace GoymenERP.Modules.Organization.Infrastructure.Persistence.Migrations
                     b.HasOne("GoymenERP.Modules.Organization.Domain.WorkCenters.WorkCenterCalendar", null)
                         .WithMany()
                         .HasForeignKey("CompanyId", "CalendarId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Organization.Infrastructure.Persistence.FixedAssetVersionRow", b =>
+                {
+                    b.HasOne("GoymenERP.Modules.Organization.Infrastructure.Persistence.FixedAssetRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "FixedAssetId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GoymenERP.Modules.Organization.Domain.Locations.Location", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "LocationId")
                         .HasPrincipalKey("CompanyId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
