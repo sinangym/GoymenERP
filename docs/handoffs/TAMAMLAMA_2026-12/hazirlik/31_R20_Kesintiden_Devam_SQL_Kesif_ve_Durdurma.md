@@ -255,3 +255,15 @@ Sinan'ın kararı: işi kalmayan oturumlar kapatılsın; Orchestration ana koord
 
 - 17.44 [B] mutabakat/Mikro: m3c 9d917a25 için B incelemesi REQUEST-CHANGES verdi. P1: FinalizePurchaseIncomingInvoiceV1 yalnız Party grubunda. Oysa outbox olayı `purchasing.invoice.finalized.v1` Inventory ortalama maliyetini değiştiriyor, yani uç Stok kapalıyken de geçiyor. P2-a: README'deki atıf. P2-b: zayıf assert'ler.
 - 17.46 [İ] Orchestration: P1 düzeltmesi onaylandı. Bu yeni karar değil, 15.15 M3 kararının uygulaması: uç [S,P] olur. Satış faturası, iade ve fason taramasında grubu tartışmalı çıkan uç kodlanmadan önce bana gelecek. Onaysız push yok. Yeni head için iki tam K3 incelemesi gerekecek.
+
+- 17.47 [K] Sinan, hazirlik/34 cevap taslağındaki 21 cevabı benimsedi ("Hepsini benimse"). §8–§11 öneri olarak kaydedildi. Ayrıntı: KARARLAR.md eki ~17.47.
+- 17.50 [İ] Dağıtım:
+  - Mikro/mutabakat: S5–S8.
+  - Finans: S9–S12, S21, S22.
+  - Masraf: S19, S20.
+  - Tren: S3, S24.
+  - UX: S17 (koordinatör üzerinden), S18.
+  - A: S13–S16, S24.
+  - SQL kapanış: S23.
+  - İP-27: S4/#1491.
+  - S15 ve S16 için koda başlamadan önce süre tahmini isteniyor.
