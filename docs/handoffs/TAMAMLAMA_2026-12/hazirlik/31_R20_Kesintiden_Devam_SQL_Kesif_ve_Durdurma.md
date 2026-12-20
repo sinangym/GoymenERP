@@ -498,3 +498,9 @@ Sinan'ın kararı: işi kalmayan oturumlar kapatılsın; Orchestration ana koord
   - Limit aşımında ne olacağı sorusu (NEEDS-SINAN) iletildi. Avans onayının Onaylarım türü değil, doğrudan komut olarak yapılması teknik tercih olarak önerildi.
 - 20.16 [İ] Doğrudan komut uygun bulundu. Limit sorusu Sinan'a S34 olarak gönderildi (hazirlik/41); cevaba kadar limit bilinmezse onay reddedilir (fail-closed).
 - 20.17 [K] Sinan S34=a'yı benimsedi: limit = açık bakiye + yeni tutar; aşarsa ret; eşzamanlı onaylar sırayla etkilenir. Masraf oturumuna devam sonrası iletilecek.
+- 20.33 [B] A2, S15→S16 normal merge'ünü yerelde yaptı: eff4b364 (^1 3bd885a1, ^2 4440dea1).
+  - Çakışma yalnız RemainderChange.cs'teydi; remerge-diff 57 satır.
+  - Sales testleri 3376/0/0; Api build 0; sales.txt sıralı.
+  - Container'da SQL Server başlatabildi; yerel SQL koşusu sürüyor.
+  - Bu merge iki delta incelemesi gerektiriyor.
+- 20.34 [İ] A2'ye duraklama hatırlatıldı: madde 1'in koşuları biter, S31'e başlanmaz.
