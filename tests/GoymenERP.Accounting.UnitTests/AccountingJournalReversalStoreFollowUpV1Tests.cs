@@ -426,7 +426,7 @@ public sealed partial class AccountingJournalReversalStoreFollowUpV1Tests
             => core.ApproveAndReverseAsync(id, version, actor, fence, metadata, token);
     }
 
-    private sealed class Book
+    private sealed partial class Book
     {
         private readonly InMemoryDatabaseRoot root = new();
         private readonly string database = Guid.NewGuid().ToString("N");

@@ -1,6 +1,7 @@
 using GoymenERP.BuildingBlocks.Ai;
 using GoymenERP.BuildingBlocks.Work;
 using GoymenERP.Modules.Accounting.Application;
+using GoymenERP.Modules.Accounting.Application.Inbox;
 using GoymenERP.Modules.Accounting.Application.Ai;
 using GoymenERP.Modules.Accounting.Application.Contracts;
 using GoymenERP.Modules.Accounting.Infrastructure.Persistence;
@@ -61,6 +62,9 @@ public static class AccountingModuleExtensions
             serviceProvider.GetRequiredService<AccountingStore>().WithNormalDraftApprovalSafety());
         services.AddScoped<IAccountingJournalReversalProposalStoreV1>(serviceProvider =>
             serviceProvider.GetRequiredService<AccountingStore>());
+        services.AddScoped<IAccountingFinanceRejectionReversalStoreV1>(serviceProvider =>
+            serviceProvider.GetRequiredService<AccountingStore>());
+        services.AddScoped<AccountingFinanceRejectionReversalInboxConsumerV1>();
         services.TryAddSingleton<IApprovedAccountingSourcePackageParserV1,
             ApprovedAccountingSourcePackageParserV1>();
         services.AddScoped<ApprovedAccountingSourceCatalogStoreV1>();

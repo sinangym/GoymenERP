@@ -124,6 +124,8 @@ public static class TrainCompletionHostComposition
             AccountingSalesInvoiceCancelledInboxV1.Subscriptions.ToArray());
         services.AddWorkInboxConsumer<FinanceJournalSourceInboxConsumerV1>(FinanceJournalSourceInboxV1.ConsumerName,
             FinanceJournalSourceInboxV1.Subscriptions.ToArray());
+        services.AddWorkInboxConsumer<AccountingFinanceRejectionReversalInboxConsumerV1>(
+            AccountingFinanceRejectionReversalInboxV1.ConsumerName, AccountingFinanceRejectionReversalInboxV1.Subscriptions.ToArray());
         return services;
     }
 }

@@ -145,6 +145,7 @@ public sealed partial class AccountingDbContext(DbContextOptions<AccountingDbCon
         ConfigureSourceDocumentVoucherDrafts(modelBuilder);
         ConfigureSourceDocumentVoucherDraftLines(modelBuilder);
         ConfigureSourceInvoiceCancellations(modelBuilder);
+        ConfigureFinanceRejectionReversals(modelBuilder);
         ConfigureManufacturingCostDifferences(modelBuilder);
         ConfigureInventoryCosts(modelBuilder);
         ConfigureInventoryCostCancellations(modelBuilder);
@@ -756,6 +757,7 @@ public sealed partial class AccountingDbContext(DbContextOptions<AccountingDbCon
                     AccountingPeriodReopeningRow => [nameof(AccountingPeriodReopeningRow.ApprovedBy), nameof(AccountingPeriodReopeningRow.ApprovedAtUtc)],
                     ManufacturingCostDifferenceRow => CostDifferenceMutableFields,
                     AccountingSourceDocumentVoucherDraftRow => SourceVoucherMutableFields,
+                    AccountingFinanceRejectionReversalRow => FinanceRejectionReversalMutableFields,
                     PeriodCalendarRow => [nameof(PeriodCalendarRow.UpdatedAtUtc)],
                     // Ö4 / FNS-D42: opening, closing, and separately approved reopening;
                     // each close/reopening keeps its immutable source/history rows.

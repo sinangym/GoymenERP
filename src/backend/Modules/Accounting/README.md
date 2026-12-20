@@ -708,3 +708,37 @@ Missing frozen source-line proof, missing mapping or a posted voucher remains cl
 consumption/posting, actual-audit rollback, approval race and a tiny positive NET with zero-money quantity portions; not yet executed here.
 
 CORRECTION-MIN: `20261129111600_AddAccountingFiscalCorrections` adds company-scoped frozen proposals and native journal provenance. Down refuses with **THROW 52420** before any drop while a correction row exists; empty stores may roll back. No automatic Mikro export or verified external reconciliation is inferred. Migration generated locally; actual SQL acceptance is pending.
+
+## S9a / FNS-D224, D235–D237: Finance rejection becomes a journal reversal proposal (backend only)
+
+Finance publishes `finance.expense-payment.rejection-reversed.v1` when another person rejects a recorded (record-first)
+expense payment. The consumer `accounting.finance-rejection-reversal` keeps it once in
+`accounting.FinanceRejectionReversals` (event id; one rejection per source) and moves it only forward:
+
+| Status | Meaning | Decision |
+|---|---|---|
+| `WaitingOriginal` (1) | the source's normal journal draft is not posted (draft or not prepared); the draft is neither cancelled nor changed | FNS-D236 |
+| `WaitingPeriod` (2) | the original is posted but the rejection day's period is closed or missing; no proposal by itself, no period opened, no date chosen | FNS-D235, FNS-D112 |
+| `Proposed` (3) | a reversal proposal (existing `JournalReversalProposals` row) dated on the rejection day waits for approval | FNS-D223, FNS-D237 |
+
+- The proposal's preparer is the rejecter (FNS-D237). The existing reversal approval posts the reversal; it refuses the
+  proposer (general rule) and, for a proposal linked to a rejection, the Finance rejecter and recorder with the same
+  `accounting_journal_reversal_maker_checker_required` code (FNS-D136 principle).
+- When the original draft is approved and posted, a waiting rejection of that source becomes its proposal in the same
+  transaction. An unposted draft's row version is moved (only `UpdatedAtUtc`) when a rejection arrives, so an approval
+  that read the draft before the rejection retries instead of missing it.
+- A rejection of a journal that already has a pending or approved reversal proposal joins that proposal (the excluded
+  approvers apply to it); a journal already reversed another way is refused (no second reversal).
+- Migration `20261220180933_AddFinanceRejectionReversals`: Up is pure DDL; Down refuses with **THROW 52610** while any
+  rejection exists (forward fix). An empty table rolls back freely.
+- No one-time replay is needed: the publisher (record-first rejection, #1445) and this consumer both precede go-live,
+  and no environment has stored rejection events before this consumer is registered. If one does, its rejections must
+  be replayed once before use (`NEEDS-SINAN` only if that situation actually exists).
+
+### Not in this slice
+
+- The accountant's command that turns a `WaitingPeriod` rejection into a proposal on a chosen open period and date
+  (the accountant is then also excluded as approver, FNS-D235), its list/read endpoint and the screen: S9a-2.
+- The GM approval step above the company amount limit (FNS-D238): waits for the limit key and behaviour (N1).
+- The ERP voucher number (FNS-D239 / S9 numbering): separate slice S9n.
+- Virman and exchange rejections (S9b).

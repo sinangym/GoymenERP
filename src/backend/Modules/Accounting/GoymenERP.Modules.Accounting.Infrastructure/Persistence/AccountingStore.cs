@@ -439,6 +439,8 @@ public sealed partial class AccountingStore(
             row.PostedJournalId = outcome.Journal.Id;
             row.Version = checked(versionBefore + 1);
             row.UpdatedAtUtc = now;
+            // FNS-D236: a Finance rejection that waited for this journal becomes its reversal proposal in this transaction.
+            await AdvanceWaitingFinanceRejectionsAsync(row, metadata, cancellationToken);
 
             var record = RestoreNormalDraft(row, lineRows);
             var approvalContext = JsonSerializer.Serialize(new
@@ -625,6 +627,12 @@ public sealed partial class AccountingStore(
                     && cancellation.InvoiceId == voucher.InvoiceId && cancellation.FinalizedVersion == voucher.FinalizedVersion), cancellationToken);
             await JournalReversalApprovalFenceAsync(cancellationToken);
             if (ownCancelledInvoice)
+                throw new AccountingJournalReversalPolicyExceptionV1(AccountingJournalReversalPolicyCodesV1.MakerCheckerRequired, "checkerId");
+            // FNS-D237/D235: the Finance rejecter and recorder of a rejected source never approve its reversal (the proposer
+            // is refused below by the general rule). Same maker/checker code: FNS-D136's preparer != approver principle.
+            var excludedFinanceActor = await FinanceRejectionExcludedApproverAsync(proposalId, checkerId, cancellationToken);
+            await JournalReversalApprovalFenceAsync(cancellationToken);
+            if (excludedFinanceActor)
                 throw new AccountingJournalReversalPolicyExceptionV1(AccountingJournalReversalPolicyCodesV1.MakerCheckerRequired, "checkerId");
             var reversalJournalId = Guid.NewGuid();
             var decidedAtUtc = timeProvider.GetUtcNow();
