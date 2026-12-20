@@ -10,11 +10,8 @@ namespace GoymenERP.Modules.Sales.Infrastructure.Persistence.Migrations
     /// <summary>
     /// AG-079 / AG-108 (SAT-D524, K-04): the bağlantı ledger, its append-only allocation revisions, the R6 increase proposals and the commitment attempts.
     /// Pure DDL in Up. Down is a forward fix: it refuses (THROW 52621) while any bağlantı is recorded, then drops.
-    /// NOTE (this branch): written by hand without the .NET SDK; the <c>.Designer.cs</c> target model and the updated
-    /// <c>SalesDbContextModelSnapshot.cs</c> are generated with dotnet-ef on the train head together with the pins.
+    /// The target model and the <c>[DbContext]</c>/<c>[Migration]</c> attributes are in the generated <c>.Designer.cs</c> (R17).
     /// </summary>
-    [DbContext(typeof(SalesDbContext))]
-    [Migration("20261220090000_AddContractCommitments")]
     public partial class AddContractCommitments : Migration
     {
         /// <inheritdoc />

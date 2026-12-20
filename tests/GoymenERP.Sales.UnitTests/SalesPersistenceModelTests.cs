@@ -309,8 +309,10 @@ public sealed partial class SalesPersistenceModelTests
         Assert.Contains(context.Database.GetMigrations(), migration => migration.EndsWith("_AddSalesContracts", StringComparison.Ordinal));
         Assert.Contains(context.Database.GetMigrations(), migration => migration.EndsWith("_AddShipmentRiskExceptionUsages", StringComparison.Ordinal));
         Assert.Contains(context.Database.GetMigrations(), migration => migration.EndsWith("_AddSubcontractServiceInvoices", StringComparison.Ordinal));
-        Assert.Equal(new[] { "AddSubcontractInvoiceClaimRange", "AddSubcontractInvoiceReplaySequence", "AddSalesOfficialInvoiceCancellation", "RepairSalesOfficialInvoiceCancellationActorCollation", "AddSalesMarginSaleRates", "AddSalesPieceLineKilograms", "AddSalesOrderSignedApprovals", "AddSalesApprovalRequests", "RequireSignedApprovalDeactivationKind", "AllowServiceLineWithoutStockUnit", "AllowServiceLineInvoicing", "AddCustomerReturnDocumentDateIndex" },
-            context.Database.GetMigrations().TakeLast(12).Select(name => name[(name.IndexOf('_') + 1)..]));
+        Assert.Equal(new[] { "AddSubcontractInvoiceClaimRange", "AddSubcontractInvoiceReplaySequence", "AddSalesOfficialInvoiceCancellation", "RepairSalesOfficialInvoiceCancellationActorCollation", "AddSalesMarginSaleRates", "AddSalesPieceLineKilograms", "AddSalesOrderSignedApprovals", "AddSalesApprovalRequests", "RequireSignedApprovalDeactivationKind", "AllowServiceLineWithoutStockUnit", "AllowServiceLineInvoicing", "AddCustomerReturnDocumentDateIndex",
+                // AG-079 / AG-108 and AG-109 (R17): the bağlantı ledger, then the shipment requests, in this order.
+                "AddContractCommitments", "AddShipmentRequests" },
+            context.Database.GetMigrations().TakeLast(14).Select(name => name[(name.IndexOf('_') + 1)..]));
         Assert.False(context.Database.HasPendingModelChanges());
     }
 

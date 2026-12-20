@@ -10,11 +10,8 @@ namespace GoymenERP.Modules.Sales.Infrastructure.Persistence.Migrations
     /// <summary>
     /// AG-109 (DEC-SAL-003, K-04): the versioned shipment requests of Sales order lines — the line ledger, its append-only request
     /// revisions and the attempts. Pure DDL in Up. Down is a forward fix: it refuses (THROW 52622) while any request is recorded.
-    /// NOTE (this branch): written by hand without the .NET SDK; the <c>.Designer.cs</c> and the updated model snapshot are
-    /// generated with dotnet-ef on the train head together with the pins.
+    /// The target model and the <c>[DbContext]</c>/<c>[Migration]</c> attributes are in the generated <c>.Designer.cs</c> (R17).
     /// </summary>
-    [DbContext(typeof(SalesDbContext))]
-    [Migration("20261220100000_AddShipmentRequests")]
     public partial class AddShipmentRequests : Migration
     {
         /// <inheritdoc />
