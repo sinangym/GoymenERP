@@ -3,7 +3,7 @@
  "schema": "contracts/ai/release-knowledge-v1.schema.json",
  "generator": "tools/generate_ai_release_knowledge.py",
  "source_root": "docs/release-knowledge",
- "source_set_sha256": "077f7d46be8e15ecdd78962bc1367eee3349df585ef19a56487034a97601d221",
+ "source_set_sha256": "a1dbdf85d0acb4abb2d508e8ecc86e956f575dc37a552881fa64864677462703",
  "sources": [
   {
    "path": "docs/release-knowledge/RK-AI-BELGEDEN-TASLAK-DIS-MODEL.md",
@@ -16,6 +16,10 @@
   {
    "path": "docs/release-knowledge/RK-AI-KAYNAK-ONAY-EKRANI.md",
    "sha256": "cdba698619e22a314ee62042f06092178f1bcbc23f7cde6333d0ce31ac98bb18"
+  },
+  {
+   "path": "docs/release-knowledge/RK-AYARLAR-DEMIRBAS-SINIFLARI.md",
+   "sha256": "300eaa3332326ea862c1794edb5d8208a823d8ee364dfe40430fbb0fc9acfeff"
   },
   {
    "path": "docs/release-knowledge/RK-AYARLAR-MASRAF-MERKEZLERI.md",
@@ -38,15 +42,43 @@
  "mask_policy": "ai-d36-person-name-mask-at-generation@1",
  "cloud_eligibility_basis": "AI-D78, AI-D93, AI-D94: kişisel veri üretimde maskelenir; maskeli kayıt ve para tutarı içeren kayıt bulut adayıdır, kapalı veri türünün tanınan değeri dış çıkışta maskelenir; yalnız maskelenmemiş kişisel veri sinyali taşıyan kayıt yerel kalır; belge adı kullanılmaz",
  "statistics": {
-  "note_count": 4,
+  "note_count": 5,
   "excluded_count": 3,
   "masked_note_count": 0,
   "cloud_eligibility_counts": {
-   "bulut_uygun_aday": 4,
+   "bulut_uygun_aday": 5,
    "yerel_kalir": 0
   }
  },
  "notes": [
+  {
+   "id": "RK-AYARLAR-DEMIRBAS-SINIFLARI",
+   "title": "Demirbaş sınıfları listesi",
+   "text": "Ayarlar > Finans > Demirbaş sınıfları ekranı (`/ayarlar/demirbas-siniflari`) demirbaş kartında seçilecek sınıf listesini tutar. Mikro'daki sabit kıymet grubuyla eşleşmesi için sınıf kodu, Mikro'daki grup koduyla aynı girilir; ERP'de ayrı bir eşleme alanı henüz yoktur. Amortisman ve resmî defter Mikro'da kalır. Liste boş başlar; hiçbir sınıf hazır gelmez.\n\nSınıfın kodu sonradan değişmez. Ad değiştirmek veya sınıfı pasif/aktif yapmak gerekçeyle yeni sürüm olarak kaydedilir ve denetim kaydına geçer; kayıt silinmez. Pasif sınıf yeni demirbaş kartında seçilemez.\n\nEkranı yalnız `settings.fixed-asset-classes.manage` iznine sahip kişi açar; bu izin hiçbir role hazır verilmez.",
+   "required_permissions": [
+    "settings.fixed-asset-classes.manage"
+   ],
+   "evidence": [
+    {
+     "path": "src/backend/GoymenERP.Api/Endpoints/SettingsReferenceListEndpoints.cs",
+     "token": "SettingsReferenceListKindsV1.FixedAssetClassSlug"
+    },
+    {
+     "path": "src/frontend/goymen-erp-web/src/settings/referenceListText.ts",
+     "token": "Demirbaş sınıfları"
+    }
+   ],
+   "source": {
+    "path": "docs/release-knowledge/RK-AYARLAR-DEMIRBAS-SINIFLARI.md",
+    "line": 9
+   },
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal"
+  },
   {
    "id": "RK-AYARLAR-MASRAF-MERKEZLERI",
    "title": "Masraf merkezleri: bölüm ve altında hat/tesis",

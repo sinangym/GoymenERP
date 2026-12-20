@@ -118,6 +118,34 @@ public sealed class SettingsReferenceListSqlServerRelationalAcceptanceTests
         Assert.Equal(1, await run.CountAsync("SELECT COUNT(*) FROM [settings].[ReferenceListEntryVersions]"));
     }
 
+    [SqlServerFact]
+    public async Task The_fixed_asset_class_list_is_its_own_permission_and_its_migration_Down_refuses_only_while_a_class_exists()
+    {
+        await using var run = await HostRun.StartAsync();
+        const string classes = Root + "/fixed-asset-classes";
+        var guard = Assert.IsType<SqlOperation>(new AddFixedAssetClassReferenceList().DownOperations[0]).Sql;
+        var purchasing = await run.GrantAsync(TestUsers.CompanyA, CompanyA, Manage);
+        using var buyer = run.Client(purchasing, CompanyA);
+        using (var denied = await buyer.GetAsync(classes)) Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+        await run.CommandAsync(buyer, Expenses + "/entries", "expense", new CreateSettingsReferenceListEntryRequestV1("NAKLIYE", "SENTETIK", "SENTETIK"));
+        await run.ExecuteAsync(guard);
+
+        var owner = await run.GrantAsync(TestUsers.CompanyAViewer, CompanyA, SettingsReferenceListPermissionManifestV1.FixedAssetClassesManage);
+        using var editor = run.Client(owner, CompanyA);
+        Assert.Empty((await run.ReadAsync(editor, classes)).Entries);
+        await run.CommandAsync(editor, classes + "/entries", "class", new CreateSettingsReferenceListEntryRequestV1("TASIT", "SENTETIK Taşıt", "SENTETIK"));
+        var created = Assert.Single((await run.ReadAsync(editor, classes)).Entries);
+        Assert.Equal(("TASIT", true, "1"), (created.Code, created.Active, created.Version));
+        Assert.Equal("FixedAssetClass", (await run.ReadAsync(editor, classes)).Kind);
+
+        var refused = await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(guard));
+        Assert.Equal(52611, refused.Number);
+        Assert.Equal(1, await run.CountAsync("SELECT COUNT(*) FROM [settings].[ReferenceListEntries] WHERE [Kind] = 'FixedAssetClass'"));
+        await using var port = run.Port(CompanyA);
+        Assert.Equal(SettingsReferenceListLookupOutcomeV1.Found,
+            (await port.Value.GetAsync(CompanyA, SettingsReferenceListKindV1.FixedAssetClass, created.Id)).Outcome);
+    }
+
     private static HttpRequestMessage Json(string path, string key, object body)
     {
         var request = new HttpRequestMessage(HttpMethod.Post, path)

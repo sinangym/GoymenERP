@@ -246,4 +246,17 @@ describe('shell ↔ Settings discount limit screen contract (SAT-D61…D70)', ()
       category.entries.some((entry) => entry === CAPABILITY.settingsCostCenters)).map((category) => category.id)
     expect(categories).toEqual(['finance'])
   })
+
+  it('mirrors the İP-15 fixed asset class list id, route and label, one entry in the Ayarlar Finans category', () => {
+    expect(CAPABILITY.settingsFixedAssetClasses).toBe(SETTINGS_CAPABILITY.fixedAssetClasses)
+    expect(SETTINGS_CAPABILITY.fixedAssetClasses).toBe('settings.fixed-asset-classes.manage')
+    expect(CAPABILITY_ROUTE[CAPABILITY.settingsFixedAssetClasses]).toBe('/ayarlar/demirbas-siniflari')
+    expect(CAPABILITY_ROUTE[CAPABILITY.settingsFixedAssetClasses]).toBe(SETTINGS_ROUTE[SETTINGS_CAPABILITY.fixedAssetClasses])
+    expect(CAPABILITY_NAV_LABEL[CAPABILITY.settingsFixedAssetClasses]).toBe(SETTINGS_NAV_LABEL[SETTINGS_CAPABILITY.fixedAssetClasses])
+    expect(NAV_CAPABILITIES.filter((item) => item === CAPABILITY.settingsFixedAssetClasses)).toHaveLength(1)
+    expect(SETTINGS_SCREENS.filter((item) => item === CAPABILITY.settingsFixedAssetClasses)).toHaveLength(1)
+    const categories = SETTINGS_CATEGORIES.filter((category) =>
+      category.entries.some((entry) => entry === CAPABILITY.settingsFixedAssetClasses)).map((category) => category.id)
+    expect(categories).toEqual(['finance'])
+  })
 })

@@ -2537,7 +2537,7 @@ namespace GoymenERP.Modules.Settings.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("CK_SettingsReferenceListEntries_Identity", "[CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [EntryId] <> '00000000-0000-0000-0000-000000000000'");
 
-                            t.HasCheckConstraint("CK_SettingsReferenceListEntries_Kind", "[Kind] IN ('ExpenseType','ServiceType','PaintColor','ScrapKind')");
+                            t.HasCheckConstraint("CK_SettingsReferenceListEntries_Kind", "[Kind] IN ('ExpenseType','ServiceType','PaintColor','ScrapKind','FixedAssetClass')");
                         });
                 });
 

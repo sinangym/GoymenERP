@@ -35,6 +35,7 @@ public sealed class SettingsSalesDiscountLimitPermissionRegistrationTests
                 "settings.exchange-rates.import",
                 "settings.exchange-rates.read",
                 "settings.finance-opening-period.manage",
+                "settings.fixed-asset-classes.manage",
                 "settings.legal-deadline-calendar.manage",
                 "settings.legal-deadlines.read",
                 "settings.login-rate-limit.manage",

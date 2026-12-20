@@ -96,6 +96,11 @@ export const SETTINGS_CAPABILITY = {
    * name `settings.cost-centers.manage` (company-wide, not Critical, granted to no role here; the holder is NEEDS-SINAN).
    */
   costCenters: 'settings.cost-centers.manage',
+  /**
+   * İP-15, FNS-D152 (provider 1.24): route `/ayarlar/demirbas-siniflari`, the company's fixed asset class list on its own
+   * name `settings.fixed-asset-classes.manage` (company-wide, not Critical, granted to no role here).
+   */
+  fixedAssetClasses: 'settings.fixed-asset-classes.manage',
 } as const
 
 /**
@@ -163,6 +168,7 @@ export const SETTINGS_ROUTE: Record<SettingsCapabilityId, string> = {
   [SETTINGS_CAPABILITY.purchasingReferenceLists]: '/ayarlar/referans-listeleri',
   [SETTINGS_CAPABILITY.productionReferenceLists]: '/ayarlar/uretim-referans-listeleri',
   [SETTINGS_CAPABILITY.costCenters]: '/ayarlar/masraf-merkezleri',
+  [SETTINGS_CAPABILITY.fixedAssetClasses]: '/ayarlar/demirbas-siniflari',
 }
 
 export const SETTINGS_NAV_LABEL: Record<SettingsCapabilityId, string> = {
@@ -199,4 +205,5 @@ export const SETTINGS_NAV_LABEL: Record<SettingsCapabilityId, string> = {
   [SETTINGS_CAPABILITY.purchasingReferenceLists]: 'Masraf ve hizmet tipleri',
   [SETTINGS_CAPABILITY.productionReferenceLists]: 'Boya rengi ve hurda türü',
   [SETTINGS_CAPABILITY.costCenters]: 'Masraf merkezleri',
+  [SETTINGS_CAPABILITY.fixedAssetClasses]: 'Demirbaş sınıfları',
 }

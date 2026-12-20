@@ -14,7 +14,8 @@ namespace GoymenERP.Api.Endpoints;
 /// no role here), re-authorized by the service. Responses are private, no-store. Only the enabled lists have routes:
 /// <list type="bullet">
 /// <item><c>expense-types</c>, <c>service-types</c> — <see cref="SettingsReferenceListPermissionManifestV1.PurchasingListsManage"/>;</item>
-/// <item><c>paint-colors</c>, <c>scrap-kinds</c> — <see cref="SettingsReferenceListPermissionManifestV1.ProductionListsManage"/>.</item>
+/// <item><c>paint-colors</c>, <c>scrap-kinds</c> — <see cref="SettingsReferenceListPermissionManifestV1.ProductionListsManage"/>;</item>
+/// <item><c>fixed-asset-classes</c> — <see cref="SettingsReferenceListPermissionManifestV1.FixedAssetClassesManage"/> (İP-15 / FNS-D152).</item>
 /// </list>
 /// The operation type list is not opened (no route). Per list:
 /// <list type="bullet">
@@ -52,6 +53,8 @@ public static class SettingsReferenceListEndpoints
             SettingsReferenceListPermissionManifestV1.ProductionListsManage, "PaintColor"),
         (SettingsReferenceListKindV1.ScrapKind, SettingsReferenceListKindsV1.ScrapKindSlug,
             SettingsReferenceListPermissionManifestV1.ProductionListsManage, "ScrapKind"),
+        (SettingsReferenceListKindV1.FixedAssetClass, SettingsReferenceListKindsV1.FixedAssetClassSlug,
+            SettingsReferenceListPermissionManifestV1.FixedAssetClassesManage, "FixedAssetClass"),
     ];
 
     public static IEndpointRouteBuilder MapSettingsReferenceListEndpoints(this IEndpointRouteBuilder endpoints)

@@ -136,6 +136,23 @@ describe('Reference lists — reads', () => {
     expect(recorded.some((request) => request.url.includes('/settings/'))).toBe(false)
   })
 
+  it('reads only the fixed asset class list on its own screen and its own name', async () => {
+    const recorded = installFetch({
+      capabilities: [SETTINGS_CAPABILITY.fixedAssetClasses],
+      respond: (url, init) =>
+        isListRead(url, 'fixed-asset-classes', init)
+          ? json({ kind: 'FixedAssetClass', entries: [entry(ENTRY_1, 'TASIT', 'SENTETIK Taşıt')] })
+          : undefined,
+    })
+    renderAt('/ayarlar/demirbas-siniflari')
+
+    expect(await screen.findAllByRole('heading', { name: REFERENCE_LIST_GROUP_TEXT.fixedAssets.title })).not.toHaveLength(0)
+    const table = await screen.findByRole('table', { name: REFERENCE_LIST_LABEL.fixedAssetClass })
+    expect(within(table).getByText('TASIT')).toBeTruthy()
+    const reads = recorded.filter((request) => request.url.includes('/settings/reference-lists/'))
+    expect(reads.map((request) => request.url.split('/settings/reference-lists/')[1])).toEqual(['fixed-asset-classes'])
+  })
+
   it('reads the paint color and scrap kind lists on the production screen', async () => {
     const recorded = installFetch({
       capabilities: [SETTINGS_CAPABILITY.productionReferenceLists],

@@ -171,4 +171,12 @@ export const settingsRoutes: RouteObject[] = [
       </CapabilityRoute>
     ),
   },
+  {
+    path: SETTINGS_ROUTE[SETTINGS_CAPABILITY.fixedAssetClasses].slice(1),
+    element: (
+      <CapabilityRoute capability={SETTINGS_CAPABILITY.fixedAssetClasses}>
+        <ReferenceListPage group="fixedAssets" />
+      </CapabilityRoute>
+    ),
+  },
 ]

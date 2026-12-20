@@ -52,7 +52,9 @@ public sealed partial class SettingsShellCapabilityProvider : IShellCapabilityPr
     // deadlines screen (/ayarlar/yasal-sureler) on settings.legal-deadlines.read. Neither is granted to a role.
     // 1.23 (İP-15, FNS-D145): the cost center screen (/ayarlar/masraf-merkezleri) on settings.cost-centers.manage alone,
     // company-wide, in one company; granted to no role here.
-    public const string OwnerContractVersion = "1.23";
+    // 1.24 (İP-15, FNS-D152): the fixed asset class list screen (/ayarlar/demirbas-siniflari) on
+    // settings.fixed-asset-classes.manage alone, company-wide, in one company; granted to no role here.
+    public const string OwnerContractVersion = "1.24";
     public const string AiGatewayCapabilityId = SettingsAiGatewayPermissionsV1.Manage;
     public const string AiGatewayEventsCapabilityId = "settings.ai-gateway.events.read";
     // Technical screen ids, not additional ERP permissions. Latest ALS-D105 authority decision.
@@ -156,6 +158,13 @@ public sealed partial class SettingsShellCapabilityProvider : IShellCapabilityPr
     public const string CostCentersRouteId = SettingsCostCenterPermissionManifestV1.Manage;
     public const string CostCentersRoutePath = "/ayarlar/masraf-merkezleri";
     public const string CostCentersScreenId = "AY-MMK-01";
+
+    // İP-15 / FNS-D152 (provider 1.24): the company's fixed asset class list (no seed; entries with versions) on
+    // settings.fixed-asset-classes.manage alone, company-wide, in one company; granted to no role here.
+    public const string FixedAssetClassesCapabilityId = SettingsReferenceListPermissionManifestV1.FixedAssetClassesManage;
+    public const string FixedAssetClassesRouteId = SettingsReferenceListPermissionManifestV1.FixedAssetClassesManage;
+    public const string FixedAssetClassesRoutePath = "/ayarlar/demirbas-siniflari";
+    public const string FixedAssetClassesScreenId = "AY-DMS-01";
 
     public string Owner => OwnerId;
 
@@ -411,6 +420,16 @@ public sealed partial class SettingsShellCapabilityProvider : IShellCapabilityPr
                 ShellCapabilityContextRequirement.SingleCompany,
                 ShellCapabilityScopeRequirement.CompanyWide,
                 [SettingsCostCenterPermissionManifestV1.Manage],
+                ImplementationAvailable: true),
+            new ShellCapabilityDeclaration(
+                FixedAssetClassesCapabilityId,
+                FixedAssetClassesRouteId,
+                FixedAssetClassesRoutePath,
+                FixedAssetClassesScreenId,
+                ShellCapabilityRoutePrecedence.Static,
+                ShellCapabilityContextRequirement.SingleCompany,
+                ShellCapabilityScopeRequirement.CompanyWide,
+                [SettingsReferenceListPermissionManifestV1.FixedAssetClassesManage],
                 ImplementationAvailable: true),
         ];
     }

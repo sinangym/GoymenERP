@@ -42,7 +42,7 @@ import { Frame, stateOf, useBoundaryRead } from './SalesPolicyParts'
 import { useCommandAttempt, type AttemptStatus } from './useCommandAttempt'
 import styles from './settings.module.css'
 
-export type ReferenceListGroup = 'purchasing' | 'production'
+export type ReferenceListGroup = 'purchasing' | 'production' | 'fixedAssets'
 
 /** The lists of each screen and the one server name it stands on. */
 export const REFERENCE_LIST_GROUP: Record<
@@ -51,6 +51,7 @@ export const REFERENCE_LIST_GROUP: Record<
 > = {
   purchasing: { capability: SETTINGS_CAPABILITY.purchasingReferenceLists, lists: ['expenseType', 'serviceType'] },
   production: { capability: SETTINGS_CAPABILITY.productionReferenceLists, lists: ['paintColor', 'scrapKind'] },
+  fixedAssets: { capability: SETTINGS_CAPABILITY.fixedAssetClasses, lists: ['fixedAssetClass'] },
 }
 
 export function ReferenceListPage({ group }: { readonly group: ReferenceListGroup }) {

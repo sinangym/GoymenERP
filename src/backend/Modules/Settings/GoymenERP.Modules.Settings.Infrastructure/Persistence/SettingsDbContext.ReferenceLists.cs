@@ -14,7 +14,8 @@ public sealed partial class SettingsDbContext
 {
     internal const string ReferenceListKindCheck =
         "[Kind] IN ('" + SettingsReferenceListKindsV1.ExpenseTypeCode + "','" + SettingsReferenceListKindsV1.ServiceTypeCode
-        + "','" + SettingsReferenceListKindsV1.PaintColorCode + "','" + SettingsReferenceListKindsV1.ScrapKindCode + "')";
+        + "','" + SettingsReferenceListKindsV1.PaintColorCode + "','" + SettingsReferenceListKindsV1.ScrapKindCode
+        + "','" + SettingsReferenceListKindsV1.FixedAssetClassCode + "')";
 
     internal const string ReferenceListCodeCheck =
         "LEN([Code]) BETWEEN 1 AND 32 AND [Code] NOT LIKE '%[^A-Z0-9._-]%' AND LEFT([Code], 1) LIKE '[A-Z0-9]'";

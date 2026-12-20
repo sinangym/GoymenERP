@@ -110,6 +110,23 @@ public sealed class SettingsReferenceListPersistenceModelTests
         Assert.Equal(2, migration.DownOperations.OfType<DropTableOperation>().Count());
     }
 
+    [Fact]
+    public void The_fixed_asset_class_migration_only_widens_the_kind_check_and_its_Down_refuses_first_with_52611()
+    {
+        var migration = new AddFixedAssetClassReferenceList();
+
+        Assert.DoesNotContain(migration.UpOperations, operation => operation is SqlOperation);
+        var added = Assert.Single(migration.UpOperations.OfType<AddCheckConstraintOperation>());
+        Assert.Equal(SettingsDbContext.ReferenceListKindCheck, added.Sql);
+        Assert.Contains("'FixedAssetClass'", added.Sql, StringComparison.Ordinal);
+        var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]);
+        Assert.Single(migration.DownOperations.OfType<SqlOperation>());
+        Assert.Contains("THROW 52611", guard.Sql, StringComparison.Ordinal);
+        Assert.Contains("[Kind] = 'FixedAssetClass'", guard.Sql, StringComparison.Ordinal);
+        var restored = Assert.Single(migration.DownOperations.OfType<AddCheckConstraintOperation>());
+        Assert.DoesNotContain("FixedAssetClass", restored.Sql, StringComparison.Ordinal);
+    }
+
     private static IEntityType Entity<T>(SettingsDbContext context) =>
         context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(T))
         ?? throw new InvalidOperationException($"{typeof(T).Name} is not mapped.");

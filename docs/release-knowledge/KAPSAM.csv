@@ -6,3 +6,6 @@ ekran,settings/CostCenterPage.tsx,RK-AYARLAR-MASRAF-MERKEZLERI,-
 uc-nokta,GET /api/v1/settings/cost-centers,RK-AYARLAR-MASRAF-MERKEZLERI,-
 uc-nokta,POST /api/v1/settings/cost-centers,RK-AYARLAR-MASRAF-MERKEZLERI,-
 uc-nokta,POST /api/v1/settings/cost-centers/{costCenterId}/versions,RK-AYARLAR-MASRAF-MERKEZLERI,-
+uc-nokta,GET /api/v1/settings/reference-lists/fixed-asset-classes,RK-AYARLAR-DEMIRBAS-SINIFLARI,-
+uc-nokta,POST /api/v1/settings/reference-lists/fixed-asset-classes/entries,RK-AYARLAR-DEMIRBAS-SINIFLARI,-
+uc-nokta,POST /api/v1/settings/reference-lists/fixed-asset-classes/entries/{entryId}/versions,RK-AYARLAR-DEMIRBAS-SINIFLARI,-
