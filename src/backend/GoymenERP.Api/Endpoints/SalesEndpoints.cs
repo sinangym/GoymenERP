@@ -660,7 +660,9 @@ public static partial class SalesEndpoints
                 metadata => command(service, id, changeNo, body, metadata, cancellationToken), idempotencyKey);
         })
             .WithName(name)
-            .WithIdempotencyContract(SalesDraftApiV1.StateCommandStatus, StatusCodes.Status409Conflict)
+            .WithIdempotencyContract([SalesDraftApiV1.StateCommandStatus, StatusCodes.Status409Conflict,
+                // S15 delta review A: the owner's release_selection_invalid is the key's recorded 422, replayed under the same key.
+                .. releasesFutureDemand ? new[] { StatusCodes.Status422UnprocessableEntity } : []])
             .Accepts<SalesDraftRemainderDecisionRequest>("application/json")
             .Produces<SalesOrderDraftResponse>(SalesDraftApiV1.StateCommandStatus)
             .ProducesErpBadRequest("validation_failed", SalesDraftProblemCodesV1.CommandMetadataInvalid)
