@@ -6,6 +6,13 @@ export const PAINT_SELECTION_TEXT = {
   unavailable: 'Boya seçim kaynakları şu anda okunamıyor. Yeniden deneyin.', denied: 'Boya seçim kaynaklarına erişim yetkiniz yok.',
   missing: 'Boya seçim kaynağı bulunamadı.', malformed: 'Boya seçim kaynağının yanıtı okunamadı.', offline: 'Çevrimdışısınız. Bağlantıyı kontrol edin.',
   stale: 'Kayıtlı boya seçimi güncel kaynak listesinde yok veya sürümü değişti. Seçimi gözden geçirin.', retry: 'Yeniden yükle',
+  quantities: 'Boyanacak parça ölçüleri', packageCount: 'Paket sayısı', piecesPerPackage: 'Paket başı parça adedi',
+  pieceLengthMm: 'Parça boyu (mm)', perimeterMm: 'Parça çevresi (mm)',
+  quantitiesHelp: 'Parça, alan ve teorik litre sunucuda hesaplanır; ekran hesap yapmaz. Hat hızı ve aynı anda geçen profil sayısı onaylı parametre profilinden okunur.',
+  litresNote: 'Boya litresi kg dengesine girmez; boya bedeli ilk sürüm ürün maliyetine eklenmez.',
+  invalidCount: 'Pozitif tam sayı girin. Geçersiz değer gönderilmez.',
+  invalidMeasure: 'Pozitif ölçü girin (ondalık için virgül, en fazla 3 hane; binlik ayırıcı yazmayın). Geçersiz değer gönderilmez.',
+  invalidQuantities: 'Boyanacak parça ölçülerinde geçersiz değer var; düzeltilmeden önizleme yapılmaz ve plan kaydedilmez.',
   productVersion: 'ürün sürümü', membershipVersion: 'boya üyelik sürümü', sourceVersions: 'kaynak sürümü',
 } as const
 

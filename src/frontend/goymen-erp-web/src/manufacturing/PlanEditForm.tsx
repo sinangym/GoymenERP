@@ -159,6 +159,8 @@ export function PlanEditForm({ companyId, plan, current, busy, onSubmit, onCance
   const [targetKg, setTargetKg] = useState(current.target?.kg ?? '')
   const [reason, setReason] = useState('')
   const [paintSpec, setPaintSpec] = useState<PlanProcessSpecView | null>(current.processSpec)
+  const [paintQuantitiesValid, setPaintQuantitiesValid] = useState(true)
+  const paintBlocked = plan.process === 'Paint' && !paintQuantitiesValid
   // M01.3: the stored lines as authored rows (same ids, order and values); a null plan starts with none.
   const [cutLines, setCutLines] = useState<readonly CutToLengthLineDraft[]>(() => cutToLengthDrafts(current.cutToLengthSpec))
   const released = plan.requiresReapproval === true
@@ -226,7 +228,7 @@ export function PlanEditForm({ companyId, plan, current, busy, onSubmit, onCance
     undefined,
     cutInput,
   )
-  const preview = usePlanPreview(companyId, previewInput.type === 'ready' ? {
+  const preview = usePlanPreview(companyId, paintBlocked ? { type: 'incomplete', reasons: [PAINT_SELECTION_TEXT.invalidQuantities] } : previewInput.type === 'ready' ? {
     type: 'ready',
     request: {
       ...previewInput.request,
@@ -292,6 +294,7 @@ export function PlanEditForm({ companyId, plan, current, busy, onSubmit, onCance
       return
     }
     if (plan.process === 'Paint' && paintSpec?.paintSelection === undefined) { setFormError(PAINT_SELECTION_TEXT.required); return }
+    if (paintBlocked) { setFormError(PAINT_SELECTION_TEXT.invalidQuantities); return }
     const request: RevisePlanRequest = {
       expectedVersion: plan.version,
       workCenterId,
@@ -322,7 +325,7 @@ export function PlanEditForm({ companyId, plan, current, busy, onSubmit, onCance
   return (
     <section className={styles.commandCard} aria-labelledby="manufacturing-plan-edit-heading">
       <h2 id="manufacturing-plan-edit-heading">{released ? PLAN_EDIT_TEXT.recalculateHeading : PLAN_EDIT_TEXT.formHeading}</h2>
-      {plan.process === 'Paint' ? <PaintSelectionEditor companyId={companyId} value={paintSpec} disabled={busy} onChange={setPaintSpec} /> : null}
+      {plan.process === 'Paint' ? <PaintSelectionEditor companyId={companyId} value={paintSpec} disabled={busy} onChange={setPaintSpec} onValidityChange={setPaintQuantitiesValid} /> : null}
       {released ? <p className={styles.note}>{PLAN_EDIT_TEXT.recalculateNote}</p> : null}
       {formError === null ? null : <p className={styles.error} role="alert">{formError}</p>}
       <form className={styles.form} onSubmit={submit} noValidate>

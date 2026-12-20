@@ -190,6 +190,7 @@ function PlanCreate({ namespace, preselect }: {
   const storeKey = pendingPlanCreateKey(sessionBinding, actorId, companyId)
   const [attempt, setAttempt] = useState<Attempt>(() => initialAttempt(readPendingPlanCreate(storeKey), sessionBinding))
   const [paintSpec, setPaintSpec] = useState<PlanProcessSpecView | null>(null)
+  const [paintQuantitiesValid, setPaintQuantitiesValid] = useState(true)
   const [workCenters, setWorkCenters] = useState<ReadState<readonly WorkCenterSummary[]>>({ type: 'loading' })
   const [workCenterId, setWorkCenterId] = useState('')
   const [search, setSearch] = useState(preselect?.labelCode ?? '')
@@ -387,8 +388,12 @@ function PlanCreate({ namespace, preselect }: {
     cutToLengthLine && cutLines.length > 0 ? cutToLengthDraftInput(cutLines) : null,
   )
   const paintLine = selectedWorkCenter?.kind === 'Paint'
-  const previewInput = paintLine ? paintSpec?.paintSelection === undefined
-    ? { type: 'incomplete' as const, reasons: [PAINT_SELECTION_TEXT.required] }
+  const paintReasons = [
+    ...(paintSpec?.paintSelection === undefined ? [PAINT_SELECTION_TEXT.required] : []),
+    ...(paintQuantitiesValid ? [] : [PAINT_SELECTION_TEXT.invalidQuantities]),
+  ]
+  const previewInput = paintLine ? paintReasons.length > 0
+    ? { type: 'incomplete' as const, reasons: paintReasons }
     : basePreviewInput.type === 'ready' ? { type: 'ready' as const, request: { ...basePreviewInput.request, processSpec: paintSpec } } : basePreviewInput
     : basePreviewInput
   const preview = usePlanPreview(companyId, previewInput, authBoundary)
@@ -715,7 +720,7 @@ function PlanCreate({ namespace, preselect }: {
             <CutToLengthLinesEditor idPrefix="plan-create-cut" lines={cutLines} onChange={setCutLines} keepOne={false} />
           </fieldset>
         ) : null}
-        {paintLine ? <PaintSelectionEditor companyId={companyId} value={paintSpec} disabled={frozen} onChange={setPaintSpec} /> : null}
+        {paintLine ? <PaintSelectionEditor companyId={companyId} value={paintSpec} disabled={frozen} onChange={setPaintSpec} onValidityChange={setPaintQuantitiesValid} /> : null}
         <PlanPreviewPanel state={preview} labelOf={labelOf} workCenterLabel={workCenterLabel} />
         <div className={styles.actions}>
           <Button variant="primary" type="submit" disabled={frozen}>{attempt.phase === 'submitting' ? PLAN_CREATE_TEXT.saving : PLAN_CREATE_TEXT.save}</Button>
