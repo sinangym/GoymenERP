@@ -21,6 +21,7 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
         var direct = await BatchRejectSeedAsync(run);
         var work = await BatchRejectSeedAsync(run);
         var ambiguous = await BatchRejectSeedAsync(run);
+        var bom = await BatchRejectSeedAsync(run);
         await TransitionStopSqlSupport.GrantAsync(run.Factory, TestUsers.CompanyA, CompanyA,
             ErpPermissions.PurchasingGoodsReceiptsApproveVariance, SettingsTransitionPermissionsV1.StopManage);
         using var client = run.Factory.CreateClientFor(TestUsers.CompanyA, CompanyA);
@@ -43,7 +44,14 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
             Assert.Equal(HttpStatusCode.Locked, refused.StatusCode);
         using (var refused = await TransitionStopSqlSupport.PostAsync(client, WorkPath(work),
                    new { expectedVersion = "1", approve = true, reason = (string?)null }))
+        {
             Assert.Equal(HttpStatusCode.Locked, refused.StatusCode);
+            // K3 review P2: the real host's 423 body is exactly the documented schema (no type; traceId from the framework).
+            using var body = System.Text.Json.JsonDocument.Parse(await refused.Content.ReadAsStringAsync());
+            TransitionStopSqlSupport.AssertMatchesStoppedSchema(body.RootElement);
+            Assert.False(body.RootElement.TryGetProperty("type", out _));
+            Assert.Equal(System.Text.Json.JsonValueKind.String, body.RootElement.GetProperty("traceId").ValueKind);
+        }
         // Ambiguous direction (two approve members): the approval's groups apply, refused before the owner.
         using (var refused = await SendRawAsync(client, WorkPath(ambiguous),
                    "{\"expectedVersion\":\"1\",\"approve\":false,\"Approve\":true,\"reason\":\"SENTETIK ret\"}"))
@@ -66,18 +74,36 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
 
         Assert.Equal((2L, before.Item1.Attempts + 1, before.Item1.Audits + 1, direct.Labels.Count), await BatchRejectCountsAsync(run, direct.BatchId));
         Assert.Equal((2L, before.Item2.Attempts + 1, before.Item2.Audits + 1, work.Labels.Count), await BatchRejectCountsAsync(run, work.BatchId));
+
+        // Review B P3-3: the decision endpoint accepts a UTF-8 BOM before the JSON, and the guard reads that reject alike.
+        var bomBefore = await BatchRejectCountsAsync(run, bom.BatchId);
+        using (var rejected = await SendRawAsync(client, WorkPath(bom),
+                   "\uFEFF{\"expectedVersion\":\"1\",\"approve\":false,\"reason\":\"SENTETIK BOM ret\"}", withBom: true))
+        {
+            var text = await rejected.Content.ReadAsStringAsync();
+            Assert.True(rejected.StatusCode == HttpStatusCode.OK, $"{rejected.StatusCode} {text}");
+            Assert.Contains("\"Rejected\"", text, StringComparison.Ordinal);
+        }
+
+        Assert.Equal((2L, bomBefore.Attempts + 1, bomBefore.Audits + 1, bom.Labels.Count), await BatchRejectCountsAsync(run, bom.BatchId));
         Assert.Equal(before.Item3, await BatchRejectCountsAsync(run, ambiguous.BatchId));
         Assert.Equal(stockRows, await InventoryRowsAsync(run));
 
         static Task<long> InventoryRowsAsync(Run run) => run.ScalarAsync<long>(
             "SELECT (SELECT COUNT_BIG(*) FROM inventory.Movements) + (SELECT COUNT_BIG(*) FROM inventory.Labels)");
 
-        static async Task<HttpResponseMessage> SendRawAsync(HttpClient client, string path, string json)
+        static async Task<HttpResponseMessage> SendRawAsync(HttpClient client, string path, string json, bool withBom = false)
         {
-            var request = new HttpRequestMessage(HttpMethod.Post, path)
+            HttpContent content = new StringContent(json, System.Text.Encoding.UTF8, "application/json");
+            if (withBom)
             {
-                Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json"),
-            };
+                // The JSON string starts with U+FEFF: its UTF-8 bytes are the BOM EF BB BF.
+                Assert.StartsWith("\uFEFF", json, StringComparison.Ordinal);
+                content = new ByteArrayContent(System.Text.Encoding.UTF8.GetBytes(json));
+                content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json");
+            }
+
+            var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = content };
             request.Headers.Add("Idempotency-Key", "SENTETIK-m3-" + Guid.NewGuid().ToString("N"));
             request.Headers.Add("X-Correlation-Id", "m3-" + Guid.NewGuid().ToString("N"));
             return await client.SendAsync(request);

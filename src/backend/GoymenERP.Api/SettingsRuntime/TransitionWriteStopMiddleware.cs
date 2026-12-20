@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Text.Json;
 using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.Security;
@@ -13,9 +14,10 @@ namespace GoymenERP.Api.SettingsRuntime;
 /// <item>A read, a write with no group (not listed, or a decision kind that writes no reconciled balance), or no company
 /// context: continues unchanged.</item>
 /// <item>An "Onaylarım" decision whose reject is refused by fewer groups than its approve
-/// (<see cref="TransitionGroupWriteMapV1.RejectDiffers"/>): the direction is read from the JSON body's <c>approve</c>
-/// (buffered, at most <see cref="DecisionBodyLimitBytes"/> bytes read here, then rewound for the endpoint; the server's own
-/// request size limit stays in force). Exactly one <c>approve</c> property (case-insensitive, as the endpoint binds it) with
+/// (<see cref="TransitionGroupWriteMapV1.RejectDiffers"/>): only when one of its approve groups is stopped (or the switches
+/// are unreadable) is the direction read from the JSON body's <c>approve</c> (buffered in memory, at most
+/// <see cref="DecisionBodyLimitBytes"/> + 1 bytes, then rewound for the endpoint; a leading UTF-8 BOM is skipped as the
+/// endpoint skips it; the server's own request size limit stays in force); otherwise the body is not touched. Exactly one <c>approve</c> property (case-insensitive, as the endpoint binds it) with
 /// the literal <c>false</c> is a reject; anything else — no JSON content type, a larger, unreadable or malformed body, a
 /// duplicate or non-boolean <c>approve</c> — takes the approve groups (fail closed).</item>
 /// <item>None of the write's groups stopped (not recorded or recorded open): continues unchanged.</item>
@@ -43,21 +45,18 @@ public sealed class TransitionWriteStopMiddleware(RequestDelegate next, ILogger<
         var endpoint = httpContext.GetEndpoint();
         var operation = endpoint?.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName;
         var kind = httpContext.Request.RouteValues.TryGetValue("kind", out var value) ? value as string : null;
-        IReadOnlyList<string> groups = [];
-        if (endpoint is not null && IsWrite(httpContext.Request.Method))
-        {
-            var direction = TransitionGroupWriteMapV1.RejectDiffers(operation, kind)
-                ? await ReadDecisionDirectionAsync(httpContext.Request, httpContext.RequestAborted)
-                : TransitionDecisionDirectionV1.Unknown;
-            groups = TransitionGroupWriteMapV1.GroupsOf(operation, kind, direction);
-        }
-
+        // The approve groups (a reject's groups are a subset of them; review A P3-1: the body is read only when one of them
+        // is stopped, see below).
+        IReadOnlyList<string> groups = endpoint is not null && IsWrite(httpContext.Request.Method)
+            ? TransitionGroupWriteMapV1.GroupsOf(operation, kind)
+            : [];
         if (groups.Count == 0 || !companyContext.IsResolved || companyContext.CompanyId == Guid.Empty)
         {
             await next(httpContext);
             return;
         }
 
+        var rejectDiffers = TransitionGroupWriteMapV1.RejectDiffers(operation, kind);
         var companyId = companyContext.CompanyId;
         var provider = httpContext.RequestServices.GetService<ISettingsTransitionGroupProviderV1>();
         SettingsTransitionGroupsV1 state;
@@ -69,6 +68,14 @@ public sealed class TransitionWriteStopMiddleware(RequestDelegate next, ILogger<
         }
         catch (SettingsPrerequisiteException exception)
         {
+            // A reject whose own groups are empty writes no reconciled balance: it was never refused for an unreadable
+            // switch, so its direction is still read here before the fail-closed 503.
+            if (rejectDiffers && (await GroupsOfDecisionAsync(httpContext, operation, kind)).Count == 0)
+            {
+                await next(httpContext);
+                return;
+            }
+
             logger.LogWarning(
                 "Reconciliation group switches unreadable; grouped write refused with 503. CompanyId={CompanyId} Path={Path} Code={Code}",
                 companyId, httpContext.Request.Path.Value, exception.Code);
@@ -77,6 +84,10 @@ public sealed class TransitionWriteStopMiddleware(RequestDelegate next, ILogger<
         }
 
         var stopped = state.StoppedAmong(groups);
+        // Review A P3-1: only when one of the approve groups is stopped does the direction matter; then the body is read and
+        // a reject keeps only its own (direct reject endpoint's) groups.
+        if (stopped.Count > 0 && rejectDiffers)
+            stopped = state.StoppedAmong(await GroupsOfDecisionAsync(httpContext, operation, kind));
         if (stopped.Count == 0)
         {
             await next(httpContext);
@@ -119,46 +130,64 @@ public sealed class TransitionWriteStopMiddleware(RequestDelegate next, ILogger<
             .ExecuteAsync(httpContext);
     }
 
+    /// <summary>The decision's groups for the direction its body states (read only when an approve group is stopped).</summary>
+    private static async Task<IReadOnlyList<string>> GroupsOfDecisionAsync(HttpContext httpContext, string? operation, string? kind) =>
+        TransitionGroupWriteMapV1.GroupsOf(operation, kind,
+            await ReadDecisionDirectionAsync(httpContext.Request, httpContext.RequestAborted));
+
     /// <summary>
-    /// Reads the direction of an "Onaylarım" decision without consuming the body: buffered, at most
-    /// <see cref="DecisionBodyLimitBytes"/> + 1 bytes read, rewound to the start in every case.
+    /// Reads the direction of an "Onaylarım" decision without consuming the body: buffered in memory up to
+    /// <see cref="DecisionBodyLimitBytes"/> + 1 bytes (review B P3-2: that is both the memory threshold and the buffer limit),
+    /// at most that many bytes read into a pooled array (review B P3-1), rewound to the start in every case. A larger body —
+    /// announced or, without Content-Length, read — is <see cref="TransitionDecisionDirectionV1.Unknown"/> (fail closed).
     /// </summary>
     private static async Task<TransitionDecisionDirectionV1> ReadDecisionDirectionAsync(HttpRequest request,
         CancellationToken cancellationToken)
     {
         if (!request.HasJsonContentType() || request.ContentLength is > DecisionBodyLimitBytes)
             return TransitionDecisionDirectionV1.Unknown;
-        request.EnableBuffering();
-        var buffer = new byte[DecisionBodyLimitBytes + 1];
-        var total = 0;
+        const int readLimit = DecisionBodyLimitBytes + 1;
+        request.EnableBuffering(readLimit, readLimit);
+        var buffer = ArrayPool<byte>.Shared.Rent(readLimit);
         try
         {
-            int read;
-            while (total < buffer.Length && (read = await request.Body.ReadAsync(buffer.AsMemory(total), cancellationToken)) > 0)
-                total += read;
-        }
-        catch (Exception exception) when (exception is IOException or BadHttpRequestException or InvalidDataException)
-        {
-            return TransitionDecisionDirectionV1.Unknown;
+            var total = 0;
+            try
+            {
+                int read;
+                while (total < readLimit
+                       && (read = await request.Body.ReadAsync(buffer.AsMemory(total, readLimit - total), cancellationToken)) > 0)
+                    total += read;
+            }
+            catch (Exception exception) when (exception is IOException or BadHttpRequestException or InvalidDataException)
+            {
+                return TransitionDecisionDirectionV1.Unknown;
+            }
+            finally
+            {
+                request.Body.Position = 0;
+            }
+
+            return total > DecisionBodyLimitBytes
+                ? TransitionDecisionDirectionV1.Unknown
+                : DecisionDirectionOf(buffer.AsMemory(0, total));
         }
         finally
         {
-            request.Body.Position = 0;
+            ArrayPool<byte>.Shared.Return(buffer);
         }
-
-        return total > DecisionBodyLimitBytes
-            ? TransitionDecisionDirectionV1.Unknown
-            : DecisionDirectionOf(buffer.AsMemory(0, total));
     }
 
     /// <summary>
     /// The direction in a decision body: <see cref="TransitionDecisionDirectionV1.Reject"/> only for a JSON object with exactly
     /// one <c>approve</c> property (case-insensitive, the endpoint's web binding) whose value is <c>false</c>;
     /// <see cref="TransitionDecisionDirectionV1.Approve"/> for exactly one <c>true</c>; otherwise
-    /// <see cref="TransitionDecisionDirectionV1.Unknown"/>.
+    /// <see cref="TransitionDecisionDirectionV1.Unknown"/>. A leading UTF-8 byte order mark is skipped, as the endpoint's
+    /// stream deserializer skips it (review B P3-3), so a BOM-prefixed body is read alike on both paths.
     /// </summary>
     public static TransitionDecisionDirectionV1 DecisionDirectionOf(ReadOnlyMemory<byte> body)
     {
+        if (body.Span.StartsWith(Utf8ByteOrderMark)) body = body[Utf8ByteOrderMark.Length..];
         try
         {
             using var document = JsonDocument.Parse(body);
@@ -176,6 +205,8 @@ public sealed class TransitionWriteStopMiddleware(RequestDelegate next, ILogger<
             return TransitionDecisionDirectionV1.Unknown;
         }
     }
+
+    private static ReadOnlySpan<byte> Utf8ByteOrderMark => [0xEF, 0xBB, 0xBF];
 
     /// <summary>Any granted permission (any scope) of the owning module's name family in this company.</summary>
     private static async Task<bool> HoldsAnyOwnerPermissionAsync(HttpContext httpContext, Guid companyId, string? prefix)

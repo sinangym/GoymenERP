@@ -21648,14 +21648,14 @@ public sealed partial class OpenApiContractGenerationTests
                 ("title", "type:string"),
                 ("type", "type:string")),
             // İP-08 / M3 review A P3-2: the 423 of a stopped reconciliation group names the stopped group(s).
-            ["TransitionGroupStoppedProblemContract"] = ObjectSchema(["type", "title", "status", "detail", "code", "groups"],
+            // K3 review P2: exactly the middleware's wire body — no type, no correlationId; traceId from the framework writer.
+            ["TransitionGroupStoppedProblemContract"] = ObjectSchema(["title", "status", "detail", "code", "groups"],
                 ("code", "type:string"),
-                ("correlationId", "type:null|string"),
                 ("detail", "type:string"),
                 ("groups", "type:array;items:type:string"),
                 ("status", "type:integer;format:int32"),
                 ("title", "type:string"),
-                ("type", "type:string")),
+                ("traceId", "type:string")),
             ["ManufacturingPlanAllocationShortfallV1"] = ObjectSchema(["companyId", "planId", "labelId", "productId", "labelVersion", "requestedKg", "availableKg", "missingKg", "freePositionCount"],
                 ("availableKg", "type:string"),
                 ("companyId", "type:string;format:uuid"),
@@ -23472,6 +23472,9 @@ public sealed partial class OpenApiContractGenerationTests
         }
 
         var stoppedGroups = schemas.GetProperty("TransitionGroupStoppedProblemContract").GetProperty("properties").GetProperty("groups");
+        // K3 review P3-4: the 423 carries one code only.
+        Assert.Equal("^(transition_group_stopped)$", schemas.GetProperty("TransitionGroupStoppedProblemContract").GetProperty("properties")
+            .GetProperty("code").GetProperty("pattern").GetString());
         Assert.Equal(1, stoppedGroups.GetProperty("minItems").GetInt32());
         Assert.Equal(GoymenERP.Modules.Settings.Application.Contracts.V1.TransitionGroupsV1.All.ToArray(),
             stoppedGroups.GetProperty("items").GetProperty("enum").EnumerateArray().Select(value => value.GetString()!).ToArray());
