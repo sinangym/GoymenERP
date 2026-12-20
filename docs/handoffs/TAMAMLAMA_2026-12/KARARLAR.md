@@ -456,3 +456,15 @@ Ayrıntı `hazirlik/31` §14; merkezi tablo `hazirlik/KOORDINASYON_DURUM.md`.
   - Kesime giriş için son birleşik sürümde dört P1'in kapandığı gösterilir: R18 testi geçer; farklı birimdeki sevk doğru sayılır; uç ve servislerde yetki, şirket kapsamı ve tekrar davranışı sınanır; S29 pay sınırı doğrulanır.
   - Kalan inceleme maddeleri sonuçlandırılır. Gerçek SQL kanıtı ve iki bağımsız tam K3 incelemesi aynı son sürüme bağlanır.
   - 25 Aralık akşamına yetişmezse satış bağlantı ve sevk talebi uçları kapalı kalır ve iş tren-15'e taşınır.
+
+### 20 Aralık 2026 ~20.14 eki — Masraf fişi bağlama (hazirlik/39, S33)
+
+[K] Sinan S33 cevabını benimsedi.
+- **S33 (onaylayan fişi başka kayda bağlayabilir mi) — a.**
+  - Onaylayan, bekleyen beyandaki fişi incelemek için açabilir.
+  - Fişi başka bir kayda bağlamak için üç yetki birlikte aranır: kaynak kayda yazma, hedef kayda yazma ve `documents.files.link`.
+    Kural hem bağlanabilir fişleri listeleyen sorguda hem bağlantıyı oluşturan sunucu komutunda uygulanır.
+  - Gerekçe: yeni bağlantı, fişi hedef kaydı okuyabilen kişilere de görünür kılar.
+  - Kabul örneği: onaylayanın beyanda yalnız okuma yetkisi, tahsilat makbuzunda yazma yetkisi ve `documents.files.link` izni var.
+    Fişi beyandan açabilir. Makbuza bağlanabilecek adaylar arasında bu fiş yer almaz. Sunucu bağlama isteğini reddeder ve
+    bağlantı sayısı değişmez. Üç yetkiye de sahip kullanıcı, diğer belge kuralları sağlandığında fişi bağlayabilir.

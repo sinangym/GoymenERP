@@ -19,4 +19,4 @@ ve `documents.files.link` izni de varsa (ör. bir finans tahsilat makbuzu), beya
   Kod değişikliği küçüktür (bağlama kaynağı ve aday sorgusu yazma kontrolüne geçer) ve bir birim testi eklenir.
 - b) Bugünkü davranış kalsın. Bağlama izni ve hedef kayda yazma yetkisi olan kişi fişi bağlayabilir.
 
-**Cevap:** ____
+**Cevap:** a (Sinan, 20 Aralık ~20.14; KARARLAR.md)

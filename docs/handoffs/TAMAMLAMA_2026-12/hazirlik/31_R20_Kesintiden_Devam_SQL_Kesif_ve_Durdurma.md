@@ -493,3 +493,4 @@ Sinan'ın kararı: işi kalmayan oturumlar kapatılsın; Orchestration ana koord
   - Tartışmalı nokta: onaylayan, okuyabildiği fişi kendi yazabildiği başka bir kayda bağlayabiliyor (DocumentService.cs:528/558/636).
   - A bunu P3 sayıyor, B ise 15.15 'salt okunur' kararını aştığı için P2 sayıyor. Karar gerektiriyor; Sinan'a S33 olarak sorulacak (hazirlik/39).
 - 20.16 [İ] Orchestration'ın başlattığı bütün incelemeler bitti. Duraklama sürüyor; oturum özetleri bekleniyor.
+- 20.14 [K] Sinan S33=a'yı benimsedi: bağlama için kaynak yazma + hedef yazma + documents.files.link. Masraf oturumuna devam sonrası iletilecek.
