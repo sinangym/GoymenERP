@@ -371,6 +371,7 @@ export const CAPABILITY_NAV_LABEL: Record<CapabilityId, string> = {
   'finance.treasury-desk.view': 'Hazine masası',
   'finance.manual-bank-payment.work-decision': '',
   'finance.cash-receipt.work-decision': '',
+  'finance.expense-claim.work-decision': '',
   'finance.recorded-expense-payment.work-decision': '',
   'price-lists.price-list-version.work-decision': '',
   'price-lists.package-standard-version.work-decision': '',

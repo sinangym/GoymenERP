@@ -57,6 +57,7 @@ import { ACCOUNTING_CAPABILITY } from '../accounting/capabilities'
 import { WorkMovementBookFacts } from './WorkMovementBookFacts'
 import { isNativeFinanceDecisionKind, NATIVE_FINANCE_WORK_CAPABILITY } from './workNativeFinanceDecision'
 import { CASH_RECEIPT_WORK_KIND } from './workCashReceiptDecision'
+import { EXPENSE_CLAIM_WORK_KIND } from './workExpenseClaimDecision'
 import { RECORDED_EXPENSE_PAYMENT_WORK_KIND } from './workRecordedExpensePaymentDecision'
 import { WorkNativeFinanceFacts } from './WorkNativeFinanceFacts'
 import { EXPENSE_PAYMENT_TEXT as EXPENSE, SOURCE_KIND_LABEL as EXPENSE_SOURCE, STATUS_LABEL as EXPENSE_STATUS } from '../finance/expensePaymentText'
@@ -689,7 +690,7 @@ function Decision({ kind, id }: { readonly kind: WorkDecisionKind; readonly id: 
         {salesCustomerReturn ? <p>{SALES_RETURN.optionalReason}</p> : null}
         {kind === 'purchasing.service-order.v1' || kind === 'purchasing.incoming-invoice-variance.v1' ? <p>{T.approvalReasonRequired(reasonLimit)}</p> : null}
         {kind === 'manufacturing.plan.v1' && preview.rejectionSupported ? <p>{T.manufacturingRejectHelp}</p> : null}
-        {kind === 'purchasing.request.v1' || kind === 'purchasing.order.v1' || kind === CASH_RECEIPT_WORK_KIND || kind === RECORDED_EXPENSE_PAYMENT_WORK_KIND || supplierReturn ? <p>{T.rejectionReasonRequired(reasonLimit)}</p> : null}
+        {kind === 'purchasing.request.v1' || kind === 'purchasing.order.v1' || kind === CASH_RECEIPT_WORK_KIND || kind === EXPENSE_CLAIM_WORK_KIND || kind === RECORDED_EXPENSE_PAYMENT_WORK_KIND || supplierReturn ? <p>{T.rejectionReasonRequired(reasonLimit)}</p> : null}
         {kind === CASH_RECEIPT_WORK_KIND ? <p>{T.cashReceiptRejectionDay}</p> : null}
         {kind === RECORDED_EXPENSE_PAYMENT_WORK_KIND ? <p>{T.recordedExpensePaymentRejectionDay}</p> : null}
         {counterparty ? <p>{T.optionalNoteHelp}</p> : null}
@@ -697,7 +698,7 @@ function Decision({ kind, id }: { readonly kind: WorkDecisionKind; readonly id: 
         {timedTransfer ? <><label>{T.lossDecisionTime}<input type="datetime-local" step="1" disabled={frozen} value={decisionTime} onChange={event => { setDecisionTime(event.target.value); setLossTimeBinding(currentLossBinding) }} /></label><p>{overage ? T.overageReasonHelp : T.lossReason}</p></> : null}
         {batch ? <p>{T.batchReason(reasonLimit)}</p> : null}
         {/* E-35: the cash receipt purpose offers no delegation lease (the server answers 503), so no delegation is offered. */}
-        {kind === CASH_RECEIPT_WORK_KIND ? null : <label><input type="checkbox" checked={useDelegation} onChange={event => { setUseDelegation(event.target.checked); setDelegationId('') }} />{T.delegation}</label>}
+        {kind === CASH_RECEIPT_WORK_KIND || kind === EXPENSE_CLAIM_WORK_KIND ? null : <label><input type="checkbox" checked={useDelegation} onChange={event => { setUseDelegation(event.target.checked); setDelegationId('') }} />{T.delegation}</label>}
         {useDelegation ? <><label>{T.delegationChoice}<select value={delegationId} onChange={event => setDelegationId(event.target.value)}><option value="">{T.choose}</option>
           {candidates.map(row => <option key={row.id} value={row.id}>{delegationPersonLabel(people,row.delegatorUserId)} · {new Date(row.startsAtUtc).toLocaleString('tr-TR')} – {new Date(row.endsAtUtc).toLocaleString('tr-TR')} · {row.reason}</option>)}</select></label>
           {delegations.isPending ? <StateBlock state={{kind:'initial-loading'}} subject={T.delegationChoice} />

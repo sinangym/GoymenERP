@@ -151,7 +151,7 @@ describe('Expense claims — reads', () => {
   it('shows nothing of an off-contract answer', async () => {
     for (const body of [
       { claims: [{ ...summary(), total: '1e3' }] },
-      { claims: [{ ...summary(), status: 'Approved' }] },
+      { claims: [{ ...summary(), status: 'Paid' }] },
       { claims: [summary(), summary()] },
       { claims: [{ ...summary(), extra: 1 }] },
     ]) {

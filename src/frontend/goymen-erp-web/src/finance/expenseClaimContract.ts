@@ -39,6 +39,8 @@ export const EXPENSE_CLAIM_PROBLEM = {
   receiptInvalid: 'finance_expense_claim_receipt_invalid',
   statusInvalid: 'finance_expense_claim_status_invalid',
   notFound: 'finance_expense_claim_not_found',
+  deciderExcluded: 'finance_expense_claim_decider_excluded',
+  approverRoleMismatch: 'finance_expense_claim_approver_role_mismatch',
   unavailable: 'finance_expense_claim_unavailable',
 } as const
 
@@ -51,7 +53,7 @@ export const EXPENSE_CLAIM_INPUT = {
   reasonMaximumLength: 1000,
 } as const
 
-export type ExpenseClaimStatus = 'Draft' | 'Submitted' | 'Withdrawn'
+export type ExpenseClaimStatus = 'Draft' | 'Submitted' | 'Withdrawn' | 'FirstApproved' | 'Approved' | 'Rejected'
 
 export interface ExpenseClaimReceipt {
   readonly documentId: string
@@ -135,7 +137,7 @@ export interface ChangeExpenseClaimBody {
   readonly reason: string
 }
 
-const STATUSES: readonly ExpenseClaimStatus[] = ['Draft', 'Submitted', 'Withdrawn']
+const STATUSES: readonly ExpenseClaimStatus[] = ['Draft', 'Submitted', 'Withdrawn', 'FirstApproved', 'Approved', 'Rejected']
 const POSITIVE_VERSION = /^[1-9][0-9]*$/
 const AMOUNT = /^[0-9]+(\.[0-9]+)?$/
 const DATE = /^\d{4}-\d{2}-\d{2}$/

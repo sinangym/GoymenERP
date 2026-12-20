@@ -105,11 +105,14 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Shell;
 /// <c>finance.expense-claims.submit-own</c> (the caller's own claims) and at <c>/finans/masraf-beyanlari</c> under
 /// <c>finance.expense-claims.manage</c> (finance enters for any active employee). Both names are registered, not granted;
 /// no role or user receives them here.</para>
+/// <para>1.40 (İP-15 3a-2; Sinan #1189 7874130749): a submitted expense claim is decided in Onaylarım at
+/// <c>/onaylarim/finance.expense-claim.v1/:approvalId</c> under <c>finance.expense-claims.approve</c> (registered, not granted;
+/// no role or user receives it here). The second step and each step's roles come from the Settings approval matrix.</para>
 /// </summary>
 public sealed class FinanceShellCapabilityProvider : IShellCapabilityProvider
 {
     public const string OwnerId = "CHATGPT-BUSINESS/FINANCE";
-    public const string OwnerContractVersion = "1.39";
+    public const string OwnerContractVersion = "1.40";
     public const string BankStatementCapabilityId = "finance.bank-statements.read";
     public const string BankStatementImportCapabilityId = "finance.bank-statements.import";
     public const string BankStatementMatchCapabilityId = "finance.bank-statements.match";
@@ -196,6 +199,7 @@ public sealed class FinanceShellCapabilityProvider : IShellCapabilityProvider
     public const string ExpensePaymentWorkDecisionCapabilityId = "finance.expense-payment.work-decision";
     public const string ManualReceiptReversalWorkDecisionCapabilityId = "finance.manual-receipt-reversal.work-decision";
     public const string CashReceiptWorkDecisionCapabilityId = "finance.cash-receipt.work-decision";
+    public const string ExpenseClaimWorkDecisionCapabilityId = "finance.expense-claim.work-decision";
     public const string RecordedExpensePaymentWorkDecisionCapabilityId = "finance.recorded-expense-payment.work-decision";
     public const string BankAccountApproveCapabilityId = "finance.bank-accounts.approve";
 
@@ -413,6 +417,9 @@ public sealed class FinanceShellCapabilityProvider : IShellCapabilityProvider
             Declaration(CashReceiptWorkDecisionCapabilityId, "finance-cash-receipt-work-decision",
                 "/onaylarim/finance.cash-receipt.v1/:approvalId", "F-CASH-RECEIPT-WORK-DECISION",
                 ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [FinancePermissionNames.ReceiptApprove]),
+            Declaration(ExpenseClaimWorkDecisionCapabilityId, "finance-expense-claim-work-decision",
+                "/onaylarim/finance.expense-claim.v1/:approvalId", "F-EXPENSE-CLAIM-WORK-DECISION",
+                ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [FinanceExpenseClaimPermissionsV1.Approve]),
             Declaration(RecordedExpensePaymentWorkDecisionCapabilityId, "finance-recorded-expense-payment-work-decision",
                 "/onaylarim/finance.recorded-expense-payment.v1/:approvalId", "F-RECORDED-EXPENSE-PAYMENT-WORK-DECISION",
                 ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [FinancePermissionNames.ExpensePaymentApprove]),

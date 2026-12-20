@@ -129,6 +129,8 @@ public sealed class FinanceShellCapabilityRegistryTests
                 ("finance.credits.workspace", "F-47-CREDITS", null),
                 ("finance.customer-instruments.list", "F-02-INSTRUMENTS", null),
                 // İP-15 (Finance 1.39, FNS-D142): own expense claims and finance's view of every claim.
+                // İP-15 3a-2 (Finance 1.40): the expense claim's Onaylarım decision.
+                ("finance.expense-claim.work-decision", "F-EXPENSE-CLAIM-WORK-DECISION", null),
                 ("finance.expense-claims.manage", "F-IP15-EXPENSE-CLAIMS", null),
                 ("finance.expense-claims.submit-own", "F-IP15-EXPENSE-CLAIMS-OWN", null),
                 ("finance.expense-payment.work-decision", "F-EXPENSE-PAYMENT-WORK-DECISION", null),
@@ -201,7 +203,7 @@ public sealed class FinanceShellCapabilityRegistryTests
         var registry = new ShellCapabilityRegistry(providers,
             new ShellCapabilityAuthorityCatalog([ShellCapabilityRegistry.ComputeCandidateRevision(providers)]));
 
-        Assert.Equal(79, registry.Registrations.Count(registration => registration.Owner == FinanceShellCapabilityProvider.OwnerId));
+        Assert.Equal(80, registry.Registrations.Count(registration => registration.Owner == FinanceShellCapabilityProvider.OwnerId));
     }
 
     [Fact]

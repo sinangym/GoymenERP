@@ -246,7 +246,7 @@ function ClaimLoader({
       ) : (
         <ClaimView scope={scope} claim={claim} onClose={onClose} />
       )}
-      {claim.status !== 'Withdrawn' ? (
+      {claim.status === 'Draft' || claim.status === 'Submitted' || claim.status === 'FirstApproved' ? (
         <StateChange scope={scope} claim={claim} onChanged={onChanged} onStale={onStale} />
       ) : null}
       <DocumentsPanel
