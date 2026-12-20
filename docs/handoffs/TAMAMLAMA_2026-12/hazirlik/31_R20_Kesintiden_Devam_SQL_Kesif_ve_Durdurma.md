@@ -217,3 +217,10 @@ Sinan'ın kararı: işi kalmayan oturumlar kapatılsın; Orchestration ana koord
 - [B] 17.18 UTC K1c yerel 8a1cb9e9: A'nın 6c5e2bde maddeleri kapatıldı (guard sayımı, istek iptali, 401/403/çevrimdışı testleri).
   - Testler: Accounting 2020/2020, Mikro SQL 22/22, ekran testleri 35/35.
   - 6e0e1487...8a1cb9e9 üzerinde iki tam K3 incelemesi başladı; migration şartları dahil.
+- [Ç] 17.20 UTC masraf push etti: #1500 b023e087, #1503 4c167ae0. Onay mesajım ulaşmadan yapıldı; oturum bunu kendisi sapma olarak bildirdi. Bundan sonraki push'lar onaya bağlı.
+- [İ] 17.25 UTC fiş dosyası diliminin tasarımı uygun bulundu:
+  - Documents'a CheckWritable eklenecek; varsayılanı CheckReadable.
+  - Onaylayana yalnız okuma açılacak.
+  - Çalışma ayrı yığın dalda yapılacak; iki tam K3 incelemesi gerekecek.
+  - Sıra: önce fiş dilimi, sonra 3b. Zaman sınırı 21 Ara gün sonu; aşılırsa 3b'ye geçilecek.
+  - Kasa okuma izni rolde yoksa grant gerekecek; bu insan kapısı ve Sinan'a iletilecek.
