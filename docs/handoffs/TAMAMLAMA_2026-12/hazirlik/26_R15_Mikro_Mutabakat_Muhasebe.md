@@ -127,3 +127,22 @@ O-5 R15 ayrı, çevrimdışı.
 
 Yeni oturum, rol, grant, ücretli kaynak, dış ileti, #1189 yorumu, gerçek ödeme, baskı, canlı işlem yok. 13 oturum; C/D/E
 21, G/H 22 Aralık; F/O-4, O-7, O-8, CC-005 kapalı.
+
+## 10. Sonraki kanıt (20 Ara 11.12–11.15 UTC)
+
+- **#1501 açıldı (Finans; onaysız olay):** taslak, head `8790547a4dd89d6ecf208ea907df6a63940c4aa5`, taban
+  `claude/fns-d201-card-fx` (#1496), açılış 11.11.32 UTC. Migration `20261220095747_AddManualBankPaymentSubmission` (+ Designer,
+  snapshot). Dayanak olarak #1189 7884498226 ve 7884524977 (aktarılan kartlar) gösterildi. Orkestrasyonun "teyide kadar
+  migration ve gönderim kodu açılmaz, yerel koşum yok" bildirimi (R14, ~10.31 UTC teslim) PR'dan önce teslim edilmişti;
+  Finans mesajı PR'dan sonra işlediğini bildiriyor.
+  - Açılış dört iş akışını tetikledi (CI 50617603264, UI catalog 50617603297, C006 50617603289, C-01 E2E 50617603354);
+    hepsi 11.12 UTC'de **iptal** (Finans "iptal edildi" diyor). İptal edilmiş koşu kanıt değildir.
+  - Finans'ın bildirdiği yerel sonuçlar (Finance unit 3398, gerçek SQL 223, frontend 16642, OpenAPI, pinler) yerel izin
+    teyit edilmeden alınmış beyanlardır; kanıt sayılmaz, geriye dönük onaylanmaz.
+  - İçerik (Finans beyanı, okunmadı): Draft → Submitted(3) → Approved → Recorded; Draft → Approved kaldırıldı; düzenleme
+    Submitted → Draft; eski taslaklar da açıkça gönderilir (R14 önerisiyle aynı yön); `CK_ManualBankPayments_Submission`
+    Status 1/2'de iki alan boş (eski) ya da dolu ve onaylayan ≠ gönderen; WaitingSinceUtc = PreparedAtUtc (503 riski yok
+    beyanı); Work yalnız Submitted; kasa tediyesi aynı gönderim kuralına giriyor (FNS-D206/D216 değişmedi beyanı); outbox
+    olayı yok. Kasa tediyesinin de gönderime tabi olması öneri 2'nin "banka" kapsamını aşan bir sonuçtur; teyitte ayrıca
+    sorulacak.
+  - Durum: #1501 taslak kalır; yeni push, birleştirme, yerel koşum yok. Kapatma kararı Sinan'da. Tren sırası değerlendirilmez.
