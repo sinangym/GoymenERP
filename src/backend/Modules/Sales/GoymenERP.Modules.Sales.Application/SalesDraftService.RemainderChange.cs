@@ -23,6 +23,9 @@ namespace GoymenERP.Modules.Sales.Application;
 /// An approved reduction releases, in the SAME SQL transaction, the future-supply allocation the line no longer needs (open =
 /// new quantity − shipped); a release the owner refuses (a physical allocation: PhysicalReleaseUnavailable) or cannot make
 /// leaves the approval undone. <c>sales_remainder_blocked</c> is no longer answered here.</item>
+/// <item><b>Bound bağlantı share</b> (S29 / S31, Sinan 20 Dec 2026): the line never goes below shipped + open shipment requests
+/// (409 <c>sales_revision_conflicts_requests</c>); a share above the new quantity is lowered to it by the approval in the same
+/// transaction, after the future-supply release and under the same savepoint (see <c>SalesDraftService.RemainderRequestFit</c>).</item>
 /// <item><b>Ordering</b> (the quantity revision's): fence → version shape → the key's replay (§4/§7; asks no owner) → the
 /// store reads the draft → fence → the domain's own preconditions (a stale, wrong-state or duplicate command asks no owner) →
 /// each owner (fence after each) → blockers → last fence → ONE save. Nothing is measured after the commit (S03). A replay
@@ -85,8 +88,9 @@ public sealed partial class SalesDraftService
                     draft.RequireRemainderChangeable(expectedVersion, request.LineId, request.Reason);
                     var line = draft.Lines.Single(candidate => candidate.Id == request.LineId);
                     floor = await ReadRemainderFloorAsync(scope, permission, draft, line, writeCancellationToken);
-                    await RequireRemainderRequestFitAsync(scope, permission, line, kind == RemainderChangeKind.Cancel ? floor.Loaded : quantity!.Value,
-                        writeCancellationToken);
+                    // S29: the floor refuses; S31: a bound share above the new quantity does not (the approval releases it).
+                    _ = await RequireRemainderRequestFitAsync(scope, permission, draft, line,
+                        kind == RemainderChangeKind.Cancel ? floor.Loaded : quantity!.Value, writeCancellationToken);
                     // S15 / SAT-D314: an allocation never refuses the request; the approval releases what the line no longer needs.
                     // The last fence that can still prevent the write; none after the commit (ORG #321 P3-1).
                     scope = await RequireStillAsync(scope, permission, writeCancellationToken);
@@ -167,6 +171,7 @@ public sealed partial class SalesDraftService
                 "Satır kalanı değişikliği reddedildi; satır değişmedi");
         RemainderFloor? floor = null;
         decimal? quantityBefore = null;
+        SalesRemainderShareRelease? share = null;
 
         SalesDraftStateResult? result;
         try
@@ -191,14 +196,19 @@ public sealed partial class SalesDraftService
                         var line = draft.Lines.Single(candidate => candidate.Id == pending.Request.LineId);
                         floor = await ReadRemainderFloorAsync(scope, permission, draft, line, writeCancellationToken);
                         var target = pending.Request.Kind == RemainderChangeKind.Cancel ? floor.Loaded : pending.Request.RequestedQuantity!.Value;
-                        await RequireRemainderRequestFitAsync(scope, permission, line, target, writeCancellationToken);
+                        share = await RequireRemainderRequestFitAsync(scope, permission, draft, line, target, writeCancellationToken);
                         quantityBefore = line.Quantity.Value;
                     }
 
                     scope = await RequireStillAsync(scope, permission, writeCancellationToken);
                 }, cancellationToken,
-                approving ? (draft, transaction, token) => ReleaseRemainderDemandAsync(scope, permission, envelope, draft, changeNo,
-                    quantityBefore!.Value, floor!, transaction, token) : null);
+                approving ? async (draft, transaction, token) =>
+                {
+                    // S15 then S31, both under the decision boundary's savepoint: either fails → nothing released, nothing approved.
+                    await ReleaseRemainderDemandAsync(scope, permission, envelope, draft, changeNo, quantityBefore!.Value, floor!, transaction,
+                        token);
+                    await ReleaseRemainderShareAsync(scope, permission, envelope, draft, changeNo, share, token);
+                } : null);
         }
         catch (SalesFutureAllocationReleaseException exception) when (exception.Terminal)
         {

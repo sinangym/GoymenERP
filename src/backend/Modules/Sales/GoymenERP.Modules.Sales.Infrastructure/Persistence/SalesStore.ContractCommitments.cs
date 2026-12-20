@@ -3,6 +3,7 @@ using GoymenERP.Modules.Audit.Application.Contracts;
 using GoymenERP.Modules.Sales.Application.Contracts;
 using GoymenERP.Modules.Sales.Domain.SalesContracts;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace GoymenERP.Modules.Sales.Infrastructure.Persistence;
 
@@ -218,6 +219,105 @@ public sealed partial class SalesStore : ISalesContractCommitmentStore
         }
 
         return new SalesContractCommitmentStoreResult(item, SalesDraftWriteOutcome.Recorded, envelope.CorrelationId.Trim());
+    }
+
+    /// <summary>S31: the audit of a share released by an approved remainder reduction (the commitment's own event, same save).</summary>
+    private static readonly SalesDraftStateAudit RemainderShareReleasedAudit = new("sales.contract.allocation-released-by-remainder.v1",
+        "ReleaseContractAllocationByRemainder", "Sipariş satırı kalanı azaltıldı; bağlı payın fazlası bağlantıya geri açıldı");
+
+    private const string RemainderShareReleaseReason = "Satır kalanı onaylı olarak azaltıldı; yeni miktarı aşan bağlı pay serbest bırakıldı.";
+
+    public async Task ReleaseShareWithinRemainderAsync(SalesDraftWriteEnvelope envelope, SalesRemainderShareRelease release,
+        CancellationToken cancellationToken = default)
+    {
+        RequireNoForeignReturnOrSelectedReadMutation();
+        ArgumentNullException.ThrowIfNull(release);
+        RequireEnvelope(envelope);
+        if (release.OrderLineId == Guid.Empty || release.NewQuantity < 0m || release.Requested < 0m
+            || release.Requested > release.NewQuantity || release.Determination <= release.NewQuantity)
+        {
+            throw new ArgumentException("Kalan payı bırakma yalnız yeni miktarı aşan payı, S29 tabanının üstünde bırakır.", nameof(release));
+        }
+
+        var companyId = RequireResolvedCompany();
+        var actorId = envelope.ActorId.Trim();
+        if (dbContext.Database.IsRelational())
+        {
+            // The remainder approval's own transaction (its decision boundary or the S15 release transaction): never one of its own.
+            var transaction = dbContext.Database.CurrentTransaction
+                ?? throw new InvalidOperationException("Kalan payı bırakma yalnız satır kalanı onayının açık SQL işleminde çalışır.");
+            if (salesLineLocks is null)
+            {
+                throw Refused(SalesLineLockUnavailableCode, "Satış satırı kilidi bu host'ta kayıtlı değil; hiçbir şey kaydedilmedi.");
+            }
+
+            try
+            {
+                await salesLineLocks.Bind((System.Data.Common.DbConnection)dbContext.Database.GetDbConnection(),
+                    (System.Data.Common.DbTransaction)transaction.GetDbTransaction()).AcquireAsync(release.OrderLineId, cancellationToken);
+            }
+            catch (GoymenERP.BuildingBlocks.Concurrency.SalesOrderLineBusyException exception)
+            {
+                throw Refused(SalesDraftStoreCodes.ConcurrentChange, "Satış satırı başka bir yazmada kilitli; hiçbir şey kaydedilmedi.", exception);
+            }
+        }
+
+        // S16 under the lock: the requests and the share are still what the service measured (S29 floor ≤ new quantity).
+        await RemainderDecisionReadFenceAsync(cancellationToken);
+        await RequireRequestLedgersAsync([new SalesShipmentRequestLedgerFence(release.OrderLineId, release.LedgerVersion)], cancellationToken);
+        await RequireDeterminationAsync(new SalesDeterminationFence(release.OrderLineId, release.Determination), cancellationToken);
+        var last = await dbContext.ContractAllocationRevisions.AsNoTracking()
+            .Where(candidate => candidate.OrderLineId == release.OrderLineId)
+            .OrderByDescending(candidate => candidate.Revision)
+            .Select(candidate => new { candidate.AllocationId, candidate.ContractId, candidate.OrderId })
+            .FirstAsync(cancellationToken);
+        if (last.OrderId != release.OrderId)
+        {
+            throw new InvalidOperationException("Satırın bağlı payı başka bir siparişe ait; hiçbir şey kaydedilmedi.");
+        }
+
+        var row = await dbContext.ContractCommitments.SingleAsync(candidate => candidate.ContractId == last.ContractId, cancellationToken);
+        var item = await RestoreCommitmentAsync(row, tracked: true, cancellationToken);
+        await RemainderDecisionReadFenceAsync(cancellationToken);
+        var before = CommitmentAuditState(item);
+        var versionBefore = item.Version;
+        var countBefore = item.Revisions.Count;
+        var now = timeProvider.GetUtcNow();
+        var released = item.Release(last.AllocationId, release.NewQuantity, actorId, RemainderShareReleaseReason, now)
+            ?? throw new InvalidOperationException("Bağlı pay yeni miktarın üstünde okunmuştu; bırakılacak pay bulunamadı.");
+        item.TouchForReleases(now);
+        var appended = item.PendingRevisions;
+        if (appended.Count != 1 || !ReferenceEquals(appended[0], released) || released.Quantity != release.NewQuantity
+            || item.Version != versionBefore + 1 || item.CompanyId != companyId || item.Revisions.Count != countBefore + 1)
+        {
+            throw new InvalidOperationException("Kalan payı bırakma tam olarak bir Released sürümü ve bir sürüm adımı ekler.");
+        }
+
+        // Staged only: the remainder decision's single save writes the ledger, the revision and this audit with the decision.
+        row.AllocatedQuantity = item.AllocatedQuantity;
+        row.UpdatedAtUtc = item.UpdatedAtUtc;
+        row.Version = item.Version;
+        dbContext.ContractAllocationRevisions.Add(new ContractAllocationRevisionRow
+        {
+            CompanyId = companyId,
+            AllocationId = released.AllocationId,
+            Revision = released.Revision,
+            Sequence = countBefore + 1,
+            ContractId = item.ContractId,
+            OrderId = released.OrderId,
+            OrderLineId = released.OrderLineId,
+            ProductId = released.ProductId,
+            Quantity = released.Quantity,
+            Delta = released.Delta,
+            Change = (int)released.Change,
+            RecordedBy = released.RecordedBy,
+            RecordedAtUtc = released.RecordedAtUtc,
+            Reason = released.Reason,
+            CoveredByOrderRevision = released.CoveredByOrderRevision,
+            CoveredByApprover = released.CoveredByApprover,
+            CorrelationId = envelope.CorrelationId.Trim(),
+        });
+        EnqueueCommitmentAudit(envelope, companyId, RemainderShareReleasedAudit, item, versionBefore, before, appended);
     }
 
     public async Task RecordCommitmentRefusalAsync(SalesDraftWriteEnvelope envelope, string requestHash, string commandName,

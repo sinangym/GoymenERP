@@ -25,7 +25,7 @@ namespace GoymenERP.Api.IntegrationTests;
 /// commit: the second writer waits for the line lock, re-reads the counter ledger and refuses (409 concurrent change).</item>
 /// </list>
 /// </summary>
-public sealed class SalesCommitmentRequestSqlServerRelationalAcceptanceTests
+public sealed partial class SalesCommitmentRequestSqlServerRelationalAcceptanceTests
 {
     private static readonly Guid Company = TestCompanyIds.CompanyA;
     private static readonly DateOnly Day = new(2026, 12, 20);

@@ -342,7 +342,26 @@ public interface ISalesContractCommitmentStore
 
     /// <summary>The company's commitments, newest first, at most <paramref name="limit"/>.</summary>
     Task<IReadOnlyList<SalesContractCommitment>> ListCommitmentsAsync(int limit, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// S31 = a (Sinan, 20 Dec 2026): inside an approved remainder reduction's OPEN SQL transaction (the same store, the same save),
+    /// lowers the line's bound bağlantı share to the line's new quantity. Takes the sales order line lock in that transaction,
+    /// re-reads the line's request ledger and determination against <paramref name="release"/>'s fences (a change in between is
+    /// the store's concurrent change), appends one Released revision with the ledger's version step and the commitment audit event,
+    /// and STAGES them: the remainder decision's single save writes them with the decision, or nothing is written. No attempt row
+    /// of its own: the remainder approval's key is the replay, so the same key never releases twice.
+    /// </summary>
+    Task ReleaseShareWithinRemainderAsync(SalesDraftWriteEnvelope envelope, SalesRemainderShareRelease release,
+        CancellationToken cancellationToken = default);
 }
+
+/// <summary>
+/// S31 = a: what an approved remainder reduction releases of the line's bound share. <see cref="NewQuantity"/> is the line's approved
+/// quantity (the share kept); <see cref="Determination"/> and <see cref="LedgerVersion"/> are what the service read (the fences);
+/// <see cref="Requested"/> is the S29 floor's request total the service measured (≤ <see cref="NewQuantity"/>).
+/// </summary>
+public sealed record SalesRemainderShareRelease(Guid OrderId, Guid OrderLineId, decimal NewQuantity, decimal Determination,
+    decimal Requested, long? LedgerVersion);
 
 /// <summary>
 /// AG-079 / AG-108: record the bağlantı of a contract, bind order lines to it, revise or withdraw an allocation, and read the

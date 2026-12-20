@@ -6,19 +6,20 @@ using GoymenERP.Modules.Sales.Domain.ShipmentRequests;
 namespace GoymenERP.Sales.UnitTests;
 
 /// <summary>
-/// C5 + S16 on the remainder change (Orchestration's implementation reading, 20 Dec 2026, not a Sinan decision): a remainder
-/// request or approval never takes the line below its recorded shipment requests or its bound bağlantı share (409
-/// sales_revision_conflicts_requests, not recorded). The synthetic 2.25 kg line is 0.9 loaded and shipped. Off until composed.
+/// C5 + S16 + S29/S31 (Sinan, 20 Dec 2026) on the remainder change: a remainder request or approval never takes the line below
+/// its recorded shipment requests (409 sales_revision_conflicts_requests, not recorded); a bound bağlantı share above the new
+/// quantity no longer refuses (S31: the approval releases it, SalesDraftServiceTests.RemainderShareRelease). The synthetic 2.25 kg
+/// line is 0.9 loaded and shipped. Off until composed.
 /// </summary>
 public sealed partial class SalesDraftServiceTests
 {
     [Theory]
     [InlineData("Revise", "1.8", 2.0, 0.0, true)]
-    [InlineData("Revise", "1.8", 0.0, 2.0, true)]
+    [InlineData("Revise", "1.8", 0.0, 2.0, false)]
     [InlineData("Revise", "1.8", 1.8, 1.8, false)]
     [InlineData("Cancel", null, 0.95, 0.0, true)]
     [InlineData("Cancel", null, 0.9, 0.9, false)]
-    public async Task A_remainder_request_never_takes_the_line_below_its_shipment_requests_or_its_bound_share(string kind, string? quantity,
+    public async Task A_remainder_request_never_takes_the_line_below_its_shipment_requests_and_a_bound_share_no_longer_refuses(string kind, string? quantity,
         double requested, double determined, bool refused)
     {
         var (world, order, line) = await RemainderFitWorldAsync();
