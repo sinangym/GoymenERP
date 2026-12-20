@@ -226,6 +226,8 @@ export function ManualBankPaymentListPage({
     setItems(null)
     setNext(null)
     setMoreFailed(false)
+    // A continuation of the previous filter or company may still be in flight; its answer is dropped, so it frees the button.
+    setMoreBusy(false)
     setMessage('Yükleniyor')
     if (port === null) {
       setMessage('Hizmet kullanılamıyor.')

@@ -524,4 +524,28 @@ describe('payment list continuation and narrowing (R21, AG-058-54)', () => {
     await waitFor(() => expect(table.textContent).toContain(`${MANUAL_BANK_PAYMENT_LIST_TEXT.cashAccountPrefix}SENTETIK Ana Kasa`))
     expect(table.textContent).not.toContain('SENTETIK Banka Hesabı')
   })
+
+  it('drops a continuation that is still loading when the filter changes and frees the button for the new filter', async () => {
+    let release: (value: unknown) => void = () => undefined
+    const pending = new Promise((resolve) => { release = resolve })
+    const list = vi.fn()
+      .mockResolvedValueOnce(page([row(1)], 'SENTETIK-cursor-1'))
+      .mockImplementationOnce(() => pending)
+      .mockResolvedValueOnce(page([row(3)], 'SENTETIK-cursor-mine'))
+      .mockResolvedValueOnce(page([row(4)], null))
+    renderFinance(<ManualBankPaymentListPage companyId={COMPANY} onOpen={() => undefined} />, {
+      port: provider({ listManualBankPayments: list, listBankAccounts: banks }), shell: shellFor(COMPANY),
+    })
+    fireEvent.click(await screen.findByRole('button', { name: MANUAL_BANK_PAYMENT_LIST_TEXT.more }))
+    await screen.findByRole('button', { name: MANUAL_BANK_PAYMENT_LIST_TEXT.moreBusy })
+    fireEvent.click(screen.getByLabelText(MANUAL_BANK_PAYMENT_LIST_TEXT.filter.mine))
+    const more = await screen.findByRole('button', { name: MANUAL_BANK_PAYMENT_LIST_TEXT.more })
+    expect(more).toHaveProperty('disabled', false)
+    release(page([row(2)], null))
+    fireEvent.click(more)
+    const table = screen.getByRole('table', { name: MANUAL_BANK_PAYMENT_LIST_TEXT.caption })
+    await waitFor(() => expect(table.querySelector(`[data-payment="${id(4)}"]`)).not.toBeNull())
+    expect(table.querySelector(`[data-payment="${id(2)}"]`)).toBeNull()
+    expect(list.mock.calls[3][1]).toEqual({ cursor: 'SENTETIK-cursor-mine', mine: true, status: null })
+  })
 })
