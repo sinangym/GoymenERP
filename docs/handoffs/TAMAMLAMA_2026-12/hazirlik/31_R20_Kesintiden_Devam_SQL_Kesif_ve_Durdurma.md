@@ -166,3 +166,9 @@ Sinan'ın kararı: işi kalmayan oturumlar kapatılsın; Orchestration ana koord
   - P2 (süzgeç değişince "Devamını yükle" kilitli kalıyordu) düzeltildi. Yeni yerel baş cc4df497, ağaç 14d11104, ebeveyn 147dc679.
   - Kurtarma tarifi: girinti silinir, kaçışlar açılır, dosya sha256 ile doğrulanır. Ana yama 9b90b644…, P2 yaması 2c49ff4e…. İki yama uygulanınca ağaç 14d11104 olmalı; tutmazsa inceleme yok.
   - [İ] sha256 doğrulaması birebir içerik kanıtı sayılır; yöntem uygun. İki inceleme yeniden istendi.
+- [KA] 14.34 UTC #1502 A incelemesi 6430716257: APPROVE metinli, COMMENTED, commit e75510a2 (doğrulandı). P0, P1 ve bloke eden P2 yok. P3'ler: `groups` alanı OpenAPI şemasında yok, zayıf assertion'lar. Recovery pin değeri 2140→2154; pin tren head'inde yeniden üretilecek. B incelemesi bekleniyor.
+- [B] 14.34 UTC İP-17 K1c: `claude/ip17-k1c-eksik-fis-ekrani` 6c5e2bde, base 6e0e1487 (#1499); ikisi de doğrulandı. 28 dosya. Yerel sentetik testler: Accounting 2018/2018, Mikro SQL 20/20.
+  - [İ] PR açma ve CI iptal önerisi reddedildi ("ek PR yok" kuralı). İki tam K3 incelemesi doğrudan dal başında yapılacak.
+  - Üç NEEDS-SINAN adayı seçenekleriyle isteniyor: Finance 403'ün satır bazına çevrilmesi; kodsuz Hazır fişin kuyruğa alınması (7885362903); hesap kodu tamamlama ekranı.
+- [KA] 14.35 UTC Finans AG-058-54: cc4df497 (ağaç 14d11104). İki inceleyici yamayı uygulayıp ara ağacı 7294acc5 ve son ağacı 14d11104 birebir eşleştirdi. P0–P2 yok. İnceleme yalnız 442ece2d→cc4df497 farkını kapsıyor; inceleyiciler dotnet koşmadı.
+  - Açık kalemler: koruma pinleri; RCSI finance.txt; P3'ler (h1 başlığı, kasa adının port dışında okunması, kopya liste gövdesi); yarış testi ve E2E koşulmadı.
