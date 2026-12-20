@@ -322,3 +322,5 @@ Sinan'ın kararı: işi kalmayan oturumlar kapatılsın; Orchestration ana koord
   - S17: 7bf230c4 push edildi; ls-remote ile doğrulandı. UX, kalıcı izni geri alma düzeltmesini aldı.
   - S9a: 899da0bf push edildi; ls-remote ile doğrulandı.
 - 18.41 [İ] bfef7013 (RK, KAPSAM ve katalog) için tek push onayı verildi. Şart: RK'deki "yayinda" durumu README'deki tanıma göre kontrol edilecek.
+- 18.43 [Ç] S9a dalına bfef7013 ileri push edildi (899da0bf'nin üstüne); ls-remote ile doğrulandı. RK notundaki "yayinda" değeri gerekçeli: README'ye göre doğru, örneği #1457.
+- 18.42 [K] S25, S26.1, S26.2 ve S27 kararları KARARLAR.md'ye eklendi ve #1441 ile Mikro oturumlarına dağıtıldı.
