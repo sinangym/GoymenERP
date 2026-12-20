@@ -22,7 +22,7 @@ namespace GoymenERP.Api.IntegrationTests;
 /// cyclic), and the claim routes keep the house HTTP contract: Idempotency-Key, strict JSON (415), the route/body id, codeless
 /// 403/404 problems, 409 on a stale version, 422 with the code, and the replay headers. Grants are SENTETIK test roles.
 /// </summary>
-public sealed class FinanceExpenseClaimHttpAcceptanceTests
+public sealed class FinanceExpenseClaimHttpSqlServerRelationalAcceptanceTests
 {
     private static readonly Guid CompanyA = TestCompanyIds.CompanyA;
     private const string Root = "/api/v1/finance/expense-claims";

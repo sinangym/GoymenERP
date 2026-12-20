@@ -423,7 +423,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // İP-15 expense claim (3a-1): +4 SQL facts (lifecycle + Down guard 52614, own/manage, refusals, idempotency),
                 // ordinal-sorted; actual SQL run locally (919ab6da -> dec07581).
                 // İP-15 #1500 review: +3 SQL facts and +2 real-host HTTP facts, ordinal-sorted; actual SQL run locally (dec07581 -> 14ee3a75).
-                "14ee3a75f6a82bda5cecdc0c70eed231c2098610f0c70c5e89b82ae9aa27947f",
+                // İP-15 #1500 CI: the two HTTP SQL facts' class renamed to FinanceExpenseClaimHttpSqlServerRelationalAcceptanceTests
+                // (the broad discovery's class rule), ordinal-sorted (14ee3a75 -> b561abd0).
+                "b561abd07829d0564721b2432985806c2d01f1d80bf70cf3ec5a3c6f082602db",
 
             // identity
             // SY-01/SY-02: +2 IdentityAccessViewSqlServerRelationalAcceptanceTests facts (b159330c… -> a521143a…).
