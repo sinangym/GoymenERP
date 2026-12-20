@@ -207,3 +207,10 @@ Sinan'ın kararı: işi kalmayan oturumlar kapatılsın; Orchestration ana koord
   - A: CHANGES. P2: 423 şemasında `type` zorunlu, sunucu göndermiyor.
   - B: onay, yalnız P3. Gerçek SQL'de 27 farklı gövde denendi, aşma bulunmadı.
   - Düzeltme turu sonrası yeni m3b başı iki tam K3 incelemesi alacak. m3c merge farkı ayrıca incelenecek.
+- [B] 17.17 UTC masraf yerel başları: #1500 b023e08, #1503 4c167ae.
+  - (1) Onaylayana salt okunur karar görünümü eklendi.
+  - (2) Dışlama artık geçmişten hesaplanıyor.
+  - (3) Fiş, beyanın revizyonları boyunca aynı beyana bağlı kalıyor.
+  - Hepsine SQL testi eklendi.
+  - Fiş dosyasını açma eklenmedi: Documents okuma ve yükleme için aynı kontrolü kullanıyor.
+  - [İ] Tek push onaylandı. Fiş dosyası, 15.15 kararının açık kalemi; Documents'a salt okunur seviye ekleme işi ayrı yığın dalda tasarlanacak. 25 Aralık'a yetişmezse Sinan'a sorulacak.
