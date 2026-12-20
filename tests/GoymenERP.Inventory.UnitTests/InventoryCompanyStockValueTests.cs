@@ -144,6 +144,10 @@ public sealed class InventoryCompanyStockValueTests
             (dollar.Status, dollar.Amount, dollar.UnavailableCode, dollar.UnavailableLocationId));
         Assert.Equal([InventoryCompanyStockValuePartV1.OnHand, InventoryCompanyStockValuePartV1.HeldElsewhere,
             InventoryCompanyStockValuePartV1.InTransit], dollar.Components.Select(component => component.Part));
+        var moved = InventoryCompanyStockValueAnswerV1.ConcurrentChange(company, at);
+        Assert.Equal((InventoryCompanyStockValueOutcomeV1.ConcurrentChange, company, (DateTimeOffset?)at, 0),
+            (moved.Outcome, moved.CompanyId, moved.ReadAtUtc, moved.Valuations.Count));
+        Assert.Throws<ArgumentException>(() => InventoryCompanyStockValueAnswerV1.ConcurrentChange(Guid.Empty, at));
         var denied = InventoryCompanyStockValueAnswerV1.Denied();
         Assert.Equal((InventoryCompanyStockValueOutcomeV1.Denied, (DateTimeOffset?)null, 0),
             (denied.Outcome, denied.ReadAtUtc, denied.Valuations.Count));

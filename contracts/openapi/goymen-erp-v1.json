@@ -334860,6 +334860,8 @@
           "status",
           "exactTotal",
           "unavailableCode",
+          "unavailableLocationId",
+          "unavailableProductId",
           "parts"
         ],
         "type": "object",
@@ -334882,6 +334884,20 @@
               "null",
               "string"
             ]
+          },
+          "unavailableLocationId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "unavailableProductId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           },
           "parts": {
             "type": "array",
@@ -334931,7 +334947,9 @@
           "part",
           "status",
           "amount",
-          "unavailableCode"
+          "unavailableCode",
+          "unavailableLocationId",
+          "unavailableProductId"
         ],
         "type": "object",
         "properties": {
@@ -334952,6 +334970,20 @@
               "null",
               "string"
             ]
+          },
+          "unavailableLocationId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "unavailableProductId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         }
       },

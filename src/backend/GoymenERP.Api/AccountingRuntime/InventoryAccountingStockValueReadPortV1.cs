@@ -44,6 +44,11 @@ public sealed class InventoryAccountingStockValueReadPortV1(
             return AccountingSubledgerReadAnswerV1.Denied();
         }
 
+        if (answer.Outcome == InventoryCompanyStockValueOutcomeV1.ConcurrentChange)
+        {
+            return AccountingSubledgerReadAnswerV1.Unavailable(AccountingSubledgerUnavailableReasonsV1.StockValueConcurrentChange);
+        }
+
         if (answer.Outcome != InventoryCompanyStockValueOutcomeV1.Found || answer.CompanyId != companyId
             || answer.ReadAtUtc is not { } readAt
             || answer.Valuations.Where(valuation => valuation.IsCompanyBaseCurrency).ToArray() is not [var book])
@@ -79,9 +84,10 @@ public sealed class InventoryAccountingStockValueReadPortV1(
 
     private static AccountingStockValuationV1 Valuation(InventoryCompanyStockValuationV1 valuation) =>
         new(valuation.CurrencyId, Status(valuation.Status), valuation.Amount is { } amount ? Text(amount) : null,
-            valuation.UnavailableCode,
+            valuation.UnavailableCode, valuation.UnavailableLocationId, valuation.UnavailableProductId,
             [.. valuation.Components.Select(component => new AccountingStockValuePartV1(Part(component.Part),
-                Status(component.Status), component.Amount is { } value ? Text(value) : null, component.UnavailableCode))]);
+                Status(component.Status), component.Amount is { } value ? Text(value) : null, component.UnavailableCode,
+                component.UnavailableLocationId, component.UnavailableProductId))]);
 
     private static string Part(InventoryCompanyStockValuePartV1 part) => part switch
     {

@@ -75,6 +75,12 @@ public static class AccountingSubledgerUnavailableReasonsV1
     /// guessed scale.
     /// </summary>
     public const string StockValueScaleUnavailable = "stock_value_scale_unavailable";
+
+    /// <summary>
+    /// Inventory's stock or cost state moved while the stock value was being read (twice): no figure is given, never a
+    /// total mixed from two moments. Reading the report again answers.
+    /// </summary>
+    public const string StockValueConcurrentChange = "stock_value_concurrent_change";
 }
 
 /// <summary>The parts of the stock value (#1189 7874504093): total = on hand + held elsewhere + in transit.</summary>
@@ -90,8 +96,17 @@ public static class AccountingStockValuePartsV1
     public const string InTransit = "InTransit";
 }
 
-/// <summary>One part's exact value as the owner told it (<c>Value</c>), or <c>Unavailable</c> with the owner's code.</summary>
-public sealed record AccountingStockValuePartV1(string Part, string Status, string? Amount, string? UnavailableCode);
+/// <summary>
+/// One part's exact value as the owner told it (<c>Value</c>), or <c>Unavailable</c> with the owner's code and the first
+/// location and product where the owner found it (review A P3-5; both null when the owner named none).
+/// </summary>
+public sealed record AccountingStockValuePartV1(
+    string Part,
+    string Status,
+    string? Amount,
+    string? UnavailableCode,
+    Guid? UnavailableLocationId,
+    Guid? UnavailableProductId);
 
 /// <summary>One cost currency's exact stock value (never rounded) and its parts, as the owner told them.</summary>
 public sealed record AccountingStockValuationV1(
@@ -99,6 +114,8 @@ public sealed record AccountingStockValuationV1(
     string Status,
     string? ExactTotal,
     string? UnavailableCode,
+    Guid? UnavailableLocationId,
+    Guid? UnavailableProductId,
     IReadOnlyList<AccountingStockValuePartV1> Parts);
 
 /// <summary>
@@ -523,9 +540,12 @@ public sealed class AccountingSubledgerReconciliationServiceV1(
 
         static string Valuation(AccountingStockValuationV1 valuation) =>
             valuation.CurrencyId.ToString("D") + ":" + valuation.Status + ":" + (valuation.ExactTotal ?? "-") + ":"
-            + (valuation.UnavailableCode ?? "-") + "["
+            + (valuation.UnavailableCode ?? "-") + ":" + Where(valuation.UnavailableLocationId, valuation.UnavailableProductId) + "["
             + string.Join(';', valuation.Parts.Select(part => part.Part + "=" + part.Status + "/" + (part.Amount ?? "-") + "/"
-                + (part.UnavailableCode ?? "-"))) + "]";
+                + (part.UnavailableCode ?? "-") + "/" + Where(part.UnavailableLocationId, part.UnavailableProductId))) + "]";
+
+        static string Where(Guid? location, Guid? product) =>
+            (location?.ToString("D") ?? "-") + "@" + (product?.ToString("D") ?? "-");
 
         return "stock{" + Valuation(detail.Compared) + "|rounded:" + (detail.RoundedTotal ?? "-") + "|scale:"
                + (detail.Scale?.ToString(CultureInfo.InvariantCulture) ?? "-") + "|parallel:"

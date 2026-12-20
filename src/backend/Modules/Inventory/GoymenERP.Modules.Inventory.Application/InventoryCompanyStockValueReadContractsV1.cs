@@ -37,6 +37,13 @@ public enum InventoryCompanyStockValueOutcomeV1
 
     /// <summary>No resolved company or actor, or the actor lacks the company-wide <see cref="InventoryCompanyStockValueReadContractV1.Permission"/>.</summary>
     Denied = 2,
+
+    /// <summary>
+    /// The company's stock or cost state changed while it was being read (a movement, a pool, ledger, stamp or transfer
+    /// version moved between the read's start and end marks), also on the one retry: no figure is given, never a total mixed
+    /// from two moments. Reading again answers.
+    /// </summary>
+    ConcurrentChange = 3,
 }
 
 public enum InventoryCompanyStockValuationStatusV1
@@ -284,6 +291,16 @@ public sealed record InventoryCompanyStockValueAnswerV1
 
     public static InventoryCompanyStockValueAnswerV1 Denied() =>
         new(InventoryCompanyStockValueOutcomeV1.Denied, Guid.Empty, null, []);
+
+    public static InventoryCompanyStockValueAnswerV1 ConcurrentChange(Guid companyId, DateTimeOffset readAtUtc)
+    {
+        if (companyId == Guid.Empty)
+        {
+            throw new ArgumentException("The company is named.", nameof(companyId));
+        }
+
+        return new(InventoryCompanyStockValueOutcomeV1.ConcurrentChange, companyId, readAtUtc.ToUniversalTime(), []);
+    }
 }
 
 /// <summary>

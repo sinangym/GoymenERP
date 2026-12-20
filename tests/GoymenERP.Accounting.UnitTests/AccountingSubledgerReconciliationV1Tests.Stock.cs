@@ -157,14 +157,14 @@ public sealed partial class AccountingSubledgerReconciliationV1Tests
         var store = new FakeStore(Row(Stock, "150.SENTETIK", AccountingSubledgerKindsV1.Stock));
         var ledger = new FakeLedger(new TrialBalanceReadRowV1(Stock, Lira, 1000m, 0m));
         var detail = new AccountingStockValueDetailV1(
-            new AccountingStockValuationV1(Lira, "Value", "1000.004", null,
+            new AccountingStockValuationV1(Lira, "Value", "1000.004", null, null, null,
             [
-                new(AccountingStockValuePartsV1.OnHand, "Value", "900.004", null),
-                new(AccountingStockValuePartsV1.HeldElsewhere, "Value", "60", null),
-                new(AccountingStockValuePartsV1.InTransit, "Value", "40", null),
+                new(AccountingStockValuePartsV1.OnHand, "Value", "900.004", null, null, null),
+                new(AccountingStockValuePartsV1.HeldElsewhere, "Value", "60", null, null, null),
+                new(AccountingStockValuePartsV1.InTransit, "Value", "40", null, null, null),
             ]),
             "1000", 2,
-            [new AccountingStockValuationV1(Dollar, "Value", "66.6667", null, [])]);
+            [new AccountingStockValuationV1(Dollar, "Value", "66.6667", null, null, null, [])]);
         var port = new FakePort(new()
         {
             [AccountingSubledgerKindsV1.Stock] = AccountingSubledgerReadAnswerV1.Found([new(Lira, 1000m)], StockReadAt, detail),

@@ -482,7 +482,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // B5 review fixes: +1 supplier-owned opening SQL fact, ordinal-sorted (28a7a4ab… -> 7d3cf981…).
                 // İP-08/M1b: +1 company stock value SQL fact (on hand, held elsewhere, in transit), ordinal-sorted
                 // (7d3cf981… -> f19776db…).
-                "f19776db635850fbf1b71c5952befa2a9707a2aa2f7239ba773c53e96768aab2",
+                // İP-08/M1b review (#1493): +2 facts (partial acceptance/transit loss/company B transfers; commit during
+                // read), ordinal-sorted (f19776db… -> cdc358ea…).
+                "cdc358eadfb496140eeac84b97152be6ec7758838ca5ea8b0d8a949362c3bebb",
 
             // logistics
             // AT-053: +4 weighbridge SQL facts (81c1ff0b… -> 264898d7…).

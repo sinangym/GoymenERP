@@ -35,7 +35,9 @@ yoktur. Yalnız TL karşılaştırılır: TL toplamı karşılaştırmadan önce
 ondalık sayısına) yuvarlanır ve tolerans yoktur; kuruşun altındaki fark bu yüzden "Fark" sayılmaz, 1 kuruş ve üstü
 görünür. Yuvarlanmamış tam değer de satırda gösterilir. USD değerlemesi bilgi olarak görünür, karşılaştırmaya girmez.
 Bir parçanın maliyeti bilinmiyorsa (örneğin maliyeti olmayan stok ya da gönderim maliyeti kaydı olmayan transfer) stok
-satırı "Okunamadı" olur ve eksik toplam gösterilmez; bilinen parçalar yine görünür. Stok tarafını görmek için ayrıca
+satırı "Okunamadı" olur ve eksik toplam gösterilmez; bilinen parçalar ve sorunun bulunduğu depo ile ürün yine görünür.
+Stok değeri okunurken stokta bir hareket kaydedilirse satır o okumada "Okunamadı" görünür; rapor yeniden okunduğunda
+güncel değer gelir. Stok tarafını görmek için ayrıca
 stok maliyetini görme izni (`inventory.average-cost.read`) gerekir; yoksa satır "Okunamadı" (yetki) görünür.
 
 Raporu okuma yetkisi, eşlenen kontrol hesaplarının mizan tutarlarını da gösterir (mizan okuma yetkisi ayrıca aranmaz).

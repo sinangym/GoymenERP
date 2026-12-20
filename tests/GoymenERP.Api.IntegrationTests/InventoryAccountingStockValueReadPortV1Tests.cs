@@ -16,6 +16,8 @@ public sealed class InventoryAccountingStockValueReadPortV1Tests
     private static readonly Guid Dollar = Guid.Parse("5e0c1a8f-3333-4c2b-9a10-0000000000a2");
     private static readonly Guid Lira = SettingsCurrencyIdentitiesV1.TurkishLira;
     private static readonly DateTimeOffset At = new(2026, 12, 19, 9, 0, 0, TimeSpan.Zero);
+    private static readonly Guid HeldLocation = Guid.Parse("5e0c1a8f-3333-4c2b-9a10-0000000000c1");
+    private static readonly Guid HeldProduct = Guid.Parse("5e0c1a8f-3333-4c2b-9a10-0000000000c2");
 
     [Fact]
     public async Task A_sub_kurus_total_is_rounded_once_to_the_ledger_scale_and_usd_is_shown_but_not_compared()
@@ -53,7 +55,7 @@ public sealed class InventoryAccountingStockValueReadPortV1Tests
         [
             InventoryCompanyStockValueComponentV1.ForValue(InventoryCompanyStockValuePartV1.OnHand, 10m, 1),
             InventoryCompanyStockValueComponentV1.ForUnavailable(InventoryCompanyStockValuePartV1.HeldElsewhere,
-                InventoryCompanyStockValueUnavailableCodesV1.HeldElsewhereCostUnknown, null, null, 1),
+                InventoryCompanyStockValueUnavailableCodesV1.HeldElsewhereCostUnknown, HeldLocation, HeldProduct, 1),
             InventoryCompanyStockValueComponentV1.ForValue(InventoryCompanyStockValuePartV1.InTransit, 0m, 0),
         ]);
         var unavailable = await Port(Answer(held)).ReadCurrentAsync(Company);
@@ -63,6 +65,16 @@ public sealed class InventoryAccountingStockValueReadPortV1Tests
         Assert.Equal(("Unavailable", InventoryCompanyStockValueUnavailableCodesV1.HeldElsewhereCostUnknown, (string?)null),
             (unavailable.StockDetail!.Compared.Status, unavailable.StockDetail.Compared.UnavailableCode,
                 unavailable.StockDetail.RoundedTotal));
+        // Where the owner found it is carried to the detail (the valuation and its part).
+        Assert.Equal(((Guid?)HeldLocation, (Guid?)HeldProduct), (unavailable.StockDetail.Compared.UnavailableLocationId,
+            unavailable.StockDetail.Compared.UnavailableProductId));
+        var heldPart = unavailable.StockDetail.Compared.Parts.Single(part => part.Part == AccountingStockValuePartsV1.HeldElsewhere);
+        Assert.Equal(((Guid?)HeldLocation, (Guid?)HeldProduct), (heldPart.UnavailableLocationId, heldPart.UnavailableProductId));
+
+        // The owner saw its state move during the read (twice): Unavailable with its own reason, never a figure.
+        var moved = await Port(InventoryCompanyStockValueAnswerV1.ConcurrentChange(Company, At)).ReadCurrentAsync(Company);
+        Assert.Equal((AccountingSubledgerReadOutcomeV1.Unavailable, AccountingSubledgerUnavailableReasonsV1.StockValueConcurrentChange,
+            (AccountingStockValueDetailV1?)null), (moved.Outcome, moved.Reason, moved.StockDetail));
 
         var noScale = await Port(Answer(Valuation(Lira, true, 1m, 0m, 0m)), scaleCode: "settings_access_denied")
             .ReadCurrentAsync(Company);

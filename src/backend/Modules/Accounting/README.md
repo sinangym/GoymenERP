@@ -765,7 +765,12 @@ CORRECTION-MIN: `20261129111600_AddAccountingFiscalCorrections` adds company-sco
     Tolerans 0 yuvarlanmış değere uygulanır. Tam değer `stockDetail.compared.exactTotal`, yuvarlanmış değer
     `stockDetail.roundedTotal`. Profil okunamazsa `stock_value_scale_unavailable`.
   - Bilinmeyen parça (maliyetsiz stok, gönderim damgası olmayan dışarıdaki/yoldaki mal) satırı `Unavailable`
-    (`subledger_read_unavailable`) yapar, asla eksik toplam; bilinen parçalar yine gösterilir.
+    (`subledger_read_unavailable`) yapar, asla eksik toplam; bilinen parçalar ve sahibin bulduğu ilk yer/ürün
+    (`unavailableLocationId`/`unavailableProductId`) yine gösterilir.
+  - Tutarlılık (#1493 review B P2-2): Inventory parçaları birkaç sorguyla okur; okumanın başında ve sonunda şirketin
+    mevcut sayaçlarından bir işaret alır (hareket sayısı, havuz/defter/damga/transfer satır sayısı ve sürüm toplamı).
+    İşaret değiştiyse okuma bir kez tekrarlanır; yine değişirse satır `Unavailable`
+    (`stock_value_concurrent_change`), asla iki andan karışık toplam. Kilit alınmaz.
   Satırda `valuationBasis = Current` ve `subledgerReadAtUtc` (okunma anı) bulunur; `asOf` bugünden farklı olsa da satır
   karşılaştırılır ve dayanak "güncel" görünür. Diğer türlerde `valuationBasis = AsOf`. Stok portu bağlı değilse
   `stock_value_read_unavailable` kalır.
