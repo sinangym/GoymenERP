@@ -131,3 +131,12 @@ birleşimde yeniden üretilir.
   S5 testi yazılmadı.
 - Koşum (yeni uç; ilk deneme CS0246 derleme hatası, düzeltildi; ara koşum 195/196): derleme exit 0; filtre exit 0 — 196/196; tam Satış
   exit 0 — 3.358/3.358; Api derleme 0/0. İki bağımsız tam K3 incelemesi gerekli (üç değerli mantık, iki aşamalı Designer, betik↔sabit eşliği).
+
+### 12.56 UTC — #1441 yazarı B/C yerel durumu (push yok; karar 3)
+
+- Seri 7040b66c üzerinde: 70de79aa (C1 iki kayıt) → b6823d18 (B: 87 → 88, yalnız ExpensePaymentRejections) → d730abb3 (C2: FinanceDbContext
+  defdb5c9, FinanceModuleExtensions 8c810af3, ExpensePaymentService 361fedc5) → da09be6a (C3: guard'daki finance.txt özeti 258c22c9, değer
+  trenin A ölçümünden). Uç `da09be6aae65f2bdd7d6334faa3446795548a97b`, ağaç `d09388db0aad2a498daeb7d8a859e2d1d5a2b602`.
+- d730abb3'te mimari 421/424, exit 1 — kalan 3 yalnız AI (D payı). İzole sentetik konteynerde gerçek SQL: FinanceBankAccount + FinanceDraft +
+  FinanceExpensePayment 110/110, exit 0, 28 dk 26 sn. Tablo listeleri adı adına migration'dan alındı.
+- Birleşik ağaç (tren A+E + B/C) henüz ölçülmedi; trenin yayımından sonra. Yerel sonuçlar inceleme/CI kanıtı değildir.
