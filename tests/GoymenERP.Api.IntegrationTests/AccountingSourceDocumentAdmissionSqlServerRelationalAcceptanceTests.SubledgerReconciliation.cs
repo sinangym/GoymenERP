@@ -117,6 +117,13 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         Assert.Equal(new AccountingSubledgerReconciliationSummaryV1(3, 0, 0), booked.Report.Summary);
         Assert.Matches("^sha256:[0-9A-F]{64}$", booked.Report.Receipt.SourceVersion);
         Assert.NotEqual(unbooked.Report.Receipt.SourceVersion, booked.Report.Receipt.SourceVersion);
+        // The file, read independently of its writer: three rows written here by hand (order-free), nothing else.
+        await AssertReconciliationExportIsTheReportAsync(run, booked.Report, today,
+        [
+            $"Cari,,{invoice.CurrencyId:D},120.01,1440,1440,0,Eşit,,Tarihli,,,,,,,,,,{Receivable120:D}",
+            $"Cari,,{lira:D},120.01,-30,-30,0,Eşit,,Tarihli,,,,,,,,,,{Receivable120:D}",
+            $"Banka,{FinanceBank:D},{lira:D},102.01,30,30,0,Eşit,,Tarihli,,,,,,,,,,{Bank102:D}",
+        ]);
 
         // A second collection of 20 without a voucher: the party group differs by exactly its amount.
         await RecordReceiptAsync(run, lira, "20.00");
@@ -290,6 +297,63 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         Assert.True(response.StatusCode == HttpStatusCode.OK, body);
         return JsonSerializer.Deserialize<AccountingSubledgerReconciliationReportV1>(body, ReconciliationJson)!;
     }
+
+    /// <summary>
+    /// İP-08 / M2: the CSV file is the same answer as the JSON read — every table row and evidence line, the hash included;
+    /// only the report moment of the second read differs. The XLSX is a workbook of the same read; a foreign format is a
+    /// 400 and a user without the read name gets the same 403 as the JSON read.
+    /// </summary>
+    private static async Task AssertReconciliationExportIsTheReportAsync(Run run, AccountingSubledgerReconciliationReportV1 report,
+        DateOnly asOf, IReadOnlyList<string> expectedRows)
+    {
+        var day = asOf.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        using var reader = run.Client(ReconciliationReader, CompanyA);
+        using var csv = await reader.GetAsync($"{ReconciliationPath}/export?asOf={day}&format=csv");
+        Assert.Equal(HttpStatusCode.OK, csv.StatusCode);
+        Assert.Equal("text/csv", csv.Content.Headers.ContentType?.MediaType);
+        Assert.Equal($"mutabakat-{day}.csv", csv.Content.Headers.ContentDisposition?.FileNameStar ?? csv.Content.Headers.ContentDisposition?.FileName);
+        Assert.True(csv.Headers.CacheControl is { Private: true, NoStore: true });
+        static string[] Lines(byte[] bytes) => [.. Encoding.UTF8.GetString(bytes).Split("\r\n")
+            .Where(line => !line.StartsWith(Endpoints.AccountingSubledgerReconciliationExportTexts.ServerAsOfLabel, StringComparison.Ordinal))];
+        var expected = Endpoints.AccountingSubledgerReconciliationExportV1.Write(report, Endpoints.AccountingSubledgerReconciliationExportFormatV1.Csv);
+        var actual = await csv.Content.ReadAsByteArrayAsync();
+        Assert.Equal(Lines(expected.Content), Lines(actual));
+        Assert.Contains(report.Receipt.SourceVersion, Encoding.UTF8.GetString(actual), StringComparison.Ordinal);
+        // Independent of the writer: the header and data rows as written by hand, the evidence lines after a blank line.
+        var csvLines = ReconciliationExportFileReader.CsvLines(actual);
+        Assert.Equal(ReconciliationCsvHeader, csvLines[0]);
+        Assert.Equal(expectedRows.Order(StringComparer.Ordinal), csvLines.Skip(1).Take(expectedRows.Count).Order(StringComparer.Ordinal));
+        Assert.Equal(string.Empty, csvLines[expectedRows.Count + 1]);
+        Assert.Contains($"Kanıt özeti,{report.Receipt.SourceVersion}", csvLines);
+        Assert.Contains($"Mutabakat tarihi,{day}", csvLines);
+
+        using var xlsx = await reader.GetAsync($"{ReconciliationPath}/export?asOf={day}&format=xlsx");
+        Assert.Equal(HttpStatusCode.OK, xlsx.StatusCode);
+        Assert.Equal(Endpoints.AccountingSubledgerReconciliationExportV1.XlsxMediaType, xlsx.Content.Headers.ContentType?.MediaType);
+        // The workbook opened as a zip: every hand-written CSV row is the same row of sheet1.xml, cell by cell.
+        var cells = ReconciliationExportFileReader.XlsxCells(await xlsx.Content.ReadAsByteArrayAsync());
+        var sheetRows = Enumerable.Range(2, expectedRows.Count)
+            .Select(row => string.Join(',', Enumerable.Range(0, 20).Select(column =>
+                cells.GetValueOrDefault($"{(char)('A' + column)}{row}", string.Empty))))
+            .Order(StringComparer.Ordinal);
+        Assert.Equal(expectedRows.Order(StringComparer.Ordinal), sheetRows);
+        Assert.Equal([report.Receipt.SourceVersion], ReconciliationExportFileReader.LabelValues(cells, "Kanıt özeti"));
+
+        using (var foreignFormat = await reader.GetAsync($"{ReconciliationPath}/export?asOf={day}&format=pdf"))
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, foreignFormat.StatusCode);
+        }
+
+        using var manager = run.Client(Preparer, CompanyA);
+        using var refused = await manager.GetAsync($"{ReconciliationPath}/export?asOf={day}&format=csv");
+        Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+    }
+
+    /// <summary>The exported header, written by hand (İP-08 / M2 column order).</summary>
+    private const string ReconciliationCsvHeader =
+        "Alt defter türü,Banka/kasa hesabı,Para birimi,Kontrol hesapları,Mizan,Alt defter,Fark,Durum,Neden,Değerleme dayanağı,"
+        + "Alt defter okunma anı (UTC),Stok elde,Stok dışarıda,Stok yolda,Stok tam değer,Stok karşılaştırılan değer,"
+        + "Paralel değerleme (bilgi),Geç kabul edilen açık kalem sayısı,Geç kabul edilen açık kalem tutarı,Kontrol hesabı kimlikleri";
 
     private static async Task MigrateFinanceAsync(Run run, Guid bankCurrency)
     {

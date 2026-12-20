@@ -17,7 +17,7 @@ public sealed class AccountingShellCapabilityProviderTests
     {
         var declarations = new AccountingShellCapabilityProvider().GetDeclarations();
 
-        Assert.Equal(43, declarations.Count);
+        Assert.Equal(46, declarations.Count);
         // ACC-V0c published what acc01 walked; the ACC-V1 reversal slice adds the journal DETAIL and M-06, whose real
         // read routes exist and which acc01 ACC01-09 walks over the synthetic posted-journal fixture.
         Assert.Equal(
@@ -73,6 +73,10 @@ public sealed class AccountingShellCapabilityProviderTests
                 AccountingShellCapabilityProvider.PostingMappingsPrepareCapabilityId,
                 AccountingShellCapabilityProvider.PostingMappingsActivateCapabilityId,
                 AccountingShellCapabilityProvider.FiscalClassificationManageCapabilityId,
+                // İP-08 / M2: the reconciliation route and its two controls wait for their browser walk.
+                AccountingShellCapabilityProvider.ReconciliationCapabilityId,
+                AccountingShellCapabilityProvider.ReconciliationManageCapabilityId,
+                AccountingShellCapabilityProvider.ReconciliationApproveCapabilityId,
             },
             id => Assert.False(Assert.Single(declarations, item => item.CapabilityId == id).ImplementationAvailable));
     }
@@ -85,7 +89,8 @@ public sealed class AccountingShellCapabilityProviderTests
 
         // 1.3: the reversal slice changed the declaration set (detail and M-06 published, reversal actions declared staged).
         // 1.4: FIN-S16 declares the staged M-05 account plan route.
-        Assert.Equal(("ACCOUNTING", "1.23"), (provider.Owner, provider.ContractVersion));
+        // 1.24: İP-08 / M2 declares the staged reconciliation route and its manage/approve controls.
+        Assert.Equal(("ACCOUNTING", "1.24"), (provider.Owner, provider.ContractVersion));
         (string Capability, string Route, string Path, string Screen, ShellCapabilityRoutePrecedence Precedence, string[] Permissions)[] expected =
         [
             ("accounting.invoiced-shipment-costs.prepare", "accounting.invoiced-shipment-costs.prepare", "/muhasebe/sevk-smm-hazirla",
@@ -108,6 +113,14 @@ public sealed class AccountingShellCapabilityProviderTests
             ("accounting.posting-mappings.activate", "accounting.posting-mappings.read", "/muhasebe/hesap-eslemeleri",
                 "M-05-COGS-MAPPING", ShellCapabilityRoutePrecedence.Static,
                 [AccountingPostingAccountMappingPermissionNamesV1.Read, AccountingPostingAccountMappingPermissionNamesV1.Activate]),
+            ("accounting.subledger-reconciliation", "accounting.subledger-reconciliation", "/muhasebe/mutabakat",
+                "M-RECONCILIATION", ShellCapabilityRoutePrecedence.Static, [AccountingSubledgerReconciliationPermissionNamesV1.Read]),
+            ("accounting.subledger-reconciliation.manage", "accounting.subledger-reconciliation", "/muhasebe/mutabakat",
+                "M-RECONCILIATION", ShellCapabilityRoutePrecedence.Static,
+                [AccountingSubledgerReconciliationPermissionNamesV1.Read, AccountingSubledgerReconciliationPermissionNamesV1.Manage]),
+            ("accounting.subledger-reconciliation.approve", "accounting.subledger-reconciliation", "/muhasebe/mutabakat",
+                "M-RECONCILIATION", ShellCapabilityRoutePrecedence.Static,
+                [AccountingSubledgerReconciliationPermissionNamesV1.Read, AccountingSubledgerReconciliationPermissionNamesV1.Approve]),
             ("accounting.source-vouchers.list", "accounting.source-vouchers.list", "/muhasebe/kaynak-fisler",
                 "M-04-SOURCE", ShellCapabilityRoutePrecedence.Static, [AccountingPermissionManifestV1.JournalsRead]),
             ("accounting.source-vouchers.approve", "accounting.source-vouchers.list", "/muhasebe/kaynak-fisler",
@@ -188,6 +201,7 @@ public sealed class AccountingShellCapabilityProviderTests
             .Concat([AccountingJournalReversalPermissionNamesV1.Propose, AccountingJournalReversalPermissionNamesV1.Approve])
             .Concat(AccountPlanPermissionNamesV1.All)
             .Concat(AccountingPostingAccountMappingPermissionNamesV1.All)
+            .Concat(AccountingSubledgerReconciliationPermissionNamesV1.All)
             .Concat([ApprovedAccountingSourceCatalogPermissionNamesV1.Activate, AccountingFiscalClassificationPermissionNamesV1.Manage])
             .ToHashSet(StringComparer.Ordinal);
 
@@ -225,7 +239,7 @@ public sealed class AccountingShellCapabilityProviderTests
                 control.RequiredPermissions.ToHashSet(StringComparer.Ordinal));
         }
 
-        Assert.Equal(7, declarations.Count(item => item.ParentCapabilityId is not null));
+        Assert.Equal(9, declarations.Count(item => item.ParentCapabilityId is not null));
     }
 
     [Fact]
@@ -316,7 +330,7 @@ public sealed class AccountingShellCapabilityProviderTests
     {
         var routes = new AccountingShellCapabilityProvider().GetDeclarations().Where(item => item.ParentCapabilityId is null).ToArray();
 
-        Assert.Equal(["M-01", "M-01-COST-APPROVE", "M-01-COST-PREPARE", "M-04", "M-04-APPROVE", "M-04-DETAIL", "M-04-DRAFT", "M-04-INVOICEDSHIPMENTAPPROVE", "M-04-INVOICEDSHIPMENTPREPARE", "M-04-INVOICEDSHIPMENTREVERSE", "M-04-INVOICEDSHIPMENTREVERSEAPPROVE", "M-04-LINE-COGS-APPROVE", "M-04-LINE-COGS-PREPARE", "M-04-NEW", "M-04-PURCHASECOSTAPPROVE", "M-04-PURCHASECOSTPREPARE", "M-04-REVERSAL-APPROVE", "M-04-SOURCE", "M-05", "M-05-COGS-MAPPING", "M-06", "M-07", "M-07-NEW", "M-APPROVED-SOURCE-CATALOG-WORK-DECISION", "M-FISCAL-CLASSIFICATION", "M-INVENTORY-COST-CANCELLATION-WORK-DECISION", "M-INVOICE-LINE-COGS-CORRECTION-WORK-DECISION", "M-INVOICED-SHIPMENT-COST-WORK-DECISION", "M-JOURNAL-REVERSAL-WORK-DECISION", "M-MANUFACTURING-COST-DIFFERENCE-WORK-DECISION", "M-NORMAL-JOURNAL-DRAFT-WORK-DECISION", "M-PERIOD-OPENING-WORK-DECISION", "M-PERIOD-REOPENING-WORK-DECISION", "M-POSTING-MAPPING-WORK-DECISION", "M-PURCHASE-COST-DIFFERENCE-WORK-DECISION", "M-SOURCE-VOUCHER-WORK-DECISION"], routes.Select(item => item.ScreenId).Order(StringComparer.Ordinal));
+        Assert.Equal(["M-01", "M-01-COST-APPROVE", "M-01-COST-PREPARE", "M-04", "M-04-APPROVE", "M-04-DETAIL", "M-04-DRAFT", "M-04-INVOICEDSHIPMENTAPPROVE", "M-04-INVOICEDSHIPMENTPREPARE", "M-04-INVOICEDSHIPMENTREVERSE", "M-04-INVOICEDSHIPMENTREVERSEAPPROVE", "M-04-LINE-COGS-APPROVE", "M-04-LINE-COGS-PREPARE", "M-04-NEW", "M-04-PURCHASECOSTAPPROVE", "M-04-PURCHASECOSTPREPARE", "M-04-REVERSAL-APPROVE", "M-04-SOURCE", "M-05", "M-05-COGS-MAPPING", "M-06", "M-07", "M-07-NEW", "M-APPROVED-SOURCE-CATALOG-WORK-DECISION", "M-FISCAL-CLASSIFICATION", "M-INVENTORY-COST-CANCELLATION-WORK-DECISION", "M-INVOICE-LINE-COGS-CORRECTION-WORK-DECISION", "M-INVOICED-SHIPMENT-COST-WORK-DECISION", "M-JOURNAL-REVERSAL-WORK-DECISION", "M-MANUFACTURING-COST-DIFFERENCE-WORK-DECISION", "M-NORMAL-JOURNAL-DRAFT-WORK-DECISION", "M-PERIOD-OPENING-WORK-DECISION", "M-PERIOD-REOPENING-WORK-DECISION", "M-POSTING-MAPPING-WORK-DECISION", "M-PURCHASE-COST-DIFFERENCE-WORK-DECISION", "M-RECONCILIATION", "M-SOURCE-VOUCHER-WORK-DECISION"], routes.Select(item => item.ScreenId).Order(StringComparer.Ordinal));
     }
 
     [Fact]
@@ -341,5 +355,26 @@ public sealed class AccountingShellCapabilityProviderTests
         }
 
         return directory?.FullName ?? throw new InvalidOperationException("Repository root not found.");
+    }
+
+    [Fact]
+    public void The_reconciliation_route_is_staged_and_its_controls_keep_its_read()
+    {
+        var declarations = new AccountingShellCapabilityProvider().GetDeclarations();
+        var route = Assert.Single(declarations, item => item.CapabilityId == AccountingShellCapabilityProvider.ReconciliationCapabilityId);
+        Assert.False(route.ImplementationAvailable);
+        Assert.Null(route.ParentCapabilityId);
+        Assert.Equal([AccountingSubledgerReconciliationPermissionNamesV1.Read], route.RequiredPermissions);
+        foreach (var (id, permission) in new[]
+                 {
+                     (AccountingShellCapabilityProvider.ReconciliationManageCapabilityId, AccountingSubledgerReconciliationPermissionNamesV1.Manage),
+                     (AccountingShellCapabilityProvider.ReconciliationApproveCapabilityId, AccountingSubledgerReconciliationPermissionNamesV1.Approve),
+                 })
+        {
+            var control = Assert.Single(declarations, item => item.CapabilityId == id);
+            Assert.Equal(route.CapabilityId, control.ParentCapabilityId);
+            Assert.Equal(route, control with { CapabilityId = route.CapabilityId, ParentCapabilityId = null, RequiredPermissions = route.RequiredPermissions });
+            Assert.Equal([AccountingSubledgerReconciliationPermissionNamesV1.Read, permission], control.RequiredPermissions);
+        }
     }
 }

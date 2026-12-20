@@ -72,6 +72,12 @@ export const ACCOUNTING_CAPABILITY = {
   journalReversalPropose: 'accounting.journal-reversals.propose',
   /** ACC-V1 — approve ANOTHER person's pending reversal proposal (maker ≠ checker). */
   journalReversalApprove: 'accounting.journal-reversals.approve',
+  /** İP-08 / M2 Mutabakat — the ledger ↔ sub-ledger difference report and its control accounts (staged). */
+  reconciliation: 'accounting.subledger-reconciliation',
+  /** İP-08 / M2 — prepare and request control-account rows (a control of the route, not a route). */
+  reconciliationManage: 'accounting.subledger-reconciliation.manage',
+  /** İP-08 / M2 — approve ANOTHER person's control-account request (maker ≠ checker; a control). */
+  reconciliationApprove: 'accounting.subledger-reconciliation.approve',
 } as const
 
 export type AccountingCapabilityId = (typeof ACCOUNTING_CAPABILITY)[keyof typeof ACCOUNTING_CAPABILITY]
@@ -114,6 +120,7 @@ export const ACCOUNTING_ROUTE = {
   trialBalance: '/muhasebe/mizan',
   accountPlan: '/muhasebe/hesap-plani',
   journalReversalApprove: '/muhasebe/ters-kayit-onay/:proposalId',
+  reconciliation: '/muhasebe/mutabakat',
 } as const
 
 export const invoiceLineCogsPath = (invoiceId: string, invoiceLineId: string, mode: 'prepare' | 'approve' = 'prepare') =>

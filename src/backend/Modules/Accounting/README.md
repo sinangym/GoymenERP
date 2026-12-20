@@ -796,7 +796,13 @@ CORRECTION-MIN: `20261129111600_AddAccountingFiscalCorrections` adds company-sco
   Satırda `valuationBasis = Current` ve `subledgerReadAtUtc` (okunma anı) bulunur; `asOf` bugünden farklı olsa da satır
   karşılaştırılır ve dayanak "güncel" görünür. Diğer türlerde `valuationBasis = AsOf`. Stok portu bağlı değilse
   `stock_value_read_unavailable` kalır.
-- Rapor yazmaz ve hiçbir yazma yolunu durdurmaz (otomatik durdurma M3'ün işi). Ekran M2'de.
+- Rapor yazmaz ve hiçbir yazma yolunu durdurmaz (otomatik durdurma M3'ün işi).
+- **M2 ekran ve dosya:** `/muhasebe/mutabakat` (shell `accounting.subledger-reconciliation`, provider 1.24, STAGED; denetimler
+  `.manage` ve `.approve` rotanın kontrolleridir, grant yok). **Dışa aktarma** `GET /api/v1/accounting/reconciliation/export?asOf=&format=csv|xlsx`
+  aynı okuma adıyla aynı `ReadAsync` cevabını WP14 `ReportingFileWritersV1` ile yazar (formül tekrar yazılmaz; sayılar sunucu
+  metni; cari satırında M1c geç kabul notunun açık kalem (taksit) sayısı ve tutarı iki sütunda; tablonun altında tarih, satır sayıları,
+  kanıt özeti, rapor anı, stok güncel değer ve geç kabul notları). Başka sorgu parametresi ya da
+  `csv`/`xlsx` dışı biçim 400 `accounting_request_invalid`.
 - **Migration** `20261219173625_AddSubledgerControlAccounts`: Up saf DDL. Down, herhangi bir satır varken her drop'tan
   önce **THROW 52671** ile reddeder (forward fix); boş tablo geri alınabilir (gerçek SQL testi Down'ı migrator ile çalıştırır).
 - Açık noktalar (NEEDS-SINAN, ayarlanabilir): eşleme değerleri (çek hesaplarının cari grubuna girebileceği #1189

@@ -26,6 +26,7 @@ import { AccountPlanPage } from './AccountPlanPage'
 import { ManufacturingCostDifferencesPage } from './ManufacturingCostDifferencesPage'
 import { InvoiceLineCogsCorrectionPage } from './InvoiceLineCogsCorrectionPage'
 import { JournalReversalApprovalPage } from './JournalReversalPages'
+import { ReconciliationPage } from './ReconciliationPage'
 import { SourceVouchersPage } from './SourceVouchersPage'
 import { CogsMappingPage } from './CogsMappingPage'
 import { InventoryCostProposalsPage } from './InventoryCostProposalsPage'
@@ -95,7 +96,14 @@ export const accountingRoutes: RouteObject[] = [
     path: ACCOUNTING_ROUTE.journalReversalApprove.slice(1),
     element: gate(ACCOUNTING_CAPABILITY.journalReversalApprove, <JournalReversalApprovalPage />),
   },
+  { path: ACCOUNTING_ROUTE.reconciliation.slice(1), element: gate(ACCOUNTING_CAPABILITY.reconciliation, <ReconciliationWorkspace />) },
 ]
+
+function ReconciliationWorkspace() {
+  const shell = useShellState()
+  return <ReconciliationPage canManage={hasCapability(shell, ACCOUNTING_CAPABILITY.reconciliationManage)}
+    canApprove={hasCapability(shell, ACCOUNTING_CAPABILITY.reconciliationApprove)} />
+}
 
 function SourceVoucherWorkspace() {
   const shell = useShellState()
