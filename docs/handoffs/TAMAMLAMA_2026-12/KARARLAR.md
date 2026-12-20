@@ -420,3 +420,14 @@ Ayrıntı `hazirlik/31` §14; merkezi tablo `hazirlik/KOORDINASYON_DURUM.md`.
 - **S27 — a.** 4 Ocak için kod değişmez. Muhasebe, hesap eşlemesini onaylarken bütün 120/320 alt hesaplarını eşlemeye koyar; açık süreçle kapanır. Ne kuralda ne eşlemede olan satırın durumu README'de yazılı kalır.
 
 [İ] 34. dosyanın §9 satırı Sinan'ın düzeltmesiyle güncellendi: GM limiti S-7 formunda cevaplandı. Limit tanımsızken davranış S26.1'dir.
+
+## Ek — 20 Aralık 2026 ~19.42 UTC: üçüncü soru dosyası cevapları (hazirlik/36)
+
+[K] Sinan seçenek kartında S28 için "Dördünü benimse" ve S26.3 için "TL dışı fişte GM" seçeneklerini seçti. Her cevaptaki açıklama, kararın parçasıdır.
+
+- **S28.1 (iş avansını kim onaylar) — a.** Avansı, masraf beyanı onay yetkisi olan bağımsız bir kişi onaylar. Hazırlayan ile avansı alan çalışan farklı kişilerse ikisi de o avansın onayından dışlanır.
+- **S28.2 (ayarlar eksikken) — a.** Tutar limiti, para birimi veya gün sayısından biri bile eksikse avans taslak olarak kaydedilebilir, ama onaylanamaz. Onay ekranı hangi ayarın tamamlanması gerektiğini gösterir.
+- **S28.3 (mahsup sırası) — a.** Aynı şirket, çalışan ve para birimindeki mahsup edilebilir avanslar içinde en eski açık avans önce kapanır; artan tutar sıradaki avanstan düşer.
+  - Örnek: 3.000 TL eski ve 5.000 TL yeni açık avans varken 4.000 TL'lik onaylı masraf eski avansı kapatır; yeni avansın bakiyesi 4.000 TL olur.
+- **S28.4 (süre aşımı) — a.** Yalnız uyarı verilir; gecikme listede görünür. Yeni avansı değerlendiren yetkili, geciken açık bakiyeyi ve gecikme gününü görerek karar verir.
+- **S26.3 (yabancı para birimli fişte GM limiti) — a.** TRY dışı muhasebe fişinde TL karşılığı fişte kayıtlı olmadığı için limitten bağımsız olarak GM onayı istenir. Yeni kur okuması yapılmaz.
