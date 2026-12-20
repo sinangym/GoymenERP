@@ -63,7 +63,7 @@ public sealed partial class FinanceCommandApiSqlServerRelationalAcceptanceTests
             }
             Assert.Equal(publish ? 1 : 0, await ManualApprovalCommands(run, id));
             Assert.Equal(publish ? 1 : 0, await ManualApprovalAudits(run, id));
-            Assert.Equal(publish ? 2L : 1L, await run.ScalarAsync<long>("SELECT Version FROM finance.ManualBankPayments WHERE Id=@id", ("@id", id)));
+            Assert.Equal(publish ? 3L : 2L, await run.ScalarAsync<long>("SELECT Version FROM finance.ManualBankPayments WHERE Id=@id", ("@id", id)));
             if (!publish)
             {
                 fault.Disabled = true;

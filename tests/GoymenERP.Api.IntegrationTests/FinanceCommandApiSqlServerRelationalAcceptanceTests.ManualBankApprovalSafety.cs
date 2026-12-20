@@ -34,7 +34,7 @@ public sealed partial class FinanceCommandApiSqlServerRelationalAcceptanceTests
             Assert.True(release.Lost);
             Assert.Equal(CommandOutcome.Denied, refused.Outcome); Assert.Null(refused.Resource);
             Assert.Null(scope.Database.Database.CurrentTransaction); Assert.False(scope.Writer.HasPendingDrafts);
-            Assert.Equal(2L, await run.ScalarAsync<long>("SELECT Version FROM finance.ManualBankPayments WHERE Id=@id", ("@id", id)));
+            Assert.Equal(3L, await run.ScalarAsync<long>("SELECT Version FROM finance.ManualBankPayments WHERE Id=@id", ("@id", id)));
             Assert.Equal(1, await ManualApprovalCommands(run, id)); Assert.Equal(1, await ManualApprovalAudits(run, id));
             release.Armed = false; release.Lost = false;
             var original = await scope.Approve(id, "release-" + phase);
@@ -82,7 +82,7 @@ public sealed partial class FinanceCommandApiSqlServerRelationalAcceptanceTests
             Assert.Equal(boundary != "pre-save", probe.Saved);
             Assert.Empty(scope.Database.ChangeTracker.Entries()); Assert.False(scope.Writer.HasPendingDrafts);
             Assert.Null(scope.Database.Database.CurrentTransaction);
-            Assert.Equal(1L, await run.ScalarAsync<long>("SELECT Version FROM finance.ManualBankPayments WHERE Id=@id", ("@id", id)));
+            Assert.Equal(2L, await run.ScalarAsync<long>("SELECT Version FROM finance.ManualBankPayments WHERE Id=@id", ("@id", id)));
             Assert.Equal(0, await ManualApprovalCommands(run, id)); Assert.Equal(0, await ManualApprovalAudits(run, id));
             deny = false; scope.Company.Set(CompanyA); scope.User.Actor = Approver;
             var saved = await scope.Approve(id, "late-" + boundary);
@@ -159,7 +159,7 @@ public sealed partial class FinanceCommandApiSqlServerRelationalAcceptanceTests
             }
             Assert.Equal(publish ? 1 : 0, await ManualApprovalCommands(run, id));
             Assert.Equal(publish ? 1 : 0, await ManualApprovalAudits(run, id));
-            Assert.Equal(publish ? 2L : 1L, await run.ScalarAsync<long>("SELECT Version FROM finance.ManualBankPayments WHERE Id=@id", ("@id", id)));
+            Assert.Equal(publish ? 3L : 2L, await run.ScalarAsync<long>("SELECT Version FROM finance.ManualBankPayments WHERE Id=@id", ("@id", id)));
         }
     }
 
@@ -195,7 +195,7 @@ public sealed partial class FinanceCommandApiSqlServerRelationalAcceptanceTests
         Assert.Equal(1, fault.Attempts); Assert.Empty(scope.Database.ChangeTracker.Entries());
         Assert.False(scope.Writer.HasPendingDrafts); Assert.Null(scope.Database.Database.CurrentTransaction);
         Assert.Equal(0, await ManualApprovalCommands(run, id)); Assert.Equal(0, await ManualApprovalAudits(run, id));
-        Assert.Equal(1L, await run.ScalarAsync<long>("SELECT Version FROM finance.ManualBankPayments WHERE Id=@id", ("@id", id)));
+        Assert.Equal(2L, await run.ScalarAsync<long>("SELECT Version FROM finance.ManualBankPayments WHERE Id=@id", ("@id", id)));
     }
 
     private static Task<Run> ManualApprovalRun() => Run.StartAsync(services =>
@@ -214,7 +214,13 @@ public sealed partial class FinanceCommandApiSqlServerRelationalAcceptanceTests
         using var response = await maker.SendAsync(Post(FinanceEndpoints.ManualBankPaymentsPath,
             "SENTETIK-native-draft-" + Guid.NewGuid().ToString("N"), Guid.NewGuid().ToString("N"), PaymentSave(bank, null)));
         Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
-        return (await Json(response)).GetProperty("resource").GetProperty("id").GetGuid();
+        var id = (await Json(response)).GetProperty("resource").GetProperty("id").GetGuid();
+        // SINAN-CEVAP 7884498226: only a submitted draft is approved; the preparer sends it (version 1 -> 2).
+        using var submitted = await maker.SendAsync(Post($"{FinanceEndpoints.ManualBankPaymentsPath}/{id:D}/submission",
+            "SENTETIK-native-submit-" + Guid.NewGuid().ToString("N"), Guid.NewGuid().ToString("N"),
+            new SubmitManualBankPaymentRequest(id, "1")));
+        Assert.Equal(System.Net.HttpStatusCode.OK, submitted.StatusCode);
+        return id;
     }
 
     private static Task<int> ManualApprovalCommands(Run run, Guid id) => run.ScalarAsync<int>(
@@ -222,7 +228,7 @@ public sealed partial class FinanceCommandApiSqlServerRelationalAcceptanceTests
     private static Task<int> ManualApprovalAudits(Run run, Guid id) => run.ScalarAsync<int>(
         "SELECT COUNT(*) FROM audit.AuditEvents WHERE EventType=N'finance.manual-bank-payment.approved.v1' AND EntityId=@id", ("@id", id.ToString("D")));
     private static AuditEventDraft ManualApprovalCallerAudit(ManualApprovalScope scope, Guid id) => new(CompanyA,
-        "finance.manual-bank-payment.approved.v1", "Finance.ManualBankPayment", id.ToString("D"), "Approve", 1, 2,
+        "finance.manual-bank-payment.approved.v1", "Finance.ManualBankPayment", id.ToString("D"), "Approve", 2, 3,
         "User", Approver, FinancePermissionNames.ManualBankPaymentApprove, [], "{}", "{}", "SENTETIK caller draft", null,
         AuditAiInvolvement.None, null, "Web", null, null, scope.Correlation, null, "SENTETIK caller");
 
@@ -261,7 +267,7 @@ public sealed partial class FinanceCommandApiSqlServerRelationalAcceptanceTests
                 TimeProvider.System, new SyntheticSufficientBankBalance(), missingWriter ? null : Writer, bankEvidence: new SyntheticFinanceBankEvidence());
             Service = new GuardedManualBankPaymentService(core, Database, missingWriter ? null : Writer);
         }
-        public Task<ManualBankPaymentCommandResult> Approve(Guid id, string key, string version = "1") =>
+        public Task<ManualBankPaymentCommandResult> Approve(Guid id, string key, string version = "2") =>
             Service.ApproveAsync(new(CompanyA, Approver, Correlation, null), new(key), new(id, version), default);
         public async ValueTask DisposeAsync() { try { await Database.DisposeAsync(); } finally { auditScope.Dispose(); } }
     }

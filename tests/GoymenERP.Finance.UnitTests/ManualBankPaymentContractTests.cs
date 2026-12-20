@@ -55,8 +55,11 @@ public sealed class ManualBankPaymentContractTests
         var request = new ApproveManualBankPaymentRequest(Payment, "1");
 
         Assert.False(ManualBankPaymentValidator.CanApprove(
-            ManualBankPaymentStatus.Draft, "SENTETIK-maker", "SENTETIK-maker", request));
+            ManualBankPaymentStatus.Submitted, "SENTETIK-maker", "SENTETIK-maker", request));
         Assert.True(ManualBankPaymentValidator.CanApprove(
+            ManualBankPaymentStatus.Submitted, "SENTETIK-maker", "SENTETIK-checker", request));
+        // SINAN-CEVAP 7884498226: a draft nobody sent for approval is not approved.
+        Assert.False(ManualBankPaymentValidator.CanApprove(
             ManualBankPaymentStatus.Draft, "SENTETIK-maker", "SENTETIK-checker", request));
         Assert.False(ManualBankPaymentValidator.CanApprove(
             ManualBankPaymentStatus.Approved, "SENTETIK-maker", "SENTETIK-checker", request));

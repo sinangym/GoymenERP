@@ -422,7 +422,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // FNS-D201 (E-42): +1 company card statement payment SQL fact, ordinal-sorted (b140d25f -> 1efb2d8d).
                 // KK-1b: +1 company card supplier invoice payment SQL fact, ordinal-sorted (1efb2d8d -> 77034dfc).
                 // KK-1c: +1 card-closed foreign payable exchange difference SQL fact, ordinal-sorted (77034dfc -> a8ace985).
-                "a8ace985d1226bf1a8f9eaece6119a9e90360b83b3b872314db720c714802cb2",
+                // Manual bank payment submission (SINAN-CEVAP 7884498226): +1 submit / Work list / Down guard SQL fact, ordinal-sorted (a8ace985 -> b9c36c45).
+                "b9c36c45fc2a1de38c83ecb9cab086943055945260e98639bab3469f7bbfe955",
 
             // identity
             // SY-01/SY-02: +2 IdentityAccessViewSqlServerRelationalAcceptanceTests facts (b159330c… -> a521143a…).
@@ -1214,7 +1215,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
             // FNS-D201 (E-42): company cards, proposals, spends, statements, payment links and receipts carry the CompanyId filter,
             // company-leading keys and an append-only/single-step write guard (157e32c1 -> 72723779).
             // KK-1b: a card spend's cancellation day is an allowed field; the spend names its payable (company-leading FK) (72723779 -> 983ca800).
-            "983ca800c5727f39cb3c62c8fd69a4181afe14c698ac3d21cca13afe85e5ec37",
+            // Manual bank payment submission (SINAN-CEVAP 7884498226): status 3, submitter columns and their checks, the
+            // draft -> submitted -> approved transitions in the write guard; no filter, key or bypass change (983ca800 -> 1f04c088).
+            "1f04c0882f24d4180f04fbc33404fcf34a6da3da632214677d3aa5a2f9c60c11",
             // ACC-3 (#298): company-scoped like Organization; every tenant row and AuditEvent
             // carries the CompanyId filter. A standard entry, not an exception.
             // Re-measured for ACC-V0a: the ADR-011 command log (Commands) is mapped here, company-scoped with the
@@ -1818,7 +1821,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/WorkInbox/FinancePartyCreditLimitWorkInboxSourceV1.cs"] = new("d6d9a14df5eb7a9b64a4f910d6225fa5ac5d0e6f92fd0c93cdca4cac6fc4647a", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
-                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/WorkInbox/FinanceManualBankPaymentWorkInboxSourceV1.cs"] = new("07cc95fdd5af96d1172e0da71e88f4d5ab1f2ff504acd9ddd7d0f2ef59a833a5", new Dictionary<string, int>(StringComparer.Ordinal)),
+                // Manual bank payment submission: lists submitted drafts only and excludes the submitter (07cc95fd -> b71a0d7c).
+                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/WorkInbox/FinanceManualBankPaymentWorkInboxSourceV1.cs"] = new("b71a0d7c5f6d127dab380d621d4b0f0458e185fdc733c310ed6494d48af4952c", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/WorkInbox/FinanceCreditMovementWorkInboxSourceV1.cs"] = new("272b3748bad7097b90a867863ac1586ec7b52ef78f848a03cc3e35e88bd49716", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
@@ -1975,7 +1979,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Train-2 source pin only; semantic K3 acceptance pending. SqlClient provider error classification only; no connection creation, raw command or tenant-filter bypass.
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/ManualBankPaymentService.ApprovalSafety.cs"] =
                     // Measured closure source: a0b97639 -> 38282b0d; existing API counts retained; full K3 pending.
-                    new("faea0370a1daabce8cbfa7a47a629333ca180d427a8b346b042ff5b120c73002",
+                    // Manual bank payment submission: SubmitAsync delegates to the core service (faea0370 -> 9a351eb9).
+                    new("9a351eb9df17f3f413d480efa2dc603ba30e9d60195617460e83de5dfa83379c",
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["Microsoft.Data.SqlClient"] = 1 }),
                 // Train-2 source pin only; semantic K3 acceptance pending. SqlClient provider error classification only; no connection creation, raw command or tenant-filter bypass.
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/PaymentReversalProposalService.ApprovalSafety.cs"] =
@@ -2816,7 +2821,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // E-35: the cash payment branch (cash account eligibility, cash balance guard, cash voucher series, no bank
                         // transaction claim); same owner transaction, API counts unchanged (067fd50c -> 137c6dde).
                         // FNS-D216: cash payment dated after the business day refused at draft save and record; no database API added (f0f92eeb -> 0a19a4b4).
-                        "0a19a4b4419e9792ab641e56ea8fe8291e023446e329a5d6d1747f5aa3fe7da6",
+                        // Manual bank payment submission (SINAN-CEVAP 7884498226): approve accepts only a submitted draft and refuses
+                        // its submitter; an edit returns a submitted draft to draft; no database API added (0a19a4b4 -> d66e4300).
+                        "d66e4300f671e80347d65339b663153f02f89fbd03218eb3b99d5e49a1e85882",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1
@@ -7383,6 +7390,10 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Down refuses (52595, used by no other migration) while such a fact exists (forward fix).
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261220011929_AddCompanyCardPayableExchangeDifferences.cs"] =
                     new("06f78b1a37aa855317f417103d28e894d6a48a0e410e0d96c8c875047bd6d828", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
+                // Manual bank payment submission (SINAN-CEVAP 7884498226): status 3 and the submitter columns (DDL Up); the Down
+                // refuses (52598, used by no other migration) while a submission is stored (forward fix).
+                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261220095747_AddManualBankPaymentSubmission.cs"] =
+                    new("3482744a5a5656a82dd59f2f7d13f508337ca77384da02347032a4d236153d5a", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // FNS-D201 KK-1b: a company card spend names the supplier payable it closes (DDL Up); the Down refuses (52594, used
                 // by no other migration) while such a spend exists (forward fix).
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261219214918_AddCompanyCardPayableSpends.cs"] =

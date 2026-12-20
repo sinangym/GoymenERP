@@ -163,6 +163,9 @@ public sealed partial class FinanceRecordSqlServerRelationalAcceptanceTests
                     new ProfileReference(ProfileId.ToString("D"), "1"), RejectionDay.AddDays(5), null, null, "SENTETIK kasa tediye",
                     ManualBankPaymentPurpose.SupplierPayment, FinanceTreasuryAccountKindV1.Cash), null), CancellationToken.None);
             Assert.Equal(CommandOutcome.Succeeded, draft.Outcome);
+            draft = await maker.Service.SubmitAsync(maker.Context, Key("cash-later-outflow-submit"), new SubmitManualBankPaymentRequest(draft.Resource!.Id,
+                draft.Resource.Version), CancellationToken.None);
+            Assert.Equal(CommandOutcome.Succeeded, draft.Outcome);
         }
         ManualBankPaymentCommandResult approved;
         await using (var checker = run.PaymentService(CompanyA, owners, "SENTETIK-cash-payment-checker"))

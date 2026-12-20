@@ -122,6 +122,7 @@ public sealed class WorkManualBankPaymentDecisionHostTests
         public Task<ManualBankPaymentCommandResult> ApproveAsync(FinanceContext c,CommandMetadata m,ApproveManualBankPaymentRequest r,CancellationToken t){Captured=r;Key=m.IdempotencyKey;BeforeReturn?.Invoke();return Task.FromResult(Answer);}
         public Task<ManualBankPaymentCommandResult> RecordAsync(FinanceContext c,CommandMetadata m,RecordManualBankPaymentRequest r,CancellationToken t)=>throw new NotSupportedException("Work cannot record a payment.");
         public Task<ManualBankPaymentCommandResult> DraftSaveAsync(FinanceContext c,CommandMetadata m,ManualBankPaymentDraftSaveRequest r,CancellationToken t)=>throw new NotSupportedException();
+        public Task<ManualBankPaymentCommandResult> SubmitAsync(FinanceContext c,CommandMetadata m,SubmitManualBankPaymentRequest r,CancellationToken t)=>throw new NotSupportedException("Work cannot submit a payment.");
         public Task<ReadResult<ManualBankPaymentPage>> ListAuthorizedAsync(FinanceContext c,string? cursor,CancellationToken t)=>throw new NotSupportedException();
         public Task<ReadResult<ManualBankPaymentView>> DetailAuthorizedAsync(FinanceContext c,Guid id,CancellationToken t)=>throw new NotSupportedException();
     }

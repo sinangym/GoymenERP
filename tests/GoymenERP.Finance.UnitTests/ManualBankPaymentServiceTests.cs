@@ -1,3 +1,4 @@
+using System.Globalization;
 using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Audit.Domain.Events;
@@ -41,7 +42,7 @@ public sealed partial class ManualBankPaymentServiceTests
         await using (var checker = run.Scope("checker", new AllowAll()))
         {
             approved = await checker.Service.ApproveAsync(checker.Context, Key("approve-1"),
-                new ApproveManualBankPaymentRequest(draft.Resource.Id, draft.Resource.Version), CancellationToken.None);
+                await run.ForApprovalAsync(draft.Resource!), CancellationToken.None);
         }
         Assert.Equal((CommandOutcome.Succeeded, ManualBankPaymentStatus.Approved),
             (approved.Outcome, approved.Resource!.Status));
@@ -79,8 +80,9 @@ public sealed partial class ManualBankPaymentServiceTests
         Assert.Equal(1, await verify.OutgoingMoneyEvents.CountAsync());
         // SINAN-CEVAP 7545246157: the purpose is copied once onto the money event the risk port reads.
         Assert.Equal((int)ManualBankPaymentPurpose.SupplierPayment, (await verify.OutgoingMoneyEvents.SingleAsync()).Purpose);
-        Assert.Equal(3, await verify.Commands.CountAsync());
-        Assert.Equal(3, await verify.Set<AuditEvent>().CountAsync());
+        // Save, submit for approval, approve and record: four commands, four audit rows.
+        Assert.Equal(4, await verify.Commands.CountAsync());
+        Assert.Equal(4, await verify.Set<AuditEvent>().CountAsync());
         var bank = await verify.BankAccounts.SingleAsync();
         Assert.Equal("TR330006100519786457841326", bank.Iban);
         Assert.Equal("TR120006100519786457841327", bank.PendingIban);
@@ -152,21 +154,24 @@ public sealed partial class ManualBankPaymentServiceTests
                     replacement.Preparation with { Description = "SENTETIK revize odeme" },
                     replacement.LinkedDocument), CancellationToken.None);
             Assert.Equal(CommandOutcome.Succeeded, revised.Outcome);
+        }
+        var submitted = await run.ForApprovalAsync(revised.Resource!);
+        await using (var reviser = run.Scope("reviser", new AllowAll()))
+        {
             var reviserApproval = await reviser.Service.ApproveAsync(reviser.Context, Key("approve-reviser"),
-                new ApproveManualBankPaymentRequest(revised.Resource!.Id, revised.Resource.Version),
-                CancellationToken.None);
+                submitted, CancellationToken.None);
             Assert.Equal(CommandOutcome.ValidationFailed, reviserApproval.Outcome);
             Assert.Equal("payment_approval_invalid", Assert.Single(reviserApproval.Issues).Code);
         }
 
         await using (var verify = run.Context())
         {
-            Assert.Equal(ManualBankPaymentStatuses.Draft, (await verify.ManualBankPayments.SingleAsync()).Status);
+            Assert.Equal(ManualBankPaymentStatuses.Submitted, (await verify.ManualBankPayments.SingleAsync()).Status);
         }
 
         await using var checker = run.Scope("checker", new AllowAll());
         var approved = await checker.Service.ApproveAsync(checker.Context, Key("approve-checker"),
-            new ApproveManualBankPaymentRequest(revised.Resource.Id, revised.Resource.Version), CancellationToken.None);
+            submitted, CancellationToken.None);
         Assert.Equal((CommandOutcome.Succeeded, ManualBankPaymentStatus.Approved),
             (approved.Outcome, approved.Resource!.Status));
     }
@@ -179,16 +184,20 @@ public sealed partial class ManualBankPaymentServiceTests
         await using (var maker = run.Scope("maker", new AllowAll()))
         {
             draft = await maker.Service.DraftSaveAsync(maker.Context, Key("draft-1"), Draft(), CancellationToken.None);
-            var sameActor = await maker.Service.ApproveAsync(maker.Context, Key("approve-maker"),
-                new ApproveManualBankPaymentRequest(draft.Resource!.Id, draft.Resource.Version), CancellationToken.None);
+        }
+        var submitted = await run.ForApprovalAsync(draft.Resource!);
+        await using (var maker = run.Scope("maker", new AllowAll()))
+        {
+            var sameActor = await maker.Service.ApproveAsync(maker.Context, Key("approve-maker"), submitted,
+                CancellationToken.None);
             Assert.Equal(CommandOutcome.ValidationFailed, sameActor.Outcome);
         }
 
         ManualBankPaymentCommandResult approved;
         await using (var checker = run.Scope("checker", new AllowAll()))
         {
-            approved = await checker.Service.ApproveAsync(checker.Context, Key("approve-1"),
-                new ApproveManualBankPaymentRequest(draft.Resource!.Id, draft.Resource.Version), CancellationToken.None);
+            approved = await checker.Service.ApproveAsync(checker.Context, Key("approve-1"), submitted,
+                CancellationToken.None);
             var unknown = await checker.Service.RecordAsync(checker.Context, Key("record-unknown"),
                 new RecordManualBankPaymentRequest(approved.Resource!.Id, approved.Resource.Version,
                     BankResultConfirmed: false), CancellationToken.None);
@@ -197,8 +206,8 @@ public sealed partial class ManualBankPaymentServiceTests
 
         await using var verify = run.Context();
         Assert.Empty(await verify.OutgoingMoneyEvents.ToListAsync());
-        Assert.Equal(2, await verify.Commands.CountAsync());
-        Assert.Equal(2, await verify.Set<AuditEvent>().CountAsync());
+        Assert.Equal(3, await verify.Commands.CountAsync());
+        Assert.Equal(3, await verify.Set<AuditEvent>().CountAsync());
         Assert.Equal(ManualBankPaymentStatuses.Approved,
             (await verify.ManualBankPayments.SingleAsync()).Status);
     }
@@ -216,7 +225,7 @@ public sealed partial class ManualBankPaymentServiceTests
         await using (var checker = run.Scope("checker", new AllowAll()))
         {
             approved = await checker.Service.ApproveAsync(checker.Context, Key("approve-1"),
-                new ApproveManualBankPaymentRequest(draft.Resource!.Id, draft.Resource.Version), CancellationToken.None);
+                await run.ForApprovalAsync(draft.Resource!), CancellationToken.None);
         }
 
         // The final fence before the save is the ninth Record check (the FNS-D87 balance answer adds one).
@@ -233,9 +242,9 @@ public sealed partial class ManualBankPaymentServiceTests
         await using var verify = run.Context();
         Assert.Empty(await verify.OutgoingMoneyEvents.ToListAsync());
         Assert.DoesNotContain(await verify.Commands.ToListAsync(), row => row.CommandName == ManualBankPaymentService.RecordCommand);
-        Assert.Equal(2, await verify.Set<AuditEvent>().CountAsync());
+        Assert.Equal(3, await verify.Set<AuditEvent>().CountAsync());
         var payment = await verify.ManualBankPayments.SingleAsync();
-        Assert.Equal((ManualBankPaymentStatuses.Approved, 2L, false),
+        Assert.Equal((ManualBankPaymentStatuses.Approved, 3L, false),
             (payment.Status, payment.Version, payment.BankResultConfirmed));
     }
 
@@ -259,7 +268,7 @@ public sealed partial class ManualBankPaymentServiceTests
         await using (var checker = run.Scope("checker", new AllowAll()))
         {
             approved = await checker.Service.ApproveAsync(checker.Context, Key("approve-1"),
-                new ApproveManualBankPaymentRequest(draft.Resource!.Id, draft.Resource.Version), CancellationToken.None);
+                await run.ForApprovalAsync(draft.Resource!), CancellationToken.None);
         }
 
         // FNS-D87: a bank account never goes below zero; an unknown balance is refused too (fail-closed).
@@ -282,9 +291,9 @@ public sealed partial class ManualBankPaymentServiceTests
         Assert.Empty(await verify.OutgoingMoneyEvents.ToListAsync());
         Assert.DoesNotContain(await verify.Commands.ToListAsync(),
             row => row.CommandName == ManualBankPaymentService.RecordCommand);
-        Assert.Equal(2, await verify.Set<AuditEvent>().CountAsync());
+        Assert.Equal(3, await verify.Set<AuditEvent>().CountAsync());
         var payment = await verify.ManualBankPayments.SingleAsync();
-        Assert.Equal((ManualBankPaymentStatuses.Approved, 2L), (payment.Status, payment.Version));
+        Assert.Equal((ManualBankPaymentStatuses.Approved, 3L), (payment.Status, payment.Version));
     }
 
     [Fact]
@@ -554,7 +563,7 @@ public sealed partial class ManualBankPaymentServiceTests
         await using (var checker = run.Scope("checker", new AllowAll()))
         {
             current = await checker.Service.ApproveAsync(checker.Context, Key("approve-1"),
-                new ApproveManualBankPaymentRequest(saved.Resource!.Id, saved.Resource.Version),
+                await run.ForApprovalAsync(saved.Resource!),
                 CancellationToken.None);
             Assert.Equal(CommandOutcome.Succeeded, current.Outcome);
             if (record)
@@ -585,8 +594,8 @@ public sealed partial class ManualBankPaymentServiceTests
         }
         await using var verify = run.Context();
         Assert.Equal(record ? 1 : 0, await verify.OutgoingMoneyEvents.CountAsync());
-        Assert.Equal(record ? 3 : 2, await verify.Commands.CountAsync());
-        Assert.Equal(record ? 3 : 2, await verify.Set<AuditEvent>().CountAsync());
+        Assert.Equal(record ? 4 : 3, await verify.Commands.CountAsync());
+        Assert.Equal(record ? 4 : 3, await verify.Set<AuditEvent>().CountAsync());
     }
 
     private static CommandMetadata Key(string value) => new(value);
@@ -628,6 +637,27 @@ public sealed partial class ManualBankPaymentServiceTests
             });
             await context.SaveChangesAsync();
             return run;
+        }
+
+        /// <summary>
+        /// SINAN-CEVAP 7884498226: only a submitted draft is approved. Submits the draft as its preparer when it is still a
+        /// draft, and returns the approval request at the payment's current version.
+        /// </summary>
+        public async Task<ApproveManualBankPaymentRequest> ForApprovalAsync(ManualBankPaymentView draft)
+        {
+            ManualBankPaymentRow row;
+            await using (var read = Context())
+            {
+                row = await read.ManualBankPayments.AsNoTracking().SingleAsync(x => x.Id == draft.Id);
+            }
+            if (row.Status != ManualBankPaymentStatuses.Draft)
+                return new ApproveManualBankPaymentRequest(row.Id, row.Version.ToString(CultureInfo.InvariantCulture));
+            await using var preparer = Scope(row.PreparedBy, new AllowAll());
+            var submitted = await preparer.Service.SubmitAsync(preparer.Context, Key($"submit-{row.Id:N}-{row.Version}"),
+                new SubmitManualBankPaymentRequest(row.Id, row.Version.ToString(CultureInfo.InvariantCulture)), CancellationToken.None);
+            Assert.Equal(CommandOutcome.Succeeded, submitted.Outcome);
+            Assert.Equal(ManualBankPaymentStatus.Submitted, submitted.Resource!.Status);
+            return new ApproveManualBankPaymentRequest(row.Id, submitted.Resource.Version);
         }
 
         public FinanceDbContext Context()

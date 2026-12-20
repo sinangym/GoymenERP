@@ -244,6 +244,13 @@ export function createHttpFinancePort(): FinanceReceiptPort {
       read(`${API_BASE}${MANUAL_BANK_PAYMENTS_PATH}/${encodeURIComponent(paymentId)}`, scope, signal),
     saveManualBankPaymentDraft: (scope, idempotencyKey, request) =>
       command(`${API_BASE}${MANUAL_BANK_PAYMENTS_PATH}`, scope, idempotencyKey, request),
+    submitManualBankPayment: (scope, idempotencyKey, request) =>
+      command(
+        `${API_BASE}${MANUAL_BANK_PAYMENTS_PATH}/${encodeURIComponent(request.paymentId)}/submission`,
+        scope,
+        idempotencyKey,
+        request,
+      ),
     approveManualBankPayment: (scope, idempotencyKey, request) =>
       command(
         `${API_BASE}${MANUAL_BANK_PAYMENTS_PATH}/${encodeURIComponent(request.paymentId)}/approval`,

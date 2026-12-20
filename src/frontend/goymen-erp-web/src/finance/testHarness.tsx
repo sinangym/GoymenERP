@@ -93,6 +93,7 @@ type CommandName =
   | 'approveBankAccountIbanChange'
   | 'setBankAccountCode'
   | 'saveManualBankPaymentDraft'
+  | 'submitManualBankPayment'
   | 'approveManualBankPayment'
   | 'recordManualBankPayment'
   | 'proposePaymentReversal'
@@ -226,6 +227,7 @@ export function recordingPort(respond: ReadResponder) {
     listManualBankPayments: read('listManualBankPayments') as FinanceReceiptPort['listManualBankPayments'],
     manualBankPaymentDetail: read('manualBankPaymentDetail') as FinanceReceiptPort['manualBankPaymentDetail'],
     saveManualBankPaymentDraft: command('saveManualBankPaymentDraft'),
+    submitManualBankPayment: command('submitManualBankPayment'),
     approveManualBankPayment: command('approveManualBankPayment'),
     recordManualBankPayment: command('recordManualBankPayment'),
     proposePaymentReversal: command('proposePaymentReversal'),

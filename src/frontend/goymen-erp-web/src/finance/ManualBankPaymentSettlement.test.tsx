@@ -23,12 +23,13 @@ function view(status: ManualBankPaymentStatus, companyId = COMPANY): ManualBankP
       money: { amount: '1250.50', currencyId: CURRENCY }, profile: { profileId: PROFILE, version: '1' },
       occurredOn: '2026-11-17', valueOn: null, bankReference: 'SENTETIK-external', description: null },
     preparedBy: 'SENTETIK-maker', preparedAtUtc: '2026-11-17T08:00:00Z',
-    approvedBy: status === 'Draft' ? null : 'SENTETIK-checker',
-    approvedAtUtc: status === 'Draft' ? null : '2026-11-17T09:00:00Z',
+    approvedBy: status === 'Draft' || status === 'Submitted' ? null : 'SENTETIK-checker',
+    approvedAtUtc: status === 'Draft' || status === 'Submitted' ? null : '2026-11-17T09:00:00Z',
     recordedBy: status === 'Recorded' ? 'SENTETIK-recorder' : null,
     recordedAtUtc: status === 'Recorded' ? '2026-11-17T10:00:00Z' : null,
-    bankResultConfirmed: status === 'Recorded', version: status === 'Draft' ? '1' : status === 'Approved' ? '2' : '3',
+    bankResultConfirmed: status === 'Recorded', version: status === 'Draft' || status === 'Submitted' ? '1' : status === 'Approved' ? '2' : '3',
     ...(status === 'Recorded' ? { documentNumber: { number: 'DEK-2026-000001', formatVersion: '1' } } : {}),
+    ...(status === 'Draft' ? {} : { submittedBy: 'SENTETIK-maker', submittedAtUtc: '2026-11-17T08:30:00Z' }),
   }
 }
 function success(resource: ManualBankPaymentView): PortReply {
@@ -80,7 +81,7 @@ describe('manual bank payment unknown settlement', () => {
     const unavailable: PortReply = { kind: 'body', body: { outcome: 'Unavailable', resource: null, isReplay: false, originalCorrelationId: '', issues: [] } }
     const send = vi.fn().mockResolvedValueOnce(unavailable).mockResolvedValueOnce(unavailable)
       .mockResolvedValueOnce(success(view(operation === 'record' ? 'Recorded' : 'Approved')))
-    const port = { manualBankPaymentDetail: vi.fn(async () => found(view(operation === 'record' ? 'Approved' : 'Draft'))),
+    const port = { manualBankPaymentDetail: vi.fn(async () => found(view(operation === 'record' ? 'Approved' : 'Submitted'))),
       recordManualBankPayment: send, approveManualBankPayment: send } as unknown as FinanceReceiptPort
     render(page(port, { canApprove: operation === 'approve', canRecord: operation === 'record' }))
     const start = operation === 'record' ? 'Kesin kaydet' : 'Onayla'
@@ -99,7 +100,7 @@ describe('manual bank payment unknown settlement', () => {
 
   it('also retains the original approval attempt instead of minting a new key', async () => {
     const approve = vi.fn().mockResolvedValueOnce({ kind: 'no-reply' }).mockResolvedValueOnce(success(view('Approved')))
-    const port = { manualBankPaymentDetail: vi.fn(async () => found(view('Draft'))), approveManualBankPayment: approve } as unknown as FinanceReceiptPort
+    const port = { manualBankPaymentDetail: vi.fn(async () => found(view('Submitted'))), approveManualBankPayment: approve } as unknown as FinanceReceiptPort
     render(page(port, { canApprove: true, canRecord: false }))
     fireEvent.click(await screen.findByRole('button', { name: 'Onayla' }))
     await screen.findByText(TEXT.unknown)

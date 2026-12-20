@@ -759,6 +759,20 @@ a line and its assignments only track limit, usage and due dates.
 | Persistence | `CompanyCards`, `CompanyCardProposals`, `CompanyCardSpends`, `CompanyCardStatements`, `CompanyCardStatementPayments` (one row per expense payment, FK to `ExpensePayments.Id`), `CompanyCardCommands`; CompanyId filter on all; only limit/status, a single decision, a single statement join or cancellation and the statement's payment stamp are ever updated; never deleted |
 | Migration `20261219194744_AddCompanyCards` | Six tables, checks and filtered unique indexes. `Down` refuses with `THROW 52592` while any row exists (forward fix) |
 
+## Manual bank payment: send for approval (SINAN-CEVAP Issue #1189 7884498226, option A)
+
+| Item | Behaviour |
+|---|---|
+| Flow | Draft save → **submit** ("Kontrol ettim ve onaya gönder") → approve (Onaylarım or the payment screen) → record. A saved draft is not in Onaylarım and is not approved; only a `Submitted` payment is |
+| HTTP | `POST /api/v1/finance/manual-bank-payments/{paymentId}/submission` (`SubmitFinanceManualBankPaymentV1`, `SubmitManualBankPaymentRequest`: id, expected version). Same status codes, `Idempotency-Key` rule and replay headers as the approval. Command `finance.manual-bank-payment.submit`, audit `finance.manual-bank-payment.submitted.v1` |
+| Authority | The draft save permission (`finance.manual-bank-payment.draft.save`); no new permission, role or grant. The submitter is on the preparer side (FNS-D118 as updated by this decision): the approve command refuses the preparer, every reviser and the submitter (`payment_approval_invalid`, 422); the Work source lists the submitter among the excluded deciders |
+| Edit | Editing a submitted draft returns it to `Draft` and clears the submission fields; it must be sent again |
+| Status | `ManualBankPaymentStatus.Submitted = 3`; the view carries `submittedBy` / `submittedAtUtc` (omitted until sent and on payments approved before this step). Existing drafts are not marked retroactively; they are sent with the same command |
+| Persistence | `ManualBankPayments.SubmittedBy` / `SubmittedAtUtc`; `CK_ManualBankPayments_Status` admits 3 (undecided); `CK_ManualBankPayments_Submission` (draft: none; submitted: both; approved/recorded: none or both with approver ≠ submitter). The write guard admits Draft → Submitted, Submitted → Draft (edit) and Submitted → Approved; Draft → Approved is gone |
+| Money | None. The money event is still written once at record |
+| Outbox | No event is written here; the durable submission event for the receipt print (B lane) is not on the train |
+| Migration `20261220095747_AddManualBankPaymentSubmission` | Columns and checks (DDL Up). `Down` refuses with `THROW 52598` while a submitted row or a submission field exists (forward fix) |
+
 ## API-23: manual bank payment reversal (maker-checker) — DEC-FIN-006, FNS-D14
 
 A RECORDED manual bank payment is reversed only through a proposal that another authorised user approves (the same

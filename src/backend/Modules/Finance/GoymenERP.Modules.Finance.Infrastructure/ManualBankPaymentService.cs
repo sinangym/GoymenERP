@@ -48,6 +48,7 @@ public sealed partial class ManualBankPaymentService(
 {
     public const string DraftCommand = "finance.manual-bank-payment.draft.save";
     public const string ApproveCommand = "finance.manual-bank-payment.approve";
+    public const string SubmitCommand = "finance.manual-bank-payment.submit";
     public const string RecordCommand = "finance.manual-bank-payment.record";
 
     private const string EntityType = "Finance.ManualBankPayment";
@@ -121,7 +122,8 @@ public sealed partial class ManualBankPaymentService(
                 return await TerminalAsync(context, DraftCommand, FinanceAction.SaveManualBankPaymentDraft, keyHash,
                     payloadHash, row.Id, Refused(context, CommandOutcome.VersionConflict,
                         Issue("expectedVersion", "version_conflict")), cancellationToken);
-            if (row.Status != ManualBankPaymentStatuses.Draft)
+            // SINAN-CEVAP 7884498226: a submitted draft may still be edited; the edit returns it to draft (sent again later).
+            if (row.Status != ManualBankPaymentStatuses.Draft && row.Status != ManualBankPaymentStatuses.Submitted)
                 return Refused(context, CommandOutcome.ValidationFailed, Issue("paymentId", "payment_not_draft"));
         }
 
@@ -164,6 +166,9 @@ public sealed partial class ManualBankPaymentService(
         else
         {
             Apply(row, preparation, linked.Reference);
+            row.Status = ManualBankPaymentStatuses.Draft;
+            row.SubmittedBy = null;
+            row.SubmittedAtUtc = null;
             row.Version = checked(row.Version + 1);
         }
 
@@ -213,6 +218,9 @@ public sealed partial class ManualBankPaymentService(
                 payloadHash, row.Id, Refused(context, CommandOutcome.VersionConflict,
                     Issue("expectedVersion", "version_conflict")), cancellationToken);
         if (!ManualBankPaymentValidator.CanApprove(ToStatus(row.Status), row.PreparedBy, context.ActorId, request))
+            return Refused(context, CommandOutcome.ValidationFailed, Issue("paymentId", "payment_approval_invalid"));
+        // FNS-D118 as updated by SINAN-CEVAP 7884498226: the submitter is on the preparer side and cannot approve.
+        if (string.Equals(row.SubmittedBy, context.ActorId, StringComparison.Ordinal))
             return Refused(context, CommandOutcome.ValidationFailed, Issue("paymentId", "payment_approval_invalid"));
         // FNS-D118: a reviser of the draft is a preparer and cannot approve it.
         var revisedByApprover = await RevisedByAsync(row.Id, context.ActorId, cancellationToken);
@@ -797,6 +805,7 @@ public sealed partial class ManualBankPaymentService(
         ManualBankPaymentStatuses.Draft => ManualBankPaymentStatus.Draft,
         ManualBankPaymentStatuses.Approved => ManualBankPaymentStatus.Approved,
         ManualBankPaymentStatuses.Recorded => ManualBankPaymentStatus.Recorded,
+        ManualBankPaymentStatuses.Submitted => ManualBankPaymentStatus.Submitted,
         _ => throw new InvalidOperationException("Bilinmeyen odeme durumu."),
     };
 
@@ -835,7 +844,7 @@ public sealed partial class ManualBankPaymentService(
             : null,
         row.PreparedBy, row.PreparedAtUtc,
         row.ApprovedBy, row.ApprovedAtUtc, row.RecordedBy, row.RecordedAtUtc, row.BankResultConfirmed,
-        VersionText(row.Version), FinanceDocumentNumbering.View(row));
+        VersionText(row.Version), FinanceDocumentNumbering.View(row), row.SubmittedBy, row.SubmittedAtUtc);
 
     private static ManualBankPaymentCommandResult Succeeded(FinanceContext context, ManualBankPaymentRow row) =>
         new ManualBankPaymentCommandResult(
@@ -873,6 +882,8 @@ public sealed partial class ManualBankPaymentService(
         documentNumber = FinanceDocumentNumbering.View(row),
         version = VersionText(row.Version),
         status = ToStatus(row.Status).ToString(),
+        submittedBy = row.SubmittedBy,
+        submittedAtUtc = row.SubmittedAtUtc,
         row.PartyId,
         row.CompanyAccountId,
         row.TreasuryAccountId,

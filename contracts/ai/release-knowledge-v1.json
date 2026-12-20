@@ -3,7 +3,7 @@
  "schema": "contracts/ai/release-knowledge-v1.schema.json",
  "generator": "tools/generate_ai_release_knowledge.py",
  "source_root": "docs/release-knowledge",
- "source_set_sha256": "dc82fbbb2c98a8324fa8d24fde674d81de2d612c4d122217297f465c65a531f1",
+ "source_set_sha256": "fbdc468f60f2fb089cb16ac426ffe07261d9be97a6b0fa9eba61c75a9d6c0ac0",
  "sources": [
   {
    "path": "docs/release-knowledge/RK-AI-BELGEDEN-TASLAK-DIS-MODEL.md",
@@ -18,8 +18,20 @@
    "sha256": "cdba698619e22a314ee62042f06092178f1bcbc23f7cde6333d0ce31ac98bb18"
   },
   {
+   "path": "docs/release-knowledge/RK-FINANS-BANKA-ODEMESI-ONAYA-GONDER.md",
+   "sha256": "afa5938be37d138e87f4a8a0d53beab87fa5f4a8234df28a135da1e5caf3e7a0"
+  },
+  {
+   "path": "docs/release-knowledge/RK-FINANS-DBS-TAKIBI.md",
+   "sha256": "0f64d85ed2b7005d25d1d3915ddac95133481674365f4e98812960ca64c24245"
+  },
+  {
    "path": "docs/release-knowledge/RK-FINANS-MASRAF-ODEMESI-DORT-GOZ.md",
    "sha256": "a7613de622a0fb2e7d75c1d4fe4ad9d49078da2928747711d52dc5686027bec3"
+  },
+  {
+   "path": "docs/release-knowledge/RK-FINANS-SIRKET-KARTI.md",
+   "sha256": "7418bc37c39111b170f60882ac033188dd5f63718aa8d98195eb018a739a6ff4"
   },
   {
    "path": "docs/release-knowledge/RK-WORK-IS-KUTUSU.md",
@@ -34,15 +46,75 @@
  "mask_policy": "ai-d36-person-name-mask-at-generation@1",
  "cloud_eligibility_basis": "AI-D78, AI-D93, AI-D94: kişisel veri üretimde maskelenir; maskeli kayıt ve para tutarı içeren kayıt bulut adayıdır, kapalı veri türünün tanınan değeri dış çıkışta maskelenir; yalnız maskelenmemiş kişisel veri sinyali taşıyan kayıt yerel kalır; belge adı kullanılmaz",
  "statistics": {
-  "note_count": 3,
+  "note_count": 6,
   "excluded_count": 3,
   "masked_note_count": 0,
   "cloud_eligibility_counts": {
-   "bulut_uygun_aday": 3,
+   "bulut_uygun_aday": 6,
    "yerel_kalir": 0
   }
  },
  "notes": [
+  {
+   "id": "RK-FINANS-BANKA-ODEMESI-ONAYA-GONDER",
+   "title": "Giden banka ödemesi: kontrol et ve onaya gönder",
+   "text": "Kaydedilen giden banka ödemesi taslağı kendiliğinden onaya düşmez. Taslağı düzenleyebilen kişi ödemeyi kontrol eder ve \"Kontrol ettim ve onaya gönder\" düğmesiyle onaya gönderir; ödeme bundan sonra \"Onaya gönderildi\" durumunda Onaylarım'da görünür. Onaylarım yalnız onaya gönderilmiş ödemeleri listeler; gönderilmemiş taslak onaylanamaz.\n\nÖdemeyi hazırlayan, taslağı değiştiren ve onaya gönderen kişi bu ödemeyi onaylayamaz; onayı başka bir kişi verir. Onaya gönderilmiş ödeme düzenlenirse yeniden taslağa döner ve tekrar onaya gönderilmesi gerekir.\n\nOnaya göndermek para hareketi yazmaz; para hareketi yine onaydan sonraki kesin kayıtta bir kez yazılır. Bu adımdan önce kaydedilmiş taslaklar kendiliğinden işaretlenmez; onaylanabilmeleri için onlar da bu düğmeyle onaya gönderilir.",
+   "required_permissions": [
+    "finance.manual-bank-payment.draft.save"
+   ],
+   "evidence": [
+    {
+     "path": "src/backend/GoymenERP.Api/Endpoints/FinanceEndpoints.cs",
+     "token": "/{paymentId:guid}/submission"
+    },
+    {
+     "path": "src/frontend/goymen-erp-web/src/finance/manualBankPaymentText.ts",
+     "token": "Kontrol ettim ve onaya gönder"
+    }
+   ],
+   "source": {
+    "path": "docs/release-knowledge/RK-FINANS-BANKA-ODEMESI-ONAYA-GONDER.md",
+    "line": 9
+   },
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal"
+  },
+  {
+   "id": "RK-FINANS-DBS-TAKIBI",
+   "title": "DBS hattı takibi: limit, kullanım, açık yansıtmalar ve kalan limit",
+   "text": "DBS hattı bir bankanın DBS limitidir. İki yönü vardır: müşterinin bankası üzerinden bize yapılan tahsilat ya da bizim bankamızın tedarikçiye ödemesi. Hat banka, yön, para birimi ve limitle açılır. Tahsilat hattı müşteri carisini adlandırır; ödeme hattı isterse tek bir tedarikçiyi adlandırır.\n\nHat açma, limit değiştirme ve hattı kapatma bir öneridir; başka bir kişi onaylar ya da gerekçesiyle reddeder. Öneren kendi önerisini onaylayamaz. Limit bankanın verdiği tutardır; oran veya kesinti uygulanmaz.\n\nAçık bir fatura kalemi vadesiyle hatta yansıtılır. Kullanım, hattın açık yansıtmalarının toplamıdır; kalan limit limitten kullanımın düşülmesiyle bulunur. Limit aşılırsa kayıt engellenmez, uyarı gösterilir.\n\nDBS para hareketi üretmez: banka ödemeyi yapana kadar DBS nakit sayılmaz. Banka ödediğinde ödeme mevcut tahsilat ya da banka ödemesi ekranından kaydedilip kaleme dağıtılır. Yansıtma yalnız bu dağıtımla, aynı kalem ve aynı tutarla kapanır. Banka reddederse yansıtma gerekçesiyle iptal edilir ve kullanım geri gelir. Kayıtlar silinmez.\n\nEkran Finans menüsünde \"DBS hatları\" adıyla açılır. Listede her hattın bankası, carisi, para birimi, limiti, kullanımı, kalan limiti, açık yansıtma sayısı ve en yakın vadesi görünür; limit aşıldıysa satırda uyarı yazar. Onay bekleyen öneriler ayrı bir tabloda durur; onay yetkisi olan kişi başkasının önerisini onaylar ya da gerekçe yazıp reddeder.\n\nÖneri yetkisi olan kişi yeni hat önerir; bir hattı açınca limit değişikliği veya hattı kapatma önerebilir. Hat ayrıntısında yansıtılabilecek açık kalemler listelenir; kalem seçilir, tutar ve bankanın vadesi girilip yansıtılır. Banka ödemesi kaleme dağıtıldığında o dağıtım yansıtmanın yanında seçenek olarak çıkar ve yansıtma onunla kapatılır. Banka reddederse yansıtma gerekçesiyle iptal edilir. Listedeki bütün tutarları sunucu hesaplar; ekran hesap yapmaz.",
+   "required_permissions": [
+    "finance.dbs.read"
+   ],
+   "evidence": [
+    {
+     "path": "src/backend/GoymenERP.Api/Endpoints/FinanceEndpoints.Dbs.cs",
+     "token": "/proposals/{id:guid}/approval"
+    },
+    {
+     "path": "src/backend/GoymenERP.Api/Endpoints/FinanceEndpoints.Dbs.cs",
+     "token": "/assignments/{id:guid}/settlement"
+    },
+    {
+     "path": "src/frontend/goymen-erp-web/src/finance/DbsPage.tsx",
+     "token": "DbsPage"
+    }
+   ],
+   "source": {
+    "path": "docs/release-knowledge/RK-FINANS-DBS-TAKIBI.md",
+    "line": 10
+   },
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal"
+  },
   {
    "id": "RK-FINANS-MASRAF-ODEMESI-DORT-GOZ",
    "title": "Masraf ödemesi: önce kayıt, sonra başka kişinin onayı",
@@ -63,6 +135,38 @@
    "source": {
     "path": "docs/release-knowledge/RK-FINANS-MASRAF-ODEMESI-DORT-GOZ.md",
     "line": 9
+   },
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal"
+  },
+  {
+   "id": "RK-FINANS-SIRKET-KARTI",
+   "title": "Şirket kredi kartı: limit, harcama fişleri, ekstre ve ekstre ödemesi",
+   "text": "Şirket kredi kartı bir bankanın verdiği karttır. Kart banka, bankadaki şirket hesabı, kart adı, kart numarasının yalnız son dört hanesi, para birimi ve limitle açılır. Kart numarasının tamamı saklanmaz.\n\nKart açma, limit değiştirme ve kartı kapatma bir öneridir; başka bir kişi onaylar ya da gerekçesiyle reddeder. Öneren kendi önerisini onaylayamaz. Ekstresine girmemiş harcaması ya da ödenmemiş ekstresi olan kart kapatılamaz.\n\nKartla yapılan her harcama fişiyle kaydedilir: tarih, tutar, belge numarası, harcayan kişi ve masraf türü. Kullanım, kaydedilmiş harcamalardan ekstreye bağlanan ödemelerin düşülmesiyle bulunur; kalan limit limitten kullanımın düşülmesidir. Limit aşılırsa kayıt engellenmez, uyarı gösterilir. Ekstreye girmemiş bir harcama gerekçesiyle iptal edilebilir.\n\nBankanın ekstresi geldiğinde ekstre tarihi ve son ödeme tarihiyle oluşturulur; o tarihe kadar ekstreye girmemiş bütün harcamalar ekstreye girer ve toplamı hesaplanır. Ekstre ödemesi yeni bir para hareketi üretmez: ödeme masraf ödemesi ekranından banka kaynağıyla, kartın ödeme hesabından ve Ayarlar'da \"kart ekstresi ödemesi\" olarak işaretlenmiş masraf türüyle kaydedilir, burada ekstreye bağlanır. Gider harcama fişlerinde kalır; bu masraf türü ikinci kez gider sayılmaz, kart borcunun kapanmasıdır. Masraf türü listesinde bu işaret yalnız bir kayıtta olabilir ve kayıt oluşturulurken verilir. Yalnız ekstreden sonra kaydedilmiş, kartla aynı para biriminde, açık tutarı aşmayan bir banka masraf ödemesi bağlanabilir; bir ödeme yalnız bir kez bağlanır. Bağlanan ödeme sonradan reddedilirse ekstrede açık tutar geri gelir. Kayıtlar silinmez.\n\nTedarikçi faturası şirket kartıyla ödenebilir: fatura taksiti (tedarikçinin açık borcu) seçilir, tutar ve ödeme günü girilir. Tedarikçinin borcu o tutar kadar kapanır, borç karta geçer; para hareketi oluşmaz. Banka kart ekstresini tahsil ettiğinde ödeme ekstre ödemesiyle kaydedilir. Bu harcama ekstreye fiş gibi girer; gider faturada kaldığı için ikinci kez gider sayılmaz. Tedarikçinin cari ekstresinde \"Şirket kartıyla ödendi\" satırı görünür. Ekstreye girmemiş bir kart ödemesi iptal edilirse tedarikçinin borcu iptal günüyle geri gelir. Kartla ödenmiş bir faturanın iptali ve bakiye devri bu ekranlardan yapılamaz (kart ödemesi iptal edilmiş olsa da; düzeltme iade faturasıyla yapılır). Dövizli tedarikçi borcu aynı dövizdeki kartla kapatılabilir; kapanışta gerçekleşen kur farkı cari mahsuptaki kuralla, harcama günü TCMB döviz satış kuruyla hesaplanıp kaydedilir ve kur farkı raporunda \"Şirket kartı\" kaynağıyla görünür; kart ödemesi iptal edilirse kur farkı da ters kayıtla geri alınır. Kartın borcu dövizli kalır. Tedarikçi borcunun devredilmiş ya da DBS'ye yansıtılmış kalemi kartla ödenemez. Kartla fatura kapatmak için kayıt yetkisinin yanında kart onay yetkisi de gerekir.\n\nKesim günü, son ödeme günü kuralı ve gecikme uygulaması henüz karara bağlanmadı; ekstre tarihleri her ekstrede elle girilir.\n\nEkran Finans menüsünde \"Şirket kartları\" adıyla açılır. Listede kart adı ve son dört hane, banka, ödeme hesabı, para birimi, limit, kullanım ve kalan limit görünür; limit aşıldıysa uyarı yazar. Onay bekleyen öneriler ayrı tabloda durur; onay yetkisi olan kişi başkasının önerisini onaylar ya da gerekçeyle reddeder. Yeni kart önerisinde para birimi seçilir; ödeme hesabı listesinde yalnız o para birimindeki onaylı ve para hareketine açık banka hesapları çıkar.\n\nKart ayrıntısında harcama fişleri, ekstreler ve bağlı ödemeler listelenir. Kayıt yetkisi olan kişi masraf türü seçerek fiş kaydeder ya da \"kartla ödenen tedarikçi faturası\" seçip listeden faturayı seçer; fatura listesi cari ekstre tutarlarını görme yetkisi de ister. Ekstre kesim ve son ödeme günü elle girilerek oluşturulur. Ekstre ödemesi bağlanırken yalnız karta tanımlı hesaptan, \"kart ekstresi ödemesi\" masraf türüyle kaydedilmiş ve onaylanmış ödemeler listelenir. Tutarları sunucu hesaplar; ekran hesap yapmaz.",
+   "required_permissions": [
+    "finance.company-cards.read"
+   ],
+   "evidence": [
+    {
+     "path": "src/backend/GoymenERP.Api/Endpoints/FinanceEndpoints.CompanyCards.cs",
+     "token": "/proposals/{id:guid}/approval"
+    },
+    {
+     "path": "src/backend/GoymenERP.Api/Endpoints/FinanceEndpoints.CompanyCards.cs",
+     "token": "/statement-payments"
+    },
+    {
+     "path": "src/frontend/goymen-erp-web/src/finance/CompanyCardsPage.tsx",
+     "token": "CompanyCardsPage"
+    }
+   ],
+   "source": {
+    "path": "docs/release-knowledge/RK-FINANS-SIRKET-KARTI.md",
+    "line": 10
    },
    "data_class_candidate": "kisisel_veri_isareti_yok",
    "personal_data_signals": [],

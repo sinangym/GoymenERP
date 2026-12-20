@@ -22,3 +22,4 @@ uc-nokta,POST /api/v1/finance/company-cards/spends/{id}/cancellation,RK-FINANS-S
 uc-nokta,POST /api/v1/finance/company-cards/statements,RK-FINANS-SIRKET-KARTI,-
 uc-nokta,POST /api/v1/finance/company-cards/statement-payments,RK-FINANS-SIRKET-KARTI,-
 ekran,finance/CompanyCardsPage.tsx,RK-FINANS-SIRKET-KARTI,-
+uc-nokta,POST /api/v1/finance/manual-bank-payments/{paymentId}/submission,RK-FINANS-BANKA-ODEMESI-ONAYA-GONDER,-

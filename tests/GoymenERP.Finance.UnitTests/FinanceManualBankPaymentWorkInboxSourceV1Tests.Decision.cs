@@ -11,6 +11,7 @@ public sealed partial class FinanceManualBankPaymentWorkInboxSourceV1Tests
 {
     [Theory]
     [InlineData(ManualBankPaymentStatuses.Draft)]
+    [InlineData(ManualBankPaymentStatuses.Submitted)]
     [InlineData(ManualBankPaymentStatuses.Approved)]
     [InlineData(ManualBankPaymentStatuses.Recorded)]
     public async Task Decision_source_keeps_the_original_maker_and_revisers_for_terminal_replay_without_mutation(int status)
@@ -18,7 +19,7 @@ public sealed partial class FinanceManualBankPaymentWorkInboxSourceV1Tests
         var row=Payment("125.00",Start,status:status);row.Version=status+1;
         await using var run=await Run.CreateAsync([row],[],[SaveCommand(row.Id,"SENTETIK-reviser",CommandOutcome.Succeeded)]);
         var source=run.Source();var answer=await source.ReadDecisionAsync(Context(),row.Id,default);Assert.NotNull(answer);
-        Assert.Equal(status==ManualBankPaymentStatuses.Draft,answer.Pending);Assert.Equal((status+1).ToString(),answer.SourceVersion);
+        Assert.Equal(status==ManualBankPaymentStatuses.Submitted,answer.Pending);Assert.Equal((status+1).ToString(),answer.SourceVersion);
         Assert.Equal(Preparer,answer.Item.PreparedBy);Assert.Equal(["SENTETIK-reviser"],answer.Item.ExcludedDeciders);
         Assert.Equal("/onaylarim/finance.manual-bank-payment.v1/"+row.Id.ToString("D"),answer.Item.Link);
         Assert.Null(await source.ReadDecisionAsync(Context(OtherCompany),row.Id,default));Assert.False(run.Db.ChangeTracker.HasChanges());

@@ -76,20 +76,27 @@ public sealed partial class FinanceCommandApiSqlServerRelationalAcceptanceTests
                 .TryGetProperty("treasuryKind", out _));
         }
 
+        // SINAN-CEVAP 7884498226: the preparer checks the draft and sends it for approval first.
+        using (var submitted = await preparer.SendAsync(Post($"{FinanceEndpoints.ManualBankPaymentsPath}/{paymentId:D}/submission",
+                   "SENTETIK-cash-payment-submit", Guid.NewGuid().ToString("N"), new SubmitManualBankPaymentRequest(paymentId, "1"))))
+        {
+            Assert.Equal(HttpStatusCode.OK, submitted.StatusCode);
+            Assert.Equal("Submitted", (await Json(submitted)).GetProperty("resource").GetProperty("status").GetString());
+        }
         using (var self = await preparer.SendAsync(Post($"{FinanceEndpoints.ManualBankPaymentsPath}/{paymentId:D}/approval",
-                   "SENTETIK-cash-payment-self", Guid.NewGuid().ToString("N"), new ApproveManualBankPaymentRequest(paymentId, "1"))))
+                   "SENTETIK-cash-payment-self", Guid.NewGuid().ToString("N"), new ApproveManualBankPaymentRequest(paymentId, "2"))))
         {
             Assert.Equal(HttpStatusCode.Forbidden, self.StatusCode);
         }
         using (var approved = await decider.SendAsync(Post($"{FinanceEndpoints.ManualBankPaymentsPath}/{paymentId:D}/approval",
-                   "SENTETIK-cash-payment-approve", Guid.NewGuid().ToString("N"), new ApproveManualBankPaymentRequest(paymentId, "1"))))
+                   "SENTETIK-cash-payment-approve", Guid.NewGuid().ToString("N"), new ApproveManualBankPaymentRequest(paymentId, "2"))))
         {
             Assert.Equal(HttpStatusCode.OK, approved.StatusCode);
             Assert.Equal("Approved", (await Json(approved)).GetProperty("resource").GetProperty("status").GetString());
         }
         using (var recorded = await decider.SendAsync(Post($"{FinanceEndpoints.ManualBankPaymentsPath}/{paymentId:D}/record",
                    "SENTETIK-cash-payment-record", Guid.NewGuid().ToString("N"),
-                   new RecordManualBankPaymentRequest(paymentId, "2", BankResultConfirmed: true))))
+                   new RecordManualBankPaymentRequest(paymentId, "3", BankResultConfirmed: true))))
         {
             Assert.Equal(HttpStatusCode.OK, recorded.StatusCode);
             var resource = (await Json(recorded)).GetProperty("resource");

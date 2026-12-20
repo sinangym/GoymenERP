@@ -58,6 +58,7 @@ import type {
   ApproveManualBankPaymentRequest,
   ManualBankPaymentDraftSaveRequest,
   RecordManualBankPaymentRequest,
+  SubmitManualBankPaymentRequest,
 } from './manualBankPaymentContract'
 
 export type PortReply = { readonly kind: 'body'; readonly body: unknown } | { readonly kind: 'no-reply' }
@@ -77,6 +78,12 @@ export interface FinanceReceiptPort {
     scope: FinanceScope,
     idempotencyKey: string,
     request: ManualBankPaymentDraftSaveRequest,
+  ): Promise<PortReply>
+  /** SINAN-CEVAP 7884498226: `POST /finance/manual-bank-payments/{paymentId}/submission` ("Kontrol ettim ve onaya gönder"). */
+  submitManualBankPayment(
+    scope: FinanceScope,
+    idempotencyKey: string,
+    request: SubmitManualBankPaymentRequest,
   ): Promise<PortReply>
   approveManualBankPayment(
     scope: FinanceScope,

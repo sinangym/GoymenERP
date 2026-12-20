@@ -33,7 +33,7 @@ public sealed partial class ManualBankPaymentServiceTests
         await using (var self = run.Scope("maker", new AllowAll()))
         {
             var selfApproval = await self.Service.ApproveAsync(self.Context, Key("cash-self-approve"),
-                new ApproveManualBankPaymentRequest(draft.Resource.Id, draft.Resource.Version), CancellationToken.None);
+                await run.ForApprovalAsync(draft.Resource!), CancellationToken.None);
             Assert.Equal(CommandOutcome.ValidationFailed, selfApproval.Outcome);
             Assert.Equal("payment_approval_invalid", Assert.Single(selfApproval.Issues).Code);
         }
@@ -42,7 +42,7 @@ public sealed partial class ManualBankPaymentServiceTests
         await using (var checker = run.Scope("checker", new AllowAll()))
         {
             approved = await checker.Service.ApproveAsync(checker.Context, Key("cash-approve"),
-                new ApproveManualBankPaymentRequest(draft.Resource.Id, draft.Resource.Version), CancellationToken.None);
+                await run.ForApprovalAsync(draft.Resource!), CancellationToken.None);
         }
         Assert.Equal(ManualBankPaymentStatus.Approved, approved.Resource!.Status);
 
@@ -102,7 +102,8 @@ public sealed partial class ManualBankPaymentServiceTests
         {
             seed.ManualBankPayments.Add(new ManualBankPaymentRow
             {
-                Id = paymentId, CompanyId = Company, Version = 1, Status = ManualBankPaymentStatuses.Draft,
+                Id = paymentId, CompanyId = Company, Version = 1, Status = ManualBankPaymentStatuses.Submitted,
+                SubmittedBy = "maker", SubmittedAtUtc = DateTimeOffset.UtcNow,
                 PartyId = Party, CompanyAccountId = Account, TreasuryAccountId = Cash, CurrencyId = Currency,
                 AmountText = "1250.50", ProfileId = Profile.ToString("D"), ProfileVersion = "1", OccurredOn = OccurredOn,
                 Description = "SENTETIK kasa tediye", PreparedBy = "maker", PreparedAtUtc = DateTimeOffset.UtcNow,
@@ -122,7 +123,7 @@ public sealed partial class ManualBankPaymentServiceTests
         }
 
         await using var verify = run.Context();
-        Assert.Equal(ManualBankPaymentStatuses.Draft, (await verify.ManualBankPayments.SingleAsync()).Status);
+        Assert.Equal(ManualBankPaymentStatuses.Submitted, (await verify.ManualBankPayments.SingleAsync()).Status);
     }
 
     [Theory]
@@ -180,7 +181,7 @@ public sealed partial class ManualBankPaymentServiceTests
         await using (var checker = run.Scope("checker", new AllowAll()))
         {
             approved = await checker.Service.ApproveAsync(checker.Context, Key("cash-approve"),
-                new ApproveManualBankPaymentRequest(draft.Resource!.Id, draft.Resource.Version), CancellationToken.None);
+                await run.ForApprovalAsync(draft.Resource!), CancellationToken.None);
         }
 
         // FNS-D11: a movement that would push the cash balance below zero is not saved.
@@ -264,7 +265,7 @@ public sealed partial class ManualBankPaymentServiceTests
         await using (var checker = run.Scope("checker", new AllowAll()))
         {
             approved = await checker.Service.ApproveAsync(checker.Context, Key("cash-approve"),
-                new ApproveManualBankPaymentRequest(draft.Resource!.Id, draft.Resource.Version), CancellationToken.None);
+                await run.ForApprovalAsync(draft.Resource!), CancellationToken.None);
         }
         var balance = new Balance(TreasuryBalanceOutcome.Sufficient);
         ManualBankPaymentCommandResult refused;

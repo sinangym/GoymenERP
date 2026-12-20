@@ -9,10 +9,24 @@ import { financeRef } from './financeText'
 import type { ManualBankPaymentStatus } from './manualBankPaymentContract'
 
 export const MANUAL_BANK_PAYMENT_STATUS_LABEL: Record<ManualBankPaymentStatus, string> = {
-  Draft: 'Taslak — onay bekliyor',
+  Draft: 'Taslak — onaya gönderilmedi',
+  Submitted: 'Onaya gönderildi — onay bekliyor',
   Approved: 'Onaylandı — kesin kayıt bekliyor',
   Recorded: 'Kesin kaydedildi',
 }
+
+/**
+ * "Kontrol ettim ve onaya gönder": a draft reaches Onaylarım only after someone who may edit it sends it. Whoever sends it
+ * cannot approve it; editing a sent draft takes it back to draft.
+ */
+export const MANUAL_BANK_PAYMENT_SUBMISSION_TEXT = {
+  action: 'Kontrol ettim ve onaya gönder',
+  busy: 'Gönderiliyor',
+  done: 'Ödeme onaya gönderildi.',
+  submittedBy: 'Onaya gönderen',
+  notSubmitted: 'Gönderilmedi',
+  editReturnsToDraft: 'Düzenlerseniz ödeme taslağa döner ve yeniden onaya gönderilmesi gerekir.',
+} as const
 
 export const MANUAL_BANK_PAYMENT_LIST_TEXT = {
   caption: 'Giden banka ödemeleri',
