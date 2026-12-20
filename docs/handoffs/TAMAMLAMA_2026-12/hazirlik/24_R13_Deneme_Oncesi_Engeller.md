@@ -197,3 +197,9 @@ açılmaz.
   - Finans'ın dayanağı (09.49 UTC): AGENTS.md 31 Ağustos K3 merge kapısı ("gerçek SQL/browser/failure kanıtı") ve
     koordinatör brifi ("gerçek SQL kanıtı PR'da"). Çelişen kural GOV-D9 (testler yazılır, koşulmaz; tam test tren head'inde).
     Tarihli bir Sinan kararı veya #66/#1189 satırı gösterilmedi. Finans yeni yerel koşum başlatmıyor; çalışan koşum yok.
+  - **Gönderim migration'ı:** #1189 yorum 7884498226 (09.49 UTC) SINAN-CEVAP olarak A'yı kaydediyor. Kayıt, koordinatör
+    oturumunun aktardığı bir kart yanıtı; Sinan bunu orkestrasyona doğrudan vermedi. Paylaşılan hesap nedeniyle yazar
+    kanıtlanamıyor. Bu yüzden KARARLAR'a işlenmedi ve Finans'a migration yazma sınırı orkestrasyonca açılmadı; Sinan'ın
+    doğrudan teyidi istendi. Teyit gelirse sınır: tek dar Finance migration (yeni durum + gönderen/zaman), forward-fix
+    Down, eski taslaklar işaretlenmez, Work kaynağı yalnız gönderilmiş kayıt, K3 iki bağımsız inceleme; R11 karar 3'teki
+    baskı/rol/kanıtsız açılış dışlamaları sürer.
