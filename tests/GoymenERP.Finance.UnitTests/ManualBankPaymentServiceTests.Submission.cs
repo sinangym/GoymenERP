@@ -13,15 +13,22 @@ namespace GoymenERP.Finance.UnitTests;
 /// </summary>
 public sealed partial class ManualBankPaymentServiceTests
 {
-    [Fact]
-    public async Task Submission_is_needed_before_approval_and_the_submitter_cannot_approve()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Only_the_preparer_submits_and_neither_preparer_nor_reviser_but_an_independent_checker_approves(bool cash)
     {
+        // SINAN-CEVAP R16-R18 (decisions 2, 10, 13): bank and cash alike. A prepares, B (a holder of the draft permission)
+        // edits; B cannot send it, A sends it; neither A nor B approves; an independent C approves.
         await using var run = await Run.StartAsync();
+        if (cash) await SeedCashAsync(run, status: 2);
+        var first = cash ? CashDraft() : Draft();
         ManualBankPaymentCommandResult draft;
         await using (var maker = run.Scope("maker", new AllowAll()))
         {
-            draft = await maker.Service.DraftSaveAsync(maker.Context, Key("draft-1"), Draft(), CancellationToken.None);
+            draft = await maker.Service.DraftSaveAsync(maker.Context, Key("draft-1"), first, CancellationToken.None);
         }
+        Assert.Equal(CommandOutcome.Succeeded, draft.Outcome);
 
         await using (var checker = run.Scope("checker", new AllowAll()))
         {
@@ -30,36 +37,71 @@ public sealed partial class ManualBankPaymentServiceTests
             Assert.Equal(CommandOutcome.ValidationFailed, early.Outcome);
         }
 
-        // A second user who may edit the draft checks and sends it; the maker did not.
-        ManualBankPaymentCommandResult submitted;
-        var request = new SubmitManualBankPaymentRequest(draft.Resource.Id, draft.Resource.Version);
-        await using (var sender = run.Scope("sender", new AllowAll()))
+        ManualBankPaymentCommandResult revised;
+        await using (var reviser = run.Scope("reviser", new AllowAll()))
         {
-            submitted = await sender.Service.SubmitAsync(sender.Context, Key("submit-1"), request, CancellationToken.None);
+            revised = await reviser.Service.DraftSaveAsync(reviser.Context, Key("draft-2"),
+                new ManualBankPaymentDraftSaveRequest(draft.Resource.Id, draft.Resource.Version,
+                    first.Preparation with { Description = "SENTETIK duzeltme" }, null), CancellationToken.None);
+            Assert.Equal((CommandOutcome.Succeeded, "maker"), (revised.Outcome, revised.Resource!.PreparedBy));
+            var byReviser = await reviser.Service.SubmitAsync(reviser.Context, Key("submit-reviser"),
+                new SubmitManualBankPaymentRequest(draft.Resource.Id, revised.Resource.Version), CancellationToken.None);
+            Assert.Equal((CommandOutcome.ValidationFailed, ManualBankPaymentService.SubmitterNotPreparerCode),
+                (byReviser.Outcome, Assert.Single(byReviser.Issues).Code));
         }
-        Assert.Equal((CommandOutcome.Succeeded, ManualBankPaymentStatus.Submitted, "sender"),
+        await using (var other = run.Scope("other-editor", new AllowAll()))
+        {
+            var byOther = await other.Service.SubmitAsync(other.Context, Key("submit-other"),
+                new SubmitManualBankPaymentRequest(draft.Resource.Id, revised.Resource.Version), CancellationToken.None);
+            Assert.Equal(ManualBankPaymentService.SubmitterNotPreparerCode, Assert.Single(byOther.Issues).Code);
+        }
+        // The preparer under another company context is refused before anything is read.
+        await using (var foreign = run.Scope("maker", new AllowAll(), companyContext: new MutableCompanyContext(Guid.NewGuid())))
+        {
+            var byForeign = await foreign.Service.SubmitAsync(foreign.Context, Key("submit-foreign"),
+                new SubmitManualBankPaymentRequest(draft.Resource.Id, revised.Resource.Version), CancellationToken.None);
+            Assert.Equal(CommandOutcome.Denied, byForeign.Outcome);
+        }
+        await using (var unchanged = run.Context())
+        {
+            var row = await unchanged.ManualBankPayments.SingleAsync();
+            Assert.Equal((ManualBankPaymentStatuses.Draft, 2L, (string?)null), (row.Status, row.Version, row.SubmittedBy));
+        }
+
+        ManualBankPaymentCommandResult submitted;
+        var request = new SubmitManualBankPaymentRequest(draft.Resource.Id, revised.Resource.Version);
+        await using (var maker = run.Scope("maker", new AllowAll()))
+        {
+            submitted = await maker.Service.SubmitAsync(maker.Context, Key("submit-1"), request, CancellationToken.None);
+        }
+        Assert.Equal((CommandOutcome.Succeeded, ManualBankPaymentStatus.Submitted, "maker"),
             (submitted.Outcome, submitted.Resource!.Status, submitted.Resource.SubmittedBy));
         Assert.NotNull(submitted.Resource.SubmittedAtUtc);
 
-        await using (var replayActor = run.Scope("sender", new AllowAll()))
+        await using (var maker = run.Scope("maker", new AllowAll()))
         {
-            var replay = await replayActor.Service.SubmitAsync(replayActor.Context, Key("submit-1"), request,
-                CancellationToken.None);
+            var replay = await maker.Service.SubmitAsync(maker.Context, Key("submit-1"), request, CancellationToken.None);
             Assert.Equal((CommandOutcome.Succeeded, true, submitted.OriginalCorrelationId),
                 (replay.Outcome, replay.IsReplay, replay.OriginalCorrelationId));
-            var again = await replayActor.Service.SubmitAsync(replayActor.Context, Key("submit-2"),
+            var again = await maker.Service.SubmitAsync(maker.Context, Key("submit-2"),
                 new SubmitManualBankPaymentRequest(draft.Resource.Id, submitted.Resource.Version), CancellationToken.None);
             Assert.Equal("payment_not_draft", Assert.Single(again.Issues).Code);
-            var bySender = await replayActor.Service.ApproveAsync(replayActor.Context, Key("approve-sender"),
+            var byMaker = await maker.Service.ApproveAsync(maker.Context, Key("approve-maker"),
                 new ApproveManualBankPaymentRequest(draft.Resource.Id, submitted.Resource.Version), CancellationToken.None);
-            Assert.Equal("payment_approval_invalid", Assert.Single(bySender.Issues).Code);
+            Assert.Equal("payment_approval_invalid", Assert.Single(byMaker.Issues).Code);
+        }
+        await using (var reviser = run.Scope("reviser", new AllowAll()))
+        {
+            var byReviser = await reviser.Service.ApproveAsync(reviser.Context, Key("approve-reviser"),
+                new ApproveManualBankPaymentRequest(draft.Resource.Id, submitted.Resource.Version), CancellationToken.None);
+            Assert.Equal("payment_approval_invalid", Assert.Single(byReviser.Issues).Code);
         }
 
         await using (var checker = run.Scope("checker", new AllowAll()))
         {
             var approved = await checker.Service.ApproveAsync(checker.Context, Key("approve-1"),
                 new ApproveManualBankPaymentRequest(draft.Resource.Id, submitted.Resource.Version), CancellationToken.None);
-            Assert.Equal((CommandOutcome.Succeeded, ManualBankPaymentStatus.Approved, "sender"),
+            Assert.Equal((CommandOutcome.Succeeded, ManualBankPaymentStatus.Approved, "maker"),
                 (approved.Outcome, approved.Resource!.Status, approved.Resource.SubmittedBy));
         }
 

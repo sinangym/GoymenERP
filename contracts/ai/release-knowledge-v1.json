@@ -3,7 +3,7 @@
  "schema": "contracts/ai/release-knowledge-v1.schema.json",
  "generator": "tools/generate_ai_release_knowledge.py",
  "source_root": "docs/release-knowledge",
- "source_set_sha256": "fbdc468f60f2fb089cb16ac426ffe07261d9be97a6b0fa9eba61c75a9d6c0ac0",
+ "source_set_sha256": "407c031d668bd59ff2c87109c0a02bfad30ea348918d323cd4ac47c02487b90c",
  "sources": [
   {
    "path": "docs/release-knowledge/RK-AI-BELGEDEN-TASLAK-DIS-MODEL.md",
@@ -19,7 +19,7 @@
   },
   {
    "path": "docs/release-knowledge/RK-FINANS-BANKA-ODEMESI-ONAYA-GONDER.md",
-   "sha256": "afa5938be37d138e87f4a8a0d53beab87fa5f4a8234df28a135da1e5caf3e7a0"
+   "sha256": "796d4c928253bd706df04a447157b7ffbdc623e9927a6220bcdf6cb963c90ec6"
   },
   {
    "path": "docs/release-knowledge/RK-FINANS-DBS-TAKIBI.md",
@@ -58,7 +58,7 @@
   {
    "id": "RK-FINANS-BANKA-ODEMESI-ONAYA-GONDER",
    "title": "Giden banka ödemesi: kontrol et ve onaya gönder",
-   "text": "Kaydedilen giden banka ödemesi taslağı kendiliğinden onaya düşmez. Taslağı düzenleyebilen kişi ödemeyi kontrol eder ve \"Kontrol ettim ve onaya gönder\" düğmesiyle onaya gönderir; ödeme bundan sonra \"Onaya gönderildi\" durumunda Onaylarım'da görünür. Onaylarım yalnız onaya gönderilmiş ödemeleri listeler; gönderilmemiş taslak onaylanamaz.\n\nÖdemeyi hazırlayan, taslağı değiştiren ve onaya gönderen kişi bu ödemeyi onaylayamaz; onayı başka bir kişi verir. Onaya gönderilmiş ödeme düzenlenirse yeniden taslağa döner ve tekrar onaya gönderilmesi gerekir.\n\nOnaya göndermek para hareketi yazmaz; para hareketi yine onaydan sonraki kesin kayıtta bir kez yazılır. Bu adımdan önce kaydedilmiş taslaklar kendiliğinden işaretlenmez; onaylanabilmeleri için onlar da bu düğmeyle onaya gönderilir.",
+   "text": "Kaydedilen giden banka ödemesi ve kasa tediyesi taslağı kendiliğinden onaya düşmez. Ödemeyi hazırlayan kişi kontrol eder ve \"Kontrol ettim ve onaya gönder\" düğmesiyle onaya gönderir; taslağı yalnız düzenleyen başka bir kişi gönderemez; ödeme bundan sonra \"Onaya gönderildi\" durumunda Onaylarım'da görünür. Onaylarım yalnız onaya gönderilmiş ödemeleri listeler; gönderilmemiş taslak onaylanamaz.\n\nÖdemeyi hazırlayan, taslağı değiştiren ve onaya gönderen kişi bu ödemeyi onaylayamaz; onayı başka bir kişi verir. Onaya gönderilmiş ödeme düzenlenirse yeniden taslağa döner ve tekrar onaya gönderilmesi gerekir.\n\nOnaya göndermek para hareketi yazmaz; para hareketi yine onaydan sonraki kesin kayıtta bir kez yazılır. Bu adımdan önce kaydedilmiş taslaklar kendiliğinden işaretlenmez; onaylanabilmeleri için onlar da bu düğmeyle onaya gönderilir.\n\nKesin kayıttan önce bankada \"Banka sonucu gerçekleşti\", kasada \"Kasa çıkışı gerçekleşti\" teyidi işaretlenir; kutu boş gelir.",
    "required_permissions": [
     "finance.manual-bank-payment.draft.save"
    ],

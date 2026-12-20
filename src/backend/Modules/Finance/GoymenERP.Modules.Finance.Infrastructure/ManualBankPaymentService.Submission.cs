@@ -6,14 +6,18 @@ using Microsoft.EntityFrameworkCore;
 namespace GoymenERP.Modules.Finance.Infrastructure;
 
 /// <summary>
-/// SINAN-CEVAP Issue #1189 7884498226 (option A): "Kontrol ettim ve onaya gönder". A user who may save the draft sends it, at
-/// its expected version, to the approval list (Onaylarım shows only submitted drafts). No money effect; the submitter is on
+/// SINAN-CEVAP Issue #1189 7884498226 (option A), as superseded by the direct decisions R16-R18 (2, 10, 13): "Kontrol ettim ve
+/// onaya gönder". The payment's preparer, still holding the draft save permission, sends it, at its expected version, to the
+/// approval list (Onaylarım shows only submitted drafts). No money effect; the submitter is on
 /// the preparer side (FNS-D118 as updated) and cannot approve. Editing a submitted draft returns it to draft. Existing drafts
 /// are not marked retroactively: they are sent with this command like any other draft. The durable submission event for the
 /// receipt print (B lane) is not written here; its outbox is not on the train.
 /// </summary>
 public sealed partial class ManualBankPaymentService
 {
+    /// <summary>Only the preparer sends a payment for approval (SINAN-CEVAP R18 decision 13).</summary>
+    public const string SubmitterNotPreparerCode = "payment_submitter_not_preparer";
+
     public async Task<ManualBankPaymentCommandResult> SubmitAsync(
         FinanceContext context,
         CommandMetadata metadata,
@@ -52,6 +56,12 @@ public sealed partial class ManualBankPaymentService
             return await TerminalAsync(context, SubmitCommand, FinanceAction.SaveManualBankPaymentDraft, keyHash,
                 payloadHash, row.Id, Refused(context, CommandOutcome.ValidationFailed,
                     Issue("paymentId", "payment_not_draft")), cancellationToken);
+        // SINAN-CEVAP R18 (decision 13; R8 / ADR-PRT-002 for the bank): only the payment's first preparer sends it, bank
+        // and cash alike. Another holder of the draft save permission, a reviser included, cannot; nothing changes.
+        if (!string.Equals(row.PreparedBy, context.ActorId, StringComparison.Ordinal))
+            return await TerminalAsync(context, SubmitCommand, FinanceAction.SaveManualBankPaymentDraft, keyHash,
+                payloadHash, row.Id, Refused(context, CommandOutcome.ValidationFailed,
+                    Issue("paymentId", SubmitterNotPreparerCode)), cancellationToken);
 
         var before = AuditJson(row);
         var versionBefore = row.Version;

@@ -9,7 +9,7 @@ import { formatDecimalTextTr } from './decimalText'
 import { WithCurrencyCodes, currencyShown } from './currencyCodes'
 import { BANK_NAME_UNAVAILABLE } from './financeText'
 import { MANUAL_BANK_PAYMENT_LIST_TEXT as LIST, MANUAL_BANK_PAYMENT_STATUS_LABEL,
-  MANUAL_BANK_PAYMENT_SUBMISSION_TEXT } from './manualBankPaymentText'
+  MANUAL_BANK_PAYMENT_SUBMISSION_TEXT, MANUAL_PAYMENT_RESULT_CONFIRMATION } from './manualBankPaymentText'
 import { issueText, MANUAL_BANK_PAYMENT_PURPOSE_TEXT, MANUAL_BANK_PAYMENT_SETTLEMENT_TEXT } from './financeText'
 import {
   decodeManualBankPaymentCommandResult,
@@ -322,6 +322,13 @@ function ManualBankPaymentDetailContent({
   const settlementAttempt = useRef<PaymentSettlementAttempt | null>(null)
   const settlementInFlight = useRef(false)
   const mounted = useRef(true)
+  // The result confirmation is never carried to another payment or version; an unknown attempt keeps its own frozen body.
+  const confirmedFor = `${payment?.id ?? ''}:${payment?.version ?? ''}`
+  const [confirmedSeen, setConfirmedSeen] = useState(confirmedFor)
+  if (confirmedSeen !== confirmedFor) {
+    setConfirmedSeen(confirmedFor)
+    setConfirmed(false)
+  }
   const liveSettlement = useRef({ port, canEdit, canApprove, canRecord })
   liveSettlement.current = { port, canEdit, canApprove, canRecord }
   useEffect(() => {
@@ -444,7 +451,7 @@ function ManualBankPaymentDetailContent({
     let attempt = settlementAttempt.current
     if (attempt !== null && attempt.operation !== operation) return
     if (attempt === null) {
-      if (operation === 'submit' && payment.status !== 'Draft'
+      if (operation === 'submit' && (payment.status !== 'Draft' || payment.preparedBy !== actorId)
         || operation === 'approve' && payment.status !== 'Submitted'
         || operation === 'record' && (payment.status !== 'Approved' || !confirmed)) return
       const expected = { paymentId, expectedVersion: payment.version }
@@ -488,7 +495,10 @@ function ManualBankPaymentDetailContent({
     if (decoded.value.outcome !== 'Succeeded') {
       const balanceIssue = decoded.value.issues.find((issue) =>
         issue.code === 'finance_treasury_balance_unavailable' || issue.code === 'finance_treasury_balance_insufficient')
-      setMessage(balanceIssue === undefined ? 'İşlem tamamlanamadı.' : issueText(balanceIssue.code))
+      const notPreparer = decoded.value.issues.some((issue) => issue.code === 'payment_submitter_not_preparer')
+      setMessage(notPreparer
+        ? MANUAL_BANK_PAYMENT_SUBMISSION_TEXT.notPreparer
+        : balanceIssue === undefined ? 'İşlem tamamlanamadı.' : issueText(balanceIssue.code))
       return
     }
     setPayment(decoded.value.resource)
@@ -534,7 +544,7 @@ function ManualBankPaymentDetailContent({
       </form> : null}
       {!editing && canEdit && isEditable(payment)
         ? <button type="button" disabled={busy || pendingSettlement !== null} onClick={beginEdit}>Düzenle</button> : null}
-      {!editing && !unknownSettlement && canEdit && payment.status === 'Draft'
+      {!editing && !unknownSettlement && canEdit && payment.status === 'Draft' && payment.preparedBy === actorId
         ? <button type="button" disabled={busy || pendingSettlement !== null} onClick={() => void settle('submit')}>
           {busy ? MANUAL_BANK_PAYMENT_SUBMISSION_TEXT.busy : MANUAL_BANK_PAYMENT_SUBMISSION_TEXT.action}
         </button> : null}
@@ -542,7 +552,7 @@ function ManualBankPaymentDetailContent({
         && payment.preparedBy !== actorId && payment.submittedBy !== actorId
         ? <button type="button" disabled={busy} onClick={() => void settle('approve')}>Onayla</button> : null}
       {!unknownSettlement && canRecord && payment.status === 'Approved' ? <>
-        <label><input type="checkbox" checked={confirmed} disabled={busy || pendingSettlement !== null} onChange={(event) => setConfirmed(event.target.checked)} />Banka sonucu gerçekleşti</label>
+        <label><input type="checkbox" checked={confirmed} disabled={busy || pendingSettlement !== null} onChange={(event) => setConfirmed(event.target.checked)} />{MANUAL_PAYMENT_RESULT_CONFIRMATION[payment.preparation.treasuryKind === 'Cash' ? 'Cash' : 'Bank']}</label>
         <button type="button" disabled={busy || !confirmed} onClick={() => void settle('record')}>Kesin kaydet</button>
       </> : null}
       {unknownSettlement && pendingSettlement !== null

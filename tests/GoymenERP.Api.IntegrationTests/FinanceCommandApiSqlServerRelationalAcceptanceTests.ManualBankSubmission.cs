@@ -1,6 +1,7 @@
 using System.Net;
 using GoymenERP.Api.Endpoints;
 using GoymenERP.Modules.Finance.Contracts;
+using GoymenERP.Modules.Finance.Infrastructure;
 using GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
@@ -15,7 +16,7 @@ public sealed partial class FinanceCommandApiSqlServerRelationalAcceptanceTests
     public async Task Manual_bank_payment_reaches_the_approval_list_only_after_submission_and_the_submission_down_refuses()
     {
         // SINAN-CEVAP Issue #1189 7884498226 (option A): a saved draft is not in Onaylarım and cannot be approved; the preparer
-        // checks it and sends it for approval; it is then listed and approved once. A SQL check rejects a submitted row
+        // checks it and sends it for approval (only the preparer may send); it is then listed and approved once. A SQL check rejects a submitted row
         // without its submitter, and the migration's Down refuses (52598) while a submission is stored. SENTETIK data only.
         await using var run = await Run.StartAsync(services =>
         {
@@ -54,6 +55,18 @@ public sealed partial class FinanceCommandApiSqlServerRelationalAcceptanceTests
         {
             Assert.Equal(HttpStatusCode.Forbidden, foreignSend.StatusCode);
         }
+        // SINAN-CEVAP R18 (decision 13): even with the draft save grant, only the preparer sends; nothing changes.
+        await run.GrantAsync(Approver, CompanyA, FinancePermissionNames.ManualBankPaymentDraftSave);
+        using (var otherEditor = await checker.SendAsync(Post($"{FinanceEndpoints.ManualBankPaymentsPath}/{id:D}/submission",
+                   "SENTETIK-submission-other-editor", Guid.NewGuid().ToString("N"), new SubmitManualBankPaymentRequest(id, "1"))))
+        {
+            Assert.Equal((HttpStatusCode)422, otherEditor.StatusCode);
+            Assert.Equal(ManualBankPaymentService.SubmitterNotPreparerCode, Issue(await Json(otherEditor)));
+        }
+        Assert.Equal(1, await run.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM finance.ManualBankPayments WHERE Id=@id AND Status=0 AND Version=1 AND SubmittedBy IS NULL",
+            ("@id", id)));
+        Assert.False(await ListedAsync());
         var original = Guid.NewGuid().ToString("N");
         using (var submitted = await maker.SendAsync(Post($"{FinanceEndpoints.ManualBankPaymentsPath}/{id:D}/submission",
                    "SENTETIK-submission-send", original, new SubmitManualBankPaymentRequest(id, "1"))))

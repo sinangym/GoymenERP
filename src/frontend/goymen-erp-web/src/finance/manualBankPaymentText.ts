@@ -26,6 +26,14 @@ export const MANUAL_BANK_PAYMENT_SUBMISSION_TEXT = {
   submittedBy: 'Onaya gönderen',
   notSubmitted: 'Gönderilmedi',
   editReturnsToDraft: 'Düzenlerseniz ödeme taslağa döner ve yeniden onaya gönderilmesi gerekir.',
+  /** SINAN-CEVAP R18 (decision 13): only the preparer sends, bank and cash alike. */
+  notPreparer: 'Ödemeyi yalnız hazırlayan kişi onaya gönderebilir.',
+} as const
+
+/** SINAN-CEVAP R17 (decision 11): the record confirmation names what happened, by the payment's book. */
+export const MANUAL_PAYMENT_RESULT_CONFIRMATION = {
+  Bank: 'Banka sonucu gerçekleşti',
+  Cash: 'Kasa çıkışı gerçekleşti',
 } as const
 
 export const MANUAL_BANK_PAYMENT_LIST_TEXT = {

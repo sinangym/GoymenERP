@@ -4,7 +4,8 @@ import { FinancePortProvider } from './financePort'
 import type { ManualBankPaymentView } from './manualBankPaymentContract'
 import type { FinanceReceiptPort } from './port'
 import { bankAccount, found, renderFinance, shellFor } from './testHarness'
-import { MANUAL_BANK_PAYMENT_LIST_TEXT, MANUAL_BANK_PAYMENT_STATUS_LABEL, MANUAL_BANK_PAYMENT_SUBMISSION_TEXT } from './manualBankPaymentText'
+import { MANUAL_BANK_PAYMENT_LIST_TEXT, MANUAL_BANK_PAYMENT_STATUS_LABEL, MANUAL_BANK_PAYMENT_SUBMISSION_TEXT,
+  MANUAL_PAYMENT_RESULT_CONFIRMATION } from './manualBankPaymentText'
 import { BANK_NAME_UNAVAILABLE, MANUAL_BANK_PAYMENT_SETTLEMENT_TEXT } from './financeText'
 import {
   ManualBankPaymentCreatePage,
@@ -355,9 +356,9 @@ describe('manual bank payment submission (Kontrol ettim ve onaya gönder)', () =
   it('keeps the submission key on an unknown outcome and retries the same body', async () => {
     const detail = vi.fn(async () => ({ kind: 'body' as const, body: { outcome: 'Found', resource: view('Draft') } }))
     const submit = vi.fn().mockResolvedValueOnce({ kind: 'no-reply' })
-      .mockResolvedValueOnce(success(view('Submitted', 'sender') as ManualBankPaymentView))
+      .mockResolvedValueOnce(success(view('Submitted', 'maker') as ManualBankPaymentView))
     render(<FinancePortProvider port={provider({ manualBankPaymentDetail: detail, submitManualBankPayment: submit })}>
-      <ManualBankPaymentDetailPage companyId={COMPANY} actorId="sender" paymentId={PAYMENT}
+      <ManualBankPaymentDetailPage companyId={COMPANY} actorId="maker" paymentId={PAYMENT}
         canEdit canApprove={false} canRecord={false} onOpen={() => undefined} />
     </FinancePortProvider>)
     fireEvent.click(await screen.findByRole('button', { name: MANUAL_BANK_PAYMENT_SUBMISSION_TEXT.action }))
@@ -393,4 +394,53 @@ describe('manual bank payment submission (Kontrol ettim ve onaya gönder)', () =
     fireEvent.click(await screen.findByRole('button', { name: 'Düzenle' }))
     expect(screen.getByText(MANUAL_BANK_PAYMENT_SUBMISSION_TEXT.editReturnsToDraft)).toBeTruthy()
   })
+
+  it('offers sending only to the preparer, not to another holder of the draft permission (R18 decision 13)', async () => {
+    const detail = vi.fn(async () => ({ kind: 'body' as const, body: { outcome: 'Found', resource: view('Draft') } }))
+    const submit = vi.fn()
+    render(<FinancePortProvider port={provider({ manualBankPaymentDetail: detail, submitManualBankPayment: submit })}>
+      <ManualBankPaymentDetailPage companyId={COMPANY} actorId="editor" paymentId={PAYMENT}
+        canEdit canApprove canRecord={false} onOpen={() => undefined} />
+    </FinancePortProvider>)
+    await screen.findByText(MANUAL_BANK_PAYMENT_STATUS_LABEL.Draft)
+    expect(screen.getByRole('button', { name: 'Düzenle' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: MANUAL_BANK_PAYMENT_SUBMISSION_TEXT.action })).toBeNull()
+    expect(submit).not.toHaveBeenCalled()
+  })
+
+  it('shows the server refusal when the sender is not the preparer', async () => {
+    const detail = vi.fn(async () => ({ kind: 'body' as const, body: { outcome: 'Found', resource: view('Draft') } }))
+    const submit = vi.fn(async () => ({ kind: 'body' as const, body: {
+      outcome: 'ValidationFailed', resource: null, isReplay: false, originalCorrelationId: 'SENTETIK',
+      issues: [{ field: 'paymentId', code: 'payment_submitter_not_preparer' }],
+    } }))
+    render(<FinancePortProvider port={provider({ manualBankPaymentDetail: detail, submitManualBankPayment: submit })}>
+      <ManualBankPaymentDetailPage companyId={COMPANY} actorId="maker" paymentId={PAYMENT}
+        canEdit canApprove={false} canRecord={false} onOpen={() => undefined} />
+    </FinancePortProvider>)
+    fireEvent.click(await screen.findByRole('button', { name: MANUAL_BANK_PAYMENT_SUBMISSION_TEXT.action }))
+    await screen.findByText(MANUAL_BANK_PAYMENT_SUBMISSION_TEXT.notPreparer)
+    expect(screen.getByText(MANUAL_BANK_PAYMENT_STATUS_LABEL.Draft)).toBeTruthy()
+  })
+})
+
+describe('record confirmation by book (R17 decision 11)', () => {
+  function approvedOf(kind: 'Bank' | 'Cash') {
+    const base = view('Approved')
+    return kind === 'Cash' ? { ...base, preparation: { ...base.preparation, treasuryKind: 'Cash' as const } } : base
+  }
+
+  it.each([['Bank', MANUAL_PAYMENT_RESULT_CONFIRMATION.Bank], ['Cash', MANUAL_PAYMENT_RESULT_CONFIRMATION.Cash]] as const)(
+    'asks %s for its own unchecked confirmation before the record', async (kind, label) => {
+      const detail = vi.fn(async () => ({ kind: 'body' as const, body: { outcome: 'Found', resource: approvedOf(kind) } }))
+      render(<FinancePortProvider port={provider({ manualBankPaymentDetail: detail })}>
+        <ManualBankPaymentDetailPage companyId={COMPANY} actorId="checker" paymentId={PAYMENT}
+          canEdit={false} canApprove={false} canRecord onOpen={() => undefined} />
+      </FinancePortProvider>)
+      const box = await screen.findByLabelText(label) as HTMLInputElement
+      expect(box.checked).toBe(false)
+      expect(screen.getByRole('button', { name: 'Kesin kaydet' })).toHaveProperty('disabled', true)
+      const other = kind === 'Cash' ? MANUAL_PAYMENT_RESULT_CONFIRMATION.Bank : MANUAL_PAYMENT_RESULT_CONFIRMATION.Cash
+      expect(screen.queryByLabelText(other)).toBeNull()
+    })
 })
