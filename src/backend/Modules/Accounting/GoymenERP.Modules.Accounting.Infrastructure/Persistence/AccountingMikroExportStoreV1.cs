@@ -13,8 +13,9 @@ namespace GoymenERP.Modules.Accounting.Infrastructure.Persistence;
 /// <summary>
 /// İP-17 / K1: the Accounting-owned Mikro export store. One serializable transaction per command: the replay lookup,
 /// guarded reads, the row/batch/owner change, its command record and audit events, one <c>SaveChanges</c>. It reads only
-/// Accounting's own journals, vouchers and account plan; the Cari codes come through
-/// <see cref="IAccountingMikroPartyCodeSourceV1"/>. It writes no journal and no other module's table.
+/// Accounting's own journals, vouchers, posting account mapping and account plan; the Cari codes come through
+/// <see cref="IAccountingMikroPartyCodeSourceV1"/> and a non-invoice journal's source Cari through
+/// <see cref="IAccountingMikroSourcePartyReaderV1"/> (İP-17 K1b). It writes no journal and no other module's table.
 /// </summary>
 public sealed class AccountingMikroExportStoreV1(
     AccountingDbContext db,
@@ -22,8 +23,11 @@ public sealed class AccountingMikroExportStoreV1(
     IActiveAccountPlanReaderV1 plans,
     IAccountingMikroPartyCodeSourceV1 partyCodes,
     IAuditEventCollector audit,
-    TimeProvider clock) : IAccountingMikroExportStoreV1
+    TimeProvider clock,
+    IAccountingMikroSourcePartyReaderV1? sourcePartyReader = null) : IAccountingMikroExportStoreV1
 {
+    private static readonly IAccountingMikroSourcePartyReaderV1 Unrecognized = new UnrecognizedAccountingMikroSourcePartyReaderV1();
+
     private const int PageSize = 50;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -41,9 +45,11 @@ public sealed class AccountingMikroExportStoreV1(
         var rows = await db.MikroExportOwners.AsNoTracking().OrderBy(x => x.SourceKind).ToListAsync(token);
         var observed = await db.MikroExportRows.AsNoTracking().Where(x => x.SourceKind != null).Select(x => x.SourceKind!)
             .Distinct().ToListAsync(token);
+        var history = await db.MikroExportOwnerHistory.AsNoTracking().ToListAsync(token);
         await fence(token);
         return new([.. rows.OrderBy(x => x.SourceKind, StringComparer.Ordinal).Select(OwnerView)],
-            [.. observed.Order(StringComparer.Ordinal)]);
+            [.. observed.Order(StringComparer.Ordinal)],
+            [.. history.OrderBy(x => x.SourceKind, StringComparer.Ordinal).ThenBy(x => x.Version).Select(HistoryView)]);
     }
 
     public async Task<AccountingMikroExportRowPageV1> ListRowsAsync(AccountingMikroExportRowStatusV1? status, int offset,
@@ -90,6 +96,12 @@ public sealed class AccountingMikroExportStoreV1(
             row.UpdatedBy = actor;
             row.UpdatedAtUtc = now;
             row.Reason = request.Reason.Trim();
+            // İP-17 K1b: every owner version is kept; the evaluation reads the owner in force on each journal's date.
+            db.MikroExportOwnerHistory.Add(new AccountingMikroExportOwnerHistoryRow
+            {
+                CompanyId = row.CompanyId, SourceKind = row.SourceKind, Version = row.Version, Owner = row.Owner,
+                EffectiveFrom = row.EffectiveFrom, UpdatedBy = row.UpdatedBy, UpdatedAtUtc = row.UpdatedAtUtc, Reason = row.Reason,
+            });
             var view = OwnerView(row);
             Audit(metadata, "accounting.mikro-export.owner.set.v1", "Accounting.MikroExportOwner", row.SourceKind, "SetOwner",
                 before is null ? null : current, row.Version, before, view, row.Reason);
@@ -106,11 +118,11 @@ public sealed class AccountingMikroExportStoreV1(
         RequireMetadata(metadata);
         RequireClean();
         PrepareWindow? window = null;
-        IReadOnlyDictionary<Guid, AccountingMikroPartyCodeV1>? parties = null;
+        PreRead? parties = null;
         if (await StoredAsync(AccountingMikroExportCommandNamesV1.Prepare, metadata, token) is null)
         {
             window = await PrepareWindowAsync(afterJournalId, token);
-            parties = (await EvaluationContextAsync([.. window.Fresh, .. window.Open], null, token)).Parties;
+            parties = (await EvaluationContextAsync([.. window.Fresh, .. window.Open], null, token)).Read;
             await fence(token);
         }
 
@@ -137,7 +149,8 @@ public sealed class AccountingMikroExportStoreV1(
                 var row = new AccountingMikroExportRow
                 {
                     CompanyId = Company(), JournalId = journalId, SourceKind = facts.SourceKind, JournalKind = facts.JournalKind,
-                    LinkedJournalId = facts.LinkedJournalId, AccountingDate = facts.AccountingDate, Status = (int)evaluation.Status,
+                    LinkedJournalId = facts.LinkedJournalId, AccountingDate = facts.AccountingDate,
+                    AccountingYear = AccountingMikroExportRulesV1.MikroVoucherYear(facts.AccountingDate), Status = (int)evaluation.Status,
                     QueueReason = evaluation.QueueReason, Version = 1, UpdatedBy = actor, CreatedAtUtc = now, UpdatedAtUtc = now,
                 };
                 db.MikroExportRows.Add(row);
@@ -248,8 +261,10 @@ public sealed class AccountingMikroExportStoreV1(
             var ids = request.Items.Select(x => x.JournalId).ToArray();
             var numbers = request.Items.Select(x => x.MikroVoucherNo).ToArray();
             var rows = await db.MikroExportRows.Where(x => ids.Contains(x.JournalId)).ToDictionaryAsync(x => x.JournalId, token);
+            // İP-17 K1b (item 4): a number is unique per company and accounting-date year; another year may use it again.
             var holders = await db.MikroExportRows.AsNoTracking().Where(x => x.MikroVoucherNo != null && numbers.Contains(x.MikroVoucherNo))
-                .Select(x => new { x.JournalId, x.MikroVoucherNo }).ToListAsync(token);
+                .Select(x => new { x.JournalId, x.AccountingYear, x.MikroVoucherNo }).ToListAsync(token);
+            var claimed = new HashSet<(int Year, string Number)>();
             var result = new List<AccountingMikroExportRowViewV1>(request.Items.Count);
             for (var index = 0; index < request.Items.Count; index++)
             {
@@ -259,7 +274,9 @@ public sealed class AccountingMikroExportStoreV1(
                 RequireVersion(row, item.ExpectedVersion);
                 if (row.Status != (int)AccountingMikroExportRowStatusV1.InFile)
                     throw new AccountingMikroExportRefusalException(AccountingMikroExportCodesV1.StateConflict, $"items[{index}].journalId");
-                if (holders.Any(x => string.Equals(x.MikroVoucherNo, item.MikroVoucherNo, StringComparison.Ordinal) && x.JournalId != row.JournalId))
+                if (holders.Any(x => string.Equals(x.MikroVoucherNo, item.MikroVoucherNo, StringComparison.Ordinal)
+                        && x.AccountingYear == row.AccountingYear && x.JournalId != row.JournalId)
+                    || !claimed.Add((row.AccountingYear, item.MikroVoucherNo)))
                     throw new AccountingMikroExportRefusalException(AccountingMikroExportCodesV1.NumberTaken, $"items[{index}].mikroVoucherNo");
                 var before = RowView(row);
                 Move(row, AccountingMikroExportRowStatusV1.InMikro, actor, now);
@@ -284,7 +301,8 @@ public sealed class AccountingMikroExportStoreV1(
             if (row.Status != (int)AccountingMikroExportRowStatusV1.InMikro
                 || string.Equals(row.MikroVoucherNo, request.MikroVoucherNo, StringComparison.Ordinal))
                 throw new AccountingMikroExportRefusalException(AccountingMikroExportCodesV1.StateConflict, "mikroVoucherNo");
-            if (await db.MikroExportRows.AnyAsync(x => x.MikroVoucherNo == request.MikroVoucherNo && x.JournalId != journalId, token))
+            if (await db.MikroExportRows.AnyAsync(x => x.MikroVoucherNo == request.MikroVoucherNo && x.AccountingYear == row.AccountingYear
+                    && x.JournalId != journalId, token))
                 throw new AccountingMikroExportRefusalException(AccountingMikroExportCodesV1.NumberTaken, "mikroVoucherNo");
             await fence(token);
             var before = RowView(row);
@@ -517,14 +535,19 @@ public sealed class AccountingMikroExportStoreV1(
 
     // ---- evaluation facts ----------------------------------------------------------------------------------------------
 
+    /// <summary>What the preparation read from other owners before its transaction: Cari codes and source parties.</summary>
+    private sealed record PreRead(IReadOnlyDictionary<Guid, AccountingMikroPartyCodeV1> Parties,
+        IReadOnlyDictionary<Guid, Guid?> SourceParties);
+
     private sealed class EvaluationContext(
         Dictionary<Guid, AccountingMikroExportJournalFactsV1> facts,
-        Dictionary<string, AccountingMikroExportOwnerFactV1> owners,
+        Dictionary<string, AccountingMikroExportOwnerVersionFactV1[]> owners,
         Func<Guid, string?>? accountCode,
-        Dictionary<Guid, AccountingMikroPartyCodeV1> parties)
+        Dictionary<Guid, AccountingMikroPartyCodeV1> parties,
+        Dictionary<Guid, Guid?> sourceParties)
     {
         public Dictionary<Guid, AccountingMikroExportJournalFactsV1> Facts { get; } = facts;
-        public IReadOnlyDictionary<Guid, AccountingMikroPartyCodeV1> Parties { get; } = parties;
+        public PreRead Read { get; } = new(parties, sourceParties);
         public Func<Guid, string?>? AccountCode { get; } = accountCode;
 
         public string? CounterpartyCode(AccountingMikroExportJournalFactsV1 journal) =>
@@ -535,21 +558,24 @@ public sealed class AccountingMikroExportStoreV1(
 
         public AccountingMikroExportEvaluationV1 Evaluate(AccountingMikroExportJournalFactsV1 journal) =>
             AccountingMikroExportRulesV1.Evaluate(journal,
-                journal.SourceKind is not null && owners.TryGetValue(journal.SourceKind, out var owner) ? owner : null,
+                journal.SourceKind is not null && owners.TryGetValue(journal.SourceKind, out var versions)
+                    ? AccountingMikroExportRulesV1.OwnerOn(versions, journal.AccountingDate) : null,
                 AccountCode, CounterpartyCode(journal));
     }
 
-    // Cari codes already read for this command (the preparation's pre-read) are reused; only the rest is read.
-    private async Task<EvaluationContext> EvaluationContextAsync(IReadOnlyCollection<Guid> journalIds,
-        IReadOnlyDictionary<Guid, AccountingMikroPartyCodeV1>? known, CancellationToken token)
+    // Cari codes and source parties already read for this command (the preparation's pre-read) are reused; only the rest is
+    // read.
+    private async Task<EvaluationContext> EvaluationContextAsync(IReadOnlyCollection<Guid> journalIds, PreRead? known,
+        CancellationToken token)
     {
         var companyId = Company();
         var ids = journalIds.Distinct().ToArray();
         var journals = await db.Journals.AsNoTracking().Where(x => ids.Contains(x.Id)).ToListAsync(token);
         if (journals.Count != ids.Length) throw Conflict();
         var lines = await db.JournalLines.AsNoTracking().Where(x => ids.Contains(x.JournalId)).ToListAsync(token);
-        var roots = await InvoiceRootsAsync(journals, token);
-        var invoiceKeys = roots.Values.Distinct().ToArray();
+        var chains = await RootsAsync(journals, token);
+        var invoiceKeys = journals.Where(IsInvoice).Select(x => chains.Roots.GetValueOrDefault(x.Id)).Where(x => x != Guid.Empty)
+            .Distinct().ToArray();
         var drafts = await db.SourceDocumentVoucherDrafts.AsNoTracking()
             .Where(x => x.JournalId != null && invoiceKeys.Contains(x.JournalId.Value)).ToListAsync(token);
         var draftIds = drafts.Select(x => x.Id).ToArray();
@@ -557,11 +583,46 @@ public sealed class AccountingMikroExportStoreV1(
         var partyLines = await db.SourceDocumentVoucherDraftLines.AsNoTracking()
             .Where(x => draftIds.Contains(x.DraftId) && partyKeys.Contains(x.MappingKey))
             .Select(x => new { x.DraftId, x.AccountId }).ToListAsync(token);
+
+        // İP-17 K1b (item 3): in a non-invoice journal the Cari (120/320) line is a line on an account the company maps as its
+        // receivable (sales code) or payable (purchase code) account in any posting account mapping version. No account-code
+        // prefix is read.
+        var cariAccounts = await db.PostingAccountMappingRows.AsNoTracking().Where(x => partyKeys.Contains(x.MappingKey))
+            .Select(x => new { x.AccountId, x.MappingKey }).Distinct().ToListAsync(token);
+        var cariRole = cariAccounts.GroupBy(x => x.AccountId).ToDictionary(x => x.Key, x => x.Select(y => y.MappingKey).Distinct().Count() == 1
+            ? x.First().MappingKey == AccountingPostingAccountMappingKeysV1.Receivable
+                ? AccountingMikroExportRulesV1.SalesPartyRole : AccountingMikroExportRulesV1.PurchasePartyRole
+            : null);
+
+        // İP-17 K1b (item 2): whether the journal each reversal/correction is linked to is InMikro.
+        var linkedIds = journals.Where(x => x.LinkedJournalId is not null).Select(x => x.LinkedJournalId!.Value).Distinct().ToArray();
+        var inMikro = (await db.MikroExportRows.AsNoTracking()
+            .Where(x => linkedIds.Contains(x.JournalId) && x.Status == (int)AccountingMikroExportRowStatusV1.InMikro)
+            .Select(x => x.JournalId).ToListAsync(token)).ToHashSet();
+
         var facts = new Dictionary<Guid, AccountingMikroExportJournalFactsV1>(journals.Count);
+        var sourceWanted = new Dictionary<Guid, Guid>();
         foreach (var journal in journals)
         {
+            var journalLines = lines.Where(x => x.JournalId == journal.Id).OrderBy(x => x.LineNumber).ToArray();
+            var linkedInMikro = journal.LinkedJournalId is not { } linked || inMikro.Contains(linked);
+            if (!IsInvoice(journal))
+            {
+                var cari = journalLines.Where(x => cariRole.ContainsKey(x.AccountId)).ToArray();
+                var roles = cari.Select(x => cariRole[x.AccountId]).Distinct().ToArray();
+                var role = roles.Length == 1 ? roles[0] : null;
+                if (cari.Length > 0 && chains.Roots.TryGetValue(journal.Id, out var root) && chains.Sources.TryGetValue(root, out var source))
+                    sourceWanted[journal.Id] = source;
+                facts[journal.Id] = new AccountingMikroExportJournalFactsV1(companyId, journal.Id, journal.Kind, journal.LinkedJournalId,
+                    AccountingMikroExportSourceKindsV1.Classify(journal.PostingPurpose, null),
+                    journal.TransactionDate, journal.AccountingDate, journal.CurrencyId, null, null, null, null, role,
+                    [.. journalLines.Select(x => new AccountingMikroExportJournalLineV1(x.LineNumber, x.AccountId, x.Debit, x.Credit,
+                        cariRole.ContainsKey(x.AccountId)))], linkedInMikro);
+                continue;
+            }
+
             AccountingSourceDocumentVoucherDraftRow? draft = null;
-            if (roots.TryGetValue(journal.Id, out var key))
+            if (chains.Roots.TryGetValue(journal.Id, out var key))
             {
                 var candidates = drafts.Where(x => x.JournalId == key).ToArray();
                 draft = candidates.Length == 1 ? candidates[0] : null;
@@ -570,7 +631,7 @@ public sealed class AccountingMikroExportStoreV1(
             var partyAccounts = draft is null
                 ? []
                 : partyLines.Where(x => x.DraftId == draft.Id).Select(x => x.AccountId).ToHashSet();
-            var role = draft?.DocumentKind switch
+            var invoiceRole = draft?.DocumentKind switch
             {
                 AccountingSourceDocumentKindsV1.SalesInvoice => AccountingMikroExportRulesV1.SalesPartyRole,
                 AccountingSourceDocumentKindsV1.PurchaseInvoice => AccountingMikroExportRulesV1.PurchasePartyRole,
@@ -580,13 +641,49 @@ public sealed class AccountingMikroExportStoreV1(
                 AccountingMikroExportSourceKindsV1.Classify(journal.PostingPurpose, draft?.DocumentKind),
                 journal.TransactionDate, journal.AccountingDate, journal.CurrencyId,
                 draft?.CurrencyId, draft?.ExchangeRate, draft?.OfficialInvoiceNo,
-                draft is null || role is null ? null : draft.PartyId, role,
-                [.. lines.Where(x => x.JournalId == journal.Id).OrderBy(x => x.LineNumber).Select(x =>
-                    new AccountingMikroExportJournalLineV1(x.LineNumber, x.AccountId, x.Debit, x.Credit, partyAccounts.Contains(x.AccountId)))]);
+                draft is null || invoiceRole is null ? null : draft.PartyId, invoiceRole,
+                [.. journalLines.Select(x =>
+                    new AccountingMikroExportJournalLineV1(x.LineNumber, x.AccountId, x.Debit, x.Credit, partyAccounts.Contains(x.AccountId)))],
+                linkedInMikro);
         }
 
-        var owners = await db.MikroExportOwners.AsNoTracking().ToDictionaryAsync(x => x.SourceKind,
-            x => new AccountingMikroExportOwnerFactV1((AccountingMikroExportOwnerKindV1)x.Owner, x.EffectiveFrom), StringComparer.Ordinal, token);
+        // The source documents' Cari, through the source owner's contract (never its tables), in parts.
+        var sourceParties = new Dictionary<Guid, Guid?>();
+        var unreadSources = new List<Guid>();
+        foreach (var source in sourceWanted.Values.Distinct())
+        {
+            if (known is not null && known.SourceParties.TryGetValue(source, out var party)) sourceParties[source] = party;
+            else unreadSources.Add(source);
+        }
+
+        foreach (var part in unreadSources.Chunk(Math.Max(1, PartyReadLimit)))
+        {
+            var answer = await (sourcePartyReader ?? Unrecognized).ReadAsync(companyId, part, token);
+            if (Company() != companyId) throw Conflict();
+            switch (answer.Outcome)
+            {
+                case AccountingMikroPartyCodeOutcomeV1.Found:
+                    foreach (var source in part)
+                    {
+                        var items = answer.Items.Where(x => x.SourceId == source).ToArray();
+                        sourceParties[source] = items.Length == 1 ? items[0].PartyId : null;
+                    }
+
+                    break;
+                case AccountingMikroPartyCodeOutcomeV1.Denied:
+                    throw new AccountingStoreException(AccountingStoreCodes.CompanyContextMismatch, "Kaynak belgenin carisi okunamadı (yetki).");
+                default:
+                    throw new AccountingStoreException(AccountingStoreCodes.ProviderUnavailable, "Kaynak belge cari okuması kullanılamıyor.");
+            }
+        }
+
+        foreach (var (journalId, source) in sourceWanted)
+            facts[journalId] = facts[journalId] with { PartyId = sourceParties.GetValueOrDefault(source) };
+
+        var owners = (await db.MikroExportOwnerHistory.AsNoTracking().ToListAsync(token))
+            .GroupBy(x => x.SourceKind, StringComparer.Ordinal)
+            .ToDictionary(x => x.Key, x => x.Select(y => new AccountingMikroExportOwnerVersionFactV1(y.Version,
+                (AccountingMikroExportOwnerKindV1)y.Owner, y.EffectiveFrom)).ToArray(), StringComparer.Ordinal);
         var plan = await plans.ReadActiveAsync(token);
         Func<Guid, string?>? accountCode = plan is null || plan.CompanyId != companyId
             || plan.Status != ApprovedAccountingSourceCatalogStatusV1.Active || plan.Package.Mirror.CompanyId != companyId
@@ -598,7 +695,7 @@ public sealed class AccountingMikroExportStoreV1(
         var missing = new List<Guid>(partyIds.Length);
         foreach (var partyId in partyIds)
         {
-            if (known is not null && known.TryGetValue(partyId, out var item)) parties[partyId] = item; else missing.Add(partyId);
+            if (known is not null && known.Parties.TryGetValue(partyId, out var item)) parties[partyId] = item; else missing.Add(partyId);
         }
 
         // Read in parts the source carries: a large window is a longer read, never a refusal.
@@ -618,37 +715,46 @@ public sealed class AccountingMikroExportStoreV1(
             }
         }
 
-        return new EvaluationContext(facts, owners, accountCode, parties);
+        return new EvaluationContext(facts, owners, accountCode, parties, sourceParties);
     }
 
-    // An invoice journal's frozen voucher belongs to the original journal: a reversal or correction (of a reversal or
-    // correction, ...) walks its links back to the original. A broken or too long chain has no root, so the row is
-    // queued as unclassified, never guessed.
-    private async Task<Dictionary<Guid, Guid>> InvoiceRootsAsync(IReadOnlyCollection<JournalRow> journals, CancellationToken token)
+    private static bool IsInvoice(JournalRow journal) => journal.PostingPurpose == AccountingSourceDocumentPostingPurposesV1.InvoiceSource;
+
+    private sealed record Chains(Dictionary<Guid, Guid> Roots, Dictionary<Guid, Guid> Sources);
+
+    // A reversal or correction (of a reversal or correction, ...) walks its links back to the original journal: an invoice
+    // journal's frozen voucher and a non-invoice journal's source document belong to the original. A broken or too long
+    // chain has no root, so an invoice row is queued as unclassified and a non-invoice Cari line as unresolved, never guessed.
+    private async Task<Chains> RootsAsync(IReadOnlyCollection<JournalRow> journals, CancellationToken token)
     {
-        var invoices = journals.Where(x => x.PostingPurpose == AccountingSourceDocumentPostingPurposesV1.InvoiceSource).ToArray();
         var links = journals.ToDictionary(x => x.Id, x => x.LinkedJournalId);
-        var pending = invoices.Where(x => x.LinkedJournalId is { } linked && !links.ContainsKey(linked))
+        var sources = journals.ToDictionary(x => x.Id, x => x.SourceId);
+        var pending = journals.Where(x => x.LinkedJournalId is { } linked && !links.ContainsKey(linked))
             .Select(x => x.LinkedJournalId!.Value).Distinct().ToArray();
         for (var depth = 0; pending.Length > 0 && depth < AccountingMikroExportRulesV1.MaximumLinkDepth; depth++)
         {
             var found = await db.Journals.AsNoTracking().Where(x => pending.Contains(x.Id))
-                .Select(x => new { x.Id, x.LinkedJournalId }).ToListAsync(token);
-            foreach (var item in found) links[item.Id] = item.LinkedJournalId;
+                .Select(x => new { x.Id, x.LinkedJournalId, x.SourceId }).ToListAsync(token);
+            foreach (var item in found)
+            {
+                links[item.Id] = item.LinkedJournalId;
+                sources[item.Id] = item.SourceId;
+            }
+
             pending = [.. found.Where(x => x.LinkedJournalId is { } linked && !links.ContainsKey(linked))
                 .Select(x => x.LinkedJournalId!.Value).Distinct()];
         }
 
         var roots = new Dictionary<Guid, Guid>();
-        foreach (var invoice in invoices)
+        foreach (var journal in journals)
         {
-            var current = invoice.Id;
+            var current = journal.Id;
             for (var depth = 0; depth <= AccountingMikroExportRulesV1.MaximumLinkDepth; depth++)
             {
                 if (!links.TryGetValue(current, out var next)) break;
                 if (next is null)
                 {
-                    roots[invoice.Id] = current;
+                    roots[journal.Id] = current;
                     break;
                 }
 
@@ -656,12 +762,16 @@ public sealed class AccountingMikroExportStoreV1(
             }
         }
 
-        return roots;
+        return new(roots, sources);
     }
 
     // ---- views ---------------------------------------------------------------------------------------------------------
 
     private static AccountingMikroExportOwnerViewV1 OwnerView(AccountingMikroExportOwnerRow row) => new(row.SourceKind,
+        ((AccountingMikroExportOwnerKindV1)row.Owner).ToString(), row.EffectiveFrom, AccountingMikroExportRulesV1.VersionText(row.Version),
+        row.UpdatedBy.ToString("D"), row.UpdatedAtUtc, row.Reason);
+
+    private static AccountingMikroExportOwnerViewV1 HistoryView(AccountingMikroExportOwnerHistoryRow row) => new(row.SourceKind,
         ((AccountingMikroExportOwnerKindV1)row.Owner).ToString(), row.EffectiveFrom, AccountingMikroExportRulesV1.VersionText(row.Version),
         row.UpdatedBy.ToString("D"), row.UpdatedAtUtc, row.Reason);
 

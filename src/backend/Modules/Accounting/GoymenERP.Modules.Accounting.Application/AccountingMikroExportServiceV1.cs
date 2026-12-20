@@ -129,8 +129,8 @@ public sealed class AccountingMikroExportServiceV1(
 
         if (request.Items.Select(item => item.JournalId).Distinct().Count() != request.Items.Count)
             return Task.FromResult(Invalid<AccountingMikroExportRowListV1>("items"));
-        if (request.Items.Select(item => item.MikroVoucherNo).Distinct(StringComparer.Ordinal).Count() != request.Items.Count)
-            return Task.FromResult(Invalid<AccountingMikroExportRowListV1>("items"));
+        // İP-17 K1b (item 4): one number may be written to journals of different years in one request; a same-year repeat is
+        // refused by the store as mikro_export_number_taken.
         return Write(AccountingMikroExportPermissionNamesV1.Manage, AccountingMikroExportCommandNamesV1.RecordNumbers, idempotencyKey,
             new { items = request.Items.OrderBy(item => item.JournalId).Select(item => new { item.JournalId, item.ExpectedVersion, item.MikroVoucherNo }) },
             (metadata, payload, fence) => store.RecordNumbersAsync(request, payload, metadata, fence, token), token);

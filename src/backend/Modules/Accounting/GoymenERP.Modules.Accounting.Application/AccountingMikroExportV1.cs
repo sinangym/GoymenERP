@@ -94,9 +94,22 @@ public static class AccountingMikroExportQueueReasonsV1
     /// <summary>The Cari's Mikro sales/purchase code is empty for this company (KIM-D92, Sınırlar soru 61).</summary>
     public const string CounterpartyCodeMissing = "counterparty_code_missing";
 
+    /// <summary>
+    /// İP-17 K1b (#1189 7884027915 item 3): the journal has a Cari (receivable/payable) line, but its source document's Cari
+    /// cannot be read through an owner contract (a source kind without a party contract, a source that is not found, or a
+    /// line whose account is both a receivable and a payable account). It is never guessed.
+    /// </summary>
+    public const string CounterpartyUnresolved = "counterparty_unresolved";
+
+    /// <summary>
+    /// İP-17 K1b (#1189 7884027915 item 2): a reversal or correction waits until the journal it is linked to is InMikro, so
+    /// Mikro never receives a reversal before its original.
+    /// </summary>
+    public const string OriginalNotInMikro = "original_not_in_mikro";
+
     public static IReadOnlyList<string> All { get; } =
         [SourceKindUnclassified, OwnerUndefined, OwnerIsMikro, OwnerNotEffective, AccountPlanMissing, AccountUnmapped,
-            CounterpartyCodeMissing];
+            CounterpartyCodeMissing, CounterpartyUnresolved, OriginalNotInMikro];
 }
 
 /// <summary>
@@ -180,10 +193,12 @@ public sealed record AccountingMikroExportOwnerViewV1(string SourceKind, string 
 
 /// <summary>
 /// The owner table and the source kinds already seen on export rows (ordinal order), so a mistyped kind in the owner table
-/// is visible next to the kinds the journals really carry. It lists facts, it chooses no owner.
+/// is visible next to the kinds the journals really carry. <see cref="History"/> is every owner version (source kind, then
+/// version order): a journal is owned by the highest version whose <c>effectiveFrom</c> is on or before its accounting
+/// date (İP-17 K1b, #1189 7884027915 item 1). It lists facts, it chooses no owner.
 /// </summary>
 public sealed record AccountingMikroExportOwnerListV1(IReadOnlyList<AccountingMikroExportOwnerViewV1> Items,
-    IReadOnlyList<string> ObservedSourceKinds);
+    IReadOnlyList<string> ObservedSourceKinds, IReadOnlyList<AccountingMikroExportOwnerViewV1> History);
 
 public sealed record AccountingMikroExportRowViewV1(Guid JournalId, string SourceKind, string JournalKind, Guid? LinkedJournalId,
     DateOnly AccountingDate, string Status, string? QueueReason, Guid? BatchId, string? MikroVoucherNo, string? RejectionReason,
@@ -233,14 +248,20 @@ public sealed class AccountingMikroExportRefusalException(string code, string? f
 public sealed record AccountingMikroExportJournalLineV1(int LineNumber, Guid AccountId, decimal Debit, decimal Credit,
     bool IsCounterpartyLine);
 
-/// <summary>Everything the export needs about one posted journal and its source, read by the store.</summary>
+/// <summary>
+/// Everything the export needs about one posted journal and its source, read by the store. <see cref="LinkedInMikro"/> says
+/// whether the journal a reversal/correction is linked to is InMikro (true for an original journal).
+/// </summary>
 public sealed record AccountingMikroExportJournalFactsV1(Guid CompanyId, Guid JournalId, int JournalKind, Guid? LinkedJournalId,
     string? SourceKind, DateOnly TransactionDate, DateOnly AccountingDate, Guid FunctionalCurrencyId, Guid? DocumentCurrencyId,
     string? ExchangeRate, string? SourceDocumentNo, Guid? PartyId, string? PartyRole,
-    IReadOnlyList<AccountingMikroExportJournalLineV1> Lines);
+    IReadOnlyList<AccountingMikroExportJournalLineV1> Lines, bool LinkedInMikro = true);
 
 /// <summary>The owner row as the evaluation reads it.</summary>
 public sealed record AccountingMikroExportOwnerFactV1(AccountingMikroExportOwnerKindV1 Owner, DateOnly EffectiveFrom);
+
+/// <summary>One owner version of a source kind (append-only history, İP-17 K1b).</summary>
+public sealed record AccountingMikroExportOwnerVersionFactV1(long Version, AccountingMikroExportOwnerKindV1 Owner, DateOnly EffectiveFrom);
 
 /// <summary>What one evaluation answered: Ready, or Queued with exactly one typed reason.</summary>
 public sealed record AccountingMikroExportEvaluationV1(AccountingMikroExportRowStatusV1 Status, string? QueueReason);
@@ -278,15 +299,46 @@ public static class AccountingMikroExportRulesV1
         ArgumentNullException.ThrowIfNull(facts);
         if (facts.SourceKind is null) return Queued(AccountingMikroExportQueueReasonsV1.SourceKindUnclassified);
         if (owner is null) return Queued(AccountingMikroExportQueueReasonsV1.OwnerUndefined);
-        if (owner.Owner == AccountingMikroExportOwnerKindV1.Mikro) return Queued(AccountingMikroExportQueueReasonsV1.OwnerIsMikro);
+        // The owner's effectiveFrom applies to both owners: before it no owner is in force for this journal.
         if (facts.AccountingDate < owner.EffectiveFrom) return Queued(AccountingMikroExportQueueReasonsV1.OwnerNotEffective);
+        if (owner.Owner == AccountingMikroExportOwnerKindV1.Mikro) return Queued(AccountingMikroExportQueueReasonsV1.OwnerIsMikro);
         if (accountCode is null) return Queued(AccountingMikroExportQueueReasonsV1.AccountPlanMissing);
         if (facts.Lines.Count == 0 || facts.Lines.Any(line => string.IsNullOrWhiteSpace(accountCode(line.AccountId))))
             return Queued(AccountingMikroExportQueueReasonsV1.AccountUnmapped);
-        if (facts.PartyId is not null && facts.Lines.Any(line => line.IsCounterpartyLine) && string.IsNullOrWhiteSpace(counterpartyCode))
-            return Queued(AccountingMikroExportQueueReasonsV1.CounterpartyCodeMissing);
+        if (facts.Lines.Any(line => line.IsCounterpartyLine))
+        {
+            if (facts.PartyId is null || facts.PartyRole is null) return Queued(AccountingMikroExportQueueReasonsV1.CounterpartyUnresolved);
+            if (string.IsNullOrWhiteSpace(counterpartyCode)) return Queued(AccountingMikroExportQueueReasonsV1.CounterpartyCodeMissing);
+        }
+
+        if (facts.LinkedJournalId is not null && !facts.LinkedInMikro) return Queued(AccountingMikroExportQueueReasonsV1.OriginalNotInMikro);
         return new(AccountingMikroExportRowStatusV1.Ready, null);
     }
+
+    /// <summary>
+    /// The owner of a source kind on one accounting date (İP-17 K1b, #1189 7884027915 item 1): the highest owner version
+    /// whose effectiveFrom is on or before the date. Setting an owner from a date therefore changes only the journals from
+    /// that date on; earlier, not yet exported journals keep the owner that was in force for them (an Erp → Mikro change
+    /// leaves the earlier journals going from the ERP). With no version in force on that date the earliest version is
+    /// answered, so the evaluation says <c>owner_not_effective</c>; with no version at all, null (<c>owner_undefined</c>).
+    /// </summary>
+    public static AccountingMikroExportOwnerFactV1? OwnerOn(IEnumerable<AccountingMikroExportOwnerVersionFactV1> versions,
+        DateOnly accountingDate)
+    {
+        ArgumentNullException.ThrowIfNull(versions);
+        var all = versions.ToArray();
+        if (all.Length == 0) return null;
+        var inForce = all.Where(x => x.EffectiveFrom <= accountingDate).OrderByDescending(x => x.Version).FirstOrDefault()
+            ?? all.OrderBy(x => x.EffectiveFrom).ThenByDescending(x => x.Version).First();
+        return new(inForce.Owner, inForce.EffectiveFrom);
+    }
+
+    /// <summary>
+    /// The year a Mikro voucher number is unique in (İP-17 K1b, #1189 7884027915 item 4): the calendar year of the journal's
+    /// accounting date. The code base has no separate fiscal-year concept (periods are date ranges of any length), and a
+    /// Mikro voucher series restarts with the calendar year, so the accounting date's year is the scope.
+    /// </summary>
+    public static int MikroVoucherYear(DateOnly accountingDate) => accountingDate.Year;
 
     private static AccountingMikroExportEvaluationV1 Queued(string reason) => new(AccountingMikroExportRowStatusV1.Queued, reason);
 
@@ -337,9 +389,9 @@ public static class AccountingMikroExportRulesV1
             var code = accountCode(line.AccountId);
             if (string.IsNullOrWhiteSpace(code)) throw new AccountingMikroExportRefusalException(AccountingMikroExportCodesV1.RowNotReady);
             string? party = null;
-            if (line.IsCounterpartyLine && facts.PartyId is not null)
+            if (line.IsCounterpartyLine)
             {
-                party = string.IsNullOrWhiteSpace(counterpartyCode)
+                party = facts.PartyId is null || facts.PartyRole is null || string.IsNullOrWhiteSpace(counterpartyCode)
                     ? throw new AccountingMikroExportRefusalException(AccountingMikroExportCodesV1.RowNotReady)
                     : counterpartyCode;
             }
@@ -432,6 +484,33 @@ public sealed record AccountingMikroPartyCodeV1(Guid PartyId, string? SalesCode,
 
 public sealed record AccountingMikroPartyCodeAnswerV1(AccountingMikroPartyCodeOutcomeV1 Outcome,
     IReadOnlyList<AccountingMikroPartyCodeV1> Items);
+
+/// <summary>
+/// İP-17 K1b (#1189 7884027915 item 3): the Cari of a non-invoice journal's source document, read through the source owner's
+/// authorized contract (never its tables). Per source id: the party, or null when the source kind has no party contract or
+/// the source is not found (the row is queued <c>counterparty_unresolved</c>, never guessed). Denied / Unavailable refuse the
+/// whole command (fail-closed), as the Cari code read does.
+/// </summary>
+public interface IAccountingMikroSourcePartyReaderV1
+{
+    Task<AccountingMikroSourcePartyAnswerV1> ReadAsync(Guid companyId, IReadOnlyCollection<Guid> sourceIds,
+        CancellationToken cancellationToken = default);
+}
+
+/// <summary>One source document's party (null: not recognized through a contract).</summary>
+public sealed record AccountingMikroSourcePartyV1(Guid SourceId, Guid? PartyId);
+
+public sealed record AccountingMikroSourcePartyAnswerV1(AccountingMikroPartyCodeOutcomeV1 Outcome,
+    IReadOnlyList<AccountingMikroSourcePartyV1> Items);
+
+/// <summary>A reader that recognizes no source: every Cari line of a non-invoice journal is queued unresolved.</summary>
+public sealed class UnrecognizedAccountingMikroSourcePartyReaderV1 : IAccountingMikroSourcePartyReaderV1
+{
+    public Task<AccountingMikroSourcePartyAnswerV1> ReadAsync(Guid companyId, IReadOnlyCollection<Guid> sourceIds,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(new AccountingMikroSourcePartyAnswerV1(AccountingMikroPartyCodeOutcomeV1.Found,
+            [.. sourceIds.Distinct().Select(id => new AccountingMikroSourcePartyV1(id, null))]));
+}
 
 /// <summary>The default until a host registers the real source: every read is unavailable (fail-closed).</summary>
 public sealed class UnavailableAccountingMikroPartyCodeSourceV1 : IAccountingMikroPartyCodeSourceV1

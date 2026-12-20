@@ -432,6 +432,44 @@ namespace GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingMikroExportOwnerHistoryRow", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("SourceKind")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<long>("Version")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateOnly>("EffectiveFrom")
+                        .HasColumnType("date");
+
+                    b.Property<int>("Owner")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("UpdatedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("CompanyId", "SourceKind", "Version");
+
+                    b.ToTable("MikroExportOwnerHistory", "accounting", t =>
+                        {
+                            t.HasCheckConstraint("CK_MikroExportOwnerHistory_Record", "[CompanyId] <> '00000000-0000-0000-0000-000000000000' AND LEN([SourceKind]) > 0 AND [Owner] IN (1,2) AND [Version] >= 1 AND [UpdatedBy] <> '00000000-0000-0000-0000-000000000000' AND LEN([Reason]) > 0");
+                        });
+                });
+
             modelBuilder.Entity("GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingMikroExportOwnerRow", b =>
                 {
                     b.Property<Guid>("CompanyId")
@@ -482,6 +520,9 @@ namespace GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations
                     b.Property<DateOnly>("AccountingDate")
                         .HasColumnType("date");
 
+                    b.Property<int>("AccountingYear")
+                        .HasColumnType("int");
+
                     b.Property<Guid?>("BatchId")
                         .HasColumnType("uniqueidentifier");
 
@@ -530,18 +571,20 @@ namespace GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("CompanyId", "BatchId");
 
-                    b.HasIndex("CompanyId", "MikroVoucherNo")
+                    b.HasIndex("CompanyId", "AccountingYear", "MikroVoucherNo")
                         .IsUnique()
-                        .HasDatabaseName("UX_MikroExportRows_MikroVoucherNo")
+                        .HasDatabaseName("UX_MikroExportRows_Year_MikroVoucherNo")
                         .HasFilter("[MikroVoucherNo] IS NOT NULL");
 
                     b.HasIndex("CompanyId", "Status", "AccountingDate");
 
                     b.ToTable("MikroExportRows", "accounting", t =>
                         {
+                            t.HasCheckConstraint("CK_MikroExportRows_AccountingYear", "[AccountingYear] = DATEPART(year, [AccountingDate])");
+
                             t.HasCheckConstraint("CK_MikroExportRows_Identity", "[CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [JournalId] <> '00000000-0000-0000-0000-000000000000' AND [Version] >= 1 AND [UpdatedBy] <> '00000000-0000-0000-0000-000000000000' AND (([JournalKind] = 1 AND [LinkedJournalId] IS NULL) OR ([JournalKind] IN (2,3) AND [LinkedJournalId] IS NOT NULL)) AND ([SourceKind] IS NOT NULL OR [Status] = 5) AND ([SourceKind] IS NULL OR LEN([SourceKind]) > 0) AND ([MikroVoucherNo] IS NULL OR LEN([MikroVoucherNo]) > 0) AND ([RejectionReason] IS NULL OR LEN([RejectionReason]) > 0)");
 
-                            t.HasCheckConstraint("CK_MikroExportRows_State", "([Status] = 1 AND [QueueReason] IS NULL AND [BatchId] IS NULL AND [MikroVoucherNo] IS NULL AND [RejectionReason] IS NULL) OR ([Status] = 5 AND [QueueReason] IN (N'source_kind_unclassified', N'owner_undefined', N'owner_is_mikro', N'owner_not_effective', N'account_plan_missing', N'account_unmapped', N'counterparty_code_missing') AND [BatchId] IS NULL AND [MikroVoucherNo] IS NULL AND [RejectionReason] IS NULL) OR ([Status] = 2 AND [QueueReason] IS NULL AND [BatchId] IS NOT NULL AND [MikroVoucherNo] IS NULL AND [RejectionReason] IS NULL) OR ([Status] = 3 AND [QueueReason] IS NULL AND [BatchId] IS NOT NULL AND [MikroVoucherNo] IS NOT NULL AND [RejectionReason] IS NULL) OR ([Status] = 4 AND [QueueReason] IS NULL AND [BatchId] IS NOT NULL AND [MikroVoucherNo] IS NULL AND [RejectionReason] IS NOT NULL)");
+                            t.HasCheckConstraint("CK_MikroExportRows_State", "([Status] = 1 AND [QueueReason] IS NULL AND [BatchId] IS NULL AND [MikroVoucherNo] IS NULL AND [RejectionReason] IS NULL) OR ([Status] = 5 AND [QueueReason] IN (N'source_kind_unclassified', N'owner_undefined', N'owner_is_mikro', N'owner_not_effective', N'account_plan_missing', N'account_unmapped', N'counterparty_code_missing', N'counterparty_unresolved', N'original_not_in_mikro') AND [BatchId] IS NULL AND [MikroVoucherNo] IS NULL AND [RejectionReason] IS NULL) OR ([Status] = 2 AND [QueueReason] IS NULL AND [BatchId] IS NOT NULL AND [MikroVoucherNo] IS NULL AND [RejectionReason] IS NULL) OR ([Status] = 3 AND [QueueReason] IS NULL AND [BatchId] IS NOT NULL AND [MikroVoucherNo] IS NOT NULL AND [RejectionReason] IS NULL) OR ([Status] = 4 AND [QueueReason] IS NULL AND [BatchId] IS NOT NULL AND [MikroVoucherNo] IS NULL AND [RejectionReason] IS NOT NULL)");
                         });
                 });
 
@@ -3000,6 +3043,15 @@ namespace GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations
                     b.HasOne("GoymenERP.Modules.Accounting.Infrastructure.Persistence.OrganizationCompanyReference", null)
                         .WithMany()
                         .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingMikroExportOwnerHistoryRow", b =>
+                {
+                    b.HasOne("GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingMikroExportOwnerRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "SourceKind")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

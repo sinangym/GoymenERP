@@ -357,10 +357,19 @@ public sealed class AccountingMikroExportServiceTests
         await run.SetOwnerAsync(CompanyA, AccountingMikroExportSourceKindsV1.SalesInvoice);
 
         var prepared = await run.Service(CompanyA).PrepareAsync(null, Key("prepare"));
-        Assert.Equal((3, 3), (prepared.Resource!.Created, prepared.Resource.Ready));
+        Assert.Equal((3, 1), (prepared.Resource!.Created, prepared.Resource.Ready));
         var row = await run.RowAsync(CompanyA, reversal);
-        Assert.Equal(("Reversal", correction, "sales-invoice"), (row.JournalKind, row.LinkedJournalId, row.SourceKind));
-        var batch = await run.Service(CompanyA).CreateBatchAsync(new(Guid.NewGuid(), [new(reversal, "1")]), Key("batch"));
+        Assert.Equal(("Reversal", correction, "sales-invoice", AccountingMikroExportQueueReasonsV1.OriginalNotInMikro),
+            (row.JournalKind, row.LinkedJournalId, row.SourceKind, row.QueueReason));
+        // İP-17 K1b: each link waits for the journal it is linked to, so the chain reaches Mikro in order.
+        await run.ToMikroAsync(CompanyA, original, "1", "SENTETIK-MAH-15");
+        await run.Service(CompanyA).PrepareAsync(null, Key("prepare-correction"));
+        Assert.Equal(("Ready", AccountingMikroExportQueueReasonsV1.OriginalNotInMikro),
+            ((await run.RowAsync(CompanyA, correction)).Status, (await run.RowAsync(CompanyA, reversal)).QueueReason));
+        await run.ToMikroAsync(CompanyA, correction, "2", "SENTETIK-MAH-16");
+        await run.Service(CompanyA).PrepareAsync(null, Key("prepare-reversal"));
+        Assert.Equal("Ready", (await run.RowAsync(CompanyA, reversal)).Status);
+        var batch = await run.Service(CompanyA).CreateBatchAsync(new(Guid.NewGuid(), [new(reversal, "2")]), Key("batch"));
         var entry = Assert.Single(batch.Resource!.Document.Entries);
         Assert.Equal(("SENTETIK-INV-15", "SENTETIK-C-001"),
             (entry.SourceDocumentNo, entry.Lines.Single(x => x.AccountCode == "120.01").CounterpartyMikroCode));
@@ -403,6 +412,126 @@ public sealed class AccountingMikroExportServiceTests
         Assert.Empty((await run.Service(CompanyB).ListOwnersAsync()).Resource!.ObservedSourceKinds);
     }
 
+    [Fact]
+    public async Task An_owner_change_from_erp_to_mikro_leaves_earlier_journals_going_from_the_erp_and_later_ones_in_mikro()
+    {
+        var run = new Run();
+        var before = await run.SeedInvoiceJournalAsync(CompanyA, "SENTETIK-INV-20", date: new(2026, 11, 20));
+        var after = await run.SeedInvoiceJournalAsync(CompanyA, "SENTETIK-INV-21", date: new(2026, 12, 10));
+        var tooEarly = await run.SeedInvoiceJournalAsync(CompanyA, "SENTETIK-INV-22", date: new(2025, 12, 31));
+        await run.SetOwnerAsync(CompanyA, AccountingMikroExportSourceKindsV1.SalesInvoice);
+        await run.Service(CompanyA).PrepareAsync(null, Key("prepare"));
+        Assert.Equal("Ready", (await run.RowAsync(CompanyA, before)).Status);
+
+        // #1189 7884027915 item 1: the owner becomes Mikro from 1 Dec; the November journal, not yet exported, keeps the ERP.
+        var changed = await run.Service(CompanyA).SetOwnerAsync(new(AccountingMikroExportSourceKindsV1.SalesInvoice, "Mikro",
+            new(2026, 12, 1), "1", "SENTETIK Aralık'tan Mikro"), Key("owner-mikro"));
+        Assert.Equal(("Mikro", "2"), (changed.Resource!.Owner, changed.Resource.Version));
+        await run.Service(CompanyA).PrepareAsync(null, Key("prepare-again"));
+        Assert.Equal(("Ready", null), ((await run.RowAsync(CompanyA, before)).Status, (await run.RowAsync(CompanyA, before)).QueueReason));
+        Assert.Equal(AccountingMikroExportQueueReasonsV1.OwnerIsMikro, (await run.RowAsync(CompanyA, after)).QueueReason);
+        // The ERP owner's own effectiveFrom (1 Jan 2026) still holds: an earlier journal has no owner in force.
+        Assert.Equal(AccountingMikroExportQueueReasonsV1.OwnerNotEffective, (await run.RowAsync(CompanyA, tooEarly)).QueueReason);
+        Assert.Equal(AccountingApiStatus.Created, (await run.Service(CompanyA).CreateBatchAsync(new(Guid.NewGuid(), [new(before, "1")]),
+            Key("batch"))).Status);
+
+        var owners = (await run.Service(CompanyA).ListOwnersAsync()).Resource!;
+        Assert.Equal([("Erp", "1"), ("Mikro", "2")], owners.History.Select(x => (x.Owner, x.Version)));
+        Assert.Equal(("Mikro", "2"), (Assert.Single(owners.Items).Owner, owners.Items[0].Version));
+    }
+
+    [Fact]
+    public async Task A_reversal_waits_until_its_original_is_in_mikro_and_the_batch_evaluates_it_again()
+    {
+        var run = new Run();
+        var original = await run.SeedInvoiceJournalAsync(CompanyA, "SENTETIK-INV-23");
+        var reversal = await run.SeedReversalAsync(CompanyA, original);
+        await run.SetOwnerAsync(CompanyA, AccountingMikroExportSourceKindsV1.SalesInvoice);
+        await run.Service(CompanyA).PrepareAsync(null, Key("prepare"));
+        Assert.Equal(("Queued", AccountingMikroExportQueueReasonsV1.OriginalNotInMikro),
+            ((await run.RowAsync(CompanyA, reversal)).Status, (await run.RowAsync(CompanyA, reversal)).QueueReason));
+        Assert.Equal(AccountingMikroExportCodesV1.StateConflict, (await run.Service(CompanyA).CreateBatchAsync(new(Guid.NewGuid(),
+            [new(original, "1"), new(reversal, "1")]), Key("both"))).Code);
+
+        // The original in a file is not yet in Mikro: the reversal still waits.
+        await run.Service(CompanyA).CreateBatchAsync(new(Guid.NewGuid(), [new(original, "1")]), Key("original-batch"));
+        await run.Service(CompanyA).PrepareAsync(null, Key("prepare-in-file"));
+        Assert.Equal(AccountingMikroExportQueueReasonsV1.OriginalNotInMikro, (await run.RowAsync(CompanyA, reversal)).QueueReason);
+
+        // A row forced to Ready behind the rule's back is refused when the batch evaluates it again.
+        await run.ForceReadyAsync(CompanyA, reversal);
+        var forced = await run.Service(CompanyA).CreateBatchAsync(new(Guid.NewGuid(), [new(reversal, "2")]), Key("forced"));
+        Assert.Equal((AccountingApiStatus.Conflict, AccountingMikroExportCodesV1.RowNotReady), (forced.Status, forced.Code));
+
+        await run.Service(CompanyA).RecordNumbersAsync(new([new(original, "2", "SENTETIK-MAH-23")]), Key("number"));
+        await run.Service(CompanyA).PrepareAsync(null, Key("prepare-in-mikro"));
+        Assert.Equal(AccountingApiStatus.Created, (await run.Service(CompanyA).CreateBatchAsync(new(Guid.NewGuid(),
+            [new(reversal, "2")]), Key("reversal-batch"))).Status);
+    }
+
+    [Fact]
+    public async Task A_non_invoice_journal_takes_the_cari_code_from_its_source_documents_party_and_waits_when_it_cannot()
+    {
+        var run = new Run();
+        run.SeedCariAccount(CompanyA, Receivable, AccountingPostingAccountMappingKeysV1.Receivable);
+        var receiptSource = Guid.Parse("a1710000-0000-4000-8000-0000000005a1");
+        var unknownSource = Guid.Parse("a1710000-0000-4000-8000-0000000005a2");
+        run.SourceParties[receiptSource] = Party;
+        var receipt = await run.SeedJournalAsync(CompanyA, "finance-receipt", Revenue, Receivable, source: receiptSource);
+        var unknown = await run.SeedJournalAsync(CompanyA, "finance-receipt", Revenue, Receivable, source: unknownSource);
+        var noCari = await run.SeedJournalAsync(CompanyA, "finance-receipt", Revenue, Revenue);
+        await run.SetOwnerAsync(CompanyA, "finance-receipt");
+
+        var prepared = await run.Service(CompanyA).PrepareAsync(null, Key("prepare"));
+        Assert.Equal((3, 2, 1), (prepared.Resource!.Created, prepared.Resource.Ready, prepared.Resource.Queued));
+        Assert.Equal(AccountingMikroExportQueueReasonsV1.CounterpartyUnresolved, (await run.RowAsync(CompanyA, unknown)).QueueReason);
+        Assert.Equal("Ready", (await run.RowAsync(CompanyA, noCari)).Status);
+        var batch = await run.Service(CompanyA).CreateBatchAsync(new(Guid.NewGuid(), [new(receipt, "1")]), Key("batch"));
+        var entry = Assert.Single(batch.Resource!.Document.Entries);
+        Assert.Equal("SENTETIK-C-001", entry.Lines.Single(x => x.AccountCode == "120.01").CounterpartyMikroCode);
+        Assert.Null(entry.Lines.Single(x => x.AccountCode == "600.01").CounterpartyMikroCode);
+        Assert.Equal([receiptSource, unknownSource], run.SourceReads.Distinct().Order());
+
+        // The party is known but its Cari has no Mikro code: the row waits as counterparty_code_missing.
+        var empty = await run.SeedJournalAsync(CompanyA, "finance-receipt", Revenue, Receivable, source: receiptSource);
+        run.CariCode = null;
+        await run.Service(CompanyA).PrepareAsync(null, Key("prepare-empty"));
+        Assert.Equal(AccountingMikroExportQueueReasonsV1.CounterpartyCodeMissing, (await run.RowAsync(CompanyA, empty)).QueueReason);
+
+        // A denied source read refuses the step; nothing is written.
+        run.SourceOutcome = AccountingMikroPartyCodeOutcomeV1.Denied;
+        await run.SeedJournalAsync(CompanyA, "finance-receipt", Revenue, Receivable, source: Guid.NewGuid());
+        Assert.Equal(AccountingApiStatus.Denied, (await run.Service(CompanyA).PrepareAsync(null, Key("prepare-denied"))).Status);
+    }
+
+    [Fact]
+    public async Task One_mikro_number_is_unique_within_a_year_and_may_be_used_again_in_another_year()
+    {
+        var run = new Run();
+        var december = await run.SeedInvoiceJournalAsync(CompanyA, "SENTETIK-INV-24", date: new(2026, 12, 31));
+        var january = await run.SeedInvoiceJournalAsync(CompanyA, "SENTETIK-INV-25", date: new(2027, 1, 2));
+        var decemberTwo = await run.SeedInvoiceJournalAsync(CompanyA, "SENTETIK-INV-26", date: new(2026, 12, 30));
+        await run.SetOwnerAsync(CompanyA, AccountingMikroExportSourceKindsV1.SalesInvoice);
+        await run.Service(CompanyA).PrepareAsync(null, Key("prepare"));
+        await run.Service(CompanyA).CreateBatchAsync(new(Guid.NewGuid(), [new(december, "1"), new(january, "1"), new(decemberTwo, "1")]),
+            Key("batch"));
+
+        var sameYear = await run.Service(CompanyA).RecordNumbersAsync(new([new(december, "2", "1"), new(decemberTwo, "2", "1")]), Key("same"));
+        Assert.Equal((AccountingApiStatus.Conflict, AccountingMikroExportCodesV1.NumberTaken, "items[1].mikroVoucherNo"),
+            (sameYear.Status, sameYear.Code, sameYear.Field));
+        var twoYears = await run.Service(CompanyA).RecordNumbersAsync(new([new(december, "2", "1"), new(january, "2", "1")]), Key("years"));
+        Assert.Equal(AccountingApiStatus.Ok, twoYears.Status);
+        var taken = await run.Service(CompanyA).RecordNumbersAsync(new([new(decemberTwo, "2", "1")]), Key("taken"));
+        Assert.Equal(AccountingMikroExportCodesV1.NumberTaken, taken.Code);
+        // A correction is year-scoped too: 2027 holds "2", so the 2026 journal may take "2"; then 2026's "2" is taken.
+        Assert.Equal(AccountingApiStatus.Ok,
+            (await run.Service(CompanyA).CorrectNumberAsync(january, new("3", "2", "SENTETIK düzeltme"), Key("fix"))).Status);
+        Assert.Equal(AccountingApiStatus.Ok,
+            (await run.Service(CompanyA).CorrectNumberAsync(december, new("3", "2", "SENTETIK başka yıl"), Key("fix-dec"))).Status);
+        Assert.Equal(AccountingMikroExportCodesV1.NumberTaken,
+            (await run.Service(CompanyA).RecordNumbersAsync(new([new(decemberTwo, "2", "2")]), Key("taken-2"))).Code);
+    }
+
     private static string Key(string purpose) => $"SENTETIK-ip17-{purpose}-{Guid.NewGuid():N}";
 
     private sealed class Run
@@ -421,6 +550,9 @@ public sealed class AccountingMikroExportServiceTests
         public int AuthorityCalls { get; set; }
         public int DenyAfterCalls { get; set; } = int.MaxValue;
         public AccountingMikroPartyCodeOutcomeV1 PartySourceOutcome { get; set; } = AccountingMikroPartyCodeOutcomeV1.Found;
+        public Dictionary<Guid, Guid> SourceParties { get; } = [];
+        public List<Guid> SourceReads { get; } = [];
+        public AccountingMikroPartyCodeOutcomeV1 SourceOutcome { get; set; } = AccountingMikroPartyCodeOutcomeV1.Found;
         public List<AuditEventDraft> Audits { get; } = [];
 
         public AccountingMikroExportServiceV1 Service(Guid company, string correlationId = "SENTETIK-correlation")
@@ -429,7 +561,7 @@ public sealed class AccountingMikroExportServiceTests
             companyContext.Set(company);
             var context = Context(companyContext);
             var store = new AccountingMikroExportStoreV1(context, companyContext, new Plan(companyContext, this), new PartyCodes(this),
-                new Collector(Audits), TimeProvider.System) { ReevaluationLimit = ReevaluationLimit, PartyReadLimit = PartyReadLimit };
+                new Collector(Audits), TimeProvider.System, new SourcePartyReader(this)) { ReevaluationLimit = ReevaluationLimit, PartyReadLimit = PartyReadLimit };
             var correlation = new CorrelationContext();
             correlation.Set(correlationId, null, "UnitTest", null, null);
             return new AccountingMikroExportServiceV1(store, new Authority(this), companyContext, new User(company), correlation);
@@ -452,13 +584,49 @@ public sealed class AccountingMikroExportServiceTests
             return await count(context);
         }
 
-        public Task<Guid> SeedJournalAsync(Guid company, string purpose, Guid debit, Guid credit, Guid? id = null) =>
-            SeedAsync(company, purpose, debit, credit, null, id);
+        public Task<Guid> SeedJournalAsync(Guid company, string purpose, Guid debit, Guid credit, Guid? id = null, Guid? source = null) =>
+            SeedAsync(company, purpose, debit, credit, null, id, source: source);
 
-        public async Task<Guid> SeedInvoiceJournalAsync(Guid company, string invoiceNo, Guid? party = null)
+        public async Task ToMikroAsync(Guid company, Guid journal, string number, string mikroNo)
+        {
+            var version = (await RowAsync(company, journal)).Version;
+            Assert.Equal(AccountingApiStatus.Created, (await Service(company).CreateBatchAsync(new(Guid.NewGuid(), [new(journal, version)]),
+                Key("to-mikro-batch"))).Status);
+            var inFile = (await RowAsync(company, journal)).Version;
+            Assert.Equal(AccountingApiStatus.Ok, (await Service(company).RecordNumbersAsync(new([new(journal, inFile, mikroNo)]),
+                Key("to-mikro-number-" + number))).Status);
+        }
+
+        public async Task ForceReadyAsync(Guid company, Guid journal)
+        {
+            var companyContext = new CompanyContext();
+            companyContext.Set(company);
+            await using var context = Context(companyContext);
+            var row = await context.MikroExportRows.SingleAsync(x => x.JournalId == journal);
+            row.Status = (int)AccountingMikroExportRowStatusV1.Ready;
+            row.QueueReason = null;
+            row.Version++;
+            await context.SaveChangesAsync();
+        }
+
+        public void SeedCariAccount(Guid company, Guid account, string mappingKey)
+        {
+            var companyContext = new CompanyContext();
+            companyContext.Set(company);
+            using var context = Context(companyContext);
+            context.PostingAccountMappingRows.Add(new AccountingPostingAccountMappingEntryRow
+            {
+                CompanyId = company, MappingVersion = 1, LineNumber = 1, Purpose = "SENTETIK", MappingKey = mappingKey,
+                AccountId = account, AccountCode = "120.01",
+            });
+            context.SaveChanges();
+        }
+
+        public async Task<Guid> SeedInvoiceJournalAsync(Guid company, string invoiceNo, Guid? party = null, DateOnly? date = null)
         {
             var journal = Guid.NewGuid();
-            await SeedAsync(company, AccountingSourceDocumentPostingPurposesV1.InvoiceSource, Receivable, Revenue, null, journal);
+            await SeedAsync(company, AccountingSourceDocumentPostingPurposesV1.InvoiceSource, Receivable, Revenue, null, journal,
+                date: date);
             var companyContext = new CompanyContext();
             companyContext.Set(company);
             await using var context = Context(companyContext);
@@ -487,7 +655,7 @@ public sealed class AccountingMikroExportServiceTests
             : SeedAsync(company, AccountingSourceDocumentPostingPurposesV1.InvoiceSource, Receivable, Revenue, linked, null, kind);
 
         private async Task<Guid> SeedAsync(Guid company, string purpose, Guid debit, Guid credit, Guid? linked, Guid? id,
-            JournalKind? kind = null)
+            JournalKind? kind = null, DateOnly? date = null, Guid? source = null)
         {
             var companyContext = new CompanyContext();
             companyContext.Set(company);
@@ -497,8 +665,8 @@ public sealed class AccountingMikroExportServiceTests
             {
                 Id = journal, CompanyId = company,
                 Kind = (int)(kind ?? (linked is null ? JournalKind.Original : JournalKind.Reversal)),
-                SourceId = Guid.NewGuid(), PostingPurpose = purpose, PostingRuleVersion = "SENTETIK-rule", CurrencyId = Currency,
-                TransactionDate = Date, AccountingDate = Date, RecordedAtUtc = DateTimeOffset.UtcNow, LinkedJournalId = linked,
+                SourceId = source ?? Guid.NewGuid(), PostingPurpose = purpose, PostingRuleVersion = "SENTETIK-rule", CurrencyId = Currency,
+                TransactionDate = date ?? Date, AccountingDate = date ?? Date, RecordedAtUtc = DateTimeOffset.UtcNow, LinkedJournalId = linked,
                 PeriodId = Guid.NewGuid(), StoredAtUtc = DateTimeOffset.UtcNow, StoredBy = "SENTETIK", CorrelationId = "SENTETIK",
             });
             context.JournalLines.AddRange(
@@ -558,6 +726,20 @@ public sealed class AccountingMikroExportServiceTests
                 return Task.FromResult(new AccountingMikroPartyCodeAnswerV1(
                     run.PartySourceOutcome, run.PartySourceOutcome == AccountingMikroPartyCodeOutcomeV1.Found
                         ? [.. partyIds.Select(id => new AccountingMikroPartyCodeV1(id, run.CariCode, null))]
+                        : []));
+            }
+        }
+
+        private sealed class SourcePartyReader(Run run) : IAccountingMikroSourcePartyReaderV1
+        {
+            public Task<AccountingMikroSourcePartyAnswerV1> ReadAsync(Guid companyId, IReadOnlyCollection<Guid> sourceIds,
+                CancellationToken cancellationToken = default)
+            {
+                run.SourceReads.AddRange(sourceIds);
+                return Task.FromResult(new AccountingMikroSourcePartyAnswerV1(run.SourceOutcome,
+                    run.SourceOutcome == AccountingMikroPartyCodeOutcomeV1.Found
+                        ? [.. sourceIds.Select(id => new AccountingMikroSourcePartyV1(id,
+                            run.SourceParties.TryGetValue(id, out var party) ? party : null))]
                         : []));
             }
         }
