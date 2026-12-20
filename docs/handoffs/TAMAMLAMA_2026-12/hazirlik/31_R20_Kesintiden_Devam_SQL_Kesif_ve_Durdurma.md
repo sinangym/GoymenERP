@@ -470,3 +470,8 @@ Sinan'ın kararı: işi kalmayan oturumlar kapatılsın; Orchestration ana koord
   - 52616: Settings AddEmployeeAdvancePolicy.
   - 52617: Finance AddEmployeeAdvances.
   - Ayrılı kodların listesi: 52610 (S9a), 52611 (S26a), 52615 (masraf onayı), 52616, 52617, 52675 (K1c).
+- 20.09 [B] A, S32 adımlarını bitirdi ve devir notunu gönderdi (yereldeki commit'ler):
+  - S15 4440dea1: onay ucunun idempotency sözleşmesine 422 eklendi.
+  - S16 3bd885a1: S30=a gereği AG-079'a dönüş; S29 ve S30 etiketleri düzeltildi; Sales testleri 3370/0/0; SQL koşulmadı.
+  - Devir notunda 9 açık iş var. Satış bulgu özetinin A1–A14 eşlemesi yeni oturuma bırakıldı.
+- 20.10 [İ] İki ileri push için tek seferlik onay verildi: S15 dfd849c5→4440dea1, S16 2b8bb76b→3bd885a1. A'nın işi bu makbuzla bitiyor.
