@@ -196,3 +196,14 @@ gerçekleşeni doğrula).
 - Düzeltilmiş tekrar (ayrı): B kendi dalına `5255bb604bd55d8d6e1134abaffe76c4ba5de121` (PrintJobService.DropStaleTracking; test
   beklentisi değişmedi) — Printing exit 0, 91/91. Bu, B'nin önceden yetkili AG-111…113 kapsamında kendi dalı; yeni kapsam değil.
   Yerel koşu; inceleme veya CI kanıtı değildir.
+
+## 12. Tarihli ek — 20 Aralık 11.58 UTC (A yerel koşu kaydı, karar 3; kod değişikliği yok)
+
+- SHA `fe2cc35b564a990a58f92aac4d08292d3c7291b4`, Release, .NET SDK 10.0.405 (kendi konteyneri). Derleme: Sales.UnitTests ve Api exit 0, 0 uyarı.
+- İlgili birim filtre (sözleşme bağlantısı, sevk talebi, revizyon, müşteri kabulü): exit 0 — 63/63.
+- Tam Sales birim paketi: exit 1 — 3.350 geçti, 4 kaldı, 0 atlandı. Aynı dört test taban 507943f1'de 4/4 geçti → bu dalın regresyonu:
+  (a) Withdrawn sabit mutasyon listesinde yeni WithdrawPendingRevision yok; (b) iki yeni migration (20261220090000, 20261220100000)
+  TakeLast(12) pin'ini ve snapshot'ı bozuyor; (c)(d) aynı kök: HasPendingModelChanges (snapshot/designer üretilmedi).
+- S5 sentetik SQL atlandı: Docker daemon yok; S5 testi yazılı değil.
+- Orkestrasyon: (a) kendi dalında, yöntemin Withdrawn'ı reddettiği doğrulanırsa izinli; düzeltilmiş tekrar ayrı yazılacak.
+  (b)–(d) snapshot/designer üretimi migration/şema yüzeyi → **Sinan'a soruldu**, devirde bekler.
