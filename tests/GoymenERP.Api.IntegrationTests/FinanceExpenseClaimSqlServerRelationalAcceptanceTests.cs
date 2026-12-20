@@ -1,0 +1,323 @@
+using GoymenERP.BuildingBlocks.Multitenancy;
+using GoymenERP.BuildingBlocks.Observability;
+using GoymenERP.BuildingBlocks.Security;
+using GoymenERP.Modules.Audit.Infrastructure.Persistence;
+using GoymenERP.Modules.Audit.Infrastructure.Services;
+using GoymenERP.Modules.Finance.Contracts;
+using GoymenERP.Modules.Finance.Infrastructure;
+using GoymenERP.Modules.Finance.Infrastructure.Persistence;
+using GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations;
+using GoymenERP.Modules.Settings.Application.Contracts.V1;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Migrations.Operations;
+
+namespace GoymenERP.Api.IntegrationTests;
+
+/// <summary>
+/// İP-15 (Sinan #1189 7874130749) expense claim on real SQL. Permissions, employees, receipts, cost centers and the money
+/// profile are SENTETIK test inputs (no grant, no real person).
+/// </summary>
+public sealed class FinanceExpenseClaimSqlServerRelationalAcceptanceTests
+{
+    private static readonly Guid Company = TestCompanyIds.CompanyA;
+    private static readonly Guid OtherCompany = TestCompanyIds.CompanyB;
+    private static readonly Guid Currency = Guid.Parse("f3850000-0000-4000-8000-000000000001");
+    private static readonly Guid NoProfileCurrency = Guid.Parse("f3850000-0000-4000-8000-000000000002");
+    private static readonly Guid Item = Guid.Parse("f3850000-0000-4000-8000-000000000003");
+    private static readonly Guid Line = Guid.Parse("f3850000-0000-4000-8000-000000000004");
+    private static readonly Guid Department = Guid.Parse("f3850000-0000-4000-8000-000000000005");
+    private static readonly Guid ClerkUser = Guid.Parse("f3850000-0000-4000-8000-000000000011");
+    private static readonly Guid OtherUser = Guid.Parse("f3850000-0000-4000-8000-000000000012");
+    private static readonly Guid FinanceUser = Guid.Parse("f3850000-0000-4000-8000-000000000013");
+    private static readonly Guid Clerk = Guid.Parse("f3850000-0000-4000-8000-000000000021");
+    private static readonly Guid Colleague = Guid.Parse("f3850000-0000-4000-8000-000000000022");
+    private static readonly string Own = FinanceExpenseClaimPermissionsV1.SubmitOwn;
+    private static readonly string Manage = FinanceExpenseClaimPermissionsV1.Manage;
+    private static readonly string Hash = new('a', 64);
+
+    [SqlServerFact]
+    public async Task Own_claim_is_saved_revised_submitted_replayed_and_withdrawn_once_and_survives_reopen()
+    {
+        await using var run = await Run.StartAsync();
+        var guard = Assert.IsType<SqlOperation>(new AddExpenseClaims().DownOperations[0]).Sql;
+        await run.ExecuteAsync(guard); // an empty store rolls back freely
+        var claimId = Guid.NewGuid();
+        await using (var scope = run.Open(ClerkUser, Own))
+        {
+            var created = await scope.Service.SaveDraftAsync(scope.Context, new("SENTETIK-claim-1"), Draft(claimId, null), default);
+            Assert.Equal(CommandOutcome.Succeeded, created.Outcome);
+            Assert.Equal(("1", "12.5", Clerk), (created.Resource!.Version, created.Resource.Total, created.Resource.EmployeeId));
+            var stale = await scope.Service.SaveDraftAsync(scope.Context, new("SENTETIK-claim-stale"), Draft(claimId, null), default);
+            Assert.Equal(CommandOutcome.VersionConflict, stale.Outcome);
+            var submitWithout = await scope.Service.SubmitAsync(scope.Context, new("SENTETIK-submit-0"), new(claimId, "1", "SENTETIK"), default);
+            Assert.Equal((CommandOutcome.ValidationFailed, FinanceExpenseClaimCodesV1.ReceiptRequired), (submitWithout.Outcome, submitWithout.Code));
+            var revised = await scope.Service.SaveDraftAsync(scope.Context, new("SENTETIK-claim-2"),
+                Draft(claimId, "1", receipt: true, amounts: ["12.50", "7.25"]), default);
+            Assert.Equal(CommandOutcome.Succeeded, revised.Outcome);
+            Assert.Equal(("2", "19.75", 2), (revised.Resource!.Version, revised.Resource.Total, revised.Resource.Lines.Count));
+        }
+        await using (var reopened = run.Open(ClerkUser, Own))
+        {
+            var submitted = await reopened.Service.SubmitAsync(reopened.Context, new("SENTETIK-submit"), new(claimId, "2", "SENTETIK gönder"), default);
+            Assert.Equal((CommandOutcome.Succeeded, FinanceExpenseClaimStatusV1.Submitted), (submitted.Outcome, submitted.Resource!.Status));
+            var replay = await reopened.Service.SubmitAsync(reopened.Context with { CorrelationId = "SENTETIK-retry" },
+                new("SENTETIK-submit"), new(claimId, "2", "SENTETIK gönder"), default);
+            Assert.True(replay.Replayed);
+            Assert.Equal("SENTETIK-expense-claim", replay.OriginalCorrelationId);
+            var edit = await reopened.Service.SaveDraftAsync(reopened.Context, new("SENTETIK-claim-3"), Draft(claimId, "3"), default);
+            Assert.Equal((CommandOutcome.ValidationFailed, FinanceExpenseClaimCodesV1.StatusInvalid), (edit.Outcome, edit.Code));
+            var noReason = await reopened.Service.WithdrawAsync(reopened.Context, new("SENTETIK-withdraw-0"), new(claimId, "3", " "), default);
+            Assert.Equal((CommandOutcome.ValidationFailed, FinanceExpenseClaimCodesV1.RequestInvalid), (noReason.Outcome, noReason.Code));
+            var withdrawn = await reopened.Service.WithdrawAsync(reopened.Context, new("SENTETIK-withdraw"), new(claimId, "3", "SENTETIK geri çek"), default);
+            Assert.Equal((CommandOutcome.Succeeded, FinanceExpenseClaimStatusV1.Withdrawn, "4"),
+                (withdrawn.Outcome, withdrawn.Resource!.Status, withdrawn.Resource.Version));
+            var read = await reopened.Service.GetAsync(reopened.Context, claimId, default);
+            Assert.Equal((ReadOutcome.Found, "19.75", 2), (read.Outcome, read.Value!.Total, read.Value.Lines.Count));
+        }
+        await using (var foreign = run.Open(ClerkUser, Own, OtherCompany))
+        {
+            Assert.Equal(ReadOutcome.NotFound, (await foreign.Service.GetAsync(foreign.Context, claimId, default)).Outcome);
+            Assert.Empty(await foreign.Db.ExpenseClaims.ToListAsync());
+        }
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.ExpenseClaims"));
+        Assert.Equal(3, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.ExpenseClaimLines"));
+        Assert.Equal(4, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.ExpenseClaimCommands"));
+        Assert.Equal(4, await run.ScalarAsync<int>("SELECT COUNT(*) FROM audit.AuditEvents WHERE EntityType = N'Finance.ExpenseClaim'"));
+        Assert.Equal(547, (await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(
+            $"INSERT INTO finance.ExpenseClaimLines (CompanyId, ClaimId, Revision, [LineNo], ExpenseItemId, CostCenterId, SpentOn, AmountText, Description, ProfileId, ProfileVersion, ReceiptDocumentId) " +
+            $"SELECT CompanyId, Id, 4, 1, '{Item}', '{Line}', '2026-12-01', '1', N'SENTETIK', N'p', N'1', NEWID() FROM finance.ExpenseClaims"))).Number);
+        Assert.Equal(547, (await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(
+            "UPDATE finance.ExpenseClaims SET WithdrawReason = NULL"))).Number);
+        Assert.Equal(52614, (await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(guard))).Number);
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.ExpenseClaims"));
+    }
+
+    [SqlServerFact]
+    public async Task Without_manage_only_the_own_employee_is_reachable_and_finance_enters_for_any_active_employee()
+    {
+        await using var run = await Run.StartAsync();
+        var colleagueClaim = Guid.NewGuid();
+        await using (var finance = run.Open(FinanceUser, Manage))
+        {
+            var missing = await finance.Service.SaveDraftAsync(finance.Context, new("SENTETIK-f0"), Draft(Guid.NewGuid(), null), default);
+            Assert.Equal((CommandOutcome.ValidationFailed, FinanceExpenseClaimCodesV1.EmployeeInvalid), (missing.Outcome, missing.Code));
+            var created = await finance.Service.SaveDraftAsync(finance.Context, new("SENTETIK-f1"),
+                Draft(colleagueClaim, null) with { EmployeeId = Colleague }, default);
+            Assert.Equal((CommandOutcome.Succeeded, Colleague), (created.Outcome, created.Resource!.EmployeeId));
+            Assert.Equal(OtherUser, await run.ScalarAsync<Guid>("SELECT EmployeeUserId FROM finance.ExpenseClaims"));
+            var choices = await finance.Service.ChoicesAsync(finance.Context, default);
+            Assert.Equal((ReadOutcome.Found, true, 2, 1), (choices.Outcome, choices.Value!.CanManage, choices.Value.Employees.Count, choices.Value.CostCenters.Count));
+        }
+        await using (var clerk = run.Open(ClerkUser, Own))
+        {
+            Assert.Equal(ReadOutcome.NotFound, (await clerk.Service.GetAsync(clerk.Context, colleagueClaim, default)).Outcome);
+            Assert.Empty((await clerk.Service.ListAsync(clerk.Context, default)).Value!.Claims);
+            var named = await clerk.Service.SaveDraftAsync(clerk.Context, new("SENTETIK-c1"), Draft(Guid.NewGuid(), null) with { EmployeeId = Colleague }, default);
+            Assert.Equal(CommandOutcome.Denied, named.Outcome);
+            var foreignRevise = await clerk.Service.SaveDraftAsync(clerk.Context, new("SENTETIK-c2"), Draft(colleagueClaim, "1"), default);
+            Assert.Equal((CommandOutcome.ValidationFailed, FinanceExpenseClaimCodesV1.NotFound), (foreignRevise.Outcome, foreignRevise.Code));
+            var withdraw = await clerk.Service.WithdrawAsync(clerk.Context, new("SENTETIK-c3"), new(colleagueClaim, "1", "SENTETIK"), default);
+            Assert.Equal((CommandOutcome.ValidationFailed, FinanceExpenseClaimCodesV1.NotFound), (withdraw.Outcome, withdraw.Code));
+            var choices = await clerk.Service.ChoicesAsync(clerk.Context, default);
+            Assert.Equal((false, Clerk), (choices.Value!.CanManage, Assert.Single(choices.Value.Employees).Id));
+        }
+        await using (var stranger = run.Open(Guid.Parse("f3850000-0000-4000-8000-000000000019"), Own))
+        {
+            var noEmployee = await stranger.Service.SaveDraftAsync(stranger.Context, new("SENTETIK-s1"), Draft(Guid.NewGuid(), null), default);
+            Assert.Equal((CommandOutcome.ValidationFailed, FinanceExpenseClaimCodesV1.OwnEmployeeMissing), (noEmployee.Outcome, noEmployee.Code));
+        }
+        await using (var nobody = run.Open(ClerkUser))
+        {
+            Assert.Equal(ReadOutcome.Denied, (await nobody.Service.ListAsync(nobody.Context, default)).Outcome);
+            Assert.Equal(CommandOutcome.Denied, (await nobody.Service.SaveDraftAsync(nobody.Context, new("SENTETIK-n1"), Draft(Guid.NewGuid(), null), default)).Outcome);
+        }
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.ExpenseClaims"));
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.ExpenseClaimCommands"));
+    }
+
+    [SqlServerFact]
+    public async Task Department_cost_center_unknown_item_unauthored_profile_scale_and_foreign_receipt_are_refused_and_not_stored()
+    {
+        await using var run = await Run.StartAsync();
+        await using var scope = run.Open(ClerkUser, Own);
+        var cases = new (SaveFinanceExpenseClaimDraftV1 Request, string Code)[]
+        {
+            (Draft(Guid.NewGuid(), null, costCenter: Department), FinanceExpenseClaimCodesV1.CostCenterInvalid),
+            (Draft(Guid.NewGuid(), null, item: Guid.NewGuid()), FinanceExpenseClaimCodesV1.ExpenseItemInvalid),
+            (Draft(Guid.NewGuid(), null) with { CurrencyId = NoProfileCurrency }, FinanceExpenseClaimCodesV1.MoneyProfileUnavailable),
+            (Draft(Guid.NewGuid(), null, amounts: ["1.125"]), FinanceExpenseClaimCodesV1.AmountScaleInvalid),
+            (Draft(Guid.NewGuid(), null, receipt: true, receiptOutcome: ReadOutcome.NotFound), FinanceExpenseClaimCodesV1.ReceiptInvalid),
+            (Draft(Guid.NewGuid(), null, amounts: ["1e3"]), FinanceExpenseClaimCodesV1.RequestInvalid),
+            (Draft(Guid.NewGuid(), null, amounts: ["0"]), FinanceExpenseClaimCodesV1.RequestInvalid),
+        };
+        foreach (var (request, code) in cases)
+        {
+            run.ReceiptOutcome = request.Lines[0].Receipt?.Sha256 == new string('b', 64) ? ReadOutcome.NotFound : ReadOutcome.Found;
+            var result = await scope.Service.SaveDraftAsync(scope.Context, new("SENTETIK-" + Guid.NewGuid().ToString("N")), request, default);
+            Assert.Equal((CommandOutcome.ValidationFailed, code), (result.Outcome, result.Code));
+        }
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.ExpenseClaims"));
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.ExpenseClaimCommands"));
+    }
+
+    [SqlServerFact]
+    public async Task A_reused_key_with_another_body_or_by_another_actor_is_an_idempotency_conflict()
+    {
+        await using var run = await Run.StartAsync();
+        var claimId = Guid.NewGuid();
+        await using (var scope = run.Open(ClerkUser, Own))
+        {
+            Assert.Equal(CommandOutcome.Succeeded, (await scope.Service.SaveDraftAsync(scope.Context, new("SENTETIK-key"), Draft(claimId, null), default)).Outcome);
+            var other = await scope.Service.SaveDraftAsync(scope.Context, new("SENTETIK-key"), Draft(claimId, null, amounts: ["3"]), default);
+            Assert.Equal(CommandOutcome.IdempotencyConflict, other.Outcome);
+        }
+        await using (var finance = run.Open(FinanceUser, Manage))
+        {
+            var foreignActor = await finance.Service.SaveDraftAsync(finance.Context, new("SENTETIK-key"), Draft(claimId, null), default);
+            Assert.Equal(CommandOutcome.IdempotencyConflict, foreignActor.Outcome);
+        }
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.ExpenseClaimCommands"));
+    }
+
+    private static SaveFinanceExpenseClaimDraftV1 Draft(Guid claimId, string? expected, Guid? costCenter = null, Guid? item = null,
+        bool receipt = false, string[]? amounts = null, ReadOutcome receiptOutcome = ReadOutcome.Found) =>
+        new(claimId, expected, null, Currency, "SENTETIK masraf", (amounts ?? ["12.5"]).Select(amount =>
+            new FinanceExpenseClaimLineInputV1(item ?? Item, costCenter ?? Line, new DateOnly(2026, 12, 1), amount, "SENTETIK satır",
+                receipt ? new FinanceExpenseClaimReceiptV1(Guid.NewGuid(), 1, receiptOutcome == ReadOutcome.Found ? Hash : new string('b', 64)) : null))
+            .ToArray());
+
+    private sealed class Run(string baseConnection, SqlServerRelationalApiFactory factory) : IAsyncDisposable
+    {
+        public ReadOutcome ReceiptOutcome { get; set; } = ReadOutcome.Found;
+
+        public static async Task<Run> StartAsync()
+        {
+            var connection = Environment.GetEnvironmentVariable(SqlServerRelationalAcceptanceTests.ConnectionStringEnvironmentVariable)!;
+            var factory = new SqlServerRelationalApiFactory(connection);
+            var run = new Run(connection, factory);
+            using var client = factory.CreateClient(); using var health = await client.GetAsync("/health/live"); health.EnsureSuccessStatusCode();
+            await using var scope = run.Open(ClerkUser); await scope.Db.Database.MigrateAsync(); return run;
+        }
+
+        public Scope Open(Guid actor, string? permission = null, Guid? companyId = null)
+        {
+            var company = new CompanyContext(); company.Set(companyId ?? Company);
+            var collector = new AuditEventCollector(); var user = new User(actor.ToString("D"), company.CompanyId);
+            var options = new DbContextOptionsBuilder<FinanceDbContext>().UseSqlServer(factory.DatabaseConnectionString,
+                sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", FinanceDbContext.Schema))
+                .AddInterceptors(new AuditSaveChangesInterceptor(collector, company)).Options;
+            var db = new FinanceDbContext(options, company);
+            var permissions = new FinancePermissionPort(new Authority(permission), company, user);
+            var context = new FinanceContext(company.CompanyId, user.UserId, "SENTETIK-expense-claim", null);
+            var service = new FinanceExpenseClaimServiceV1(db, company, user, permissions, new Employees(), new Receipts(this),
+                new Catalog(), new CostCenters(), new Profiles(company.CompanyId), [new(Currency, "TRY", "SENTETIK")], collector,
+                Correlation(), TimeProvider.System);
+            return new(db, context, service);
+        }
+
+        public async Task<T> ScalarAsync<T>(string sql)
+        { await using var connection = new SqlConnection(factory.DatabaseConnectionString); await connection.OpenAsync();
+          await using var command = new SqlCommand(sql, connection); return (T)(await command.ExecuteScalarAsync())!; }
+
+        public async Task ExecuteAsync(string sql)
+        { await using var connection = new SqlConnection(factory.DatabaseConnectionString); await connection.OpenAsync();
+          await using var command = new SqlCommand(sql, connection); await command.ExecuteNonQueryAsync(); }
+
+        public async ValueTask DisposeAsync()
+        {
+            await factory.DisposeAsync(); SqlConnection.ClearAllPools();
+            await using var connection = new SqlConnection(baseConnection); await connection.OpenAsync();
+            await using var command = connection.CreateCommand();
+            command.CommandText = $"IF DB_ID(N'{factory.DatabaseName}') IS NOT NULL BEGIN ALTER DATABASE [{factory.DatabaseName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{factory.DatabaseName}]; END;";
+            await command.ExecuteNonQueryAsync();
+        }
+    }
+
+    private static CorrelationContext Correlation()
+    {
+        var correlation = new CorrelationContext();
+        correlation.Set("SENTETIK-expense-claim", null, "Web", null, null);
+        return correlation;
+    }
+
+    private sealed record Scope(FinanceDbContext Db, FinanceContext Context, FinanceExpenseClaimServiceV1 Service) : IAsyncDisposable
+    { public ValueTask DisposeAsync() => Db.DisposeAsync(); }
+
+    private sealed class User(string actor, Guid company) : ICurrentUser
+    {
+        public bool IsAuthenticated => true; public string UserId => actor;
+        public IReadOnlySet<Guid> AllowedCompanyIds { get; } = new HashSet<Guid> { company };
+        public bool CanAccessCompany(Guid value) => value == company;
+    }
+
+    private sealed class Authority(string? granted) : IErpAuthorityRevalidationService
+    {
+        public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken token = default) =>
+            Task.FromResult(permission == granted
+                ? new PermissionScope(true, true, new HashSet<string> { "SENTETIK" }, new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>())
+                : PermissionScope.Denied);
+    }
+
+    private sealed class Employees : IFinanceExpenseClaimEmployeePortV1
+    {
+        private static readonly FinanceExpenseClaimEmployeeV1[] All =
+            [new(Clerk, "SENTETIK-1", "SENTETIK Çalışan", ClerkUser, true), new(Colleague, "SENTETIK-2", "SENTETIK İkinci", OtherUser, true)];
+
+        public Task<FinanceExpenseClaimEmployeeAnswerV1> GetAsync(Guid companyId, Guid employeeId, CancellationToken token) =>
+            Task.FromResult(companyId == Company && All.SingleOrDefault(x => x.Id == employeeId) is { } found
+                ? new FinanceExpenseClaimEmployeeAnswerV1(FinanceExpenseClaimEmployeeOutcomeV1.Found, found)
+                : new FinanceExpenseClaimEmployeeAnswerV1(FinanceExpenseClaimEmployeeOutcomeV1.NotFound, null));
+
+        public Task<FinanceExpenseClaimEmployeeAnswerV1> FindByUserAsync(Guid companyId, Guid userId, CancellationToken token) =>
+            Task.FromResult(companyId == Company && All.SingleOrDefault(x => x.UserId == userId) is { } found
+                ? new FinanceExpenseClaimEmployeeAnswerV1(FinanceExpenseClaimEmployeeOutcomeV1.Found, found)
+                : new FinanceExpenseClaimEmployeeAnswerV1(FinanceExpenseClaimEmployeeOutcomeV1.NotFound, null));
+
+        public Task<IReadOnlyList<FinanceExpenseClaimEmployeeV1>?> ListActiveAsync(Guid companyId, CancellationToken token) =>
+            Task.FromResult<IReadOnlyList<FinanceExpenseClaimEmployeeV1>?>(companyId == Company ? All : []);
+    }
+
+    private sealed class Receipts(Run run) : IFinanceExpenseClaimReceiptPortV1
+    {
+        public Task<ReadOutcome> CheckAsync(FinanceContext context, Guid claimId, FinanceExpenseClaimReceiptV1 receipt, CancellationToken token) =>
+            Task.FromResult(run.ReceiptOutcome);
+    }
+
+    private sealed class Catalog : IFinanceExpenseItemCatalog
+    {
+        public IReadOnlyList<ExpenseItemView> Items { get; } = [new(Item, "SENTETIK-ITEM")];
+
+        public Task<ReadResult<ExpenseItemCatalogView>> ReadAsync(FinanceContext context, CancellationToken token) =>
+            Task.FromResult(new ReadResult<ExpenseItemCatalogView>(ReadOutcome.Found, new(context.CompanyId, Items)));
+    }
+
+    private sealed class CostCenters : ISettingsCostCenterReaderV1
+    {
+        private static readonly SettingsCostCenterV1 LineCenter = new(Line, SettingsCostCenterLevelV1.Line, Department, "L1", "SENTETIK hat",
+            true, 1, SettingsCostCenterDepartmentKindV1.Production);
+
+        public Task<SettingsCostCenterLookupV1> GetAsync(Guid companyId, Guid costCenterId, CancellationToken token = default) =>
+            Task.FromResult(costCenterId == Line ? new SettingsCostCenterLookupV1(SettingsCostCenterLookupOutcomeV1.Found, LineCenter)
+                : costCenterId == Department ? new SettingsCostCenterLookupV1(SettingsCostCenterLookupOutcomeV1.Found,
+                    new(Department, SettingsCostCenterLevelV1.Department, null, "D1", "SENTETIK bölüm", true, 1, SettingsCostCenterDepartmentKindV1.Production))
+                : new SettingsCostCenterLookupV1(SettingsCostCenterLookupOutcomeV1.NotFound, null));
+
+        public Task<IReadOnlyList<SettingsCostCenterV1>?> ListActiveLinesAsync(Guid companyId, CancellationToken token = default) =>
+            Task.FromResult<IReadOnlyList<SettingsCostCenterV1>?>([LineCenter]);
+    }
+
+    private sealed class Profiles(Guid company) : ISettingsPrerequisiteProvider
+    {
+        private static readonly Guid ProfileId = Guid.Parse("f3850000-0000-4000-8000-000000000031");
+
+        public Task<MoneyProfileV1> GetMoneyProfileAsync(Guid currencyId, string operation, DateOnly effectiveOn, CancellationToken token = default) =>
+            currencyId == Currency && operation == FinanceExpenseClaimMoneyV1.Operation
+                ? Task.FromResult(new MoneyProfileV1(company, currencyId, "TRY", operation, new(ProfileId, 1), 2, true, new(2026, 1, 1), null))
+                : throw new SettingsPrerequisiteException("settings_provider_unavailable");
+
+        public Task<UnitProfileV1> GetUnitProfileAsync(Guid unitId, DateOnly effectiveOn, CancellationToken token = default) => throw new NotSupportedException();
+
+        public Task<PeriodEligibilityV1> GetPeriodEligibilityAsync(string operation, DateOnly occurredOn, DateOnly? valueOn, CancellationToken token = default) => throw new NotSupportedException();
+    }
+}

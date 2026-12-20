@@ -3122,7 +3122,7 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("CK_ExpenseClaimLines_Identity", "[CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [ClaimId] <> '00000000-0000-0000-0000-000000000000' AND [ExpenseItemId] <> '00000000-0000-0000-0000-000000000000' AND [CostCenterId] <> '00000000-0000-0000-0000-000000000000' AND [Revision] >= 1 AND [LineNo] >= 1");
 
-                            t.HasCheckConstraint("CK_ExpenseClaimLines_Receipt", "([ReceiptDocumentId] IS NULL AND [ReceiptVersionNo] IS NULL AND [ReceiptSha256] IS NULL) OR ([ReceiptDocumentId] IS NOT NULL AND [ReceiptDocumentId] <> '00000000-0000-0000-0000-000000000000' AND [ReceiptVersionNo] >= 1 AND LEN([ReceiptSha256]) = 64)");
+                            t.HasCheckConstraint("CK_ExpenseClaimLines_Receipt", "([ReceiptDocumentId] IS NULL AND [ReceiptVersionNo] IS NULL AND [ReceiptSha256] IS NULL) OR ([ReceiptDocumentId] IS NOT NULL AND [ReceiptDocumentId] <> '00000000-0000-0000-0000-000000000000' AND [ReceiptVersionNo] IS NOT NULL AND [ReceiptVersionNo] >= 1 AND [ReceiptSha256] IS NOT NULL AND LEN([ReceiptSha256]) = 64)");
 
                             t.HasCheckConstraint("CK_ExpenseClaimLines_Text", "LEN([AmountText]) > 0 AND LEN([ProfileId]) > 0 AND LEN([ProfileVersion]) > 0 AND LEN(LTRIM(RTRIM([Description]))) > 0");
                         });
@@ -3222,7 +3222,7 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("CK_ExpenseClaims_Version", "[Version] >= 1 AND [LinesRevision] >= 1");
 
-                            t.HasCheckConstraint("CK_ExpenseClaims_Withdrawn", "([Status] = 2 AND [WithdrawnBy] IS NOT NULL AND [WithdrawnAtUtc] IS NOT NULL AND LEN(LTRIM(RTRIM([WithdrawReason]))) > 0) OR ([Status] <> 2 AND [WithdrawnBy] IS NULL AND [WithdrawnAtUtc] IS NULL AND [WithdrawReason] IS NULL)");
+                            t.HasCheckConstraint("CK_ExpenseClaims_Withdrawn", "([Status] = 2 AND [WithdrawnBy] IS NOT NULL AND [WithdrawnAtUtc] IS NOT NULL AND [WithdrawReason] IS NOT NULL AND LEN(LTRIM(RTRIM([WithdrawReason]))) > 0) OR ([Status] <> 2 AND [WithdrawnBy] IS NULL AND [WithdrawnAtUtc] IS NULL AND [WithdrawReason] IS NULL)");
                         });
                 });
 

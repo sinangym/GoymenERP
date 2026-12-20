@@ -438,7 +438,10 @@ public sealed class FinanceExpenseClaimServiceV1(
             };
         }
 
-        if (!authority.CanSubmitOwn) return (Refused(CommandOutcome.Denied), null);
+        // Finance (Manage only) must name the employee; a person without Manage has only their own claims.
+        if (!authority.CanSubmitOwn)
+            return (authority.CanManage ? Refused(CommandOutcome.ValidationFailed, FinanceExpenseClaimCodesV1.EmployeeInvalid)
+                : Refused(CommandOutcome.Denied), null);
         var own = await OwnEmployeeAsync(context, cancellationToken);
         if (own.Outcome == FinanceExpenseClaimEmployeeOutcomeV1.Unavailable)
             return (Refused(CommandOutcome.Unavailable, FinanceExpenseClaimCodesV1.Unavailable), null);

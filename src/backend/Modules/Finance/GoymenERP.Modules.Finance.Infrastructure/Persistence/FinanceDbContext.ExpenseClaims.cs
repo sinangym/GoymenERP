@@ -36,7 +36,7 @@ public sealed partial class FinanceDbContext
                 + "OR ([Status] = 1 AND [SubmittedBy] IS NOT NULL AND [SubmittedAtUtc] IS NOT NULL) OR [Status] = 2");
             table.HasCheckConstraint("CK_ExpenseClaims_Withdrawn",
                 "([Status] = 2 AND [WithdrawnBy] IS NOT NULL AND [WithdrawnAtUtc] IS NOT NULL "
-                + "AND LEN(LTRIM(RTRIM([WithdrawReason]))) > 0) "
+                + "AND [WithdrawReason] IS NOT NULL AND LEN(LTRIM(RTRIM([WithdrawReason]))) > 0) "
                 + "OR ([Status] <> 2 AND [WithdrawnBy] IS NULL AND [WithdrawnAtUtc] IS NULL AND [WithdrawReason] IS NULL)");
         });
         claim.HasKey(x => x.Id);
@@ -68,7 +68,7 @@ public sealed partial class FinanceDbContext
             table.HasCheckConstraint("CK_ExpenseClaimLines_Receipt",
                 "([ReceiptDocumentId] IS NULL AND [ReceiptVersionNo] IS NULL AND [ReceiptSha256] IS NULL) "
                 + $"OR ([ReceiptDocumentId] IS NOT NULL AND [ReceiptDocumentId] <> {emptyGuid} "
-                + "AND [ReceiptVersionNo] >= 1 AND LEN([ReceiptSha256]) = 64)");
+                + "AND [ReceiptVersionNo] IS NOT NULL AND [ReceiptVersionNo] >= 1 AND [ReceiptSha256] IS NOT NULL AND LEN([ReceiptSha256]) = 64)");
         });
         line.HasKey(x => new { x.CompanyId, x.ClaimId, x.Revision, x.LineNo });
         line.Property(x => x.AmountText).HasMaxLength(64).IsUnicode(false).IsRequired();
@@ -109,5 +109,37 @@ public sealed partial class FinanceDbContext
         command.HasOne<OrganizationCompanyReference>().WithMany().HasForeignKey(x => x.CompanyId)
             .OnDelete(DeleteBehavior.Restrict);
         command.HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);
+    }
+
+    /// <summary>
+    /// A claim moves one version at a time: a draft revision (lines in a new revision equal to the new version), submit
+    /// (Draft → Submitted) or withdraw (Draft/Submitted → Withdrawn). Its identity, employee and preparer never change;
+    /// lines and command receipts are append-only; nothing is deleted.
+    /// </summary>
+    private void GuardExpenseClaims()
+    {
+        foreach (var entry in ChangeTracker.Entries<FinanceExpenseClaimRow>().Where(x => x.State == EntityState.Modified))
+        {
+            var from = entry.Property(x => x.Status).OriginalValue;
+            var to = entry.Entity.Status;
+            var oneStep = entry.Entity.Version == entry.Property(x => x.Version).OriginalValue + 1;
+            var revised = entry.Entity.LinesRevision != entry.Property(x => x.LinesRevision).OriginalValue;
+            var allowed = (from, to) switch
+            {
+                (FinanceExpenseClaimStatuses.Draft, FinanceExpenseClaimStatuses.Draft) => revised
+                    && entry.Entity.LinesRevision == entry.Entity.Version,
+                (FinanceExpenseClaimStatuses.Draft, FinanceExpenseClaimStatuses.Submitted)
+                    or (FinanceExpenseClaimStatuses.Draft, FinanceExpenseClaimStatuses.Withdrawn)
+                    or (FinanceExpenseClaimStatuses.Submitted, FinanceExpenseClaimStatuses.Withdrawn) => !revised,
+                _ => false,
+            };
+            if (!oneStep || !allowed)
+                throw new InvalidOperationException("Masraf beyanı yalnız taslak düzeltme, gönderme veya geri çekme adımıyla değişir.");
+        }
+
+        if (ChangeTracker.Entries<FinanceExpenseClaimRow>().Any(x => x.State == EntityState.Deleted)
+            || ChangeTracker.Entries<FinanceExpenseClaimLineRow>().Any(x => x.State is EntityState.Modified or EntityState.Deleted)
+            || ChangeTracker.Entries<FinanceExpenseClaimCommandRow>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
+            throw new InvalidOperationException("Masraf beyanı satırları ve komut kayıtları değişmez; beyan silinmez.");
     }
 }

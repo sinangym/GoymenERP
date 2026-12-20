@@ -45,7 +45,7 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                     table.CheckConstraint("CK_ExpenseClaims_Submitted", "([Status] = 0 AND [SubmittedBy] IS NULL AND [SubmittedAtUtc] IS NULL) OR ([Status] = 1 AND [SubmittedBy] IS NOT NULL AND [SubmittedAtUtc] IS NOT NULL) OR [Status] = 2");
                     table.CheckConstraint("CK_ExpenseClaims_Text", "LEN([TotalText]) > 0 AND LEN([PreparedBy]) > 0 AND LEN([LastSavedBy]) > 0 AND LEN(LTRIM(RTRIM([Description]))) > 0");
                     table.CheckConstraint("CK_ExpenseClaims_Version", "[Version] >= 1 AND [LinesRevision] >= 1");
-                    table.CheckConstraint("CK_ExpenseClaims_Withdrawn", "([Status] = 2 AND [WithdrawnBy] IS NOT NULL AND [WithdrawnAtUtc] IS NOT NULL AND LEN(LTRIM(RTRIM([WithdrawReason]))) > 0) OR ([Status] <> 2 AND [WithdrawnBy] IS NULL AND [WithdrawnAtUtc] IS NULL AND [WithdrawReason] IS NULL)");
+                    table.CheckConstraint("CK_ExpenseClaims_Withdrawn", "([Status] = 2 AND [WithdrawnBy] IS NOT NULL AND [WithdrawnAtUtc] IS NOT NULL AND [WithdrawReason] IS NOT NULL AND LEN(LTRIM(RTRIM([WithdrawReason]))) > 0) OR ([Status] <> 2 AND [WithdrawnBy] IS NULL AND [WithdrawnAtUtc] IS NULL AND [WithdrawReason] IS NULL)");
                     table.ForeignKey(
                         name: "FK_ExpenseClaims_Companies_CompanyId",
                         column: x => x.CompanyId,
@@ -116,7 +116,7 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                 {
                     table.PrimaryKey("PK_ExpenseClaimLines", x => new { x.CompanyId, x.ClaimId, x.Revision, x.LineNo });
                     table.CheckConstraint("CK_ExpenseClaimLines_Identity", "[CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [ClaimId] <> '00000000-0000-0000-0000-000000000000' AND [ExpenseItemId] <> '00000000-0000-0000-0000-000000000000' AND [CostCenterId] <> '00000000-0000-0000-0000-000000000000' AND [Revision] >= 1 AND [LineNo] >= 1");
-                    table.CheckConstraint("CK_ExpenseClaimLines_Receipt", "([ReceiptDocumentId] IS NULL AND [ReceiptVersionNo] IS NULL AND [ReceiptSha256] IS NULL) OR ([ReceiptDocumentId] IS NOT NULL AND [ReceiptDocumentId] <> '00000000-0000-0000-0000-000000000000' AND [ReceiptVersionNo] >= 1 AND LEN([ReceiptSha256]) = 64)");
+                    table.CheckConstraint("CK_ExpenseClaimLines_Receipt", "([ReceiptDocumentId] IS NULL AND [ReceiptVersionNo] IS NULL AND [ReceiptSha256] IS NULL) OR ([ReceiptDocumentId] IS NOT NULL AND [ReceiptDocumentId] <> '00000000-0000-0000-0000-000000000000' AND [ReceiptVersionNo] IS NOT NULL AND [ReceiptVersionNo] >= 1 AND [ReceiptSha256] IS NOT NULL AND LEN([ReceiptSha256]) = 64)");
                     table.CheckConstraint("CK_ExpenseClaimLines_Text", "LEN([AmountText]) > 0 AND LEN([ProfileId]) > 0 AND LEN([ProfileVersion]) > 0 AND LEN(LTRIM(RTRIM([Description]))) > 0");
                     table.ForeignKey(
                         name: "FK_ExpenseClaimLines_ExpenseClaims_CompanyId_ClaimId",
