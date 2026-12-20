@@ -400768,7 +400768,8 @@
           "Payment",
           "OffsetReceivable",
           "OffsetPayable",
-          "Endorsement"
+          "Endorsement",
+          "CompanyCardPayable"
         ]
       },
       "RealizedExchangeDifferenceStatusV1": {

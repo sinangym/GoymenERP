@@ -86,6 +86,8 @@ public sealed class FinanceRealizedExchangeCompletionService(
         var offsetPayable = FinanceRealizedExchangeDifferenceSources.OffsetPayable;
         var approvedOffset = FinancePartyOffsetStatuses.Approved;
         var endorsementSource = FinanceRealizedExchangeDifferenceSources.EndorsementAllocation;
+        var cardSource = FinanceRealizedExchangeDifferenceSources.CompanyCardPayable;
+        var cardRecorded = FinanceCompanyCardStates.SpendRecorded;
         // Pending, never superseded, and its allocation still active (a release, by the allocation command or by an invoice
         // cancellation, reverses the fact instead).
         var pendingQuery = dbContext.RealizedExchangeDifferences.AsNoTracking()
@@ -102,7 +104,11 @@ public sealed class FinanceRealizedExchangeCompletionService(
                         && dbContext.PartyOffsets.Any(o => o.Id == x.AllocationId && o.Status == approvedOffset))
                     // P2-f1d (FNS-D170): an endorsement allocation's pending fact, while that allocation is active.
                     || (x.SourceKind == endorsementSource
-                        && dbContext.CustomerInstrumentAllocations.Any(a => a.Id == x.AllocationId && a.Status == active))));
+                        && dbContext.CustomerInstrumentAllocations.Any(a => a.Id == x.AllocationId && a.Status == active))
+                    // KK-1c: a card-closed foreign payable's pending fact, while its card spend is recorded (a cancellation
+                    // reverses the fact instead).
+                    || (x.SourceKind == cardSource
+                        && dbContext.CompanyCardSpends.Any(s => s.Id == x.AllocationId && s.Status == cardRecorded))));
         var pendingCount = await pendingQuery.CountAsync(cancellationToken);
         var batch = await pendingQuery.OrderBy(x => x.CreatedAtUtc).ThenBy(x => x.Id)
             .Take(RealizedExchangeCompletionRules.MaximumPerCommand)

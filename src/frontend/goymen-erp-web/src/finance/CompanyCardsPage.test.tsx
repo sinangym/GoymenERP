@@ -150,6 +150,14 @@ describe('company card detail', () => {
       spentOn: '2026-12-19', documentReference: 'SENTETIK-SLIP', spenderUserId: 'SENTETIK-kisi', description: null })
     expect(body(posts(fetch)[1]!)).toEqual({ statementId: Statement, statementExpectedVersion: '1', expensePaymentId: Payment })
   })
+  it('offers the card-paid supplier invoice only with the card approval capability (KK-1c)', async () => {
+    shell.capabilities = ['finance.company-cards.workspace', 'finance.company-cards.record']
+    route(url => url.includes(`/company-cards/${Card}`) ? json(detail()) : json(workspace({ pendingProposals: [] })))
+    mount(); await openCard()
+    const kind = await screen.findByRole('combobox', { name: T.spendKind })
+    expect(within(kind).queryByRole('option', { name: T.spendKinds.payable })).toBeNull()
+    expect(within(kind).getByRole('option', { name: T.spendKinds.expense })).toBeTruthy()
+  })
   it('treats a success that names another spend as unknown and hides record controls without the record capability', async () => {
     route((url, init) => {
       if (init?.method === 'POST') return json(result({ spend: spend({ id: Proposal, status: 'Cancelled', cancelReason: 'x' }) }))

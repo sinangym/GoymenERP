@@ -244,6 +244,7 @@ internal static class FinanceRealizedExchangeReportTexts
         RealizedExchangeDifferenceSourceV1.OffsetPayable => "Mahsup (borç)",
         // P2-f1d (SINAN-CEVAP 7578572430 item 1): an endorsed customer instrument's allocation closed a receivable.
         RealizedExchangeDifferenceSourceV1.Endorsement => "Ciro",
+        RealizedExchangeDifferenceSourceV1.CompanyCardPayable => "Şirket kartı",
         _ => throw new InvalidOperationException("Unknown realized exchange difference source."),
     };
 
@@ -255,6 +256,7 @@ internal static class FinanceRealizedExchangeReportTexts
         RealizedExchangeDifferenceSourceV1.OffsetReceivable => "Alacak (mahsup)",
         RealizedExchangeDifferenceSourceV1.OffsetPayable => "Borç (mahsup)",
         RealizedExchangeDifferenceSourceV1.Endorsement => "Alacak (ciro)",
+        RealizedExchangeDifferenceSourceV1.CompanyCardPayable => "Borç (şirket kartı)",
         _ => throw new InvalidOperationException("Unknown realized exchange difference source."),
     };
 

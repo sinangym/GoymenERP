@@ -138,7 +138,9 @@ public sealed class FinanceCompanyCardServiceTests
         var refused = await run.Recorder.RecordPayableSpendAsync(run.RecorderContext, new("refused"), request, default);
         var expected = fault switch
         {
-            "receivable" or "currency" or "foreign" => FinanceCompanyCardCodesV1.PayableNotEligible,
+            "receivable" or "currency" => FinanceCompanyCardCodesV1.PayableNotEligible,
+            // KK-1c: a foreign payable closes by card only with its exchange difference; without the rate source it is refused.
+            "foreign" => FinanceCompanyCardCodesV1.RateSourceUnavailable,
             "exceeds" => FinanceCompanyCardCodesV1.PayableExceedsOutstanding,
             "stale" => FinanceCompanyCardCodesV1.VersionConflict,
             _ => FinanceCompanyCardCodesV1.PayableNotFound,
@@ -147,6 +149,24 @@ public sealed class FinanceCompanyCardServiceTests
         run.Db.ChangeTracker.Clear();
         Assert.Empty(await run.Db.CompanyCardSpends.ToArrayAsync());
         if (fault != "missing") Assert.Equal(1L, (await run.Db.OpenItems.SingleAsync(x => x.Id == item)).Version);
+    }
+
+    [Fact]
+    public async Task Closing_a_payable_by_card_needs_the_card_approval_permission_too()
+    {
+        // KK-1c (SINAN-CEVAP Issue #1189 7876968218 item 1, option B): the record permission alone does not close a payable.
+        await using var run = new Run();
+        var card = await run.OpenCardAsync("1000.00");
+        var item = await run.SeedPayableAsync("100.00");
+        var refused = await run.RecorderWith(FinanceAction.ApproveCompanyCard).RecordPayableSpendAsync(run.RecorderContext,
+            new("no-approval"), run.PayableSpend(card, item, "100.00", "1"), default);
+        Assert.Equal(CommandOutcome.Denied, refused.Outcome);
+        run.Db.ChangeTracker.Clear();
+        Assert.Empty(await run.Db.CompanyCardSpends.ToArrayAsync());
+        Assert.Equal(1L, (await run.Db.OpenItems.SingleAsync(x => x.Id == item)).Version);
+        var reader = (await run.RecorderWith(FinanceAction.ApproveCompanyCard).CardAsync(run.RecorderContext, card, default)).Resource!;
+        Assert.Empty(reader.PayableItems);
+        Assert.NotEmpty(reader.ExpenseItems);
     }
 
     [Fact]

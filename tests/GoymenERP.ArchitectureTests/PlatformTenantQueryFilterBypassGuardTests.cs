@@ -421,7 +421,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // FNS-D201 (E-41): +1 DBS payment line SQL fact, ordinal-sorted (919ab6da -> b140d25f).
                 // FNS-D201 (E-42): +1 company card statement payment SQL fact, ordinal-sorted (b140d25f -> 1efb2d8d).
                 // KK-1b: +1 company card supplier invoice payment SQL fact, ordinal-sorted (1efb2d8d -> 77034dfc).
-                "77034dfce62a153770627180ba35d7e3a8fcc43bb9fc2f5cd971ee148a898c59",
+                // KK-1c: +1 card-closed foreign payable exchange difference SQL fact, ordinal-sorted (77034dfc -> a8ace985).
+                "a8ace985d1226bf1a8f9eaece6119a9e90360b83b3b872314db720c714802cb2",
 
             // identity
             // SY-01/SY-02: +2 IdentityAccessViewSqlServerRelationalAcceptanceTests facts (b159330c… -> a521143a…).
@@ -2674,7 +2675,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // port); no database API added; measured on the tren-13 tree (566b7e2e -> 859657cd; base 8c810af3).
                         // FNS-D201 (E-42): the company card service registration (expense item catalog port); no database API added (859657cd -> 2bf65870).
                         // KK-1b: the card service also receives the host's record period rule; no database API added (2bf65870 -> 50d076c4).
-                        "50d076c43c7fdf54d5148f42f21462aa79a2bce9a423f35c6a39d8723672e04b",
+                        // KK-1c: the card service also receives the Settings TRY rate source; no database API added (50d076c4 -> 58021ddb).
+                        "58021ddb4094687d1e2b4f7c3b64dd271e18e53ec92f30589fe4ab5c06dbc4dd",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["EnsureCreatedAsync"] = 1,
@@ -2776,9 +2778,13 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // KK-1b: a supplier invoice paid by card closes the payable in the same save; SqlClient count unchanged (0fabe83a -> 13bb3c4a; #1492 B P3-2 foreign payable refused, A P3 stale DBS assignment).
                         // KK-2: the workspace adds the candidate currencies and payment accounts, the card detail its record
                         // candidates (read-only LINQ, same rules as the commands); SqlClient count unchanged (13bb3c4a -> 7206e6c7).
-                        // #1495 review B P2-1: a slip refuses the card statement payment type; A/B P3: the named payment accounts
-                        // are read apart from the capped eligible list; SqlClient count unchanged (7206e6c7 -> 742f3f30).
-                        "742f3f30a51f028905692b7b3192d41d14f8dacbf4af69702f60d355eb5ecd8b",
+                        // KK-1c: a payable closing also needs the approval permission and a foreign payable records its realized
+                        // exchange difference (reversed on cancellation); SqlClient count unchanged (7206e6c7 -> fb4610a6).
+                        // #1495 review B P2-1 / A-B P3 merged from KK-2 (slip refuses the statement payment type; named payment
+                        // accounts read apart); measured on the merged file; SqlClient count unchanged (fb4610a6 -> a5b06f0c).
+                        // #1496 review A P3: the approval permission is measured again before the save; SqlClient count unchanged
+                        // (a5b06f0c -> 80dbd225).
+                        "80dbd225cc14fc7ff670ab16466194feebba840d9c99cbeb8c3423211e0ddff3",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1
@@ -7373,6 +7379,10 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // refuses (52592, used by no other migration) while any of their rows exists (forward fix).
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261219194744_AddCompanyCards.cs"] =
                     new("b6aaf658da427c0703485b5371025912da2bcead0a81fe9e7c1dc06a1f6cf960", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
+                // FNS-D201 KK-1c: a card-closed foreign payable's exchange difference is source kind 6 (check widened, DDL Up); the
+                // Down refuses (52595, used by no other migration) while such a fact exists (forward fix).
+                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261220011929_AddCompanyCardPayableExchangeDifferences.cs"] =
+                    new("06f78b1a37aa855317f417103d28e894d6a48a0e410e0d96c8c875047bd6d828", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // FNS-D201 KK-1b: a company card spend names the supplier payable it closes (DDL Up); the Down refuses (52594, used
                 // by no other migration) while such a spend exists (forward fix).
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261219214918_AddCompanyCardPayableSpends.cs"] =

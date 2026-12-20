@@ -332,7 +332,7 @@ public sealed class CustomerInstrumentPersistenceModelTests
         var facts = design.FindEntityType(typeof(FinanceRealizedExchangeDifferenceRow))!;
         Assert.Contains(facts.GetCheckConstraints(), check => check.Name == "CK_RealizedExchangeDifferences_Shape"
             && check.Sql == FinanceDbContext.RealizedExchangeDifferenceCheck
-            && check.Sql!.StartsWith("[SourceKind] IN (1, 2, 3, 4, 5) ", StringComparison.Ordinal));
+            && check.Sql!.StartsWith("[SourceKind] IN (1, 2, 3, 4, 5, 6) ", StringComparison.Ordinal));
 
         var migration = new AddEndorsementAllocationFxAndTransfer();
         Assert.Empty(migration.UpOperations.OfType<SqlOperation>());

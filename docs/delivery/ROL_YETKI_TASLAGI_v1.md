@@ -714,7 +714,7 @@ Kayıtlı izinlerin eşlik tablosuna eklenmesidir. v1.4.6'da sekiz satırın rol
 | `finance.company-cards.read` | · | · | · | · | · | · | · | · | · | · | · | + | + | · | · | · | ÖNERİ | FNS-D201 (E-42) şirket kredi kartları, limit/kullanım, harcama fişleri ve ekstreleri okuma. Öneri; grant insan kapısıdır. |
 | `finance.company-cards.propose` | · | · | · | · | · | · | · | · | · | · | · | + | · | · | · | · | ÖNERİ | FNS-D201 (E-42) şirket kartı açma, limit değiştirme ve kapatma önerisi; hazırlayan onaylayamaz (servis zorlar). Öneri; grant insan kapısıdır. |
 | `finance.company-cards.approve` | K | · | · | · | · | · | · | · | · | · | · | · | K | · | · | · | ÖNERİ | FNS-D201 (E-42) şirket kartı önerisini onaylama/reddetme (DBS ile aynı dört göz biçimi, SINAN-CEVAP #1189). Öneri; grant insan kapısıdır. |
-| `finance.company-cards.record` | · | · | · | · | · | · | · | · | · | · | · | + | · | · | · | · | ÖNERİ | FNS-D201 (E-42) kart harcama fişi kaydı/iptali, ekstre oluşturma ve ekstreye kayıtlı banka masraf ödemesi bağlama. KK-1b: aynı izin kartla ödenen tedarikçi faturasını kaydeder ve tedarikçinin açık borcunu tek kişiyle kapatır (para hareketi yok; dört göz sorusu NEEDS-SINAN #1189 7876520808). Öneri; grant insan kapısıdır. |
+| `finance.company-cards.record` | · | · | · | · | · | · | · | · | · | · | · | + | · | · | · | · | ÖNERİ | FNS-D201 (E-42) kart harcama fişi kaydı/iptali, ekstre oluşturma ve ekstreye kayıtlı banka masraf ödemesi bağlama. KK-1b/KK-1c: kartla ödenen tedarikçi faturasını kapatmak bu izinle birlikte finance.company-cards.approve da ister (SINAN-CEVAP #1189 7876968218 madde 1, seçenek B; kaydı tek kişi girer). Öneri; grant insan kapısıdır. |
 
 ### 2.4 v1.4 eklemeleri (ROL-D24, ROL-D25; öneri, atama insan kapısı)
 

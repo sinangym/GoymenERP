@@ -16384,7 +16384,7 @@ public sealed partial class OpenApiContractGenerationTests
                 ("pending", "type:array;items:ref:RealizedExchangeDifferenceLineV1"),
                 ("reversed", "type:array;items:ref:RealizedExchangeDifferenceLineV1"),
                 ("to", "type:string;format:date")),
-            ["RealizedExchangeDifferenceSourceV1"] = ScalarSchema("enum:Receipt|Payment|OffsetReceivable|OffsetPayable|Endorsement"),
+            ["RealizedExchangeDifferenceSourceV1"] = ScalarSchema("enum:Receipt|Payment|OffsetReceivable|OffsetPayable|Endorsement|CompanyCardPayable"),
             ["RealizedExchangeDifferenceStatusV1"] = ScalarSchema("enum:Calculated|Pending|BaseUnknown|Rounding"),
             ["RealizedExchangeCompletionResultV1"] = ObjectSchema(["outcome", "settlementDay", "completed", "stillPending", "isReplay", "originalCorrelationId", "issues"],
                 ("completed", "type:integer|string;format:int32"),

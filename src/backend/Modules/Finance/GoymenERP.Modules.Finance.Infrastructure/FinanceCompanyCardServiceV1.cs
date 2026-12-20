@@ -42,7 +42,8 @@ public sealed class FinanceCompanyCardServiceV1(
     FinanceCompanyCardEnvelopes envelopes,
     TimeProvider clock,
     IAuditTransactionWriterV1? auditOwner = null,
-    IFinanceRecordPeriodRule? periods = null) : IFinanceCompanyCardServiceV1
+    IFinanceRecordPeriodRule? periods = null,
+    IFinanceTryRateSourceV1? rates = null) : IFinanceCompanyCardServiceV1
 {
     public const string ProposeCommand = "finance.company-cards.propose";
     public const string ApproveCommand = "finance.company-cards.approve";
@@ -178,13 +179,15 @@ public sealed class FinanceCompanyCardServiceV1(
         var paymentViews = payments.Take(maximum).Select(x => new FinanceCompanyCardStatementPaymentCandidateV1(x.Id, x.AmountText,
             x.OccurredOn, x.RecordedAtUtc!.Value, x.Reference)).ToArray();
         var payableViews = new List<FinanceCompanyCardPayableItemV1>();
-        if (card.Status == FinanceCompanyCardStates.CardActive && await Allowed(FinanceAction.ReadPartyLedger)
-            && await Allowed(FinanceAction.ReadPartyLedgerAmount))
+        // KK-1c: closing a payable by card also needs the card approval permission (SINAN-CEVAP 7876968218 item 1).
+        var fx = rates is not null && rates.TryCurrencyId != Guid.Empty;
+        if (card.Status == FinanceCompanyCardStates.CardActive && await Allowed(FinanceAction.ApproveCompanyCard)
+            && await Allowed(FinanceAction.ReadPartyLedger) && await Allowed(FinanceAction.ReadPartyLedgerAmount))
         {
-            // The PayableSpendCoreAsync rules: an open native payable in the card currency with its day, not transferred and with
+            // The PayableSpendCoreAsync rules: an open payable in the card currency (a foreign one only with the rate source) with its day, not transferred and with
             // no live DBS assignment.
             var rows = await database.OpenItems.AsNoTracking().Where(x => x.Direction == FinanceOpenItemDirectionCodes.Payable
-                    && x.Status == FinanceOpenItemStatuses.Open && x.CurrencyId == card.CurrencyId && x.ExchangeRateText == null
+                    && x.Status == FinanceOpenItemStatuses.Open && x.CurrencyId == card.CurrencyId && (fx || x.ExchangeRateText == null)
                     && x.EconomicDate != null
                     && !database.PartyBalanceAssignments.Any(a => a.Kind == FinanceBalanceAssignmentKinds.OpenItem && a.SourceId == x.Id)
                     && !database.DbsAssignments.Any(a => a.OpenItemId == x.Id && (a.Status == FinanceDbsStates.AssignmentOpen
@@ -235,6 +238,9 @@ public sealed class FinanceCompanyCardServiceV1(
         RecordFinanceCompanyCardPayableSpendV1 request, CancellationToken cancellationToken)
     {
         if (await FenceAsync(context, FinanceAction.RecordCompanyCard, cancellationToken) is { } refusal) return Refused(context, refusal);
+        // KK-1c (SINAN-CEVAP Issue #1189 7876968218 item 1, option B): closing a supplier payable by card also needs the card
+        // approval permission; one person enters it, and a cancellation restores the payable.
+        if (await FenceAsync(context, FinanceAction.ApproveCompanyCard, cancellationToken) is { } approval) return Refused(context, approval);
         if (!Key(metadata) || request is null || request.SpendId == Guid.Empty || request.CardId == Guid.Empty
             || request.SpentOn == default || !Amount(request.Amount) || !FreeText(request.DocumentReference, ReferenceMaximumLength)
             || !Text(request.SpenderUserId, IdentityMaximumLength) || request.PayableOpenItemId == Guid.Empty
@@ -502,12 +508,14 @@ public sealed class FinanceCompanyCardServiceV1(
         if (item.Version != expected)
             return await TerminalAsync(context, metadata, PayableSpendCommand, payload, FinanceAction.RecordCompanyCard,
                 Refused(context, CommandOutcome.VersionConflict, FinanceCompanyCardCodesV1.VersionConflict), cancellationToken);
-        // #1492 review B P3-2: a foreign-currency payable (one carrying its booking rate) is not closed by card: the realized
-        // exchange difference of a card closing is not decided (NEEDS-SINAN), so it is refused rather than silently dropped.
         if (item.Direction != FinanceOpenItemDirectionCodes.Payable || item.Status != FinanceOpenItemStatuses.Open
-            || item.CurrencyId != card.CurrencyId || item.ExchangeRateText is not null
-            || item.EconomicDate is not { } itemDay || request.SpentOn < itemDay)
+            || item.CurrencyId != card.CurrencyId || item.EconomicDate is not { } itemDay || request.SpentOn < itemDay)
             return Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.PayableNotEligible);
+        // KK-1c (SINAN-CEVAP Issue #1189 7876968218 item 2, option A): a foreign payable closes by a card in its currency with
+        // its realized exchange difference at the spend day's TCMB rate (the offset rule, FinanceRealizedExchangeDifferences);
+        // without the Settings rate source that difference cannot be named, so the closing is refused (fail-closed).
+        if (item.ExchangeRateText is not null && (rates is null || rates.TryCurrencyId == Guid.Empty))
+            return Refused(context, CommandOutcome.Unavailable, FinanceCompanyCardCodesV1.RateSourceUnavailable);
         var amount = Parsed(request.Amount);
         if (!FinanceExactDecimalText.TryParseNonNegative(item.OutstandingAmountText, out var outstanding))
             return Refused(context, CommandOutcome.Unavailable, FinanceCompanyCardCodesV1.Unavailable);
@@ -528,6 +536,10 @@ public sealed class FinanceCompanyCardServiceV1(
         if (await PeriodAsync(context, request.SpentOn, now, cancellationToken) is { } closed) return closed;
         var itemVersionBefore = item.Version;
         var itemBefore = item.OutstandingAmountText;
+        if (await FinanceRealizedExchangeDifferences.RecordAsync(rates, FinanceRealizedExchangeDifferenceSources.CompanyCardPayable,
+                context.CompanyId, request.SpendId, item, item.PartyId, item.CompanyAccountId, amount.Text, request.SpentOn,
+                request.SpentOn, context.ActorId, now, cancellationToken) is { } fact)
+            database.RealizedExchangeDifferences.Add(fact);
         Adjust(item, outstanding.Subtract(amount), context.ActorId, now);
         var row = new FinanceCompanyCardSpendRow
         {
@@ -549,6 +561,12 @@ public sealed class FinanceCompanyCardServiceV1(
             cardView.ExceedsLimit
                 ? "Tedarikçi faturası kartla ödendi; borç karta geçti, para hareketi yok; kart limiti aşıldı (uyarı)"
                 : "Tedarikçi faturası kartla ödendi; borç karta geçti, para hareketi yok");
+        // #1496 review A P3: the approval permission is measured again right before the save, like the record permission.
+        if (await FenceAsync(context, FinanceAction.ApproveCompanyCard, cancellationToken) is { } revoked)
+        {
+            database.ChangeTracker.Clear();
+            return Refused(context, revoked);
+        }
         return await SaveAsync(context, metadata, PayableSpendCommand, payload, FinanceAction.RecordCompanyCard, result, cancellationToken);
     }
 
@@ -613,6 +631,10 @@ public sealed class FinanceCompanyCardServiceV1(
             if (await PeriodAsync(context, today, now, cancellationToken) is { } closed) return closed;
             Adjust(item, restored, context.ActorId, now);
             row.CancelledOn = today;
+            // KK-1c: the closing's exchange difference is reversed on the cancellation day (nothing is updated or deleted).
+            if (await FinanceRealizedExchangeDifferences.ReverseAsync(database, FinanceRealizedExchangeDifferenceSources.CompanyCardPayable,
+                    row.Id, today, context.ActorId, now, cancellationToken) is { } reversal)
+                database.RealizedExchangeDifferences.Add(reversal);
         }
         row.Status = FinanceCompanyCardStates.SpendCancelled;
         row.CancelReason = request.Reason;

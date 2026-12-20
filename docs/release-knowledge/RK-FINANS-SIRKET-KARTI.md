@@ -31,7 +31,10 @@ tahsil ettiğinde ödeme ekstre ödemesiyle kaydedilir. Bu harcama ekstreye fiş
 ikinci kez gider sayılmaz. Tedarikçinin cari ekstresinde "Şirket kartıyla ödendi" satırı görünür. Ekstreye girmemiş
 bir kart ödemesi iptal edilirse tedarikçinin borcu iptal günüyle geri gelir. Kartla ödenmiş bir faturanın iptali ve
 bakiye devri bu ekranlardan yapılamaz (kart ödemesi iptal edilmiş olsa da; düzeltme iade faturasıyla yapılır). Dövizli
-tedarikçi borcu şimdilik kartla ödenemez; tedarikçi borcunun devredilmiş ya da DBS'ye yansıtılmış kalemi kartla ödenemez.
+tedarikçi borcu aynı dövizdeki kartla kapatılabilir; kapanışta gerçekleşen kur farkı cari mahsuptaki kuralla, harcama günü
+TCMB döviz satış kuruyla hesaplanıp kaydedilir ve kur farkı raporunda "Şirket kartı" kaynağıyla görünür; kart ödemesi iptal
+edilirse kur farkı da ters kayıtla geri alınır. Kartın borcu dövizli kalır. Tedarikçi borcunun devredilmiş ya da DBS'ye
+yansıtılmış kalemi kartla ödenemez. Kartla fatura kapatmak için kayıt yetkisinin yanında kart onay yetkisi de gerekir.
 
 Kesim günü, son ödeme günü kuralı ve gecikme uygulaması henüz karara bağlanmadı; ekstre tarihleri her ekstrede elle girilir.
 

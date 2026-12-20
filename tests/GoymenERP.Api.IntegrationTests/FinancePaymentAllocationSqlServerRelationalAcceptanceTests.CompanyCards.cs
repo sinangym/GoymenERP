@@ -2,6 +2,7 @@ using GoymenERP.Modules.Finance.Contracts;
 using GoymenERP.Modules.Finance.Infrastructure;
 using GoymenERP.Modules.Finance.Infrastructure.Persistence;
 using GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations;
+using GoymenERP.Modules.Settings.Application.Contracts.V1;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
 
@@ -82,18 +83,71 @@ public sealed partial class FinancePaymentAllocationSqlServerRelationalAcceptanc
         Assert.Equal(52594, refused.Number);
     }
 
+    [SqlServerFact]
+    public async Task A_foreign_supplier_invoice_paid_by_a_card_in_its_currency_records_its_realized_difference_and_the_cancellation_reverses_it()
+    {
+        // KK-1c (FNS-D201; SINAN-CEVAP Issue #1189 7876968218 item 2): actual admission of a USD purchase invoice at 36.00; a USD
+        // company card pays 100.00 of it on a day the synthetic TCMB rate is 35. The payable closes, the realized difference
+        // (gain 100.00 TL, the offset rule) is recorded in the same save, no money event is written and the card debt stays in
+        // USD. Cancelling the card payment restores the payable and reverses the difference; the widened check's Down refuses.
+        await using var run = await Run.StartAsync();
+        var guard = Assert.IsType<SqlOperation>(new AddCompanyCardPayableExchangeDifferences().DownOperations[0]).Sql;
+        await run.ScalarAsync<int>(guard + "\nSELECT 1;");
+        var item = (await run.AdmitForeignAsync(FinanceInvoiceProducerV1.Purchasing, "100.00", "36.00", "3600.00",
+            new DateOnly(2026, 11, 1))).Installments[0].OpenItemId;
+        var card = await run.OpenCompanyCardAsync(FxDollar);
+        var offered = Assert.Single((await run.CardAsync(Actor, (cards, context) => cards.CardAsync(context, card,
+            CancellationToken.None))).Resource!.PayableItems, x => x.OpenItemId == item);
+        Assert.Equal("100.00", offered.OutstandingAmount);
+
+        var spend = new RecordFinanceCompanyCardPayableSpendV1(Guid.NewGuid(), card, new DateOnly(2026, 11, 20), "100.00",
+            "SENTETIK-USD-FATURA", "SENTETIK-harcayan", item, "1", null);
+        var paid = await run.CardAsync(Actor, (cards, context) => cards.RecordPayableSpendAsync(context, new CommandMetadata("kk1c-pay"),
+            spend, CancellationToken.None));
+        Assert.Equal((CommandOutcome.Succeeded, "100.00"), (paid.Outcome, paid.Card!.UsedAmount));
+        Assert.Equal(1, await run.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM finance.RealizedExchangeDifferences WHERE AllocationId = @id AND SourceKind = 6 AND EventKind = 1 "
+            + "AND OpenItemId = @item AND SettlementDay = '2026-11-20' AND BaseTryText = '3600.00' AND SettledTryText = '3500.00' "
+            + "AND Effect = 1 AND DifferenceText = '100.00' AND State = 1", ("@id", spend.SpendId), ("@item", item)));
+        Assert.Equal(1, await run.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM finance.OpenItems WHERE Id = @id AND Status = 2 AND OutstandingAmountText = '0.00'",
+            ("@id", item)));
+        Assert.Equal(0, await run.ScalarAsync<int>(
+            "SELECT (SELECT COUNT(*) FROM finance.MoneyEvents) + (SELECT COUNT(*) FROM finance.OutgoingMoneyEvents)"));
+        var refused = await Assert.ThrowsAsync<SqlException>(() => run.ScalarAsync<int>(guard + "\nSELECT 1;"));
+        Assert.Equal(52595, refused.Number);
+
+        var undone = await run.CardAsync(Actor, (cards, context) => cards.CancelSpendAsync(context, new CommandMetadata("kk1c-undo"),
+            spend.SpendId, new("1", "SENTETIK iptal"), CancellationToken.None));
+        Assert.Equal(CommandOutcome.Succeeded, undone.Outcome);
+        Assert.Equal(1, await run.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM finance.RealizedExchangeDifferences r JOIN finance.RealizedExchangeDifferences o ON r.ReversesId = o.Id "
+            + "WHERE r.AllocationId = @id AND r.SourceKind = 6 AND r.EventKind = 2 AND o.EventKind = 1 AND r.DifferenceText = '100.00'",
+            ("@id", spend.SpendId)));
+        Assert.Equal(1, await run.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM finance.OpenItems WHERE Id = @id AND Status = 1 AND OutstandingAmountText = '100.00'", ("@id", item)));
+    }
+
+    private sealed class CardFxCurrencies : ISettingsMoneyCandidateReaderV2
+    {
+        public Task<IReadOnlyList<MoneyCurrencyCandidateV1>> GetMoneyCurrencyCandidatesAsync(string operation,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<MoneyCurrencyCandidateV1>>([new(Lira, "TRY", "Türk lirası"), new(FxDollar, "USD", "ABD doları")]);
+    }
+
     private sealed partial class Run
     {
-        public async Task<Guid> OpenCompanyCardAsync()
+        public async Task<Guid> OpenCompanyCardAsync(Guid? currency = null)
         {
+            var cardCurrency = currency ?? Lira;
             var account = Guid.NewGuid();
             await ScalarAsync<int>(
                 "INSERT INTO finance.BankAccounts (Id, CompanyId, CurrencyId, DisplayName, MoneyMovementEligible, Iban, Status, Version, "
                 + "ProposedBy, ProposedAtUtc, ApprovedBy, ApprovedAtUtc, UpdatedAtUtc) VALUES (@id, @c, @cur, N'SENTETIK kart hesabı', 1, "
                 + "N'TR330006100519786457841326', 2, 2, N'SENTETIK-p', SYSDATETIMEOFFSET(), N'SENTETIK-a', SYSDATETIMEOFFSET(), "
-                + "SYSDATETIMEOFFSET()); SELECT 1;", ("@id", account), ("@c", CompanyA), ("@cur", Lira));
+                + "SYSDATETIMEOFFSET()); SELECT 1;", ("@id", account), ("@c", CompanyA), ("@cur", cardCurrency));
             var open = new ProposeFinanceCompanyCardV1(Guid.NewGuid(), FinanceCompanyCardProposalKindV1.Open, Guid.NewGuid(), null,
-                Guid.NewGuid(), Guid.NewGuid(), account, "SENTETIK şirket kartı", "4321", Lira, "1000.00", "SENTETIK kart açılışı");
+                Guid.NewGuid(), Guid.NewGuid(), account, "SENTETIK şirket kartı", "4321", cardCurrency, "1000.00", "SENTETIK kart açılışı");
             Assert.Equal(CommandOutcome.Succeeded, (await CardAsync(Actor, (cards, context) => cards.ProposeAsync(context,
                 new CommandMetadata("kk1b-card-open"), open, CancellationToken.None))).Outcome);
             Assert.Equal(CommandOutcome.Succeeded, (await CardAsync(DbsApprover, (cards, context) => cards.ApproveAsync(context,
@@ -110,8 +164,8 @@ public sealed partial class FinancePaymentAllocationSqlServerRelationalAcceptanc
                 new(FinanceCompanyCardPermissionsV1.Approve, ["SENTETIK-FINANCE"], "Web"),
                 new(FinanceCompanyCardPermissionsV1.Record, ["SENTETIK-FINANCE"], "Web"));
             var service = new FinanceCompanyCardServiceV1(dbContext, companyContext, new FixedCurrentUser(actor, CompanyA),
-                new OffsetPermissions(), new DbsCurrencies(), new DbsParties(), new SingleExpenseItemCatalog(), collector, envelopes,
-                TimeProvider.System, null, new OffsetOpenPeriod());
+                new OffsetPermissions(), new CardFxCurrencies(), new DbsParties(), new SingleExpenseItemCatalog(), collector, envelopes,
+                TimeProvider.System, null, new OffsetOpenPeriod(), new FxSqlRates());
             return await call(service, new FinanceContext(CompanyA, actor, $"kk1b-{Guid.NewGuid():N}", null));
         }
 

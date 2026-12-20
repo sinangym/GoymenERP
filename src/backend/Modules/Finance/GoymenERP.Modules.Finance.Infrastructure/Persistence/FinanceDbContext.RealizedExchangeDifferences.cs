@@ -68,6 +68,12 @@ internal static class FinanceRealizedExchangeDifferenceSources
     /// FX-F1b); AllocationId is the endorsement allocation id.
     /// </summary>
     public const int EndorsementAllocation = 5;
+
+    /// <summary>
+    /// KK-1c (SINAN-CEVAP Issue #1189 7876968218 item 2): a foreign payable closed by a company card in its currency; the
+    /// settlement day is the card spend's day; AllocationId is the card spend id. No money moves: the card debt stays foreign.
+    /// </summary>
+    public const int CompanyCardPayable = 6;
 }
 
 internal static class FinanceRealizedExchangeDifferenceEvents
@@ -124,7 +130,7 @@ internal static class FinanceRealizedExchangeDifferenceEffects
 public sealed partial class FinanceDbContext
 {
     internal const string RealizedExchangeDifferenceCheck =
-        "[SourceKind] IN (1, 2, 3, 4, 5) AND [EventKind] IN (1, 2, 3) AND [State] IN (1, 2, 3, 4)"
+        "[SourceKind] IN (1, 2, 3, 4, 5, 6) AND [EventKind] IN (1, 2, 3) AND [State] IN (1, 2, 3, 4)"
         + " AND (([EventKind] = 1 AND [ReversesId] IS NULL) OR ([EventKind] IN (2, 3) AND [ReversesId] IS NOT NULL))"
         + " AND ([EventKind] <> 3 OR [State] = 1)"
         + " AND (([State] = 1 AND [InvoiceRateText] IS NOT NULL AND [SettlementRateText] IS NOT NULL"
