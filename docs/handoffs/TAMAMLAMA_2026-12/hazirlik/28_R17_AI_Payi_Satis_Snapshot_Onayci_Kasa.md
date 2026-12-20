@@ -94,3 +94,20 @@ baskı sınırları). Alındı teyitleri §5'e eklenecek.
   riskli kaynak ekliyor; GOV-D8 gereği pin tren başında üretilir. **Sonuç:** bu zincir trene girdiğinde kalıcı adayın 2.145'i
   geçerliliğini yitirir; recovery sabitleri o birleşik ağaçta yeniden üretilmelidir (dokuz dosyalık adaya katılmaz).
   "Fatura" → "açık kalem" düzeltmesi geliyor; yeni başta iki tam inceleme.
+
+### 12.24 UTC — A karar 9 sonucu (oturum beyanı; yerel)
+
+- Dal `claude/baglanti-talepler-20261220` @ `f505e735fe312be7b90868e31edf395cf87e7dad` (önceki addbdfaa). Başlangıç snapshot blob'u
+  b509f5bd doğrulandı (A'nın klonunda 7040b66c commit'i yok — sığ klon; blob hash ile karşılaştırıldı).
+- Araç: EF Core Design 10.0.8 IMigrationsCodeGenerator (dotnet ef yolu), DB yok. Designer 1 ara modelden (sevk talebi tabloları
+  scratchpad'de geçici Ignore ile dışarıda; dala girmedi): 4 bağlantı tablosu, ShipmentRequest 0. Designer 2 ve snapshot tam modelden:
+  +3 sevk talebi tablosu; snapshot b509f5bd'ye göre +557/−0. [DbContext]/[Migration] öznitelikleri el yazımı ana dosyalardan
+  kaldırıldı, yalnız Designer'larda. Up/Down, kimlikler, 52621/52622 aynen.
+- Test: SalesPersistenceModelTests 12 ad korundu + iki ad, TakeLast(14), sıra ve HasPendingModelChanges kontrolü aynen.
+- Düzeltilmiş tekrar (ayrı): Sales.UnitTests derleme exit 0; filtre exit 0 — 198/198; **tam Sales paketi exit 0 — 3.354/3.354**;
+  Api derleme 0 uyarı/0 hata. SQL atlandı (Docker daemon yok). İnceleme ve CI kanıtı değildir; birleşik adayda yeniden doğrulanacak.
+- **Ayrı K3 bulgusu (düzeltilmedi):** CK_ContractAllocationRevisions_Facts "(ikisi NULL) VEYA (Delta>0 ve ikisi dolu ve onaylayan ≠
+  RecordedBy)" → kanıtsız pozitif artış (20 t → 22 t) ve kanıtsız Bind DB'de geçer; onaylayan ≠ gönderen DB'de doğrulanamaz
+  (SubmittedBy saklanmıyor). Bugünkü tüm yollar domain'den geçiyor; açık veri korumasında. Öneri: kısıtı eşdeğerliğe çevirmek
+  (Delta>0 ⇒ iki kanıt dolu ve onaylayan ≠ RecordedBy; Delta<0 ⇒ ikisi NULL) — henüz uygulanmamış aynı migration'ın gövdesinde;
+  isteğe bağlı CoveredBySubmitter sütunu yeni şema kararı. **Sinan'a soruldu.**
