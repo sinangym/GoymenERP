@@ -316,7 +316,8 @@ public sealed partial class FinanceExpenseClaimSqlServerRelationalAcceptanceTest
                 new Catalog(), new CostCenters(), new Profiles(company.CompanyId), new Policies(this), new CurrencyList(), collector,
                 Correlation(), TimeProvider.System);
             return new(db, context, service,
-                new FinanceExpenseClaimWorkInboxSourceV1(db, new FinanceWorkInboxFence(company, user, authority), new Employees(this)));
+                new FinanceExpenseClaimWorkInboxSourceV1(db, new FinanceWorkInboxFence(company, user, authority), new Employees(this),
+                    new Policies(this), authority));
         }
 
         public async Task<T> ScalarAsync<T>(string sql)

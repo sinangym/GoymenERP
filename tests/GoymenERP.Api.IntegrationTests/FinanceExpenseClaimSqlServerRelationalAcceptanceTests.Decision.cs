@@ -369,6 +369,62 @@ public sealed partial class FinanceExpenseClaimSqlServerRelationalAcceptanceTest
     }
 
     [SqlServerFact]
+    public async Task A_first_approved_claim_is_viewed_and_offered_only_to_the_rule_role_of_its_recorded_matrix()
+    {
+        await using var run = await Run.StartAsync();
+        run.Matrix = Matrix(("SENTETIK-MUDUR", 2, "10"));
+        var claimId = await SubmittedOwnClaimAsync(run, "step-view");
+        await using (var first = run.Open(ApproverA, [Approve], ["SENTETIK"]))
+            Assert.Equal(FinanceExpenseClaimStatusV1.FirstApproved, (await first.Service.DecideAsync(first.Context,
+                new("SENTETIK-sv-1"), new(claimId, "2", true, null), default)).Resource!.Status);
+        var otherInbox = new GoymenERP.BuildingBlocks.Work.WorkInboxSourceContextV1(Company, ApproverB.ToString("D"), "SENTETIK-inbox", null);
+        var managerInbox = new GoymenERP.BuildingBlocks.Work.WorkInboxSourceContextV1(Company, ManagerUser.ToString("D"), "SENTETIK-inbox", null);
+
+        // A holder of approve without the rule role neither sees nor is offered the second step.
+        await using (var other = run.Open(ApproverB, [Approve], ["SENTETIK"]))
+        {
+            Assert.Equal(ReadOutcome.NotFound, (await other.Service.GetForDecisionAsync(other.Context, claimId, default)).Outcome);
+            Assert.Empty((await other.Inbox.ListPendingAsync(otherInbox, 10, default)).Items!);
+            Assert.Null(await other.Inbox.ReadDecisionAsync(otherInbox, claimId, default));
+        }
+        await using (var manager = run.Open(ManagerUser, [Approve], ["SENTETIK-MUDUR"]))
+        {
+            Assert.Equal(ReadOutcome.Found, (await manager.Service.GetForDecisionAsync(manager.Context, claimId, default)).Outcome);
+            Assert.Equal(claimId, Assert.Single((await manager.Inbox.ListPendingAsync(managerInbox, 10, default)).Items!).ItemId);
+            Assert.NotNull(await manager.Inbox.ReadDecisionAsync(managerInbox, claimId, default));
+        }
+
+        // The recorded matrix changed: nobody is offered or shown the waiting second step; an unreadable matrix is unavailable.
+        run.Matrix = Matrix(4, null, ("SENTETIK-MUDUR", 2, "10"));
+        await using (var manager = run.Open(ManagerUser, [Approve], ["SENTETIK-MUDUR"]))
+        {
+            Assert.Equal(ReadOutcome.NotFound, (await manager.Service.GetForDecisionAsync(manager.Context, claimId, default)).Outcome);
+            Assert.Empty((await manager.Inbox.ListPendingAsync(managerInbox, 10, default)).Items!);
+        }
+        run.Matrix = new(SettingsFinancePolicyReadOutcomeV1.Unavailable, null, [], SettingsFinancePolicyCodesV1.Unavailable);
+        await using (var manager = run.Open(ManagerUser, [Approve], ["SENTETIK-MUDUR"]))
+        {
+            Assert.Equal(ReadOutcome.Unavailable, (await manager.Service.GetForDecisionAsync(manager.Context, claimId, default)).Outcome);
+            Assert.Equal(GoymenERP.BuildingBlocks.Work.NativeApprovalQueueOutcomeV1.Unavailable,
+                (await manager.Inbox.ListPendingAsync(managerInbox, 10, default)).Outcome);
+        }
+    }
+
+    [SqlServerFact]
+    public async Task A_decision_key_reused_by_another_actor_is_an_idempotency_conflict_and_stores_nothing()
+    {
+        await using var run = await Run.StartAsync();
+        var claimId = await SubmittedOwnClaimAsync(run, "key");
+        await using (var first = run.Open(ApproverA, [Approve], ["SENTETIK"]))
+            Assert.Equal(CommandOutcome.Succeeded, (await first.Service.DecideAsync(first.Context, new("SENTETIK-shared-key"),
+                new(claimId, "2", true, null), default)).Outcome);
+        await using (var other = run.Open(ApproverB, [Approve], ["SENTETIK"]))
+            Assert.Equal(CommandOutcome.IdempotencyConflict, (await other.Service.DecideAsync(other.Context, new("SENTETIK-shared-key"),
+                new(claimId, "2", true, null), default)).Outcome);
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.ExpenseClaimCommands WHERE CommandName = N'finance.expense-claim.decide.v1'"));
+    }
+
+    [SqlServerFact]
     public async Task Two_concurrent_approvals_of_the_same_claim_store_one_decision()
     {
         await using var run = await Run.StartAsync();
