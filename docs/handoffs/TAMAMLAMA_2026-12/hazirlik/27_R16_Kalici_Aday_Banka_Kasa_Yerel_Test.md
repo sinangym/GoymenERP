@@ -178,3 +178,11 @@ gerçekleşeni doğrula).
 - **B:** .NET SDK, SQL Server, node_modules yok. Orkestrasyon yorumu: kendi konteynerine SDK/npm ci kurulumu ve Docker varsa
   geçici sentetik SQL Server karar 3 kapsamında; yoksa SQL "atlandı". Bu yorum Sinan'a bildirildi.
 - **UX/menü:** ag179-181 @ 1483e060 üzerinde tsc, lint, manufacturing Vitest; sonuç bekleniyor.
+
+## 10. Tarihli ek — 20 Aralık 11.54 UTC (tren, yalnız yerel, push yok)
+
+- Taban 7040b66c doğrulandı. A: `8fcf3a8cd5f5885ccf80723b14903d198bafb3a4` — finance.txt beş ad, 919ab6da → 258c22c9 (beklenenle
+  eşit), BROAD_DISCOVERY_COUNT 3.131. E: `3b057dd98fdb089e7dd7bd6ecf1122dd4ef34de7` — dosya 8/1/6/7; riskli yüzey 2.140 → 2.145,
+  migration 460 → 461, iki blob beklenenle eşit, bağlam 21 ve kalıcı depo 78 değişmedi; fark kaynağı yalnız #1445 (70b657cb).
+  Toplam 5 dosya, +19/−12. Üretici ve recovery/release birim koşuları sürüyor (yerel, karar 3; sonuç gelince ayrı yazılır).
+  Bu SHA'lar uzakta değil; inceleme kanıtı değildir.
