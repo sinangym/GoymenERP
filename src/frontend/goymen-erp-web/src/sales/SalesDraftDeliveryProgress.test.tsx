@@ -301,7 +301,7 @@ describe('S-04 delivery progress: açık kalan and hazır (H-8, YOL-D143)', () =
 
     const section = await screen.findByTestId('sales-delivery-progress')
     // S17: each unit in its own unit, Turkish digits, side by side — never converted or summed.
-    await waitFor(() => expect(screen.getByTestId('sales-delivery-progress-line-1-ready').textContent).toBe('1.250,5 kg · 12 adet'))
+    await waitFor(() => expect(screen.getByTestId('sales-delivery-progress-line-1-ready').textContent).toBe('1250.5 kg · 12 adet'))
     expect(screen.getByTestId('sales-delivery-progress-line-1-open-remaining').textContent).toBe(T.openRemainingValue('600', 'kg'))
     // The existing Kalan column keeps its own figure; the new columns are named apart (a11y: column headers in the table).
     expect(screen.getByTestId('sales-delivery-progress-line-1-remaining').textContent).toBe('600')
@@ -323,7 +323,7 @@ describe('S-04 delivery progress: açık kalan and hazır (H-8, YOL-D143)', () =
     ['no allocation is a real 0', { readyState: 'None', ready: [] }, 'ready', T.readyNone],
     ['an order whose allocations cannot be stated per unit is unreadable, never 0', { readyState: 'Unreadable', ready: null }, 'ready', T.readyUnreadable],
     ['an unavailable owner is unreadable, never 0', { readyState: 'Unavailable', ready: null }, 'ready', T.shipmentUnreadable],
-    ['a metre-only allocation in metres', { ready: [{ unitId: METRE, unitCode: 'm', quantity: '7.25', count: 1 }] }, 'ready', '7,25 m'],
+    ['a metre-only allocation in metres', { ready: [{ unitId: METRE, unitCode: 'm', quantity: '7.25', count: 1 }] }, 'ready', '7.25 m'],
     ['an unmeasured line names why, never a number', { remainingState: 'Unmeasured', remaining: null, unmeasuredReason: 'TolerancePolicyUnavailable' },
       'open-remaining', T.unmeasured.TolerancePolicyUnavailable],
     ['an order outside the open-order report shows a dash', { remainingState: 'NotOpen', remaining: null }, 'open-remaining', T.notOpen],

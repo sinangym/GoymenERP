@@ -26,7 +26,6 @@ import { contextKey, contextKeyString, hasCapability } from '../shell/shellState
 import { StateBlock } from '../shell/StateBlock'
 import { classifyOutcome } from '../shell/uiState'
 import { useAuthBoundary } from '../shell/useAuthBoundary'
-import { formatDecimalTextTr } from '../finance/decimalText'
 import styles from './SalesPages.module.css'
 
 const T = ORDER_DETAIL_TEXT.deliveryProgress
@@ -149,15 +148,15 @@ function openRemainingText(lines: ShipmentLines, lineId: string): string {
 }
 
 /**
- * H-8 / S17: the active allocations in their own units as received, side by side ("250,5 kg · 12 adet") — the digits only regrouped
- * for Turkish (never rounded, converted or summed); unknown is "Okunamadı", never 0.
+ * H-8 / S17: the active allocations in their own units as received, side by side ("250.5 kg · 12 adet") — the server's decimal text
+ * as the neighbouring quantity cells and the report show it (never regrouped, rounded, converted or summed); unknown is "Okunamadı", never 0.
  */
 function readyText(lines: ShipmentLines, lineId: string): string {
   const line = shipmentLine(lines, lineId)
   if (typeof line === 'string') return line
   if (line.readyState === 'Allocated' && line.ready !== null && line.ready.length > 0) {
     return line.ready
-      .map((entry) => T.readyQuantity(formatDecimalTextTr(entry.quantity) ?? entry.quantity, entry.unitCode))
+      .map((entry) => T.readyQuantity(entry.quantity, entry.unitCode))
       .join(T.readySeparator)
   }
   if (line.readyState === 'None') return T.readyNone

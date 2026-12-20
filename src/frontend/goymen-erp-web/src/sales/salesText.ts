@@ -883,8 +883,8 @@ export const ORDER_DETAIL_TEXT = {
     notOpen: '—',
     /**
      * S17 (Sinan, 20 Dec 2026, KARARLAR.md on claude/pano-kararlar-20261219 @ 3fa2db1f): "Hazır miktar tahsisin kendi birimiyle
-     * gösterilir; adet, metre ve kg ayrı kalır, birimler toplanmaz." One unit's quantity (already in Turkish digits) with its code;
-     * the units stand side by side with the separator ("250,5 kg · 12 adet") — listed, never added.
+     * gösterilir; adet, metre ve kg ayrı kalır, birimler toplanmaz." One unit's quantity (the server's decimal text, as every
+     * quantity cell here and the shipment report show it) with its code; the units stand side by side ("250.5 kg · 12 adet") — listed, never added.
      */
     readyQuantity: (quantity: string, unitCode: string) => `${quantity} ${unitCode}`,
     readySeparator: ' · ',

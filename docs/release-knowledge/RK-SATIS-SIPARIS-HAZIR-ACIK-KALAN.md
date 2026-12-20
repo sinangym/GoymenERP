@@ -15,7 +15,7 @@ açık görünmeyen satırda 0'dır. Ölçülemeyen satırda neden yazılır, sa
 siparişte bu sütun boş (—) kalır.
 
 Hazır, siparişe ayrılmış aktif fiziksel stok tahsisidir ve tahsisin kendi biriminde gösterilir: kg, adet ve metre
-yan yana ayrı yazılır (örneğin "250,5 kg · 12 adet"); birimler birbirine çevrilmez ve toplanmaz. Tahsis yoksa 0'dır.
+yan yana ayrı yazılır (örneğin "250.5 kg · 12 adet"; sayı, yanındaki miktar sütunları ve Sevkiyat raporuyla aynı biçimde); birimler birbirine çevrilmez ve toplanmaz. Tahsis yoksa 0'dır.
 Tahsis birim birim okunamıyorsa ya da kaynak cevap vermezse "Okunamadı" yazılır; hiçbir zaman 0 gösterilmez.
 
 Bu iki sütun ayrı okunur: okunamazlarsa tablonun geri kalanı aynen görünür. Soldaki "Kalan" sütunu ise sipariş − net

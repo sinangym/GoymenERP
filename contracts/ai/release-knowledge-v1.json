@@ -3,7 +3,7 @@
  "schema": "contracts/ai/release-knowledge-v1.schema.json",
  "generator": "tools/generate_ai_release_knowledge.py",
  "source_root": "docs/release-knowledge",
- "source_set_sha256": "080247514f6196861f351f08421085cc8c1f52958a4a54b1e3de3b1f19b92311",
+ "source_set_sha256": "cfe1f2f276d55a1cadccf8bc4516123423ce9774c40129b512aeff1df6739769",
  "sources": [
   {
    "path": "docs/release-knowledge/RK-AI-BELGEDEN-TASLAK-DIS-MODEL.md",
@@ -23,7 +23,7 @@
   },
   {
    "path": "docs/release-knowledge/RK-SATIS-SIPARIS-HAZIR-ACIK-KALAN.md",
-   "sha256": "4353bba30170d262e6e99c3d6840cdbbf0f0ae13f2af893951a0140fcaba5171"
+   "sha256": "948c5f4c92fdf6f0586e9aeea5321e2ef6ed6218de22b2b208333b41f81a3f8a"
   },
   {
    "path": "docs/release-knowledge/RK-WORK-IS-KUTUSU.md",
@@ -78,7 +78,7 @@
   {
    "id": "RK-SATIS-SIPARIS-HAZIR-ACIK-KALAN",
    "title": "Sipariş 360: Gerçekleşme sekmesinde hazır (tahsis) ve açık kalan",
-   "text": "Satış siparişinin Gerçekleşme / İrsaliye sekmesindeki \"Teslimat durumu\" tablosunda her satır için iki sütun daha görünür: \"Açık kalan (sevk edilecek)\" ve \"Hazır (tahsis)\". İkisi de Raporlar → Sevkiyat raporu ile aynı rakamdır ve sunucuda hesaplanır; ekran yalnız satırla eşleştirir.\n\nAçık kalan, açık sipariş raporunun satır için verdiği sevk edilecek miktardır ve sipariş biriminde gösterilir; raporda açık görünmeyen satırda 0'dır. Ölçülemeyen satırda neden yazılır, sayı gösterilmez. Onaylanmamış ya da açık olmayan siparişte bu sütun boş (—) kalır.\n\nHazır, siparişe ayrılmış aktif fiziksel stok tahsisidir ve tahsisin kendi biriminde gösterilir: kg, adet ve metre yan yana ayrı yazılır (örneğin \"250,5 kg · 12 adet\"); birimler birbirine çevrilmez ve toplanmaz. Tahsis yoksa 0'dır. Tahsis birim birim okunamıyorsa ya da kaynak cevap vermezse \"Okunamadı\" yazılır; hiçbir zaman 0 gösterilmez.\n\nBu iki sütun ayrı okunur: okunamazlarsa tablonun geri kalanı aynen görünür. Soldaki \"Kalan\" sütunu ise sipariş − net teslim edilen miktardır. Yeni bir yetki gerekmez; sipariş okuma yetkisi yeterlidir.",
+   "text": "Satış siparişinin Gerçekleşme / İrsaliye sekmesindeki \"Teslimat durumu\" tablosunda her satır için iki sütun daha görünür: \"Açık kalan (sevk edilecek)\" ve \"Hazır (tahsis)\". İkisi de Raporlar → Sevkiyat raporu ile aynı rakamdır ve sunucuda hesaplanır; ekran yalnız satırla eşleştirir.\n\nAçık kalan, açık sipariş raporunun satır için verdiği sevk edilecek miktardır ve sipariş biriminde gösterilir; raporda açık görünmeyen satırda 0'dır. Ölçülemeyen satırda neden yazılır, sayı gösterilmez. Onaylanmamış ya da açık olmayan siparişte bu sütun boş (—) kalır.\n\nHazır, siparişe ayrılmış aktif fiziksel stok tahsisidir ve tahsisin kendi biriminde gösterilir: kg, adet ve metre yan yana ayrı yazılır (örneğin \"250.5 kg · 12 adet\"; sayı, yanındaki miktar sütunları ve Sevkiyat raporuyla aynı biçimde); birimler birbirine çevrilmez ve toplanmaz. Tahsis yoksa 0'dır. Tahsis birim birim okunamıyorsa ya da kaynak cevap vermezse \"Okunamadı\" yazılır; hiçbir zaman 0 gösterilmez.\n\nBu iki sütun ayrı okunur: okunamazlarsa tablonun geri kalanı aynen görünür. Soldaki \"Kalan\" sütunu ise sipariş − net teslim edilen miktardır. Yeni bir yetki gerekmez; sipariş okuma yetkisi yeterlidir.",
    "required_permissions": [
     "sales.drafts.read"
    ],
