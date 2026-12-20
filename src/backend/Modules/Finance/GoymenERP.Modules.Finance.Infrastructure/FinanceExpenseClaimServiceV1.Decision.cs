@@ -1,9 +1,9 @@
-using System.Globalization;
 using System.Text.Json;
 using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.BuildingBlocks.Work;
 using GoymenERP.Modules.Finance.Contracts;
 using GoymenERP.Modules.Finance.Infrastructure.Persistence;
+using GoymenERP.Modules.Settings.Application;
 using GoymenERP.Modules.Settings.Application.Contracts.V1;
 using Microsoft.EntityFrameworkCore;
 
@@ -13,20 +13,23 @@ namespace GoymenERP.Modules.Finance.Infrastructure;
 /// İP-15 3a-2 (Sinan #1189 7874130749): the decision on a submitted claim, under
 /// <see cref="FinanceExpenseClaimPermissionsV1.Approve"/> (company-wide, granted to no role here).
 /// <list type="bullet">
-/// <item><b>Maker ≠ checker</b>: the decider is never the claim employee's linked ERP user, its enterer, anyone whose draft
-/// save succeeded (a reviser), its submitter or, at the second step, the first approver.</item>
-/// <item><b>Steps</b>: the Settings approval matrix of the operation <c>finance.expense-claims.approve</c> for the claim
-/// currency, read on the submission's business day (Europe/Istanbul, <see cref="FinanceBusinessDay"/>; never the UTC date). A
-/// rule applies when the claim total reaches its threshold (inclusive, GOV-D16).
-/// An applicable step-2 rule asks for a second approval; an applicable rule of a step limits that step to the roles it
-/// names (ASSUMPTION-IP15-EC-2: the rule's role is matched against the decider's approval grant). No configured matrix
-/// (<c>settings_finance_policy_not_configured</c>) means one step by any holder; any other unavailable answer refuses
-/// (503) rather than guessing.</item>
-/// <item><b>Second step</b> (Sinan #1189: only the rule's role approves it): it completes only while the matrix read for the
-/// submission day is still the very policy and version the first approval recorded and still asks for step 2 by that
-/// total. Otherwise the claim waits first-approved with <c>finance_expense_claim_second_step_unverifiable</c>, its first
-/// basis (approver, policy id and version) untouched and no event written; which matrix should then apply is not decided
-/// here. A rejection needs no matrix.</item>
+/// <item><b>Maker ≠ checker</b>: the decider is never the claim employee's linked ERP user (both the one stored with the
+/// draft and the one the Organization owner links now, so a later link or relink cannot approve its own claim), its
+/// enterer, anyone whose draft save succeeded (a reviser), its submitter or, at the second step, the first approver.</item>
+/// <item><b>First step</b> (Sinan #1189 7874130749 and the 20 December card "Hayır, herkes"): any holder of the approve
+/// name who is not excluded approves or rejects; no matrix role applies. An approval reads the Settings matrix of the
+/// operation <c>finance.expense-claims.approve</c> for the claim currency on the submission's business day
+/// (Europe/Istanbul, <see cref="FinanceBusinessDay"/>; never the UTC date). A rule applies when the claim total reaches
+/// its threshold (inclusive, GOV-D16, <see cref="FinancePolicyRulesV1.MatrixThresholdReached"/>); an applicable step-2
+/// rule makes the claim first-approved. No configured matrix (<c>settings_finance_policy_not_configured</c>, which is
+/// also the answer when the matrix has no rule in the claim currency) means one step; any other unavailable answer
+/// refuses (503) rather than guessing.</item>
+/// <item><b>Second step</b> (Sinan #1189 7886712243 and the 20 December card "Yalnız kuraldaki rol"): the approval and
+/// the rejection come only from a role named by an applicable step-2 rule (matched against the decider's approval
+/// grant). Both are taken only while the matrix read for the submission day is still the very policy and version the
+/// first approval recorded and still asks for step 2 by that total. Otherwise the claim waits first-approved with
+/// <c>finance_expense_claim_second_step_unverifiable</c>, its first basis (approver, policy id and version) untouched
+/// and nothing written; which matrix should then apply is not decided here.</item>
 /// <item><b>Result</b>: <c>Approved</c> is "ready for payment"; <c>Rejected</c> carries a reason and is terminal.</item>
 /// </list>
 /// </summary>
@@ -86,37 +89,41 @@ public sealed partial class FinanceExpenseClaimServiceV1
             _ => 0,
         };
         if (step == 0) return Refused(CommandOutcome.ValidationFailed, FinanceExpenseClaimCodesV1.StatusInvalid);
-        var excluded = await ExcludedDecidersAsync(database, row, cancellationToken);
+        // The employee's current user link is read before the maker ≠ checker fence: a link made after the draft counts.
+        var employee = await employees.GetAsync(context.CompanyId, row.EmployeeId, cancellationToken);
+        if (employee.Employee is null) return Refused(CommandOutcome.Unavailable, FinanceExpenseClaimCodesV1.Unavailable);
+        var excluded = await ExcludedDecidersAsync(database, row, employee.Employee.UserId, cancellationToken);
         if (excluded.Any(actor => WorkInboxRulesV1.SameUser(actor, context.ActorId)))
             return Refused(CommandOutcome.Denied, FinanceExpenseClaimCodesV1.DeciderExcluded);
 
         var next = FinanceExpenseClaimStatuses.Rejected;
         Guid? policyId = row.ApprovalPolicyId;
         long? policyVersion = row.ApprovalPolicyVersion;
-        if (request.Approve)
+        if (request.Approve || step == 2)
         {
             var matrix = await MatrixAsync(context.CompanyId, row, cancellationToken);
             if (matrix is null) return Refused(CommandOutcome.Unavailable, FinanceExpenseClaimCodesV1.Unavailable);
-            if (step == 2 && (matrix.PolicyId is null || matrix.PolicyId != row.ApprovalPolicyId
-                    || matrix.PolicyVersion != row.ApprovalPolicyVersion || matrix.Applicable(2).Count == 0))
-                return Refused(CommandOutcome.ValidationFailed, FinanceExpenseClaimCodesV1.SecondStepUnverifiable);
-            var stepRules = matrix.Applicable(step);
-            if (stepRules.Count > 0)
+            if (step == 2)
             {
+                var secondRules = matrix.Applicable(2);
+                if (matrix.PolicyId is null || matrix.PolicyId != row.ApprovalPolicyId
+                    || matrix.PolicyVersion != row.ApprovalPolicyVersion || secondRules.Count == 0)
+                    return Refused(CommandOutcome.ValidationFailed, FinanceExpenseClaimCodesV1.SecondStepUnverifiable);
                 var roles = permissions.RoleCodesOf(FinanceAction.ApproveExpenseClaim);
-                if (!stepRules.Any(rule => roles.Contains(rule.ApproverRoleCode, StringComparer.Ordinal)))
+                if (!secondRules.Any(rule => roles.Contains(rule.ApproverRoleCode, StringComparer.Ordinal)))
                     return Refused(CommandOutcome.Denied, FinanceExpenseClaimCodesV1.ApproverRoleMismatch);
             }
 
-            next = step == 1 && matrix.Applicable(2).Count > 0
-                ? FinanceExpenseClaimStatuses.FirstApproved
-                : FinanceExpenseClaimStatuses.Approved;
-            policyId = matrix.PolicyId;
-            policyVersion = matrix.PolicyVersion;
+            if (request.Approve)
+            {
+                next = step == 1 && matrix.Applicable(2).Count > 0
+                    ? FinanceExpenseClaimStatuses.FirstApproved
+                    : FinanceExpenseClaimStatuses.Approved;
+                policyId = matrix.PolicyId;
+                policyVersion = matrix.PolicyVersion;
+            }
         }
 
-        var employee = await employees.GetAsync(context.CompanyId, row.EmployeeId, cancellationToken);
-        if (employee.Employee is null) return Refused(CommandOutcome.Unavailable, FinanceExpenseClaimCodesV1.Unavailable);
         var lines = await database.ExpenseClaimLines.AsNoTracking()
             .Where(x => x.ClaimId == row.Id && x.Revision == row.LinesRevision).OrderBy(x => x.LineNo)
             .ToListAsync(cancellationToken);
@@ -174,17 +181,22 @@ public sealed partial class FinanceExpenseClaimServiceV1
     }
 
     /// <summary>
-    /// The people who may not decide this claim: the employee's linked user, the enterer, every successful draft saver,
-    /// the submitter and (once given) the first approver. Ordinal and distinct.
+    /// The people who may not decide this claim: the employee's linked user (stored with the draft and
+    /// <paramref name="currentEmployeeUser"/>, the link the Organization owner answers now), the enterer, every successful
+    /// draft saver, the submitter and (once given) the first approver. Ordinal and distinct.
     /// </summary>
     internal static async Task<IReadOnlyList<string>> ExcludedDecidersAsync(FinanceDbContext db, FinanceExpenseClaimRow row,
-        CancellationToken cancellationToken)
+        Guid? currentEmployeeUser, CancellationToken cancellationToken)
     {
         var revisers = await db.ExpenseClaimCommands.AsNoTracking()
             .Where(x => x.CompanyId == row.CompanyId && x.ClaimId == row.Id && x.CommandName == SaveCommand)
             .Select(x => x.ActorId)
             .ToListAsync(cancellationToken);
-        return new[] { row.PreparedBy, row.SubmittedBy, row.FirstApprovedBy, row.EmployeeUserId?.ToString("D") }
+        return new[]
+            {
+                row.PreparedBy, row.SubmittedBy, row.FirstApprovedBy, row.EmployeeUserId?.ToString("D"),
+                currentEmployeeUser?.ToString("D"),
+            }
             .Concat(revisers)
             .Where(actor => !string.IsNullOrWhiteSpace(actor))
             .Select(actor => actor!)
@@ -193,12 +205,11 @@ public sealed partial class FinanceExpenseClaimServiceV1
             .ToArray();
     }
 
-    internal sealed record ApprovalMatrix(Guid? PolicyId, long? PolicyVersion, decimal Total,
+    internal sealed record ApprovalMatrix(Guid? PolicyId, long? PolicyVersion, string Total,
         IReadOnlyList<SettingsFinanceApprovalRuleV1> Rules)
     {
         public IReadOnlyList<SettingsFinanceApprovalRuleV1> Applicable(int step) => Rules
-            .Where(rule => rule.ApprovalStep == step
-                && decimal.Parse(rule.AmountThreshold, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture) <= Total)
+            .Where(rule => rule.ApprovalStep == step && FinancePolicyRulesV1.MatrixThresholdReached(Total, rule.AmountThreshold))
             .ToArray();
     }
 
@@ -210,7 +221,7 @@ public sealed partial class FinanceExpenseClaimServiceV1
     internal async Task<ApprovalMatrix?> MatrixAsync(Guid companyId, FinanceExpenseClaimRow row, CancellationToken cancellationToken)
     {
         if (row.SubmittedAtUtc is not { } submittedAt || !FinanceBusinessDay.TryDateOf(submittedAt, out var submissionDay)
-            || !decimal.TryParse(row.TotalText, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var total))
+            || !FinancePolicyRulesV1.TryAmount(row.TotalText, out var total))
             return null;
         SettingsFinanceApprovalPolicyReadV1 read;
         try
@@ -230,7 +241,7 @@ public sealed partial class FinanceExpenseClaimServiceV1
         var rules = read.Rules.Where(rule => rule.OperationPermission == FinanceExpenseClaimPermissionsV1.Approve
             && rule.CurrencyId == row.CurrencyId).ToArray();
         if (rules.Any(rule => rule.ApprovalStep is not (1 or 2) || string.IsNullOrWhiteSpace(rule.ApproverRoleCode)
-                || !decimal.TryParse(rule.AmountThreshold, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out _)))
+                || !FinancePolicyRulesV1.TryAmount(rule.AmountThreshold, out _)))
             return null;
         return new ApprovalMatrix(read.Policy.PolicyId, read.Policy.Version, total, rules);
     }

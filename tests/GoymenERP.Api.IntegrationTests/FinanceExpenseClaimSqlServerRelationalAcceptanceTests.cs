@@ -7,6 +7,7 @@ using GoymenERP.Modules.Finance.Contracts;
 using GoymenERP.Modules.Finance.Infrastructure;
 using GoymenERP.Modules.Finance.Infrastructure.Persistence;
 using GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations;
+using GoymenERP.Modules.Finance.Infrastructure.WorkInbox;
 using GoymenERP.Modules.Settings.Application.Contracts.V1;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -32,6 +33,7 @@ public sealed partial class FinanceExpenseClaimSqlServerRelationalAcceptanceTest
     private static readonly Guid FinanceUser = Guid.Parse("f3850000-0000-4000-8000-000000000013");
     private static readonly Guid Clerk = Guid.Parse("f3850000-0000-4000-8000-000000000021");
     private static readonly Guid Colleague = Guid.Parse("f3850000-0000-4000-8000-000000000022");
+    private static readonly Guid Driver = Guid.Parse("f3850000-0000-4000-8000-000000000023");
     private static readonly string Own = FinanceExpenseClaimPermissionsV1.SubmitOwn;
     private static readonly string Manage = FinanceExpenseClaimPermissionsV1.Manage;
     private static readonly string Hash = new('a', 64);
@@ -107,7 +109,7 @@ public sealed partial class FinanceExpenseClaimSqlServerRelationalAcceptanceTest
             Assert.Equal((CommandOutcome.Succeeded, Colleague), (created.Outcome, created.Resource!.EmployeeId));
             Assert.Equal(OtherUser, await run.ScalarAsync<Guid>("SELECT EmployeeUserId FROM finance.ExpenseClaims"));
             var choices = await finance.Service.ChoicesAsync(finance.Context, default);
-            Assert.Equal((ReadOutcome.Found, true, 2, 1), (choices.Outcome, choices.Value!.CanManage, choices.Value.Employees.Count, choices.Value.CostCenters.Count));
+            Assert.Equal((ReadOutcome.Found, true, 3, 1), (choices.Outcome, choices.Value!.CanManage, choices.Value.Employees.Count, choices.Value.CostCenters.Count));
         }
         await using (var clerk = run.Open(ClerkUser, Own))
         {
@@ -279,6 +281,10 @@ public sealed partial class FinanceExpenseClaimSqlServerRelationalAcceptanceTest
         /// <summary>The Settings approval matrix answer the decision reads (default: not configured, one step).</summary>
         public SettingsFinanceApprovalPolicyReadV1 Matrix { get; set; } = NotConfigured;
         public List<DateOnly> AskedDays { get; } = [];
+        /// <summary>The Organization user link of the SENTETIK driver employee now (null: not linked).</summary>
+        public Guid? DriverUser { get; set; }
+        /// <summary>False: the Organization owner cannot answer an employee read.</summary>
+        public bool EmployeesAnswer { get; set; } = true;
 
         public Scope Open(Guid actor, string? permission = null, Guid? companyId = null) =>
             Open(actor, permission is null ? [] : [permission], ["SENTETIK"], null, 0, companyId);
@@ -298,12 +304,14 @@ public sealed partial class FinanceExpenseClaimSqlServerRelationalAcceptanceTest
                 sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", FinanceDbContext.Schema))
                 .AddInterceptors(new AuditSaveChangesInterceptor(collector, company)).Options;
             var db = new FinanceDbContext(options, company);
-            var permissions = new FinancePermissionPort(new Authority(granted, roles, after, afterChecks), company, user);
+            var authority = new Authority(granted, roles, after, afterChecks);
+            var permissions = new FinancePermissionPort(authority, company, user);
             var context = new FinanceContext(company.CompanyId, user.UserId, "SENTETIK-expense-claim", null);
-            var service = new FinanceExpenseClaimServiceV1(db, company, user, permissions, new Employees(), new Receipts(this),
+            var service = new FinanceExpenseClaimServiceV1(db, company, user, permissions, new Employees(this), new Receipts(this),
                 new Catalog(), new CostCenters(), new Profiles(company.CompanyId), new Policies(this), new CurrencyList(), collector,
                 Correlation(), TimeProvider.System);
-            return new(db, context, service);
+            return new(db, context, service,
+                new FinanceExpenseClaimWorkInboxSourceV1(db, new FinanceWorkInboxFence(company, user, authority), new Employees(this)));
         }
 
         public async Task<T> ScalarAsync<T>(string sql)
@@ -331,7 +339,8 @@ public sealed partial class FinanceExpenseClaimSqlServerRelationalAcceptanceTest
         return correlation;
     }
 
-    private sealed record Scope(FinanceDbContext Db, FinanceContext Context, FinanceExpenseClaimServiceV1 Service) : IAsyncDisposable
+    private sealed record Scope(FinanceDbContext Db, FinanceContext Context, FinanceExpenseClaimServiceV1 Service,
+        FinanceExpenseClaimWorkInboxSourceV1 Inbox) : IAsyncDisposable
     { public ValueTask DisposeAsync() => Db.DisposeAsync(); }
 
     private sealed class User(string actor, Guid company) : ICurrentUser
@@ -368,13 +377,17 @@ public sealed partial class FinanceExpenseClaimSqlServerRelationalAcceptanceTest
         }
     }
 
-    private sealed class Employees : IFinanceExpenseClaimEmployeePortV1
+    private sealed class Employees(Run run) : IFinanceExpenseClaimEmployeePortV1
     {
-        private static readonly FinanceExpenseClaimEmployeeV1[] All =
-            [new(Clerk, "SENTETIK-1", "SENTETIK Çalışan", ClerkUser, true), new(Colleague, "SENTETIK-2", "SENTETIK İkinci", OtherUser, true)];
+        private FinanceExpenseClaimEmployeeV1[] All =>
+        [
+            new(Clerk, "SENTETIK-1", "SENTETIK Çalışan", ClerkUser, true), new(Colleague, "SENTETIK-2", "SENTETIK İkinci", OtherUser, true),
+            new(Driver, "SENTETIK-3", "SENTETIK Şoför", run.DriverUser, true),
+        ];
 
         public Task<FinanceExpenseClaimEmployeeAnswerV1> GetAsync(Guid companyId, Guid employeeId, CancellationToken token) =>
-            Task.FromResult(companyId == Company && All.SingleOrDefault(x => x.Id == employeeId) is { } found
+            Task.FromResult(!run.EmployeesAnswer ? new FinanceExpenseClaimEmployeeAnswerV1(FinanceExpenseClaimEmployeeOutcomeV1.Unavailable, null)
+                : companyId == Company && All.SingleOrDefault(x => x.Id == employeeId) is { } found
                 ? new FinanceExpenseClaimEmployeeAnswerV1(FinanceExpenseClaimEmployeeOutcomeV1.Found, found)
                 : new FinanceExpenseClaimEmployeeAnswerV1(FinanceExpenseClaimEmployeeOutcomeV1.NotFound, null));
 

@@ -58,6 +58,7 @@ import { WorkMovementBookFacts } from './WorkMovementBookFacts'
 import { isNativeFinanceDecisionKind, NATIVE_FINANCE_WORK_CAPABILITY } from './workNativeFinanceDecision'
 import { CASH_RECEIPT_WORK_KIND } from './workCashReceiptDecision'
 import { EXPENSE_CLAIM_WORK_KIND } from './workExpenseClaimDecision'
+import { EXPENSE_CLAIM_DECISION_REFUSAL_HINT } from './workExpenseClaimDecisionText'
 import { RECORDED_EXPENSE_PAYMENT_WORK_KIND } from './workRecordedExpensePaymentDecision'
 import { WorkNativeFinanceFacts } from './WorkNativeFinanceFacts'
 import { EXPENSE_PAYMENT_TEXT as EXPENSE, SOURCE_KIND_LABEL as EXPENSE_SOURCE, STATUS_LABEL as EXPENSE_STATUS } from '../finance/expensePaymentText'
@@ -712,6 +713,8 @@ function Decision({ kind, id }: { readonly kind: WorkDecisionKind; readonly id: 
     </>}
     {attempt.status.kind === 'unknown' ? <div role="alert"><p>{T.unknown}</p><Button type="button" onClick={() => void retry()}>{T.retry}</Button></div> : null}
     {attempt.status.kind === 'refused' ? <p role="alert">{T.refused} ({attempt.status.status})</p> : null}
+    {attempt.status.kind === 'refused' && kind === EXPENSE_CLAIM_WORK_KIND && attempt.status.status === 422
+      ? <p>{EXPENSE_CLAIM_DECISION_REFUSAL_HINT}</p> : null}
     {attempt.status.kind === 'applied' ? <p role="status">{T.done}</p> : null}
   </section>
 }

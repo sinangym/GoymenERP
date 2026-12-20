@@ -427,7 +427,10 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // actual SQL run locally (14ee3a75 -> a747ba82).
                 // İP-15 3a-2 review: +1 SQL fact (second step waits when its recorded matrix ended or changed), ordinal-sorted;
                 // actual SQL run locally (a747ba82 -> f9192542).
-                "f9192542eebd38089af72973761a1e42ac98eb04b3cd63cf1d653246c8979c70",
+                // İP-15 #1500 CI: the HTTP SQL facts' class renamed for the broad discovery; 3a-2 K3 reviews: +3 SQL facts
+                // (first step any holder / second-step rejection by rule role / inclusive threshold, relinked employee user
+                // and inbox, concurrent approvals), ordinal-sorted; actual SQL run locally (f9192542 -> 79db7466).
+                "79db746610fa38a0d6e8d2eae7d365e128a3ca9ca49f038f1f72c55d08bde7db",
 
             // identity
             // SY-01/SY-02: +2 IdentityAccessViewSqlServerRelationalAcceptanceTests facts (b159330c… -> a521143a…).

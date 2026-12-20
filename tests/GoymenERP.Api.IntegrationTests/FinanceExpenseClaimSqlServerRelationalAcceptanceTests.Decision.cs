@@ -181,8 +181,14 @@ public sealed partial class FinanceExpenseClaimSqlServerRelationalAcceptanceTest
             await run.ScalarAsync<string>($"SELECT LOWER(CONVERT(nvarchar(36), ApprovalPolicyId)) FROM finance.ExpenseClaims WHERE Id = '{claimId}'"),
             await run.ScalarAsync<long>($"SELECT ApprovalPolicyVersion FROM finance.ExpenseClaims WHERE Id = '{claimId}'")));
 
-        // A rejection needs no matrix; with the recorded matrix back, the named role completes it.
+        // A second-step rejection is held the same way (Sinan, 20 December: only the rule's role, approval and rejection);
+        // with the recorded matrix back, the named role completes it.
         run.Matrix = notConfigured;
+        await using (var manager = run.Open(ManagerUser, [Approve], ["SENTETIK-MUDUR"]))
+        {
+            var answer = await manager.Service.DecideAsync(manager.Context, new("SENTETIK-c-reject"), new(claimId, "3", false, "SENTETIK ret"), default);
+            Assert.Equal((CommandOutcome.ValidationFailed, FinanceExpenseClaimCodesV1.SecondStepUnverifiable), (answer.Outcome, answer.Code));
+        }
         await using (var wrongRole = run.Open(ApproverB, [Approve], ["SENTETIK"]))
         {
             var answer = await wrongRole.Service.DecideAsync(wrongRole.Context, new("SENTETIK-c-wrong"), new(claimId, "3", true, null), default);
@@ -193,6 +199,121 @@ public sealed partial class FinanceExpenseClaimSqlServerRelationalAcceptanceTest
             Assert.Equal(FinanceExpenseClaimStatusV1.Approved, (await manager.Service.DecideAsync(manager.Context,
                 new("SENTETIK-c-ok"), new(claimId, "3", true, null), default)).Resource!.Status);
         Assert.Equal(eventsBefore + 1, await run.ScalarAsync<int>(events));
+    }
+
+    [SqlServerFact]
+    public async Task The_first_step_takes_any_holder_and_the_second_step_rejection_only_the_rule_role_with_an_inclusive_threshold()
+    {
+        await using var run = await Run.StartAsync();
+        // A step-1 rule names a role; the first step still takes any holder (Sinan, 20 December: "Hayır, herkes").
+        run.Matrix = Matrix(("SENTETIK-MUDUR", 1, "0"));
+        var anyone = await SubmittedOwnClaimAsync(run, "anyone");
+        await using (var first = run.Open(ApproverA, [Approve], ["SENTETIK"]))
+            Assert.Equal(FinanceExpenseClaimStatusV1.Approved, (await first.Service.DecideAsync(first.Context, new("SENTETIK-any"),
+                new(anyone, "2", true, null), default)).Resource!.Status);
+
+        // The threshold is inclusive at any scale: total 12.5 reaches "12.50" (two steps) and not "12.51" (one step).
+        run.Matrix = Matrix(("SENTETIK-MUDUR", 2, "12.51"));
+        var below = await SubmittedOwnClaimAsync(run, "below");
+        await using (var first = run.Open(ApproverA, [Approve], ["SENTETIK"]))
+            Assert.Equal(FinanceExpenseClaimStatusV1.Approved, (await first.Service.DecideAsync(first.Context, new("SENTETIK-below"),
+                new(below, "2", true, null), default)).Resource!.Status);
+        run.Matrix = Matrix(("SENTETIK-MUDUR", 2, "12.50"));
+        var equal = await SubmittedOwnClaimAsync(run, "equal");
+        await using (var first = run.Open(ApproverA, [Approve], ["SENTETIK"]))
+            Assert.Equal(FinanceExpenseClaimStatusV1.FirstApproved, (await first.Service.DecideAsync(first.Context, new("SENTETIK-equal"),
+                new(equal, "2", true, null), default)).Resource!.Status);
+
+        // At the second step a rejection is the rule role's too; an unreadable matrix refuses it (503) and stores nothing.
+        const string rejected = "SELECT COUNT(*) FROM audit.AuditEvents WHERE EventType = N'finance.expense-claim.rejected.v1'";
+        await using (var wrongRole = run.Open(ApproverB, [Approve], ["SENTETIK"]))
+        {
+            var answer = await wrongRole.Service.DecideAsync(wrongRole.Context, new("SENTETIK-rw"), new(equal, "3", false, "SENTETIK ret"), default);
+            Assert.Equal((CommandOutcome.Denied, FinanceExpenseClaimCodesV1.ApproverRoleMismatch), (answer.Outcome, answer.Code));
+        }
+        var basis = run.Matrix;
+        run.Matrix = new(SettingsFinancePolicyReadOutcomeV1.Unavailable, null, [], SettingsFinancePolicyCodesV1.Unavailable);
+        await using (var manager = run.Open(ManagerUser, [Approve], ["SENTETIK-MUDUR"]))
+        {
+            var answer = await manager.Service.DecideAsync(manager.Context, new("SENTETIK-ru"), new(equal, "3", false, "SENTETIK ret"), default);
+            Assert.Equal((CommandOutcome.Unavailable, FinanceExpenseClaimCodesV1.Unavailable), (answer.Outcome, answer.Code));
+        }
+        Assert.Equal(0, await run.ScalarAsync<int>(rejected));
+        run.Matrix = basis;
+        await using (var manager = run.Open(ManagerUser, [Approve], ["SENTETIK-MUDUR"]))
+            Assert.Equal(FinanceExpenseClaimStatusV1.Rejected, (await manager.Service.DecideAsync(manager.Context, new("SENTETIK-rok"),
+                new(equal, "3", false, "SENTETIK ret"), default)).Resource!.Status);
+        Assert.Equal(1, await run.ScalarAsync<int>(rejected));
+    }
+
+    [SqlServerFact]
+    public async Task A_user_linked_to_the_employee_after_the_draft_cannot_decide_and_the_inbox_excludes_or_fails_closed()
+    {
+        await using var run = await Run.StartAsync();
+        var claimId = Guid.NewGuid();
+        await using (var finance = run.Open(FinanceUser, Manage))
+        {
+            Assert.Equal(CommandOutcome.Succeeded, (await finance.Service.SaveDraftAsync(finance.Context, new("SENTETIK-l1"),
+                Draft(claimId, null, receipt: true) with { EmployeeId = Driver }, default)).Outcome);
+            Assert.Equal(CommandOutcome.Succeeded, (await finance.Service.SubmitAsync(finance.Context, new("SENTETIK-l2"),
+                new(claimId, "1", "SENTETIK gönder"), default)).Outcome);
+        }
+        Assert.Equal(1, await run.ScalarAsync<int>($"SELECT COUNT(*) FROM finance.ExpenseClaims WHERE Id = '{claimId}' AND EmployeeUserId IS NULL"));
+
+        // The driver is linked to ApproverA after the draft: ApproverA is excluded in the command and in the inbox.
+        run.DriverUser = ApproverA;
+        await using (var linked = run.Open(ApproverA, [Approve], ["SENTETIK"]))
+        {
+            var answer = await linked.Service.DecideAsync(linked.Context, new("SENTETIK-l3"), new(claimId, "2", true, null), default);
+            Assert.Equal((CommandOutcome.Denied, FinanceExpenseClaimCodesV1.DeciderExcluded), (answer.Outcome, answer.Code));
+            var inbox = new GoymenERP.BuildingBlocks.Work.WorkInboxSourceContextV1(Company, ApproverA.ToString("D"), "SENTETIK-inbox", null);
+            var list = await linked.Inbox.ListPendingAsync(inbox, 10, default);
+            Assert.True(Assert.Single(list.Items!).Excludes(ApproverA.ToString("D")));
+            var snapshot = await linked.Inbox.ReadDecisionAsync(inbox, claimId, default);
+            Assert.True(snapshot!.Item.Excludes(ApproverA.ToString("D")));
+
+            // When the Organization owner cannot answer, the inbox is unavailable and the command refuses (503).
+            run.EmployeesAnswer = false;
+            Assert.Equal(GoymenERP.BuildingBlocks.Work.NativeApprovalQueueOutcomeV1.Unavailable,
+                (await linked.Inbox.ListPendingAsync(inbox, 10, default)).Outcome);
+            await Assert.ThrowsAsync<InvalidOperationException>(() => linked.Inbox.ReadDecisionAsync(inbox, claimId, default));
+            run.EmployeesAnswer = true;
+        }
+        await using (var other = run.Open(ApproverB, [Approve], ["SENTETIK"]))
+        {
+            run.EmployeesAnswer = false;
+            var answer = await other.Service.DecideAsync(other.Context, new("SENTETIK-l4"), new(claimId, "2", true, null), default);
+            Assert.Equal((CommandOutcome.Unavailable, FinanceExpenseClaimCodesV1.Unavailable), (answer.Outcome, answer.Code));
+            run.EmployeesAnswer = true;
+        }
+
+        // Relinked to ApproverB: ApproverB is now excluded and ApproverA (no longer linked, never stored) may decide.
+        run.DriverUser = ApproverB;
+        await using (var relinked = run.Open(ApproverB, [Approve], ["SENTETIK"]))
+            Assert.Equal(FinanceExpenseClaimCodesV1.DeciderExcluded, (await relinked.Service.DecideAsync(relinked.Context,
+                new("SENTETIK-l5"), new(claimId, "2", true, null), default)).Code);
+        await using (var former = run.Open(ApproverA, [Approve], ["SENTETIK"]))
+            Assert.Equal(FinanceExpenseClaimStatusV1.Approved, (await former.Service.DecideAsync(former.Context,
+                new("SENTETIK-l6"), new(claimId, "2", true, null), default)).Resource!.Status);
+    }
+
+    [SqlServerFact]
+    public async Task Two_concurrent_approvals_of_the_same_claim_store_one_decision()
+    {
+        await using var run = await Run.StartAsync();
+        var claimId = await SubmittedOwnClaimAsync(run, "race");
+        await using var first = run.Open(ApproverA, [Approve], ["SENTETIK"]);
+        await using var second = run.Open(ApproverB, [Approve], ["SENTETIK"]);
+        var answers = await Task.WhenAll(
+            Task.Run(() => first.Service.DecideAsync(first.Context, new("SENTETIK-race-a"), new(claimId, "2", true, null), default)),
+            Task.Run(() => second.Service.DecideAsync(second.Context, new("SENTETIK-race-b"), new(claimId, "2", true, null), default)));
+        Assert.Single(answers, answer => answer.Outcome == CommandOutcome.Succeeded);
+        Assert.All(answers.Where(answer => answer.Outcome != CommandOutcome.Succeeded),
+            answer => Assert.Contains(answer.Outcome, new[] { CommandOutcome.VersionConflict, CommandOutcome.Unavailable }));
+        Assert.Equal((1, 1, 3L), (
+            await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.ExpenseClaimCommands WHERE CommandName = N'finance.expense-claim.decide.v1'"),
+            await run.ScalarAsync<int>("SELECT COUNT(*) FROM audit.AuditEvents WHERE EventType = N'finance.expense-claim.approved.v1'"),
+            await run.ScalarAsync<long>($"SELECT Version FROM finance.ExpenseClaims WHERE Id = '{claimId}'")));
     }
 
     private static async Task<Guid> SubmittedOwnClaimAsync(Run run, string name)

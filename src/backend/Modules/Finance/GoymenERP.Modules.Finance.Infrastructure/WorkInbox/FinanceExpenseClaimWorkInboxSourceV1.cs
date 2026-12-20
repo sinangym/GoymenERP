@@ -10,9 +10,10 @@ namespace GoymenERP.Modules.Finance.Infrastructure.WorkInbox;
 /// İP-15 3a-2 (Sinan #1189 7874130749): the expense claims waiting for a decision, as Finance lists them for the Work inbox.
 /// A claim waits while it is Submitted (first step) or FirstApproved (the Settings matrix asked for a second step). It is
 /// decided in Onaylarım by a holder of <c>finance.expense-claims.approve</c>; the enterer is the item's maker and the
-/// employee's linked user, the revisers, the submitter and the first approver are its excluded deciders (the owner's
-/// command refuses them too). The owner's permission port answers only a company-wide grant. The matrix roles of a step are
-/// checked by the owner's command, not here.
+/// employee's linked user (stored with the draft and the one Organization links now), the revisers, the submitter and the
+/// first approver are its excluded deciders (the owner's command refuses them too). When the employee's current link
+/// cannot be read the answer is unavailable, never a list without that exclusion. The owner's permission port answers
+/// only a company-wide grant. The second step's matrix role is checked by the owner's command, not here.
 /// <para>
 /// The one rule carries the claim total; its code names the step. The claim's own screen is linked from the
 /// <c>expense-claim</c> reference.
@@ -20,7 +21,8 @@ namespace GoymenERP.Modules.Finance.Infrastructure.WorkInbox;
 /// </summary>
 internal sealed partial class FinanceExpenseClaimWorkInboxSourceV1(
     FinanceDbContext dbContext,
-    FinanceWorkInboxFence fence) : IWorkApprovalDecisionSourceV1
+    FinanceWorkInboxFence fence,
+    IFinanceExpenseClaimEmployeePortV1 employees) : IWorkApprovalDecisionSourceV1
 {
     public const string ModuleName = "finance";
     public const string KindName = "finance.expense-claim.v1";
@@ -52,8 +54,20 @@ internal sealed partial class FinanceExpenseClaimWorkInboxSourceV1(
             .ToListAsync(cancellationToken);
         var excluded = new Dictionary<Guid, IReadOnlyList<string>>();
         foreach (var row in rows.Take(maxCount))
-            excluded[row.Id] = await FinanceExpenseClaimServiceV1.ExcludedDecidersAsync(dbContext, row, cancellationToken);
+        {
+            // A row whose employee link cannot be read gets no exclusion entry: its item is null and the answer unavailable.
+            if (await CurrentEmployeeUserAsync(companyId, row, cancellationToken) is not { } user) continue;
+            excluded[row.Id] = await FinanceExpenseClaimServiceV1.ExcludedDecidersAsync(dbContext, row, user.UserId, cancellationToken);
+        }
         return (rows, excluded);
+    }
+
+    /// <summary>The employee's current user link (its value may be null), or null when the owner cannot answer.</summary>
+    private async Task<FinanceExpenseClaimEmployeeV1?> CurrentEmployeeUserAsync(Guid companyId, FinanceExpenseClaimRow row,
+        CancellationToken cancellationToken)
+    {
+        var answer = await employees.GetAsync(companyId, row.EmployeeId, cancellationToken);
+        return answer.Employee is { } employee && employee.Id == row.EmployeeId ? employee : null;
     }
 
     internal static WorkInboxItemV1? Item(FinanceExpenseClaimRow row, IReadOnlyDictionary<Guid, IReadOnlyList<string>> excluded)

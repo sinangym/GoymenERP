@@ -25,8 +25,23 @@ ve yalnız kendi beyanlarını görür. `finance.expense-claims.manage` iznine s
 her aktif çalışan adına beyan girer ve bütün beyanları görür. Bu izinler hiçbir role hazır verilmez.
 
 Gönderilen beyan Onaylarım'da `finance.expense-claims.approve` iznine sahip bir kişi tarafından onaylanır veya
-gerekçeyle reddedilir. Beyanın çalışanının ERP kullanıcısı, beyanı giren, taslağı düzelten, gönderen ve ikinci adımda
-ilk onaylayan onaylayamaz. İkinci onay gerekip gerekmediği Ayarlar > Finans politikaları onay matrisindeki "Masraf beyanı
-onayı" kurallarından gelir: beyan toplamı bir adım kuralının eşiğine ulaşırsa (eşik dahil) o adım kuralın rolüyle
-onaylanır. Matris girilmemişse tek onay yeterlidir; matris okunamazsa onay verilmez. Onaylanan beyan "Ödemeye hazır"
-olur. İlk onaydan sonra ikinci onay beklenirken beyan geri çekilebilir; ödemeye hazır beyan geri çekilmez.
+gerekçeyle reddedilir. Beyanın çalışanının ERP kullanıcısı (taslakta kayıtlı olan da, Organizasyon'da şu an bağlı olan
+da; çalışan sonradan bir kullanıcıya bağlanırsa o kullanıcı da karar veremez), beyanı giren, taslağı düzelten, gönderen ve
+ikinci adımda ilk onaylayan karar veremez. Çalışan bilgisi okunamazsa karar verilmez ve Onaylarım listesi açılmaz.
+
+- **Birinci adım:** onay iznine sahip, dışlanmamış herkes onaylar veya reddeder; matristeki rol bu adımı kısıtlamaz
+  (Sinan, #1189 7874130749 ve 20 Aralık kararı).
+- **İkinci adım:** gerekip gerekmediği Ayarlar > Finans politikaları onay matrisindeki "Masraf beyanı onayı"
+  kurallarından gelir. Matris, beyanın gönderildiği iş gününe (İstanbul saati) göre okunur. Beyan toplamı ikinci adım
+  kuralının eşiğine ulaşırsa (eşik dahil, ölçekten bağımsız) beyan ilk onaydan sonra "İlk onaylı" olur. İkinci adımda
+  onayı da reddi de yalnız kuraldaki rol verir (Sinan, 20 Aralık kararı).
+- **Matris değişirse:** ikinci adım yalnız ilk onayda kaydedilen matris (aynı politika ve sürüm) hâlâ geçerliyse ve hâlâ
+  ikinci adım istiyorsa tamamlanır. Matris sona erdiyse, yeni sürüm ya da başka politika geldiyse veya eşik değiştiyse
+  beyan "İlk onaylı" olarak bekler; ne onay ne ret kaydedilir. Bu durumda hangi matrisin uygulanacağı karara bağlı
+  değildir; sistem tahmin etmez.
+- Matris girilmemişse (beyanın para biriminde kural yoksa da Ayarlar "yapılandırılmamış" cevabı verir) tek onay yeterlidir;
+  matris okunamazsa onay verilmez, ikinci adımda ret de verilmez.
+
+Onaylanan beyan "Ödemeye hazır" olur; bu bir ödeme hareketi değildir. İlk onaydan sonra ikinci onay beklenirken beyan geri
+çekilebilir; ödemeye hazır beyan geri çekilmez. Onaylarım, Work sözleşmesi gereği sahibin ret kodunu göstermez; masraf
+beyanı kararı reddedilirse ekran olası nedenleri tek cümlede sayar.
