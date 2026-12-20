@@ -407,3 +407,9 @@ Sinan'ın kararı: işi kalmayan oturumlar kapatılsın; Orchestration ana koord
   - Alan 2: 13 uç, frontend, testler ve RK.
   - S16 incelemesiyle birlikte 507943f1..2b8bb76b kapsanıyor.
 - 19.53 [İ] Satış bağlantı/talep dalı, bu incelemeler tamamlanmadan tren-14'e hazır sayılmaz.
+- 19.58 [KA] S15 f5585e3f, inceleme s15-a: CHANGES.
+  - P2-1: kalan karar ucunun metadata'sında yeni 409/422 kodları eksik; artık dönmeyen sales_remainder_blocked hâlâ listede.
+  - S15 = a kodda karşılanıyor. SAT-D314 reddi geri gelmiyor.
+  - 3 P3 var.
+  - İnceleyici, C5 '409 sales_revision_conflicts_requests' yorumunun hiçbir karar metninde olmadığını not etti. S16 incelemelerinde ayrıca değerlendirilecek.
+  - P2-1 A'ya iletildi: yerel düzeltme yapılacak, push yok.
