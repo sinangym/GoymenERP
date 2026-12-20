@@ -102,3 +102,11 @@ bağımsızlığı ayrıca kanıtlamadı; iki incelemeci oturumu Finans'ın daha
   düğmesi (sunucu RevisedByAsync engelliyor; yetkisiz mali kayıt değil) ve ortak listede kasa satırı adı. Düzeltme için yazım izni yok;
   kapsam kararı Sinan'a soruldu.
 - Uçlar değişmedi: #1500 a6256a6f, #1502 e75510a2, #1503 b5a058d0. #1502 ölçüm sonucu henüz yok.
+
+## §11 Ek — 13.57 UTC · AG-058-54 kararı [K]
+
+Sinan seçenek kartında "Kesimden önce düzelt (Önerilen)" seçti; seçenek açıklaması: Finans aynı inceleme dalında sonraki sayfa,
+"taslağa dönen / benim hazırladıklarım" süzgeci, kasa satırı adı; yerel test + iki bağımsız inceleme; "Push/PR yine yok".
+Finans'a iletilen uygulama: yerel commit; **not:** iletide inceleme dalına tek ek push'a izin yazıldı — kartın "Push/PR yine yok"
+ifadesiyle çelişir; düzeltme iletisi gönderildi (push yok, yeni baş yerelde paylaşılır). Karar 13, Onaylarım ve onay/kayıt yolu
+değişmez; yeni rol/izin/migration/sütun yok.

@@ -262,3 +262,7 @@ Uygulama karşılıkları alıntı dışında: `hazirlik/29_R18_Alti_Karar_ve_58
 
 Sinan'ın doğrudan yanıtı (orkestrasyonun Finans sorusuna): "Finans ayrı inceleme dalına gönderilebilir."
 Uygulama (alıntı dışında): yalnız karar-13 yerel başı, yeni ve PR'sız bir inceleme dalına tek push; #1501 kaynak dalı ve taslak durumu değişmez; PR, etiket, elle tetikleme, birleştirme yok. Ayrıntı `hazirlik/31` §1.
+
+### Ek — 20 Aralık 2026 ~13.56 UTC (seçenek kartı; yeni set açılmadı)
+
+Soru: düzenlenip taslağa dönen eski banka/kasa ödemesinin listede bulunamaması (yalnız en yeni 50) için kesimden önce ne yapılsın? Sinan'ın seçimi: "Kesimden önce düzelt (Önerilen)" — sonraki sayfa, "taslağa dönen / benim hazırladıklarım" süzgeci, kasa satırı adı; Finans inceleme dalında yerel test + iki bağımsız inceleme; push/PR yok (seçenek metni). Uygulama: `hazirlik/31` §11.
