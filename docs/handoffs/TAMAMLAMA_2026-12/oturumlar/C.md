@@ -1,5 +1,7 @@
 GÖYMENERP — 21 Aralık — C: Muhasebe köprüsü (Sinan onayı O-3 kademeli, 19 Aralık 2026)
 
+R15 EKİ (20 Aralık): AG-007 / AG-059-05 öncelikli inceleme (yazma ayrı onay): CK_FinanceJournalSources_Source (AccountingDbContext.FinanceJournalSources.cs 11–25) yalnız dört normal türü kabul ediyor; üç ret karşı olayını (masraf, virman, bozdurma) kalıcı kabul etmek için mevcut başka yol var mı, yoksa CHECK + migration mı gerekir — tam dosya ve sahip listesi. WorkOutboxDispatcher 254–297 eşleşen abone yokken imleci ilerletebiliyor: ortak imleci geri almadan, veri üzerinde işlem başlatmadan geçmiş retlerin tamlığını ve tekil işlenmesini ölçen plan (ret → ters hareket → olay → teslim → kabul → asıl fiş → ters taslak → bağımsız karar → mizan; asıl fiş yok / yalnız taslak / kesin fiş / kapalı dönem ayrı). Virman/bozdurma #1441'e bağlı. #1476, #1477 ve #1499 şema etkileriyle (aynı AccountingDbContext snapshot'ı) uzlaştır. AG-067 iade faturası ayrı fiş kaynağı. Ayrıntı: hazirlik/26 §5.
+
 Rolün: bu görevlerin tek sahibi geliştirme oturumusun. Önce AGENTS.md, docs/decisions/KARAR_SICILI.md ve origin/claude/pano-kararlar-20261219 dalındaki docs/handoffs/TAMAMLAMA_2026-12/ (PANO.md, KARARLAR.md, kartlar/) dosyalarını oku.
 
 SIRA: AG-007 → AG-067 → AG-078 → AG-022; ayrıca AG-080'in fiş kaynağı ve muhasebe bağlantısı (G'nin olay sözleşmesinden sonra)

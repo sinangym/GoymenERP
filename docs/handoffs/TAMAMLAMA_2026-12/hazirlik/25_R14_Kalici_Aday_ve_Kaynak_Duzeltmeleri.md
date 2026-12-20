@@ -186,3 +186,6 @@ F/O-4, O-7, O-8, AI kapalı. Hiçbir hat P0/P1 kapanışı, iki prova ve operat�
     Yani #1498 trene #1497'den önce girerse mevcut bir ekranı bozmaz; risk yalnız #1497'nin decoder'ında.
   - Değerlendirme yok: tren taban borcu kapanmadan (öneri 1) bu adayların CI'ı içerik testlerine ulaşmaz; R10 işlemi
     21.00 UTC öncesi başlamaz ve ayrıca karar ister. Bildirilen dayanak kartları doğrudan teyit bekliyor.
+
+**Ek (20 Ara 11.10 UTC, R15):** #1499 yayımlı (2bede305; taban #1477 dalı); dört otomatik koşusu iptal (nedeni
+atfedilmedi); GitHub inceleme kaydı yok. Ayrıntı ve R15 kaynak kanıtları `hazirlik/26`.

@@ -7,6 +7,7 @@ Bu pano **78 zorunlu görevi** izler (70 + AG-080 + AG-176, Sinan 19 Aralık; + 
 - Kesime kadar (25 Aralık): 70 (AG-080, AG-176, AG-177, AG-178, AG-179…AG-182 dahil)
 - Kesim sonrası planlı: 8
 
+> 20 Aralık (R15): Yeni onay yok; yedi öneri beklemede. İşlem 0, deneme hakkı 0/2. Yeni kaynak kanıtları: #1497/#1498 kurucu argüman sayısı (derleme riski), FinanceJournalSources CHECK'i üç ret olayını kabul etmiyor (AG-007), #1499 yıl = muhasebe tarihi (teyit bekliyor). Ayrıntı: `hazirlik/26`.
 > 20 Aralık (R14): Yeni onay yok; beş öneri (kalıcı aday, banka migration'ı, yerel test, kart teyit ölçütü, G iki dosya) Sinan teyidi bekliyor. #1497/#1498 geç kabul alanı statik riski mutabakat sahibine iletildi. R13'teki #1093 gerekçesi düzeltildi. İşlem 0. Ayrıntı: `hazirlik/25`.
 > 20 Aralık (R13): Kaynakta yeni engeller (SQL-B 87 tablo, altı mimari parmak izi, recovery blob özeti). PR-2 açılmaz (durma kuralı); PR-1 dalı yayımlanıp incelenir ama PR açılmaz (koşusu kendi kaydını ölçemez). Harcanan PR hakkı 0/2. DBS-2 ve KK-2'yi Finans yazdı, UX devri yok. Ayrıntı: `hazirlik/24`.
 > 20 Aralık (R12): Üç Sinan kararı — iki PR'lık geçici deneme (b; en erken 20 Ara 21.00 UTC, birleştirme yok); tanımsız dilme planının sunucu onayını H durdurur (AG-179 kartına bağlı, yeni kart yok); iadede brüt/iade/net teslim/net açık ayrı gösterilir. İşlem yok. Ayrıntı: `hazirlik/23`.
@@ -105,7 +106,7 @@ Uzak dalda `git ls-remote` ile doğrulandı:
 | Şerit | Dal | SHA |
 |---|---|---|
 | Mutabakat M1 | claude/ip08-m1-mutabakat | a2de2aa6f8 |
-| Mikro K1 | claude/ip17-k1-mikro-aktarim | d3d68c1a63 |
+| Mikro K1 | claude/ip17-k1-mikro-aktarim | d3d68c1a63 (eski kesit; 20 Ara güncel: #1477 a0bd4214, #1499 2bede305) |
 | UX R1 | claude/ux-menu-20261208-r1 | 0b1437c1ae |
 | UX R2 | claude/ux-menu-20261208-r2 | e0f36bf50d |
 | UX R3 (WIP) | claude/ux-menu-20261208-r3-wip | 1dbe9c1909 |
