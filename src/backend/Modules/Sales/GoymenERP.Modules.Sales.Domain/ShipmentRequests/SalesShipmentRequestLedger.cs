@@ -436,6 +436,31 @@ public sealed record SalesShipmentRequestLine(Guid CompanyId, Guid OrderId, Guid
             SalesOrderDraft.AppliedScale(line.OrderUnit), hold == SalesShipmentRequestHold.None, hold);
     }
 
+    /// <summary>
+    /// R11 (finding 1): the order revision IN FORCE — the last one the order may ship under. Without a required customer acceptance it
+    /// is the internally approved revision (the current one when approved, else the last archived one). With a required customer
+    /// acceptance an approved revision counts only once the customer accepted it (SAT-D103/D104): before that the last
+    /// customer-accepted revision (an archive) is in force, and an order the customer never accepted has none.
+    /// <see cref="InForceRevision.Archive"/> is null when the current revision itself is in force.
+    /// </summary>
+    public static InForceRevision RevisionInForce(SalesOrderDraft draft)
+    {
+        ArgumentNullException.ThrowIfNull(draft);
+        if (draft.ApprovalState == InternalApprovalState.Approved && draft.IsCustomerAccepted)
+        {
+            return new InForceRevision(draft.Revision, draft.Approval, null);
+        }
+
+        var archive = draft.CustomerAcceptanceRequired
+            ? draft.CustomerAcceptance is { } acceptance
+                ? draft.ArchivedRevisions.LastOrDefault(item => item.Revision == acceptance.Revision)
+                : null
+            : draft.ArchivedRevisions.LastOrDefault();
+        return archive is null
+            ? new InForceRevision(null, ApprovalFacts.None, null)
+            : new InForceRevision(archive.Revision, archive.Approval, archive);
+    }
+
     /// <summary>The AG-110 Option 3 reading of one line (no stored state is changed).</summary>
     public static SalesShipmentRequestHold HoldOf(SalesOrderDraft draft, SalesOrderDraftLine line)
     {
@@ -446,16 +471,15 @@ public sealed record SalesShipmentRequestLine(Guid CompanyId, Guid OrderId, Guid
             return SalesShipmentRequestHold.NotOpen;
         }
 
-        if (draft.ApprovalState == InternalApprovalState.Approved)
-        {
-            return SalesShipmentRequestHold.None;
-        }
-
-        // Not approved now: only a pending revision of a once-approved order keeps its unchanged lines going.
-        var approved = draft.ArchivedRevisions.LastOrDefault();
-        if (approved is null)
+        var inForce = RevisionInForce(draft);
+        if (inForce.Revision is null)
         {
             return SalesShipmentRequestHold.NotOpen;
+        }
+
+        if (inForce.Archive is not { } approved)
+        {
+            return SalesShipmentRequestHold.None;
         }
 
         if (approved.Header is not { } header
@@ -476,3 +500,6 @@ public sealed record SalesShipmentRequestLine(Guid CompanyId, Guid OrderId, Guid
         return unchanged ? SalesShipmentRequestHold.None : SalesShipmentRequestHold.LineRevisionPending;
     }
 }
+
+/// <summary>R11: the order revision in force (null revision = none); <paramref name="Archive"/> is null when it is the current one.</summary>
+public sealed record InForceRevision(int? Revision, ApprovalFacts Approval, ApprovedRevisionSnapshot? Archive);

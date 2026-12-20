@@ -188,3 +188,37 @@ DEĞİLSE kabul edilir. Sipariş onayının domain'inde onaylayan ≠ hazırlaya
   faturası irsaliyeye (kesin sevke) bağlıdır; faturalanan ≤ sevk edilen ≤ yüklenen olduğundan `Loaded` tabanı onu da kapsar.
   Karşı örnek kurulamadı; talimat verilmiş ama yüklenmemiş miktar (`Instructed`) taban sayılmaz — talimat son onaylı tavana göre
   verildiği için (sözleşme: instructed ≤ onaylı miktar) son onaylı miktarı aşamaz; bu varsayım Lojistik tarafında sınanmalı.
+
+## R11 — müşteri kabulü ve talep–onay yarışı (yazıldı, çalıştırılmadı)
+
+**Bulgu 1 (müşteri kabulü).** Müşteri kabulü gereken siparişte iç onaylı ama müşterinin kabul etmediği revizyon yürürlükte
+sayılmaz. Yürürlükteki revizyon, `CustomerAcceptance.Revision` numaralı arşivdir; müşteri hiç kabul etmediyse yürürlükte revizyon
+yoktur ve sipariş talep almaz (`NotOpen`). `SalesShipmentRequestLine.RevisionInForce` bu okumayı tek yerde yapar. `HoldOf` ve
+bağlantının kapsama kanıtı (`SalesContractBindableLine.ApprovedRevision/ApprovedBy/SubmittedBy`) aynı okumayı kullanır.
+C5 yeniden ölçümü, revizyonu yürürlüğe sokan komutta çalışır (`SalesDraftService.CompletesRevision`):
+- Kabul gerekmiyorsa: onayda.
+- Kabul gerekiyorsa: onayda ve ardından müşteri kabulünde.
+
+Kanca bağlanana kadar kapalıdır.
+
+| # | Durum | Değişen satır | Değişmeyen satır | Yürürlükteki revizyon |
+|---|---|---|---|---|
+| A1 | Onaylı, hiç kabul yok | NotOpen | NotOpen | yok |
+| A2 | Onaylı ve kabul edilmiş | None | None | güncel |
+| A3 | Yeni revizyon onaylı, kabul bekliyor | LineRevisionPending | None | son kabul arşivi |
+| A4 | A3 + müşteri kabulü | None | None | güncel (yeni onaylayan) |
+
+**Bulgu 2 (yarış penceresi, şema yok).** Talep ve bağlantı bağlama/revize kaydı, hold'un okunduğu sipariş sürümünü
+`SalesOrderVersionFence` olarak aynı kayda taşır. Mağaza sipariş satırını yeniden okur. Sürüm değiştiyse 409 concurrent change
+döner ve hiçbir şey kaydedilmez. Değişmediyse satırın `UpdatedAtUtc` sütunu değeri değiştirilmeden "değişti" işaretlenir. Böylece
+UPDATE mevcut `Version` ve `RowVersion` token'larını taşır:
+- Okumadan sonra açılan veya onaylanan revizyon, talebi reddeder.
+- Talep kaydı siparişin RowVersion'ını ilerletir. Siparişi talepten önce okumuş onay kendi kaydında 409 alır. Yeniden denemede C5
+  bu talebi sayar.
+
+Yeni sütun, migration ya da trigger yoktur. Write guard `UpdatedAtUtc` sütununa zaten izin veriyor.
+
+Yan etki: talep kaydı, siparişi aynı anda okuyan herhangi bir sipariş komutunu da 409 ile yeniden okumaya döndürür.
+Gerçek-SQL kanıtı (iki bağlantıda yarış) tren üzerinde yazılacaktır.
+
+ApprovedPlanExcess nedeniyle geri çekmenin `below_floor` ile durması işletme kararıdır ve değiştirilmedi.

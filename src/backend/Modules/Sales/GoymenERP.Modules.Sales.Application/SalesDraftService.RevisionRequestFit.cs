@@ -33,10 +33,10 @@ public sealed partial class SalesDraftService
     public const string RevisionConflictsRequestsCode = "sales_revision_conflicts_requests";
 
     private async Task RequireRevisionRequestFitAsync(Scope scope, string? permission, SalesOrderDraft current, long expectedVersion,
-        CancellationToken cancellationToken)
+        string commandName, CancellationToken cancellationToken)
     {
         if (revisionShipmentRequests is null || revisionDeterminations is null || current.Version != expectedVersion
-            || current.ApprovalState != InternalApprovalState.PendingApproval || current.ArchivedRevisions.Count == 0)
+            || current.ArchivedRevisions.Count == 0 || !CompletesRevision(current, commandName))
         {
             return;
         }
@@ -79,4 +79,17 @@ public sealed partial class SalesDraftService
             throw new SalesDraftServiceException(409, RevisionConflictsRequestsCode, conflicts);
         }
     }
+
+    /// <summary>
+    /// R11 (finding 1): the command that brings a revision into force. The approval does so unless a customer acceptance is still
+    /// required; then the acceptance of the approved, not yet accepted revision does (SAT-D103/D104). Both are measured, so a
+    /// request recorded between the approval and the acceptance cannot slip past the re-check.
+    /// </summary>
+    public static bool CompletesRevision(SalesOrderDraft current, string commandName) => commandName switch
+    {
+        SalesDraftCommands.ApproveV1 => current.ApprovalState == InternalApprovalState.PendingApproval,
+        SalesDraftCommands.RecordCustomerAcceptanceV1 => current.CustomerAcceptanceRequired
+            && current.ApprovalState == InternalApprovalState.Approved && !current.IsCustomerAccepted,
+        _ => false,
+    };
 }

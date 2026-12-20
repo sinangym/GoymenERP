@@ -147,7 +147,8 @@ public sealed class SalesShipmentRequestService(
         try
         {
             result = await requests.ChangeShipmentRequestsAsync(envelope, requestHash, commandName, orderId, orderLineId, line.UnitId,
-                (ledger, now) => change(ledger, line, shipped, scope.ActorId, expectedVersion, now), audit, cancellationToken);
+                (ledger, now) => change(ledger, line, shipped, scope.ActorId, expectedVersion, now), audit,
+                new SalesOrderVersionFence(orderId, draft.Version), cancellationToken);
         }
         catch (SalesVersionConflictException exception)
         {

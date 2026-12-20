@@ -372,7 +372,7 @@ public sealed class SalesContractCommitmentService(
         try
         {
             result = await commitments.ChangeCommitmentAsync(envelope, requestHash, commandName, contractId,
-                (commitment, now) => change(commitment, scope.ActorId, expectedVersion, now), audit, cancellationToken);
+                (commitment, now) => change(commitment, scope.ActorId, expectedVersion, now), audit, null, cancellationToken);
         }
         catch (SalesVersionConflictException exception)
         {
@@ -537,7 +537,7 @@ public sealed class SalesContractCommitmentService(
                 }
 
                 change(commitment, target, scope.ActorId, expectedVersion, now);
-            }, audit, cancellationToken);
+            }, audit, TargetFence(targetOrderId, drafts), cancellationToken);
         }
         catch (SalesVersionConflictException exception)
         {
@@ -955,4 +955,16 @@ public sealed class SalesContractCommitmentService(
 
     /// <summary>The fenced actor and the operation's own permission (every later fence of the call measures the same name).</summary>
     private sealed record Scope(Guid CompanyId, string ActorId, IReadOnlyCollection<string> RoleCodes, string Permission);
+
+    /// <summary>
+    /// R11 (finding 2): the order version the target line's hold was read at, carried into the save as the order row's concurrency
+    /// condition (null when the command names no order line that was read).
+    /// </summary>
+    public static SalesOrderVersionFence? TargetFence(Guid? targetOrderId, IReadOnlyDictionary<Guid, SalesOrderDraft> drafts)
+    {
+        ArgumentNullException.ThrowIfNull(drafts);
+        return targetOrderId is { } orderId && drafts.TryGetValue(orderId, out var draft)
+            ? new SalesOrderVersionFence(orderId, draft.Version)
+            : null;
+    }
 }

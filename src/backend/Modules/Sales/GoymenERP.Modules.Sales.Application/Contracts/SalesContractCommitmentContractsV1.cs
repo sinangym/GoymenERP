@@ -325,9 +325,11 @@ public interface ISalesContractCommitmentStore
     /// One allocation command on the stored commitment of <paramref name="contractId"/>: <paramref name="mutate"/> is the domain's
     /// change (releases first, then the bind/revise/withdraw); a refusal writes nothing. Null when the contract has no commitment.
     /// </summary>
+    /// <remarks>R11 (finding 2): a bind or revision of a line passes the target order's <paramref name="orderFence"/> (see
+    /// <see cref="SalesOrderVersionFence"/>); the increase commands pass none.</remarks>
     Task<SalesContractCommitmentStoreResult?> ChangeCommitmentAsync(SalesDraftWriteEnvelope envelope, string requestHash,
         string commandName, Guid contractId, Action<SalesContractCommitment, DateTimeOffset> mutate, SalesDraftStateAudit audit,
-        CancellationToken cancellationToken = default);
+        SalesOrderVersionFence? orderFence = null, CancellationToken cancellationToken = default);
 
     Task RecordCommitmentRefusalAsync(SalesDraftWriteEnvelope envelope, string requestHash, string commandName, Guid contractId,
         SalesDraftTerminalRefusal refusal, CancellationToken cancellationToken = default);

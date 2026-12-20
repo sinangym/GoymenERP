@@ -86,7 +86,7 @@ public sealed partial class SalesStore : ISalesContractCommitmentStore
 
     public async Task<SalesContractCommitmentStoreResult?> ChangeCommitmentAsync(SalesDraftWriteEnvelope envelope, string requestHash,
         string commandName, Guid contractId, Action<SalesContractCommitment, DateTimeOffset> mutate, SalesDraftStateAudit audit,
-        CancellationToken cancellationToken = default)
+        SalesOrderVersionFence? orderFence = null, CancellationToken cancellationToken = default)
     {
         RequireNoForeignReturnOrSelectedReadMutation();
         ArgumentNullException.ThrowIfNull(mutate);
@@ -118,6 +118,12 @@ public sealed partial class SalesStore : ISalesContractCommitmentStore
         if (row is null)
         {
             return null;
+        }
+
+        if (orderFence is not null)
+        {
+            // R11 (finding 2): the target order joins this save as a concurrency condition (SalesStore.ShipmentRequests).
+            await FenceOrderAsync(orderFence, cancellationToken);
         }
 
         var item = await RestoreCommitmentAsync(row, tracked: true, cancellationToken);

@@ -178,9 +178,12 @@ public interface ISalesShipmentRequestStore
     /// One command on the line's ledger (created empty at version 0 when the line has none): <paramref name="mutate"/> is the
     /// domain's change; a refusal writes nothing.
     /// </summary>
+    /// <remarks>R11 (finding 2): <paramref name="orderFence"/> is the order version the hold was read at; the same save carries
+    /// it as the order row's concurrency condition, so a revision opened or approved meanwhile refuses the request (and a
+    /// request saved meanwhile refuses the approval that read the order before it).</remarks>
     Task<SalesShipmentRequestStoreResult> ChangeShipmentRequestsAsync(SalesDraftWriteEnvelope envelope, string requestHash,
         string commandName, Guid orderId, Guid orderLineId, Guid unitId, Action<SalesShipmentRequestLedger, DateTimeOffset> mutate,
-        SalesDraftStateAudit audit, CancellationToken cancellationToken = default);
+        SalesDraftStateAudit audit, SalesOrderVersionFence orderFence, CancellationToken cancellationToken = default);
 
     Task RecordShipmentRequestRefusalAsync(SalesDraftWriteEnvelope envelope, string requestHash, string commandName, Guid orderLineId,
         SalesDraftTerminalRefusal refusal, CancellationToken cancellationToken = default);
@@ -221,3 +224,11 @@ public interface ISalesShipmentRequestReadPortV1
 /// <summary>One request's last revision as the port publishes it (quantity in the line's order unit, exact).</summary>
 public sealed record SalesShipmentRequestPortItemV1(Guid CompanyId, Guid OrderId, Guid OrderLineId, Guid RequestId, int Revision,
     Guid UnitId, decimal Quantity, DateOnly RequestedDate, string? DeliveryAddress, DateTimeOffset FirstRecordedAtUtc);
+
+/// <summary>
+/// R11 (finding 2, no schema): the version of the order a request or a bağlantı allocation read the line's hold at. The store
+/// re-reads the order row in the same save, refuses when its version moved, and marks the row modified without changing a value,
+/// so the save's UPDATE carries the order's existing <c>Version</c> and <c>RowVersion</c> tokens: a revision opened or approved
+/// after the read refuses the request, and an approval that read the order before the request was saved refuses in turn.
+/// </summary>
+public sealed record SalesOrderVersionFence(Guid OrderId, long ExpectedVersion);

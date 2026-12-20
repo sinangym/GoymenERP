@@ -786,18 +786,10 @@ public sealed record SalesContractBindableLine(
         // R7 / AG-110 Option 3: only a line of the approved revision in force — approved and not changed by a pending revision —
         // is open, so its quantity IS the approved quantity (the order approval chain's word) and caps the determination.
         var open = ShipmentRequests.SalesShipmentRequestLine.HoldOf(draft, line) == ShipmentRequests.SalesShipmentRequestHold.None;
-        var inForceApproval = ApprovalFacts.None;
-        int? inForceRevision = null;
-        if (draft.ApprovalState == InternalApprovalState.Approved)
-        {
-            inForceApproval = draft.Approval;
-            inForceRevision = draft.Revision;
-        }
-        else if (draft.ArchivedRevisions.LastOrDefault() is { } archived)
-        {
-            inForceApproval = archived.Approval;
-            inForceRevision = archived.Revision;
-        }
+        // R11 (finding 1): the same revision in force the shipment request reads (customer acceptance included).
+        var inForce = ShipmentRequests.SalesShipmentRequestLine.RevisionInForce(draft);
+        var inForceApproval = inForce.Approval;
+        var inForceRevision = inForce.Revision;
 
         return new SalesContractBindableLine(draft.CompanyId, draft.Id, line.Id, draft.Header.PartyId, draft.Header.CompanyAccountId,
             line.Product.ProductId, line.OrderUnit.UnitId, line.Quantity.Value, SalesOrderDraft.AppliedScale(line.OrderUnit), open)

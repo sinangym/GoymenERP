@@ -35,10 +35,16 @@ public sealed partial class SalesStore : ISalesShipmentRequestStore, ISalesShipm
 
     public async Task<SalesShipmentRequestStoreResult> ChangeShipmentRequestsAsync(SalesDraftWriteEnvelope envelope, string requestHash,
         string commandName, Guid orderId, Guid orderLineId, Guid unitId, Action<SalesShipmentRequestLedger, DateTimeOffset> mutate,
-        SalesDraftStateAudit audit, CancellationToken cancellationToken = default)
+        SalesDraftStateAudit audit, SalesOrderVersionFence orderFence, CancellationToken cancellationToken = default)
     {
         RequireNoForeignReturnOrSelectedReadMutation();
         ArgumentNullException.ThrowIfNull(mutate);
+        ArgumentNullException.ThrowIfNull(orderFence);
+        if (orderFence.OrderId != orderId)
+        {
+            throw new ArgumentException("Sipariş çiti talebin siparişini adlandırır.", nameof(orderFence));
+        }
+
         RequireContractAudit(audit);
         RequireEnvelope(envelope);
         RequireHash(requestHash);
@@ -56,6 +62,8 @@ public sealed partial class SalesStore : ISalesShipmentRequestStore, ISalesShipm
                 : new SalesShipmentRequestStoreResult(replay.Ledger, SalesDraftWriteOutcome.Replayed, attempt.CorrelationId);
         }
 
+        // R11 (finding 2): after the replay (a replay never meets the fence) and before anything is staged.
+        await FenceOrderAsync(orderFence, cancellationToken);
         var now = timeProvider.GetUtcNow();
         var row = await dbContext.ShipmentRequestLedgers.SingleOrDefaultAsync(candidate => candidate.OrderLineId == orderLineId,
             cancellationToken);
@@ -316,4 +324,24 @@ public sealed partial class SalesStore : ISalesShipmentRequestStore, ISalesShipm
             revision.Reason,
         }),
     }, Json);
+
+    /// <summary>
+    /// R11 (finding 2, no schema): the order row joins this save as a concurrency condition. A version moved since the hold was read
+    /// refuses at once (409 concurrent change, nothing recorded: a retry re-reads the order and its hold). Otherwise the row's
+    /// <c>UpdatedAtUtc</c> is marked modified WITHOUT a new value, so the UPDATE carries the existing <c>Version</c> and
+    /// <c>RowVersion</c> tokens: an order written after this read fails the save, and the order's RowVersion moves, so an approval
+    /// that read the order before this request fails its own save and re-reads (its C5 re-check then counts this request). No order
+    /// value changes; the write guard allows the column. Nothing of the order's history is appended.
+    /// </summary>
+    private async Task FenceOrderAsync(SalesOrderVersionFence orderFence, CancellationToken cancellationToken)
+    {
+        var order = await dbContext.Drafts.SingleOrDefaultAsync(candidate => candidate.Id == orderFence.OrderId, cancellationToken);
+        if (order is null || order.Version != orderFence.ExpectedVersion)
+        {
+            throw Refused(SalesDraftStoreCodes.ConcurrentChange,
+                "Sipariş, talebin okunmasından sonra değişti (revizyon açıldı ya da onaylandı); hiçbir şey kaydedilmedi.");
+        }
+
+        dbContext.Entry(order).Property(candidate => candidate.UpdatedAtUtc).IsModified = true;
+    }
 }

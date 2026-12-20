@@ -1069,7 +1069,14 @@ public sealed partial class SalesDraftService(
         {
             await RequireHeaderReapprovalClearAsync(scope, permission, current, expectedVersion, cancellationToken);
             // AG-110 C5: the requests and the bağlantı allocations on the lines must fit the revision (off until composed).
-            await RequireRevisionRequestFitAsync(scope, permission, current, expectedVersion, cancellationToken);
+            await RequireRevisionRequestFitAsync(scope, permission, current, expectedVersion, commandName, cancellationToken);
+        }
+
+        // R11 (finding 1): with a required customer acceptance the approved revision comes into force only at the acceptance, so the
+        // requests and allocations recorded meanwhile are measured again there (off until composed, like the approval's re-check).
+        if (commandName == SalesDraftCommands.RecordCustomerAcceptanceV1)
+        {
+            await RequireRevisionRequestFitAsync(scope, permission, current, expectedVersion, commandName, cancellationToken);
         }
 
         // F-018 / plan S1 (FNS-D27(3)): a limit overrun (or an undecidable risk) is a warning only — it is recorded in the same
