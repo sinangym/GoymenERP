@@ -468,3 +468,19 @@ Ayrıntı `hazirlik/31` §14; merkezi tablo `hazirlik/KOORDINASYON_DURUM.md`.
   - Kabul örneği: onaylayanın beyanda yalnız okuma yetkisi, tahsilat makbuzunda yazma yetkisi ve `documents.files.link` izni var.
     Fişi beyandan açabilir. Makbuza bağlanabilecek adaylar arasında bu fiş yer almaz. Sunucu bağlama isteğini reddeder ve
     bağlantı sayısı değişmez. Üç yetkiye de sahip kullanıcı, diğer belge kuralları sağlandığında fişi bağlayabilir.
+
+### 20 Aralık 2026 ~20.17 eki — İş avansı tutar limiti (hazirlik/41, S34)
+
+[K] Sinan S34 cevabını benimsedi.
+- **S34 (limit aşımı) — a.**
+  - Onay anında aynı şirket, çalışan ve para birimindeki açık avansların kalan tutarları toplanır. Bu toplama yeni avans
+    tutarı bir kez eklenir.
+  - Toplam limite eşitse ya da altındaysa, diğer onay koşulları sağlandığında onay geçer. Toplam limiti aşarsa onay reddedilir
+    ve avans taslakta kalır. Böylece birkaç küçük talep de aynı toplam sınıra tabi olur.
+  - Örnekler (limit 10.000 TL, açık bakiye 6.000 TL):
+    - Yeni avans 5.000 TL → toplam 11.000 TL → ret, aşım 1.000 TL.
+    - Yeni avans 4.000 TL → toplam 10.000 TL → geçer.
+  - Ret halinde ekran açık bakiyeyi, yeni tutarı ve limiti birlikte gösterir.
+  - Aynı çalışanın iki avansı eşzamanlı onaya gelirse ilk onayın etkisi ikinci tutar kontrolüne yansır.
+  - S28.4 süre aşımı uyarısı ayrı işler. Örnek: 6.000 TL açık bakiyenin vadesi geçmişse 4.000 TL talepte gecikme uyarısı
+    görünür. 5.000 TL talepte ise toplam limit aşıldığı için onay reddedilir.

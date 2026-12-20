@@ -20,4 +20,4 @@ tarafta kalıyor: limit kuralı bilinmediği için avans onayı reddediliyor.
 - b) Limit tek avansa uygulanır; açık toplam kontrol edilmez. Örnekte onay verilir.
 - c) Yalnız uyarı (S28.4'teki gecikme uyarısı gibi). Onaylayan aşımı görerek karar verir.
 
-**Cevap:** ____
+**Cevap:** a (Sinan, 20 Aralık ~20.17; KARARLAR.md)

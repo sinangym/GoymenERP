@@ -497,3 +497,4 @@ Sinan'ın kararı: işi kalmayan oturumlar kapatılsın; Orchestration ana koord
 - 20.15 [B] Masraf: Settings avans politikası yerelde commit edildi (89cf176, THROW 52616).
   - Limit aşımında ne olacağı sorusu (NEEDS-SINAN) iletildi. Avans onayının Onaylarım türü değil, doğrudan komut olarak yapılması teknik tercih olarak önerildi.
 - 20.16 [İ] Doğrudan komut uygun bulundu. Limit sorusu Sinan'a S34 olarak gönderildi (hazirlik/41); cevaba kadar limit bilinmezse onay reddedilir (fail-closed).
+- 20.17 [K] Sinan S34=a'yı benimsedi: limit = açık bakiye + yeni tutar; aşarsa ret; eşzamanlı onaylar sırayla etkilenir. Masraf oturumuna devam sonrası iletilecek.
