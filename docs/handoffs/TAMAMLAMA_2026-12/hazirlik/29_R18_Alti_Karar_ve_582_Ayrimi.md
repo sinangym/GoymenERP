@@ -1,0 +1,83 @@
+# R18 — Altı doğrudan karar (4–7, 12–13) ve finance.txt "582" ayrımı (20 Aralık 2026)
+
+Tek R18 kaydı. `hazirlik/28` (12.24, 12.25, 12.29 UTC ekleri dahil) korunur. Codex (K-02) R18 için GitHub'da yalnız kaynak ve
+durum okudu; oturumlara bildirim göndermedi, kod yazmadı, test çalıştırmadı.
+
+## 0. Zaman ve kesit
+
+| Olay | Zaman |
+|---|---|
+| Sinan'ın altı yanıtı | Aynı görüşmede; saat görünmüyor (belgeye eklenme/ulaşma saati karar saati değildir) |
+| R18'in orkestrasyonda görüldüğü an | En geç 20 Ara 12.40 UTC |
+| İç kanal bildirimleri | 12.41 UTC (A, Finans, koordinatör, mutabakat/Mikro, masraf, tren, #1441 yazarı) |
+| Okunan doküman ucu | `734984dd` |
+| tren-13 / main | `7040b66cf6d22e2faa124efeea4e60d0d8696d9d` / `e0917ca4db55dbd1796c0c48115b00602cb51dc6` |
+| `claude/tren-13-k3-1445-aday` uzakta | Yok; aday SHA yok, inceleme 0/2, PR ve koşu yok |
+| Açık PR | 58, 54 taslak (#1497–#1503 taslak) |
+
+## 1. Sinan'ın doğrudan kararları (özgün soru ve yanıt; ek serbest metin yok)
+
+4. *Koordinatörün sizden aldığı kart yanıtlarını hangi koşulda teyit sayalım?* — "Özgün soru, seçilen yanıt, ek metin ve zaman doğrulanabiliyorsa kabul edilsin. Ortak hesap yorumu tek başına yetmez."
+5. *Onaylı 4.000 kg'lık teslim dilimi tam gelirse 10.000 kg siparişte o teslimin farkı 0, sipariş kalanı 6.000 kg olsun mu? (G'nin iki dosyası ve doğrudan testleri)* — "Evet. Onaylı dilim bağlıysa dilimin kalanı, hiç bağ yoksa açık sipariş satırının kalanı kullanılsın. G yazabilsin."
+6. *Mikro fiş numarası aynı şirkette hangi yıla göre tekil olsun? Belge 31 Aralık 2026, muhasebe tarihi 2 Ocak 2027.* — "Muhasebe tarihinin takvim yılı, örnekte 2027."
+7. *Üç fişten birinin cari eşlemesi veya Mikro kodu eksikse nasıl ilerleyelim?* — "Eksik fişten kaynağına geçip düzeltelim. Çözülemezse o fiş gerekçesiyle beklesin, hazır ikisini kullanıcı ayrıca seçip aktarabilsin."
+12. *İlk bağlantı kaydında ve miktar artışında (20 t → 22 t) sipariş revizyonu ve bağımsız onaylayan bilgisi eksikse veritabanı da kaydı reddetsin mi?* — "Evet. A, henüz uygulanmadığı doğrulanan migration'ı ve doğrudan testlerini kendi dalında düzeltsin. Yeni sütun eklenmesin."
+13. *Kasa tediyesini kim onaya gönderebilsin? (Finans'ın yalnız kendi çalışma dalında hazırlaması; #1501 taslak, push/birleştirme yok)* — "Bankadaki gibi yalnız hazırlayan göndersin. Finans iki türü ve doğrudan testlerini yerelde düzeltsin."
+
+## 2. Uygulama karşılıkları (orkestrasyon/Codex; alıntı değil)
+
+- **4:** Kartta özgün soru + seçilen yanıt + ek metin (yoksa "yok") + doğrulanabilir zaman birlikte. Yalnız sorulan kapsam. Ortak hesap
+  GitHub yorumu/saat tek başına kanıt değil; çelişki/eksikte yalnız o madde açık; toplu geriye dönük izin yok. #1189/7886712243
+  (ikinci masraf onayı) ölçütü sağlarsa "yalnız kuraldaki rol" yalnız o adım için; #1189/7885648616 aynı ölçüt. Koordinatörden kart
+  kayıtları istendi.
+- **5 (G, AG-177):** PurchaseOrder.cs, PurchaseAcceptanceParticipant.cs ve doğrudan testleri açıldı (22 Aralık; takvim öne çekilmez).
+  Beklenen miktar = bu kabule bağlı geçerli onaylı dilimin karşılanmamış kısmı; bağ yoksa açık satır kalanı. 10.000/4.000 → dilim
+  farkı 0, satır kalanı 6.000; dilimde önce 1.500 kabul edilmişse 2.500 ile tamamlanır; bağsız 10.000'e 4.000 → eksik 6.000 (%60),
+  tek başına otomatik ret değil. 7040b66c'de istek sözleşmelerinde dilim kimliği yok (PurchaseGoodsReceiptContractsV1 9–13,
+  BatchContractsV1 18–30, IPurchaseAcceptanceParticipantV1 28–48); LineSchedule 8–15 onaylı siparişte termin değişebiliyor → takvim
+  satırı tek başına bağ değil. G önce kalıcı dilim kimliği/sürüm/onay/tüketim bağını gösterir; uydurma yok; geçersiz/tüketilmiş/eski
+  bağ ≠ "bağ yok". Ek ortak dosya gerekirse tam dosya + sahip bildirilir. GoodsReceiptBatch 94–102/433–435, Participant 238–240,
+  PurchaseOrder 518 çift kontrolü; kg sapması ve fazla teslim ayrı; F/#1451, O-4, ortak sözleşme, yetki, ön yüz açılmaz.
+- **6–7 (Mikro, AG-035):** Şirket + muhasebe takvim yılı + numara; #1499 6e0e1487 AccountingMikroExportV1 347 ve migration 34/76/84
+  aynı kaynak; ikinci yıl alanı yok. Eksik fiş: "Eksik bilgiyi tamamla" → doğru kaynak; dönüşte sunucuda yeniden değerlendirme;
+  kullanıcı hazır ikisini seçer; sessiz dışlama ve otomatik kısmi aktarım yok; Store 203–229 üçünü birlikte reddetmesi uyumlu olabilir.
+  Kod eksikliği ≠ geçmiş eşleme eksikliği (589–652 kayıt anı eşlemesi); eşleme ekranı kapalı, yetkili yol kanıtlanacak.
+- **12 (A):** Önkoşul: 20261220090000'ün hiçbir veritabanına uygulanmadığının dağıtım/uygulama kayıtlarından doğrulanması (Docker'ın
+  çalışmaması kanıt değil). Sonra yalnız CK_ContractAllocationRevisions_Facts onay kanıtı koşulu; iki Designer (451) ve snapshot (448)
+  modelle uyumlu; yeni sütun yok; gönderici≠onaylayan ve 22 t kapsamı uygulamada kalır.
+- **13 (Finans):** Yerel dalda banka+kasa için yalnız güncel kaydın ilk hazırlayanı gönderir (sunucu Submission.cs 39–62, ekran 537–539,
+  testler 33–42 / 355–368); kasa/banka teyit metinleri (445–453, 545). #1501'e push yok.
+
+## 3. Teknik bulgu — "582"in iki anlamı (bellek hesabı; sabit veya talimat değil)
+
+| Kaynak | Finans SQL test adı | Tablo listesi |
+|---|---|---|
+| 7040b66c tabanı | 577 | 87 |
+| Dokuz dosyalık aday hedefi | 582 | 88 |
+| #1501 8790547a | 582 | 97 |
+| #1500 407b326d | 581 | 91 |
+| #1503 51ac1941 | 583 | 91 |
+
+- #1501'in 582'sinden yalnız 577'si adayla ortak; beş RecordFirst testi kaynakta var, listede yok; 97 tabloda ExpensePaymentRejections yok.
+- #1503 (#1500'ü içerir): beş RecordFirst listede yok; 91 tabloda ExpensePaymentRejections + üç masraf beyanı tablosu var.
+- Varsayımsal birleşimler: aday+#1501 587/98; aday+#1503 588/91; üçü 593/101. Sonraki birleşimde ad/tablo birebir karşılaştırılıp o
+  ağacın sabitleri yeniden üretilir. #1497'nin 2.153'ü ve aritmetik toplamlar gelecekteki aday için kabul edilmez.
+
+## 4. PR durumu (GitHub kesiti; yerel beyan, COMMENTED metni ve K3 kabulü ayrı)
+
+- #1499 6e0e1487: yeni baş 0/2 (eski A/B 2bede305'e ait); UI başarılı, CI dahil üç koşu iptal. Karar 6 kodla uyumlu görünüyor; 7'nin
+  uçtan uca akışı ve eski P2'lerin yeni incelemesi açık.
+- #1497 154abd2b: 0/2; "fatura" → açık kalem düzeltmesi bekleniyor; 1.440 TL geç kabul notuyla ikinci kez düşülmez.
+- #1502 3aeee44a: aynı Onaylarım boşluğu (A P2, B P1) tek kök; kanıt bekleniyor; karar 13 durdurma gruplarına cevap vermez.
+- #1500 407b326d: 0/2; son değişiklik yalnız beş Finans testinin migration sırası beklentisi; döngü/okuyucu/yetki/tekrar çözümü
+  görünmüyor. CI 50624623215 başarısız.
+- #1503 51ac1941 (ikinci ebeveyn #1500 407b326d): 0/2; yazar beyanı 6 sentetik SQL + 3.332 Finans birim geçti. CI 50625199740 başarısız.
+  İki CI'da SQL regresyon A/B/C, recovery, release işleri başarısız; ilk hata logları görülmeden ortak kök yazılmaz; yeniden koşu yok.
+  Hedefli: Decision.cs 76–106/190–219 ret matrise girmiyor; kural sürümü değişirse ikinci adım; 209 UTC günü (1 Ocak 00.15 TR = 31 Aralık UTC).
+
+## 5. Değişmeyenler
+
+AG-007, AG-176, A'nın 30 t / 18 t ve AG-058-41, AG-058-54, dört hat takvimi; 21 Ara C/D/E, 22 Ara G/H, 23 Ara Prova-2, 24 Ara AG-182.
+O-5 beklemede (R15 bitti; 1.107 / 130 / 62; AG-058-56 aday). 13 oturum sınırı. Yerel sonuç inceleme/CI kanıtı değildir.
+
+## 6. Alındı ve sonraki ekler

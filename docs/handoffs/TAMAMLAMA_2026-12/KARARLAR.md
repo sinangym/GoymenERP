@@ -243,3 +243,17 @@ gerekçeleri alıntı dışında: `hazirlik/28_R17_AI_Payi_Satis_Snapshot_Onayci
 11. **Kesin kayıtta teyit:** "Kasa çıkışı gerçekleşti" teyidi zorunlu olsun. Bankada "Banka sonucu gerçekleşti" kalsın.
 
 - Bekleyen: 4 (kart teyidi), 5 (AG-177), 6 (Mikro yılı), 7 (eksik Mikro fişi). #1501 taslak kalır; birleştirme, DB uygulaması yok.
+
+## On üçüncü karar seti (R18, 20 Aralık 2026)
+
+Kaynak: Sinan'ın aynı görüşmedeki doğrudan yanıtları (saat görünmüyor; orkestrasyonda en geç 12.40 UTC; ek serbest metin yok).
+Uygulama karşılıkları alıntı dışında: `hazirlik/29_R18_Alti_Karar_ve_582_Ayrimi.md` §2.
+
+4. **Kart teyidi:** "Özgün soru, seçilen yanıt, ek metin ve zaman doğrulanabiliyorsa kabul edilsin. Ortak hesap yorumu tek başına yetmez."
+5. **AG-177 paydası ve G yazımı:** "Evet. Onaylı dilim bağlıysa dilimin kalanı, hiç bağ yoksa açık sipariş satırının kalanı kullanılsın. G yazabilsin."
+6. **Mikro yılı:** "Muhasebe tarihinin takvim yılı, örnekte 2027."
+7. **Eksik Mikro fişi:** "Eksik fişten kaynağına geçip düzeltelim. Çözülemezse o fiş gerekçesiyle beklesin, hazır ikisini kullanıcı ayrıca seçip aktarabilsin."
+12. **Bağlantı veri kısıtı:** "Evet. A, henüz uygulanmadığı doğrulanan migration'ı ve doğrudan testlerini kendi dalında düzeltsin. Yeni sütun eklenmesin."
+13. **Kasa gönderimi:** "Bankadaki gibi yalnız hazırlayan göndersin. Finans iki türü ve doğrudan testlerini yerelde düzeltsin."
+
+- Sınırlar: #1501 taslak, push/birleştirme yok; yeni rol, sütun, matris kuralı yok; G 22 Aralık; 8–11 numaraları değişmez.
