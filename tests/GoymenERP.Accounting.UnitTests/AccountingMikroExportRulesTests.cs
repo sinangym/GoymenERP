@@ -219,6 +219,27 @@ public sealed class AccountingMikroExportRulesTests
         Assert.Contains(AccountingMikroExportQueueReasonsV1.OriginalNotInMikro, AccountingMikroExportQueueReasonsV1.All);
     }
 
+    [Fact]
+    public void A_journal_that_needs_a_cari_but_has_no_recognized_cari_line_never_looks_ready()
+    {
+        // The source has a Cari (a receipt) but no line carries the Cari role: unresolved, not Ready and not code-missing.
+        var noCariLine = Facts() with { Lines = [Line(1, Receivable, 1440, 0, false), Line(2, Revenue, 0, 1440, false)] };
+        var evaluation = AccountingMikroExportRulesV1.Evaluate(noCariLine, ErpOwner, Code, "SENTETIK-C-001");
+        Assert.Equal((AccountingMikroExportRowStatusV1.Queued, AccountingMikroExportQueueReasonsV1.CounterpartyUnresolved),
+            (evaluation.Status, evaluation.QueueReason));
+        // A Cari line whose party cannot be read is unresolved even when a code would be at hand.
+        Assert.Equal(AccountingMikroExportQueueReasonsV1.CounterpartyUnresolved,
+            AccountingMikroExportRulesV1.Evaluate(Facts() with { PartyId = null, PartyRole = null }, ErpOwner, Code, "SENTETIK-C-001").QueueReason);
+        // Only a known party with an empty code is code-missing.
+        Assert.Equal(AccountingMikroExportQueueReasonsV1.CounterpartyCodeMissing,
+            AccountingMikroExportRulesV1.Evaluate(Facts(), ErpOwner, Code, null).QueueReason);
+        // The canonical entry refuses a Cari line without a party or code, so nothing codeless reaches a file.
+        Assert.Equal(AccountingMikroExportCodesV1.RowNotReady, Assert.Throws<AccountingMikroExportRefusalException>(() =>
+            AccountingMikroExportRulesV1.Entry(Facts() with { PartyRole = null }, Code, "SENTETIK-C-001")).Code);
+        Assert.Equal(AccountingMikroExportCodesV1.RowNotReady, Assert.Throws<AccountingMikroExportRefusalException>(() =>
+            AccountingMikroExportRulesV1.Entry(Facts(), Code, null)).Code);
+    }
+
     [Theory]
     [InlineData(2026, 12, 31, 2026)]
     [InlineData(2027, 1, 1, 2027)]

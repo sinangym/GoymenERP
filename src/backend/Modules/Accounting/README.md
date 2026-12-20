@@ -765,10 +765,12 @@ satırlarında görülen kaynak türlerini (`observedSourceKinds`) listeler; sah
 - **Fatura dışı fişte cari (madde 3, seçenek a).** Fatura dışı fişte 120/320 cari satırı, fişin **kendi onaylı kayıt
   kuralından** tanınır: fişin (ters/düzeltmede zincir kökünün) kaydedildiği onaylı normal fiş taslağı her satırın eşleme
   anahtarını taşır; `receivable` anahtarı satış kodu, `payable` anahtarı alış kodu rolüdür (#1499 review A P3-1). Ek bir
-  fail-closed ağ olarak, **onaylı** fatura kayıt hesap eşleme sürümlerinde (`Active` ya da `Superseded`, yani başka bir
-  kişinin etkinleştirdiği; tek kişinin `Prepared` taslağı asla) `receivable`/`payable` hesabındaki satır da cari satırıdır
-  (#1499 review B P2-1: onaysız taslak para aktarım dosyasını değiştiremez). `Superseded` dahildir, çünkü o sürüm de dört
-  göz onayından geçmiştir ve geçmiş tarihli fişlerin hesapları onda olabilir. Hesap kodu önekinden tahmin yok.
+  fail-closed ağ olarak, fatura kayıt hesap eşlemesinin `receivable`/`payable` hesabındaki satır da cari satırıdır; ama
+  yalnız **asıl fişin kaydedildiği anda yürürlükte olan onaylı sürümde**: asıl fişin `RecordedAtUtc` anına kadar en son
+  etkinleştirilmiş (başka bir kişinin etkinleştirdiği, bugün `Active` ya da `Superseded`) sürüm. Tek kişinin `Prepared`
+  taslağı hiç sayılmaz, fişten sonra etkinleşen sürüm o fişi değiştirmez (#1499 review B P2-1: onaysız ya da sonraki
+  eşleme para aktarım dosyasını değiştiremez). Kural tarafı da fişe bağlıdır: fişin kaydedildiği onaylı normal fiş
+  taslağı. Hesap kodu önekinden tahmin yok.
   Cari, kaynak belgeden `IAccountingMikroSourcePartyReaderV1` ile okunur; Finance tablosuna doğrudan erişilmez. Kapsanan
   kaynak türü: `finance.manual-receipt.recorded.v1` (tahsilat; `IManualReceiptService.DetailAuthorizedAsync` →
   `SourceSummary.PartyId`). Tür, Accounting'in **o anki etkin** onaylı paketinden (`ResolveKindAsync`) adlanır: paket

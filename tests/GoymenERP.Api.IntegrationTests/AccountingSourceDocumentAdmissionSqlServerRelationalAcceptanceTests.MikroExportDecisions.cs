@@ -230,7 +230,7 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         Assert.Equal(1, await run.ScalarAsync<int>(
             "SELECT COUNT(*) FROM accounting.PostingAccountMappingVersions WHERE CompanyId=@c AND Status=1", ("@c", CompanyA)));
 
-        var sources = new SourceParties(new() { [Guid.Empty] = Guid.Empty });
+        var sources = new SourceParties([]);
         await using var export = new MikroExportScope(run, sources);
         await export.Service.SetOwnerAsync(new(Ip17bPurpose, "Erp", new(2026, 1, 1), "0", "SENTETIK sahip"), Key("ip17b-owner"));
         await export.Service.PrepareAsync(null, Key("ip17b-prepare"));
@@ -238,6 +238,41 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         Assert.Equal(0, sources.Reads);
         var batch = await export.Service.CreateBatchAsync(new(Guid.NewGuid(), [new(journal, "1")]), Key("ip17b-batch"));
         Assert.All(Assert.Single(batch.Resource!.Document.Entries).Lines, line => Assert.Null(line.CounterpartyMikroCode));
+    }
+
+    [SqlServerFact]
+    public async Task A_mapping_version_activated_after_the_journal_was_recorded_does_not_change_its_cari_lines()
+    {
+        await using var run = await Run.StartAsync(true);
+        await OpenVoucherPeriod(run);
+        var invoice = await PostedInvoiceAsync(run, Request(CompanyA));
+        var journal = await SeedJournalAsync(run, invoice, Ip17bPurpose, DocumentDate, cari: false);
+        var cash = await run.ScalarAsync<Guid>(
+            "SELECT TOP (1) AccountId FROM accounting.JournalLines WHERE CompanyId=@c AND JournalId=@j AND Debit > 0", ("@c", CompanyA), ("@j", journal));
+        // An approved (activated by another person) version that maps the "cash" account as receivable, activated only after the
+        // journal was recorded: the journal keeps the version in force at its recording.
+        await run.ExecuteAsync($"""
+            DECLARE @v bigint = (SELECT MAX(MappingVersion) + 1 FROM accounting.PostingAccountMappingVersions WHERE CompanyId = '{CompanyA:D}');
+            DECLARE @active bigint = (SELECT MappingVersion FROM accounting.PostingAccountMappingVersions WHERE CompanyId = '{CompanyA:D}' AND Status = 2);
+            INSERT INTO accounting.PostingAccountMappingVersions (CompanyId, MappingVersion, EffectiveFrom, Status, Version,
+                AccountPlanSourceVersion, AccountPlanSourceSha256, PreparedByUserId, PreparedAtUtc, ActivatedByUserId, ActivatedAtUtc,
+                CreatedAtUtc, UpdatedAtUtc)
+            SELECT CompanyId, @v, EffectiveFrom, 3, 2, AccountPlanSourceVersion, AccountPlanSourceSha256, PreparedByUserId, PreparedAtUtc,
+                NEWID(), '2099-01-01T00:00:00+00:00', CreatedAtUtc, UpdatedAtUtc
+            FROM accounting.PostingAccountMappingVersions WHERE CompanyId = '{CompanyA:D}' AND MappingVersion = @active;
+            INSERT INTO accounting.PostingAccountMappingRows (CompanyId, MappingVersion, LineNumber, Purpose, MappingKey, ItemType,
+                LinePurpose, IsExport, AccountId, AccountCode, VatRateCode)
+            SELECT CompanyId, @v, LineNumber, Purpose, MappingKey, ItemType, LinePurpose, IsExport, '{cash:D}', N'SENTETIK-KASA', VatRateCode
+            FROM accounting.PostingAccountMappingRows
+            WHERE CompanyId = '{CompanyA:D}' AND MappingVersion = @active AND MappingKey = N'receivable';
+            """);
+
+        var sources = new SourceParties([]);
+        await using var export = new MikroExportScope(run, sources);
+        await export.Service.SetOwnerAsync(new(Ip17bPurpose, "Erp", new(2026, 1, 1), "0", "SENTETIK sahip"), Key("ip17b-owner"));
+        await export.Service.PrepareAsync(null, Key("ip17b-prepare"));
+        Assert.Equal((1, "-"), (await StatusAsync(run, journal), await ReasonAsync(run, journal)));
+        Assert.Equal(0, sources.Reads);
     }
 
     [SqlServerFact]

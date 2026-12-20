@@ -617,6 +617,9 @@ public sealed class AccountingMikroExportServiceTests
         Assert.Equal(AccountingApiStatus.Unavailable, (await run.Service(CompanyA).PrepareAsync(null, Key("unavailable"))).Status);
         run.SourceReader = Real(_ => throw new InvalidOperationException("SENTETIK Finance down"));
         Assert.Equal(AccountingApiStatus.Unavailable, (await run.Service(CompanyA).PrepareAsync(null, Key("failing"))).Status);
+        // A receipt answered for another company is refused (503), never read as "code missing".
+        run.SourceReader = Real(id => FinanceMikroSourcePartyReaderTests.Found(id, CompanyB, Party));
+        Assert.Equal(AccountingApiStatus.Unavailable, (await run.Service(CompanyA).PrepareAsync(null, Key("foreign"))).Status);
         Assert.Equal(0, await run.CountAsync(CompanyA, db => db.MikroExportRows.CountAsync()));
 
         // A missing receipt is no party: the row waits unresolved; a found one gives its party's code.
@@ -626,6 +629,37 @@ public sealed class AccountingMikroExportServiceTests
         run.SourceReader = Real(id => FinanceMikroSourcePartyReaderTests.Found(id, CompanyA, Party));
         await run.Service(CompanyA).PrepareAsync(null, Key("found"));
         Assert.Equal("Ready", (await run.RowAsync(CompanyA, journal)).Status);
+    }
+
+    [Fact]
+    public async Task The_cari_mapping_net_is_the_approved_version_in_force_when_the_journal_was_recorded()
+    {
+        var run = new Run();
+        // v1 (approved before the journal, superseded later) maps Receivable; v2, activated after the journal was recorded,
+        // maps Revenue instead. The journal keeps v1: its Receivable line is the Cari line, its Revenue line is not.
+        run.SeedCariAccount(CompanyA, Receivable, AccountingPostingAccountMappingKeysV1.Receivable,
+            AccountingPostingAccountMappingStatusV1.Superseded, 1, new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        run.SeedCariAccount(CompanyA, Revenue, AccountingPostingAccountMappingKeysV1.Receivable,
+            AccountingPostingAccountMappingStatusV1.Active, 2, new DateTimeOffset(2099, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        var source = Guid.Parse("a1710000-0000-4000-8000-0000000005d1");
+        run.SourceParties[source] = Party;
+        var journal = await run.SeedJournalAsync(CompanyA, "finance-receipt", Revenue, Receivable, source: source);
+        await run.SetOwnerAsync(CompanyA, "finance-receipt");
+        await run.Service(CompanyA).PrepareAsync(null, Key("prepare"));
+        var batch = await run.Service(CompanyA).CreateBatchAsync(new(Guid.NewGuid(), [new(journal, "1")]), Key("batch"));
+        var entry = Assert.Single(batch.Resource!.Document.Entries);
+        Assert.Equal("SENTETIK-C-001", entry.Lines.Single(x => x.AccountCode == "120.01").CounterpartyMikroCode);
+        Assert.Null(entry.Lines.Single(x => x.AccountCode == "600.01").CounterpartyMikroCode);
+
+        // With no approved version in force at recording time (only a later one), the account net is empty for it.
+        var lone = new Run();
+        lone.SeedCariAccount(CompanyA, Receivable, AccountingPostingAccountMappingKeysV1.Receivable,
+            AccountingPostingAccountMappingStatusV1.Active, 1, new DateTimeOffset(2099, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        var early = await lone.SeedJournalAsync(CompanyA, "finance-receipt", Revenue, Receivable);
+        await lone.SetOwnerAsync(CompanyA, "finance-receipt");
+        await lone.Service(CompanyA).PrepareAsync(null, Key("prepare-lone"));
+        Assert.Equal("Ready", (await lone.RowAsync(CompanyA, early)).Status);
+        Assert.Empty(lone.SourceReads);
     }
 
     private static string Key(string purpose) => $"SENTETIK-ip17-{purpose}-{Guid.NewGuid():N}";
@@ -707,8 +741,10 @@ public sealed class AccountingMikroExportServiceTests
         }
 
         public void SeedCariAccount(Guid company, Guid account, string mappingKey,
-            AccountingPostingAccountMappingStatusV1 status = AccountingPostingAccountMappingStatusV1.Active, long version = 1)
+            AccountingPostingAccountMappingStatusV1 status = AccountingPostingAccountMappingStatusV1.Active, long version = 1,
+            DateTimeOffset? activatedAtUtc = null)
         {
+            var approved = status != AccountingPostingAccountMappingStatusV1.Prepared;
             var companyContext = new CompanyContext();
             companyContext.Set(company);
             using var context = Context(companyContext);
@@ -717,6 +753,8 @@ public sealed class AccountingMikroExportServiceTests
                 CompanyId = company, MappingVersion = version, EffectiveFrom = new(2026, 1, 1), Status = (int)status, Version = 1,
                 AccountPlanSourceVersion = "SENTETIK-plan", AccountPlanSourceSha256 = new string('a', 64), PreparedByUserId = Guid.NewGuid(),
                 PreparedAtUtc = DateTimeOffset.UtcNow, CreatedAtUtc = DateTimeOffset.UtcNow, UpdatedAtUtc = DateTimeOffset.UtcNow, RowVersion = [1],
+                ActivatedByUserId = approved ? Guid.NewGuid() : null,
+                ActivatedAtUtc = approved ? activatedAtUtc ?? new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero) : null,
             });
             context.PostingAccountMappingRows.Add(new AccountingPostingAccountMappingEntryRow
             {

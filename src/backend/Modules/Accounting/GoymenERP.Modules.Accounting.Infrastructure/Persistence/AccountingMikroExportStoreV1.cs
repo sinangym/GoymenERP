@@ -589,15 +589,27 @@ public sealed class AccountingMikroExportStoreV1(
         // İP-17 K1b (item 3): in a non-invoice journal the Cari (120/320) line is told by the journal's own approved posting
         // rule: the original's normal-journal draft (posted from the source's approved binding) names each line's mapping key,
         // and the receivable (sales code) / payable (purchase code) keys are the Cari role. As a fail-closed net, a line on an
-        // account an APPROVED invoice posting account mapping version (Active or Superseded: activated by another person;
-        // never a Prepared draft) maps as receivable/payable is a Cari line too. No account-code prefix is read.
+        // account the invoice posting account mapping maps as receivable/payable is a Cari line too, but only in the approved
+        // version that was in force when the original journal was recorded: the last version activated (by another person;
+        // Active or Superseded, never a Prepared draft) at or before the original's RecordedAtUtc. A later activation never
+        // changes an earlier journal. No account-code prefix is read.
         var approvedMappingVersions = await db.PostingAccountMappingVersions.AsNoTracking()
-            .Where(x => x.Status == (int)AccountingPostingAccountMappingStatusV1.Active
-                || x.Status == (int)AccountingPostingAccountMappingStatusV1.Superseded)
-            .Select(x => x.MappingVersion).ToListAsync(token);
-        var mappingRole = Roles((await db.PostingAccountMappingRows.AsNoTracking()
-            .Where(x => approvedMappingVersions.Contains(x.MappingVersion) && partyKeys.Contains(x.MappingKey))
-            .Select(x => new { x.AccountId, x.MappingKey }).Distinct().ToListAsync(token)).Select(x => (x.AccountId, x.MappingKey)));
+            .Where(x => (x.Status == (int)AccountingPostingAccountMappingStatusV1.Active
+                || x.Status == (int)AccountingPostingAccountMappingStatusV1.Superseded) && x.ActivatedAtUtc != null)
+            .Select(x => new { x.MappingVersion, ActivatedAtUtc = x.ActivatedAtUtc!.Value }).ToListAsync(token);
+        var approvedIds = approvedMappingVersions.Select(x => x.MappingVersion).ToArray();
+        var mappingRoleByVersion = (await db.PostingAccountMappingRows.AsNoTracking()
+                .Where(x => approvedIds.Contains(x.MappingVersion) && partyKeys.Contains(x.MappingKey))
+                .Select(x => new { x.MappingVersion, x.AccountId, x.MappingKey }).ToListAsync(token))
+            .GroupBy(x => x.MappingVersion)
+            .ToDictionary(x => x.Key, x => Roles(x.Select(y => (y.AccountId, y.MappingKey))));
+        Dictionary<Guid, string?> MappingRoleAt(DateTimeOffset recordedAtUtc)
+        {
+            var inForce = approvedMappingVersions.Where(x => x.ActivatedAtUtc <= recordedAtUtc)
+                .OrderByDescending(x => x.ActivatedAtUtc).ThenByDescending(x => x.MappingVersion).FirstOrDefault();
+            return inForce is not null && mappingRoleByVersion.TryGetValue(inForce.MappingVersion, out var roles)
+                ? roles : new Dictionary<Guid, string?>();
+        }
         var normalRoots = journals.Where(x => !IsInvoice(x)).Select(x => chains.Roots.GetValueOrDefault(x.Id)).Where(x => x != Guid.Empty)
             .Distinct().ToArray();
         var normalDrafts = await db.NormalJournalDrafts.AsNoTracking()
@@ -624,6 +636,8 @@ public sealed class AccountingMikroExportStoreV1(
             {
                 var hasRoot = chains.Roots.TryGetValue(journal.Id, out var root);
                 var ruleDrafts = hasRoot ? normalDrafts.Where(x => x.PostedJournalId == root).Select(x => x.Id).ToArray() : [];
+                var mappingRole = hasRoot && chains.Recorded.TryGetValue(root, out var recordedAtUtc)
+                    ? MappingRoleAt(recordedAtUtc) : new Dictionary<Guid, string?>();
                 var ruleRole = ruleDrafts.Length == 1
                     ? Roles(normalCariLines.Where(x => x.DraftId == ruleDrafts[0]).Select(x => (x.AccountId, x.MappingKey)))
                     : new Dictionary<Guid, string?>();
@@ -751,7 +765,7 @@ public sealed class AccountingMikroExportStoreV1(
 
     private static bool IsInvoice(JournalRow journal) => journal.PostingPurpose == AccountingSourceDocumentPostingPurposesV1.InvoiceSource;
 
-    private sealed record Chains(Dictionary<Guid, Guid> Roots, Dictionary<Guid, Guid> Sources);
+    private sealed record Chains(Dictionary<Guid, Guid> Roots, Dictionary<Guid, Guid> Sources, Dictionary<Guid, DateTimeOffset> Recorded);
 
     // A reversal or correction (of a reversal or correction, ...) walks its links back to the original journal: an invoice
     // journal's frozen voucher and a non-invoice journal's source document belong to the original. A broken or too long
@@ -760,16 +774,18 @@ public sealed class AccountingMikroExportStoreV1(
     {
         var links = journals.ToDictionary(x => x.Id, x => x.LinkedJournalId);
         var sources = journals.ToDictionary(x => x.Id, x => x.SourceId);
+        var recorded = journals.ToDictionary(x => x.Id, x => x.RecordedAtUtc);
         var pending = journals.Where(x => x.LinkedJournalId is { } linked && !links.ContainsKey(linked))
             .Select(x => x.LinkedJournalId!.Value).Distinct().ToArray();
         for (var depth = 0; pending.Length > 0 && depth < AccountingMikroExportRulesV1.MaximumLinkDepth; depth++)
         {
             var found = await db.Journals.AsNoTracking().Where(x => pending.Contains(x.Id))
-                .Select(x => new { x.Id, x.LinkedJournalId, x.SourceId }).ToListAsync(token);
+                .Select(x => new { x.Id, x.LinkedJournalId, x.SourceId, x.RecordedAtUtc }).ToListAsync(token);
             foreach (var item in found)
             {
                 links[item.Id] = item.LinkedJournalId;
                 sources[item.Id] = item.SourceId;
+                recorded[item.Id] = item.RecordedAtUtc;
             }
 
             pending = [.. found.Where(x => x.LinkedJournalId is { } linked && !links.ContainsKey(linked))
@@ -793,7 +809,7 @@ public sealed class AccountingMikroExportStoreV1(
             }
         }
 
-        return new Chains(roots, sources);
+        return new Chains(roots, sources, recorded);
     }
 
     // ---- views ---------------------------------------------------------------------------------------------------------
