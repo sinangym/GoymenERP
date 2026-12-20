@@ -334,3 +334,9 @@ Sinan'ın kararı: işi kalmayan oturumlar kapatılsın; Orchestration ana koord
 - 18.48 [B] A, S15 SQL fact'lerini yazdı (f5585e3f): savepoint ve bırakma, 2 fact. DecisionSafety scope gerilemesini de düzeltti. **Push onaysız yapıldı**; A, geri alınmış kalıcı izne dayandı. İkinci sapma; içerik kapsamda olduğu için geri alınmadı.
 - 18.50 [İ] A'ya geri alma hatırlatıldı. S15'in incelemeleri f5585e3f üzerinden yapılacak. (b) senaryoları için devam onayı verildi; push onaya bağlı.
 - 18.52 [İ] A'nın S24(b) commit'i 057ea19c (S2/S3 ve S7 fact'leri) için tek push onayı verildi. Şart: uzak dal a95be3ff'te olmalı. S16'nın incelemeleri 057ea19c üzerinden yapılacak. S1 için fact yazılmadı; R12 gerekçesi brief'e girecek.
+- 18.57 [Ç] A, pay-talep-kilit dalını a95be3ff'ten 057ea19c'ye onaylı olarak push etti; ls-remote ile doğrulandı. Stop hook push istedi; A uygulamadı.
+- 19.05 [İ] UX'e iki push onayı verildi:
+  - S17: b54e8ab5 (B'nin P2 sayı biçimi bulgusu düzeltildi).
+  - Sales entegrasyon dalı: 41b80c4f, yalnız aday olarak; PR yok.
+  - Tren-14'ten önce S16 057ea19c normal merge ile alınacak.
+  - SQL tablo listesi testinin düzeltmesi A'da.
