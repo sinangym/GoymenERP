@@ -439,3 +439,13 @@ Sinan'ın kararı: işi kalmayan oturumlar kapatılsın; Orchestration ana koord
 - 20.03 [Ç] A, S15 dalını f5585e3f'ten dfd849c5'e onaylı ileri push ile taşıdı (PR yok). Orchestration fetch ile doğruladı.
 - 20.05 [İ] dfd849c5 için iki bağımsız K3 delta incelemesi başladı.
 - 20.05 [B] A: iptal/kapalı satır serbest bırakma okumasını Orchestration'a yanlış atfettiğini kabul etti; okuma A'nın R12'deki önerisiydi. Kod etiketi S30 cevabıyla birlikte düzeltilecek. 6e9e2516'nın commit mesajı geçmişte kalıyor, yeniden yazılmayacak.
+- 20.04 [K] Sinan S29–S32'nin dördünü de a olarak benimsedi (KARARLAR.md 20.04 eki).
+- 20.05 [KA] S15 dfd849c5, delta incelemesi A: CHANGES. SalesEndpoints.cs:663 idempotency sözleşmesinde 422 yok. 2 P3: physical_release_unavailable kaydedilmiyor; unit_conversion_unavailable 503'e dönüyor.
+- 20.07 [İ] A'ya iletildi:
+  - S15 için tek satırlık düzeltme.
+  - S16'da S30=a ile AG-079'a dönüş ve etiket düzeltmeleri.
+  - Ardından devir notu.
+- 20.08 [İ] Oturum sayımı (list_sessions, iki sayfa; ikinci sayfanın tamamı arşivli, daha eski sayfalar okunmadı):
+  - Arşivlenmemiş 16 oturum. Bunların 11'i aktif (çalışıyor, engelli ya da incelemeye hazır).
+  - Yeni satış oturumuyla aktif sayı 12 olur; 13 sınırının altında.
+  - Yeni oturum, A'nın devir notu ve S16 dalının push'u geldikten sonra açılacak.
