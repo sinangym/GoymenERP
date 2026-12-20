@@ -52,6 +52,8 @@ public static class CompanyPolicyKeysV1
     public const string WorkDigestTimeMidday = "work.digest-time-midday";
     /// <inheritdoc cref="WorkDigestTimeMorning"/>
     public const string WorkDigestTimeEvening = "work.digest-time-evening";
+    /// <summary>İP-15 3b-1 (S28.2): the employee advance currency, amount limit and open days; no record means "missing".</summary>
+    public const string FinanceEmployeeAdvancePolicy = "finance.employee-advance-policy";
     public const int MaximumLength = 64;
 
     public static IReadOnlyList<string> All { get; } =
@@ -64,6 +66,7 @@ public static class CompanyPolicyKeysV1
         WorkDigestTimeMorning,
         WorkDigestTimeMidday,
         WorkDigestTimeEvening,
+        FinanceEmployeeAdvancePolicy,
         FinanceOpeningPeriod,
         ManufacturingDueDateBuffer,
         SalesSubcontractTaxDefault,

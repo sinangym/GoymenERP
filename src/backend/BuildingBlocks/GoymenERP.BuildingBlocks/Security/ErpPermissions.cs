@@ -1696,6 +1696,11 @@ public static class ErpPermissions
     /// <summary>KLN-D114/D115: register notification passivation duration management, no grant or deletion authority.</summary>
     public const string SettingsNotificationRetentionManage = "settings.notification-retention.manage";
     /// <summary>
+    /// İP-15 3b-1 (S28.2): records the employee advance policy (currency, amount limit, open days). Registered only;
+    /// company-wide, not Critical, granted to no role (human gate).
+    /// </summary>
+    public const string SettingsEmployeeAdvancePolicyManage = "settings.employee-advance-policy.manage";
+    /// <summary>
     /// YOL-D17/YOL-D18 (W1-A): records the hour-scale and business-day approval duration class lengths. Registered, not
     /// granted; company-wide only; not Critical.
     /// </summary>
@@ -2268,6 +2273,7 @@ public static class ErpPermissions
             SettingsFinanceOpeningPeriodManage,
             SettingsManufacturingScrapCostManage,
             SettingsNotificationRetentionManage,
+            SettingsEmployeeAdvancePolicyManage,
             SettingsWorkApprovalDurationManage,
             SettingsAiGatewayManage,
             SettingsLegalDeadlineCalendarManage,
@@ -2619,6 +2625,7 @@ public static class ErpPermissions
             SettingsFinanceOpeningPeriodManage,
             SettingsManufacturingScrapCostManage,
             SettingsNotificationRetentionManage,
+            SettingsEmployeeAdvancePolicyManage,
             SettingsWorkApprovalDurationManage,
             SettingsAiGatewayManage,
             SettingsLegalDeadlineCalendarManage,

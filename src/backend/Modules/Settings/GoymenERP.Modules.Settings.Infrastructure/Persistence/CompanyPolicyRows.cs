@@ -26,6 +26,12 @@ internal sealed class CompanyPolicyVersionRow
     public bool? WithholdingApplies { get; set; }
     public decimal? WithholdingPercent { get; set; }
     public string? WithholdingCode { get; set; }
+
+    /// <summary><c>finance.employee-advance-policy</c> (İP-15 3b-1): the advance currency; null for every other key.</summary>
+    public Guid? CurrencyId { get; set; }
+
+    /// <summary><c>finance.employee-advance-policy</c>: the amount limit, a positive plain decimal text; null otherwise.</summary>
+    public string? AmountText { get; set; }
     public DateTimeOffset RecordedAtUtc { get; set; }
     public string RecordedBy { get; set; } = string.Empty;
     public string Reason { get; set; } = string.Empty;
