@@ -15,8 +15,8 @@ namespace GoymenERP.Modules.Settings.Infrastructure.Persistence;
 /// <see cref="SettingsTransitionPermissionsV1.StopManage"/> measured and re-measured, expected version, Idempotency-Key
 /// replay, mandatory reason, one audit event per change, insert-only rows). Groups are independent: each has its own key,
 /// version sequence and command name. The automatic stop is the only write without a person: while the setting is
-/// recorded ON it records one "stopped" version per DIFFERENT group as
-/// <see cref="ISettingsTransitionAutoStopV1.AutomaticActorId"/> with the reconciliation evidence.
+/// recorded ON, a report dated the company's business day and read by a holder of the stop name records one "stopped"
+/// version per DIFFERENT group as <see cref="ISettingsTransitionAutoStopV1.AutomaticActorId"/> with the evidence.
 /// </summary>
 internal sealed partial class SettingsCompanyPolicyAdministration : ISettingsTransitionControlAdministrationV1,
     ISettingsTransitionAutoStopV1
@@ -111,6 +111,19 @@ internal sealed partial class SettingsCompanyPolicyAdministration : ISettingsTra
             if (setting is not null && setting.BooleanValue is null)
                 throw new SettingsPrerequisiteException(CompanyPolicyProblemCodesV1.ProfileInvalid);
             if (setting?.BooleanValue != true) return stopped;
+            // Review P2-4 / B P2-2: only today's report (the company's business day) can stop today's writes; a past or
+            // future report records nothing.
+            if (difference.AsOf != SettingsBusinessDate.Today(timeProvider)) return stopped;
+            // Review B (1), option (a): the automatic stop stays automatic (#1189 7871442056: "otomatik durdurma ayarı"), but
+            // only a reader who may stop groups by hand triggers it; a reader without settings.transition-stop.manage
+            // (company-wide, measured fresh) records nothing.
+            if (!currentUser.IsAuthenticated || string.IsNullOrWhiteSpace(currentUser.UserId)
+                || !string.Equals(currentUser.UserId, causationActorId, StringComparison.Ordinal)
+                || !currentUser.CanAccessCompany(companyId))
+                return stopped;
+            var scope = await revalidation.RevalidatePermissionScopeAsync(SettingsTransitionPermissionsV1.StopManage, companyId,
+                cancellationToken);
+            if (scope is not { IsGranted: true, IsCompanyWide: true }) return stopped;
 
             foreach (var group in TransitionGroupsV1.All.Where(group => different.Contains(group, StringComparer.Ordinal)))
             {

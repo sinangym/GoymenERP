@@ -23847,7 +23847,8 @@ public sealed partial class OpenApiContractGenerationTests
 
     /// <summary>İP-08 / M3 (#1189 7884088731): a command of a reconciliation group (TransitionGroupWriteMapV1) also documents 423.</summary>
     private static bool IsTransitionGuarded(string operationId) =>
-        GoymenERP.Api.SettingsRuntime.TransitionGroupWriteMapV1.GroupsOf(operationId).Count > 0;
+        GoymenERP.Api.SettingsRuntime.TransitionGroupWriteMapV1.Commands.ContainsKey(operationId)
+        || operationId == GoymenERP.Api.SettingsRuntime.TransitionGroupWriteMapV1.WorkDecisionOperation;
 
     private static bool HasCompanyLifecycleRefusals(string operationId) =>
         RequiredCompanyOperations.Contains(operationId)

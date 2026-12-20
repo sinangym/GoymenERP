@@ -131,8 +131,9 @@ public sealed record TransitionReconciliationDifferenceV1(
     string EvidenceSourceVersion);
 
 /// <summary>
-/// Called by the host when a reconciliation report shows a difference. With the setting off (the default) it records
-/// nothing and answers an empty list. With it on it records one "stopped" version as the system
+/// Called by the host when a reconciliation report shows a difference. With the setting off (the default), for a report not
+/// dated the company's business day, or for a reader without <see cref="SettingsTransitionPermissionsV1.StopManage"/>
+/// (company-wide), it records nothing and answers an empty list. Otherwise it records one "stopped" version as the system
 /// (<see cref="AutomaticActorId"/>) for every DIFFERENT group not already stopped, with the evidence in the reason, and
 /// answers those groups; the person who opened the report is the observer, not the actor.
 /// </summary>

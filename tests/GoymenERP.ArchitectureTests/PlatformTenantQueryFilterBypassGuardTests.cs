@@ -482,7 +482,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // YOL-D55: +1 pending-lines/exclusion fact, ordinal-sorted (4b528996 -> d75634eb).
                 // Re-fingerprinted for B5a: +1 stock opening v2 SQL fact, ordinal-sorted (2ba504b4… -> 28a7a4ab…).
                 // B5 review fixes: +1 supplier-owned opening SQL fact, ordinal-sorted (28a7a4ab… -> 7d3cf981…).
-                "7d3cf9813910c14a5fc6b66de5b371ee06e0642e924fa176794f18245ca086be",
+                // İP-08/M3 #1502 review: +1 stopped-Stock count decision SQL fact (own endpoint and Onaylarım), ordinal-sorted (7d3cf981… -> 11438bd5…).
+                "11438bd5fbcc0f79fbab224de198714cc16413f6797c66dfd704b1ceee613e8c",
 
             // logistics
             // AT-053: +4 weighbridge SQL facts (81c1ff0b… -> 264898d7…).

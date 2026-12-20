@@ -11,7 +11,8 @@ namespace GoymenERP.Api.SettingsRuntime;
 /// İP-08 / M3 (#1189 7871442056 item 2, 7884088731): the host seam between the M1 reconciliation report and the Settings
 /// automatic stop. A report without a Difference line does nothing. A report with one hands the DIFFERENT groups (the lines'
 /// sub-ledger kinds) and the owner's evidence to Settings, which records nothing while the automatic-stop setting is off
-/// (the decided start) and, while it is on, one "stopped" version as the system for each different group only. The report itself is unchanged; a Settings failure on a report with a difference answers a code-less 503 (the stop
+/// (the decided start), for a report not dated the company's business day, or for a reader without the stop name; otherwise
+/// one "stopped" version as the system for each different group only. The report itself is unchanged; a Settings failure on a report with a difference answers a code-less 503 (the stop
 /// cannot be ruled out, so the difference is not shown as if nothing followed from it).
 /// </summary>
 public static class TransitionReconciliationAutoStop
@@ -37,7 +38,7 @@ public static class TransitionReconciliationAutoStop
                 correlation.CorrelationId, user.UserId, cancellationToken);
             return null;
         }
-        catch (SettingsPrerequisiteException)
+        catch (Exception exception) when (exception is SettingsPrerequisiteException or ArgumentException)
         {
             return Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable);
         }

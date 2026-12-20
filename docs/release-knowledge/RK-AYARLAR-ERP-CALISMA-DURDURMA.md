@@ -17,15 +17,18 @@ sürüm olarak saklanır. Hiç kayıt yoksa grup açıktır (önceki davranış 
 kayıtlarını etkilemez.
 
 İki grubu birden etkileyen bir işlem (örneğin bankaya gelen müşteri tahsilatı hem banka hem cari) iki gruptan biri
-durdurulmuşsa reddedilir. Hesabın banka mı kasa mı olduğu istekte seçilen işlemler (tahsilat, masraf ödemesi, açılış
-bakiyesi) ikisinden biri durdurulmuşken de reddedilir. Reddedilen işlem "mutabakat grubu durduruldu" uyarısıyla döner,
+durdurulmuşsa reddedilir. Hesabın banka mı kasa mı olduğu seçilen işlemler (tahsilat, elle ödeme, masraf ödemesi, açılış
+bakiyesi) ikisinden biri durdurulmuşken de reddedilir. Aynı kural "Onaylarım" ekranından verilen onay ve retlerde de
+geçerlidir (örneğin stok durmuşken sayım onayı da durur). Reddedilen işlem "mutabakat grubu durduruldu" uyarısıyla döner,
 uyarı hangi grubun durduğunu söyler ve hiçbir şey yazılmaz. Durdurulmuşken daha önce başarılı olmuş bir işlemin aynı
 istekle tekrar gönderilmesi de reddedilir; grup yeniden başlatılınca aynı istek ilk cevabını yeniden alır. Grupların
 durumu okunamazsa bu işlemler güvenli tarafta kalır ve "hizmet kullanılamıyor" cevabı döner. Raporlar ve listeler her
-zaman açıktır.
+zaman açıktır. Durdurma yalnız ekrandan ve API'den gelen kayıtları keser; arka planda çalışan işler ve sistemler arası
+aktarımlar durdurmadan etkilenmez.
 
-Otomatik durdurma ayrı bir ayardır ve kapalı başlar. Açılırsa, mutabakat raporunda fark çıkan grubu sistem kendisi
-durdurur (yalnız farklı grubu); gerekçede raporun tarihi, grup ve rapor kanıtı yazar. Kapalıyken fark yalnız raporda
-görünür, hiçbir şey durmaz.
+Otomatik durdurma ayrı bir ayardır ve kapalı başlar. Açılırsa, bugünün tarihli mutabakat raporunu durdurma yetkisi olan
+biri açtığında fark çıkan grubu sistem kendisi durdurur (yalnız farklı grubu); gerekçede raporun tarihi, grup ve rapor
+kanıtı yazar. Geçmiş ya da ileri tarihli rapor hiçbir şeyi durdurmaz. Otomatik durdurma açıkken elle yeniden başlatılan
+grup, fark sürdükçe bir sonraki raporda yeniden durur. Kapalıyken fark yalnız raporda görünür, hiçbir şey durmaz.
 
 Hangi kişinin durduracağı henüz belirlenmedi; yetki hiçbir role verilmedi. Ekran sonraki sürümde gelecektir.

@@ -9,7 +9,8 @@ namespace GoymenERP.Api.IntegrationTests;
 /// <summary>
 /// İP-08 / M3 (#1189 7871442056 item 2, 7884088731) on a REAL SQL Server and the real host: an M1 reconciliation difference
 /// in the party (cari) group stops nothing while the automatic stop is off (the decided start); with it recorded on, the next
-/// report stops ONLY the party group, as the system and once — a party command is refused while a bank command, a stock
+/// report dated the business day and read by a holder of the stop name stops ONLY the party group, as the system and once
+/// (a reader without the name and a past or future report record nothing) — a party command is refused while a bank command, a stock
 /// command and the ledger (control-account rows) stay open. Every account, amount, party and grant is SENTETIK.
 /// </summary>
 public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelationalAcceptanceTests
@@ -24,9 +25,12 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         await MigrateFinanceAsync(run, lira);
         // A collection of 30 without a voucher: the party ledger holds it, the ledger does not — one party Difference line.
         await RecordReceiptAsync(run, lira, "30.00");
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        // The company's business day (Settings' business date: Europe/Istanbul).
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow,
+            TimeZoneInfo.FindSystemTimeZoneById("Europe/Istanbul")).DateTime);
         const string stopManager = TestUsers.GroupAdmin;
-        await run.GrantAsync(Preparer, AccountingSubledgerReconciliationPermissionNamesV1.Manage, ErpPermissions.InventoryStockCountApprove);
+        await run.GrantAsync(Preparer, AccountingSubledgerReconciliationPermissionNamesV1.Manage, ErpPermissions.InventoryStockCountApprove,
+            ErpPermissions.FinancePartyLedgerRead);
         await run.GrantAsync(ReconciliationReader, AccountingSubledgerReconciliationPermissionNamesV1.Read,
             AccountingSubledgerReconciliationPermissionNamesV1.Approve, ErpPermissions.FinancePartyLedgerRead,
             ErpPermissions.FinancePartyLedgerAmountRead, ErpPermissions.FinanceTreasuryBalanceRead);
@@ -48,6 +52,18 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         using (var enable = await stopper.SendAsync(WithBody(Command(HttpMethod.Post, TransitionControlPath + "/auto-stop/versions", Key("auto")),
                    new RecordTransitionAutoStopRequestV1("0", true, "SENTETIK otomatik durdurma açık"))))
             Assert.Equal(HttpStatusCode.NoContent, enable.StatusCode);
+        // A reader without the stop name, or a report not dated today, triggers nothing (review B (1) option (a), A P2-4).
+        Assert.Equal(1, (await ReadReconciliationAsync(run, ReconciliationReader, CompanyA, today)).Summary.DifferenceCount);
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM settings.CompanyPolicyVersions"));
+        await run.GrantAsync(ReconciliationReader, SettingsTransitionPermissionsV1.StopManage);
+        foreach (var other in new[] { today.AddDays(-1), today.AddDays(1) })
+        {
+            var dated = await ReadReconciliationAsync(run, ReconciliationReader, CompanyA, other);
+            Assert.True(dated.Summary.DifferenceCount >= 0);
+        }
+
+        Assert.Equal(0, await run.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM settings.CompanyPolicyVersions WHERE PolicyKey LIKE N'transition.group-active.%'"));
         var on = await ReadReconciliationAsync(run, ReconciliationReader, CompanyA, today);
         var view = (await stopper.GetFromJsonAsync<TransitionControlViewV1>(TransitionControlPath))!;
         var partyGroup = view.Groups.Single(group => group.Group == TransitionGroupsV1.Party);

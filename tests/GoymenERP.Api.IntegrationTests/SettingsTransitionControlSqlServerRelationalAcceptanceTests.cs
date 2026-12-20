@@ -12,8 +12,9 @@ namespace GoymenERP.Api.IntegrationTests;
 /// <summary>
 /// İP-08 / M3 (YOL-D64; #1189 7871442056, 7884088731) on a REAL SQL Server and the real host: the per-group switches and the
 /// automatic-stop setting on the K3 record path; a stopped Bank refuses a bank command only (stock, party and invoices stay
-/// open), a stopped Stock refuses a stock command only, both stopped refuse both, restart reopens, another company is
-/// untouched, and the forward-fix Down. Every grant is SENTETIK.
+/// open), a stopped Stock refuses a stock command only — also from the "Onaylarım" decision of its kind — both stopped refuse
+/// both, a caller without any module right gets 403 first, restart reopens, another company is untouched, and the
+/// forward-fix Down. Every grant is SENTETIK.
 /// </summary>
 public sealed partial class SettingsCompanyPolicySqlServerRelationalAcceptanceTests
 {
@@ -29,6 +30,8 @@ public sealed partial class SettingsCompanyPolicySqlServerRelationalAcceptanceTe
         await using var run = await HostRun.StartAsync();
         var subject = await run.GrantAsync(TestUsers.CompanyA, CompanyA, SettingsTransitionPermissionsV1.StopManage);
         await run.GrantAsync(TestUsers.CompanyA, CompanyA, ErpPermissions.InventoryStockCountApprove);
+        // Any finance right lets the guard reveal a stopped finance group (403 first otherwise); SENTETIK.
+        await run.GrantAsync(TestUsers.CompanyA, CompanyA, ErpPermissions.FinancePartyLedgerRead);
         await run.GrantAsync(TestUsers.CompanyA, CompanyB, ErpPermissions.InventoryStockCountApprove);
         var viewerSubject = await run.GrantAsync(TestUsers.CompanyAViewer, CompanyA, ErpPermissions.SalesDraftsRead);
         using var manager = run.Client(subject, CompanyA);
@@ -95,6 +98,15 @@ public sealed partial class SettingsCompanyPolicySqlServerRelationalAcceptanceTe
             new RecordTransitionGroupRequestV1("1", true, "SENTETIK fark açıklandı; GM kararıyla devam"));
         await AssertReachesModuleAsync(manager, BankCommand);
         await AssertStoppedAsync(manager, StockCommand, "Stock");
+        // The "Onaylarım" decision follows its kind: a stock count decision stops with Stock, a credit movement (Bank) does
+        // not; a caller without any inventory right gets 403 before learning that Stock is stopped.
+        await AssertStoppedAsync(manager, $"/api/v1/work/decisions/inventory.stock-count.v1/{Guid.NewGuid():D}", "Stock");
+        await AssertReachesModuleAsync(manager, $"/api/v1/work/decisions/finance.credit-movement.v1/{Guid.NewGuid():D}");
+        using (var hidden = await viewer.SendAsync(Json(StockCommand, $"g-{Guid.NewGuid():N}", new { expectedVersion = "1" })))
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, hidden.StatusCode);
+            Assert.DoesNotContain(TransitionProblemCodesV1.GroupStopped, await hidden.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        }
         await run.CommandAsync(manager, Group("Stock"), "t-restart-stock",
             new RecordTransitionGroupRequestV1("1", true, "SENTETIK sayım düzeltildi"));
         await AssertReachesModuleAsync(manager, StockCommand);
