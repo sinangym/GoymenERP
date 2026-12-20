@@ -75,3 +75,16 @@ Henüz trende olmayanlar varmış veya 29 çalışan hata gibi sayılmaz.
   3A/3B dahil); push, yorum, CI yok. R20 incelemecilere verilmiyor (bağımsızlık). Sonuç yok.
 - **Tren** [B]: 27 POST + iki tür tren kayıtlarına alındı; aday kapsamı değil; 21.01 planı aynı.
 - Sinan R20 metnini ikinci kez gönderdi; içerik §0–§7 ile aynı, yeniden uygulanmadı.
+
+## §9 Ek — 20 Ara 13.53 UTC · Finans 442ece2d iki inceleme raporu [B]
+
+Sahibin aktarımı (GitHub'a yazılmadı; incelemeciler birbirinin metnini ve R19/R20'yi görmemiş — **sahibin beyanı**, orkestratör
+bağımsızlığı ayrıca kanıtlamadı; iki incelemeci oturumu Finans'ın daha önce başlattığı #1470 incelemecileri):
+- İnceleme A: P0/P1/P2 yok; P3: Submission.cs mimari özette yok (yetki mantığı değişiyor → aday sonrası ayrı pin adımı),
+  teyit metninde Cash dışı her tür Bank'a düşüyor (sıkı decoder nedeniyle zararsız). Koşu: npm ci, Vitest 3 dosya 40/40, tsc temiz.
+- İnceleme B: P0/P1/P2 yok; P3: izni kalkan hazırlayanın taslağı gönderilemez, tek çıkış yeni taslak (README cümlesi önerisi);
+  taslak olmayan ödemede mesaj önceliği. Koşu: aynı ön yüz komutları 40/40, tsc temiz.
+- İkisi de .NET birim/SQL koşamadı (dotnet yok); arka uç yalnız statik okuma. Arka uç koşu kanıtı yalnız sahibin yerel kaydı
+  (3.399/3.399; SQL 104/114 → 114/114).
+- Durum: iki tam inceleme raporu tam SHA 442ece2d üzerinde [B]; GitHub kabulü yok; push/PR/CI yok; #1501 8790547a taslak.
+  P3'ler için değişiklik yapılmadı. Bu içeriğin #1501'e veya trene girişi ayrı karar/işlem; şimdi yapılmadı.
