@@ -596,7 +596,7 @@ function ReturnPanel(props: ReturnProps) {
       return
     }
     setState({ phase: 'read', detail: answer.data, text })
-  }, [boundary, companyId, journalId])
+  }, [boundary, companyId, journalId, lifetime])
 
   useEffect(() => {
     if (!sameCompany || started.current) return
