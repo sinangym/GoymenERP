@@ -334,12 +334,13 @@ public sealed class TransitionWriteStopMiddlewareTests
     }
 
     /// <summary>
-    /// Seçenek kartı kararı (NEEDS-SINAN #1189 7885736810, 20 Aralık 2026 ~15.15 UTC; M1–M3, M4 open): every newly grouped
+    /// Seçenek kartı kararı (NEEDS-SINAN #1189 7885736810, 20 Aralık 2026 ~15.15 UTC M1–M3; M4 ~17.40 UTC): every newly grouped
     /// write is refused with 423 naming exactly its group while that group is stopped, reaches its owner while only another
     /// group is stopped, and reaches it again after the restart. The kinds follow their owner: a cash exchange book value
     /// decision (approve and reject in one Decide… endpoint) is Bank and Cash both ways (a leg may be either account kind); a
     /// supplier return cost exception approval is Stock and its rejection (status only) stays open; a customer return
-    /// finalisation is Stock and Party as decided; the dispatch note, weighing difference, official sales invoice and
+    /// finalisation is Stock and Party as decided, and so is the purchase invoice finalisation (M3 applied: its outbox consumer
+    /// writes the average cost pool); the dispatch note, weighing difference, official sales invoice and
     /// official invoice import kinds stay open (record or status only).
     /// </summary>
     [Fact]
@@ -349,7 +350,8 @@ public sealed class TransitionWriteStopMiddlewareTests
         var newlyGrouped = new Dictionary<string, (string Segment, string[] Groups)>(StringComparer.Ordinal)
         {
             ["FinalizeSalesInvoiceV1"] = ("sales", party),
-            ["FinalizePurchaseIncomingInvoiceV1"] = ("purchasing", party),
+            // M3 applied: its outbox consumer writes the Inventory average cost pool, so Stock as well as Party.
+            ["FinalizePurchaseIncomingInvoiceV1"] = ("purchasing", [TransitionGroupsV1.Stock, TransitionGroupsV1.Party]),
             ["FinalizeSalesSubcontractServiceInvoiceV1"] = ("sales", party),
             ["ApplyFinanceOfficialInvoiceImportV1"] = ("finance", party),
             ["CompleteFinanceRealizedExchangeDifferencesV1"] = ("finance", party),
@@ -410,11 +412,11 @@ public sealed class TransitionWriteStopMiddlewareTests
             host.Switches.Start(CompanyA, group);
         }
 
-        // Both groups of the customer return stopped: refused naming both (in the groups' order).
+        // Both groups of the customer return and of the purchase invoice stopped: refused naming both (in the groups' order).
         host.Switches.Stop(CompanyA, TransitionGroupsV1.Stock);
         host.Switches.Stop(CompanyA, TransitionGroupsV1.Party);
-        await AssertStoppedAsync(await host.SendAsync("FinalizeSalesCustomerReturnV1", CompanyA),
-            [TransitionGroupsV1.Party, TransitionGroupsV1.Stock]);
+        foreach (var both in new[] { "FinalizeSalesCustomerReturnV1", "FinalizePurchaseIncomingInvoiceV1" })
+            await AssertStoppedAsync(await host.SendAsync(both, CompanyA), [TransitionGroupsV1.Party, TransitionGroupsV1.Stock]);
         host.Switches.Start(CompanyA, TransitionGroupsV1.Stock);
         host.Switches.Start(CompanyA, TransitionGroupsV1.Party);
 

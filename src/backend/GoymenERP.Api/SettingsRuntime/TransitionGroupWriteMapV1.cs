@@ -8,7 +8,8 @@ namespace GoymenERP.Api.SettingsRuntime;
 /// group, and of every other write that a stop never refuses. A stop covers only its group: e.g. a stopped Bank closes the
 /// bank movement commands below and nothing else; the other groups, the ledger (accounting) and the commercial documents
 /// (orders, invoice drafts and approvals) stay open. NEEDS-SINAN #1189 7885736810 items M1–M3 (option-card decision,
-/// 20 December 2026 ~15.15 UTC; M4 open) added the invoice finalisations that admit the party open item, the value and cost
+/// 20 December 2026 ~15.15 UTC; M4 applied by the option-card decision of ~17.40 UTC "İkisi birlikte", the #1189 record
+/// open) added the invoice finalisations that admit the party open item, the value and cost
 /// writers, each verified in its owner's code; the coordinator's follow-up made every endpoint that writes no balance or
 /// value <see cref="NoBalance"/> (the 15.15 decision: such an endpoint stays open), so no <see cref="Pending"/> write is
 /// left.
@@ -16,7 +17,7 @@ namespace GoymenERP.Api.SettingsRuntime;
 /// <item><see cref="Commands"/>: endpoint name → groups. A command that moves two groups' balances is listed under both and
 /// is refused while EITHER is stopped (a bank collection from a customer is Bank and Party). Where the account kind (bank or
 /// cash) is chosen in the request or in the draft, the command is listed under every kind it can move (NEEDS-SINAN #1189
-/// 7885736810 item 4 asks whether to narrow it).</item>
+/// 7885736810 M4: "İkisi birlikte", option-card decision of 20 December 2026 ~17.40 UTC — today's behaviour stays).</item>
 /// <item><see cref="WorkDecisionKinds"/>: the "Onaylarım" decision endpoint (<c>DecideWorkApprovalV1</c>, <c>{kind}</c>
 /// route value) runs the owner's own command. Its approve follows these groups; its reject follows
 /// <see cref="WorkDecisionRejectEndpoints"/>: the groups of the owner's own direct reject endpoint (review 3(A)). A reject
@@ -44,9 +45,10 @@ public static class TransitionGroupWriteMapV1
     public const string NoBalance = "Mutabakat bakiyesi yazmaz: taslak, öneri, ret, önizleme, ana veri, limit, teminat, ayırma, eşleme hazırlığı, belge, tartım, yükleme.";
     /// <summary>
     /// NEEDS-SINAN #1189 7885736810: every pending write was classified by the option-card decision of 20 December 2026
-    /// (M1–M3); none is listed with this reason now. M4 (bank/cash narrowing) stays open. A future undecided write takes it.
+    /// (M1–M3 at ~15.15 UTC; M4 "İkisi birlikte" at ~17.40 UTC, applied with today's behaviour; the #1189 record stays open);
+    /// none is listed with this reason now. A future undecided write takes it.
     /// </summary>
-    public const string Pending = "Karar bekliyor (NEEDS-SINAN #1189 7885736810; M1–M3 karara bağlandı, kalan yok, M4 açık): durdurulmaz.";
+    public const string Pending = "Karar bekliyor (NEEDS-SINAN #1189 7885736810; M1–M4 seçenek kartı kararıyla uygulandı, kayıt açık, kalan yok): durdurulmaz.";
 
     /// <summary>endpoint name → the groups whose stop refuses it.</summary>
     public static IReadOnlyDictionary<string, IReadOnlyList<string>> Commands { get; } =
@@ -89,7 +91,12 @@ public static class TransitionGroupWriteMapV1
             // invoice commands that admit the party open item in the same request (M2: the realized exchange difference of party
             // open items).
             ["FinalizeSalesInvoiceV1"] = [P],
-            ["FinalizePurchaseIncomingInvoiceV1"] = [P],
+            // Also Stock (not a new decision; the 15.15 M3 decision "Stok değerini değiştirenler Stok durdurulunca durur" applied):
+            // the finalisation writes the outbox event purchasing.invoice.finalized.v1 (PurchasingStore.IncomingInvoices.cs:183-190),
+            // whose only Inventory consumer (InventoryPurchaseInvoiceCostInboxConsumerV1) writes the average cost pool
+            // (InventoryPurchaseInvoiceCostStoreV1.cs:166-169). The consumer itself is not refused (HTTP only), so the stop holds
+            // the source command.
+            ["FinalizePurchaseIncomingInvoiceV1"] = [S, P],
             ["FinalizeSalesSubcontractServiceInvoiceV1"] = [P],
             ["ApplyFinanceOfficialInvoiceImportV1"] = [P],
             ["CompleteFinanceRealizedExchangeDifferencesV1"] = [P],

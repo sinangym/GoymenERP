@@ -6,12 +6,16 @@ using GoymenERP.Modules.Settings.Application.Contracts.V1;
 namespace GoymenERP.Api.IntegrationTests;
 
 /// <summary>
-/// İP-08 / M3, seçenek kartı kararı (NEEDS-SINAN #1189 7885736810, 20 Aralık 2026 ~15.15 UTC; M1–M3 applied, M4 open) on a
-/// REAL SQL Server and the real host: a stopped Party refuses the sales invoice finalisation (M1, it admits the party open
-/// item in the same request) with 423 and zero finance open items and zero finalisations, while the production cost
-/// recognition (M3, Stock) still reaches its owner; a stopped Stock refuses the cost recognition with 423 and zero cost
-/// generations while the invoice finalisation reaches its owner; after both restarts each reaches its owner, which answers
-/// its own code-less 404 for an unknown document (an answer the guard never gives). Every grant and id is SENTETIK.
+/// İP-08 / M3, seçenek kartı kararı (NEEDS-SINAN #1189 7885736810, 20 Aralık 2026 ~15.15 UTC M1–M3; M4 ~17.40 UTC) on a
+/// REAL SQL Server and the real host — route mapping and 423 evidence: a stopped Party refuses the sales invoice
+/// finalisation (M1, it admits the party open item in the same request) with 423 naming Party, while the production cost
+/// recognition (M3, Stock) still reaches its owner; a stopped Stock refuses the cost recognition with 423 naming Stock while
+/// the invoice finalisation reaches its owner; after both restarts each reaches its owner, which answers its own code-less
+/// 404 for an unknown document (an answer the guard never gives). The documents are unknown ids (a finalisable sales invoice
+/// needs Sales, Finance and master-data seeding that this host fixture does not offer), so the unchanged row counts below
+/// only confirm the fixture stays empty; they are not discriminating evidence that nothing was written — the minimal host
+/// (the handler is never reached) and the Inventory/Purchasing facts with real documents show that. Every grant and id is
+/// SENTETIK.
 /// </summary>
 public sealed partial class SettingsCompanyPolicySqlServerRelationalAcceptanceTests
 {

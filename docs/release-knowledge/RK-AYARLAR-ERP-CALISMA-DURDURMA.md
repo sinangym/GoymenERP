@@ -13,14 +13,16 @@ gruplar, muhasebe fişleri ve siparişler açık kalır. Örneğin bankada fark 
 (banka ödemesi, tahsilat, virman, kredi hareketi) girişi durur; stok girişi ve fatura kesimi sürer.
 
 20 Aralık 2026 kararıyla şu işlemler de kendi gruplarına bağlandı. Cari durunca satış, alış ve fason hizmet faturasının
-kesinleştirilmesi (açık kalemi aynı işlemde cariye yazdığı için), resmî fatura dosyasının uygulanması ve gerçekleşen kur
-farkının tamamlanması durur. Döviz bozdurmanın defter değeri kararı ("Onaylarım"daki onay ve reddi dahil) banka ya da
-kasa durunca durur; bozdurmanın bir bacağı banka hesabı da olabilir. Stok durunca tedarikçi iadesi maliyet istisnasının
-onayı (reddi açık), üretim emrinin kapatılması, yeniden açılması, maliyetinin tanınması ve proses firesi bildirimi durur.
-Müşteri iade faturasının kesinleştirilmesi stok ya da cari durunca durur. Bakiye ya da değer yazmayan işlemler açık
-kalır: sayım ve hurda kaydı, ayırma, etiket, transfer belgesi, irsaliye, yükleme, tartım, ekstre eşleştirmesi, resmî
-fatura kayıtları ve onayları, ek maliyet, hizmet kabulü, siparişsiz kabul, kg dışı sarf, yarı mamul ölçümü. Banka ile
-kasanın seçilen hesaba göre ayrılması henüz karara bağlanmadı.
+kesinleştirilmesi (cariye yazdığı için), resmî fatura dosyasının uygulanması ve gerçekleşen kur farkının
+tamamlanması durur. Döviz bozdurmanın defter değeri kararı ("Onaylarım" dahil) banka ya da kasa durunca durur. Stok
+durunca tedarikçi iadesi maliyet istisnasının onayı (reddi açık), üretim emrinin kapatılması, yeniden açılması,
+maliyetinin tanınması ve proses firesi bildirimi durur. Müşteri iade faturasının ve alış faturasının kesinleştirilmesi
+stok ya da cari durunca durur (alış faturası stok ortalama maliyetini değiştirir; aynı kararın uygulaması). Bakiye ya da
+değer yazmayan işlemler açık kalır: sayım ve hurda kaydı, ayırma, etiket sınıflama (etiket dönüşümü stokta), transfer
+belgesi, irsaliye, yükleme, tartım, ekstre eşleştirmesi, resmî fatura kayıtları ve onayları, ek maliyet, hizmet kabulü,
+siparişsiz kabul, kg dışı sarf, yarı mamul ölçümü. Banka ile kasa seçilen hesaba göre ayrılmaz ("ikisi birlikte",
+bugünkü davranış); bu, seçenek kartı kararıyla uygulandı, #1189 kaydı açık. Bozdurmanın banka ve kasa ile durması da
+buna bağlıdır.
 
 Her grup ayrı ayrı durdurulur ve yeniden başlatılır. Her seferinde gerekçe yazılır ve kim, ne zaman, neden bilgisiyle
 sürüm olarak saklanır. Hiç kayıt yoksa grup açıktır (önceki davranış sürer). Durdurma şirket bazındadır; başka şirketin
@@ -30,9 +32,9 @@ kayıtlarını etkilemez.
 durdurulmuşsa reddedilir. Hesabın banka mı kasa mı olduğu seçilen işlemler (tahsilat, elle ödeme, masraf ödemesi, açılış
 bakiyesi) ikisinden biri durdurulmuşken de reddedilir. Aynı kural "Onaylarım" ekranından verilen onaylarda da geçerlidir
 (örneğin stok durmuşken sayım onayı da durur). "Onaylarım"daki bir ret, aynı kaydın kendi ekranındaki ret düğmesiyle
-birebir aynı davranır: bakiye ya da stok yazmayan bir ret (ters kayıt önerisinin, açılış bakiyesinin, mal kabul
-partisinin, müşteri iadesinin reddi) grup durmuşken de iki yerden de verilebilir; kendi ters kaydını yazan ret (kasa
-tahsilatının ya da kaydedilmiş masraf ödemesinin reddi) ve sayım gibi onay ile reddin tek işlemde verildiği kararlar grup
+birebir aynı davranır: bakiye ya da stok yazmayan bir ret (ör. mal kabul
+partisinin reddi) grup durmuşken de iki yerden de verilebilir; kendi ters kaydını yazan ret (ör. kasa
+tahsilatının reddi) ve sayım gibi onay ile reddin tek işlemde verildiği kararlar grup
 durmuşken iki yerden de durur. Kararın onay mı ret mi olduğu anlaşılamazsa onay gibi davranılır. Reddedilen işlem "mutabakat grubu durduruldu" uyarısıyla döner,
 uyarı hangi grubun durduğunu söyler ve hiçbir şey yazılmaz. Durdurulmuşken daha önce başarılı olmuş bir işlemin aynı
 istekle tekrar gönderilmesi de reddedilir; grup yeniden başlatılınca aynı istek ilk cevabını yeniden alır. Grupların
