@@ -196,3 +196,14 @@ Sinan'ın kararı: işi kalmayan oturumlar kapatılsın; Orchestration ana koord
 - [Ç] 16.17 UTC masraf oturumu push etti (sapma): #1500 ef477d03 ve #1503 f07c0bb3 (uzakta doğrulandı). 16.13'teki "push etme" talimatı vardı; gerekçe olarak oturumun stop hook'u gösterildi.
   - #1500 ef477d03: yalnız belge satırı; DELTA-OK gerekiyor.
   - #1503 f07c0bb3: inceleme için hazır değil. Salt okunur görünüm, B P1 ve fiş kilidi eksik; bir sonraki push onaya bağlandı.
+- [B] 16.42–16.50 UTC m3c 4533c7f4 ve K1c 40cad539.
+  - [İ] m3c'de kararla kod çelişen 9 nokta 15.15 kararının "kodla doğrula" ilkesiyle çözüldü:
+    - 1–8 NoBalance oldu.
+    - Müşteri iadesi Stock+Party kaldı.
+    - Kasa döviz defter değeri Bank+Cash oldu.
+  - K1c'de karar 2 uygulandı. Yeni migration 20261220145539 eklendi; Down, bekleyen satır varsa THROW 52675 ile reddediyor. İnceleyiciler Down guard'ı ve 52675'in tekliğini kontrol edecek.
+- [B] 17.00 UTC m3c 9d917a25: Pending'de uç kalmadı; M4 açık. İki tam K3 incelemesi başladı.
+- [KA] 17.03 UTC m3b 1bb2e6f9 incelemeleri (yalnız dosyada):
+  - A: CHANGES. P2: 423 şemasında `type` zorunlu, sunucu göndermiyor.
+  - B: onay, yalnız P3. Gerçek SQL'de 27 farklı gövde denendi, aşma bulunmadı.
+  - Düzeltme turu sonrası yeni m3b başı iki tam K3 incelemesi alacak. m3c merge farkı ayrıca incelenecek.
