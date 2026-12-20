@@ -199023,6 +199023,30 @@
             "x-erp-problem-codes": [
               "internal_error"
             ]
+          },
+          "423": {
+            "description": "A reconciliation group of this command is stopped for the selected company; nothing was recorded.",
+            "headers": {
+              "X-Correlation-Id": {
+                "description": "Server-resolved correlation identifier.",
+                "schema": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": "^[A-Za-z0-9._:-]+$",
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransitionGroupStoppedProblemContract"
+                }
+              }
+            },
+            "x-erp-problem-codes": [
+              "transition_group_stopped"
+            ]
           }
         },
         "security": [

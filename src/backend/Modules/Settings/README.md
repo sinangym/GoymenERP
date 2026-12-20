@@ -988,10 +988,10 @@ stock exit of an approved supplier return cost exception.
 
 | Group | Commands (operationId) |
 |---|---|
-| Bank | `RecordFinanceManualBankPaymentV1`*, `ApproveFinanceManualBankPaymentV1`*, `ApproveFinanceManualBankPaymentReversalV1`*, `RecordFinanceManualReceiptV1`*, `ApproveFinanceManualReceiptReversalV1`*, `CommitFinanceCashTransferV1`*, `DecideFinanceCreditMovementV1`, `ApproveFinanceExpensePaymentV1`*, `RecordFinanceExpensePaymentV1`*, `ApproveFinanceRecordedExpensePaymentV1`*, `RejectFinanceRecordedExpensePaymentV1`*, `CollectFinanceCustomerInstrumentV1`, `PayFinanceGivenInstrumentV1`, `ApproveFinanceOpeningBalanceV1`*, `ApproveFinanceOpeningBalanceReversalV1`* |
-| Cash | M2 (20 December): `DecideFinanceCashExchangeBookValueV1` (approve publishes the exchange's approved TL value; listed under Cash as decided although an exchange leg may be a bank account — M4); the three manual payment commands*, `RecordFinanceManualReceiptV1`*, `ApproveFinanceManualReceiptReversalV1`*, `ApproveFinanceCashReceiptV1`*, `RejectFinanceCashReceiptV1`*, `CommitFinanceCashTransferV1`*, the four expense-payment commands*, the two opening-balance approvals* |
-| Party | the three manual payment and two receipt commands above*, `ApproveFinanceCashReceiptV1`*, `RejectFinanceCashReceiptV1`*, the two opening-balance approvals*, `DecideFinanceOpenItemOpeningBatchV1`, `DecideFinanceInstrumentOpeningBatchV1`, `ReverseFinanceInstrumentOpeningLinesV1`, `ApproveFinancePartyOffsetV1`, `ApproveFinancePartyOffsetReversalV1`, `RecordFinancePartyBalanceTransferV1`, `ReceiveFinanceCustomerInstrumentV1`, `EndorseFinanceCustomerInstrumentV1`, `ChangeFinanceCustomerInstrumentStatusV1`, `SettleFinanceCustomerInstrumentEndorsementsV1`, `IssueFinanceGivenInstrumentV1`, `ChangeFinanceGivenInstrumentStatusV1`, and an invoice's separate finance admission: `ResendSalesInvoiceFinanceAdmissionV1`, `RetrySalesOfficialInvoiceCancellationFinanceV1`, `ResendFinanceSalesSubcontractServiceInvoiceV1`, `RetryPurchaseIncomingInvoiceFinanceAdmissionV1`; M1/M2 (20 December): `FinalizeSalesInvoiceV1`, `FinalizePurchaseIncomingInvoiceV1`, `FinalizeSalesSubcontractServiceInvoiceV1` (the hand-off to Finance follows the commit in the same request and admits the open items), `ApplyFinanceOfficialInvoiceImportV1` (admits the batch's open items), `CompleteFinanceRealizedExchangeDifferencesV1` (completing facts of party open items' allocations; no treasury write) |
-| Stock | `RecordInventoryLabelTransformationV1`, `DecideInventoryOpeningBatchV1`, `DecideInventoryOpeningCostV1`, `RecordInventoryOpeningCountV1`, `DecideInventoryStockCountV1`, `DecideInventoryStockScrapV1`/`V2`, `DispatchInventoryTransferV1`/`V2`, `CancelInventoryTransferDispatchV1`/`V2`, `ReceiveInventoryTransferLineV1`, `AcceptInventoryTransferLineV2`, `DecideInventoryTransferLossV1`, `DecideInventoryTransferOverageV1`, `ReverseInventoryTransferV1`/`V2`, `RecordPurchaseGoodsReceiptV1`, `ApprovePurchaseGoodsReceiptBatchV1`, `ReversePurchaseGoodsReceiptV1`, `ReversePurchaseGoodsReceiptsV1`, `RecordPurchaseUnorderedPhysicalReceiptV1`, `CreatePurchaseSupplierReturnV1`, `RecordLoadingInstructionShipmentV1`, `RecordLoadingInstructionDeliveryV1`, `ShipLogisticsSubcontractDeliveryV1`, `ApproveLogisticsCustomerReturnV1`, `IssueManufacturingInputV1`, `ReturnManufacturingInputV1`, `DeclareManufacturingOutputV1`, `CorrectManufacturingOutputV1`; M3 (20 December): `ApprovePurchaseSupplierReturnCostExceptionV1` (stages the Inventory exit), `RecognizeManufacturingOrderCostV1`, `CloseManufacturingOrderV1` (stages the Inventory cost generation), `ReopenManufacturingOrderV1` (reverses it), `DeclareManufacturingProcessLossV1` (the declared process loss is the cost calculator's fire input) |
+| Bank | `RecordFinanceManualBankPaymentV1`*, `ApproveFinanceManualBankPaymentV1`*, `ApproveFinanceManualBankPaymentReversalV1`*, `RecordFinanceManualReceiptV1`*, `ApproveFinanceManualReceiptReversalV1`*, `CommitFinanceCashTransferV1`*, `DecideFinanceCreditMovementV1`, `ApproveFinanceExpensePaymentV1`*, `RecordFinanceExpensePaymentV1`*, `ApproveFinanceRecordedExpensePaymentV1`*, `RejectFinanceRecordedExpensePaymentV1`*, `CollectFinanceCustomerInstrumentV1`, `PayFinanceGivenInstrumentV1`, `ApproveFinanceOpeningBalanceV1`*, `ApproveFinanceOpeningBalanceReversalV1`*, `DecideFinanceCashExchangeBookValueV1`* (20 December, M2) |
+| Cash | M2 (20 December): `DecideFinanceCashExchangeBookValueV1`* (approve publishes the exchange's approved TL value; a leg may be a bank or a cash account, so it is listed under Bank and Cash — M4 "ikisi birlikte"); the three manual payment commands*, `RecordFinanceManualReceiptV1`*, `ApproveFinanceManualReceiptReversalV1`*, `ApproveFinanceCashReceiptV1`*, `RejectFinanceCashReceiptV1`*, `CommitFinanceCashTransferV1`*, the four expense-payment commands*, the two opening-balance approvals* |
+| Party | the three manual payment and two receipt commands above*, `ApproveFinanceCashReceiptV1`*, `RejectFinanceCashReceiptV1`*, the two opening-balance approvals*, `DecideFinanceOpenItemOpeningBatchV1`, `DecideFinanceInstrumentOpeningBatchV1`, `ReverseFinanceInstrumentOpeningLinesV1`, `ApproveFinancePartyOffsetV1`, `ApproveFinancePartyOffsetReversalV1`, `RecordFinancePartyBalanceTransferV1`, `ReceiveFinanceCustomerInstrumentV1`, `EndorseFinanceCustomerInstrumentV1`, `ChangeFinanceCustomerInstrumentStatusV1`, `SettleFinanceCustomerInstrumentEndorsementsV1`, `IssueFinanceGivenInstrumentV1`, `ChangeFinanceGivenInstrumentStatusV1`, and an invoice's separate finance admission: `ResendSalesInvoiceFinanceAdmissionV1`, `RetrySalesOfficialInvoiceCancellationFinanceV1`, `ResendFinanceSalesSubcontractServiceInvoiceV1`, `RetryPurchaseIncomingInvoiceFinanceAdmissionV1`; M1/M2 (20 December): `FinalizeSalesInvoiceV1`, `FinalizePurchaseIncomingInvoiceV1`, `FinalizeSalesSubcontractServiceInvoiceV1` (the hand-off to Finance follows the commit in the same request and admits the open items), `ApplyFinanceOfficialInvoiceImportV1` (admits the batch's open items), `CompleteFinanceRealizedExchangeDifferencesV1` (completing facts of party open items' allocations; no treasury write), `FinalizeSalesCustomerReturnV1`* (admits the receivable reversal) |
+| Stock | `RecordInventoryLabelTransformationV1`, `DecideInventoryOpeningBatchV1`, `DecideInventoryOpeningCostV1`, `RecordInventoryOpeningCountV1`, `DecideInventoryStockCountV1`, `DecideInventoryStockScrapV1`/`V2`, `DispatchInventoryTransferV1`/`V2`, `CancelInventoryTransferDispatchV1`/`V2`, `ReceiveInventoryTransferLineV1`, `AcceptInventoryTransferLineV2`, `DecideInventoryTransferLossV1`, `DecideInventoryTransferOverageV1`, `ReverseInventoryTransferV1`/`V2`, `RecordPurchaseGoodsReceiptV1`, `ApprovePurchaseGoodsReceiptBatchV1`, `ReversePurchaseGoodsReceiptV1`, `ReversePurchaseGoodsReceiptsV1`, `RecordPurchaseUnorderedPhysicalReceiptV1`, `CreatePurchaseSupplierReturnV1`, `RecordLoadingInstructionShipmentV1`, `RecordLoadingInstructionDeliveryV1`, `ShipLogisticsSubcontractDeliveryV1`, `ApproveLogisticsCustomerReturnV1`, `IssueManufacturingInputV1`, `ReturnManufacturingInputV1`, `DeclareManufacturingOutputV1`, `CorrectManufacturingOutputV1`; M3 (20 December): `ApprovePurchaseSupplierReturnCostExceptionV1` (stages the Inventory exit), `RecognizeManufacturingOrderCostV1`, `CloseManufacturingOrderV1` (stages the Inventory cost generation), `ReopenManufacturingOrderV1` (reverses it), `DeclareManufacturingProcessLossV1` (the declared process loss is the cost calculator's fire input), `FinalizeSalesCustomerReturnV1`* (decision text "Stok ya da Cari kapalıyken durur"; the code writes no stock today — `SalesCustomerReturnService.cs:219` offers only the Finance reversal — so Stock is a restriction in the closed direction, kept as decided) |
 
 `*` = listed under more than one group (refused while any of them is stopped).
 
@@ -1011,11 +1011,11 @@ stock exit of an approved supplier return cost exception.
 | `inventory.stock-count.v1`, `inventory.stock-scrap.v1`, `inventory.transfer-loss.v1`, `inventory.transfer-overage.v1`, `inventory.opening-cost.v1` | Stock | their `Decide…V1` endpoint → Stock |
 | `logistics.customer-return.v1` | Stock | `RejectLogisticsCustomerReturnV1` → none (status only; Inventory is staged only on approval) |
 | `purchasing.goods-receipt-batch.v1` | Stock | `RejectPurchaseGoodsReceiptBatchV1` → none (status only; labels are posted only on approval) |
-| `finance.cash-exchange-book-value.v1` (20 December, M2) | Cash | `DecideFinanceCashExchangeBookValueV1` → Cash (one `Decide…` endpoint for both directions) |
+| `finance.cash-exchange-book-value.v1` (20 December, M2) | Bank, Cash | `DecideFinanceCashExchangeBookValueV1` → Bank, Cash (one `Decide…` endpoint for both directions) |
 | `purchasing.supplier-return-cost-exception.v1` (20 December, M3) | Stock | `RejectPurchaseSupplierReturnCostExceptionV1` → none (decision status only; the exit is staged only on approval) |
 
-Every other kind is in `NotStoppedWorkDecisionKinds` with its reason (pending — the decision and the code disagree, see
-below: official sales invoice, official invoice import; no balance: dispatch note, weighing difference; commercial: sales,
+Every other kind is in `NotStoppedWorkDecisionKinds` with its reason (no balance: official sales invoice, official invoice
+import, dispatch note, weighing difference; commercial: sales,
 purchasing and manufacturing plan kinds; ledger: accounting kinds; master data: accounts, limits, counterparty, product,
 organization, identity).
 
@@ -1024,42 +1024,53 @@ organization, identity).
 Every other write of the host is listed with one of four reasons: **Ledger** (every accounting command), **Commercial**
 (orders, quotes, requests, contracts, invoice create/submit/approve/cancel, loading instructions, manufacturing plans),
 **NoBalance** (drafts, proposals, rejections, previews, master data, limits, collaterals, allocations — they pair facts and
-move no balance; since the 20 December decision also the document, allocation, weighing and loading steps), **Pending**
-(the 20 December decision and the owner's code disagree; not stopped until decided again). Modules without a reconciled
+move no balance; since the 20 December decision also the document, allocation, weighing and loading steps and every
+endpoint that writes no balance or value), **Pending** (an undecided write; none is left). Modules without a reconciled
 balance (settings, identity, organization, counterparties, products, AI, work except the decision endpoint, reporting,
 documents) are open as a whole. A test fails for any write endpoint or decision kind found in no list.
 
 **NEEDS-SINAN #1189 7885736810 — option-card decision, 20 December 2026 ~15.15 UTC** (applied by the option-card
 decision; M4 open; the #1189 record stays open; record: `docs/handoffs/TAMAMLAMA_2026-12/KARARLAR.md`,
-`claude/pano-kararlar-20261219`, "Ek — 20 Aralık 2026 ~15.15 UTC"). Rule: an endpoint joins the decided group only when its
-owner's code writes a balance or value of that group (stock quantity/cost, party, bank/cash); where the code contradicts
-the decision the endpoint is left unchanged (Pending) and reported.
+`claude/pano-kararlar-20261219`, "Ek — 20 Aralık 2026 ~15.15 UTC"). Rule (the decision itself): an endpoint stops with the
+decided group when its owner's code writes a balance or value of that group (stock quantity/cost, party, bank/cash); an
+endpoint that writes no balance or value stays open (`NoBalance`). The coordinator applied that rule to the endpoints first
+reported as contradicting the decision; **no Pending write is left** (`TransitionGroupWriteMapV1.Pending` is kept for a
+future undecided write; M4 open).
 
-- M1 "Cari kapalıyken dursun": `FinalizeSalesInvoiceV1`, `FinalizePurchaseIncomingInvoiceV1`,
-  `FinalizeSalesSubcontractServiceInvoiceV1`, `ApplyFinanceOfficialInvoiceImportV1` → Party (the earlier inconsistency
-  with the `Resend*`/`Retry*` admissions is gone). Left Pending (no party write in the command): `RecordSalesInvoiceOfficialCancellationV1`,
-  `RecordSalesSubcontractInvoiceOfficialCancellationV1` (Sales fact + outbox read by Accounting; the open-item reversal is
-  the separate `RetrySalesOfficialInvoiceCancellationFinanceV1`, Party), `ApproveFinanceOfficialInvoiceImportBatchV1`
-  (approval row only; `ApplyFinanceOfficialInvoiceImportV1` admits), `RecordFinanceOfficialSalesInvoiceV1`,
-  `ApproveFinanceOfficialSalesInvoiceV1` (record status only) and their kinds `finance.official-sales-invoice.v1`,
-  `finance.official-invoice-import.v1`.
+- M1 "Cari kapalıyken dursun" → Party: `FinalizeSalesInvoiceV1`, `FinalizePurchaseIncomingInvoiceV1`,
+  `FinalizeSalesSubcontractServiceInvoiceV1`, `ApplyFinanceOfficialInvoiceImportV1` (the earlier inconsistency with the
+  `Resend*`/`Retry*` admissions is gone).
 - M2 "Değer yazan dursun": `ConfirmFinanceBankStatementMatchV1`, `ReverseFinanceBankStatementMatchV1` → NoBalance (match
-  rows only, not a treasury ledger source); `DecideFinanceCashExchangeBookValueV1` and its kind → Cash;
-  `CompleteFinanceRealizedExchangeDifferencesV1` → Party.
-- M3 "Değer değiştiren dursun" (option a): Stock as above. NoBalance: `RecordInventoryStockCountV1`,
-  `RecordInventoryStockScrapV1`/`V2`, `FinalizeInventoryTransferReceiptDocumentV1`/`V2`, physical allocations V1/V2,
-  `ReleaseUnusedInventorySubcontractAllocationV1`, `ClassifyInventoryLabelV1`, `RecordLogisticsTransferDepartureV1`,
-  `FinalizeLogisticsTransferOutgoingDocumentV1`, `ApproveLoadingInstructionDispatchNoteV1`, `RecordLoadingInstructionLoadV1`,
-  `LoadLogisticsSubcontractDeliveryV1`, the weighing commands and the dispatch-note and weighing-difference kinds;
-  `RecordInventoryLabelTransformationV1` stays Stock. Left Pending (no stock quantity or cost written):
-  `RecordPurchaseAdditionalCostV1` (a commercial expense fact, "no stock movement or average-cost input"),
-  `AcceptPurchaseServiceV1` (accepted service quantity on the service order), `RecordPurchaseUnorderedAcceptanceV2`
-  ("no price, stock movement"), `RecordManufacturingOrderNonKgInputV1` ("no money or kg conversion"; the cost calculator
-  notes it is not included), `RecordManufacturingWorkInProgressV1` (WIP kg is not a cost input); and
-  `FinalizeSalesCustomerReturnV1` (decided Stock + Party; it admits the receivable reversal — Party — but writes no stock).
+  rows only, `FinanceBankStatementImportServiceV1.cs:431`, `:480`; not a treasury ledger source);
+  `DecideFinanceCashExchangeBookValueV1` and its kind → Bank + Cash (an exchange leg is a bank or a cash account,
+  `CashTransferV1.cs` `CashTransferAccountKind`; tied to M4 "ikisi birlikte"); `CompleteFinanceRealizedExchangeDifferencesV1`
+  → Party.
+- M3 "Değer değiştiren dursun" (option a): Stock as in the table; `FinalizeSalesCustomerReturnV1` → Stock + Party (see the
+  Stock row: no stock write today, the Stock stop is a closed-direction restriction kept as decided). NoBalance:
+  `RecordInventoryStockCountV1`, `RecordInventoryStockScrapV1`/`V2`, `FinalizeInventoryTransferReceiptDocumentV1`/`V2`,
+  physical allocations V1/V2, `ReleaseUnusedInventorySubcontractAllocationV1`, `ClassifyInventoryLabelV1`,
+  `RecordLogisticsTransferDepartureV1`, `FinalizeLogisticsTransferOutgoingDocumentV1`, `ApproveLoadingInstructionDispatchNoteV1`,
+  `RecordLoadingInstructionLoadV1`, `LoadLogisticsSubcontractDeliveryV1`, the weighing commands and the dispatch-note and
+  weighing-difference kinds; `RecordInventoryLabelTransformationV1` stays Stock.
 - M4 — bank/cash narrowing by the chosen kind (see "Two groups / account kind"): unchanged, open.
 
-| Open | Role-scoped stop (company × group only here), which role holds the name, M4 and the Pending endpoints above: NEEDS-SINAN #1189 7885736810 (record open). |
+NoBalance by the decision's rule — what each writes and why it is no balance or value (paths under `src/backend/`):
+
+| Endpoint / kind | Writes (file:line) | Why no balance or value |
+|---|---|---|
+| `RecordSalesInvoiceOfficialCancellationV1`, `RecordSalesSubcontractInvoiceOfficialCancellationV1` | `SalesOfficialInvoiceCancellationServiceV1.cs:74` → `SalesStore.OfficialCancellations.cs:115` (cancellation fact), `:148` (outbox `sales.invoice.cancelled.v1`, read only by `AccountingSalesInvoiceCancelledInboxConsumerV1.cs:12`) | The party open-item reversal is the separate `RetrySalesOfficialInvoiceCancellationFinanceV1` (`SalesOfficialInvoiceCancellationServiceV1.cs:149`, Party). |
+| `ApproveFinanceOfficialInvoiceImportBatchV1` | `FinanceOfficialInvoiceImportApprovalServiceV1.cs:212` (approval row), `:214` (Work delivery) | The open items are admitted only by `ApplyFinanceOfficialInvoiceImportV1` (`FinanceOfficialInvoiceImportApplicationServiceV1.cs:57`, Party). |
+| `RecordFinanceOfficialSalesInvoiceV1` | `FinanceOfficialSalesInvoiceServiceV1.cs:236` (pending record) | A record awaiting approval; no open item. |
+| `ApproveFinanceOfficialSalesInvoiceV1` | `FinanceOfficialSalesInvoiceServiceV1.cs:361` (status Approved) | Status only; the open-item admission only reads approved records (`FinanceOpenItemSourceAdmissionService.cs:269`). |
+| `RecordPurchaseAdditionalCostV1` | `PurchaseAdditionalCostStoreV1.cs:97` (expense fact) | "A commercial expense fact. No quantity, stock movement, allocation or average-cost input exists" (`Purchasing.Domain/Expenses/PurchaseAdditionalCost.cs:9`); Inventory's average cost cannot read it (`InventoryAverageCostReadPort.cs:93`). |
+| `AcceptPurchaseServiceV1` | `PurchaseServiceOrderServiceV1.cs:114` → `Purchasing.Domain/Services/PurchaseServiceOrder.cs:72-74` (accepted service quantity) | Service order state only; no Inventory or Manufacturing reader. |
+| `RecordPurchaseUnorderedAcceptanceV2` | `PurchaseUnorderedAcceptanceServiceV1.cs:18` | "No Inventory, Finance … dependency" (`:8`); "no price, stock movement" (`Contracts/PurchaseUnorderedAcceptanceOwnerV1.cs:7`). |
+| `RecordManufacturingOrderNonKgInputV1` | `ManufacturingStore.NonKgInputs.cs:45` (consumption fact) | "No money or kg conversion is implied" (`Manufacturing.Domain/Orders/NonKgInputConsumptionV1.cs:10`); the cost calculator notes `non_kg_input_cost_not_included` (`ProductionReceiptCostCalculatorV1.cs:231`). |
+| `RecordManufacturingWorkInProgressV1` | `ManufacturingStore.cs:1141` (WIP kg fact, no cost status) | WIP is not a cost input (`ProductionReceiptCostCalculatorV1.cs:172`); no Inventory movement. |
+| `finance.official-sales-invoice.v1` (Onaylarım) | `GoymenERP.Api/WorkRuntime/WorkDecisionHostV1.OfficialSalesInvoice.cs:73-74` runs the owner's approve (`FinanceOfficialSalesInvoiceServiceV1.cs:361`) or reject (`:428`, status Rejected) | Record status only, verified in code. |
+| `finance.official-invoice-import.v1` (Onaylarım) | `WorkDecisionHostV1.OfficialInvoiceImport.cs:57` runs the owner's approve (`FinanceOfficialInvoiceImportApprovalServiceV1.cs:212`); a reject is refused (`WorkDecisionHostV1.cs:629`) | Approval row only, verified in code. |
+
+| Open | Role-scoped stop (company × group only here), which role holds the name, M4: NEEDS-SINAN #1189 7885736810 (record open; no Pending write left). |
 |---|---|
 
 ## Reference lists — expense type, service type, paint color, scrap kind (API-98, B-14; ALS-D79, BS-10, KIM-D49, KIM-D51)

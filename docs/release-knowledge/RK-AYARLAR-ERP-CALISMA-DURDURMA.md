@@ -14,14 +14,13 @@ gruplar, muhasebe fişleri ve siparişler açık kalır. Örneğin bankada fark 
 
 20 Aralık 2026 kararıyla şu işlemler de kendi gruplarına bağlandı. Cari durunca satış, alış ve fason hizmet faturasının
 kesinleştirilmesi (açık kalemi aynı işlemde cariye yazdığı için), resmî fatura dosyasının uygulanması ve gerçekleşen kur
-farkının tamamlanması durur. Kasa durunca döviz bozdurmanın defter değeri kararı ("Onaylarım"daki onay ve reddi dahil)
-durur. Stok durunca tedarikçi iadesi maliyet istisnasının onayı (reddi açık), üretim emrinin kapatılması, yeniden
-açılması, maliyetinin tanınması ve proses firesi bildirimi durur. Sayım ve hurda kaydı, ayırma, etiket sınıfı, transfer
-belgesi, irsaliye onayı, yükleme ve tartım adımları stok değeri yazmadığı için açık kalır. Banka ekstresi eşleştirmesi de
-açıktır. Kararla kodun uyuşmadığı birkaç işlem (resmî fatura iptali kaydı, resmî satış faturası kaydı ve onayı, resmî
-fatura dosyasının onayı, ek maliyet, hizmet kabulü, siparişsiz kabul, kg dışı sarf, yarı mamul ölçümü, müşteri iade
-faturası) yeniden karar bekler ve şimdilik açıktır. Banka ile kasanın seçilen hesaba göre ayrılması da henüz karara
-bağlanmadı.
+farkının tamamlanması durur. Döviz bozdurmanın defter değeri kararı ("Onaylarım"daki onay ve reddi dahil) banka ya da
+kasa durunca durur; bozdurmanın bir bacağı banka hesabı da olabilir. Stok durunca tedarikçi iadesi maliyet istisnasının
+onayı (reddi açık), üretim emrinin kapatılması, yeniden açılması, maliyetinin tanınması ve proses firesi bildirimi durur.
+Müşteri iade faturasının kesinleştirilmesi stok ya da cari durunca durur. Bakiye ya da değer yazmayan işlemler açık
+kalır: sayım ve hurda kaydı, ayırma, etiket, transfer belgesi, irsaliye, yükleme, tartım, ekstre eşleştirmesi, resmî
+fatura kayıtları ve onayları, ek maliyet, hizmet kabulü, siparişsiz kabul, kg dışı sarf, yarı mamul ölçümü. Banka ile
+kasanın seçilen hesaba göre ayrılması henüz karara bağlanmadı.
 
 Her grup ayrı ayrı durdurulur ve yeniden başlatılır. Her seferinde gerekçe yazılır ve kim, ne zaman, neden bilgisiyle
 sürüm olarak saklanır. Hiç kayıt yoksa grup açıktır (önceki davranış sürer). Durdurma şirket bazındadır; başka şirketin

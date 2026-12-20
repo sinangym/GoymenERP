@@ -202,7 +202,7 @@ public sealed class TransitionWriteStopMiddlewareTests
             ["inventory.opening-cost.v1"] = [TransitionGroupsV1.Stock],
             ["logistics.customer-return.v1"] = [],
             ["purchasing.goods-receipt-batch.v1"] = [],
-            ["finance.cash-exchange-book-value.v1"] = [TransitionGroupsV1.Cash],
+            ["finance.cash-exchange-book-value.v1"] = [TransitionGroupsV1.Bank, TransitionGroupsV1.Cash],
             ["purchasing.supplier-return-cost-exception.v1"] = [],
         };
         Assert.Equal(expected.Keys.Order(StringComparer.Ordinal), kinds.Keys.Order(StringComparer.Ordinal));
@@ -332,27 +332,45 @@ public sealed class TransitionWriteStopMiddlewareTests
     /// Seçenek kartı kararı (NEEDS-SINAN #1189 7885736810, 20 Aralık 2026 ~15.15 UTC; M1–M3, M4 open): every newly grouped
     /// write is refused with 423 naming exactly its group while that group is stopped, reaches its owner while only another
     /// group is stopped, and reaches it again after the restart. The kinds follow their owner: a cash exchange book value
-    /// decision (approve and reject in one Decide… endpoint) is Cash both ways; a supplier return cost exception approval is
-    /// Stock and its rejection (status only) stays open; a dispatch note and a weighing difference stay open.
+    /// decision (approve and reject in one Decide… endpoint) is Bank and Cash both ways (a leg may be either account kind); a
+    /// supplier return cost exception approval is Stock and its rejection (status only) stays open; a customer return
+    /// finalisation is Stock and Party as decided; the dispatch note, weighing difference, official sales invoice and
+    /// official invoice import kinds stay open (record or status only).
     /// </summary>
     [Fact]
     public async Task The_newly_grouped_invoice_value_and_cost_writes_are_refused_only_while_their_own_group_is_stopped()
     {
-        var newlyGrouped = new Dictionary<string, (string Segment, string Group)>(StringComparer.Ordinal)
+        string[] party = [TransitionGroupsV1.Party], stock = [TransitionGroupsV1.Stock];
+        var newlyGrouped = new Dictionary<string, (string Segment, string[] Groups)>(StringComparer.Ordinal)
         {
-            ["FinalizeSalesInvoiceV1"] = ("sales", TransitionGroupsV1.Party),
-            ["FinalizePurchaseIncomingInvoiceV1"] = ("purchasing", TransitionGroupsV1.Party),
-            ["FinalizeSalesSubcontractServiceInvoiceV1"] = ("sales", TransitionGroupsV1.Party),
-            ["ApplyFinanceOfficialInvoiceImportV1"] = ("finance", TransitionGroupsV1.Party),
-            ["CompleteFinanceRealizedExchangeDifferencesV1"] = ("finance", TransitionGroupsV1.Party),
-            ["DecideFinanceCashExchangeBookValueV1"] = ("finance", TransitionGroupsV1.Cash),
-            ["ApprovePurchaseSupplierReturnCostExceptionV1"] = ("purchasing", TransitionGroupsV1.Stock),
-            ["RecognizeManufacturingOrderCostV1"] = ("manufacturing", TransitionGroupsV1.Stock),
-            ["DeclareManufacturingProcessLossV1"] = ("manufacturing", TransitionGroupsV1.Stock),
-            ["CloseManufacturingOrderV1"] = ("manufacturing", TransitionGroupsV1.Stock),
-            ["ReopenManufacturingOrderV1"] = ("manufacturing", TransitionGroupsV1.Stock),
+            ["FinalizeSalesInvoiceV1"] = ("sales", party),
+            ["FinalizePurchaseIncomingInvoiceV1"] = ("purchasing", party),
+            ["FinalizeSalesSubcontractServiceInvoiceV1"] = ("sales", party),
+            ["ApplyFinanceOfficialInvoiceImportV1"] = ("finance", party),
+            ["CompleteFinanceRealizedExchangeDifferencesV1"] = ("finance", party),
+            ["DecideFinanceCashExchangeBookValueV1"] = ("finance", [TransitionGroupsV1.Bank, TransitionGroupsV1.Cash]),
+            ["ApprovePurchaseSupplierReturnCostExceptionV1"] = ("purchasing", stock),
+            ["RecognizeManufacturingOrderCostV1"] = ("manufacturing", stock),
+            ["DeclareManufacturingProcessLossV1"] = ("manufacturing", stock),
+            ["CloseManufacturingOrderV1"] = ("manufacturing", stock),
+            ["ReopenManufacturingOrderV1"] = ("manufacturing", stock),
+            ["FinalizeSalesCustomerReturnV1"] = ("sales", [TransitionGroupsV1.Stock, TransitionGroupsV1.Party]),
         };
-        Assert.All(newlyGrouped, entry => Assert.Equal(new[] { entry.Value.Group }, TransitionGroupWriteMapV1.GroupsOf(entry.Key).ToArray()));
+        Assert.All(newlyGrouped, entry => Assert.Equal(entry.Value.Groups, TransitionGroupWriteMapV1.GroupsOf(entry.Key).ToArray()));
+        // The endpoints that write no balance or value stay open (the coordinator's follow-up of the 15.15 decision).
+        foreach (var open in new[]
+                 {
+                     "RecordSalesInvoiceOfficialCancellationV1", "RecordSalesSubcontractInvoiceOfficialCancellationV1",
+                     "ApproveFinanceOfficialInvoiceImportBatchV1", "RecordFinanceOfficialSalesInvoiceV1", "ApproveFinanceOfficialSalesInvoiceV1",
+                     "RecordPurchaseAdditionalCostV1", "AcceptPurchaseServiceV1", "RecordPurchaseUnorderedAcceptanceV2",
+                     "RecordManufacturingOrderNonKgInputV1", "RecordManufacturingWorkInProgressV1",
+                 })
+        {
+            Assert.Equal(TransitionGroupWriteMapV1.NoBalance, TransitionGroupWriteMapV1.NotStopped[open]);
+        }
+
+        Assert.DoesNotContain(TransitionGroupWriteMapV1.Pending, TransitionGroupWriteMapV1.NotStopped.Values);
+        Assert.DoesNotContain(TransitionGroupWriteMapV1.Pending, TransitionGroupWriteMapV1.NotStoppedWorkDecisionKinds.Values);
         await using var host = await StartAsync(newlyGrouped.ToDictionary(entry => entry.Key, entry => entry.Value.Segment,
             StringComparer.Ordinal));
         foreach (var group in TransitionGroupsV1.All)
@@ -360,7 +378,7 @@ public sealed class TransitionWriteStopMiddlewareTests
             host.Switches.Stop(CompanyA, group);
             foreach (var (operation, (_, own)) in newlyGrouped)
             {
-                if (own == group) await AssertStoppedAsync(await host.SendAsync(operation, CompanyA), [own]);
+                if (own.Contains(group)) await AssertStoppedAsync(await host.SendAsync(operation, CompanyA), [group]);
                 else await AssertWroteAsync(await host.SendAsync(operation, CompanyA), $"{operation} while {group} stopped");
                 await AssertReadAsync(await host.SendAsync(operation, CompanyA, HttpMethod.Get));
             }
@@ -368,24 +386,38 @@ public sealed class TransitionWriteStopMiddlewareTests
             foreach (var approve in new[] { true, false })
             {
                 var cashKind = await host.DecideAsync("finance.cash-exchange-book-value.v1", CompanyA, approve);
-                if (group == TransitionGroupsV1.Cash) await AssertStoppedAsync(cashKind, [TransitionGroupsV1.Cash]);
+                if (group is TransitionGroupsV1.Bank or TransitionGroupsV1.Cash) await AssertStoppedAsync(cashKind, [group]);
                 else await AssertWroteAsync(cashKind, "cash exchange book value kind");
                 var returnKind = await host.DecideAsync("purchasing.supplier-return-cost-exception.v1", CompanyA, approve);
                 if (group == TransitionGroupsV1.Stock && approve) await AssertStoppedAsync(returnKind, [TransitionGroupsV1.Stock]);
                 else await AssertWroteAsync(returnKind, "supplier return cost exception kind");
-                await AssertWroteAsync(await host.DecideAsync("logistics.dispatch-note.v1", CompanyA, approve), "dispatch note kind");
-                await AssertWroteAsync(await host.DecideAsync("logistics.weighing-difference.v1", CompanyA, approve), "weighing kind");
+                foreach (var openKind in new[]
+                         {
+                             "logistics.dispatch-note.v1", "logistics.weighing-difference.v1", "finance.official-sales-invoice.v1",
+                             "finance.official-invoice-import.v1",
+                         })
+                {
+                    await AssertWroteAsync(await host.DecideAsync(openKind, CompanyA, approve), openKind);
+                }
             }
 
             await AssertWroteAsync(await host.SendAsync("FinalizeSalesInvoiceV1", CompanyB), "company B");
             host.Switches.Start(CompanyA, group);
         }
 
+        // Both groups of the customer return stopped: refused naming both (in the groups' order).
+        host.Switches.Stop(CompanyA, TransitionGroupsV1.Stock);
+        host.Switches.Stop(CompanyA, TransitionGroupsV1.Party);
+        await AssertStoppedAsync(await host.SendAsync("FinalizeSalesCustomerReturnV1", CompanyA),
+            [TransitionGroupsV1.Party, TransitionGroupsV1.Stock]);
+        host.Switches.Start(CompanyA, TransitionGroupsV1.Stock);
+        host.Switches.Start(CompanyA, TransitionGroupsV1.Party);
+
         foreach (var operation in newlyGrouped.Keys)
             await AssertWroteAsync(await host.SendAsync(operation, CompanyA), operation + " after restart");
-        // Each reached its owner once per other group's stop and once after the last restart.
-        Assert.All(newlyGrouped.Keys, operation => Assert.Equal(TransitionGroupsV1.All.Count,
-            host.Handled.Count(handled => handled.StartsWith($"{operation}|{CompanyA}|", StringComparison.Ordinal))));
+        // Each reached its owner once per stop of a group not its own and once after the last restart.
+        Assert.All(newlyGrouped, entry => Assert.Equal(TransitionGroupsV1.All.Count - entry.Value.Groups.Length + 1,
+            host.Handled.Count(handled => handled.StartsWith($"{entry.Key}|{CompanyA}|", StringComparison.Ordinal))));
     }
 
     private static string DecisionBody(bool approve) =>
