@@ -413,3 +413,10 @@ Sinan'ın kararı: işi kalmayan oturumlar kapatılsın; Orchestration ana koord
   - 3 P3 var.
   - İnceleyici, C5 '409 sales_revision_conflicts_requests' yorumunun hiçbir karar metninde olmadığını not etti. S16 incelemelerinde ayrıca değerlendirilecek.
   - P2-1 A'ya iletildi: yerel düzeltme yapılacak, push yok.
+- 20.03 [KA] S16 2b8bb76b, inceleme s16-a: CHANGES.
+  - P1-1: R18 fact'inde Sequence tekrarı var; tekil indeks nedeniyle hata 2601 verir.
+  - P1-2: S16 sınırı sevk edileni saymıyor; aynı miktar iki kez bağlanabilir.
+  - P3: Withdraw 0 okuyor; yarış fact'i zamanlamaya dayalı; WithRevisionRequestFit Program.cs'te bağlı değil (Orchestration bunu P2 sayıyor).
+  - C5 yorumu C5, S16=b ve SAT-D314 ile çelişmiyor.
+- 20.05 [İ] Bulgular A'ya iletildi: yerel düzeltme, push yok.
+- 20.05 [İ] P1-2 Sinan'a S29 olarak soruldu (hazirlik/37). Sinan cevaplamadan S16 merge edilmez.
