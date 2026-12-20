@@ -62,6 +62,7 @@ const ROUTED = [
   [CAPABILITY.accountingApprovedSourceCatalogWorkDecision, ACCOUNTING_CAPABILITY.approvedSourceCatalogWorkDecision, ACCOUNTING_ROUTE.approvedSourceCatalogWorkDecision],
   [CAPABILITY.accountingPostingQueues, ACCOUNTING_CAPABILITY.postingQueues, ACCOUNTING_ROUTE.postingQueues],
   [CAPABILITY.accountingTrialBalance, ACCOUNTING_CAPABILITY.trialBalance, ACCOUNTING_ROUTE.trialBalance],
+  [CAPABILITY.accountingReconciliation, ACCOUNTING_CAPABILITY.reconciliation, ACCOUNTING_ROUTE.reconciliation],
 ] as const
 
 describe('shell ↔ Accounting lane capability ids', () => {
@@ -75,7 +76,8 @@ describe('shell ↔ Accounting lane capability ids', () => {
     const shellIds = (Object.values(CAPABILITY) as string[]).filter((id) => id.startsWith('accounting.'))
     expect([...shellIds].sort()).toEqual([...ROUTED.map(([shellId]) => shellId as string)].sort())
     for (const control of [ACCOUNTING_CAPABILITY.periodsApprove, ACCOUNTING_CAPABILITY.periodsClose, ACCOUNTING_CAPABILITY.periodsReopen, ACCOUNTING_CAPABILITY.sourceVouchersApprove,
-      ACCOUNTING_CAPABILITY.postingMappingsPrepare, ACCOUNTING_CAPABILITY.postingMappingsActivate]) {
+      ACCOUNTING_CAPABILITY.postingMappingsPrepare, ACCOUNTING_CAPABILITY.postingMappingsActivate,
+      ACCOUNTING_CAPABILITY.reconciliationManage, ACCOUNTING_CAPABILITY.reconciliationApprove]) {
       expect(shellIds).not.toContain(control)
       expect(Object.values(ACCOUNTING_ROUTE) as string[]).not.toContain(control)
     }
@@ -112,6 +114,7 @@ describe('shell ↔ Accounting lane capability ids', () => {
     expect(CAPABILITY_NAV_LABEL[CAPABILITY.accountingNormalDraftDetail]).toBe('')
     expect(CAPABILITY_NAV_LABEL[CAPABILITY.accountingNormalDraftApprove]).toBe('')
     expect(CAPABILITY_NAV_LABEL[CAPABILITY.accountingTrialBalance]).toBe('')
+    expect(CAPABILITY_NAV_LABEL[CAPABILITY.accountingReconciliation]).toBe('Mutabakat')
   })
 })
 

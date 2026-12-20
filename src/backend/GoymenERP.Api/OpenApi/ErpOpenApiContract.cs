@@ -913,6 +913,17 @@ public static partial class ErpOpenApiContract
                 "Inclusive reconciliation date (yyyy-MM-dd); exactly one value, no other query parameter.", required: true);
         }
 
+        if (string.Equals(operation.OperationId, "ExportAccountingSubledgerReconciliationV1", StringComparison.Ordinal))
+        {
+            // İP-08 / M2: the export reads both values by hand (exactly one each, nothing else) and answers 400 otherwise.
+            AddQueryParameter(operation, "asOf",
+                new OpenApiSchema { Type = JsonSchemaType.String, Format = "date" },
+                "Inclusive reconciliation date (yyyy-MM-dd); exactly one value.", required: true);
+            AddQueryParameter(operation, "format",
+                new OpenApiSchema { Type = JsonSchemaType.String, Pattern = "^(csv|xlsx)$" },
+                "File format: csv or xlsx; exactly one value.", required: true);
+        }
+
         if (string.Equals(operation.OperationId, "GetAccountingTrialBalanceV1", StringComparison.Ordinal))
         {
             AddQueryParameter(operation, "fromAccountingDate",

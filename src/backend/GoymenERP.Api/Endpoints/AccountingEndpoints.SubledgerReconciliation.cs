@@ -9,7 +9,8 @@ namespace GoymenERP.Api.Endpoints;
 /// İP-08 / M1 (P33-10, P20-10; YOL-D64, FNS-D139/D140): the ledger ↔ sub-ledger reconciliation read and the
 /// control-account rows it compares. Reads, prepared changes and their approval each need their own narrow company-wide
 /// name (registered, granted to nobody; FNS-D140 maker-checker); a write needs an <c>Idempotency-Key</c> (the Accounting reader: trimmed) and replays with
-/// <c>Idempotency-Replayed</c>. No screen is wired yet (M2); nothing here posts or stops a write path (M3).
+/// <c>Idempotency-Replayed</c>. M2 adds the screen and the CSV/XLSX file of the same read; nothing here posts or stops a
+/// write path (M3).
 /// </summary>
 public static partial class AccountingEndpoints
 {
@@ -57,6 +58,9 @@ public static partial class AccountingEndpoints
             .WithName("GetAccountingSubledgerReconciliationV1")
             .Produces<AccountingSubledgerReconciliationReportV1>(StatusCodes.Status200OK)
             .WithReadProblems(notFound: false);
+
+        // İP-08 / M2: the same answer as one CSV or XLSX file.
+        MapAccountingSubledgerReconciliationExportV1(endpoints);
 
         endpoints.MapGet(SubledgerControlAccountsPath, async (
                 AccountingSubledgerControlAccountServiceV1 service,

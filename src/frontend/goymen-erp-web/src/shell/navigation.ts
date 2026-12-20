@@ -141,6 +141,7 @@ export const NAV_CAPABILITIES: readonly CapabilityId[] = [
   'accounting.periods.list',
   'accounting.journals.list',
   'accounting.posting-queues',
+  'accounting.subledger-reconciliation',
   'accounting.fiscal-classifications.manage',
   'accounting.source-vouchers.list',
   'accounting.posting-mappings.read',
@@ -392,6 +393,7 @@ export const CAPABILITY_NAV_LABEL: Record<CapabilityId, string> = {
   'accounting.periods.list': 'Muhasebe dönemleri',
   'accounting.journals.list': 'Muhasebe fişleri',
   'accounting.posting-queues': 'Muhasebe kontrol',
+  'accounting.subledger-reconciliation': 'Mutabakat',
   'accounting.fiscal-classifications.manage': 'Mali sınıflandırma',
   // Staged until the actual M-06 browser acceptance; no sidebar publication yet.
   'accounting.trial-balance': '',
@@ -690,7 +692,7 @@ export const WORK_AREA_HUBS: readonly NavHub[] = [
     id: 'accounting-control',
     label: 'Kontrol',
     path: '/muhasebe/kontroller',
-    entries: ['accounting.posting-queues', 'accounting.source-vouchers.list'],
+    entries: ['accounting.posting-queues', 'accounting.source-vouchers.list', 'accounting.subledger-reconciliation'],
   },
   {
     id: 'cost-corrections',

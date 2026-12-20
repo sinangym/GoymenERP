@@ -1,5 +1,7 @@
 tur,anahtar,not_kimligi,arac
+ekran,accounting/ReconciliationPage.tsx,RK-MUHASEBE-MIZAN-ALT-DEFTER-MUTABAKATI,-
 uc-nokta,GET /api/v1/accounting/reconciliation,RK-MUHASEBE-MIZAN-ALT-DEFTER-MUTABAKATI,-
+uc-nokta,GET /api/v1/accounting/reconciliation/export,RK-MUHASEBE-MIZAN-ALT-DEFTER-MUTABAKATI,-
 uc-nokta,GET /api/v1/accounting/subledger-control-accounts,RK-MUHASEBE-MIZAN-ALT-DEFTER-MUTABAKATI,-
 uc-nokta,GET /api/v1/ai/agents,RK-AI-DIJITAL-EKIP,-
 uc-nokta,POST /api/v1/accounting/subledger-control-accounts,RK-MUHASEBE-MIZAN-ALT-DEFTER-MUTABAKATI,-

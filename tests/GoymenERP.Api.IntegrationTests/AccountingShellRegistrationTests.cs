@@ -63,7 +63,7 @@ public sealed class AccountingShellRegistrationTests
             .ToArray();
         // The twelve native WP8 purpose routes are published alongside the original owner routes;
         // classification is declared but remains staged under its own narrow, ungranted permission.
-        Assert.Equal(43, accounting.Length);
+        Assert.Equal(46, accounting.Length);
         // Keep the exact published set: registration is not a grant, and staged declarations
         // must not become available merely because a new native purpose route was added.
         string[] published =
@@ -162,6 +162,10 @@ public sealed class AccountingShellRegistrationTests
             "accounting.source-voucher.work-decision",
             "accounting.source-vouchers.approve",
             "accounting.source-vouchers.list",
+            // İP-08 / M2: the staged reconciliation route and its two controls.
+            "accounting.subledger-reconciliation",
+            "accounting.subledger-reconciliation.approve",
+            "accounting.subledger-reconciliation.manage",
             "accounting.trial-balance",
         ];
         Assert.Equal(expected,

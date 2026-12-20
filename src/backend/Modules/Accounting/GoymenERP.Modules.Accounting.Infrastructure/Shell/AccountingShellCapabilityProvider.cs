@@ -58,7 +58,15 @@ public sealed class AccountingShellCapabilityProvider : IShellCapabilityProvider
     /// <para>1.19 (WP8): both inventory cost approvals have standalone Work routes with their existing native permissions.</para>
     /// </summary>
     // 1.23: staged narrow classification route; no broad queue read or automatic grant.
-    public const string OwnerContractVersion = "1.23";
+    // 1.24 (İP-08 / M2): the staged reconciliation route under its own read name, with its manage and approve controls.
+    public const string OwnerContractVersion = "1.24";
+
+    public const string ReconciliationScreenId = "M-RECONCILIATION";
+    public const string ReconciliationCapabilityId = "accounting.subledger-reconciliation";
+    public const string ReconciliationRouteId = "accounting.subledger-reconciliation";
+    public const string ReconciliationRoutePath = "/muhasebe/mutabakat";
+    public const string ReconciliationManageCapabilityId = "accounting.subledger-reconciliation.manage";
+    public const string ReconciliationApproveCapabilityId = "accounting.subledger-reconciliation.approve";
 
     public const string InvoicedShipmentPrepareCapabilityId = "accounting.invoiced-shipment-costs.prepare";
     public const string InvoicedShipmentPrepareRoutePath = "/muhasebe/sevk-smm-hazirla";
@@ -213,6 +221,11 @@ public sealed class AccountingShellCapabilityProvider : IShellCapabilityProvider
         // The actual owner is composed; financial browser acceptance remains a separate staged gate.
         var sourceVouchers = Declaration(SourceVouchersCapabilityId, SourceVouchersCapabilityId, SourceVouchersRoutePath,
             "M-04-SOURCE", ShellCapabilityRoutePrecedence.Static, [AccountingPermissionManifestV1.JournalsRead], available: false);
+        // İP-08 / M2: the reconciliation screen and its control-account management. Staged until a browser walk accepts it;
+        // the three names are registered, granted to nobody (FNS-D140 maker-checker stays in the service).
+        var reconciliation = Declaration(ReconciliationCapabilityId, ReconciliationRouteId, ReconciliationRoutePath,
+            ReconciliationScreenId, ShellCapabilityRoutePrecedence.Static,
+            [AccountingSubledgerReconciliationPermissionNamesV1.Read], available: false);
         var mappings = Declaration(PostingMappingsReadCapabilityId, PostingMappingsReadCapabilityId, PostingMappingsRoutePath,
             "M-05-COGS-MAPPING", ShellCapabilityRoutePrecedence.Static, [AccountingPostingAccountMappingPermissionNamesV1.Read], available: false);
         return
@@ -234,6 +247,11 @@ public sealed class AccountingShellCapabilityProvider : IShellCapabilityProvider
                 RequiredPermissions = [AccountingPostingAccountMappingPermissionNamesV1.Read, AccountingPostingAccountMappingPermissionNamesV1.Prepare] },
             mappings with { CapabilityId = PostingMappingsActivateCapabilityId, ParentCapabilityId = PostingMappingsReadCapabilityId,
                 RequiredPermissions = [AccountingPostingAccountMappingPermissionNamesV1.Read, AccountingPostingAccountMappingPermissionNamesV1.Activate] },
+            reconciliation,
+            reconciliation with { CapabilityId = ReconciliationManageCapabilityId, ParentCapabilityId = ReconciliationCapabilityId,
+                RequiredPermissions = [AccountingSubledgerReconciliationPermissionNamesV1.Read, AccountingSubledgerReconciliationPermissionNamesV1.Manage] },
+            reconciliation with { CapabilityId = ReconciliationApproveCapabilityId, ParentCapabilityId = ReconciliationCapabilityId,
+                RequiredPermissions = [AccountingSubledgerReconciliationPermissionNamesV1.Read, AccountingSubledgerReconciliationPermissionNamesV1.Approve] },
             sourceVouchers,
             sourceVouchers with { CapabilityId = SourceVouchersApproveCapabilityId, ParentCapabilityId = SourceVouchersCapabilityId,
                 RequiredPermissions = [AccountingPermissionManifestV1.JournalsRead, NormalJournalPermissionNamesV1.DraftApprove] },

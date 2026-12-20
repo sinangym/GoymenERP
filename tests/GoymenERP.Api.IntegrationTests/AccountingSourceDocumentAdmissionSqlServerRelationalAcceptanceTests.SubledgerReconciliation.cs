@@ -117,6 +117,7 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         Assert.Equal(new AccountingSubledgerReconciliationSummaryV1(3, 0, 0), booked.Report.Summary);
         Assert.Matches("^sha256:[0-9A-F]{64}$", booked.Report.Receipt.SourceVersion);
         Assert.NotEqual(unbooked.Report.Receipt.SourceVersion, booked.Report.Receipt.SourceVersion);
+        await AssertReconciliationExportIsTheReportAsync(run, booked.Report, today);
 
         // A second collection of 20 without a voucher: the party group differs by exactly its amount.
         await RecordReceiptAsync(run, lira, "20.00");
@@ -289,6 +290,45 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         var body = await response.Content.ReadAsStringAsync();
         Assert.True(response.StatusCode == HttpStatusCode.OK, body);
         return JsonSerializer.Deserialize<AccountingSubledgerReconciliationReportV1>(body, ReconciliationJson)!;
+    }
+
+    /// <summary>
+    /// İP-08 / M2: the CSV file is the same answer as the JSON read — every table row and evidence line, the hash included;
+    /// only the report moment of the second read differs. The XLSX is a workbook of the same read; a foreign format is a
+    /// 400 and a user without the read name gets the same 403 as the JSON read.
+    /// </summary>
+    private static async Task AssertReconciliationExportIsTheReportAsync(Run run, AccountingSubledgerReconciliationReportV1 report,
+        DateOnly asOf)
+    {
+        var day = asOf.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        using var reader = run.Client(ReconciliationReader, CompanyA);
+        using var csv = await reader.GetAsync($"{ReconciliationPath}/export?asOf={day}&format=csv");
+        Assert.Equal(HttpStatusCode.OK, csv.StatusCode);
+        Assert.Equal("text/csv", csv.Content.Headers.ContentType?.MediaType);
+        Assert.Equal($"mutabakat-{day}.csv", csv.Content.Headers.ContentDisposition?.FileNameStar ?? csv.Content.Headers.ContentDisposition?.FileName);
+        Assert.True(csv.Headers.CacheControl is { Private: true, NoStore: true });
+        static string[] Lines(byte[] bytes) => [.. Encoding.UTF8.GetString(bytes).Split("\r\n")
+            .Where(line => !line.StartsWith(Endpoints.AccountingSubledgerReconciliationExportTexts.ServerAsOfLabel, StringComparison.Ordinal))];
+        var expected = Endpoints.AccountingSubledgerReconciliationExportV1.Write(report, Endpoints.AccountingSubledgerReconciliationExportFormatV1.Csv);
+        var actual = await csv.Content.ReadAsByteArrayAsync();
+        Assert.Equal(Lines(expected.Content), Lines(actual));
+        Assert.Contains(report.Receipt.SourceVersion, Encoding.UTF8.GetString(actual), StringComparison.Ordinal);
+
+        using var xlsx = await reader.GetAsync($"{ReconciliationPath}/export?asOf={day}&format=xlsx");
+        Assert.Equal(HttpStatusCode.OK, xlsx.StatusCode);
+        Assert.Equal(Endpoints.AccountingSubledgerReconciliationExportV1.XlsxMediaType, xlsx.Content.Headers.ContentType?.MediaType);
+        var workbook = await xlsx.Content.ReadAsByteArrayAsync();
+        Assert.Equal((byte)'P', workbook[0]);
+        Assert.Equal((byte)'K', workbook[1]);
+
+        using (var foreignFormat = await reader.GetAsync($"{ReconciliationPath}/export?asOf={day}&format=pdf"))
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, foreignFormat.StatusCode);
+        }
+
+        using var manager = run.Client(Preparer, CompanyA);
+        using var refused = await manager.GetAsync($"{ReconciliationPath}/export?asOf={day}&format=csv");
+        Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
     }
 
     private static async Task MigrateFinanceAsync(Run run, Guid bankCurrency)
