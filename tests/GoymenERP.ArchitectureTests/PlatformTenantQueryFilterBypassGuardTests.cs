@@ -1508,7 +1508,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Train-2 exact target-typed result sites, no explicit context construction; source fingerprint required; K3 pending.
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/CashTransferService.cs"] = ("FinanceDbContext", 2),
                 // Train-2 exact target-typed result sites, no explicit context construction; source fingerprint required; K3 pending.
-                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/ExpensePaymentService.cs"] = ("FinanceDbContext", 5),
+                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/ExpensePaymentService.cs"] = ("FinanceDbContext", 9),
                 // Train-2 exact target-typed result sites, no explicit context construction; source fingerprint required; K3 pending.
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceBankAccountService.cs"] = ("FinanceDbContext", 4),
                 // Train-2 exact target-typed result sites, no explicit context construction; source fingerprint required; K3 pending.
@@ -7313,6 +7313,11 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // migration) while a rejection exists (forward fix). One SQL call, no data rewrite.
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261214230133_AddCashReceiptRejections.cs"] =
                     new("a95c40e0e61c95ff80f258e821ddbff1d8b21237fa3c14746bef605da56edf0b", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
+                // FNS-D208/D213/D215 (#1445): the record-first expense payment approval column and rejection record (pure DDL Up); the
+                // Down refuses (52596 / 52597, used by no other migration) while a rejection or a record-first payment exists
+                // (forward fix). One SQL call, no data rewrite. K3 review pending.
+                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261215110653_AddExpensePaymentRecordApproval.cs"] =
+                    new("234f732d4b2bbeda8279d52524afc806a10fab3c23b08c334fe8eabb794c5feb", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // #1326 (tren-9): nullable company-unique bank account code; the Down refuses (52577, used by no other migration) while
                 // a bank account carries a code (forward fix). Up is pure DDL; one SQL call, no data rewrite. K3 review pending.
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261212183211_AddBankAccountCode.cs"] =
