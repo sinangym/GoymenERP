@@ -140,3 +140,7 @@ birleşimde yeniden üretilir.
 - d730abb3'te mimari 421/424, exit 1 — kalan 3 yalnız AI (D payı). İzole sentetik konteynerde gerçek SQL: FinanceBankAccount + FinanceDraft +
   FinanceExpensePayment 110/110, exit 0, 28 dk 26 sn. Tablo listeleri adı adına migration'dan alındı.
 - Birleşik ağaç (tren A+E + B/C) henüz ölçülmedi; trenin yayımından sonra. Yerel sonuçlar inceleme/CI kanıtı değildir.
+- 12.57 UTC tren aktarımı (aynı ölçüm, ayrıntı): SHA d730abb3, ağaç 6f8233d0; izole SQL Server 2022 kapsayıcısı, yalnız sentetik veri, koşu sonrası
+  silindi. Komut `dotnet test tests/GoymenERP.Api.IntegrationTests -m:1 -p:OpenApiGenerateDocumentsOnBuild=false --filter "FinanceBankAccount…|FinanceDraft…|FinanceExpensePayment…SqlServerRelationalAcceptanceTests"`
+  → exit 0, 110/0/0 (12.24.56–12.55.47 UTC); 88 tablolu iki liste gerçek şemayla eşleşti. Plan: 21.01 UTC'de tren-13 7040b66c doğrulanır,
+  A+E (3b057dd9) aday dala push edilir; PR açılmaz.
