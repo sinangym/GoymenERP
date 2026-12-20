@@ -148,3 +148,15 @@ push veya merge yapılmadı.
   "inceleme 0/2" bu uç için 2/2 tam görüş olarak güncellenir; bağımsızlık kanıtı ayrı değerlendirilir.
   CI 50626291210 iptal durumu değişmedi; zincir #1476 → #1493 → #1498 → #1497. Tren girişi R10
   21.05 değerlendirmesine kalır; peşin onay yok.
+
+## §9 Ek — 20 Ara 13.27 UTC · #1502
+
+- [İ] Yeni uç e75510a233f995768536525d95bd181888cbbc74 (3aeee44a'dan +1 commit, 18 dosya), taslak.
+  Koşular: CI 50630853374, C-01 50630853350, Cari C006 50630853366 **cancelled**; UI catalog
+  50630853364 success. İnceleme bu uçta 0/2 (sahibe göre iki yeni tam K3 başladı).
+- [B] Sahip: Onaylarım kind→grup tablosu, V2 stok uçları, ters yön testi, kasa ödemesi, 403'ün 423'ten
+  önce gelmesi; stok durmuşken iki yolda 0 hareket, yeniden başlatınca 1, diğer grup açık, geçmiş
+  tarihli rapor 0 yazma; hedefli 28/28 (yerel). Önceden var olan ayrı bulgu: Onaylarım yolunda stok
+  sayım kararı durdurma yokken 503 dönüyor — doğrulanmadı.
+- [Ö] "Otomatik durdurma yalnız bugünün tarihi ve manage izniyle" ifadesi için R19 sınırı (otomatik
+  durdurma etkinleştirilmez) sahibe hatırlatıldı; kodda nasıl durduğu soruldu. Yanıt yok.
