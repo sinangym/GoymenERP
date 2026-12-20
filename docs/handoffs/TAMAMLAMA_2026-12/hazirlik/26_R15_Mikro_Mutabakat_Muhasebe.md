@@ -146,3 +146,27 @@ Yeni oturum, rol, grant, ücretli kaynak, dış ileti, #1189 yorumu, gerçek öd
     olayı yok. Kasa tediyesinin de gönderime tabi olması öneri 2'nin "banka" kapsamını aşan bir sonuçtur; teyitte ayrıca
     sorulacak.
   - Durum: #1501 taslak kalır; yeni push, birleştirme, yerel koşum yok. Kapatma kararı Sinan'da. Tren sırası değerlendirilmez.
+  - Zaman çizelgesi (Finans): R14 mesajı sunucuda 10.31'de kuyruğa girdi, oturuma 11.12'de ulaştı (uzun SQL koşusu);
+    PR 11.11'de açıldı. İhlal kaydına itiraz yok. Kasa: #1501 kasayı da gönderime tabi tutuyor; "yalnız banka" denirse kasa
+    için ayrı dal (kasa Draft'tan doğrudan onay, Work ve CK ayrımı) gerekir.
+  - #1501 incelemeleri (Finans bildirimi): A 6429841088, B 6429837574, head 8790547a; P0/P1/P2 yok, 5 × P3. Bağımsızlık ve
+    GitHub durumu orkestrasyonca doğrulanmadı. P3'ler teyide kadar taşınmaz; push yok.
+- **Finans R15 yanıtı:** #1494/#1495/#1496'da tam bağımsız K3 yalnız eski uçlarda (#1496 e69d342: A 6429365025, B
+  6429361255); sonrası dar delta; birleştirme öncesi son uca iki tam inceleme gerekir. AG-059-02: devir ClosingBalance'ı
+  SourceEndsOn'da okuyor; açılış köprüsü SourceEndsOn+1'den başlıyor → kapalı döneme geriye tarihli olay (iade, mahsup,
+  devir) girerse 600/500 farkı oluşabilir; sentetik iki dönem SQL testi gerekir (yerel izin + #1469). Hak devri + iade durması
+  kasıtlı (fail-closed kapsam sınırı). AG-058-54: ekran yalnız ilk 50'yi okuyor (ManualBankPaymentPages.tsx:209, nextCursor
+  kullanılmıyor); öneri: "devamını yükle" + gönderim durumu filtresi, migration'sız — **izin verilmedi**, öneri.
+  AG-058-55 kodu müşteri senedi şeridinde.
+- **Mutabakat/Mikro sahibi R15 yanıtı:**
+  - #1497: M2 birleşiminde 13 → 14 argüman düzeltilecek; yeni SHA bekleniyor. LateAcceptance itemCount açık kalem (taksit)
+    sayısı; metin "açık kalem" olarak düzeltilecek. Bağımsız CSV/XLSX kanıtı (elle yazılmış beklenen CSV, XLSX hücre okuma)
+    eklenecek. "vm": makine adı alt dize denetimi `GetSettingsBankCsvMappingsV1` ile çakışıyor; tren-13'te de aynı; kanıt
+    GitHub-hosted CI'da.
+  - #1499: CI'ı yazar GOV-D8 gerekçesiyle iptal etmiş. İki K3 inceleme 10.55'te başladı, yayımlanmadı. Yıl ayırıcı örneği
+    birim testinde (31.12.2026 / 02.01.2027 → 2027). Sahiplik: önceki yürürlük tarihleri kurulamaz ama #1477 hiçbir ortamda
+    yok, gerçek veri yok. **Cari satırı: eşleme yoksa satır cari tanınmıyor ve kod kontrolü atlanıyor (fiş kodsuz gidiyor) —
+    sahip doğruladı.** Yetkili sürüm: herhangi bir eşleme sürümü sayılıyor; "yalnız etkin onaylı sürüm" incelemede. Tedarikçi
+    ve gider ödemesi `counterparty_unresolved` ile bekliyor. Store 203–229 hep-ya-hiç: tek bekleyen satır paketi reddediyor.
+  - Migration sırası zaman damgasıyla: #1476 20261219173625 → #1477 20261219174745 → #1499 20261220094535; ikinci giren
+    snapshot'ı modelden yeniden üretir, elle birleştirme yok.
