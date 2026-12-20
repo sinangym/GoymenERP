@@ -402,3 +402,21 @@ Ayrıntı `hazirlik/31` §14; merkezi tablo `hazirlik/KOORDINASYON_DURUM.md`.
   - AI sözleşme ve anahtar teslimi için yalnız hazırlık yapılır; gizli değer dosyaya girmez; K-01 sürer.
   - AG-020 aile taslağı ve AG-042 emanet kabul usulü Sinan'ın onayına sunulacak.
 - §11 baskı: a, a, a, a önerisi; 10 yıllık saklama, belge saklama politikasıyla birlikte insan onayı bekler.
+
+## Ek — 20 Aralık 2026 ~18.50 UTC: ikinci soru dosyası cevapları (hazirlik/35)
+
+[K] Sinan seçenek kartında "Üçünü de benimse" ve S27 için "Süreçle kapansın" seçeneklerini seçti. Her cevaptaki açıklama, kararın parçasıdır.
+
+- **S25 — a.** Normal (elle) muhasebe fişinde hazırlayan ile kesinleştiren ayrı kişiler olur; hazırlayan kendi fişini onaylayamaz (FNS-D136 uygulanır).
+  - EK8 madde 29.3'teki cari bakiye devir fişi tek adımda yürür; bu istisna kalır.
+  - `NormalJournalDraftV1.cs:335`'teki dayanaksız izin kaldırılır. Küçük bir K3 düzeltmesidir: onay komutu ve yetki testi, iki tam inceleme.
+- **S26.1 — a.** Şirketin TL limiti Ayarlar'a girilene kadar kapsamdaki her fişte, Muhasebe Müdürü onayına ek olarak GM onayı aranır.
+- **S26.2 — a.** Şirketin TL limiti, fişin toplam borcunun TL karşılığıyla karşılaştırılır.
+  - Tutar limite eşitse Muhasebe Müdürü onayı yeterlidir.
+  - GM onayı yalnız limit aşıldığında aranır.
+  - Ters fiş (S9a) ve Mikro fiş limiti (K2) aynı ayarı ve aynı kuralı kullanır.
+  - GM izninin bir role verilmesi insan kapısıdır.
+  - Limitin tutarı S-7 formundadır (YOL-D91) ve depoya yazılmaz.
+- **S27 — a.** 4 Ocak için kod değişmez. Muhasebe, hesap eşlemesini onaylarken bütün 120/320 alt hesaplarını eşlemeye koyar; açık süreçle kapanır. Ne kuralda ne eşlemede olan satırın durumu README'de yazılı kalır.
+
+[İ] 34. dosyanın §9 satırı Sinan'ın düzeltmesiyle güncellendi: GM limiti S-7 formunda cevaplandı. Limit tanımsızken davranış S26.1'dir.
