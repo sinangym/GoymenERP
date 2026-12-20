@@ -230,3 +230,8 @@ Sinan'ın kararı: işi kalmayan oturumlar kapatılsın; Orchestration ana koord
 - [K] Sinan "bütün oturumlarda bekleyen soruları buradan sor" dedi. 11 oturuma 15 dakikalık toplama mesajı gönderildi.
 - [K] 17.40 UTC dört karar alındı: M4, taslağa döndürme yetkisi, ret nedeni, O-4 (KARARLAR eki).
 - F talimatı `oturumlar/F.md` olarak eklendi. G/H açılış tetikleyicisi F'yi de kapsayacak şekilde güncellendi. #1450–#1455'in mevcut sahibi bir oturumsa yeni oturum açılmaz, F görevi ona verilir (çakışma kontrolü).
+- [B] 17.27 UTC F ön şart raporu. İP-27 oturumu F'yi aldı; yeni oturum açılmadı.
+  - "Gönderilmemiş iş": altı worktree temiz ve push'lu. Yalnız kanıt amaçlı bir yerel birleştirme var (wt-combo, 6d9cd53); F'de kullanılmayacak.
+  - İncelemeler: #1450–#1453 tam. #1454 ve #1455 head'lerinde yalnız GOV-D7 makine kanıtı var.
+    - [İ] Bu ikisi için yeni head'de iki DELTA-OK alınacak.
+  - #1441 ile ortak 11 dosya var; asıl çakışma Finance OwnerContractVersion. #1441 trene girmeden birleşik çözüm yapılmayacak. Elle çözümden sonra iki imza gerekecek; Authorities ve OpenAPI yalnız üreticiyle üretilecek.
