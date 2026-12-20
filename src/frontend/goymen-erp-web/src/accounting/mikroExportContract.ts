@@ -6,6 +6,7 @@
  */
 
 import { exactKeys } from './exactKeys'
+import { receiptDetailPath } from '../finance/capabilities'
 
 export const MIKRO_ROW_STATUSES = ['Ready', 'Queued', 'InFile', 'InMikro', 'Rejected'] as const
 export type MikroRowStatus = (typeof MIKRO_ROW_STATUSES)[number]
@@ -322,7 +323,8 @@ export function completionTarget(item: MikroRowDetail, canEditCariCode: boolean)
 
 /**
  * The source kind of a recorded manual receipt (tahsilat): the only source kind whose contract carries a Cari
- * (`NormalJournalSourceKindsV1.RecordedManualReceipt`, read by `FinanceMikroSourcePartyReaderV1`).
+ * (`NormalJournalSourceKindsV1.RecordedManualReceipt`, read by `FinanceMikroSourcePartyReaderV1`). Pinned to the backend
+ * constant's text by `mikroExportSourceKind.test.ts` (K1d review P3).
  */
 export const RECEIPT_SOURCE_KIND = 'finance.manual-receipt.recorded.v1'
 
@@ -337,6 +339,6 @@ export function sourceTarget(item: MikroRowDetail, canOpenReceipt: boolean): Sou
   if (item.row.status !== 'Queued' || item.row.queueReason !== 'counterparty_unresolved') return null
   if (item.source.sourceKind !== RECEIPT_SOURCE_KIND) return null
   return canOpenReceipt
-    ? { kind: 'link', path: `/finans/tahsilatlar/${encodeURIComponent(item.source.sourceId)}` }
+    ? { kind: 'link', path: receiptDetailPath(item.source.sourceId) }
     : { kind: 'no-permission' }
 }

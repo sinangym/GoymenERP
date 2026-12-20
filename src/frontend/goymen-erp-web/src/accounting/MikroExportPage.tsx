@@ -236,7 +236,8 @@ function MikroExport({ namespace }: { readonly namespace: string | null }) {
       read++
       if (index !== null || answer.data.row.status !== 'Ready' || answer.data.row.version !== candidate.expectedVersion) rows.push(answer.data)
     }
-    return { rows, incomplete: read < candidates.length ? { read, total: candidates.length } : null }
+    // The count names the real selection size, even when only the refused row was read (K1d review P3).
+    return { rows, incomplete: read < candidates.length ? { read, total: selection.rows.length } : null }
   }
 
   const runBatch = async (key: string, selection: MikroBatchSelection) => {
@@ -269,7 +270,8 @@ function MikroExport({ namespace }: { readonly namespace: string | null }) {
     setNotice({ tone: 'warn', text: outcome.failure.kind === 'conflict' ? T.batchRefused : failureText(outcome) })
   }
 
-  const runReevaluate = async (detail: MikroRowDetail) => {
+  // `onApplied` runs only when the server applied the re-evaluation (also after a re-send of an unknown outcome).
+  const runReevaluate = async (detail: MikroRowDetail, onApplied?: () => void) => {
     const slot = mikroPendingKey('reevaluate', shell.sessionEpoch, actorId, companyId, detail.row.journalId)
     // An unknown earlier attempt is re-sent as it was: the same key AND the same frozen version (review B P3-1).
     const pending = recallMikroPending<string>(slot)
@@ -281,10 +283,11 @@ function MikroExport({ namespace }: { readonly namespace: string | null }) {
     if (lifetime().aborted) return
     setBusy(false)
     if (outcome.type === 'unknown') {
-      setNotice({ tone: 'error', text: T.unknown, resend: () => void runReevaluate(detail) })
+      setNotice({ tone: 'error', text: T.unknown, resend: () => void runReevaluate(detail, onApplied) })
       return
     }
     releaseMikroPending(slot, key)
+    if (outcome.type === 'applied') onApplied?.()
     setNotice(outcome.type === 'applied'
       ? { tone: 'ok', text: outcome.value.status === 'Ready' ? T.returnReady : T.returnStillMissing }
       : { tone: 'error', text: failureText(outcome) })
@@ -421,8 +424,9 @@ function MikroExport({ namespace }: { readonly namespace: string | null }) {
               {canManage && (item.row.status === 'Ready' || item.row.status === 'Queued') ? (
                 <Button type="button" variant="ghost" size="sm" disabled={frozen} aria-label={T.droppedReevaluateRow(journalLabel(item))}
                   onClick={() => {
-                    setDropped(current => current.filter(other => other.row.journalId !== item.row.journalId))
-                    void runReevaluate(item)
+                    // K1d review P3: the dropped row leaves the list only once its re-evaluation is applied.
+                    void runReevaluate(item, () =>
+                      setDropped(current => current.filter(other => other.row.journalId !== item.row.journalId)))
                   }}>
                   {T.reevaluate}
                 </Button>
@@ -563,6 +567,8 @@ function Row(props: RowProps) {
   const resolution = item.resolution === null ? null : MIKRO_RESOLUTION_TEXT[item.resolution]
   const target = completionTarget(item, props.canEditCariCode)
   const source = sourceTarget(item, props.canOpenReceipt)
+  // K1d review P3: with the source link the row's way on is that link; the "no authorized path" texts are not drawn next to it.
+  const sourceLink = source?.kind === 'link'
   return (
     <tr data-journal={item.row.journalId} data-highlighted={props.highlighted ? 'true' : undefined}
       aria-current={props.highlighted ? 'true' : undefined}>
@@ -581,7 +587,8 @@ function Row(props: RowProps) {
       {status === 'Queued' ? (
         <td data-reason={item.row.queueReason ?? ''}>
           {item.row.queueReason === null ? null : MIKRO_REASON_LABEL[item.row.queueReason]}
-          {resolution !== null ? <p className={styles.help}>{resolution.owner}</p> : null}
+          {sourceLink ? <p className={styles.help} data-source-owner="true">{T.sourceOwner}</p>
+            : resolution !== null ? <p className={styles.help}>{resolution.owner}</p> : null}
         </td>
       ) : null}
       <td><Related item={item} /></td>
@@ -603,7 +610,7 @@ function Row(props: RowProps) {
               <Button type="button" variant="primary" size="sm" disabled={props.frozen} onClick={() => props.onComplete(target)}>
                 {T.complete}
               </Button>
-            ) : resolution?.noPath !== null && resolution?.noPath !== undefined ? (
+            ) : !sourceLink && resolution?.noPath !== null && resolution?.noPath !== undefined ? (
               <p className={styles.help} data-no-path={item.resolution ?? ''}>{resolution.noPath}</p>
             ) : null}
             {source?.kind === 'link' ? (

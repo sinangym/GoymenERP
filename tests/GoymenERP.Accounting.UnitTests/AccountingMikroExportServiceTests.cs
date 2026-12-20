@@ -980,6 +980,40 @@ public sealed class AccountingMikroExportServiceTests
             Assert.Single(hidden.Resource!.Items, x => x.Row.JournalId == receipt).Source.SourceKind);
     }
 
+    [Fact]
+    public async Task A_linked_row_recorded_under_another_source_names_no_source_kind()
+    {
+        // K1d review P3: the kind comes from the root source, the screen's link from the row's own SourceId. A reversal recorded
+        // under another source would open that other document as a receipt, so its kind is null (fail-closed); a reversal
+        // recorded under the same source keeps the kind.
+        var run = new Run();
+        var receiptSource = Guid.Parse("a1710000-0000-4000-8000-0000000006b1");
+        var otherSource = Guid.Parse("a1710000-0000-4000-8000-0000000006b2");
+        run.Kinds[receiptSource] = NormalJournalSourceKindsV1.RecordedManualReceipt;
+        run.Kinds[otherSource] = NormalJournalSourceKindsV1.RecordedManualReceipt;
+        run.SeedCariAccount(CompanyA, Receivable, AccountingPostingAccountMappingKeysV1.Receivable);
+        var receipt = await run.SeedJournalAsync(CompanyA, "finance-receipt", Revenue, Receivable, source: receiptSource);
+        var sameSource = await run.SeedNormalReversalAsync(CompanyA, "finance-receipt", receipt, receiptSource);
+        var otherSourced = await run.SeedNormalReversalAsync(CompanyA, "finance-receipt", receipt, otherSource);
+        await run.SetOwnerAsync(CompanyA, "finance-receipt");
+        await run.Service(CompanyA).PrepareAsync(null, Key("prepare"));
+
+        Assert.Equal((NormalJournalSourceKindsV1.RecordedManualReceipt, receiptSource), Source(await run.Service(CompanyA).ReadRowDetailAsync(sameSource)));
+        Assert.Equal(((string?)null, otherSource), Source(await run.Service(CompanyA).ReadRowDetailAsync(otherSourced)));
+        Assert.Equal((NormalJournalSourceKindsV1.RecordedManualReceipt, receiptSource), Source(await run.Service(CompanyA).ReadRowDetailAsync(receipt)));
+
+        // The page names the same: the other-sourced reversal's own source is never resolved under the root's kind.
+        run.PartyReadGranted = false;
+        run.KindResolves = 0;
+        var page = (await run.Service(CompanyA).ListRowDetailsAsync(null, 0)).Resource!.Items;
+        Assert.Null(Assert.Single(page, x => x.Row.JournalId == otherSourced).Source.SourceKind);
+        Assert.Equal(NormalJournalSourceKindsV1.RecordedManualReceipt, Assert.Single(page, x => x.Row.JournalId == sameSource).Source.SourceKind);
+        Assert.Equal(1, run.KindResolves);
+
+        static (string? Kind, Guid SourceId) Source(AccountingApiResult<AccountingMikroExportRowDetailV1> detail) =>
+            (detail.Resource!.Source.SourceKind, detail.Resource.Source.SourceId);
+    }
+
     [Theory]
     [InlineData("Receivable")]
     [InlineData("receivable ")]
@@ -1071,6 +1105,9 @@ public sealed class AccountingMikroExportServiceTests
 
         public Task<Guid> SeedJournalAsync(Guid company, string purpose, Guid debit, Guid credit, Guid? id = null, Guid? source = null) =>
             SeedAsync(company, purpose, debit, credit, null, id, source: source);
+
+        public Task<Guid> SeedNormalReversalAsync(Guid company, string purpose, Guid linked, Guid source) =>
+            SeedAsync(company, purpose, Receivable, Revenue, linked, null, JournalKind.Reversal, source: source);
 
         public async Task ToMikroAsync(Guid company, Guid journal, string number, string mikroNo)
         {

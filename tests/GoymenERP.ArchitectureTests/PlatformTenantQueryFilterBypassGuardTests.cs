@@ -309,8 +309,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // İP-17 K1c: +2 facts (missing Cari code → re-evaluated Ready → selected package; another company's same number)
                 // (323288cb… -> db3dff2d…); Sinan karar 2: +1 fact (role undetermined waits, the package names the kind → Ready)
                 // (db3dff2d… -> 81e8b8ae…); koordinatör 18.16: +1 fact (a named expense payment's rule/mapping receivable line
-                // waits unresolved; the known limit goes Ready) (81e8b8ae… -> 92a76c6c…).
-                "92a76c6c54511d61bbd1660d0570a1ccf179d413c5ea088b49ba6f04e2d5c725",
+                // waits unresolved; the known limit goes Ready) (81e8b8ae… -> 92a76c6c…). İP-17 K1d review P3: +1 fact (the host-built
+                // store names the active package's receipt kind through its real catalog) (92a76c6c… -> 067a9472…).
+                "067a9472536ecddc01e6e1d6006e3a4ed84b4cc781a70a6fbde04a9c1baa19da",
 
             // counterparty
             // AT-009: +2 real-SQL fresh-authority interleavings (duplicate read and same-key winner replay).
@@ -1748,8 +1749,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // carries whether the package names the kind; the K1c sites are explicitly typed, the target-typed count stays 9
                 // (e4198019 -> 3a880a5e). İP-17 K1d (Sinan S7): the detail read names each non-invoice source's package kind
                 // (the source read's kind, else the catalog once per distinct source); no new SqlClient use, no target-typed site
-                // (3a880a5e -> 175b5a1a).
-                ["src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/AccountingMikroExportStoreV1.cs"] = new("175b5a1aab7cf4f91804a182deb02e9fcdd781d261c22f62495161813e28218a",
+                // (3a880a5e -> 175b5a1a). K1d review P3: a row whose own source is not its root source names no kind (fail-closed);
+                // same SqlClient count (175b5a1a -> 909123f3).
+                ["src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/AccountingMikroExportStoreV1.cs"] = new("909123f30b22d2a2c86c2567a72f4af79acd95dd8916eda61c46e802b8383b5f",
                     new Dictionary<string, int>(StringComparer.Ordinal) { ["Microsoft.Data.SqlClient"] = 1 }),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
                 ["src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Persistence/WorkApprovalInboxMeasurementStoreV1.cs"] = new("5b104cbbcb7eb25a47cefacbf47ca672b80d064d2ab172cd7996e47414ef3aff", new Dictionary<string, int>(StringComparer.Ordinal)),

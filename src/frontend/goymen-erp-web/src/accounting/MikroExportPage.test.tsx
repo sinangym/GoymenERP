@@ -361,6 +361,72 @@ describe('Mikro aktarım screen', () => {
     expect(recorded.filter(request => request.method === 'GET' && /\/rows\/b1/.test(request.url))).toHaveLength(50)
   })
 
+  it('keeps a dropped row listed until its re-evaluation is applied (K1d review P3)', async () => {
+    let refused = false
+    let reevaluations = 0
+    installFetch({
+      capabilities: MANAGE,
+      respond: (url, init) => {
+        if (url.includes('/row-details')) return json(page(refused ? [] : [detail(J1, 'Ready')]))
+        if (url.endsWith('/mikro-export/batches') && init?.method === 'POST') {
+          refused = true
+          return problem(409, { code: 'accounting_version_conflict', field: 'expectedVersion', expectedVersion: '1', currentVersion: '2' })
+        }
+        if (url.endsWith(`/rows/${J1}/reevaluation`) && init?.method === 'POST') {
+          reevaluations++
+          if (reevaluations === 1) return problem(403)
+          if (reevaluations === 2) return problem(503)
+          return json(row(J1, 'Queued', { version: '3' }))
+        }
+        if (url.endsWith(`/rows/${J1}`)) return json(detail(J1, 'Ready', {}, { version: '2' }))
+        return undefined
+      },
+    })
+    renderAt(ACCOUNTING_ROUTE.mikroExport)
+    fireEvent.click(await screen.findByRole('checkbox', { name: MIKRO_TEXT.selectRow('SENTETIK-001') }))
+    fireEvent.click(screen.getByRole('button', { name: MIKRO_TEXT.createBatch }))
+    const reevaluate = await screen.findByRole('button', { name: MIKRO_TEXT.droppedReevaluateRow('SENTETIK-001') })
+    // Refused: the row stays with its re-evaluation.
+    fireEvent.click(reevaluate)
+    await waitFor(() => expect(reevaluations).toBe(1))
+    await waitFor(() => expect((screen.getByRole('button', { name: MIKRO_TEXT.droppedReevaluateRow('SENTETIK-001') }) as HTMLButtonElement).disabled).toBe(false))
+    expect(document.querySelector(`[data-dropped="${J1}"]`)).not.toBeNull()
+    // Unknown: the row stays; the re-send is applied and only then the row leaves the list.
+    fireEvent.click(screen.getByRole('button', { name: MIKRO_TEXT.droppedReevaluateRow('SENTETIK-001') }))
+    fireEvent.click(await screen.findByRole('button', { name: MIKRO_TEXT.resend }))
+    expect(document.querySelector(`[data-dropped="${J1}"]`)).not.toBeNull()
+    expect(await screen.findByText(MIKRO_TEXT.returnStillMissing)).toBeTruthy()
+    await waitFor(() => expect(document.querySelector(`[data-dropped="${J1}"]`)).toBeNull())
+    expect(reevaluations).toBe(3)
+  })
+
+  it.each([
+    ['the refusal names no row and one selected journal cannot be read', 'expectedVersion', 1],
+    ['the refusal names the row and that row cannot be read', 'rows[1].journalId', 0],
+  ] as const)('says the dropped list may be incomplete with the real selection size when %s (K1d review P3)', async (_label, field, read) => {
+    installFetch({
+      capabilities: MANAGE,
+      respond: (url, init) => {
+        if (url.includes('/row-details')) return json(page([detail(J1, 'Ready'), detail(J2, 'Ready'), detail(J3, 'Ready')]))
+        if (url.endsWith('/mikro-export/batches') && init?.method === 'POST') {
+          return field === 'expectedVersion'
+            ? problem(409, { code: 'accounting_version_conflict', field, expectedVersion: '1', currentVersion: '2' })
+            : problem(409, { code: 'mikro_export_row_not_ready', field })
+        }
+        if (url.endsWith(`/rows/${J2}`)) return problem(500)
+        if (url.endsWith(`/rows/${J1}`)) return json(detail(J1, 'Ready'))
+        if (url.endsWith(`/rows/${J3}`)) return problem(500)
+        return undefined
+      },
+    })
+    renderAt(ACCOUNTING_ROUTE.mikroExport)
+    for (const label of ['SENTETIK-001', 'SENTETIK-002']) {
+      fireEvent.click(await screen.findByRole('checkbox', { name: MIKRO_TEXT.selectRow(label) }))
+    }
+    fireEvent.click(screen.getByRole('button', { name: MIKRO_TEXT.createBatch }))
+    expect(await screen.findByText(MIKRO_TEXT.droppedIncomplete(read, 2))).toBeTruthy()
+  })
+
   it('keeps the same key for an unknown outcome and re-sends exactly the same request', async () => {
     let calls = 0
     const recorded = installFetch({
@@ -767,6 +833,26 @@ describe('Mikro aktarım screen', () => {
       await act(async () => { await router.navigate(-1) })
       const back = new URLSearchParams(router.state.location.search)
       expect([back.get('sekme'), back.get('fis'), back.get('sirket')]).toEqual(['kuyruk', QUEUED, COMPANY_A])
+    })
+
+    it('draws no "no authorized path" text in the row of the source link (K1d review P3)', async () => {
+      installFetch({ capabilities: [...MANAGE, CAPABILITY.financeReceiptsDetail], respond: serve(unresolved(RECEIPT_SOURCE_KIND)) })
+      renderAt(`${ACCOUNTING_ROUTE.mikroExport}?sekme=kuyruk`)
+      await screen.findByRole('button', { name: MIKRO_TEXT.openSource })
+      const tr = document.querySelector(`tr[data-journal="${QUEUED}"]`) as HTMLElement
+      expect(tr.textContent).not.toContain('Yetkili bir düzeltme yolu yok')
+      expect(within(tr).queryByText(MIKRO_RESOLUTION_TEXT.none.owner)).toBeNull()
+      expect(within(tr).queryByText(MIKRO_RESOLUTION_TEXT.none.noPath!)).toBeNull()
+      expect(within(tr).getByText(MIKRO_TEXT.sourceOwner)).toBeTruthy()
+    })
+
+    it('keeps the "no authorized path" texts where no source link is drawn', async () => {
+      installFetch({ capabilities: MANAGE, respond: serve(unresolved(RECEIPT_SOURCE_KIND)) })
+      renderAt(`${ACCOUNTING_ROUTE.mikroExport}?sekme=kuyruk`)
+      await screen.findByText(MIKRO_TEXT.sourceNoPermission)
+      expect(screen.getByText(MIKRO_RESOLUTION_TEXT.none.owner)).toBeTruthy()
+      expect(screen.getByText(MIKRO_RESOLUTION_TEXT.none.noPath!)).toBeTruthy()
+      expect(screen.queryByText(MIKRO_TEXT.sourceOwner)).toBeNull()
     })
 
     it('says why without the receipt detail capability', async () => {

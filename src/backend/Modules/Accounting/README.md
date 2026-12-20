@@ -859,7 +859,7 @@ review B P3-5). Numara sahibi okuması yıl koşuluyla yapılır (yeni indeksin 
   adlandıramıyorsa (`IAccountingMikroSourcePartyReaderV1` cevabında `KindNamed = false`) ve ne kuralda ne kayıt anındaki
   onaylı eşlemede cari rolünde satır yoksa fiş Hazır olmaz: `counterparty_role_undetermined` ile Kuyruk'ta bekler
   (`resolution = account-plan`). Bu fişi Hazır'a geçiren tek yol, etkin onaylı paketin türü adlandırmasıdır; sonra yeniden
-  değerlendirme (`…/reevaluation` ya da Hazırla adımı) satırı Hazır'a geçirir. Kural fişin kaydedildiği onaylı taslaktır,
+  değerlendirme (`…/reevaluation` ya da Hazırla adımı) satırı (başka engel yoksa) Hazır'a geçirir. Kural fişin kaydedildiği onaylı taslaktır,
   eşleme de kayıt anında yürürlükte olan onaylı sürümden okunur (`MappingRoleAt`); sonradan tanımlanan kural ya da
   etkinleşen eşleme bu fişi değiştirmez (#K1c review A P3-1). Türü adlanan ama taraf sözleşmesi olmayan
   kaynak (gider ödemesi, transfer) ve kural taslağı olmayan fiş eskisi gibi değerlendirilir. Ekrandaki "kodsuz Hazır" uyarısı
@@ -899,14 +899,17 @@ fatura fişinde her zaman `null` (belge türü `documentKind`'dadır). Kaynak ca
 yalnız `counterparty_unresolved` satırında ve tür `finance.manual-receipt.recorded.v1` (tahsilat; taraf taşıyan tek tür)
 iken "Kaynak belgeyi aç" ile `/finans/tahsilatlar/{sourceId}` açar; `finance.receipts.detail` kabiliyeti yoksa "Kaynak
 tahsilatı görme yetkiniz yok" yazar. `null` tür, carisiz türler (gider ödemesi, transfer, döviz bozdurma, kredi) ve
-`counterparty_role_undetermined` satırında bağlantı yoktur. Dönüş akışı "Eksik bilgiyi tamamla" ile aynıdır
+`counterparty_role_undetermined` satırında bağlantı yoktur. Bağlantı çizilen satırda "Yetkili bir düzeltme yolu yok" metinleri
+gösterilmez; yerine kaynak belgede kontrol notu çıkar. Tür kök kaynağın türüdür, bağlantı ise satırın kendi `SourceId`'sidir:
+ikisi farklıysa (başka kaynakla kaydedilmiş ters/düzeltme fişi) tür `null` döner ve bağlantı çizilmez (K1d review P3,
+fail-closed). Dönüş akışı "Eksik bilgiyi tamamla" ile aynıdır
 (`?sekme=kuyruk&fis=&sirket=`, aynı şirket, elle yeniden değerlendirme). Yeni izin ve migration yoktur.
 
 Açık kalanlar:
 - `accounting.mikro-export.*` izinlerinin rol ataması (NEEDS-SINAN, insan kapısı); hiçbir OPEN-* kapanmaz.
 - NEEDS-SINAN #1189 7885362903: fatura dışı fişte cari satırının tanınması. Türü adlanamayan kaynak için seçenek kartı
   kararıyla uygulandı (`counterparty_role_undetermined`, yukarıdaki karar notu); #1189 kaydı açık. **Türü adlanan, taraf
-  taşımayan fiş (koordinatör uygulama kararı 18.16; 14.50 kartının 2. maddesi ve R18-7'nin uygulaması; #1189 7885362903
+  taşımayan fiş (koordinatör uygulama kararı 18.20; 14.50 kartının 2. maddesi ve R18-7'nin uygulaması; #1189 7885362903
   kaydı açık):** kod bir satırın alacak/borç (120/320) hesabında olduğunu yalnız iki kaynaktan bilir: fişin kendi onaylı
   kuralındaki `receivable`/`payable` anahtarı ya da asıl fişin kayıt anında yürürlükte olan onaylı fatura eşlemesindeki
   `receivable`/`payable` hesabı (`AccountingMikroExportStoreV1.EvaluationContextAsync`, `IsCari`/`RoleOf`). Bu iki

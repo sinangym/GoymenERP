@@ -1,4 +1,5 @@
 using GoymenERP.Modules.Accounting.Application;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace GoymenERP.Api.IntegrationTests;
 
@@ -213,6 +214,37 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         Assert.Equal((1, "-"), (await StatusAsync(run, unnamed), await ReasonAsync(run, unnamed)));
         var batch = await export.Service.CreateBatchAsync(new(Guid.NewGuid(), [new(unnamed, "1")]), Key("k1c-named-batch"));
         Assert.All(Assert.Single(batch.Resource!.Document.Entries).Lines, line => Assert.Null(line.CounterpartyMikroCode));
+    }
+
+    [SqlServerFact]
+    public async Task The_host_built_mikro_store_names_the_active_packages_receipt_kind_through_its_real_catalog()
+    {
+        // K1d review P3: the store the host builds by DI takes the real approved-package kind catalog (an optional constructor
+        // argument, so a dropped registration would silently name no kind). The run's active package binds the SENTETIK source
+        // 30000000-…-0001 as a recorded manual receipt; a source the package does not bind names none.
+        await using var run = await Run.StartAsync(true);
+        await OpenVoucherPeriod(run);
+        var invoice = await PostedInvoiceAsync(run, Request(CompanyA));
+        var boundSource = Guid.Parse("30000000-0000-4000-8000-000000000001");
+        var receipt = await SeedJournalAsync(run, invoice, Ip17bPurpose, DocumentDate, cari: false, source: boundSource);
+        var unbound = await SeedJournalAsync(run, invoice, Ip17bPurpose, DocumentDate, cari: false,
+            source: Guid.Parse("e0420000-0000-4000-8000-0000000017d1"));
+        await using (var export = new MikroExportScope(run))
+        {
+            await export.Service.SetOwnerAsync(new(Ip17bPurpose, "Erp", new(2026, 1, 1), "0", "SENTETIK sahip"), Key("k1d-di-owner"));
+            await export.Service.PrepareAsync(null, Key("k1d-di-prepare"));
+        }
+
+        using var scope = run.Factory.Services.CreateScope();
+        scope.ServiceProvider.GetRequiredService<GoymenERP.BuildingBlocks.Multitenancy.ICompanyContext>().Set(CompanyA);
+        var store = scope.ServiceProvider.GetRequiredService<IAccountingMikroExportStoreV1>();
+        Assert.IsType<GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingMikroExportStoreV1>(store);
+        async Task<AccountingMikroExportSourceRefV1> SourceAsync(Guid journal) => Assert.Single((await store.ListRowDetailsAsync(
+            null, journal, 0, includeParty: false, includeAccounts: false, _ => Task.CompletedTask)).Items).Source;
+
+        Assert.Equal((NormalJournalSourceKindsV1.RecordedManualReceipt, boundSource),
+            ((await SourceAsync(receipt)).SourceKind, (await SourceAsync(receipt)).SourceId));
+        Assert.Null((await SourceAsync(unbound)).SourceKind);
     }
 
     private const string EmptyJson = "{}";

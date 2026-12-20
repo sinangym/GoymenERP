@@ -34,6 +34,7 @@ export const MIKRO_TEXT = {
   complete: 'Eksik bilgiyi tamamla',
   openSource: 'Kaynak belgeyi aç',
   sourceNoPermission: 'Kaynak tahsilatı görme yetkiniz yok.',
+  sourceOwner: 'Carisi kaynak tahsilat belgesinde kontrol edilir; dönüşte fiş yeniden değerlendirilebilir.',
   reevaluate: 'Yeniden değerlendir',
   // Hazırla
   prepare: 'Hazırla',

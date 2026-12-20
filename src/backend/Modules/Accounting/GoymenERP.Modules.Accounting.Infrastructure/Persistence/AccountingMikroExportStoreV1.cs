@@ -96,9 +96,9 @@ public sealed class AccountingMikroExportStoreV1(
             readCodes: false, readSources: includeParty, tolerant: true);
         // İP-17 K1d (Sinan S7): the package's kind of each non-invoice row's source. A kind the source read already resolved is
         // reused; the rest is resolved once per distinct source of the page (Accounting's own catalog, no other owner read).
+        // K1d review P3: only a row whose own source is its root source is named (see SourceKindOf), so no other is resolved.
         var kinds = new Dictionary<Guid, string?>();
-        foreach (var source in context.Origins.Values.Where(x => !x.IsInvoice && x.RootSource is not null).Select(x => x.RootSource!.Value)
-                     .Distinct())
+        foreach (var source in context.Origins.Values.Select(RootSourceOfOwn).OfType<Guid>().Distinct())
         {
             kinds[source] = context.Read.SourceParties.TryGetValue(source, out var read) && read.Kind is not null
                 ? read.Kind
@@ -138,9 +138,15 @@ public sealed class AccountingMikroExportStoreV1(
         var party = partyVisible && facts.PartyId is { } partyId ? new AccountingMikroExportPartyRefV1(partyId, facts.PartyRole) : null;
         return new AccountingMikroExportRowDetailV1(RowView(row), AccountingMikroExportResolutionsV1.Of(reason),
             new AccountingMikroExportSourceRefV1(origin.Journal.PostingPurpose, origin.Journal.SourceId, origin.DocumentKind, facts.SourceDocumentNo,
-                origin.IsInvoice || origin.RootSource is not { } root ? null : kinds.GetValueOrDefault(root)),
+                RootSourceOfOwn(origin) is { } root ? kinds.GetValueOrDefault(root) : null),
             partyVisible, party, includeAccounts, accounts);
     }
+
+    // K1d review P3: the kind is the root source's, the screen's link is the row's own SourceId. A row whose own source is
+    // not its root source (a reversal or correction recorded under another source) names no kind, so the screen never
+    // opens one document under another's kind (fail-closed). An invoice journal never names one (its document is the voucher's).
+    private static Guid? RootSourceOfOwn(Origin origin) =>
+        !origin.IsInvoice && origin.RootSource is { } root && root == origin.Journal.SourceId ? root : null;
 
     // ---- commands ------------------------------------------------------------------------------------------------------
 
