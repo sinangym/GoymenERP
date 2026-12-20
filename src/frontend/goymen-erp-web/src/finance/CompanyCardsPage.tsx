@@ -101,7 +101,7 @@ function Workspace({ namespace }: { readonly namespace: string | null }) {
           send={attempt => void command.send(attempt)} />
         {selected !== null && card === undefined ? <StateBlock state={{ kind: 'not-found' }} subject={T.subject} /> : null}
         {card !== undefined ? <CardPanel key={`${card.id}:${epoch}`} namespace={namespace!} company={company} card={card} workspace={workspace}
-          canPropose={can.propose} canRecord={can.record} frozen={command.frozen}
+          canPropose={can.propose} canRecord={can.record} canClosePayable={can.record && can.approve} frozen={command.frozen}
           pending={workspace.pendingProposals.some(proposal => proposal.cardId === card.id)}
           send={attempt => void command.send(attempt)} /> : null}
       </>}
@@ -179,9 +179,9 @@ function NewCardForm({ company, namespace, workspace, frozen, send }: { readonly
   </fieldset></form>
 }
 
-function CardPanel({ namespace, company, card, workspace, canPropose, canRecord, pending, frozen, send }: { readonly namespace: string
-  readonly company: string; readonly card: CompanyCard; readonly workspace: CardWorkspace; readonly canPropose: boolean
-  readonly canRecord: boolean; readonly pending: boolean; readonly frozen: boolean; readonly send: (attempt: CardAttempt) => void }) {
+function CardPanel({ namespace, company, card, workspace, canPropose, canRecord, canClosePayable, pending, frozen, send }: {
+  readonly namespace: string; readonly company: string; readonly card: CompanyCard; readonly workspace: CardWorkspace
+  readonly canPropose: boolean; readonly canRecord: boolean; readonly canClosePayable: boolean; readonly pending: boolean; readonly frozen: boolean; readonly send: (attempt: CardAttempt) => void }) {
   const boundary = useAuthBoundary()
   const query = useQuery({ queryKey: [namespace, 'finance-company-card', card.id, card.version], queryFn: async ({ signal }) => {
     const stamp = boundary.capture(); const answer = await fetchCard(company, card.id, signal)
@@ -201,7 +201,7 @@ function CardPanel({ namespace, company, card, workspace, canPropose, canRecord,
     {detail.card.exceedsLimit ? <p role="status"><strong>{T.exceeds}</strong></p> : null}
     {canPropose && active ? pending ? <p>{T.cardPending}</p> : <CardProposals card={detail.card} frozen={frozen} send={send} /> : null}
     <Spends detail={detail} canRecord={canRecord} frozen={frozen} send={send} />
-    {canRecord && active ? <SpendForm detail={detail} names={names} frozen={frozen} send={send} /> : null}
+    {canRecord && active ? <SpendForm detail={detail} names={names} canClosePayable={canClosePayable} frozen={frozen} send={send} /> : null}
     <Statements detail={detail} canRecord={canRecord} frozen={frozen} send={send} />
     {canRecord && active ? <StatementForm card={detail.card} frozen={frozen} send={send} /> : null}
     {detail.candidatesTruncated ? <p>{T.truncated}</p> : null}
@@ -248,8 +248,9 @@ function Spends({ detail, canRecord, frozen, send }: { readonly detail: CardDeta
         </fieldset>}</td> : null}</tr>)}</tbody></table></div>}</>
 }
 
-function SpendForm({ detail, names, frozen, send }: { readonly detail: CardDetail; readonly names: Labels; readonly frozen: boolean
-  readonly send: (attempt: CardAttempt) => void }) {
+/** KK-1c: closing a supplier invoice by card also needs the card approval capability; without it only expense slips are offered. */
+function SpendForm({ detail, names, canClosePayable, frozen, send }: { readonly detail: CardDetail; readonly names: Labels
+  readonly canClosePayable: boolean; readonly frozen: boolean; readonly send: (attempt: CardAttempt) => void }) {
   const [kind, setKind] = useState<'expense' | 'payable'>('expense')
   const [target, setTarget] = useState(''); const [spentOn, setSpentOn] = useState(''); const [amount, setAmount] = useState('')
   const [document, setDocument] = useState(''); const [spender, setSpender] = useState(''); const [description, setDescription] = useState('')
@@ -267,7 +268,7 @@ function SpendForm({ detail, names, frozen, send }: { readonly detail: CardDetai
   }
   return <fieldset disabled={frozen}><legend>{T.newSpend}</legend>
     <label>{T.spendKind}<select value={kind} onChange={event => { setKind(event.target.value as 'expense' | 'payable'); setTarget(''); setAmount('') }}>
-      <option value="expense">{T.spendKinds.expense}</option><option value="payable">{T.spendKinds.payable}</option></select></label>
+      <option value="expense">{T.spendKinds.expense}</option>{canClosePayable ? <option value="payable">{T.spendKinds.payable}</option> : null}</select></label>
     {kind === 'expense' ? items.length === 0 ? <p>{T.noExpenseItems}</p> : <label>{T.expenseItem}<select value={target}
       onChange={event => setTarget(event.target.value)}><option value="">{T.choose}</option>
       {items.map(entry => <option key={entry.expenseItemId} value={entry.expenseItemId}>{entry.displayName ?? entry.code}</option>)}</select></label>

@@ -83,6 +83,8 @@ public static class FinanceCompanyCardCodesV1
     /// <summary>KK-1b: an invoice cancellation or a balance transfer refuses an item a company card payment ever touched.</summary>
     public const string OpenItemHasCardPayment = "finance_open_item_has_card_payment";
     public const string SpendDateInvalid = "finance_company_card_spend_date_invalid";
+    /// <summary>KK-1c: a foreign payable is closed by card only with the Settings rate source (its exchange difference is named).</summary>
+    public const string RateSourceUnavailable = "finance_company_card_rate_source_unavailable";
     public const string StatementExists = "finance_company_card_statement_exists";
     public const string VersionConflict = "version_conflict";
     public const string Unavailable = "finance_company_card_unavailable";

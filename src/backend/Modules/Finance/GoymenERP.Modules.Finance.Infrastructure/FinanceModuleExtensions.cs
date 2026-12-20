@@ -549,7 +549,9 @@ public static class FinanceModuleExtensions
             provider.GetRequiredService<TimeProvider>(),
             provider.GetService<IAuditTransactionWriterV1>(),
             // KK-1b: a supplier invoice paid by card closes a payable on its day; the host's period rule decides the day.
-            provider.GetRequiredService<IFinanceRecordPeriodRule>());
+            provider.GetRequiredService<IFinanceRecordPeriodRule>(),
+            // KK-1c: a foreign payable's realized exchange difference uses the same Settings rate source as the offset.
+            TryRateSource(provider));
     }
 
     private static FinanceDbsServiceV1 CreateDbsService(IServiceProvider provider)

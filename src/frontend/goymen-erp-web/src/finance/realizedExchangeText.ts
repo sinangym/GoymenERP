@@ -62,6 +62,8 @@ export const SOURCE_LABEL: Readonly<Record<RealizedExchangeSource, string>> = {
   OffsetPayable: 'Mahsup (borç)',
   // P2-f1d (SINAN-CEVAP 7578572430 madde 1): an endorsed customer instrument's allocation.
   Endorsement: 'Ciro',
+  // KK-1c: a foreign supplier invoice closed by a company card in its currency.
+  CompanyCardPayable: 'Şirket kartı',
 }
 
 export const EFFECT_LABEL: Readonly<Record<RealizedExchangeEffect, string>> = {
