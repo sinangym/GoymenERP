@@ -192,3 +192,22 @@ public sealed class FinanceBankStatementImportDocumentOwnerLinkPort(
         }
     }
 }
+
+/// <summary>İP-15: <c>finance.expense-claim</c> through <see cref="IFinanceExpenseClaimServiceV1.GetAsync"/> (own or manage).</summary>
+public sealed class FinanceExpenseClaimDocumentOwnerLinkPort(
+    ICompanyContext companyContext,
+    ICurrentUser currentUser,
+    ICorrelationContext correlation,
+    IFinanceExpenseClaimServiceV1 claims) : FinanceRecordDocumentOwnerLinkPort(companyContext, currentUser, correlation)
+{
+    public override string Kind => DocumentOwnerLinkKindsV1.FinanceExpenseClaim;
+
+    protected override async Task<FinanceOwnerReadV1> ReadAsync(FinanceContext context, Guid ownerId,
+        CancellationToken cancellationToken)
+    {
+        var result = await claims.GetAsync(context, ownerId, cancellationToken);
+        return result.Value is { } claim
+            ? new FinanceOwnerReadV1(result.Outcome, claim.Id, context.CompanyId)
+            : FinanceOwnerReadV1.Of(result.Outcome);
+    }
+}

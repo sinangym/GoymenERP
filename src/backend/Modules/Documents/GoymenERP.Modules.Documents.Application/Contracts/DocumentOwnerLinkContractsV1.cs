@@ -54,6 +54,12 @@ public static class DocumentOwnerLinkKindsV1
     /// reserved import. The only owner that opts in to <see cref="DocumentContentPolicy.BankStatementImportKinds"/>.
     /// </summary>
     public const string FinanceBankStatementImport = "finance.bank-statement-import";
+
+    /// <summary>
+    /// İP-15: a Finance expense claim readable in the context company (Finance owner). Receipts (fiş/fatura) are uploaded
+    /// on the saved draft; the claim line pins the exact version and hash.
+    /// </summary>
+    public const string FinanceExpenseClaim = "finance.expense-claim";
 }
 
 /// <summary>

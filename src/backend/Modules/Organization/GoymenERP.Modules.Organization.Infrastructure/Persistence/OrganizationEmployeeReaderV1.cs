@@ -61,6 +61,37 @@ internal sealed class OrganizationEmployeeReaderV1(OrganizationDbContext databas
         }
     }
 
+    public async Task<IReadOnlyList<OrganizationEmployeeV1>?> ListActiveAsync(Guid companyId,
+        CancellationToken cancellationToken = default)
+    {
+        RequireAccess(companyId, cancellationToken);
+        try
+        {
+            var employees = new List<OrganizationEmployeeV1>();
+            foreach (var snapshot in await OrganizationEmployeeReads.LoadAsync(database, cancellationToken))
+            {
+                if (snapshot.Latest is not { Active: true })
+                {
+                    continue;
+                }
+
+                var answer = Answer(snapshot, companyId);
+                if (answer.Outcome != OrganizationEmployeeLookupOutcomeV1.Found || answer.Employee is null)
+                {
+                    return null;
+                }
+
+                employees.Add(answer.Employee);
+            }
+
+            return employees.OrderBy(employee => employee.Code, StringComparer.Ordinal).ToArray();
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            return null;
+        }
+    }
+
     private static OrganizationEmployeeLookupV1 Answer(EmployeeSnapshot snapshot, Guid companyId)
     {
         if (snapshot.Latest is not { Version: > 0 } latest || snapshot.Employee.CompanyId != companyId

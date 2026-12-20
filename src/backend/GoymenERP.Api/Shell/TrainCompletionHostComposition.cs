@@ -51,6 +51,7 @@ public static class TrainCompletionHostComposition
         services.AddScoped<IPurchaseUnorderedPhysicalReceiptServiceV1, PurchaseUnorderedPhysicalReceiptHostV1>();
         services.AddInventoryTransferPolicyHostPorts();
         services.AddFinancePartyBalanceTransfersV1();
+        services.AddFinanceExpenseClaimsV1();
         services.AddFinanceBankStatementImportsV1();
         services.AddAccountingInvoiceLineCogsRuntime();
         services.AddScoped<IAccountingCogsAccountResolverV1, AccountingCogsAccountResolverV1>();
