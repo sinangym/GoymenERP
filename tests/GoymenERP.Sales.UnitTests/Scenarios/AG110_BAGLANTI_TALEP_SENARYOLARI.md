@@ -269,3 +269,13 @@ Kanıt:
 - Gerçek SQL: `Scenarios/R18_ContractAllocationRevisionFacts.sql`. Yalnız tempdb ve sentetik veri kullanır; 6 kabul, 11 ret durumu içerir.
   - Betikteki CHECK metni C# sabitiyle birebir aynıdır; bunu birim testi sabitler.
   - Koşulmadı: Docker daemon yok. Açık kalır.
+
+## Kalan değişikliği: talep ve bağlı pay sınırı
+
+Bu bölüm Orchestration'ın uygulama yorumudur, bir Sinan kararı değildir. Dayanağı C5 (19 Aralık) ve S16 = b'dir (20 Aralık).
+
+- **Kural:** kalan değişikliğinin talebi ve onayı, yeni miktarı satırdaki kayıtlı sevk talebi toplamı ve bağlı pay (ürün belirleme) ile ölçer. Yeni miktar revize miktar ya da iptalde yüklenen toplamdır. Altına inen değişiklik 409 `sales_revision_conflicts_requests` ile reddedilir ve kaydedilmez. Önce talep ya da pay düşürülür.
+- **Neden toplam:** kısmi sevkli satırda toplam talebi karşılaştırmak, "açık talep ≤ yeni miktar − sevk edilen" koşuluyla eşdeğerdir.
+- **Bağlanma:** C5 yeniden kontrolü gibi bağlanana kadar kapalıdır (`WithRevisionRequestFit`). Store cevap veremezse 503 döner.
+- **Sınır (SAT-D314 / S15):** kural yalnız sevk talebi ve bağlı pay içindir. Gelecek tedarik ve fiziksel stok tahsisi kalan değişikliğini reddetmez; "tahsis var" reddi geri gelmez.
+- **Örnek:** 2,25 kg satır, 0,9 sevk. 1,8'e revize edilirse 2,0 talep ya da 2,0 pay reddedilir, 1,8 geçer. İptalde 0,95 talep reddedilir, 0,9 geçer. Onay, talepten sonra kaydedilen talepleri yeniden ölçer.

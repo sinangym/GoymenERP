@@ -84,6 +84,8 @@ public sealed partial class SalesDraftService
                     draft.RequireRemainderChangeable(expectedVersion, request.LineId, request.Reason);
                     var line = draft.Lines.Single(candidate => candidate.Id == request.LineId);
                     floor = await ReadRemainderFloorAsync(scope, permission, draft, line, writeCancellationToken);
+                    await RequireRemainderRequestFitAsync(scope, permission, line, kind == RemainderChangeKind.Cancel ? floor.Loaded : quantity!.Value,
+                        writeCancellationToken);
                     await RequireAllocationsFitAsync(scope, permission, draft, line, kind == RemainderChangeKind.Cancel ? floor.Loaded : quantity!.Value,
                         floor, writeCancellationToken);
                     // The last fence that can still prevent the write; none after the commit (ORG #321 P3-1).
@@ -188,6 +190,7 @@ public sealed partial class SalesDraftService
                         var line = draft.Lines.Single(candidate => candidate.Id == pending.Request.LineId);
                         floor = await ReadRemainderFloorAsync(scope, permission, draft, line, writeCancellationToken);
                         var target = pending.Request.Kind == RemainderChangeKind.Cancel ? floor.Loaded : pending.Request.RequestedQuantity!.Value;
+                        await RequireRemainderRequestFitAsync(scope, permission, line, target, writeCancellationToken);
                         await RequireAllocationsFitAsync(scope, permission, draft, line, target, floor, writeCancellationToken);
                     }
 
