@@ -252,3 +252,6 @@ Sinan'ın kararı: işi kalmayan oturumlar kapatılsın; Orchestration ana koord
   - Gerçek hatalar yalnız pin kaynaklı: RCSI 3133, recovery ve manifest 2140.
   - Bu hatalar yüzünden derleme, test, SQL ve OpenAPI işleri hiç koşmadı (skipped). Bu head'de kod testi kanıtı yok; kanıt tren başında alınacak.
   - [İ] #1501 tren-14 listesine "CI kanıtı tren başında" notuyla girer.
+
+- 17.44 [B] mutabakat/Mikro: m3c 9d917a25 için B incelemesi REQUEST-CHANGES verdi. P1: FinalizePurchaseIncomingInvoiceV1 yalnız Party grubunda. Oysa outbox olayı `purchasing.invoice.finalized.v1` Inventory ortalama maliyetini değiştiriyor, yani uç Stok kapalıyken de geçiyor. P2-a: README'deki atıf. P2-b: zayıf assert'ler.
+- 17.46 [İ] Orchestration: P1 düzeltmesi onaylandı. Bu yeni karar değil, 15.15 M3 kararının uygulaması: uç [S,P] olur. Satış faturası, iade ve fason taramasında grubu tartışmalı çıkan uç kodlanmadan önce bana gelecek. Onaysız push yok. Yeni head için iki tam K3 incelemesi gerekecek.
