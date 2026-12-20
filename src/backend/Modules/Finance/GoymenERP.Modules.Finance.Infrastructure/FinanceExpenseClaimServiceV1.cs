@@ -53,6 +53,7 @@ public sealed partial class FinanceExpenseClaimServiceV1(
     private const string SaveCommand = "finance.expense-claim.save-draft.v1";
     private const string SubmitCommand = "finance.expense-claim.submit.v1";
     private const string WithdrawCommand = "finance.expense-claim.withdraw.v1";
+    private const string ReturnCommand = "finance.expense-claim.return-to-draft.v1";
     private const string EntityType = "Finance.ExpenseClaim";
     private static readonly JsonSerializerOptions Json = FinanceJson.CreateOptions();
 
@@ -177,6 +178,10 @@ public sealed partial class FinanceExpenseClaimServiceV1(
         ChangeFinanceExpenseClaimStateV1 request, CancellationToken cancellationToken) =>
         ChangeStateAsync(context, metadata, request, WithdrawCommand, cancellationToken);
 
+    public Task<FinanceExpenseClaimCommandResultV1> ReturnToDraftAsync(FinanceContext context, CommandMetadata metadata,
+        ChangeFinanceExpenseClaimStateV1 request, CancellationToken cancellationToken) =>
+        ChangeStateAsync(context, metadata, request, ReturnCommand, cancellationToken);
+
     private async Task<FinanceExpenseClaimCommandResultV1> SaveCoreAsync(FinanceContext context, Authority authority,
         CommandMetadata metadata, SaveFinanceExpenseClaimDraftV1 request, long? expected, LineShape[] lines, string keyHash,
         string payload, CancellationToken cancellationToken)
@@ -280,7 +285,9 @@ public sealed partial class FinanceExpenseClaimServiceV1(
                 .Where(x => x.ClaimId == row.Id && x.Revision == row.LinesRevision).OrderBy(x => x.LineNo)
                 .ToListAsync(cancellationToken);
             var submitting = command == SubmitCommand;
+            var returning = command == ReturnCommand;
             if (submitting ? row.Status != FinanceExpenseClaimStatuses.Draft
+                    : returning ? row.Status is not (FinanceExpenseClaimStatuses.Submitted or FinanceExpenseClaimStatuses.FirstApproved)
                     : row.Status is not (FinanceExpenseClaimStatuses.Draft or FinanceExpenseClaimStatuses.Submitted
                         or FinanceExpenseClaimStatuses.FirstApproved))
                 return Refused(CommandOutcome.ValidationFailed, FinanceExpenseClaimCodesV1.StatusInvalid);
@@ -312,6 +319,18 @@ public sealed partial class FinanceExpenseClaimServiceV1(
                 row.SubmittedBy = context.ActorId;
                 row.SubmittedAtUtc = now;
             }
+            else if (returning)
+            {
+                // The approval starts over: the submission, the first approval and its recorded matrix are cleared; the
+                // receipts, revisers, commands and audit stay.
+                row.Status = FinanceExpenseClaimStatuses.Draft;
+                row.SubmittedBy = null;
+                row.SubmittedAtUtc = null;
+                row.FirstApprovedBy = null;
+                row.FirstApprovedAtUtc = null;
+                row.ApprovalPolicyId = null;
+                row.ApprovalPolicyVersion = null;
+            }
             else
             {
                 row.Status = FinanceExpenseClaimStatuses.Withdrawn;
@@ -322,8 +341,10 @@ public sealed partial class FinanceExpenseClaimServiceV1(
 
             var view = Present(row, lines, employee.Employee);
             return await CompleteAsync(context, AuditPermission(authority), metadata, command, keyHash, payload, row,
-                submitting ? "finance.expense-claim.submitted.v1" : "finance.expense-claim.withdrawn.v1",
-                submitting ? "Submit" : "Withdraw", row.Version - 1, before, view, reason, cancellationToken);
+                submitting ? "finance.expense-claim.submitted.v1"
+                    : returning ? "finance.expense-claim.returned-to-draft.v1" : "finance.expense-claim.withdrawn.v1",
+                submitting ? "Submit" : returning ? "ReturnToDraft" : "Withdraw", row.Version - 1, before, view, reason,
+                cancellationToken);
         }, () => Task.FromResult(Refused(CommandOutcome.Unavailable, FinanceExpenseClaimCodesV1.Unavailable)),
             auditOwner, cancellationToken);
     }

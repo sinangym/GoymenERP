@@ -34,6 +34,7 @@ import {
   normalizeAmount,
   normalizeClaimText,
   type ExpenseClaim,
+  type ExpenseClaimAction,
   type ExpenseClaimChoice,
   type ExpenseClaimChoices,
   type ExpenseClaimReceipt,
@@ -571,10 +572,14 @@ function StateChange({
   readonly onChanged: (claim: ExpenseClaim, notice: string) => void
   readonly onStale: (notice: string) => void
 }) {
-  const [action, setAction] = useState<'submit' | 'withdraw'>(claim.status === 'Draft' ? 'submit' : 'withdraw')
+  const [action, setAction] = useState<ExpenseClaimAction>(claim.status === 'Draft' ? 'submit' : 'withdraw')
   const [reason, setReason] = useState('')
   const attempt = useCommandAttempt<ExpenseClaim>()
   const normalizedReason = normalizeClaimText(reason, EXPENSE_CLAIM_INPUT.reasonMaximumLength)
+  const choices: readonly (readonly [ExpenseClaimAction, string])[] = claim.status === 'Draft'
+    ? [['submit', T.submit], ['withdraw', T.withdraw]]
+    : [['withdraw', T.withdraw], ['return-to-draft', T.returnToDraft]]
+  const label = action === 'submit' ? T.submit : action === 'withdraw' ? T.withdraw : T.returnToDraft
 
   async function submit(event: FormEvent) {
     event.preventDefault()
@@ -584,31 +589,27 @@ function StateChange({
       changeExpenseClaim({ companyId: scope.companyId, idempotencyKey }, action, body),
     )
     if (outcome.type === 'applied') {
-      onChanged(outcome.data, outcome.replayed ? T.savedReplay : action === 'submit' ? T.submitted : T.withdrawn)
+      onChanged(outcome.data, outcome.replayed ? T.savedReplay
+        : action === 'submit' ? T.submitted : action === 'withdraw' ? T.withdrawn : T.returnedToDraft)
       return
     }
     if (isStale(outcome)) onStale(expenseClaimRefusalText(outcome.status, outcome.code))
   }
 
   return (
-    <form className={styles.form} onSubmit={(event) => void submit(event)} aria-label={action === 'submit' ? T.submitHeading : T.withdrawHeading}>
-      {claim.status === 'Draft' ? (
-        <fieldset>
-          <legend>{T.submitHeading}</legend>
-          <label className={styles.choice}>
-            <input type="radio" name={`claim-${claim.id}-action`} checked={action === 'submit'} onChange={() => setAction('submit')} />
-            {T.submit}
+    <form className={styles.form} onSubmit={(event) => void submit(event)} aria-label={claim.status === 'Draft' ? T.submitHeading : T.waitingHeading}>
+      <fieldset>
+        <legend>{claim.status === 'Draft' ? T.submitHeading : T.waitingHeading}</legend>
+        {choices.map(([value, text]) => (
+          <label key={value} className={styles.choice}>
+            <input type="radio" name={`claim-${claim.id}-action`} checked={action === value} onChange={() => setAction(value)} />
+            {text}
           </label>
-          <label className={styles.choice}>
-            <input type="radio" name={`claim-${claim.id}-action`} checked={action === 'withdraw'} onChange={() => setAction('withdraw')} />
-            {T.withdraw}
-          </label>
-        </fieldset>
-      ) : (
-        <h3>{T.withdrawHeading}</h3>
-      )}
+        ))}
+      </fieldset>
       {action === 'submit' ? <p className={styles.muted}>{T.submitNote}</p> : null}
-      <Field label={action === 'submit' ? T.submitReasonLabel : T.withdrawReasonLabel} help={T.reasonHelp}>
+      {action === 'return-to-draft' ? <p className={styles.muted}>{T.returnToDraftNote}</p> : null}
+      <Field label={action === 'submit' ? T.submitReasonLabel : action === 'withdraw' ? T.withdrawReasonLabel : T.returnToDraftReasonLabel} help={T.reasonHelp}>
         {(control) => (
           <textarea
             {...control}
@@ -620,7 +621,7 @@ function StateChange({
           />
         )}
       </Field>
-      <Footer status={attempt.status} hasPendingRetry={attempt.hasPendingRetry} submitText={action === 'submit' ? T.submit : T.withdraw} />
+      <Footer status={attempt.status} hasPendingRetry={attempt.hasPendingRetry} submitText={label} />
     </form>
   )
 }

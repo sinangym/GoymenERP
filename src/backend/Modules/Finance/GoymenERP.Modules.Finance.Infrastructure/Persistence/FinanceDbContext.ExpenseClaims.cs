@@ -158,11 +158,14 @@ public sealed partial class FinanceDbContext
                     or (FinanceExpenseClaimStatuses.Submitted, FinanceExpenseClaimStatuses.Approved)
                     or (FinanceExpenseClaimStatuses.Submitted, FinanceExpenseClaimStatuses.Rejected)
                     or (FinanceExpenseClaimStatuses.FirstApproved, FinanceExpenseClaimStatuses.Approved)
-                    or (FinanceExpenseClaimStatuses.FirstApproved, FinanceExpenseClaimStatuses.Rejected) => !revised,
+                    or (FinanceExpenseClaimStatuses.FirstApproved, FinanceExpenseClaimStatuses.Rejected)
+                    // Sinan, 20 December ("Taslağa döndür"): a waiting claim goes back to Draft; its lines stay as they are.
+                    or (FinanceExpenseClaimStatuses.Submitted, FinanceExpenseClaimStatuses.Draft)
+                    or (FinanceExpenseClaimStatuses.FirstApproved, FinanceExpenseClaimStatuses.Draft) => !revised,
                 _ => false,
             };
             if (!oneStep || !allowed)
-                throw new InvalidOperationException("Masraf beyanı yalnız taslak düzeltme, gönderme, karar veya geri çekme adımıyla değişir.");
+                throw new InvalidOperationException("Masraf beyanı yalnız taslak düzeltme, gönderme, karar, taslağa döndürme veya geri çekme adımıyla değişir.");
         }
 
         if (ChangeTracker.Entries<FinanceExpenseClaimRow>().Any(x => x.State == EntityState.Deleted)

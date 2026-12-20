@@ -23,7 +23,10 @@ export function expenseClaimPath(claimId: string): string {
   return `${EXPENSE_CLAIMS_PATH}/${encodeURIComponent(claimId)}`
 }
 
-export function expenseClaimActionPath(claimId: string, action: 'submit' | 'withdraw'): string {
+/** The claim's state commands; `return-to-draft` (Sinan, 20 December) re-opens a waiting claim so it is resubmitted. */
+export type ExpenseClaimAction = 'submit' | 'withdraw' | 'return-to-draft'
+
+export function expenseClaimActionPath(claimId: string, action: ExpenseClaimAction): string {
   return `${expenseClaimPath(claimId)}/${action}`
 }
 

@@ -38,7 +38,10 @@ ikinci adımda ilk onaylayan karar veremez. Çalışan bilgisi okunamazsa karar 
 - **Matris değişirse:** ikinci adım yalnız ilk onayda kaydedilen matris (aynı politika ve sürüm) hâlâ geçerliyse ve hâlâ
   ikinci adım istiyorsa tamamlanır. Matris sona erdiyse, yeni sürüm ya da başka politika geldiyse veya eşik değiştiyse
   beyan "İlk onaylı" olarak bekler; ne onay ne ret kaydedilir. Bu durumda hangi matrisin uygulanacağı karara bağlı
-  değildir; sistem tahmin etmez.
+  değildir; sistem tahmin etmez. Beyan sahibi veya yönetici (geri çekmeyle aynı kapsam) bekleyen beyanı gerekçeyle
+  **taslağa döndürür** (Sinan, 20 Aralık kararı): gönderme ve ilk onay bilgisi (onaylayan, kaydedilen matris) temizlenir,
+  beyan düzeltilip yeniden gönderilir ve onay o günün matrisiyle baştan başlar. Geçmiş, komut kayıtları ve audit korunur;
+  fişler aynı beyanda kalır ve başka beyanda kullanılamaz. Geri çekme kapanış adımı olarak kalır.
 - Matris girilmemişse (beyanın para biriminde kural yoksa da Ayarlar "yapılandırılmamış" cevabı verir) tek onay yeterlidir;
   matris okunamazsa onay verilmez, ikinci adımda ret de verilmez.
 

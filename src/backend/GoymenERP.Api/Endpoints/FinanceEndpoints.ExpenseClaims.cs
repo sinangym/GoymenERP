@@ -56,6 +56,8 @@ public static partial class FinanceEndpoints
             (service, context, metadata, body, token) => service.SubmitAsync(context, metadata, body, token));
         MapExpenseClaimStateChange(endpoints, "withdraw", "WithdrawFinanceExpenseClaimV1",
             (service, context, metadata, body, token) => service.WithdrawAsync(context, metadata, body, token));
+        MapExpenseClaimStateChange(endpoints, "return-to-draft", "ReturnFinanceExpenseClaimToDraftV1",
+            (service, context, metadata, body, token) => service.ReturnToDraftAsync(context, metadata, body, token));
         return endpoints;
     }
 

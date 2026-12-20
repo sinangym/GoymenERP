@@ -85,6 +85,12 @@ export const EXPENSE_CLAIM_TEXT = {
   withdrawReasonLabel: 'Geri çekme gerekçesi',
   withdraw: 'Beyanı geri çek',
   withdrawn: 'Beyan geri çekildi.',
+  waitingHeading: 'Bekleyen beyan',
+  returnToDraftReasonLabel: 'Taslağa döndürme gerekçesi',
+  returnToDraft: 'Beyanı taslağa döndür',
+  returnToDraftNote:
+    'Gönderme ve ilk onay bilgisi temizlenir; beyanı düzeltip yeniden gönderdiğinizde onay o günün matrisiyle baştan başlar. Fişler beyanda kalır.',
+  returnedToDraft: 'Beyan taslağa döndürüldü; düzeltip yeniden gönderebilirsiniz.',
   reasonHelp: `Zorunlu; en çok ${EXPENSE_CLAIM_INPUT.reasonMaximumLength} karakter.`,
   unknownOutcome:
     'Sonuç bilinmiyor: işlem uygulanmış olabilir. Aynı işlemi yeniden deneyin; sistem ikinci bir kayıt oluşturmaz.',

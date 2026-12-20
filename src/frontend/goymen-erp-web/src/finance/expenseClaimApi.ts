@@ -14,6 +14,7 @@ import {
   decodeExpenseClaimCommand,
   decodeExpenseClaimList,
   expenseClaimActionPath,
+  type ExpenseClaimAction,
   expenseClaimPath,
   type ChangeExpenseClaimBody,
   type ExpenseClaim,
@@ -40,7 +41,7 @@ export function saveExpenseClaimDraft(context: CommandContext, body: SaveExpense
 
 export function changeExpenseClaim(
   context: CommandContext,
-  action: 'submit' | 'withdraw',
+  action: ExpenseClaimAction,
   body: ChangeExpenseClaimBody,
   signal?: AbortSignal,
 ): Promise<CommandOutcome<ExpenseClaim>> {

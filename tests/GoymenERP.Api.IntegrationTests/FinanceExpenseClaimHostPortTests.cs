@@ -129,6 +129,7 @@ public sealed class FinanceExpenseClaimHostPortTests
         public Task<FinanceExpenseClaimCommandResultV1> SaveDraftAsync(FinanceContext context, CommandMetadata metadata, SaveFinanceExpenseClaimDraftV1 request, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<FinanceExpenseClaimCommandResultV1> SubmitAsync(FinanceContext context, CommandMetadata metadata, ChangeFinanceExpenseClaimStateV1 request, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<FinanceExpenseClaimCommandResultV1> WithdrawAsync(FinanceContext context, CommandMetadata metadata, ChangeFinanceExpenseClaimStateV1 request, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<FinanceExpenseClaimCommandResultV1> ReturnToDraftAsync(FinanceContext context, CommandMetadata metadata, ChangeFinanceExpenseClaimStateV1 request, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<FinanceExpenseClaimCommandResultV1> DecideAsync(FinanceContext context, CommandMetadata metadata, DecideFinanceExpenseClaimV1 request, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 

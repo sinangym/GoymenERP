@@ -217,6 +217,16 @@ public interface IFinanceExpenseClaimServiceV1
         ChangeFinanceExpenseClaimStateV1 request, CancellationToken cancellationToken);
 
     /// <summary>
+    /// Sinan, #1189 via the orchestrator (20 December, "Taslağa döndür"): the claim's owner or a manager (the same reach as
+    /// withdraw) returns a Submitted or FirstApproved claim to Draft with a reason. Its submission and first approval
+    /// (approver and the recorded matrix) are cleared, so the claim is revised or resubmitted under the matrix of its new
+    /// submission day and the approval starts over; the history (command receipts, audit events, revisers) is kept and its
+    /// receipts stay on the claim (the receipt lock does not loosen). Withdraw remains the closing step.
+    /// </summary>
+    Task<FinanceExpenseClaimCommandResultV1> ReturnToDraftAsync(FinanceContext context, CommandMetadata metadata,
+        ChangeFinanceExpenseClaimStateV1 request, CancellationToken cancellationToken);
+
+    /// <summary>
     /// Approves or rejects a waiting claim under <see cref="FinanceExpenseClaimPermissionsV1.Approve"/> (Sinan 7874130749). The
     /// decider is never the claim's employee user, its enterer, a reviser, its submitter or (second step) the first
     /// approver. The second step and the roles of each step come from the Settings approval matrix; an unconfigured matrix
