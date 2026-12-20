@@ -365,3 +365,11 @@ Sinan'ın kararı: işi kalmayan oturumlar kapatılsın; Orchestration ana koord
   - 3b kapsamı onaylandı: yeni hazine hareketi yok, mevcut kayda referans verilir.
   - S28.1–S28.4 Sinan'a soruldu (hazirlik/36).
   - #1503 için önce S19 eklenecek, ardından tek push yapılacak; bu hatırlatıldı.
+- 19.33 [KA] UX entegrasyon dalı 41b80c4f: A incelemesi APPROVE verdi; P0–P2 yok.
+- 19.33 [B] A iki bulgu bildirdi:
+  - Kalan değişikliği onayı, satırı açık talebin ve bağlı payın altına düşürebiliyor.
+  - 13 satış ucu OpenAPI'de yok.
+- 19.36 [İ] Orchestration:
+  - Kalan değişikliği bulgusu kod hatası olarak düzeltilecek. Dayanak: C5 ve S16 = b. Bu, Orchestration'ın uygulama yorumu, karar değil. SAT-D314'teki tahsis reddi geri gelmeyecek.
+  - OpenAPI ve pin listesi tren-14 başı için tren oturumuna bildirildi.
+  - HTTP kabul testlerine isteğe bağlı devam onayı verildi.
