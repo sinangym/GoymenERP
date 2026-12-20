@@ -17,7 +17,11 @@ export const RECON_HASH = `sha256:${'AB'.repeat(32)}`
 export const partyLine = (patch: Record<string, unknown> = {}) => ({
   subledgerKind: 'Party', scopeId: null, currencyId: RECON_LIRA, accountIds: [RECON_ACCOUNT], accountCodes: ['120.01'],
   trialBalance: '1440', subledger: '1410', difference: '30', status: 'Difference', unavailableReason: null,
-  valuationBasis: 'AsOf', subledgerReadAtUtc: null, stockDetail: null, ...patch,
+  valuationBasis: 'AsOf', subledgerReadAtUtc: null, stockDetail: null, lateAcceptance: null, ...patch,
+})
+
+export const lateAcceptance = (patch: Record<string, unknown> = {}) => ({
+  code: 'party_late_acceptance', itemCount: 2, amount: '30', ...patch,
 })
 
 export const stockDetail = (patch: Record<string, unknown> = {}) => ({
@@ -39,7 +43,8 @@ export const stockDetail = (patch: Record<string, unknown> = {}) => ({
 export const stockLine = (patch: Record<string, unknown> = {}) => ({
   subledgerKind: 'Stock', scopeId: null, currencyId: RECON_LIRA, accountIds: [RECON_STOCK_ACCOUNT], accountCodes: ['153'],
   trialBalance: '1200', subledger: '1200', difference: '0', status: 'Equal', unavailableReason: null,
-  valuationBasis: 'Current', subledgerReadAtUtc: '2026-12-20T09:30:00+00:00', stockDetail: stockDetail(), ...patch,
+  valuationBasis: 'Current', subledgerReadAtUtc: '2026-12-20T09:30:00+00:00', stockDetail: stockDetail(), lateAcceptance: null,
+  ...patch,
 })
 
 export const reconciliationReport = (lines: readonly unknown[] = [partyLine(), stockLine()], patch: Record<string, unknown> = {}) => {

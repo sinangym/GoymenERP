@@ -96,15 +96,7 @@ public sealed partial class FinanceAccountingSubledgerBalanceReadPortV1(
                 return AccountingSubledgerReadAnswerV1.Unavailable(AccountingSubledgerUnavailableReasonsV1.OwnerUnavailable);
             }
 
-            // The ledger's side, as stated: a debit balance (the parties owe) is the trial balance's debit-minus-credit +.
-            decimal? signed = balance.Side switch
-            {
-                PartyLedgerBalanceSide.Zero when amount == 0m => 0m,
-                PartyLedgerBalanceSide.Debit when amount > 0m => amount,
-                PartyLedgerBalanceSide.Credit when amount > 0m => -amount,
-                _ => null,
-            };
-            if (signed is not { } value)
+            if (Signed(balance.Side, amount) is not { } value)
             {
                 return AccountingSubledgerReadAnswerV1.Unavailable(AccountingSubledgerUnavailableReasonsV1.OwnerUnavailable);
             }
@@ -112,8 +104,43 @@ public sealed partial class FinanceAccountingSubledgerBalanceReadPortV1(
             balances.Add(new AccountingSubledgerBalanceV1(currency.CurrencyId, value));
         }
 
-        return AccountingSubledgerReadAnswerV1.Found(balances);
+        // İP-08 / M1c (#1189 7884027915 item 5 (a)): the owner's late-acceptance note, taken as told and kept apart from
+        // the balance. A withheld note amount is Denied with the balance; a broken note is Unavailable, never dropped.
+        var late = new List<AccountingSubledgerLateAcceptanceV1>(view.LateAcceptances?.Count ?? 0);
+        foreach (var note in view.LateAcceptances ?? [])
+        {
+            if (note?.Amount is not { } amountView)
+            {
+                return AccountingSubledgerReadAnswerV1.Unavailable(AccountingSubledgerUnavailableReasonsV1.OwnerUnavailable);
+            }
+
+            if (amountView.Amount.Disclosure == AmountDisclosure.Redacted)
+            {
+                return AccountingSubledgerReadAnswerV1.Denied();
+            }
+
+            if (note.CurrencyId == Guid.Empty || note.OpenItemCount <= 0 || late.Any(existing => existing.CurrencyId == note.CurrencyId)
+                || amountView.Amount is not { Disclosure: AmountDisclosure.Visible, Money: { } money }
+                || money.CurrencyId != note.CurrencyId || !TryAmount(money.Amount, out var amount) || amount < 0m
+                || Signed(amountView.Side, amount) is not { } signed)
+            {
+                return AccountingSubledgerReadAnswerV1.Unavailable(AccountingSubledgerUnavailableReasonsV1.OwnerUnavailable);
+            }
+
+            late.Add(new AccountingSubledgerLateAcceptanceV1(note.CurrencyId, note.OpenItemCount, signed));
+        }
+
+        return AccountingSubledgerReadAnswerV1.Found(balances, lateAcceptances: late.Count == 0 ? null : late);
     }
+
+    /// <summary>The ledger's side, as stated: a debit (the parties owe) is the trial balance's debit-minus-credit +.</summary>
+    private static decimal? Signed(PartyLedgerBalanceSide? side, decimal amount) => side switch
+    {
+        PartyLedgerBalanceSide.Zero when amount == 0m => 0m,
+        PartyLedgerBalanceSide.Debit when amount > 0m => amount,
+        PartyLedgerBalanceSide.Credit when amount > 0m => -amount,
+        _ => null,
+    };
 
     private async Task<AccountingSubledgerReadAnswerV1> TreasuryAsync(FinanceContext context,
         FinanceTreasuryAccountKindV1 kind, Guid accountId, DateOnly asOf, CancellationToken cancellationToken)

@@ -8,6 +8,7 @@ import {
 import {
   approvedControlAccount,
   controlAccount,
+  lateAcceptance,
   partyLine,
   reconciliationReport,
   RECON_BANK,
@@ -81,6 +82,24 @@ describe('reconciliation report decoder (OpenAPI AccountingSubledgerReconciliati
     expect(decode(reconciliationReport([line]))?.lines[0].stockDetail?.compared.parts[1].unavailableLocationId).toBe(RECON_BANK)
     expect(decode(reconciliationReport([stockLine({ stockDetail: stockDetail({ roundedTotal: '1200', scale: null }) })]))).toBeNull()
     expect(decode(reconciliationReport([stockLine({ stockDetail: stockDetail({ parallelValuations: [stockDetail().compared] }) })]))).toBeNull()
+  })
+
+  it('reads the party late-acceptance note (M1c) as null or a whole note, and fails closed otherwise', () => {
+    expect(decode(reconciliationReport([partyLine()]))?.lines[0].lateAcceptance).toBeNull()
+    expect(decode(reconciliationReport([partyLine({ lateAcceptance: lateAcceptance() })]))?.lines[0].lateAcceptance)
+      .toEqual({ code: 'party_late_acceptance', itemCount: 2, amount: '30' })
+    expect(decode(reconciliationReport([partyLine({ lateAcceptance: lateAcceptance({ itemCount: '3' }) })]))?.lines[0]
+      .lateAcceptance?.itemCount).toBe(3)
+    expect(decode(reconciliationReport([without(partyLine(), 'lateAcceptance')]))).toBeNull()
+    for (const bad of [
+      without(lateAcceptance(), 'amount'), { ...lateAcceptance(), extra: 1 }, lateAcceptance({ code: 'other' }),
+      lateAcceptance({ itemCount: 0 }), lateAcceptance({ itemCount: 1.5 }), lateAcceptance({ amount: 30 }),
+      lateAcceptance({ amount: '30,0' }), 'SENTETIK',
+    ]) expect(decode(reconciliationReport([partyLine({ lateAcceptance: bad })]))).toBeNull()
+    // Only a compared party line explains a difference.
+    expect(decode(reconciliationReport([stockLine({ lateAcceptance: lateAcceptance() })]))).toBeNull()
+    expect(decode(reconciliationReport([partyLine({ status: 'Unavailable', subledger: null, difference: null,
+      unavailableReason: 'subledger_read_denied', lateAcceptance: lateAcceptance() })]))).toBeNull()
   })
 
   it('formats display text without changing a digit or the sign', () => {

@@ -100,6 +100,8 @@ public static class AccountingSubledgerReconciliationExportV1
         new(AccountingSubledgerReconciliationExportTexts.StockExact, ReportingColumnKindV1.Number),
         new(AccountingSubledgerReconciliationExportTexts.StockRounded, ReportingColumnKindV1.Number),
         new(AccountingSubledgerReconciliationExportTexts.Parallel, ReportingColumnKindV1.Text),
+        new(AccountingSubledgerReconciliationExportTexts.LateCount, ReportingColumnKindV1.Number),
+        new(AccountingSubledgerReconciliationExportTexts.LateAmount, ReportingColumnKindV1.Number),
         new(AccountingSubledgerReconciliationExportTexts.AccountIds, ReportingColumnKindV1.Text),
     ];
 
@@ -125,6 +127,8 @@ public static class AccountingSubledgerReconciliationExportV1
             line.StockDetail?.Compared.ExactTotal,
             line.StockDetail?.RoundedTotal,
             line.StockDetail is { } detail ? Parallel(detail) : null,
+            line.LateAcceptance?.ItemCount.ToString(CultureInfo.InvariantCulture),
+            line.LateAcceptance?.Amount,
             string.Join(", ", line.AccountIds.Select(id => id.ToString("D", CultureInfo.InvariantCulture))),
         ])];
     }
@@ -146,6 +150,7 @@ public static class AccountingSubledgerReconciliationExportV1
             new(AccountingSubledgerReconciliationExportTexts.ServerAsOfLabel, Instant(report.Receipt.ServerAsOfUtc)!),
             new(AccountingSubledgerReconciliationExportTexts.NoteLabel, AccountingSubledgerReconciliationExportTexts.CurrentNote),
             new(AccountingSubledgerReconciliationExportTexts.NoteLabel, AccountingSubledgerReconciliationExportTexts.CurrencyNote),
+            new(AccountingSubledgerReconciliationExportTexts.NoteLabel, AccountingSubledgerReconciliationExportTexts.LateNote),
         ];
     }
 
@@ -204,6 +209,8 @@ public static class AccountingSubledgerReconciliationExportTexts
     public const string StockExact = "Stok tam değer";
     public const string StockRounded = "Stok karşılaştırılan değer";
     public const string Parallel = "Paralel değerleme (bilgi)";
+    public const string LateCount = "Geç kabul edilen fatura sayısı";
+    public const string LateAmount = "Geç kabul edilen fatura tutarı";
     public const string AsOfLabel = "Mutabakat tarihi";
     public const string EqualLabel = "Eşit satır";
     public const string DifferenceLabel = "Farklı satır";
@@ -215,6 +222,8 @@ public static class AccountingSubledgerReconciliationExportTexts
     public const string CurrentNote =
         "Stok satırı stoğun güncel değeriyle (okunma anı) karşılaştırılır; seçilen tarihteki değer değildir.";
     public const string CurrencyNote = "Para birimleri çevrilmez ve birbirine eklenmez; tolerans yoktur.";
+    public const string LateNote =
+        "Geç kabul: mutabakat tarihinden sonra kabul edilen eski tarihli faturalar; cari farkı bu tutardan kaynaklanabilir, fark düzeltilmez.";
 
     public static string KindLabel(string kind) => kind switch
     {

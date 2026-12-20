@@ -1,4 +1,3 @@
-using System.IO.Compression;
 using System.Text;
 using GoymenERP.Api.Endpoints;
 using GoymenERP.Modules.Accounting.Application;
@@ -34,12 +33,15 @@ public sealed class AccountingSubledgerReconciliationExportTests
         return new(new DateOnly(2026, 11, 30),
         [
             new(AccountingSubledgerKindsV1.Bank, Bank, Lira, [Account], ["=102.01"], "-30.5", "-30.5", "0",
-                AccountingSubledgerReconciliationStatusesV1.Equal, null, AccountingSubledgerValuationBasesV1.AsOf, null, null),
+                AccountingSubledgerReconciliationStatusesV1.Equal, null, AccountingSubledgerValuationBasesV1.AsOf, null, null, null),
+            new(AccountingSubledgerKindsV1.Party, null, Lira, [Account], ["120.01"], "1440", "1410", "30",
+                AccountingSubledgerReconciliationStatusesV1.Difference, null, AccountingSubledgerValuationBasesV1.AsOf, null, null,
+                new AccountingSubledgerLateAcceptanceNoteV1(AccountingSubledgerNoteCodesV1.PartyLateAcceptance, 2, "30")),
             new(AccountingSubledgerKindsV1.Stock, null, Lira, [Account], ["153"], "1200", null, null,
                 AccountingSubledgerReconciliationStatusesV1.Unavailable, AccountingSubledgerUnavailableReasonsV1.OwnerUnavailable,
-                AccountingSubledgerValuationBasesV1.Current, readAt, detail),
+                AccountingSubledgerValuationBasesV1.Current, readAt, detail, null),
         ],
-            new AccountingSubledgerReconciliationSummaryV1(1, 0, 1),
+            new AccountingSubledgerReconciliationSummaryV1(1, 1, 1),
             new AccountingSubledgerReconciliationReceiptV1(AccountingSubledgerReconciliationServiceV1.SourceId,
                 "sha256:" + new string('A', 64), Company, "SENTETIK-actor", readAt));
     }
@@ -55,10 +57,13 @@ public sealed class AccountingSubledgerReconciliationExportTests
         Assert.StartsWith("Alt defter türü,Banka/kasa hesabı,Para birimi,Kontrol hesapları,Mizan,Alt defter,Fark,Durum", lines[0],
             StringComparison.Ordinal);
         // The bank line: exact text, the formula-like code is neutralised, the empty stock cells stay empty.
-        Assert.Equal($"Banka,{Bank:D},{Lira:D},'=102.01,-30.5,-30.5,0,Eşit,,Tarihli,,,,,,,,{Account:D}", lines[1]);
+        Assert.Equal($"Banka,{Bank:D},{Lira:D},'=102.01,-30.5,-30.5,0,Eşit,,Tarihli,,,,,,,,,,{Account:D}", lines[1]);
+        // The party line carries the server's late-acceptance note (count and amount) beside its unchanged difference.
+        Assert.Equal($"Cari,,{Lira:D},120.01,1440,1410,30,Fark var,,Tarihli,,,,,,,,2,30,{Account:D}", lines[2]);
         // The stock line: no sub-ledger figure, no difference, the unreadable part is empty (never 0); USD is information.
         Assert.Equal($"Stok,,{Lira:D},153,1200,,,Okunamadı,Alt defter bu tarih için tutar veremedi.,Güncel değer,"
-            + $"2026-12-20T09:30:00.0000000Z,1000.004,200,,,,{Dollar:D}: 33.5,{Account:D}", lines[2]);
+            + $"2026-12-20T09:30:00.0000000Z,1000.004,200,,,,{Dollar:D}: 33.5,,,{Account:D}", lines[3]);
+        Assert.Contains(AccountingSubledgerReconciliationExportTexts.LateNote, text, StringComparison.Ordinal);
         Assert.Contains("Kanıt özeti,sha256:" + new string('A', 64), text, StringComparison.Ordinal);
         Assert.Contains("Mutabakat tarihi,2026-11-30", text, StringComparison.Ordinal);
         Assert.Contains("Okunamayan satır,1", text, StringComparison.Ordinal);
@@ -71,13 +76,27 @@ public sealed class AccountingSubledgerReconciliationExportTests
 
         Assert.Equal((AccountingSubledgerReconciliationExportV1.XlsxMediaType, "mutabakat-2026-11-30.xlsx"),
             (file.MediaType, file.FileName));
-        using var zip = new ZipArchive(new MemoryStream(file.Content), ZipArchiveMode.Read);
-        var sheet = Assert.Single(zip.Entries, entry => entry.FullName.StartsWith("xl/worksheets/", StringComparison.Ordinal));
-        using var reader = new StreamReader(sheet.Open(), Encoding.UTF8);
-        var xml = reader.ReadToEnd();
-        Assert.Contains("<v>1000.004</v>", xml, StringComparison.Ordinal);
-        Assert.Contains("Okunamadı", xml, StringComparison.Ordinal);
-        Assert.Contains("sha256:" + new string('A', 64), xml, StringComparison.Ordinal);
+        var cells = ReconciliationExportFileReader.XlsxCells(file.Content);
+        // Header row, by hand: the late-acceptance columns are R and S.
+        Assert.Equal(("Alt defter türü", "Mizan", "Fark", "Geç kabul edilen fatura sayısı", "Geç kabul edilen fatura tutarı"),
+            (cells["A1"], cells["E1"], cells["G1"], cells["R1"], cells["S1"]));
+        // Row 2 (bank): equal, no note cells at all.
+        Assert.Equal(("Banka", "'=102.01", "-30.5", "0", "Eşit"), (cells["A2"], cells["D2"], cells["E2"], cells["G2"], cells["H2"]));
+        Assert.False(cells.ContainsKey("R2"));
+        Assert.False(cells.ContainsKey("S2"));
+        // Row 3 (party): the server's difference and, beside it, the note's count and amount.
+        Assert.Equal(("Cari", "1440", "1410", "30", "Fark var", "2", "30"),
+            (cells["A3"], cells["E3"], cells["F3"], cells["G3"], cells["H3"], cells["R3"], cells["S3"]));
+        // Row 4 (stock): no sub-ledger figure or difference, the unreadable part empty, the read moment and USD info.
+        Assert.Equal(("Stok", "1200", "Okunamadı", "1000.004", "200", $"{Dollar:D}: 33.5"),
+            (cells["A4"], cells["E4"], cells["H4"], cells["L4"], cells["M4"], cells["Q4"]));
+        Assert.False(cells.ContainsKey("F4"));
+        Assert.False(cells.ContainsKey("N4"));
+        Assert.False(cells.ContainsKey("R4"));
+        // The evidence lines after the table (label in A, value in B).
+        Assert.Equal(["sha256:" + new string('A', 64)], ReconciliationExportFileReader.LabelValues(cells, "Kanıt özeti"));
+        Assert.Contains(AccountingSubledgerReconciliationExportTexts.LateNote, ReconciliationExportFileReader.LabelValues(cells, "Not"));
+        Assert.Equal(["2026-11-30"], ReconciliationExportFileReader.LabelValues(cells, "Mutabakat tarihi"));
     }
 
     [Theory]

@@ -21,6 +21,32 @@ public enum AccountingSubledgerReadOutcomeV1
 public sealed record AccountingSubledgerBalanceV1(Guid CurrencyId, decimal Amount);
 
 /// <summary>
+/// İP-08 / M1c (SINAN-CEVAP #1189 7884027915 item 5, option (a)): what the party owner told about one currency's invoice
+/// open items accepted AFTER the report date with a document date on or before it: how many and the net of their
+/// recorded original amounts in the trial balance's sign (receivable +, payable −). Information only; never compared.
+/// </summary>
+public sealed record AccountingSubledgerLateAcceptanceV1(Guid CurrencyId, int ItemCount, decimal Amount);
+
+/// <summary>The codes of a line's explanatory note.</summary>
+public static class AccountingSubledgerNoteCodesV1
+{
+    /// <summary>
+    /// The party ledger counts an invoice open item on the day Finance accepted it, the trial balance on the invoice's
+    /// document (accounting) date: invoices accepted after <c>asOf</c> but dated on or before it are in the trial balance
+    /// and not yet in the party ledger (#1189 7884027915 item 5 (a)).
+    /// </summary>
+    public const string PartyLateAcceptance = "party_late_acceptance";
+}
+
+/// <summary>
+/// A party line's late-acceptance note (<see cref="AccountingSubledgerNoteCodesV1.PartyLateAcceptance"/>): the number of
+/// such invoice open items in the line's currency and their net amount (exact decimal text, the trial balance's sign).
+/// It explains a difference and never changes it: the line's figures, difference and status stay as compared
+/// (tolerance 0).
+/// </summary>
+public sealed record AccountingSubledgerLateAcceptanceNoteV1(string Code, int ItemCount, string Amount);
+
+/// <summary>
 /// The owner answer. <see cref="Balances"/> is empty unless <see cref="Outcome"/> is Found; an unreadable owner is
 /// Denied or Unavailable with a <see cref="Reason"/>, never a zero. <see cref="ReadAtUtc"/> is the owner's read moment of a
 /// CURRENT figure (stock, İP-08 / M1b); a dated owner leaves it null.
@@ -30,11 +56,13 @@ public sealed record AccountingSubledgerReadAnswerV1(
     IReadOnlyList<AccountingSubledgerBalanceV1> Balances,
     string? Reason,
     DateTimeOffset? ReadAtUtc = null,
-    AccountingStockValueDetailV1? StockDetail = null)
+    AccountingStockValueDetailV1? StockDetail = null,
+    IReadOnlyList<AccountingSubledgerLateAcceptanceV1>? LateAcceptances = null)
 {
     public static AccountingSubledgerReadAnswerV1 Found(IReadOnlyList<AccountingSubledgerBalanceV1> balances,
-        DateTimeOffset? readAtUtc = null, AccountingStockValueDetailV1? stockDetail = null) =>
-        new(AccountingSubledgerReadOutcomeV1.Found, balances, null, readAtUtc, stockDetail);
+        DateTimeOffset? readAtUtc = null, AccountingStockValueDetailV1? stockDetail = null,
+        IReadOnlyList<AccountingSubledgerLateAcceptanceV1>? lateAcceptances = null) =>
+        new(AccountingSubledgerReadOutcomeV1.Found, balances, null, readAtUtc, stockDetail, lateAcceptances);
 
     /// <summary>An unreadable stock value that still shows the owner's parts it could tell (information only).</summary>
     public static AccountingSubledgerReadAnswerV1 UnavailableStock(string reason, DateTimeOffset readAtUtc,
@@ -191,6 +219,7 @@ public static class AccountingSubledgerReconciliationStatusesV1
 /// only when neither the ledger nor the row names one. <see cref="ValuationBasis"/> says how the sub-ledger side was read
 /// (<see cref="AccountingSubledgerValuationBasesV1"/>); a <c>Current</c> line compares the ledger through <c>asOf</c>
 /// with the owner's value at <see cref="SubledgerReadAtUtc"/> (null when the owner gave no figure).
+/// <see cref="LateAcceptance"/> is the party line's explanatory note (M1c), null when there is nothing to explain.
 /// </summary>
 public sealed record AccountingSubledgerReconciliationLineV1(
     string SubledgerKind,
@@ -205,7 +234,8 @@ public sealed record AccountingSubledgerReconciliationLineV1(
     string? UnavailableReason,
     string ValuationBasis,
     DateTimeOffset? SubledgerReadAtUtc,
-    AccountingStockValueDetailV1? StockDetail);
+    AccountingStockValueDetailV1? StockDetail,
+    AccountingSubledgerLateAcceptanceNoteV1? LateAcceptance);
 
 public sealed record AccountingSubledgerReconciliationSummaryV1(int EqualCount, int DifferenceCount, int UnavailableCount);
 
@@ -304,7 +334,8 @@ public sealed class AccountingSubledgerReconciliationServiceV1(
             if (answer is null || answer.Outcome == AccountingSubledgerReadOutcomeV1.Found
                 && (answer.Balances.Any(balance => balance.CurrencyId == Guid.Empty)
                     || (group.Key.SubledgerKind == AccountingSubledgerKindsV1.Stock) != answer.ReadAtUtc.HasValue)
-                || answer.StockDetail is not null && group.Key.SubledgerKind != AccountingSubledgerKindsV1.Stock)
+                || answer.StockDetail is not null && group.Key.SubledgerKind != AccountingSubledgerKindsV1.Stock
+                || answer.LateAcceptances is { } late && !ValidLateAcceptances(group.Key.SubledgerKind, answer.Outcome, late))
             {
                 answer = AccountingSubledgerReadAnswerV1.Unavailable(AccountingSubledgerUnavailableReasonsV1.OwnerUnavailable);
             }
@@ -337,6 +368,13 @@ public sealed class AccountingSubledgerReconciliationServiceV1(
         return new(AccountingApiStatus.Ok, new AccountingSubledgerReconciliationReportV1(asOf, lines, summary, receipt), false,
             null);
     }
+
+    /// <summary>A note only on a Found party answer: one entry per known currency, each naming at least one item.</summary>
+    private static bool ValidLateAcceptances(string kind, AccountingSubledgerReadOutcomeV1 outcome,
+        IReadOnlyList<AccountingSubledgerLateAcceptanceV1> late) =>
+        kind == AccountingSubledgerKindsV1.Party && outcome == AccountingSubledgerReadOutcomeV1.Found
+        && late.All(note => note is not null && note.CurrencyId != Guid.Empty && note.ItemCount > 0)
+        && late.Select(note => note.CurrencyId).Distinct().Count() == late.Count;
 
     /// <summary>The comparison of one (kind, scope): pure, deterministic, exact.</summary>
     public static IReadOnlyList<AccountingSubledgerReconciliationLineV1> Compare(
@@ -404,7 +442,7 @@ public sealed class AccountingSubledgerReconciliationServiceV1(
             return [new AccountingSubledgerReconciliationLineV1(kind, scopeId, currency,
                 [.. applying.Select(account => account.AccountId)], [.. applying.Select(account => account.AccountCode)],
                 Text(0m), Text(0m), Text(0m), AccountingSubledgerReconciliationStatusesV1.Equal, null, basis, answer.ReadAtUtc,
-                answer.StockDetail)];
+                answer.StockDetail, Note(answer, currency))];
         }
 
         foreach (var currency in mizan.Keys.Union(subledger.Keys).Order())
@@ -417,11 +455,21 @@ public sealed class AccountingSubledgerReconciliationServiceV1(
                 [.. applying.Select(account => account.AccountId)], [.. applying.Select(account => account.AccountCode)],
                 Text(ledgerAmount), Text(subledgerAmount), Text(difference),
                 difference == 0m ? AccountingSubledgerReconciliationStatusesV1.Equal : AccountingSubledgerReconciliationStatusesV1.Difference,
-                null, basis, answer.ReadAtUtc, answer.StockDetail));
+                null, basis, answer.ReadAtUtc, answer.StockDetail, Note(answer, currency)));
         }
 
         return lines;
     }
+
+    /// <summary>
+    /// The late-acceptance note of a Found party line's currency (M1c): the owner's recorded count and net amount, shown as
+    /// told; null when the owner noted nothing in that currency. Never added to a figure.
+    /// </summary>
+    private static AccountingSubledgerLateAcceptanceNoteV1? Note(AccountingSubledgerReadAnswerV1 answer, Guid? currency) =>
+        currency is { } id && answer.LateAcceptances?.FirstOrDefault(note => note.CurrencyId == id) is { } late
+            ? new AccountingSubledgerLateAcceptanceNoteV1(AccountingSubledgerNoteCodesV1.PartyLateAcceptance, late.ItemCount,
+                Text(late.Amount))
+            : null;
 
     private static AccountingSubledgerReconciliationLineV1 Unavailable(string kind, Guid? scopeId, Guid? currency,
         IReadOnlyList<AccountingSubledgerControlAccountRecordV1> applying, string? trialBalanceText, string reason,
@@ -429,7 +477,7 @@ public sealed class AccountingSubledgerReconciliationServiceV1(
         new(kind, scopeId, currency, [.. applying.Select(account => account.AccountId)],
             [.. applying.Select(account => account.AccountCode)], trialBalanceText, null, null,
             AccountingSubledgerReconciliationStatusesV1.Unavailable, reason, basis,
-            answer.StockDetail is null ? null : answer.ReadAtUtc, answer.StockDetail);
+            answer.StockDetail is null ? null : answer.ReadAtUtc, answer.StockDetail, null);
 
     private static int KindOrder(string kind)
     {
@@ -476,7 +524,7 @@ public sealed class AccountingSubledgerReconciliationServiceV1(
             canonical.Append("sl|").Append(kind).Append('|').Append(scope?.ToString("D") ?? "*").Append('|')
                 .Append(answer.Outcome.ToString()).Append('|').Append(answer.Reason ?? "-").Append('|')
                 .Append(answer.ReadAtUtc?.UtcDateTime.ToString("O", CultureInfo.InvariantCulture) ?? "-").Append('|')
-                .Append(Detail(answer.StockDetail));
+                .Append(Detail(answer.StockDetail)).Append('|').Append(Late(answer.LateAcceptances));
             foreach (var balance in answer.Balances.OrderBy(balance => balance.CurrencyId))
             {
                 canonical.Append('|').Append(balance.CurrencyId.ToString("D")).Append(':').Append(Text(balance.Amount));
@@ -494,7 +542,8 @@ public sealed class AccountingSubledgerReconciliationServiceV1(
                 .Append(line.Difference ?? "-").Append('|').Append(line.Status).Append('|').Append(line.UnavailableReason ?? "-")
                 .Append('|').Append(line.ValuationBasis).Append('|')
                 .Append(line.SubledgerReadAtUtc?.UtcDateTime.ToString("O", CultureInfo.InvariantCulture) ?? "-").Append('|')
-                .Append(Detail(line.StockDetail))
+                .Append(Detail(line.StockDetail)).Append('|')
+                .Append(line.LateAcceptance is { } note ? $"{note.Code}:{note.ItemCount.ToString(CultureInfo.InvariantCulture)}:{note.Amount}" : "-")
                 .Append('\n');
         }
 
@@ -530,6 +579,12 @@ public sealed class AccountingSubledgerReconciliationServiceV1(
 
     /// <summary>The reconciliation's exact decimal text (the trial balance's), for an owner adapter's detail figures.</summary>
     public static string AmountText(decimal value) => Text(value);
+
+    private static string Late(IReadOnlyList<AccountingSubledgerLateAcceptanceV1>? late) =>
+        late is null || late.Count == 0
+            ? "-"
+            : "late{" + string.Join(',', late.OrderBy(note => note.CurrencyId).Select(note =>
+                note.CurrencyId.ToString("D") + ":" + note.ItemCount.ToString(CultureInfo.InvariantCulture) + ":" + Text(note.Amount))) + "}";
 
     private static string Detail(AccountingStockValueDetailV1? detail)
     {

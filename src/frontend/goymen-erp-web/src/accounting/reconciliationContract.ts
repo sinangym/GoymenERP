@@ -42,6 +42,13 @@ export interface StockValueDetail {
   readonly parallelValuations: readonly StockValuation[]
 }
 
+/** M1c: the party line's explanation of a difference (invoices accepted after asOf); it never changes a figure. */
+export interface LateAcceptanceNote {
+  readonly code: 'party_late_acceptance'
+  readonly itemCount: number
+  readonly amount: string
+}
+
 export interface ReconciliationLine {
   readonly subledgerKind: SubledgerKind
   readonly scopeId: string | null
@@ -56,6 +63,7 @@ export interface ReconciliationLine {
   readonly valuationBasis: ValuationBasis
   readonly subledgerReadAtUtc: string | null
   readonly stockDetail: StockValueDetail | null
+  readonly lateAcceptance: LateAcceptanceNote | null
 }
 
 export interface ReconciliationReport {
@@ -97,7 +105,8 @@ export const SUBLEDGER_KINDS: readonly SubledgerKind[] = ['Party', 'Bank', 'Cash
 
 const REPORT_KEYS = ['asOf', 'lines', 'summary', 'receipt'] as const
 const LINE_KEYS = ['subledgerKind', 'scopeId', 'currencyId', 'accountIds', 'accountCodes', 'trialBalance', 'subledger',
-  'difference', 'status', 'unavailableReason', 'valuationBasis', 'subledgerReadAtUtc', 'stockDetail'] as const
+  'difference', 'status', 'unavailableReason', 'valuationBasis', 'subledgerReadAtUtc', 'stockDetail', 'lateAcceptance'] as const
+const LATE_ACCEPTANCE_KEYS = ['code', 'itemCount', 'amount'] as const
 const SUMMARY_KEYS = ['equalCount', 'differenceCount', 'unavailableCount'] as const
 const RECEIPT_KEYS = ['sourceId', 'sourceVersion', 'companyId', 'actorId', 'serverAsOfUtc'] as const
 const DETAIL_KEYS = ['compared', 'roundedTotal', 'scale', 'parallelValuations'] as const
@@ -178,6 +187,14 @@ function decodeDetail(value: unknown): StockValueDetail | null {
   return { compared, roundedTotal: value.roundedTotal as string | null, scale, parallelValuations: parallel as StockValuation[] }
 }
 
+function decodeLateAcceptance(value: unknown): LateAcceptanceNote | null {
+  if (!record(value) || !exactKeys(value, LATE_ACCEPTANCE_KEYS) || value.code !== 'party_late_acceptance'
+    || !decimal(value.amount)) return null
+  const itemCount = count(value.itemCount)
+  if (itemCount === null || itemCount < 1) return null
+  return { code: 'party_late_acceptance', itemCount, amount: value.amount }
+}
+
 function decodeLine(value: unknown): ReconciliationLine | null {
   if (!record(value) || !exactKeys(value, LINE_KEYS) || !isKind(value.subledgerKind)) return null
   const kind = value.subledgerKind
@@ -207,7 +224,11 @@ function decodeLine(value: unknown): ReconciliationLine | null {
   if (kind === 'Stock' && value.status !== 'Unavailable' && value.subledgerReadAtUtc === null) return null
   const stockDetail = value.stockDetail === null ? null : decodeDetail(value.stockDetail)
   if (value.stockDetail !== null && stockDetail === null) return null
-  return { ...(value as unknown as ReconciliationLine), stockDetail }
+  // Only a compared party line carries the note (the owner gave figures); it is never on another kind.
+  const lateAcceptance = value.lateAcceptance === null ? null : decodeLateAcceptance(value.lateAcceptance)
+  if (value.lateAcceptance !== null
+    && (lateAcceptance === null || kind !== 'Party' || value.status === 'Unavailable')) return null
+  return { ...(value as unknown as ReconciliationLine), stockDetail, lateAcceptance }
 }
 
 export function decodeReconciliationReport(value: unknown, asOf: string, companyId: string): ReconciliationReport | null {

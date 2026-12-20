@@ -174,6 +174,12 @@ function ReportResult({ report, companyId }: { readonly report: ReconciliationRe
           <tbody>{report.lines.map((line, index) => <LineRow key={index} line={line} />)}</tbody>
         </table>
       </div>
+      {report.lines.map((line, index) => (line.lateAcceptance === null ? null : (
+        <p key={`late-${index}`} className={styles.noticeWarn} role="note">
+          {KIND_LABEL[line.subledgerKind]} {line.currencyId === null ? '' : shortRef(line.currencyId)}:{' '}
+          {T.lateAcceptance(report.asOf, line.lateAcceptance.itemCount, formatSignedDecimalTr(line.lateAcceptance.amount))}
+        </p>
+      )))}
       {report.lines.map((line, index) => (line.stockDetail === null ? null : <StockDetail key={`stock-${index}`} line={line} />))}
       <dl>
         <dt>{T.evidence}</dt><dd className={styles.mono}>{report.receipt.sourceVersion}</dd>

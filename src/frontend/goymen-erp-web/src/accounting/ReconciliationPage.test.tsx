@@ -7,6 +7,7 @@ import { clearPendingControlAccountCommands } from './pendingReconciliationComma
 import {
   approvedControlAccount,
   controlAccount,
+  lateAcceptance,
   partyLine,
   reconciliationReport,
   RECON_ACTOR,
@@ -107,6 +108,16 @@ describe('Mutabakat — fark raporu (SENTETIK)', () => {
     expect(screen.getByRole('note').textContent).toContain('2026-12-20T09:30:00+00:00')
     expect(screen.getByText(RECON_HASH)).toBeTruthy()
     expect(screen.getByText(T.summary(1, 1, 1))).toBeTruthy()
+  })
+
+  it('shows the server late-acceptance note on the party line without changing its difference', async () => {
+    install(() => json(reconciliationReport([partyLine({ lateAcceptance: lateAcceptance({ itemCount: 2, amount: '1250.5' }) })])))
+    mount()
+    await runReport()
+    const note = await screen.findByRole('note')
+    expect(note.textContent).toContain(T.lateAcceptance('2026-11-30', 2, '1.250,5'))
+    const table = screen.getByRole('table', { name: new RegExp(T.tableCaption) })
+    expect(within(within(table).getAllByRole('row')[1]).getByText('30')).toBeTruthy()
   })
 
   it('shows an empty report as no data, not as an error', async () => {

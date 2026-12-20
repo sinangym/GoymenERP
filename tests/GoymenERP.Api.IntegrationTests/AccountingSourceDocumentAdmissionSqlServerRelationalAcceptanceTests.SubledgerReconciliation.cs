@@ -117,7 +117,13 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         Assert.Equal(new AccountingSubledgerReconciliationSummaryV1(3, 0, 0), booked.Report.Summary);
         Assert.Matches("^sha256:[0-9A-F]{64}$", booked.Report.Receipt.SourceVersion);
         Assert.NotEqual(unbooked.Report.Receipt.SourceVersion, booked.Report.Receipt.SourceVersion);
-        await AssertReconciliationExportIsTheReportAsync(run, booked.Report, today);
+        // The file, read independently of its writer: three rows written here by hand (order-free), nothing else.
+        await AssertReconciliationExportIsTheReportAsync(run, booked.Report, today,
+        [
+            $"Cari,,{invoice.CurrencyId:D},120.01,1440,1440,0,Eşit,,Tarihli,,,,,,,,,,{Receivable120:D}",
+            $"Cari,,{lira:D},120.01,-30,-30,0,Eşit,,Tarihli,,,,,,,,,,{Receivable120:D}",
+            $"Banka,{FinanceBank:D},{lira:D},102.01,30,30,0,Eşit,,Tarihli,,,,,,,,,,{Bank102:D}",
+        ]);
 
         // A second collection of 20 without a voucher: the party group differs by exactly its amount.
         await RecordReceiptAsync(run, lira, "20.00");
@@ -298,7 +304,7 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
     /// 400 and a user without the read name gets the same 403 as the JSON read.
     /// </summary>
     private static async Task AssertReconciliationExportIsTheReportAsync(Run run, AccountingSubledgerReconciliationReportV1 report,
-        DateOnly asOf)
+        DateOnly asOf, IReadOnlyList<string> expectedRows)
     {
         var day = asOf.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
         using var reader = run.Client(ReconciliationReader, CompanyA);
@@ -313,13 +319,25 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         var actual = await csv.Content.ReadAsByteArrayAsync();
         Assert.Equal(Lines(expected.Content), Lines(actual));
         Assert.Contains(report.Receipt.SourceVersion, Encoding.UTF8.GetString(actual), StringComparison.Ordinal);
+        // Independent of the writer: the header and data rows as written by hand, the evidence lines after a blank line.
+        var csvLines = ReconciliationExportFileReader.CsvLines(actual);
+        Assert.Equal(ReconciliationCsvHeader, csvLines[0]);
+        Assert.Equal(expectedRows.Order(StringComparer.Ordinal), csvLines.Skip(1).Take(expectedRows.Count).Order(StringComparer.Ordinal));
+        Assert.Equal(string.Empty, csvLines[expectedRows.Count + 1]);
+        Assert.Contains($"Kanıt özeti,{report.Receipt.SourceVersion}", csvLines);
+        Assert.Contains($"Mutabakat tarihi,{day}", csvLines);
 
         using var xlsx = await reader.GetAsync($"{ReconciliationPath}/export?asOf={day}&format=xlsx");
         Assert.Equal(HttpStatusCode.OK, xlsx.StatusCode);
         Assert.Equal(Endpoints.AccountingSubledgerReconciliationExportV1.XlsxMediaType, xlsx.Content.Headers.ContentType?.MediaType);
-        var workbook = await xlsx.Content.ReadAsByteArrayAsync();
-        Assert.Equal((byte)'P', workbook[0]);
-        Assert.Equal((byte)'K', workbook[1]);
+        // The workbook opened as a zip: every hand-written CSV row is the same row of sheet1.xml, cell by cell.
+        var cells = ReconciliationExportFileReader.XlsxCells(await xlsx.Content.ReadAsByteArrayAsync());
+        var sheetRows = Enumerable.Range(2, expectedRows.Count)
+            .Select(row => string.Join(',', Enumerable.Range(0, 20).Select(column =>
+                cells.GetValueOrDefault($"{(char)('A' + column)}{row}", string.Empty))))
+            .Order(StringComparer.Ordinal);
+        Assert.Equal(expectedRows.Order(StringComparer.Ordinal), sheetRows);
+        Assert.Equal([report.Receipt.SourceVersion], ReconciliationExportFileReader.LabelValues(cells, "Kanıt özeti"));
 
         using (var foreignFormat = await reader.GetAsync($"{ReconciliationPath}/export?asOf={day}&format=pdf"))
         {
@@ -330,6 +348,12 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         using var refused = await manager.GetAsync($"{ReconciliationPath}/export?asOf={day}&format=csv");
         Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
     }
+
+    /// <summary>The exported header, written by hand (İP-08 / M2 column order).</summary>
+    private const string ReconciliationCsvHeader =
+        "Alt defter türü,Banka/kasa hesabı,Para birimi,Kontrol hesapları,Mizan,Alt defter,Fark,Durum,Neden,Değerleme dayanağı,"
+        + "Alt defter okunma anı (UTC),Stok elde,Stok dışarıda,Stok yolda,Stok tam değer,Stok karşılaştırılan değer,"
+        + "Paralel değerleme (bilgi),Geç kabul edilen fatura sayısı,Geç kabul edilen fatura tutarı,Kontrol hesabı kimlikleri";
 
     private static async Task MigrateFinanceAsync(Run run, Guid bankCurrency)
     {
@@ -432,7 +456,7 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
     /// A second approved catalog (SENTETIK): the first plan's accounts plus a bank account 102, and a posting rule for
     /// exactly this recorded collection (bank debit, receivable credit). Nothing here is a company's real mapping.
     /// </summary>
-    private static async Task ActivateReceiptCatalogAsync(Run run, Guid currency, RecordedReceipt receipt)
+    private static async Task ActivateReceiptCatalogAsync(Run run, Guid currency, RecordedReceipt receipt, string extraAccounts = "")
     {
         const string planUser = TestUsers.GroupAdmin;
         await run.GrantAsync(planUser, ApprovedAccountingSourceCatalogPermissionNamesV1.Prepare,
@@ -448,7 +472,8 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
             + $"{Expense770:D},770.01,SENTETIK hizmet\n"
             + $"{VatInput191:D},191.01,SENTETIK indirilecek kdv\n"
             + $"{Withholding360:D},360.01,SENTETIK tevkifat\n"
-            + $"{Bank102:D},102.01,SENTETIK bankalar\n");
+            + $"{Bank102:D},102.01,SENTETIK bankalar\n"
+            + extraAccounts);
         string Rule(string key, string side, Guid account) =>
             $"{receipt.Id:D},{NormalJournalSourceKindsV1.RecordedManualReceipt},{receipt.Version},{receipt.ProfileId},"
             + $"{receipt.ProfileVersion},{currency:D},receipt,rule-v1,{key},{side},{account:D}\n";

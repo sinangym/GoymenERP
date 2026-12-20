@@ -335361,6 +335361,30 @@
           }
         }
       },
+      "AccountingSubledgerLateAcceptanceNoteV1": {
+        "required": [
+          "code",
+          "itemCount",
+          "amount"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "itemCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "amount": {
+            "type": "string"
+          }
+        }
+      },
       "AccountingSubledgerReconciliationLineV1": {
         "required": [
           "subledgerKind",
@@ -335375,7 +335399,8 @@
           "unavailableReason",
           "valuationBasis",
           "subledgerReadAtUtc",
-          "stockDetail"
+          "stockDetail",
+          "lateAcceptance"
         ],
         "type": "object",
         "properties": {
@@ -335453,6 +335478,16 @@
               },
               {
                 "$ref": "#/components/schemas/AccountingStockValueDetailV1"
+              }
+            ]
+          },
+          "lateAcceptance": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AccountingSubledgerLateAcceptanceNoteV1"
               }
             ]
           }
