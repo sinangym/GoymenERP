@@ -453,3 +453,4 @@ Sinan'ın kararı: işi kalmayan oturumlar kapatılsın; Orchestration ana koord
   - #1503 f198a8b5: S19, A-P1 guard, paylaşılan P2 ve P3'ler. Yerel koşular: Finance 3332/3332, vitest 1546/1546, mimari 421/424 (3 kırmızı tabanda var).
   - Fiş okuma dilimi 5e45c5a: f198a8b5'in normal merge'ü. Documents 279/279.
 - 20.07 [İ] İki push için tek seferlik onay verildi: ileri push, PR yorumu yok, fiş okuma dilimine PR yok. İnceleme kapsamı Masraf'a soruldu.
+- 20.09 [KA] S15 dfd849c5, delta incelemesi B: CHANGES. Aynı P2 bulundu (idempotency sözleşmesinde 422 yok). İki P3 var; P3-2 (ölü RemainderBlocked sabiti) A'ya iletildi. 409/422 kod listeleri iki incelemede de doğru bulundu.
