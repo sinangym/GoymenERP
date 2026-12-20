@@ -9,7 +9,7 @@ Orchestration tutar. Son güncelleme 20 Aralık 2026 ~14.15 UTC. Sınır: toplam
 | #1477 | a0bd4214 | açık | — | R10 tekil onay | — |
 | #1497 | 72e9a355 | açık | tam ×2 (72e9a355) | R10 tekil onay | — |
 | #1499 | 6e0e1487 | açık | — | üç seçimin kart dayanağı yok | — |
-| K1c dalı | uzak 6c5e2bde, yerel 8a1cb9e9 (migration) | PR yok | 6c5e2bde: B CHANGES; 8a1cb9e9 iki tam K3 sürüyor | inceleme sonucu | #1499 |
+| K1c dalı | uzak 6c5e2bde, yerel 8a1cb9e9 (migration) | PR yok | 8a1cb9e9: iki tam K3 APPROVE (rk1c2-a, rk1c2-b), THROW 52675 tek | S27 atfı + P3 commit'i, iki K3 delta incelemesi; push onayla | #1499 |
 | m3b | yerel 1bb2e6f9 → düzeltme | PR yok | A CHANGES (şema P2), B onay | yeni baş iki tam K3 | #1502 e75510a2 |
 | m3c | yerel 9d917a25 | PR yok | A onay; B REQUEST-CHANGES (P1 FinalizePurchaseIncomingInvoiceV1 → [S,P], M3 uygulaması) | düzeltme sonrası yeni head için iki tam K3; push onayı bende | m3b |
 | #1500 | b023e087 | CI kırmızı (RecordFirst ×5, tren payı) | tam ×2 (6430866479, 6430872842) | tren head yeşil CI | #1445 |
