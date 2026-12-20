@@ -466,3 +466,7 @@ Sinan'ın kararı: işi kalmayan oturumlar kapatılsın; Orchestration ana koord
 - 20.12 [İ] Dört bağımsız salt-okur K3 incelemesi başlatıldı:
   - #1503 delta ×2, aralık 4c167ae0..f198a8b5. Önceki A-CHANGES/B-APPROVE bulgularının kapandığı kontrol ediliyor; S19 da kapsamda.
   - Fiş okuma dilimi tam ×2, aralık f198a8b5..5e45c5a.
+- 20.09 [İ] THROW kodları ayrıldı (taramayı Masraf yaptı):
+  - 52616: Settings AddEmployeeAdvancePolicy.
+  - 52617: Finance AddEmployeeAdvances.
+  - Ayrılı kodların listesi: 52610 (S9a), 52611 (S26a), 52615 (masraf onayı), 52616, 52617, 52675 (K1c).
