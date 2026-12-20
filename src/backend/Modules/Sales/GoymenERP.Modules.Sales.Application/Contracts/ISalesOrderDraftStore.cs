@@ -472,9 +472,14 @@ public interface ISalesOrderDraftStore
     /// all. The approval axis, the revision, the slices and the commercial columns never move (checked). The command must be one
     /// of <see cref="SalesDraftCommands.IsRemainderCommand"/>.
     /// </summary>
+    /// <remarks>S15 (Sinan, 20 Dec 2026; AG-058-41, SAT-D314/D315, KLN-D28): with <paramref name="withinTransaction"/> the
+    /// owner's future-supply release runs in the SAME SQL transaction after the domain decided and before the single save — the
+    /// remainder decision boundary's transaction when one is open (under a savepoint, so a refused release leaves no owner write
+    /// behind even when the boundary commits the key's terminal answer), else the store's own. A refusal saves nothing.</remarks>
     Task<SalesDraftStateResult?> ChangeRemainderAsync(SalesDraftWriteEnvelope envelope, string requestHash, string commandName,
         Guid draftId, Func<SalesOrderDraft, DateTimeOffset, RemainderChangeFacts> mutate, SalesDraftStateAudit audit,
-        Func<SalesOrderDraft, CancellationToken, Task> beforeWrite, CancellationToken cancellationToken = default);
+        Func<SalesOrderDraft, CancellationToken, Task> beforeWrite, CancellationToken cancellationToken = default,
+        Func<SalesOrderDraft, System.Data.IDbTransaction, CancellationToken, Task>? withinTransaction = null);
 
     Task<SalesOrderDraft?> FindDraftAsync(Guid draftId, CancellationToken cancellationToken = default);
 

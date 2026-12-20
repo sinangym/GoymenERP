@@ -1901,12 +1901,15 @@ public sealed partial class SalesStore(
     /// </summary>
     public async Task<SalesDraftStateResult?> ChangeRemainderAsync(SalesDraftWriteEnvelope envelope, string requestHash, string commandName,
         Guid draftId, Func<SalesOrderDraft, DateTimeOffset, RemainderChangeFacts> mutate, SalesDraftStateAudit audit,
-        Func<SalesOrderDraft, CancellationToken, Task> beforeWrite, CancellationToken cancellationToken = default)
+        Func<SalesOrderDraft, CancellationToken, Task> beforeWrite, CancellationToken cancellationToken = default,
+        Func<SalesOrderDraft, System.Data.IDbTransaction, CancellationToken, Task>? withinTransaction = null)
     {
         RequireNoForeignReturnOrSelectedReadMutation();
         ArgumentNullException.ThrowIfNull(mutate);
         ArgumentNullException.ThrowIfNull(audit);
         ArgumentNullException.ThrowIfNull(beforeWrite);
+        if (withinTransaction is not null && commandName != SalesDraftCommands.ApproveRemainderChangeV1)
+            throw new ArgumentException("Only an approved remainder change releases future demand.", nameof(withinTransaction));
         RequireEnvelope(envelope);
         RequireHash(requestHash);
         if (ownedCustomerReturnDecision is not null || contractDiscountDecisionReadFence is not null)
@@ -1998,6 +2001,37 @@ public sealed partial class SalesStore(
         if (!consistent)
         {
             throw new InvalidOperationException("Kalan değişikliği tam olarak bir sürüm ilerletir; onay eksenini, revizyonu ve başka satırı değiştirmez.");
+        }
+
+        // S15: the owner's release in the same SQL transaction, after the domain decided and before anything is staged.
+        await using var ownTransaction = withinTransaction is null || ownedRemainderDecision is not null
+            ? null : await BeginCancellationTransactionAsync(cancellationToken);
+        if (withinTransaction is not null)
+        {
+            if (ownTransaction is not null)
+            {
+                await withinTransaction(draft, ownTransaction.GetDbTransaction(), cancellationToken);
+            }
+            else
+            {
+                await RemainderDecisionReadFenceAsync(cancellationToken);
+                var boundary = dbContext.Database.CurrentTransaction
+                    ?? throw new InvalidOperationException("Satır kalanı kararı sınırı açık bir SQL işlemi taşımıyor; hiçbir şey kaydedilmedi.");
+                // The boundary commits a recorded terminal answer: a refused release is rolled back to here first, so no owner
+                // write of this attempt survives beside it.
+                await boundary.CreateSavepointAsync(RemainderReleaseSavepoint, cancellationToken);
+                try
+                {
+                    await withinTransaction(draft, boundary.GetDbTransaction(), cancellationToken);
+                }
+                catch
+                {
+                    await boundary.RollbackToSavepointAsync(RemainderReleaseSavepoint, CancellationToken.None);
+                    throw;
+                }
+
+                await RemainderDecisionReadFenceAsync(cancellationToken);
+            }
         }
 
         var request = facts!.Request;
@@ -2093,8 +2127,12 @@ public sealed partial class SalesStore(
             envelope.IdempotencyKey));
         if (ownedRemainderDecision is not null) await SaveRemainderDecisionAsync(cancellationToken);
         else await SaveAsync(cancellationToken);
+        if (ownTransaction is not null) await ownTransaction.CommitAsync(cancellationToken);
         return new SalesDraftStateResult(draft, SalesDraftWriteOutcome.Recorded, envelope.CorrelationId.Trim());
     }
+
+    /// <summary>S15: the savepoint a remainder approval's future-supply release rolls back to inside the decision boundary.</summary>
+    private const string RemainderReleaseSavepoint = "SalesRemainderRelease";
 
     /// <summary>The audit picture of the lines' remainders: every line's quantity text and remainder state, and the version.</summary>
     private static object Remainders(SalesOrderDraft draft) => new

@@ -19,9 +19,10 @@ namespace GoymenERP.Modules.Sales.Application;
 /// (<see cref="ISalesOrderLoadingReadPortV1"/>: loaded ≥ shipped ≥ delivered in the order unit) — read afresh at the request
 /// AND at the approval: a line is never reduced below what is delivered or already loaded. An owner that is not composed or
 /// cannot answer is 503 (nothing changes on an unread floor).</item>
-/// <item><b>Allocations (fail-closed):</b> a reduction that would leave an ACTIVE Inventory allocation reserving more than the
-/// line still needs (kg: active kg &gt; new quantity − shipped; a count line: any active allocation) is refused, recorded
-/// (409 <c>sales_remainder_blocked</c>): Sales releases nothing — the user resizes or releases it in Inventory.</item>
+/// <item><b>Allocations</b> (S15, Sinan 20 Dec 2026; SAT-D314/D315): an allocation never refuses the request or the decision.
+/// An approved reduction releases, in the SAME SQL transaction, the future-supply allocation the line no longer needs (open =
+/// new quantity − shipped); a release the owner refuses (a physical allocation: PhysicalReleaseUnavailable) or cannot make
+/// leaves the approval undone. <c>sales_remainder_blocked</c> is no longer answered here.</item>
 /// <item><b>Ordering</b> (the quantity revision's): fence → version shape → the key's replay (§4/§7; asks no owner) → the
 /// store reads the draft → fence → the domain's own preconditions (a stale, wrong-state or duplicate command asks no owner) →
 /// each owner (fence after each) → blockers → last fence → ONE save. Nothing is measured after the commit (S03). A replay
@@ -84,8 +85,7 @@ public sealed partial class SalesDraftService
                     draft.RequireRemainderChangeable(expectedVersion, request.LineId, request.Reason);
                     var line = draft.Lines.Single(candidate => candidate.Id == request.LineId);
                     floor = await ReadRemainderFloorAsync(scope, permission, draft, line, writeCancellationToken);
-                    await RequireAllocationsFitAsync(scope, permission, draft, line, kind == RemainderChangeKind.Cancel ? floor.Loaded : quantity!.Value,
-                        floor, writeCancellationToken);
+                    // S15 / SAT-D314: an allocation never refuses the request; the approval releases what the line no longer needs.
                     // The last fence that can still prevent the write; none after the commit (ORG #321 P3-1).
                     scope = await RequireStillAsync(scope, permission, writeCancellationToken);
                 }, cancellationToken);
@@ -164,6 +164,7 @@ public sealed partial class SalesDraftService
             : new SalesDraftStateAudit("sales.order-draft.remainder-change-rejected.v1", "RejectRemainderChange",
                 "Satır kalanı değişikliği reddedildi; satır değişmedi");
         RemainderFloor? floor = null;
+        decimal? quantityBefore = null;
 
         SalesDraftStateResult? result;
         try
@@ -187,12 +188,27 @@ public sealed partial class SalesDraftService
                     {
                         var line = draft.Lines.Single(candidate => candidate.Id == pending.Request.LineId);
                         floor = await ReadRemainderFloorAsync(scope, permission, draft, line, writeCancellationToken);
-                        var target = pending.Request.Kind == RemainderChangeKind.Cancel ? floor.Loaded : pending.Request.RequestedQuantity!.Value;
-                        await RequireAllocationsFitAsync(scope, permission, draft, line, target, floor, writeCancellationToken);
+                        quantityBefore = line.Quantity.Value;
                     }
 
                     scope = await RequireStillAsync(scope, permission, writeCancellationToken);
-                }, cancellationToken);
+                }, cancellationToken,
+                approving ? (draft, transaction, token) => ReleaseRemainderDemandAsync(scope, permission, envelope, draft, changeNo,
+                    quantityBefore!.Value, floor!, transaction, token) : null);
+        }
+        catch (SalesFutureAllocationReleaseException exception) when (exception.Terminal)
+        {
+            // S15 / SAT-D315 (5): the owner's terminal refusal (e.g. a physical allocation it cannot release yet:
+            // PhysicalReleaseUnavailable) is the key's recorded answer; the approval is not completed and nothing is released.
+            throw await TerminalAsync(scope, permission, envelope, requestHash, new SalesDraftTerminalRefusal(
+                exception.Status is 409 or 422 ? exception.Status : 409, exception.Code,
+                [new(FutureSupplyAllocationsField, exception.Code)]), cancellationToken, commandName, draftId);
+        }
+        catch (SalesFutureAllocationReleaseException exception)
+        {
+            // An owner that cannot answer now: nothing is decided, released or recorded; the same key asks again.
+            throw new SalesDraftServiceException(exception.Status is 409 or 503 ? exception.Status : 503,
+                exception.Code, [new(FutureSupplyAllocationsField, exception.Code)]);
         }
         catch (Exception exception) when (exception is not SalesDraftServiceException && IsRemainderRefusal(exception))
         {
@@ -261,11 +277,6 @@ public sealed partial class SalesDraftService
 
     // ---- helpers ------------------------------------------------------------------------------------------------------
 
-    private sealed class RemainderBlocked(string source) : Exception
-    {
-        public string BlockingSource { get; } = source;
-    }
-
     private static long ExpectedVersion(string text) =>
         long.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var version) && version >= 1
             ? version
@@ -289,38 +300,49 @@ public sealed partial class SalesDraftService
     }
 
     /// <summary>
-    /// A REDUCTION must not leave an active allocation reserving more than the line still needs: for a kilogram line the
-    /// active kilograms may not exceed (new quantity − shipped); for a count line any active allocation blocks (kilograms and
-    /// pieces are never compared). An increase asks no allocation owner. An owner that cannot answer is 503.
+    /// S15 (Sinan, 20 Dec 2026; AG-058-41, SAT-D314/D315, KLN-D28 (4), KLN-D65): an approved REDUCTION of a line's remainder
+    /// releases, in the same SQL transaction as the decision, the future-supply allocation the line no longer needs. The line's
+    /// new open demand is its new quantity − shipped (the decision's floor): 100 kg with 40 shipped and 60 allocated, reduced to
+    /// 80 → open 40, 20 released; the whole remainder cancelled (new quantity = loaded = 40) → open 0, 60 released. The owner
+    /// (the host participant, the accepted revision's same <see cref="ISalesOrderFutureDemandReductionParticipantV1"/>) releases
+    /// the excess latest supply first and a physical allocation only last (SAT-D315); a physical release it cannot make yet is
+    /// its terminal PhysicalReleaseUnavailable. An increase asks no owner. An owner that is not composed refuses the approval
+    /// (503, fail-closed: an allocation that cannot be released never lets the approval complete).
     /// </summary>
-    private async Task RequireAllocationsFitAsync(Scope scope, string? permission, SalesOrderDraft draft, SalesOrderDraftLine line,
-        decimal newQuantity, RemainderFloor floor, CancellationToken cancellationToken)
+    private async Task ReleaseRemainderDemandAsync(Scope scope, string? permission, SalesDraftWriteEnvelope envelope, SalesOrderDraft draft,
+        int changeNo, decimal quantityBefore, RemainderFloor floor, System.Data.IDbTransaction transaction, CancellationToken cancellationToken)
     {
-        if (newQuantity >= line.Quantity.Value)
+        var change = draft.RemainderChanges.Single(candidate => candidate.Request.ChangeNo == changeNo);
+        var line = draft.Lines.Single(candidate => candidate.Id == change.Request.LineId);
+        var quantity = line.Quantity.Value;
+        if (quantity >= quantityBefore)
         {
             return;
         }
 
-        var allocationsByLine = await ReadAllocationsAsync(scope, permission, draft, cancellationToken)
-            ?? throw new SalesDraftServiceException(503, SalesDraftProblemCodesV1.RemainderFloorUnavailable);
-        var active = allocationsByLine.GetValueOrDefault(line.Id);
-        if (active is null || active.Count == 0)
+        if (futureDemandReduction is null)
         {
-            return;
+            throw new SalesFutureAllocationReleaseException(503, SalesDraftProblemCodesV1.RevisionImpactUnavailable, false);
         }
 
-        var stillNeeded = Math.Max(0m, newQuantity - floor.Shipped);
-        if (line.Quantity.Unit != QuantityUnit.Kilogram || active.RemainingKg > stillNeeded)
+        scope = await RequireStillAsync(scope, permission, cancellationToken);
+        var open = quantity - floor.Shipped;
+        if (open < 0m)
         {
-            throw new RemainderBlocked(SalesCancellationImpactSourcesV1.ActiveAllocations);
+            throw new InvalidOperationException("Kalan onayı sevk edilenin altına inemez; açık talep eksi olamaz.");
         }
+
+        await futureDemandReduction.ReduceForAcceptedRevisionAsync(transaction, new SalesOrderFutureDemandReductionRequestV1(draft.Id,
+            draft.Revision, [new(line.Id, line.Product.ProductId, line.Product.ProductVersion, line.OrderUnit.UnitId,
+                Text(open, line.Quantity.Unit))], SalesOrderFutureDemandReductionTextsV1.RemainderChangeApproved, envelope), cancellationToken);
+        await RequireStillAsync(scope, permission, cancellationToken);
     }
 
     private static bool IsRemainderRefusal(Exception exception) =>
-        exception is SalesVersionConflictException or SalesRuleException or RemainderBlocked or ArgumentException;
+        exception is SalesVersionConflictException or SalesRuleException or ArgumentException;
 
     /// <summary>
-    /// The answer to a refusal: a stale version, a wrong state and an allocation block are the key's TERMINAL 409s (recorded,
+    /// The answer to a refusal: a stale version and a wrong state are the key's TERMINAL 409s (recorded,
     /// replayed); a rule is a 422 on its field (not recorded: the floor may move); a malformed input is 400.
     /// </summary>
     private async Task<SalesDraftServiceException> RemainderRefusalAsync(Scope scope, string? permission, SalesDraftWriteEnvelope envelope, string requestHash,
@@ -331,10 +353,6 @@ public sealed partial class SalesDraftService
             cancellationToken, commandName, draftId),
         SalesRuleException { Code: SalesRuleCodes.StateConflict } rule => await TerminalAsync(scope, permission, envelope, requestHash,
             new SalesDraftTerminalRefusal(409, SalesDraftProblemCodesV1.StateConflict, [new("remainder", rule.Code)]),
-            cancellationToken, commandName, draftId),
-        RemainderBlocked blocked => await TerminalAsync(scope, permission, envelope, requestHash,
-            new SalesDraftTerminalRefusal(409, SalesDraftProblemCodesV1.RemainderBlocked,
-                [new SalesDraftFieldError(blocked.BlockingSource, SalesCancellationImpactStatusesV1.Present)]),
             cancellationToken, commandName, draftId),
         SalesRuleException { Code: SalesRuleCodes.ApprovalReasonTooLong } rule =>
             new SalesDraftServiceException(422, SalesDraftProblemCodesV1.ApprovalReasonTooLong, [new("reason", rule.Code)]),
