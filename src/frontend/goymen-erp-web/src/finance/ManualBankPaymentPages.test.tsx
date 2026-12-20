@@ -470,6 +470,8 @@ describe('payment list continuation and narrowing (R21, AG-058-54)', () => {
     })
     const table = await screen.findByRole('table', { name: MANUAL_BANK_PAYMENT_LIST_TEXT.caption })
     expect(table.querySelectorAll('tbody tr')).toHaveLength(50)
+    // SINAN-CEVAP S21: the page names both books.
+    expect(screen.getByRole('heading', { level: 1, name: 'Giden banka ve kasa ödemeleri' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: MANUAL_BANK_PAYMENT_LIST_TEXT.more }))
     await waitFor(() => expect(table.querySelectorAll('tbody tr')).toHaveLength(51))
     expect(list.mock.calls[1][1]).toEqual({ cursor: 'SENTETIK-cursor-1', mine: false, status: null })

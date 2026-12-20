@@ -265,7 +265,7 @@ export function ManualBankPaymentListPage({
 
   return (
     <section>
-      <h1>Giden banka ödemeleri</h1>
+      <h1>{LIST.title}</h1>
       {onCreate === undefined ? null : <button type="button" onClick={onCreate}>Yeni</button>}
       <fieldset>
         <label><input type="checkbox" checked={mine} onChange={(event) => setMine(event.target.checked)} />

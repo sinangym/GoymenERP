@@ -37,6 +37,8 @@ export const MANUAL_PAYMENT_RESULT_CONFIRMATION = {
 } as const
 
 export const MANUAL_BANK_PAYMENT_LIST_TEXT = {
+  /** SINAN-CEVAP S21: the list holds bank and cash payments alike. */
+  title: 'Giden banka ve kasa ödemeleri',
   caption: 'Giden banka ve kasa ödemeleri',
   /** SINAN-CEVAP R21 (AG-058-54): server-side narrowing and continuation. */
   filter: {
