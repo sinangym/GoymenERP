@@ -378,3 +378,5 @@ Sinan'ın kararı: işi kalmayan oturumlar kapatılsın; Orchestration ana koord
 - 19.38 [B] A, kalan değişikliğine açık talep ve pay kontrolünü ekledi (2b8bb76b, Sales 3368/3368). S15 ile S16 birleşince elle çakışma çözümü gerekecek.
 - 19.40 [İ] 2b8bb76b için tek push onayı verildi. Çakışmayı A çözecek: iki dalın tam incelemelerinden sonra S15, S16 dalına normal merge ile alınacak. Merge commit'i iki delta incelemesi alacak (GOV-D1/D6).
 - 19.38 [KA] m3c f64e7fb4 iki tam K3 incelemesinden APPROVE aldı (rm3c2-a, rm3c2-b); P0–P2 yok. Mutasyon testi P1 düzeltmesini doğruladı. P3'ler ve bilinen sınır tren adayına girerken tek belge commit'inde toplanacak; o commit bir delta incelemesi alacak.
+- 19.46 [KA] m3b 4451916b iki tam K3 incelemesinden APPROVE aldı (rm3b2-a, rm3b2-b). Gerçek SQL'de 11 gövde varyantıyla denendi, bypass bulunmadı. Uçuştaki istek yarışı kabul edilmiş sınır.
+- 19.47 [İ] Mikro'ya PR'sız dört dal için push onayı verildi: m3b 4451916b, m3c f64e7fb4, K1d 674958b0, K1c 8a1cb9e9. #1502'nin PR dalına push tren-14'te tek işlem onayıyla yapılacak.
