@@ -207,3 +207,7 @@ açılmaz.
     yazdığını bildirdi. Bildirilen kapsam: yalnız container içinde yerel build, unit ve gerçek SQL koşuları; GitHub Actions,
     main ve tren işlemleri dahil değil. Gönderim migration kaydıyla aynı durumda: aktarılan kart yanıtı, doğrudan teyit
     bekliyor; KARARLAR'a işlenmedi. Teyit edilirse R12 §8 / R13 §7'deki yerel test yasağı bu kapsamda kalkar.
+
+**Düzeltme (20 Ara 10.35 UTC, R14):** §6'daki "#1093 iki dosyada kendi farkını taşıyor" gerekçesi yanlıştı. İki dosyanın
+nesneleri #1093, #1101 ve #1101 main birleşiminde aynı; tren sonradan geliştirildi. #1093'ten taşınacak eski fark yok. Yazma
+izni yine yok (R14 öneri 5 teyit bekliyor). Ayrıntı: `hazirlik/25` §7.
