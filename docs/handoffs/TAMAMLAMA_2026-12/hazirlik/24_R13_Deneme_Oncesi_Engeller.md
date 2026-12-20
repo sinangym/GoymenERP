@@ -178,3 +178,19 @@ Bu turda bu satırlar için bulgu bazında kaynak doğrulaması yapılmadı; sah
 Yerel test, derleme, tsc, lint, CI, SQL, migration, silme, baskı, rol, gerçek veri, canlı işlem yok. O-8 eksikleri,
 MRK-246/257/043/399 ve mali müşavir kararı değişmedi. Hiçbir hat P0/P1 kapanışı, iki prova ve operatör kabulü olmadan
 açılmaz.
+
+## 9. Sonraki kanıt (20 Ara 09.26–09.48 UTC; oturum bildirimleri, onay değildir)
+
+- **#1441 yazarı:** PR açmayacak. 21.02 UTC'de tren tabanı hâlâ 7040b66c ise yalnız iki kayıtlı dalı yayımlayıp tam SHA
+  bildirecek; taban değiştiyse duracak.
+- **Tren:** PR-2, geçici dal ve pin üretimi yok. ExpensePaymentRejections eksikliğini 19 Ara 19.19Z ölçümüyle doğruladı.
+- **Finans:**
+  - #1494 açıklaması düzeltildi; #1494/#1495/#1496 gövdelerine yazar/inceleyen/SHA tablosu eklendi (orkestrasyon okumadı).
+  - **Gönderim engelde:** FNS-D118 ayrı "onaya gönder" adımı olmadığını kabul ediyor. `CK_ManualBankPayments_Status`
+    (FinanceDbContext.cs:1508) yalnız Draft/Approved/Recorded'a izin veriyor. "Gönderildi" durumu ile gönderen ve zaman
+    alanları migration ister. Finans #1189'a NEEDS-SINAN yazdı (yorum 7884479685, 09.48 UTC): A dar migration (eski
+    taslaklar işaretlenmez, FNS-D118 güncellenir); B iş 25 Aralık sonrasına kalır. Karar gelene kadar gönderim kodu yok.
+    Bu, R11 karar 3'teki "dener" hedefini bir şema kararına bağlıyor.
+  - **Çelişki:** Finans, koordinatörün brifindeki "K3'te gerçek SQL kanıtı" şartına dayanarak kendi dallarında yerel
+    derleme ve test koşturuyor (CI tetiklemiyor). R12 §8 ve R13 §7 "mevcut izinler dışında yerel test yok" diyor.
+    Koordinatör brifinin Sinan izni olup olmadığı orkestrasyonca doğrulanmadı; Sinan'a soruldu.
