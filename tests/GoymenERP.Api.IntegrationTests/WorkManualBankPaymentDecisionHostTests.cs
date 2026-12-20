@@ -124,6 +124,7 @@ public sealed class WorkManualBankPaymentDecisionHostTests
         public Task<ManualBankPaymentCommandResult> DraftSaveAsync(FinanceContext c,CommandMetadata m,ManualBankPaymentDraftSaveRequest r,CancellationToken t)=>throw new NotSupportedException();
         public Task<ManualBankPaymentCommandResult> SubmitAsync(FinanceContext c,CommandMetadata m,SubmitManualBankPaymentRequest r,CancellationToken t)=>throw new NotSupportedException("Work cannot submit a payment.");
         public Task<ReadResult<ManualBankPaymentPage>> ListAuthorizedAsync(FinanceContext c,string? cursor,CancellationToken t)=>throw new NotSupportedException();
+        public Task<ReadResult<ManualBankPaymentPage>> ListAuthorizedAsync(FinanceContext c,string? cursor,ManualBankPaymentListFilter f,CancellationToken t)=>throw new NotSupportedException();
         public Task<ReadResult<ManualBankPaymentView>> DetailAuthorizedAsync(FinanceContext c,Guid id,CancellationToken t)=>throw new NotSupportedException();
     }
     private sealed class Delegations:IWorkDelegationReaderV1,IWorkDecisionDelegationLeaseFactoryV1

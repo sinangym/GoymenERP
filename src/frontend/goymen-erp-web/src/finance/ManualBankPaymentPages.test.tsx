@@ -1,6 +1,10 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { FinancePortProvider } from './financePort'
+
+// SINAN-CEVAP R21: the list reads cash account names from the cash account master read (mocked here; SENTETIK).
+const cashAccounts = vi.hoisted(() => vi.fn())
+vi.mock('./cashAccountHttp', () => ({ fetchCashAccountMaster: cashAccounts }))
 import type { ManualBankPaymentView } from './manualBankPaymentContract'
 import type { FinanceReceiptPort } from './port'
 import { bankAccount, found, renderFinance, shellFor } from './testHarness'
@@ -443,4 +447,81 @@ describe('record confirmation by book (R17 decision 11)', () => {
       const other = kind === 'Cash' ? MANUAL_PAYMENT_RESULT_CONFIRMATION.Bank : MANUAL_PAYMENT_RESULT_CONFIRMATION.Cash
       expect(screen.queryByLabelText(other)).toBeNull()
     })
+})
+
+describe('payment list continuation and narrowing (R21, AG-058-54)', () => {
+  const id = (n: number) => `${String(n).padStart(8, '0')}-0000-4000-8000-000000000000`
+  const row = (n: number, kind: 'Bank' | 'Cash' = 'Bank') => {
+    const base = { ...view('Draft'), id: id(n) }
+    return kind === 'Cash' ? { ...base, preparation: { ...base.preparation, treasuryKind: 'Cash' as const } } : base
+  }
+  const page = (items: unknown[], nextCursor: string | null) => ({ kind: 'body' as const, body: {
+    outcome: 'Found', resource: { companyId: COMPANY, items, nextCursor },
+  } })
+  const banks = async () => found({ companyId: COMPANY, items: [bankAccount(COMPANY, { id: BANK, currencyId: CURRENCY })] })
+
+  it('loads the next page with the server cursor, keeps every row once and hides the button at the end', async () => {
+    const first = Array.from({ length: 50 }, (_, index) => row(index + 1))
+    const list = vi.fn()
+      .mockResolvedValueOnce(page(first, 'SENTETIK-cursor-1'))
+      .mockResolvedValueOnce(page([row(50), row(51)], null))
+    renderFinance(<ManualBankPaymentListPage companyId={COMPANY} onOpen={() => undefined} />, {
+      port: provider({ listManualBankPayments: list, listBankAccounts: banks }), shell: shellFor(COMPANY),
+    })
+    const table = await screen.findByRole('table', { name: MANUAL_BANK_PAYMENT_LIST_TEXT.caption })
+    expect(table.querySelectorAll('tbody tr')).toHaveLength(50)
+    fireEvent.click(screen.getByRole('button', { name: MANUAL_BANK_PAYMENT_LIST_TEXT.more }))
+    await waitFor(() => expect(table.querySelectorAll('tbody tr')).toHaveLength(51))
+    expect(list.mock.calls[1][1]).toEqual({ cursor: 'SENTETIK-cursor-1', mine: false, status: null })
+    expect(table.querySelector(`[data-payment="${id(51)}"]`)).not.toBeNull()
+    expect(screen.queryByRole('button', { name: MANUAL_BANK_PAYMENT_LIST_TEXT.more })).toBeNull()
+  })
+
+  it('keeps the loaded rows and offers the same page again when the next page fails', async () => {
+    const list = vi.fn()
+      .mockResolvedValueOnce(page([row(1)], 'SENTETIK-cursor-1'))
+      .mockResolvedValueOnce({ kind: 'no-reply' as const })
+      .mockResolvedValueOnce(page([row(2)], null))
+    renderFinance(<ManualBankPaymentListPage companyId={COMPANY} onOpen={() => undefined} />, {
+      port: provider({ listManualBankPayments: list, listBankAccounts: banks }), shell: shellFor(COMPANY),
+    })
+    fireEvent.click(await screen.findByRole('button', { name: MANUAL_BANK_PAYMENT_LIST_TEXT.more }))
+    await screen.findByText(MANUAL_BANK_PAYMENT_LIST_TEXT.moreFailed)
+    fireEvent.click(screen.getByRole('button', { name: MANUAL_BANK_PAYMENT_LIST_TEXT.more }))
+    const table = screen.getByRole('table', { name: MANUAL_BANK_PAYMENT_LIST_TEXT.caption })
+    await waitFor(() => expect(table.querySelectorAll('tbody tr')).toHaveLength(2))
+    expect(list.mock.calls[2][1]).toEqual(list.mock.calls[1][1])
+  })
+
+  it('narrows on the server to my prepared payments and one status, and says when nothing matches', async () => {
+    const list = vi.fn()
+      .mockResolvedValueOnce(page([row(1)], null))
+      .mockResolvedValueOnce(page([row(1)], null))
+      .mockResolvedValueOnce(page([], null))
+    renderFinance(<ManualBankPaymentListPage companyId={COMPANY} onOpen={() => undefined} />, {
+      port: provider({ listManualBankPayments: list, listBankAccounts: banks }), shell: shellFor(COMPANY),
+    })
+    await screen.findByRole('table', { name: MANUAL_BANK_PAYMENT_LIST_TEXT.caption })
+    fireEvent.click(screen.getByLabelText(MANUAL_BANK_PAYMENT_LIST_TEXT.filter.mine))
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2))
+    expect(list.mock.calls[1][1]).toEqual({ cursor: null, mine: true, status: null })
+    fireEvent.change(screen.getByLabelText(MANUAL_BANK_PAYMENT_LIST_TEXT.filter.status), { target: { value: 'Draft' } })
+    await screen.findByText(MANUAL_BANK_PAYMENT_LIST_TEXT.emptyFiltered)
+    expect(list.mock.calls[2][1]).toEqual({ cursor: null, mine: true, status: 'Draft' })
+  })
+
+  it('names a cash row by its cash account, not by the bank list', async () => {
+    const list = vi.fn(async () => page([row(1, 'Cash')], null))
+    cashAccounts.mockResolvedValue({ type: 'ok-single', data: { companyId: COMPANY, items: [{
+      account: { id: BANK, companyId: COMPANY, currencyId: CURRENCY, displayName: 'SENTETIK Ana Kasa', status: 'Active',
+        isActive: true, rejectionReason: null, pendingChange: null, version: '2' },
+      isOwnProposal: false, isOwnPendingChange: false,
+    }] } })
+    renderFinance(<ManualBankPaymentListPage companyId={COMPANY} onOpen={() => undefined} />, {
+      port: provider({ listManualBankPayments: list, listBankAccounts: banks }), shell: shellFor(COMPANY),
+    })
+    const table = await screen.findByRole('table', { name: MANUAL_BANK_PAYMENT_LIST_TEXT.caption })
+    await waitFor(() => expect(table.textContent).toContain(`${MANUAL_BANK_PAYMENT_LIST_TEXT.cashAccountPrefix}SENTETIK Ana Kasa`))
+    expect(table.textContent).not.toContain('SENTETIK Banka Hesabı')
+  })
 })

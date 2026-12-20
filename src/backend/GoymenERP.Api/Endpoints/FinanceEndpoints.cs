@@ -1669,13 +1669,23 @@ public static partial class FinanceEndpoints
             .ProducesErpServiceUnavailable();
 
         endpoints.MapGet(ManualBankPaymentsPath, async (
-                [FromQuery] string? cursor, HttpContext httpContext, IManualBankPaymentService service,
+                [FromQuery] string? cursor, [FromQuery] bool? mine, [FromQuery] string? status,
+                HttpContext httpContext, IManualBankPaymentService service,
                 ICompanyContext companyContext, ICurrentUser currentUser, ICorrelationContext correlation,
                 CancellationToken cancellationToken) =>
             {
                 SetPrivateNoStore(httpContext);
+                // SINAN-CEVAP R21 (AG-058-54): optional server-side narrowing to the caller's own and/or one status.
+                ManualBankPaymentStatus? wanted = null;
+                if (status is not null)
+                {
+                    if (!Enum.TryParse<ManualBankPaymentStatus>(status, ignoreCase: false, out var parsed)
+                        || !Enum.IsDefined(parsed) || !string.Equals(parsed.ToString(), status, StringComparison.Ordinal))
+                        return Results.Problem(statusCode: StatusCodes.Status400BadRequest);
+                    wanted = parsed;
+                }
                 var result = await service.ListAuthorizedAsync(Context(companyContext, currentUser, correlation),
-                    cursor, cancellationToken);
+                    cursor, new ManualBankPaymentListFilter(mine == true, wanted), cancellationToken);
                 return result.Outcome == ReadOutcome.NotFound
                     ? Results.Problem(statusCode: StatusCodes.Status400BadRequest)
                     : Read(result);

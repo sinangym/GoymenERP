@@ -813,7 +813,7 @@ public sealed partial class OpenApiContractGenerationTests
             ParameterValues: ["path:paymentId:true:type:string;format:uuid"]),
         new("get", "/api/v1/finance/manual-bank-payments", "GetFinanceManualBankPaymentsV1",
             AuthenticatedResponses("409:application/problem+json", "503:application/problem+json", "200:application/json", "400:application/problem+json"),
-            ParameterValues: ["query:cursor:false:type:string"]),
+            ParameterValues: ["query:cursor:false:type:string", "query:mine:false:type:boolean", "query:status:false:type:string"]),
         new("post", "/api/v1/finance/manual-bank-payments", "SaveFinanceManualBankPaymentDraftV1",
             AuthenticatedResponses("409:application/json,application/problem+json", "503:application/problem+json", "200:application/json", "422:application/json", "400:application/problem+json", "415:"),
             "#/components/schemas/ManualBankPaymentDraftSaveRequest"),

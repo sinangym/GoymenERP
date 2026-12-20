@@ -57,6 +57,7 @@ import type { HttpReadReply } from './http'
 import type {
   ApproveManualBankPaymentRequest,
   ManualBankPaymentDraftSaveRequest,
+  ManualBankPaymentStatus,
   RecordManualBankPaymentRequest,
   SubmitManualBankPaymentRequest,
 } from './manualBankPaymentContract'
@@ -68,9 +69,10 @@ export interface FinanceScope {
 }
 
 export interface FinanceReceiptPort {
+  /** SINAN-CEVAP R21: `mine` and `status` narrow the page on the server (company filter and read authority unchanged). */
   listManualBankPayments(
     scope: FinanceScope,
-    request: { readonly cursor: string | null },
+    request: { readonly cursor: string | null; readonly mine?: boolean; readonly status?: ManualBankPaymentStatus | null },
     signal: AbortSignal,
   ): Promise<PortReply>
   manualBankPaymentDetail(scope: FinanceScope, paymentId: string, signal: AbortSignal): Promise<PortReply>

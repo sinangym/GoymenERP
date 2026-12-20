@@ -16,8 +16,8 @@ export const MANUAL_BANK_PAYMENT_STATUS_LABEL: Record<ManualBankPaymentStatus, s
 }
 
 /**
- * "Kontrol ettim ve onaya gönder": a draft reaches Onaylarım only after someone who may edit it sends it. Whoever sends it
- * cannot approve it; editing a sent draft takes it back to draft.
+ * "Kontrol ettim ve onaya gönder": a draft reaches Onaylarım only after its preparer sends it (SINAN-CEVAP R18, decision 13).
+ * The preparer cannot approve it; editing a sent draft takes it back to draft.
  */
 export const MANUAL_BANK_PAYMENT_SUBMISSION_TEXT = {
   action: 'Kontrol ettim ve onaya gönder',
@@ -37,11 +37,23 @@ export const MANUAL_PAYMENT_RESULT_CONFIRMATION = {
 } as const
 
 export const MANUAL_BANK_PAYMENT_LIST_TEXT = {
-  caption: 'Giden banka ödemeleri',
+  caption: 'Giden banka ve kasa ödemeleri',
+  /** SINAN-CEVAP R21 (AG-058-54): server-side narrowing and continuation. */
+  filter: {
+    mine: 'Yalnız benim hazırladıklarım',
+    status: 'Durum',
+    any: 'Tümü',
+  },
+  more: 'Devamını yükle',
+  moreBusy: 'Yükleniyor',
+  moreFailed: 'Sonraki sayfa okunamadı; aynı sayfayı yeniden deneyin.',
+  emptyFiltered: 'Süzgece uyan kayıt yok.',
+  /** A cash payment row names its cash account (FNS-D206); the column holds both books. */
+  cashAccountPrefix: 'Kasa: ',
   column: {
     occurredOn: 'İşlem tarihi',
     party: 'Cari',
-    bank: 'Banka hesabı',
+    bank: 'Banka / kasa hesabı',
     currency: 'Para birimi',
     amount: 'Tutar',
     status: 'Durum',

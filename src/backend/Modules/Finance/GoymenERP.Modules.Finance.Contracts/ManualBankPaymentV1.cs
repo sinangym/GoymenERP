@@ -132,6 +132,15 @@ public sealed record ManualBankPaymentCommandResult(
     IReadOnlyList<ValidationIssue> Issues);
 
 /// <summary>
+/// The list narrowing (SINAN-CEVAP R21): <paramref name="PreparedByMe"/> keeps the payments the caller prepared;
+/// <paramref name="Status"/> keeps one status. Neither selects rows by an id typed by the user.
+/// </summary>
+public sealed record ManualBankPaymentListFilter(bool PreparedByMe, ManualBankPaymentStatus? Status)
+{
+    public static ManualBankPaymentListFilter None { get; } = new(false, null);
+}
+
+/// <summary>
 /// Finance-owned R47 contract. Implementations must fence company/action authority after awaited
 /// owner reads and immediately before persistence; successful Record is the sole money effect.
 /// </summary>
@@ -164,6 +173,16 @@ public interface IManualBankPaymentService
     Task<ReadResult<ManualBankPaymentPage>> ListAuthorizedAsync(
         FinanceContext context,
         string? cursor,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// SINAN-CEVAP R21 (AG-058-54): the same company-scoped, authorized, newest-first page narrowed on the server to the
+    /// caller's own prepared payments and/or one status, so a preparer finds a payment returned to draft without its id.
+    /// </summary>
+    Task<ReadResult<ManualBankPaymentPage>> ListAuthorizedAsync(
+        FinanceContext context,
+        string? cursor,
+        ManualBankPaymentListFilter filter,
         CancellationToken cancellationToken);
 
     Task<ReadResult<ManualBankPaymentView>> DetailAuthorizedAsync(

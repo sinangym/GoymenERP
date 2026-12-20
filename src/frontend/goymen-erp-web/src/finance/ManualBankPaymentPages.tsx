@@ -21,6 +21,7 @@ import {
   type RecordManualBankPaymentRequest,
   type ManualBankPaymentDraftSaveRequest,
   type ManualBankPaymentPurpose,
+  type ManualBankPaymentStatus,
   type ManualBankPaymentView,
   MANUAL_BANK_PAYMENT_PURPOSES,
 } from './manualBankPaymentContract'
@@ -28,6 +29,7 @@ import { PaymentReversalPanel } from './PaymentReversalPanel'
 import { PaymentAllocationPanel } from './PaymentAllocationPanel'
 import { RecordNotesSection } from '../work/RecordNotesSection'
 import { CASH_PAYMENT_TITLE } from './cashTreasuryText'
+import { fetchCashAccountMaster } from './cashAccountHttp'
 
 export interface ManualBankPaymentEntryContext {
   readonly partyId: string
@@ -197,53 +199,131 @@ export function ManualBankPaymentListPage({
   onCreate,
 }: CommonProps & { readonly onCreate?: () => void }) {
   const port = useFinancePort()
+  const [mine, setMine] = useState(false)
+  const [status, setStatus] = useState<ManualBankPaymentStatus | ''>('')
   const [items, setItems] = useState<readonly ManualBankPaymentView[] | null>(null)
+  const [next, setNext] = useState<string | null>(null)
   const [message, setMessage] = useState('Yükleniyor')
+  const [moreBusy, setMoreBusy] = useState(false)
+  const [moreFailed, setMoreFailed] = useState(false)
+  // SINAN-CEVAP R21 (AG-058-54): one generation per filter; a late page of an older filter or company is dropped.
+  const generation = useRef(0)
+  const filterActive = mine || status !== ''
+
+  const readPage = (cursor: string | null, signal: AbortSignal) => port === null
+    ? Promise.resolve(null)
+    : port.listManualBankPayments({ companyId }, { cursor, mine, status: status === '' ? null : status }, signal)
+      .then((reply) => {
+        if (reply.kind === 'no-reply') return null
+        const decoded = decodeReadResult(reply.body, (resource) => decodeManualBankPaymentPage(resource, companyId))
+        return decoded.ok && decoded.value.outcome === 'Found' ? decoded.value.resource : null
+      })
+      .catch(() => null)
 
   useEffect(() => {
     const controller = new AbortController()
+    const mark = ++generation.current
+    setItems(null)
+    setNext(null)
+    setMoreFailed(false)
+    setMessage('Yükleniyor')
     if (port === null) {
       setMessage('Hizmet kullanılamıyor.')
       return () => controller.abort()
     }
-    void port.listManualBankPayments({ companyId }, { cursor: null }, controller.signal).then((reply) => {
-      if (controller.signal.aborted || reply.kind === 'no-reply') return
-      const decoded = decodeReadResult(reply.body, (resource) => decodeManualBankPaymentPage(resource, companyId))
-      if (!decoded.ok || decoded.value.outcome !== 'Found') {
+    void readPage(null, controller.signal).then((page) => {
+      if (controller.signal.aborted || mark !== generation.current) return
+      if (page === null) {
         setMessage('Giden ödemeler okunamadı.')
         return
       }
-      setItems(decoded.value.resource.items)
-      setMessage(decoded.value.resource.items.length === 0 ? 'Kayıt yok.' : '')
+      setItems(page.items)
+      setNext(page.nextCursor)
+      setMessage(page.items.length === 0 ? (filterActive ? LIST.emptyFiltered : 'Kayıt yok.') : '')
     })
     return () => controller.abort()
-  }, [companyId, port])
+  }, [companyId, port, mine, status])
+
+  const loadMore = async () => {
+    if (next === null || moreBusy || items === null) return
+    const mark = generation.current
+    setMoreBusy(true)
+    const page = await readPage(next, new AbortController().signal)
+    if (mark !== generation.current) return
+    setMoreBusy(false)
+    if (page === null) {
+      setMoreFailed(true)
+      return
+    }
+    setMoreFailed(false)
+    const seen = new Set(items.map((item) => item.id))
+    setItems([...items, ...page.items.filter((item) => !seen.has(item.id))])
+    setNext(page.nextCursor)
+  }
 
   return (
     <section>
       <h1>Giden banka ödemeleri</h1>
       {onCreate === undefined ? null : <button type="button" onClick={onCreate}>Yeni</button>}
+      <fieldset>
+        <label><input type="checkbox" checked={mine} onChange={(event) => setMine(event.target.checked)} />
+          {LIST.filter.mine}</label>
+        <label>{LIST.filter.status}
+          <select aria-label={LIST.filter.status} value={status}
+            onChange={(event) => setStatus(event.target.value as ManualBankPaymentStatus | '')}>
+            <option value="">{LIST.filter.any}</option>
+            {MANUAL_BANK_PAYMENT_STATUSES.map((value) => <option key={value} value={value}>
+              {MANUAL_BANK_PAYMENT_STATUS_LABEL[value]}</option>)}
+          </select></label>
+      </fieldset>
       {items === null || items.length === 0 ? <p role="status">{message}</p> : (
-        <ManualBankPaymentTable items={items} onOpen={onOpen} />
+        <ManualBankPaymentTable companyId={companyId} items={items} onOpen={onOpen} />
       )}
+      {items !== null && next !== null
+        ? <button type="button" disabled={moreBusy} onClick={() => void loadMore()}>
+          {moreBusy ? LIST.moreBusy : LIST.more}</button> : null}
+      {moreFailed ? <p role="status">{LIST.moreFailed}</p> : null}
     </section>
   )
 }
+
+/** The statuses a user can narrow the list to, in lifecycle order. */
+const MANUAL_BANK_PAYMENT_STATUSES: readonly ManualBankPaymentStatus[] = ['Draft', 'Submitted', 'Approved', 'Recorded']
 
 /**
  * The list's rows: only the record's own fields. The bank account is named from the bank-account read (a failed read
  * says the name is unavailable, the row stays); the currency by its code from a real read or its labelled reference;
  * the Cari account by reference, because the payment carries no Cari name. The amount is the record's, only formatted.
  */
-function ManualBankPaymentTable({ items, onOpen }: {
+function ManualBankPaymentTable({ companyId, items, onOpen }: {
+  readonly companyId: string
   readonly items: readonly ManualBankPaymentView[]
   readonly onOpen: (paymentId: string) => void
 }) {
   const banks = useFinanceRead('bank-accounts', [], (port, scope, signal) => port.listBankAccounts(scope, signal),
     decodeBankAccountPage)
-  const bankName = (id: string) => banks.state.kind === 'ready'
-    ? banks.state.data.items.find((account) => account.id === id)?.displayName ?? BANK_NAME_UNAVAILABLE
-    : BANK_NAME_UNAVAILABLE
+  // SINAN-CEVAP R21: a cash payment row names its cash account from the cash account read, never from the bank list.
+  const hasCash = items.some((payment) => payment.preparation.treasuryKind === 'Cash')
+  const [cashAccounts, setCashAccounts] = useState<readonly { readonly id: string; readonly displayName: string }[] | null>(null)
+  useEffect(() => {
+    if (!hasCash) return undefined
+    const controller = new AbortController()
+    void fetchCashAccountMaster(companyId, controller.signal).then((outcome) => {
+      if (controller.signal.aborted) return
+      setCashAccounts(outcome.type === 'ok-single' ? outcome.data.items.map((item) => item.account) : null)
+    })
+    return () => controller.abort()
+  }, [companyId, hasCash])
+  const accountName = (payment: ManualBankPaymentView) => {
+    const id = payment.preparation.treasuryAccountId
+    if (payment.preparation.treasuryKind === 'Cash') {
+      return LIST.cashAccountPrefix
+        + (cashAccounts?.find((account) => account.id === id)?.displayName ?? BANK_NAME_UNAVAILABLE)
+    }
+    return banks.state.kind === 'ready'
+      ? banks.state.data.items.find((account) => account.id === id)?.displayName ?? BANK_NAME_UNAVAILABLE
+      : BANK_NAME_UNAVAILABLE
+  }
   return (
     <WithCurrencyCodes>
       {(codes) => (
@@ -262,7 +342,7 @@ function ManualBankPaymentTable({ items, onOpen }: {
             {items.map((payment) => <tr key={payment.id} data-payment={payment.id}>
               <td>{payment.preparation.occurredOn}</td>
               <td>{LIST.partyReference(payment.preparation.partyId)}</td>
-              <td>{bankName(payment.preparation.treasuryAccountId)}</td>
+              <td>{accountName(payment)}</td>
               <td>{currencyShown(payment.preparation.money.currencyId, codes)}</td>
               <td>{formatDecimalTextTr(payment.preparation.money.amount) ?? payment.preparation.money.amount}</td>
               <td data-status={payment.status}>{MANUAL_BANK_PAYMENT_STATUS_LABEL[payment.status]}</td>

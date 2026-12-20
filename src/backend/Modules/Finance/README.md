@@ -772,6 +772,7 @@ a line and its assignments only track limit, usage and due dates.
 | Money | None. The money event is still written once at record |
 | Record confirmation (decision 11) | The record asks for "Banka sonucu gerçekleşti" on a bank payment and "Kasa çıkışı gerçekleşti" on a cash payment; unchecked at first, never carried to another payment or version; the server keeps requiring `BankResultConfirmed` |
 | Scope (decision 2) | Old and new bank drafts and cash payments all need the explicit submission; approved and recorded history is kept |
+| List (R21, AG-058-54) | `GET …/manual-bank-payments` takes optional `mine=true` (the caller's own prepared payments) and `status=Draft|Submitted|Approved|Recorded` (exact; anything else 400), on the server with the company filter and the read permission checked before and after the read. Pages are newest-first by preparation time and id (stable on equal instants) with the opaque `nextCursor`; the screen loads the next page with it and keeps each row once. A cash row names its cash account from the cash account read |
 | Outbox | No event is written here; the durable submission event for the receipt print (B lane) is not on the train |
 | Migration `20261220095747_AddManualBankPaymentSubmission` | Columns and checks (DDL Up). `Down` refuses with `THROW 52598` while a submitted row or a submission field exists (forward fix) |
 
