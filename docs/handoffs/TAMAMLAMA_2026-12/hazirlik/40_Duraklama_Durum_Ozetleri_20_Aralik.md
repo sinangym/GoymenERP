@@ -1,0 +1,14 @@
+# Duraklama durum özetleri — 20 Aralık 2026 (Sinan'ın 20.11 UTC talimatı)
+
+Kaynak: oturumların Orchestration'a gönderdiği özetler (oturumun kendi beyanı; [B]). Orchestration'ın doğruladıkları [İ] ile ayrıca işaretlenir.
+
+| Oturum | Durum | Dallar / SHA | Bekleyen (devam sonrası) | Açık sorular / insan kapıları |
+|---|---|---|---|---|
+| Tren | 21:01'de aday yayımı (R16/R17 kapsamında), sonra bekler | aday 3b057dd9, taban 7040b66c | aday → iki tam inceleme + CI → Sinan'a tren-13 kartı; tren-14 hazırlığı | — |
+| Koordinatör | durdu, açık iş yok | — | — | kart ekstresi kesim/son ödeme günü kuralı; Mikro sentetik örnek dosyası (Sinan'dan) |
+| AI arka uç | durdu | ai-t6-belge-butce 3fe1f5e9 (#1467, iki K3 onayı); ai-d87-yetki-takip 009db348; ai-exif-temizleme 27e87672 | R17 AI pin'leri tren devrinden sonra | — |
+| B (belge/yazdırma) | durdu | belge-yazdirma-20261220 5255bb60 | Printing tüketici aboneliği (Finans gönderim olayı kesinleşince) | OPEN-PRINT-01/02/04/06; beş baskı izninin rol ataması; baskı geçmişi saklama süresi |
+| İP-27 | durdu | #1491 97aacf46 (K3 ×2); #1489 e0843354 (K2); #1483/#1486; F #1450–#1455 | F başlangıcı 22 Ara 06:00 (devam şartlı) | logistics.weighing-differences.read rol ataması |
+| Finans | durdu | #1501 e62f96a6 (zincir K3 ×2 + DELTA-OK); FNS-D201 zinciri #1470…#1496 | S22 (#1469 merge'ünü bekliyor); R10 liste onayı | — |
+| SQL kapanışı | durdu | #1439 f4054eda (CI 35/35, iki APPROVE + GOV-D7); koruma-uat-ip11 56af10a2; rol-taslagi-s1a yalnız yerel e5bb388a | #1439 Faz 0 + R10 kartı (21 Ara 06:00); UAT PR'ı; rol taslağı push + taslak PR | sıra önerisi #1439 → UAT → rol |
+| A | işi bitti | S15 4440dea1, S16 3bd885a1 (uzak, doğrulandı) | — (devir A2'ye) | — |
