@@ -221,3 +221,6 @@ gerçekleşeni doğrula).
   tsc 0, lint 0, Vitest src/manufacturing 955/955. Tam ön yüz paketi, build ve CI koşulmadı.
 - Not (değiştirilmedi): oluşturma sayfasında kayıt reddi mesajı değer düzeltilince değil, sonraki denemede temizleniyor; sayfanın
   diğer retleriyle aynı davranış.
+
+## 14. Tarihli ek — 20 Aralık 12.17 UTC
+- §2.1'deki #1465 sahibi engeli R17 karar 8 ile çözüldü (yalnız üç AI kaydı). §12'deki A sonuçları tarihsel olarak korunur; devamı `hazirlik/28`.

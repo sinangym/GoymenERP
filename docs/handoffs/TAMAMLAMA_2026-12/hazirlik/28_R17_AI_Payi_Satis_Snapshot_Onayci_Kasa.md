@@ -1,0 +1,72 @@
+# R17 — AI payının yazarı, A'nın migration dosyaları, önceki gönderen, kasa teyidi (20 Aralık 2026)
+
+Tek R17 kaydı. `hazirlik/27` (§12 dahil) tarihsel kesit olarak korunur. Codex (K-02) R17 için kaynak okudu ve ölçtü; oturumlara
+talimat göndermedi, depoya yazmadı, test koşmadı. Aşağıdaki yerel sonuçlar ilgili oturumların beyanıdır.
+
+## 0. Zaman ve kesit
+
+| Olay | Zaman |
+|---|---|
+| Sinan'ın 8–11 yanıtlarını verdiği an | Bilinmiyor |
+| R17'nin orkestrasyonda görüldüğü an | En geç 20 Ara 12.16 UTC |
+| İç kanal bildirimleri (ilk uygulama) | 12.17 UTC |
+| Okunan doküman ucu | `4167cf3e` (sonrasında `14081728` UX kaydı) |
+| main / tren-13 (12.16 UTC) | `e0917ca4db55dbd1796c0c48115b00602cb51dc6` / `7040b66cf6d22e2faa124efeea4e60d0d8696d9d` |
+| Açık PR | 57, 53 taslak |
+| `claude/tren-13-k3-1445-aday` uzakta | Yok |
+
+## 1. Sinan'ın doğrudan yanıtları (değiştirilmeden)
+
+8. Kalıcı adayın AI payı: "Hepsini tamamlamak istiyorum mantıklı olan hangisi ise"
+9. A'nın iki migration'ı: "A kendi dalında iki Designer dosyasını ve Sales snapshot'ını doğru sırayla üretsin. Birleşik adayda tekrar doğrulansın."
+10. Önceki göndericinin onay hakkı: "Mantıklı olan hangisi ise onaycı herzaman gönderilenler değişse bile onaylayabilir"
+11. Kesin kayıtta teyit: "Kasa çıkışı gerçekleşti" teyidi zorunlu olsun. Bankada "Banka sonucu gerçekleşti" kalsın.
+
+8'deki "hepsini tamamlamak" başka maddeler (4–7) için toplu onay sayılmaz.
+
+## 2. Uygulama tercihleri (orkestrasyon; alıntı değil)
+
+- **8 → yazar:** Mevcut #1465 sahibi (AI arka uç oturumu). Gerekçe: #1441 yazarının Finans değişikliğini koruyup ayrı bir
+  yazarın AI kayıtlarını denetlemesi ve dosya çakışmasını önlemek. 19 Aralık "Gönderip beklesin" sınırı yalnız dosya 4'teki
+  AiAskService ve dosya 5'teki iki AI kaydı için kalkar; teslimden sonra yeniden bekler. #1465 yeniden açılmaz; AI ürün kodu,
+  model çağrısı, başka AI işi, yeni oturum yok; K-01, O-7, CC-005 değişmez.
+- **9 → sıra:** Snapshot başlangıçta 7040b66c ile aynı (`b509f5bd`) doğrulanır; önce 20261220090000 Designer (dört bağlantı
+  tablosu), sonra 20261220100000 Designer (+ üç sevk talebi tablosu) ve son snapshot. Öznitelikler kısmi sınıflarda birer kez;
+  Up/Down, 52621/52622 korunur. Test sırası önerisi (TakeLast(14), 12 ad aynen + iki yeni ad) teknik öneridir; A'nın doğrudan
+  regresyon testi olarak mevcut yetkisinde değerlendirilir, değilse yalnız bu fark bekler.
+- **10 → yorum:** Bağımsız onaycı, değişen ödemenin yeni sürümü açıkça tekrar gönderildikten sonra onaylayabilir; yalnız eski
+  sürümü göndermiş olmak kalıcı engel değildir. Hazırlayan, başarılı düzenleyen, son gönderen dışlamaları; yetki, şirket ve sürüm
+  denetimi korunur. Eski ekrandan eski sürüm onayı geçmez, eski onay taşınmaz. Bu yorum hazırlayan dışındakine gönderim izni
+  vermez: bankada R8 (KARARLAR 98–102) ve ADR-PRT-002 151–156 esas.
+- **11 → metin:** treasuryKind Cash → "Kasa çıkışı gerçekleşti", Bank → "Banka sonucu gerçekleşti"; ikisi de zorunlu, önceden
+  işaretsiz, sürüm değişince taşınmaz. Yeni alan, migration, banka referansı şartı veya baskı izni yok. Taslak PR'ı yayıma açmaz.
+- **Yerel ortam (teknik yorum):** Kendi izole ortamında SDK, kilit dosyasına göre paket kurulumu ve mevcut Docker ile geçici SQL
+  Server karar 3'ün uygulama yöntemi. Ortak sunucu, gerçek veri, ücretli kaynak, ayrıcalık yükseltme, cihaz, Actions, tren,
+  main, tarayıcı provası, O-5 dışarıda. Önceki izinsiz koşulara geriye dönük onay yok.
+
+## 3. Teknik bulgular (Codex R17 ölçümü + oturum beyanları)
+
+- **Kalıcı aday:** Yerel A `8fcf3a8c`, E `3b057dd9` (5 dosya, +19/−12); uzakta değil. Üretici ve recovery/release koşularının
+  sonucu kayıtta yok — trenden komut/SHA/çıktı/exit istendi. 2 ve 3'teki listeler birebir aynı (87), yalnız
+  ExpensePaymentRejections eklenince 88. Altı mimari parmak izinin tam değerleri ve beş finance.txt adı R17 metninde; dosya 4'te
+  üç Finans kaydı + AiAskService, dosya 5'te iki AI aracı. Beş `.Find` bellek içi katalog okuması (AiToolCatalog 75–76;
+  AiDecisionIndex 53; AiReleaseKnowledge 50). Dosya sayısı: 5 + 3 + 2, ortak dosya 4 bir kez → 9.
+- **A:** addbdfaa'da 3.351 geçti / 3 kaldı (tam Satış paketi geçmedi). Ayrı K3 bulgusu: CK_ContractAllocationRevisions_Facts
+  (SalesDbContext.ContractCommitments.cs 109–117; AddContractCommitments.cs 97) pozitif artışta iki iz alanı boşsa geçirebiliyor;
+  domain (SalesContractCommitment.cs 629–644) bağımsız onay arıyor. 20 t → 22 t örneği; normal akışta yetkisiz artış gözlenmedi.
+- **#1501:** İkinci bir düzenleme yetkilisi düzenlemeden gönderebiliyor (Submission.cs 39–62, Pages 537–539, Tests 33–42; İnceleme
+  B P3-1) — R8 ile fark. Kasa onay kutusu (Pages 545) türe bakmıyor.
+- **#1502:** A 6430025124 (P2) ve B 6430034766 (P1) aynı kök: Onaylarım yolunun grup durdurma kontrolünü atlaması. Tek kök.
+  GitHub durumu COMMENTED. Beş V2 işlem kapsamda.
+- **#1497 154abd2b:** #1498 birleşimi gerçekleşti (R15 "olduğu gibi birleşirse" uyarısı kapandı); 13→14 ve lateAcceptance kaynakta.
+  "Fatura" metni açık. İnceleme 0/2. İptal edilen CI 50620741115 içinde Release manifest exact-source proof (iş 156197587276)
+  başarısız; neden logla kesinleşmedi; yeniden koşu yok.
+- **#1499:** B'nin üç P2'si ayrı; 9/12 new( farkı tren adayına katılmaz.
+
+## 4. İç kanal bildirimleri (12.17 UTC teslim)
+
+#1465 sahibi (dar görev; erişim teyidi istendi), tren (devir sırası + üretici sonucu), #1441 yazarı (2/3/4-Finans), A (9 sırası,
+test önerisi, CK bulgusu), Finans (10/11, R8 farkı, #1501 taslak), mutabakat/Mikro (#1502 öncelikli, #1497, #1499), B (10/11 bilgi,
+baskı sınırları). Alındı teyitleri §5'e eklenecek.
+
+## 5. Alındı ve sonraki ekler

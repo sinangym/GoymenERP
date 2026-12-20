@@ -228,3 +228,18 @@ görüldü). R10–R12 kararları ve dondurma sürer. Ayrıntı: `hazirlik/27_R1
 
 - Bekleyen: kart teyit koşulu (4), AG-177 iki dosya ve payda (5), Mikro yıl kaynağı (6); açık soru: eksik fişin hemen
   düzenlenmesi (7). Aktarılmış kart yanıtları bu sete yazılmadı.
+
+## On ikinci karar seti (R17, 20 Aralık 2026)
+
+Kaynak: Sinan'ın doğrudan yanıtları (R17; saat bilinmiyor, orkestrasyonda en geç 12.16 UTC görüldü). Uygulama tercihleri ve
+gerekçeleri alıntı dışında: `hazirlik/28_R17_AI_Payi_Satis_Snapshot_Onayci_Kasa.md` §2.
+
+8. **Kalıcı adayın AI payı:** "Hepsini tamamlamak istiyorum mantıklı olan hangisi ise" — orkestrasyon mevcut #1465 sahibini seçti;
+   bekletme yalnız üç AI kaydı için kalkar. Başka maddeler için toplu onay değildir.
+9. **A'nın iki migration'ı:** "A kendi dalında iki Designer dosyasını ve Sales snapshot'ını doğru sırayla üretsin. Birleşik adayda
+   tekrar doğrulansın."
+10. **Önceki göndericinin onay hakkı:** "Mantıklı olan hangisi ise onaycı herzaman gönderilenler değişse bile onaylayabilir" —
+    hazırlayan, düzenleyen ve son gönderen dışlamaları sürer; bankada gönderen hazırlayandır (R8).
+11. **Kesin kayıtta teyit:** "Kasa çıkışı gerçekleşti" teyidi zorunlu olsun. Bankada "Banka sonucu gerçekleşti" kalsın.
+
+- Bekleyen: 4 (kart teyidi), 5 (AG-177), 6 (Mikro yılı), 7 (eksik Mikro fişi). #1501 taslak kalır; birleştirme, DB uygulaması yok.
