@@ -48,11 +48,23 @@ export const MIKRO_TEXT = {
   createBatch: 'Paket oluştur',
   selectionCount: (count: number) => `${count} fiş seçili`,
   selectRow: (label: string) => `Seç: ${label}`,
+  // #K1c review B P3-1: a selected journal this list does not show (it left Ready, or its page is not loaded) stays visible.
+  hiddenSelectionCount: (count: number) => `${count} tanesi bu listede görünmüyor`,
+  hiddenSelection: 'Seçili ama bu listede görünmeyen fişler',
+  hiddenSelectedRow: (label: string) => `${label} (bu listede görünmüyor)`,
+  unselect: 'Seçimden çıkar',
+  unselectRow: (label: string) => `Seçimden çıkar: ${label}`,
   batchCreated: (entries: number) => `Paket oluşturuldu: ${entries} fiş dosyada.`,
   batchRefused:
     'Paket oluşturulmadı: seçtiğiniz fişlerden en az biri artık uygun değil. Yeni durum aşağıda; seçimi yeniden yapın. Kısmi paket oluşturulmaz.',
   droppedRow: 'Seçimden sonra uygunluğunu yitirdi',
   droppedNow: (status: string) => `Şimdiki durumu: ${status}`,
+  // #K1c review A P3-3: the dropped row's way on, and a read-back that could not cover the whole selection.
+  droppedGoTo: (status: string) => `${status} sekmesine git`,
+  droppedGoToRow: (label: string, status: string) => `${status} sekmesine git: ${label}`,
+  droppedReevaluateRow: (label: string) => `Yeniden değerlendir: ${label}`,
+  droppedIncomplete: (read: number, total: number) =>
+    `Seçimdeki ${total} fişin yalnız ${read} tanesi tek tek okunabildi; uygunluğunu yitiren fiş listesi eksik olabilir. Listeyi yenileyip seçimi yeniden yapın.`,
   viewBatch: 'Paketi görüntüle',
   hideBatch: 'Paketi gizle',
   batchHeading: 'Paket',
@@ -81,6 +93,10 @@ export const MIKRO_TEXT = {
   validation: 'İstek geçersiz.',
   unknown: 'Sonuç bilinmiyor (bağlantı ya da sunucu). Aynı isteği yeniden gönderin; ikinci bir işlem oluşmaz.',
   resend: 'Aynı isteği yeniden gönder',
+  // #K1c review B P3-3: the return panel's button reads the journal again; the re-evaluation then re-sends with the same key.
+  returnUnknown:
+    'Sonuç bilinmiyor (bağlantı ya da sunucu). Fişi yeniden okuyun; "Yeniden değerlendir" aynı isteği aynı anahtarla gönderir, ikinci bir işlem oluşmaz.',
+  returnReread: 'Fişi yeniden oku',
   replayed: 'Bu istek daha önce işlenmişti; ilk sonucu gösteriliyor.',
 } as const
 

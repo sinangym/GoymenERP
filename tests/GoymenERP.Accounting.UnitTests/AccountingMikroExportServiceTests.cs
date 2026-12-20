@@ -662,6 +662,91 @@ public sealed class AccountingMikroExportServiceTests
         Assert.Empty(lone.SourceReads);
     }
 
+    // ---- İP-17 K1c: a named kind without a party contract and a receivable/payable line (koordinatör 18.16; 14.50 kartı
+    // madde 2, R18-7; #1189 7885362903 açık). The receivable/payable account is told only by the journal's own approved rule
+    // or by the approved invoice mapping in force when it was recorded; such a line is a Cari line and a named expense
+    // payment or transfer carries no party, so the fiş waits counterparty_unresolved. No account-code prefix is read.
+
+    private const string ExpensePaymentKind = "sentetik-expense-payment";
+
+    [Fact]
+    public async Task A_named_expense_payment_whose_rule_names_a_receivable_line_waits_unresolved_and_never_goes_out_codeless()
+    {
+        var run = new Run();
+        var source = Guid.Parse("a1710000-0000-4000-8000-000000000611");
+        var journal = await run.SeedJournalAsync(CompanyA, ExpensePaymentKind, Revenue, ReceivableSub, source: source);
+        run.SeedNormalDraft(CompanyA, journal, (Revenue, "sentetik-expense"), (ReceivableSub, AccountingPostingAccountMappingKeysV1.Receivable));
+        await run.SetOwnerAsync(CompanyA, ExpensePaymentKind);
+        await run.Service(CompanyA).PrepareAsync(null, Key("prepare"));
+
+        var row = await run.RowAsync(CompanyA, journal);
+        Assert.Equal(("Queued", AccountingMikroExportQueueReasonsV1.CounterpartyUnresolved), (row.Status, row.QueueReason));
+        Assert.Equal([source], run.SourceReads);
+        var refused = await run.Service(CompanyA).CreateBatchAsync(new(Guid.NewGuid(), [new(journal, row.Version)]), Key("batch"));
+        Assert.Equal(AccountingMikroExportCodesV1.StateConflict, refused.Code);
+    }
+
+    [Fact]
+    public async Task A_named_expense_payment_whose_receivable_line_is_in_the_mapping_in_force_at_recording_waits_unresolved()
+    {
+        var run = new Run();
+        run.SeedCariAccount(CompanyA, Receivable, AccountingPostingAccountMappingKeysV1.Receivable);
+        var source = Guid.Parse("a1710000-0000-4000-8000-000000000612");
+        var journal = await run.SeedJournalAsync(CompanyA, ExpensePaymentKind, Revenue, Receivable, source: source);
+        // The rule names neither line receivable/payable: only the approved mapping in force at recording knows the account.
+        run.SeedNormalDraft(CompanyA, journal, (Revenue, "sentetik-expense"), (Receivable, "sentetik-bank"));
+        await run.SetOwnerAsync(CompanyA, ExpensePaymentKind);
+        await run.Service(CompanyA).PrepareAsync(null, Key("prepare"));
+
+        var row = await run.RowAsync(CompanyA, journal);
+        Assert.Equal(("Queued", AccountingMikroExportQueueReasonsV1.CounterpartyUnresolved), (row.Status, row.QueueReason));
+        Assert.Equal([source], run.SourceReads);
+    }
+
+    [Fact]
+    public async Task A_line_the_rule_names_both_receivable_and_payable_has_no_cari_role_and_waits_unresolved_even_with_a_party()
+    {
+        var run = new Run();
+        var conflicted = Guid.Parse("a1710000-0000-4000-8000-000000000613");
+        var single = Guid.Parse("a1710000-0000-4000-8000-000000000614");
+        run.SourceParties[conflicted] = Party;
+        run.SourceParties[single] = Party;
+        var journal = await run.SeedJournalAsync(CompanyA, "finance-receipt", Revenue, ReceivableSub, source: conflicted);
+        run.SeedNormalDraft(CompanyA, journal, (Revenue, "cash"), (ReceivableSub, AccountingPostingAccountMappingKeysV1.Receivable),
+            (ReceivableSub, AccountingPostingAccountMappingKeysV1.Payable));
+        // The same journal with one role is Ready with its Cari code: only the conflicting role keeps the first one waiting.
+        var control = await run.SeedJournalAsync(CompanyA, "finance-receipt", Revenue, ReceivableSub, source: single);
+        run.SeedNormalDraft(CompanyA, control, (Revenue, "cash"), (ReceivableSub, AccountingPostingAccountMappingKeysV1.Receivable));
+        await run.SetOwnerAsync(CompanyA, "finance-receipt");
+        await run.Service(CompanyA).PrepareAsync(null, Key("prepare"));
+
+        var row = await run.RowAsync(CompanyA, journal);
+        Assert.Equal(("Queued", AccountingMikroExportQueueReasonsV1.CounterpartyUnresolved), (row.Status, row.QueueReason));
+        Assert.Equal("Ready", (await run.RowAsync(CompanyA, control)).Status);
+    }
+
+    [Fact]
+    public async Task Known_limit_a_receivable_account_line_in_neither_the_rule_nor_the_approved_mapping_goes_ready_without_a_cari_code()
+    {
+        // BİLİNEN SINIR (src/backend/Modules/Accounting/README.md, K1c "Açık kalanlar", #1189 7885362903 açık): a line the
+        // journal's own rule and the approved mapping in force at recording both leave unnamed is only "an account" to the
+        // export; telling it receivable/payable needs an approved account classification source (a separate decision), never
+        // an account-code prefix. Today such a fiş of a named kind without a party contract is Ready and its line has no Cari
+        // code. Sinan karar S27 (a; KARARLAR.md, 958426ba): no code change for 4 January; Accounting puts every 120/320 sub-account
+        // into the mapping it approves, so the gap closes by that process. This test documents the behaviour; it is not the target.
+        var run = new Run();
+        var source = Guid.Parse("a1710000-0000-4000-8000-000000000615");
+        var journal = await run.SeedJournalAsync(CompanyA, ExpensePaymentKind, Revenue, ReceivableSub, source: source);
+        run.SeedNormalDraft(CompanyA, journal, (Revenue, "sentetik-expense"), (ReceivableSub, "sentetik-bank"));
+        await run.SetOwnerAsync(CompanyA, ExpensePaymentKind);
+        await run.Service(CompanyA).PrepareAsync(null, Key("prepare"));
+
+        Assert.Equal("Ready", (await run.RowAsync(CompanyA, journal)).Status);
+        var batch = await run.Service(CompanyA).CreateBatchAsync(new(Guid.NewGuid(), [new(journal, "1")]), Key("batch"));
+        var entry = Assert.Single(batch.Resource!.Document.Entries);
+        Assert.Null(entry.Lines.Single(x => x.AccountCode == "120.02").CounterpartyMikroCode);
+    }
+
     // ---- İP-17 K1c: missing data, return from the source, selection ------------------------------------------------------
 
     [Fact]
@@ -752,6 +837,30 @@ public sealed class AccountingMikroExportServiceTests
         Assert.Equal(AccountingMikroExportResolutionsV1.CounterpartyCode, detail.Resolution);
         run.Granted = false;
         Assert.Equal(AccountingApiStatus.Denied, (await run.Service(CompanyA).ListRowDetailsAsync("Queued", 0)).Status);
+    }
+
+    [Fact]
+    public async Task Without_the_mikro_export_permission_the_reevaluation_and_the_detail_reads_are_denied_and_write_nothing()
+    {
+        // #K1c review A P3-4: the fence of each K1c entry point, not only of the list.
+        var run = new Run { CariCode = null };
+        var journal = await run.SeedInvoiceJournalAsync(CompanyA, "SENTETIK-INV-K1C-DENY");
+        await run.SetOwnerAsync(CompanyA, AccountingMikroExportSourceKindsV1.SalesInvoice);
+        await run.Service(CompanyA).PrepareAsync(null, Key("prepare"));
+        var before = await run.RowAsync(CompanyA, journal);
+        Assert.Equal("Queued", before.Status);
+        var audits = run.Audits.Count;
+
+        run.Granted = false;
+        Assert.Equal(AccountingApiStatus.Denied, (await run.Service(CompanyA).ListRowDetailsAsync("Queued", 0)).Status);
+        Assert.Equal(AccountingApiStatus.Denied, (await run.Service(CompanyA).ReadRowDetailAsync(journal)).Status);
+        var reevaluated = await run.Service(CompanyA).ReevaluateAsync(journal, new(before.Version), Key("reevaluate-denied"));
+        Assert.Equal((AccountingApiStatus.Denied, (AccountingMikroExportRowViewV1?)null), (reevaluated.Status, reevaluated.Resource));
+
+        run.Granted = true;
+        var after = await run.RowAsync(CompanyA, journal);
+        Assert.Equal((before.Status, before.QueueReason, before.Version), (after.Status, after.QueueReason, after.Version));
+        Assert.Equal(audits, run.Audits.Count);
     }
 
     [Fact]
