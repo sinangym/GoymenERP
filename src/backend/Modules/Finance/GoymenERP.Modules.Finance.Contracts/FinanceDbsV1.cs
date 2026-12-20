@@ -214,11 +214,13 @@ public sealed record FinanceDbsSettlementCandidateV1(Guid AssignmentId, Guid All
 
 /// <remarks>DBS-2: <see cref="AssignableItems"/> and <see cref="SettlementCandidates"/> are filled only for a caller who may propose
 /// (assign and settle are that permission's commands), each capped at <see cref="FinanceDbsLineDetailLimitsV1.MaximumCandidates"/>
-/// with <see cref="CandidatesTruncated"/> set when more exist.</remarks>
+/// with <see cref="CandidatesTruncated"/> set when more exist. <see cref="UsingAssignmentIds"/> names the assignments that use
+/// the line's limit now (open ones, and a settled one whose settling allocation was released; #1494 review B P2-1): each of
+/// them may still be settled or cancelled.</remarks>
 public sealed record FinanceDbsLineDetailV1(FinanceDbsLineViewV1 Line, IReadOnlyList<FinanceDbsAssignmentViewV1> Assignments,
     IReadOnlyList<FinanceDbsProposalViewV1> Proposals, IReadOnlyList<FinanceDbsAssignableItemV1> AssignableItems,
     IReadOnlyList<FinanceDbsSettlementCandidateV1> SettlementCandidates, bool CandidatesTruncated,
-    IReadOnlyList<FinanceDbsPartyDisplayV1> PartyDisplays);
+    IReadOnlyList<FinanceDbsPartyDisplayV1> PartyDisplays, IReadOnlyList<Guid> UsingAssignmentIds);
 
 public static class FinanceDbsLineDetailLimitsV1
 {

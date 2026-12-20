@@ -248,8 +248,9 @@ function Assignments({ detail, canPropose, frozen, send }: { readonly detail: Db
   readonly frozen: boolean; readonly send: (attempt: DbsAttempt) => void }) {
   const [reasons, setReasons] = useState<Readonly<Record<string, string>>>({})
   const [chosen, setChosen] = useState<Readonly<Record<string, string>>>({})
-  const live = (assignment: DbsAssignment) => assignment.status === 'Open'
-    || detail.settlementCandidates.some(entry => entry.assignmentId === assignment.id)
+  // #1494 review B P2-1: the server names the assignments that still use the limit, including a settled one whose settling
+  // allocation was released; each can be settled again or cancelled.
+  const live = (assignment: DbsAssignment) => detail.usingAssignmentIds.includes(assignment.id)
   return <><h3>{T.assignments}</h3>{detail.assignments.length === 0 ? <p>{T.noAssignments}</p>
     : <div className={styles.tableWrap}><table className={styles.table}><caption>{T.assignments}</caption><thead><tr>
       <th scope="col">{T.amount}</th><th scope="col">{T.dueDate}</th><th scope="col">{T.reference}</th><th scope="col">{T.status}</th>
@@ -257,7 +258,8 @@ function Assignments({ detail, canPropose, frozen, send }: { readonly detail: Db
       <tbody>{detail.assignments.map(assignment => {
         const candidates = detail.settlementCandidates.filter(entry => entry.assignmentId === assignment.id)
         return <tr key={assignment.id}><td>{assignment.amount}</td><td>{assignment.dueDate}</td><td>{assignment.reference ?? '—'}</td>
-          <td>{T.assignmentStatuses[assignment.status]}{assignment.cancelReason ? ` · ${assignment.cancelReason}` : ''}</td>
+          <td>{assignment.status === 'Settled' && live(assignment) ? T.releasedSettlement : T.assignmentStatuses[assignment.status]}
+            {assignment.cancelReason ? ` · ${assignment.cancelReason}` : ''}</td>
           {canPropose ? <td>{!live(assignment) ? '—' : <fieldset disabled={frozen}>
             {candidates.length === 0 ? <p>{T.noSettlement}</p> : <>
               <label>{T.settlement}<select value={chosen[assignment.id] ?? ''} onChange={event => setChosen(previous => ({ ...previous, [assignment.id]: event.target.value }))}>

@@ -112,7 +112,8 @@ public sealed class FinanceDbsServiceV1(
         var (items, settlements, truncated) = await CandidatesAsync(context, line, assignments, cancellationToken);
         if (await ReadFenceAsync(context, cancellationToken) is { } fenced) return new ReadResult<FinanceDbsLineDetailV1>(fenced, null);
         return new ReadResult<FinanceDbsLineDetailV1>(ReadOutcome.Found, new FinanceDbsLineDetailV1(view, assignments.Select(AssignmentView).ToArray(),
-            proposals.Select(x => ProposalView(x, context)).ToArray(), items, settlements, truncated, []));
+            proposals.Select(x => ProposalView(x, context)).ToArray(), items, settlements, truncated, [],
+            used.Select(x => x.Id).Order().ToArray()));
     }
 
     /// <summary>
@@ -174,9 +175,10 @@ public sealed class FinanceDbsServiceV1(
             truncated |= found.Count > maximum;
             foreach (var (id, amount, at) in found.Take(maximum))
             {
+                if (!FinanceExactDecimalText.Equal(amount, assignment.AmountText)) continue;
+                // #1494 review A P3: truncated only when a matching candidate is actually left out.
                 if (settlements.Count == maximum) { truncated = true; break; }
-                if (FinanceExactDecimalText.Equal(amount, assignment.AmountText))
-                    settlements.Add(new FinanceDbsSettlementCandidateV1(assignment.Id, id, assignment.AmountText, at));
+                settlements.Add(new FinanceDbsSettlementCandidateV1(assignment.Id, id, assignment.AmountText, at));
             }
         }
         return (items, settlements, truncated);

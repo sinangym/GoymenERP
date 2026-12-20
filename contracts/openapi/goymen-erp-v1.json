@@ -360395,7 +360395,8 @@
           "assignableItems",
           "settlementCandidates",
           "candidatesTruncated",
-          "partyDisplays"
+          "partyDisplays",
+          "usingAssignmentIds"
         ],
         "type": "object",
         "properties": {
@@ -360433,6 +360434,13 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/FinanceDbsPartyDisplayV1"
+            }
+          },
+          "usingAssignmentIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
             }
           }
         }

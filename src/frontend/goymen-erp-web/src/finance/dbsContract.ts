@@ -51,6 +51,8 @@ export interface DbsLineDetail {
   readonly line: DbsLine; readonly assignments: readonly DbsAssignment[]; readonly proposals: readonly DbsProposal[]
   readonly assignableItems: readonly DbsAssignableItem[]; readonly settlementCandidates: readonly DbsSettlementCandidate[]
   readonly candidatesTruncated: boolean; readonly partyDisplays: readonly DbsPartyDisplay[]
+  /** The assignments that use the line's limit now (open, or settled with a released allocation); the server's rule. */
+  readonly usingAssignmentIds: readonly string[]
 }
 export interface DbsCommandResult {
   readonly outcome: string; readonly code: string | null; readonly proposal: DbsProposal | null; readonly line: DbsLine | null
@@ -70,7 +72,7 @@ const PARTY_FIELDS = ['partyId', 'code', 'legalName', 'tradeName'] as const
 const ITEM_FIELDS = ['openItemId', 'partyId', 'companyAccountId', 'outstandingAmount', 'dueOn', 'economicDate', 'version'] as const
 const SETTLEMENT_FIELDS = ['assignmentId', 'allocationId', 'amount', 'allocatedAtUtc'] as const
 const WORKSPACE_FIELDS = ['lines', 'pendingProposals', 'currencies', 'partyDisplays'] as const
-const DETAIL_FIELDS = ['line', 'assignments', 'proposals', 'assignableItems', 'settlementCandidates', 'candidatesTruncated', 'partyDisplays'] as const
+const DETAIL_FIELDS = ['line', 'assignments', 'proposals', 'assignableItems', 'settlementCandidates', 'candidatesTruncated', 'partyDisplays', 'usingAssignmentIds'] as const
 const RESULT_FIELDS = ['outcome', 'code', 'proposal', 'line', 'assignment', 'replayed', 'originalCorrelationId'] as const
 
 type Wire = Record<string, unknown>
@@ -161,10 +163,14 @@ export function decodeDbsLineDetail(value: unknown, company: string, lineId: str
   const assignableItems = list(value.assignableItems, item, entry => entry.openItemId)
   const settlementCandidates = list(value.settlementCandidates, settlement, entry => entry.allocationId)
   const partyDisplays = list(value.partyDisplays, party, entry => entry.partyId)
+  const usingAssignmentIds = list(value.usingAssignmentIds, id => isBoundUuid(id) ? id as string : null, id => id.toLowerCase())
   if (assignments === null || proposals === null || assignableItems === null || settlementCandidates === null || partyDisplays === null
+    || usingAssignmentIds === null
+    || usingAssignmentIds.some(id => !assignments.some(entry => entry.id === id && entry.status !== 'Cancelled'))
     || assignments.some(entry => entry.lineId !== line.id) || proposals.some(entry => entry.lineId !== line.id)
     || settlementCandidates.some(entry => !assignments.some(assignment => assignment.id === entry.assignmentId))) return null
-  return { line, assignments, proposals, assignableItems, settlementCandidates, candidatesTruncated: value.candidatesTruncated, partyDisplays }
+  return { line, assignments, proposals, assignableItems, settlementCandidates, candidatesTruncated: value.candidatesTruncated, partyDisplays,
+    usingAssignmentIds }
 }
 
 export function decodeDbsCommandResult(value: unknown, company: string): DbsCommandResult | null {
