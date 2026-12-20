@@ -207,3 +207,7 @@ gerçekleşeni doğrula).
 - S5 sentetik SQL atlandı: Docker daemon yok; S5 testi yazılı değil.
 - Orkestrasyon: (a) kendi dalında, yöntemin Withdrawn'ı reddettiği doğrulanırsa izinli; düzeltilmiş tekrar ayrı yazılacak.
   (b)–(d) snapshot/designer üretimi migration/şema yüzeyi → **Sinan'a soruldu**, devirde bekler.
+- **11.59 UTC düzeltilmiş tekrar (ayrı kayıt):** Kaynak doğrulandı (WithdrawPendingRevision yalnız Draft + Preparing/PendingApproval/
+  Rejected kabul eder; Withdrawn → StateConflict). Yalnız SalesOrderDraftApprovalTests.cs değişti (listeye ad + Withdrawn ret
+  doğrulaması); A dalı `addbdfaa40e9a12ed870732e6f95fa8aa3402a80` (önceki fe2cc35b). Derleme exit 0; filtre exit 0 — 64/64; tam
+  paket exit 1 — 3.351 geçti, 3 kaldı (b/c/d, Sinan yanıtı bekleniyor). SQL atlandı (Docker daemon yok).
