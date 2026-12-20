@@ -55,6 +55,7 @@ public static class SalesModuleExtensions
         });
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<SalesStore>();
+        services.AddSalesContractCommitmentsAndShipmentRequests();
         services.AddScoped<ISalesOfficialInvoiceCancellationStoreV1>(p => p.GetRequiredService<SalesStore>());
         services.TryAddScoped<ISalesOfficialCancellationEvidenceReadPortV1, UnavailableSalesOfficialCancellationEvidenceReadPortV1>();
         services.AddScoped<ISalesOfficialInvoiceCancellationServiceV1, SalesOfficialInvoiceCancellationServiceV1>();
@@ -71,7 +72,7 @@ public static class SalesModuleExtensions
         // provider, the optional Product eligibility port and the central authority; the shell
         // capability provider is registered by the host once the Sales names are in the catalogue.
         services.TryAddSingleton(new SalesDraftServiceBindings());
-        services.AddScoped(sp => CreateDraftService(sp).WithRequestApprovalSafety().WithQuoteApprovalSafety().WithPriceFloorApprovalSafety().WithDiscountApprovalSafety().WithOverDeliveryRequestApprovalSafety().WithRemainderDecisionSafety());
+        services.AddScoped(sp => CreateDraftService(sp).WithRequestApprovalSafety().WithQuoteApprovalSafety().WithPriceFloorApprovalSafety().WithDiscountApprovalSafety().WithOverDeliveryRequestApprovalSafety().WithRemainderDecisionSafety().WithRevisionRequestFit(sp.GetRequiredService<ISalesShipmentRequestStore>(), sp.GetRequiredService<ISalesContractCommitmentStore>()));
         services.AddScoped<ISalesDraftService>(serviceProvider => serviceProvider.GetRequiredService<SalesDraftService>());
         // API-20 / API-21: the request use cases share the draft service's fence and owner reads (one scoped instance).
         services.AddScoped<ISalesRequestService>(serviceProvider => serviceProvider.GetRequiredService<SalesDraftService>());

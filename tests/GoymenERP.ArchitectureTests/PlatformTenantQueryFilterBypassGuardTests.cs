@@ -4045,7 +4045,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Source candidate cf039b3eb: measured ff79e120 -> 898c6efd; semantic K3 acceptance remains pending.
                         // Re-fingerprinted for KLN-D126: the customer return report read port is a DI-only registration; reviewed tokens unchanged (898c6efd… -> 8d37730c…).
                         // Re-fingerprinted for YOL-D143: the shipment report read port (the draft service) is a DI-only registration; reviewed tokens unchanged (8d37730c… -> c7d2f70e…).
-                        "c7d2f70e61df603dfb7f6e13c6be331ccf8dbbe49232828cd68fd8ff2ba4eea7",
+                        // Re-fingerprinted for R10 §9.1 (AG-079 / AG-109 / AG-110 C5 integration): the bağlantı and shipment request registration call and the revision request fit at the end of the draft service chain are DI-only; reviewed tokens unchanged (c7d2f70e… -> f0efcc3e…).
+                        "f0efcc3e9e50b76f5b22f3765039031e4bf214a4e2c9d7c1f1ff965f9351b961",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["EnsureCreatedAsync"] = 1,
