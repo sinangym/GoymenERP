@@ -308,3 +308,11 @@ Bu turda bulgu bazında kaynak doğrulaması **yapılmadı**; yalnız kayıt ve 
   ManufacturingDbContext HasPrecision(18,3)). **Devir koşulu sağlandı**; devir, Finans'ın ekran ölçümü ve dar dosya sınırı
   gelince tek seferde yapılır (ekran sınırı olmadan UX'in Finans dosyalarıyla çakışma riski var). Kapsam dışı kalanlar:
   MRK-400, fiilî − teorik fark, onay sonrası adımlar, operatör kabulü.
+- **A — bulgu 1 ve 2 yazıldı (20 Ara 00.02 UTC; derleme/test yok):** `claude/baglanti-talepler-20261220` @
+  `3a979c01671f88ba4f335eaa04eb07d486ee73e4` (25729733'ten 12 dosya, +337/−28). Şema, sütun, migration ve ortak dosya
+  değişikliği yok (A beyanı). Bulgu 1: yürürlükteki revizyon müşteri kabulü gerekiyorsa son kabul edilen arşivdir; kanca
+  kabul adımında da ölçülür (bağlama yapılana kadar kapalı). Bulgu 2: sipariş başlığı sürüm çiti (`SalesOrderVersionFence`)
+  talep ve bağlantı değişikliklerinde; eşzamanlı değişimde 409 `concurrent_change`. Yan etki: talep kaydı, siparişi
+  eşzamanlı okuyan başka sipariş komutunu 409 ile yeniden okumaya döndürür. Sözleşme değişikliği
+  (`ChangeShipmentRequestsAsync` zorunlu çit parametresi) Sales dışında çağıran bulunmadı (bu oturumun `git grep`'i).
+  6 birim test metni; gerçek SQL iki bağlantılı yarış kanıtı trende. K3 (eşzamanlılık) → iki bağımsız inceleme gerekir.
