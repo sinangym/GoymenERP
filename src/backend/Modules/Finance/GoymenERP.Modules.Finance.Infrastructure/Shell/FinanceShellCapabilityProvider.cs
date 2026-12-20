@@ -106,11 +106,16 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Shell;
 /// (open, limit change, close), assigning, settling and cancelling are one control under <c>finance.dbs.propose</c>; approving
 /// or rejecting another user's proposal is one control under <c>finance.dbs.approve</c>. No new name; no role or user receives
 /// any of these names here.</para>
+/// <para>1.40 (KK-2; FNS-D201, E-42, SINAN-CEVAP Issue #1189 7872683579): the company card workspace opens at
+/// <c>/finans/sirket-kartlari</c> under the existing <c>finance.company-cards.read</c>. Proposing a card (open, limit change,
+/// close) is one control under <c>finance.company-cards.propose</c>; approving or rejecting another user's proposal one under
+/// <c>finance.company-cards.approve</c>; recording slips, statements and statement payments one under
+/// <c>finance.company-cards.record</c>. No new name; no role or user receives any of these names here.</para>
 /// </summary>
 public sealed class FinanceShellCapabilityProvider : IShellCapabilityProvider
 {
     public const string OwnerId = "CHATGPT-BUSINESS/FINANCE";
-    public const string OwnerContractVersion = "1.39";
+    public const string OwnerContractVersion = "1.40";
     public const string BankStatementCapabilityId = "finance.bank-statements.read";
     public const string BankStatementImportCapabilityId = "finance.bank-statements.import";
     public const string BankStatementMatchCapabilityId = "finance.bank-statements.match";
@@ -276,6 +281,11 @@ public sealed class FinanceShellCapabilityProvider : IShellCapabilityProvider
     public const string DbsProposeCapabilityId = "finance.dbs.propose";
     public const string DbsApproveCapabilityId = "finance.dbs.approve";
     public const string DbsPath = "/finans/dbs";
+    public const string CompanyCardCapabilityId = "finance.company-cards.workspace";
+    public const string CompanyCardProposeCapabilityId = "finance.company-cards.propose";
+    public const string CompanyCardApproveCapabilityId = "finance.company-cards.approve";
+    public const string CompanyCardRecordCapabilityId = "finance.company-cards.record";
+    public const string CompanyCardPath = "/finans/sirket-kartlari";
     public const string TreasuryDeskRouteId = "finance.treasury-desk.view";
     public const string TreasuryDeskRoutePath = "/finans/hazine-masasi";
 
@@ -319,8 +329,17 @@ public sealed class FinanceShellCapabilityProvider : IShellCapabilityProvider
             [FinanceOfficialSalesInvoicePermissionNamesV1.Record]) with { ImplementationAvailable = false };
         var dbs = Declaration(DbsCapabilityId, DbsCapabilityId, DbsPath, "F-41-DBS", ShellCapabilityRoutePrecedence.Static,
             [ErpPermissions.FinanceDbsRead, FinancePermissionNames.PartyLedgerRead, FinancePermissionNames.PartyLedgerAmountRead]);
+        var cards = Declaration(CompanyCardCapabilityId, CompanyCardCapabilityId, CompanyCardPath, "F-42-COMPANY-CARDS",
+            ShellCapabilityRoutePrecedence.Static, [FinanceCompanyCardPermissionsV1.Read]);
         return
         [
+            cards,
+            cards with { CapabilityId = CompanyCardProposeCapabilityId, ParentCapabilityId = CompanyCardCapabilityId,
+                RequiredPermissions = [FinanceCompanyCardPermissionsV1.Read, FinanceCompanyCardPermissionsV1.Propose] },
+            cards with { CapabilityId = CompanyCardApproveCapabilityId, ParentCapabilityId = CompanyCardCapabilityId,
+                RequiredPermissions = [FinanceCompanyCardPermissionsV1.Read, FinanceCompanyCardPermissionsV1.Approve] },
+            cards with { CapabilityId = CompanyCardRecordCapabilityId, ParentCapabilityId = CompanyCardCapabilityId,
+                RequiredPermissions = [FinanceCompanyCardPermissionsV1.Read, FinanceCompanyCardPermissionsV1.Record] },
             dbs,
             dbs with { CapabilityId = DbsProposeCapabilityId, ParentCapabilityId = DbsCapabilityId,
                 RequiredPermissions = [ErpPermissions.FinanceDbsRead, FinancePermissionNames.PartyLedgerRead,

@@ -13,18 +13,30 @@ public static partial class FinanceEndpoints
     public static IEndpointRouteBuilder MapFinanceCompanyCardsV1(this IEndpointRouteBuilder endpoints)
     {
         const string path = "/api/v1/finance/company-cards";
-        endpoints.MapGet(path, async (IFinanceCompanyCardServiceV1 service, ICompanyContext company, ICurrentUser user,
-            ICorrelationContext correlation, HttpContext http, CancellationToken token) =>
-        {
-            SetPrivateNoStore(http);
-            return DbsRead(await service.WorkspaceAsync(Context(company, user, correlation), token));
-        }).WithName("GetFinanceCompanyCardWorkspaceV1").WithTags("Finance").RequireAuthorization().RequireCompanyContext()
-            .Produces<FinanceCompanyCardWorkspaceV1>().ProducesErpAuthenticatedProblems().ProducesErpServiceUnavailable();
-        endpoints.MapGet(path + "/{cardId:guid}", async (Guid cardId, IFinanceCompanyCardServiceV1 service, ICompanyContext company,
+        endpoints.MapGet(path, async (IFinanceCompanyCardServiceV1 service, FinancePartyDisplayHost parties, ICompanyContext company,
             ICurrentUser user, ICorrelationContext correlation, HttpContext http, CancellationToken token) =>
         {
             SetPrivateNoStore(http);
-            return DbsRead(await service.CardAsync(Context(company, user, correlation), cardId, token));
+            var context = Context(company, user, correlation);
+            var result = await service.WorkspaceAsync(context, token);
+            if (result is not { Outcome: ReadOutcome.Found, Resource: { } workspace }) return DbsRead(result);
+            // KK-2 (UX-04 pattern): the issuing banks as Cari shows them now.
+            var displays = await CardPartyDisplaysAsync(parties, context, workspace.Cards.Select(x => x.BankPartyId)
+                .Concat(workspace.PendingProposals.Select(x => x.BankPartyId)), token);
+            return DbsRead(result with { Resource = workspace with { PartyDisplays = displays } });
+        }).WithName("GetFinanceCompanyCardWorkspaceV1").WithTags("Finance").RequireAuthorization().RequireCompanyContext()
+            .Produces<FinanceCompanyCardWorkspaceV1>().ProducesErpAuthenticatedProblems().ProducesErpServiceUnavailable();
+        endpoints.MapGet(path + "/{cardId:guid}", async (Guid cardId, IFinanceCompanyCardServiceV1 service,
+            FinancePartyDisplayHost parties, ICompanyContext company, ICurrentUser user, ICorrelationContext correlation,
+            HttpContext http, CancellationToken token) =>
+        {
+            SetPrivateNoStore(http);
+            var context = Context(company, user, correlation);
+            var result = await service.CardAsync(context, cardId, token);
+            if (result is not { Outcome: ReadOutcome.Found, Resource: { } detail }) return DbsRead(result);
+            var displays = await CardPartyDisplaysAsync(parties, context, detail.PayableItems.Select(x => x.PartyId)
+                .Append(detail.Card.BankPartyId), token);
+            return DbsRead(result with { Resource = detail with { PartyDisplays = displays } });
         }).WithName("GetFinanceCompanyCardV1").WithTags("Finance").RequireAuthorization().RequireCompanyContext()
             .Produces<FinanceCompanyCardDetailV1>().ProducesErpAuthenticatedProblems().ProducesErpBadRequest()
             .AllowsEmptyErpBadRequestBody().AllowsCodeLessErpBadRequestBody().ProducesErpCodeLessNotFound()
@@ -66,6 +78,14 @@ public static partial class FinanceEndpoints
             .Produces<FinanceCompanyCardCommandResultV1>(409).Produces<FinanceCompanyCardCommandResultV1>(422)
             .ProducesErpAuthenticatedProblems().ProducesErpBadRequest().AllowsEmptyErpBadRequestBody().AllowsCodeLessErpBadRequestBody()
             .ProducesErpUnsupportedMediaType().ProducesErpServiceUnavailable();
+    }
+
+    private static async Task<IReadOnlyList<FinanceCompanyCardPartyDisplayV1>> CardPartyDisplaysAsync(FinancePartyDisplayHost parties,
+        FinanceContext context, IEnumerable<Guid> ids, CancellationToken token)
+    {
+        var displays = await parties.ReadAsync(context.CompanyId, context.ActorId, ids.Distinct(), token);
+        return [.. displays.OrderBy(pair => pair.Key).Select(pair =>
+            new FinanceCompanyCardPartyDisplayV1(pair.Key, pair.Value.Code, pair.Value.LegalName, pair.Value.TradeName))];
     }
 
     private static async Task<IResult> CardCommandAsync<TBody>(Guid id, IFinanceCompanyCardServiceV1 service, ICompanyContext company,

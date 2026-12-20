@@ -1,7 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { fetchCounterparties } from '../cari/api'
-import type { CounterpartyListItem, CounterpartyPage } from '../cari/contract'
 import { StateBlock } from '../shell/StateBlock'
 import { useShellState } from '../shell/shellContext'
 import { contextKey, contextKeyString, hasCapability } from '../shell/shellState'
@@ -15,6 +13,7 @@ import { DBS_TEXT as T } from './dbsText'
 import { isDateOnly } from './dateOnly'
 import { isPositiveDecimalText } from './decimalText'
 import { financePartyLabel } from './partyLabel'
+import { FinancePartyPicker } from './FinancePartyPicker'
 import styles from './Finance.module.css'
 
 /**
@@ -141,37 +140,6 @@ function Proposals({ proposals, names, canApprove, frozen, send }: { readonly pr
           </fieldset>}</td></tr>)}</tbody></table></div>}</>
 }
 
-function PartyPicker({ company, namespace, label, onChoose }: { readonly company: string; readonly namespace: string; readonly label: string
-  readonly onChoose: (party: { partyId: string; accountId: string } | null) => void }) {
-  const boundary = useAuthBoundary()
-  const [search, setSearch] = useState(''); const [submitted, setSubmitted] = useState<string | null>(null)
-  const [chosen, setChosen] = useState('')
-  const parties = useQuery({ queryKey: [namespace, 'dbs-parties', label, submitted], enabled: submitted !== null, queryFn: async ({ signal }) => {
-    const stamp = boundary.capture()
-    const answer = await fetchCounterparties({ mode: 'single', companyId: company },
-      { q: submitted ?? '', partyState: 'active', accountState: 'active', pageSize: 30 }, signal)
-    if (answer.type === 'http' && (answer.status === 401 || answer.status === 403)) boundary.report(answer.status, stamp)
-    return answer
-  } })
-  const state = (parties.isPending ? { kind: 'initial-loading' } : classifyOutcome(parties.data ?? { type: 'malformed' })) as RemoteViewState<CounterpartyPage>
-  const account = (party: CounterpartyListItem) => party.companyAccounts.find(entry => entry.companyId.toLowerCase() === company.toLowerCase() && entry.isActive)
-  const choose = (id: string) => {
-    setChosen(id)
-    const party = state.kind === 'ready' ? state.data.items.find(entry => entry.id === id) : undefined
-    const found = party === undefined ? undefined : account(party)
-    onChoose(party !== undefined && found !== undefined ? { partyId: party.id, accountId: found.id } : null)
-  }
-  const selected = state.kind === 'ready' ? state.data.items.find(entry => entry.id === chosen) : undefined
-  return <fieldset><legend>{label}</legend>
-    <label>{T.search}<input value={search} onChange={event => setSearch(event.target.value)} /></label>
-    <button type="button" onClick={() => { setSubmitted(search); setChosen(''); onChoose(null) }}>{T.search}</button>
-    {submitted === null ? null : state.kind !== 'ready' ? <StateBlock state={state} subject={label} onRetry={() => void parties.refetch()} />
-      : <label>{label}<select value={chosen} onChange={event => choose(event.target.value)}><option value="">{T.choose}</option>
-        {state.data.items.map(party => <option key={party.id} value={party.id}>{financePartyLabel(party)}</option>)}</select></label>}
-    {selected !== undefined && account(selected) === undefined ? <p role="alert">{T.noAccount}</p> : null}
-  </fieldset>
-}
-
 function NewLineForm({ company, namespace, currencies, frozen, send }: { readonly company: string; readonly namespace: string
   readonly currencies: readonly DbsCurrency[]; readonly frozen: boolean; readonly send: (attempt: DbsAttempt) => void }) {
   const [direction, setDirection] = useState<DbsDirection>('Collection')
@@ -190,8 +158,8 @@ function NewLineForm({ company, namespace, currencies, frozen, send }: { readonl
   return <form onSubmit={submit} aria-label={T.newLine}><fieldset disabled={frozen}>
     <label>{T.direction}<select value={direction} onChange={event => setDirection(event.target.value as DbsDirection)}>
       <option value="Collection">{T.directions.Collection}</option><option value="Payment">{T.directions.Payment}</option></select></label>
-    <PartyPicker company={company} namespace={namespace} label={T.bank} onChoose={setBank} />
-    <PartyPicker company={company} namespace={namespace} label={T.counterparty} onChoose={setCounterparty} />
+    <FinancePartyPicker company={company} namespace={namespace} label={T.bank} texts={T} onChoose={setBank} />
+    <FinancePartyPicker company={company} namespace={namespace} label={T.counterparty} texts={T} onChoose={setCounterparty} />
     {currencies.length === 0 ? <p>{T.noCurrencies}</p> : <label>{T.currency}<select value={currency} onChange={event => setCurrency(event.target.value)}>
       <option value="">{T.choose}</option>{currencies.map(entry => <option key={entry.currencyId} value={entry.currencyId}>{entry.code} · {entry.displayLabel}</option>)}</select></label>}
     <label>{T.limit}<input inputMode="decimal" value={limit} onChange={event => setLimit(event.target.value)} /></label>

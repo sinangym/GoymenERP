@@ -66,8 +66,9 @@ public sealed class FinanceShellRegistrationTests
         // All current Finance declarations, including the independently staged bank purpose; E-18 (Finance 1.35) adds
         // the cash account master route and its three proposal controls; H-2 (Finance 1.36) the treasury desk route; E-35
         // (Finance 1.37) the cash receipt Onaylarım purpose; FNS-D208 (Finance 1.38) the recorded expense payment purpose;
-        // DBS-2 (Finance 1.39) the DBS workspace route and its propose/approve controls.
-        Assert.Equal(80, finance.Length);
+        // DBS-2 (Finance 1.39) the DBS workspace route and its propose/approve controls; KK-2 (Finance 1.40) the company card
+        // workspace route and its propose/approve/record controls.
+        Assert.Equal(84, finance.Length);
         Assert.All(finance, item => Assert.Equal(
             !FinanceShellCapabilityRegistryTests.TrainStagedCapabilities.Contains(item.Declaration.CapabilityId),
             item.Declaration.ImplementationAvailable));

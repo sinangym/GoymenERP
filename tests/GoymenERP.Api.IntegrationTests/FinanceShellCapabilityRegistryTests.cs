@@ -118,6 +118,11 @@ public sealed class FinanceShellCapabilityRegistryTests
                 // F-018 L2 (Finance 1.12, FNS-D57): the one-step collateral record is a control of the list.
                 ("finance.collaterals.list", "F-18-COLLATERALS", null),
                 ("finance.collaterals.record", "F-18-COLLATERALS", "finance.collaterals.list"),
+                // KK-2 (Finance 1.40, FNS-D201): propose, approve and record are controls of the company card workspace.
+                ("finance.company-cards.approve", "F-42-COMPANY-CARDS", "finance.company-cards.workspace"),
+                ("finance.company-cards.propose", "F-42-COMPANY-CARDS", "finance.company-cards.workspace"),
+                ("finance.company-cards.record", "F-42-COMPANY-CARDS", "finance.company-cards.workspace"),
+                ("finance.company-cards.workspace", "F-42-COMPANY-CARDS", null),
                 // F-018 L1 (Finance 1.10, FNS-D27 / FNS-D27a; one step, FNS-D57(3)): propose and approve are controls.
                 ("finance.credit-account.work-decision", "W-FIN-CREDIT-ACCOUNT-01", null),
                 ("finance.credit-limits.approve", "F-18-CREDIT-LIMITS", "finance.credit-limits.list"),
@@ -201,7 +206,7 @@ public sealed class FinanceShellCapabilityRegistryTests
         var registry = new ShellCapabilityRegistry(providers,
             new ShellCapabilityAuthorityCatalog([ShellCapabilityRegistry.ComputeCandidateRevision(providers)]));
 
-        Assert.Equal(80, registry.Registrations.Count(registration => registration.Owner == FinanceShellCapabilityProvider.OwnerId));
+        Assert.Equal(84, registry.Registrations.Count(registration => registration.Owner == FinanceShellCapabilityProvider.OwnerId));
     }
 
     [Fact]

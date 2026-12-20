@@ -43,7 +43,7 @@ public sealed partial class FinanceExpensePaymentSqlServerRelationalAcceptanceTe
         Assert.Equal(CommandOutcome.Succeeded, approved.Outcome);
 
         RecordFinanceCompanyCardSpendV1 Slip(string amount) => new(Guid.NewGuid(), open.CardId, new DateOnly(2026, 11, 3), amount,
-            "SENTETIK-FIS", "SENTETIK-harcayan", SingleExpenseItemCatalog.GeneralExpenseId, null);
+            "SENTETIK-FIS", "SENTETIK-harcayan", StatementPaymentCatalog.SlipExpenseId, null);
         Assert.Equal(CommandOutcome.Succeeded, (await run.CardAsync(Recorder, (cards, context) => cards.RecordSpendAsync(context,
             Key("slip-1"), Slip("400.00"), CancellationToken.None))).Outcome);
         var over = await run.CardAsync(Recorder, (cards, context) => cards.RecordSpendAsync(context, Key("slip-2"), Slip("850.50"),
@@ -66,16 +66,22 @@ public sealed partial class FinanceExpensePaymentSqlServerRelationalAcceptanceTe
         var notRecorded = await run.CardAsync(Recorder, (cards, context) => cards.PayStatementAsync(context, Key("pay-early"),
             new(statement.Statement.Id, "1", draft.Id), CancellationToken.None));
         Assert.Equal(FinanceCompanyCardCodesV1.PaymentNotBankRecorded, notRecorded.Code);
+        // KK-2: an approved but unrecorded payment is not offered; once recorded it is the one statement payment candidate.
+        async Task<IReadOnlyList<FinanceCompanyCardStatementPaymentCandidateV1>> Offered() => (await run.CardAsync(Recorder,
+            (cards, context) => cards.CardAsync(context, open.CardId, CancellationToken.None))).Resource!.StatementPayments;
+        Assert.Empty(await Offered());
         await using (var r = run.Open(CompanyA, Recorder))
         {
             Assert.Equal(CommandOutcome.Succeeded, (await r.Payments.RecordAsync(r.Context, Key("card-pay-record"),
                 new RecordExpensePaymentRequest(approvedPayment.Id, approvedPayment.Version, true), CancellationToken.None)).Outcome);
         }
 
+        Assert.Equal(draft.Id, Assert.Single(await Offered()).ExpensePaymentId);
         var paid = await run.CardAsync(Recorder, (cards, context) => cards.PayStatementAsync(context, Key("pay"),
             new(statement.Statement.Id, "1", draft.Id), CancellationToken.None));
         Assert.Equal(CommandOutcome.Succeeded, paid.Outcome);
         Assert.Equal(("0.00", true, "0.00"), (paid.Statement!.OpenAmount, paid.Statement.IsPaid, paid.Card!.UsedAmount));
+        Assert.Empty(await Offered());
         Assert.Equal(1, await run.ScalarAsync<int>(
             "SELECT COUNT(*) FROM finance.CompanyCardStatements WHERE Version = 2 AND LastPaymentBy = @a", ("@a", Recorder)));
         Assert.Equal(0, await run.ScalarAsync<int>(
@@ -120,8 +126,12 @@ public sealed partial class FinanceExpensePaymentSqlServerRelationalAcceptanceTe
     /// <summary>SENTETIK: the one expense type is the Settings-marked card statement payment (SINAN-CEVAP #1189 7874145060).</summary>
     private sealed class StatementPaymentCatalog : IFinanceExpenseItemCatalog
     {
+        /// <summary>#1495 review B P2-1: slips use an ordinary expense type; the marked type only pays the statement.</summary>
+        public static readonly Guid SlipExpenseId = Guid.Parse("5e1c0de5-0000-4000-8000-00000000c4d2");
+
         public IReadOnlyList<ExpenseItemView> Items { get; } =
         [
+            new ExpenseItemView(SlipExpenseId, "SENTETIK-GIDER"),
             new ExpenseItemView(SingleExpenseItemCatalog.GeneralExpenseId, SingleExpenseItemCatalog.GeneralExpenseCode)
             {
                 IsCardStatementPayment = true,
@@ -138,8 +148,7 @@ public sealed partial class FinanceExpensePaymentSqlServerRelationalAcceptanceTe
 
     private sealed partial class Run
     {
-        public async Task<FinanceCompanyCardCommandResultV1> CardAsync(string actor,
-            Func<FinanceCompanyCardServiceV1, FinanceContext, Task<FinanceCompanyCardCommandResultV1>> call)
+        public async Task<T> CardAsync<T>(string actor, Func<FinanceCompanyCardServiceV1, FinanceContext, Task<T>> call)
         {
             var companyContext = new CompanyContext();
             companyContext.Set(CompanyA);
