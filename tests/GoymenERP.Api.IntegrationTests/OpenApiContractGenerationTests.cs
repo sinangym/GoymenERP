@@ -2600,6 +2600,14 @@ public sealed partial class OpenApiContractGenerationTests
         new("post", "/api/v1/settings/company-policies/manufacturing-scrap-cost/versions", "RecordSettingsManufacturingScrapCostV1",
             AuthenticatedResponses("409:application/problem+json", "503:application/problem+json", "204:", "400:application/problem+json", "415:"),
             "#/components/schemas/RecordManufacturingScrapCostRequestV1"),
+        new("get", "/api/v1/settings/company-policies/transition-control", "GetSettingsTransitionControlV1",
+            AuthenticatedResponses("409:application/problem+json", "503:application/problem+json", "200:application/json", "400:application/problem+json")),
+        new("post", "/api/v1/settings/company-policies/transition-control/groups/{transitionGroup}/versions", "RecordSettingsTransitionGroupV1",
+            AuthenticatedResponses("409:application/problem+json", "503:application/problem+json", "204:", "400:application/problem+json", "415:"),
+            "#/components/schemas/RecordTransitionGroupRequestV1", ["path:transitionGroup:true:type:string"]),
+        new("post", "/api/v1/settings/company-policies/transition-control/auto-stop/versions", "RecordSettingsTransitionAutoStopV1",
+            AuthenticatedResponses("409:application/problem+json", "503:application/problem+json", "204:", "400:application/problem+json", "415:"),
+            "#/components/schemas/RecordTransitionAutoStopRequestV1"),
         new("get", "/api/v1/settings/company-policies/notification-retention", "GetSettingsNotificationRetentionV1",
             AuthenticatedResponses("409:application/problem+json", "503:application/problem+json", "200:application/json", "400:application/problem+json")),
         new("post", "/api/v1/settings/company-policies/notification-retention/versions", "RecordSettingsNotificationRetentionV1",
@@ -3530,6 +3538,7 @@ public sealed partial class OpenApiContractGenerationTests
             ["GetSettingsManufacturingDueDateBufferV1"] = "ref:ManufacturingDueDateBufferViewV1",
             ["GetSettingsManufacturingParameterProfileV1"] = "ref:ManufacturingParameterProfileViewV1",
             ["GetSettingsManufacturingScrapCostV1"] = "ref:ManufacturingScrapCostPolicyViewV1",
+            ["GetSettingsTransitionControlV1"] = "ref:TransitionControlViewV1",
             ["GetSettingsManufacturingToleranceProfileV1"] = "ref:ManufacturingToleranceProfileViewV1",
             ["GetSettingsMoneyProfilesV1"] = "ref:MoneyProfileViewV1",
             ["GetSettingsNotificationRetentionV1"] = "ref:NotificationRetentionPolicyViewV1",
@@ -3723,6 +3732,8 @@ public sealed partial class OpenApiContractGenerationTests
             ["RecordSettingsLoginRateLimitV1"] = "none",
             ["RecordSettingsManufacturingDueDateBufferV1"] = "none",
             ["RecordSettingsManufacturingScrapCostV1"] = "none",
+            ["RecordSettingsTransitionGroupV1"] = "none",
+            ["RecordSettingsTransitionAutoStopV1"] = "none",
             ["RecordSettingsMoneyProfileV1"] = "none",
             ["RecordSettingsNotificationRetentionV1"] = "none",
             ["RecordSettingsWorkApprovalDurationBusinessDaysV1"] = "none",
@@ -4445,6 +4456,7 @@ public sealed partial class OpenApiContractGenerationTests
         "GetSettingsManufacturingDueDateBufferV1",
         "GetSettingsManufacturingParameterProfileV1",
         "GetSettingsManufacturingScrapCostV1",
+        "GetSettingsTransitionControlV1",
         "GetSettingsManufacturingToleranceProfileV1",
         "GetSettingsMoneyProfilesV1",
         "GetSettingsNotificationRetentionV1",
@@ -4634,6 +4646,8 @@ public sealed partial class OpenApiContractGenerationTests
         "RecordSettingsLoginRateLimitV1",
         "RecordSettingsManufacturingDueDateBufferV1",
         "RecordSettingsManufacturingScrapCostV1",
+        "RecordSettingsTransitionGroupV1",
+        "RecordSettingsTransitionAutoStopV1",
         "RecordSettingsMoneyProfileV1",
         "RecordSettingsNotificationRetentionV1",
         "RecordSettingsWorkApprovalDurationBusinessDaysV1",
@@ -5137,6 +5151,8 @@ public sealed partial class OpenApiContractGenerationTests
         "RecordSettingsLoginRateLimitV1",
         "RecordSettingsManufacturingDueDateBufferV1",
         "RecordSettingsManufacturingScrapCostV1",
+        "RecordSettingsTransitionGroupV1",
+        "RecordSettingsTransitionAutoStopV1",
         "RecordSettingsMoneyProfileV1",
         "RecordSettingsNotificationRetentionV1",
         "RecordSettingsWorkApprovalDurationBusinessDaysV1",
@@ -5612,6 +5628,8 @@ public sealed partial class OpenApiContractGenerationTests
             ["RecordSettingsLoginRateLimitV1"] = [204, 409],
             ["RecordSettingsManufacturingDueDateBufferV1"] = [204, 409],
             ["RecordSettingsManufacturingScrapCostV1"] = [204, 409],
+            ["RecordSettingsTransitionGroupV1"] = [204, 409],
+            ["RecordSettingsTransitionAutoStopV1"] = [204, 409],
             ["RecordSettingsMoneyProfileV1"] = [204, 409, 422],
             ["RecordSettingsNotificationRetentionV1"] = [204, 409],
             ["RecordSettingsWorkApprovalDurationBusinessDaysV1"] = [204, 409],
@@ -6216,6 +6234,8 @@ public sealed partial class OpenApiContractGenerationTests
         "RecordSettingsLoginRateLimitV1",
         "RecordSettingsManufacturingDueDateBufferV1",
         "RecordSettingsManufacturingScrapCostV1",
+        "RecordSettingsTransitionGroupV1",
+        "RecordSettingsTransitionAutoStopV1",
         "RecordSettingsMoneyProfileV1",
         "RecordSettingsNotificationRetentionV1",
         "RecordSettingsWorkApprovalDurationBusinessDaysV1",
@@ -7112,6 +7132,8 @@ public sealed partial class OpenApiContractGenerationTests
         "RecordSettingsLoginRateLimitV1:400",
         "RecordSettingsManufacturingDueDateBufferV1:400",
         "RecordSettingsManufacturingScrapCostV1:400",
+        "RecordSettingsTransitionGroupV1:400",
+        "RecordSettingsTransitionAutoStopV1:400",
         "RecordSettingsMoneyProfileV1:400",
         "RecordSettingsNotificationRetentionV1:400",
         "RecordSettingsWorkApprovalDurationBusinessDaysV1:400",
@@ -8020,6 +8042,8 @@ public sealed partial class OpenApiContractGenerationTests
             ["GetSettingsManufacturingParameterProfileV1:503"] = ["settings_provider_unavailable"],
             ["GetSettingsManufacturingScrapCostV1:400"] = ["settings_company_policy_request_invalid"],
             ["GetSettingsManufacturingScrapCostV1:503"] = ["settings_provider_unavailable"],
+            ["GetSettingsTransitionControlV1:400"] = ["settings_company_policy_request_invalid"],
+            ["GetSettingsTransitionControlV1:503"] = ["settings_provider_unavailable"],
             ["GetSettingsManufacturingToleranceProfileV1:400"] = ["settings_manufacturing_profile_request_invalid"],
             ["GetSettingsManufacturingToleranceProfileV1:503"] = ["settings_provider_unavailable"],
             ["GetSettingsMoneyProfilesV1:400"] = ["settings_money_profile_request_invalid"],
@@ -8383,6 +8407,12 @@ public sealed partial class OpenApiContractGenerationTests
             ["RecordSettingsManufacturingScrapCostV1:400"] = ["settings_company_policy_command_metadata_invalid", "settings_company_policy_reason_required", "settings_company_policy_reason_too_long", "settings_company_policy_request_invalid"],
             ["RecordSettingsManufacturingScrapCostV1:409"] = ["settings_company_policy_idempotency_conflict", "settings_company_policy_version_conflict"],
             ["RecordSettingsManufacturingScrapCostV1:503"] = ["settings_provider_unavailable"],
+            ["RecordSettingsTransitionGroupV1:400"] = ["settings_company_policy_command_metadata_invalid", "settings_company_policy_reason_required", "settings_company_policy_reason_too_long", "settings_company_policy_request_invalid"],
+            ["RecordSettingsTransitionGroupV1:409"] = ["settings_company_policy_idempotency_conflict", "settings_company_policy_version_conflict"],
+            ["RecordSettingsTransitionGroupV1:503"] = ["settings_provider_unavailable"],
+            ["RecordSettingsTransitionAutoStopV1:400"] = ["settings_company_policy_command_metadata_invalid", "settings_company_policy_reason_required", "settings_company_policy_reason_too_long", "settings_company_policy_request_invalid"],
+            ["RecordSettingsTransitionAutoStopV1:409"] = ["settings_company_policy_idempotency_conflict", "settings_company_policy_version_conflict"],
+            ["RecordSettingsTransitionAutoStopV1:503"] = ["settings_provider_unavailable"],
             ["RecordSettingsMoneyProfileV1:400"] = ["settings_money_profile_command_metadata_invalid", "settings_money_profile_reason_required", "settings_money_profile_reason_too_long", "settings_money_profile_request_invalid", "settings_money_profile_unknown"],
             ["RecordSettingsMoneyProfileV1:409"] = ["settings_money_profile_idempotency_conflict", "settings_money_profile_version_conflict"],
             ["RecordSettingsMoneyProfileV1:422"] = ["settings_money_profile_effective_from_past"],
@@ -13493,6 +13523,25 @@ public sealed partial class OpenApiContractGenerationTests
                 ("profileVersion", "type:string"),
                 ("stateVersion", "type:string"),
                 ("status", "type:string")),
+            ["TransitionControlViewV1"] = ObjectSchema(["companyId", "groups", "autoStopEnabled", "autoStopVersion", "autoStopVersions"],
+                ("autoStopEnabled", "type:boolean"),
+                ("autoStopVersion", "type:string"),
+                ("autoStopVersions", "type:array;items:ref:TransitionSwitchVersionViewV1"),
+                ("companyId", "type:string;format:uuid"),
+                ("groups", "type:array;items:ref:TransitionGroupViewV1")),
+            ["TransitionGroupStateV1"] = ScalarSchema("type:integer"),
+            ["TransitionGroupViewV1"] = ObjectSchema(["group", "state", "open", "version", "versions"],
+                ("group", "type:string"),
+                ("open", "type:boolean"),
+                ("state", "ref:TransitionGroupStateV1"),
+                ("version", "type:string"),
+                ("versions", "type:array;items:ref:TransitionSwitchVersionViewV1")),
+            ["TransitionSwitchVersionViewV1"] = ObjectSchema(["version", "value", "recordedBy", "recordedAtUtc", "reason"],
+                ("reason", "type:string"),
+                ("recordedAtUtc", "type:string;format:date-time"),
+                ("recordedBy", "type:string"),
+                ("value", "type:boolean"),
+                ("version", "type:string")),
             ["ManufacturingScrapCostPolicyViewV1"] = ObjectSchema(["companyId", "includeScrapCost", "version", "versions"],
                 ("companyId", "type:string;format:uuid"),
                 ("includeScrapCost", "type:boolean"),
@@ -20675,6 +20724,14 @@ public sealed partial class OpenApiContractGenerationTests
                 ("reason", "type:null|string"),
                 ("replacesFactId", "type:null|string;format:uuid"),
                 ("unit", "type:string")),
+            ["RecordTransitionAutoStopRequestV1"] = ObjectSchema(["expectedVersion", "enabled", "reason"],
+                ("enabled", "type:boolean|null"),
+                ("expectedVersion", "type:null|string"),
+                ("reason", "type:null|string")),
+            ["RecordTransitionGroupRequestV1"] = ObjectSchema(["expectedVersion", "active", "reason"],
+                ("active", "type:boolean|null"),
+                ("expectedVersion", "type:null|string"),
+                ("reason", "type:null|string")),
             ["RecordManufacturingScrapCostRequestV1"] = ObjectSchema(["expectedVersion", "includeScrapCost", "reason"],
                 ("expectedVersion", "type:null|string"),
                 ("includeScrapCost", "type:boolean|null"),
@@ -22223,7 +22280,9 @@ public sealed partial class OpenApiContractGenerationTests
             }
             Assert.Equal(expected.Method, actual.Method);
             Assert.Equal(expected.Path, actual.Path);
-            var expectedResponses = expected.Responses.Order(StringComparer.Ordinal).ToArray();
+            var expectedResponses = expected.Responses
+                .Concat(IsTransitionGuarded(expected.OperationId) ? ["423:application/problem+json"] : [])
+                .Order(StringComparer.Ordinal).ToArray();
             var actualResponses = SnapshotResponses(actual.Value).Order(StringComparer.Ordinal).ToArray();
             Assert.True(
                 expectedResponses.SequenceEqual(actualResponses, StringComparer.Ordinal),
@@ -23786,6 +23845,10 @@ public sealed partial class OpenApiContractGenerationTests
             .ToArray();
     }
 
+    /// <summary>İP-08 / M3 (#1189 7884088731): a command of a reconciliation group (TransitionGroupWriteMapV1) also documents 423.</summary>
+    private static bool IsTransitionGuarded(string operationId) =>
+        GoymenERP.Api.SettingsRuntime.TransitionGroupWriteMapV1.GroupsOf(operationId).Count > 0;
+
     private static bool HasCompanyLifecycleRefusals(string operationId) =>
         RequiredCompanyOperations.Contains(operationId)
         || IsProductOperation(operationId);
@@ -23811,6 +23874,12 @@ public sealed partial class OpenApiContractGenerationTests
             && RequiredCompanyOperations.Contains(operationId))
         {
             codes.Add("company_context_invalid");
+        }
+
+        // İP-08 / M3: the ERP work switch refuses a guarded command before its handler (TransitionWriteStopMiddleware).
+        if (statusCode == StatusCodes.Status423Locked && IsTransitionGuarded(operationId))
+        {
+            codes.Add(GoymenERP.Modules.Settings.Application.Contracts.V1.TransitionProblemCodesV1.GroupStopped);
         }
 
         if (statusCode == StatusCodes.Status409Conflict && HasCompanyLifecycleRefusals(operationId))

@@ -674,6 +674,8 @@ app.UseMiddleware<CompanyContextMiddleware>();
 app.UseAuthorization();
 // F023-2 / KIM-D10: an endpoint's own 401/403 (service fence) is recorded once as authz.denied.
 app.UseMiddleware<AuthorizationDenialResponseMiddleware>();
+// İP-08 / M3 (YOL-D64; #1189 7884088731): a stopped reconciliation group refuses its own writes (423); reads stay open.
+app.UseMiddleware<GoymenERP.Api.SettingsRuntime.TransitionWriteStopMiddleware>();
 
 app.MapErpHealthEndpoints();
 app.MapOrganizationEndpoints();

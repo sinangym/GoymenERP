@@ -100,6 +100,34 @@ public sealed class SettingsCompanyPolicyPersistenceModelTests
         Assert.Equal(2, migration.DownOperations.OfType<DropTableOperation>().Count());
     }
 
+    [Fact]
+    public void The_transition_group_migration_widens_the_boolean_keys_and_its_Down_refuses_first_while_a_switch_version_exists()
+    {
+        var migration = new AddTransitionGroupSwitches();
+        string[] keys = ["'transition.group-active.party'", "'transition.group-active.bank'", "'transition.group-active.cash'",
+            "'transition.group-active.stock'", "'transition.auto-stop-on-difference'"];
+
+        Assert.DoesNotContain(migration.UpOperations, operation => operation is SqlOperation);
+        var added = migration.UpOperations.OfType<AddCheckConstraintOperation>().ToDictionary(check => check.Name, check => check.Sql);
+        Assert.All(keys, key => Assert.Contains(key, added["CK_SettingsCompanyPolicyVersions_Key"], StringComparison.Ordinal));
+        Assert.Contains("'transition.group-active.stock', 'transition.auto-stop-on-difference') AND [PercentValue] IS NULL AND [BooleanValue] IS NOT NULL",
+            added["CK_SettingsCompanyPolicyVersions_Value"], StringComparison.Ordinal);
+        var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]);
+        Assert.Single(migration.DownOperations.OfType<SqlOperation>());
+        Assert.Contains("THROW 52680", guard.Sql, StringComparison.Ordinal);
+        Assert.All(keys, key => Assert.Contains(key, guard.Sql, StringComparison.Ordinal));
+        Assert.DoesNotContain("transition.", migration.DownOperations.OfType<AddCheckConstraintOperation>()
+            .Single(check => check.Name == "CK_SettingsCompanyPolicyVersions_Key").Sql, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_transition_groups_are_the_reconciliation_subledger_kinds()
+    {
+        Assert.Equal(GoymenERP.Modules.Accounting.Application.AccountingSubledgerKindsV1.All, TransitionGroupsV1.All);
+        Assert.All(TransitionGroupsV1.All, group => Assert.Contains(TransitionGroupsV1.Key(group)!, CompanyPolicyKeysV1.All));
+        Assert.Null(TransitionGroupsV1.Key("bank"));
+    }
+
     private static IEntityType Entity<T>(SettingsDbContext context) =>
         context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(T))
         ?? throw new InvalidOperationException($"{typeof(T).Name} is not mapped.");

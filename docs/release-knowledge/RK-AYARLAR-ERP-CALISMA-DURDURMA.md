@@ -1,0 +1,31 @@
+---
+kimlik: RK-AYARLAR-ERP-CALISMA-DURDURMA
+baslik: Mutabakat grubunda kayıt girişini durdurma ve yeniden başlatma
+durum: yayinda
+yetki: settings.transition-stop.manage
+kanit: src/backend/GoymenERP.Api/Endpoints/SettingsCompanyPolicyEndpoints.Transition.cs | "/transition-control/groups/{transitionGroup}/versions"
+kanit: src/backend/GoymenERP.Api/Endpoints/SettingsCompanyPolicyEndpoints.Transition.cs | "/transition-control/auto-stop/versions"
+kanit: src/backend/Modules/Settings/GoymenERP.Modules.Settings.Application/Contracts/V1/SettingsTransitionControlV1.cs | "transition_group_stopped"
+---
+Mizan ile alt defter mutabakatı dört grubu ayrı karşılaştırır: cari, banka, kasa ve stok. Bir grupta açıklanamayan fark
+çıkarsa yetkili kişi yalnız o grubun ERP'deki kayıt girişini durdurabilir; o grubun kayıtları Mikro'da sürer. Diğer
+gruplar, muhasebe fişleri, siparişler ve faturalar açık kalır. Örneğin bankada fark varsa yalnız banka hareketi
+(banka ödemesi, tahsilat, virman, kredi hareketi) girişi durur; stok girişi ve fatura kesimi sürer.
+
+Her grup ayrı ayrı durdurulur ve yeniden başlatılır. Her seferinde gerekçe yazılır ve kim, ne zaman, neden bilgisiyle
+sürüm olarak saklanır. Hiç kayıt yoksa grup açıktır (önceki davranış sürer). Durdurma şirket bazındadır; başka şirketin
+kayıtlarını etkilemez.
+
+İki grubu birden etkileyen bir işlem (örneğin bankaya gelen müşteri tahsilatı hem banka hem cari) iki gruptan biri
+durdurulmuşsa reddedilir. Hesabın banka mı kasa mı olduğu istekte seçilen işlemler (tahsilat, masraf ödemesi, açılış
+bakiyesi) ikisinden biri durdurulmuşken de reddedilir. Reddedilen işlem "mutabakat grubu durduruldu" uyarısıyla döner,
+uyarı hangi grubun durduğunu söyler ve hiçbir şey yazılmaz. Durdurulmuşken daha önce başarılı olmuş bir işlemin aynı
+istekle tekrar gönderilmesi de reddedilir; grup yeniden başlatılınca aynı istek ilk cevabını yeniden alır. Grupların
+durumu okunamazsa bu işlemler güvenli tarafta kalır ve "hizmet kullanılamıyor" cevabı döner. Raporlar ve listeler her
+zaman açıktır.
+
+Otomatik durdurma ayrı bir ayardır ve kapalı başlar. Açılırsa, mutabakat raporunda fark çıkan grubu sistem kendisi
+durdurur (yalnız farklı grubu); gerekçede raporun tarihi, grup ve rapor kanıtı yazar. Kapalıyken fark yalnız raporda
+görünür, hiçbir şey durmaz.
+
+Hangi kişinin durduracağı henüz belirlenmedi; yetki hiçbir role verilmedi. Ekran sonraki sürümde gelecektir.

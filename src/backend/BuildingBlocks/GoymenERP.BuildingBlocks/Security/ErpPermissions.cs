@@ -1703,6 +1703,12 @@ public static class ErpPermissions
     /// </summary>
     public const string SettingsWorkApprovalDurationManage = "settings.work-approval-duration.manage";
     /// <summary>
+    /// İP-08 / M3 (YOL-D58, YOL-D64; SINAN-CEVAP #1189 7871442056): reads the company's ERP work switch, stops or restarts ERP
+    /// work (manual stop) and turns the automatic stop (off until recorded) on or off. Registered, not granted: which role
+    /// stops/starts is NEEDS-SINAN. Company-wide only; not Critical.
+    /// </summary>
+    public const string SettingsTransitionStopManage = "settings.transition-stop.manage";
+    /// <summary>
     /// WP-A1 (AI-D24, AI-D30; DALGA_PLANI_v2 A.1): reads and records the versioned AI gateway policy (task kind × data class
     /// model table, monthly usage ceiling, per-feature switches). Registered, not granted; company-wide only; not Critical.
     /// The budget value and the grant are human gates.
@@ -2242,6 +2248,7 @@ public static class ErpPermissions
             SettingsManufacturingScrapCostManage,
             SettingsNotificationRetentionManage,
             SettingsWorkApprovalDurationManage,
+            SettingsTransitionStopManage,
             SettingsAiGatewayManage,
             SettingsLegalDeadlineCalendarManage,
             SettingsLegalDeadlinesRead,
@@ -2589,6 +2596,7 @@ public static class ErpPermissions
             SettingsManufacturingScrapCostManage,
             SettingsNotificationRetentionManage,
             SettingsWorkApprovalDurationManage,
+            SettingsTransitionStopManage,
             SettingsAiGatewayManage,
             SettingsLegalDeadlineCalendarManage,
             SettingsLegalDeadlinesRead,

@@ -949,6 +949,67 @@ permissive value. Nothing is seeded.
 | Commands | Each command takes an Idempotency-Key, an expected version ("0" for the first) and a reason (≤ 4000). One save with the execution row and one audit event. Terminal refusals (409, 422) are stored and replay. |
 | Evidence | Unit: `CompanyPolicyRulesV1Tests`. Model: `SettingsCompanyPolicyPersistenceModelTests`. Names: `SettingsCompanyPolicyPermissionRegistrationTests`. Adapter: `SettingsFinanceOpeningPeriodReaderTests`. No real-SQL acceptance test yet. |
 
+## Reconciliation group stop and automatic stop (İP-08 / M3; YOL-D64, YOL-D87; P33-13, P33-15, D96-3)
+
+Decisions: the stop is **manual** and the automatic stop starts **off** (SINAN-CEVAP #1189 7871442056 item 2); a stop
+covers **only the reconciliation group whose figure differs** — cari (Party), banka (Bank), kasa (Cash), stok (Stock), the
+M1 `AccountingSubledgerKindsV1` — and every other group, the ledger (accounting) and the commercial documents stay open
+(SINAN-CEVAP #1189 7884088731, replacing NEEDS-SINAN 7883223585 options (a)/(b), both rejected). Nothing is seeded.
+
+| Part | What |
+|---|---|
+| Keys | `transition.group-active.party`, `.bank`, `.cash`, `.stock` (boolean; false = stopped), one version sequence per company × group. **No record = open** (backward compatible). `transition.auto-stop-on-difference` (boolean; no record = off). |
+| Migration | `20261220094236_AddTransitionGroupSwitches` (dotnet ef, constraint-only Up: the five keys join the key list and the boolean shape). `Down` refuses first with `THROW 52680` while any `transition.*` version exists (forward fix; dropping it would silently reopen a stopped group). An empty store rolls back freely. |
+| Name | `settings.transition-stop.manage`: read the switches and their history, stop/restart a group, turn the automatic stop on/off. Registered, company-wide, not Critical, **granted to no role** (NEEDS-SINAN #1189 7884088731: which role stops/starts). |
+| Routes | `GET /api/v1/settings/company-policies/transition-control` (every group's state, open flag, history: who/when/why; the automatic-stop setting); `POST …/transition-control/groups/{transitionGroup}/versions` (`Party`/`Bank`/`Cash`/`Stock`, exact; `active` false = stop, true = restart; unknown group 400); `POST …/transition-control/auto-stop/versions` (`enabled`). K3 record path: permission measured and re-measured, Idempotency-Key replay (one command name per group), expected version, mandatory reason, one audit event (`Settings.TransitionControl`) per change; restarting an unrecorded group is a recorded no-op without a version. |
+| Write guard | One middleware, `GoymenERP.Api.SettingsRuntime.TransitionWriteStopMiddleware`, after authentication, company context and endpoint authorization. A write whose endpoint name is in the **one table** `TransitionGroupWriteMapV1.Commands` is refused with **423 `transition_group_stopped`** (extension `groups` names the stopped group(s)) while one of its groups is stopped for the company; nothing reaches the module, nothing is stored, the key is not consumed. Reads and unlisted writes are never refused. Switches unreadable (Settings unavailable, wrong row shape): code-less 503 for a listed write only. The OpenAPI document lists the 423 on every listed operation. |
+| Two groups | A command that moves two groups is listed under both and is refused while **either** is stopped (e.g. a bank collection from a customer is Bank + Party; a manual bank payment to a supplier is Bank + Party). A command whose bank/cash account kind is chosen in the body (manual receipt, expense payment, opening balance) is listed under every kind it can move and is refused while any of them is stopped (body-level narrowing is a follow-up, NEEDS-SINAN candidate). |
+| Replay while stopped | The same Idempotency-Key of a command that already succeeded is refused too (423, no replay header): the guard runs before the module reads its stored answer. After restart the same key replays the original answer. |
+| Automatic stop | Host seam `TransitionReconciliationAutoStop`: a reconciliation report (`GET /api/v1/accounting/reconciliation`) with Difference lines hands the different groups to `ISettingsTransitionAutoStopV1`. Off (no record or recorded off): nothing is recorded. On: one "stopped" version per different group not already stopped, as `system:transition-auto-stop`, with the report date, group and owner evidence (`sha256:…`) in the reason, and one System audit event (`AutoStop`) each. A Settings failure on a report with a difference answers a code-less 503. |
+| Evidence | Minimal-host guard per group, two-group, replay, 503 and the real-host table check: `TransitionWriteStopMiddlewareTests`. Model: `SettingsCompanyPolicyPersistenceModelTests`. Real SQL: `SettingsCompanyPolicySqlServerRelationalAcceptanceTests.Transition_groups_stop_and_restart_only_their_own_writes_per_company_with_K3_records_and_forward_fix`, `AccountingSourceDocumentAdmissionSqlServerRelationalAcceptanceTests.A_party_difference_stops_nothing_while_the_automatic_stop_is_off_and_only_the_party_group_when_it_is_on`. |
+
+### Group → command table (`TransitionGroupWriteMapV1.Commands`)
+
+Derived from the code: Party = the party ledger's facts (`PartyLedgerService`: open items, receipts, outgoing payments,
+instruments, opening movements, offsets/transfers); Bank/Cash = the treasury ledger's facts (`FinanceTreasuryLedger`:
+receipts, outgoing payments, expense payments, cash transfers, credit movements, instruments, opening movements); Stock =
+Inventory `StockMovementKind` writers (receipt, issue, return, count adjustment, scrap, transfer legs) and the opening value.
+
+| Group | Commands (operationId) |
+|---|---|
+| Bank | `RecordFinanceManualBankPaymentV1`*, `ApproveFinanceManualBankPaymentV1`*, `ApproveFinanceManualBankPaymentReversalV1`*, `RecordFinanceManualReceiptV1`*, `ApproveFinanceManualReceiptReversalV1`*, `CommitFinanceCashTransferV1`*, `DecideFinanceCreditMovementV1`, `ApproveFinanceExpensePaymentV1`*, `RecordFinanceExpensePaymentV1`*, `ApproveFinanceRecordedExpensePaymentV1`*, `RejectFinanceRecordedExpensePaymentV1`*, `CollectFinanceCustomerInstrumentV1`, `PayFinanceGivenInstrumentV1`, `ApproveFinanceOpeningBalanceV1`*, `ApproveFinanceOpeningBalanceReversalV1`* |
+| Cash | `RecordFinanceManualReceiptV1`*, `ApproveFinanceManualReceiptReversalV1`*, `ApproveFinanceCashReceiptV1`*, `RejectFinanceCashReceiptV1`*, `CommitFinanceCashTransferV1`*, the four expense-payment commands*, `ApproveFinanceOpeningBalanceV1`*, `ApproveFinanceOpeningBalanceReversalV1`* |
+| Party | the manual bank payment and receipt commands above*, `ApproveFinanceCashReceiptV1`*, `RejectFinanceCashReceiptV1`*, the two opening-balance approvals*, `DecideFinanceOpenItemOpeningBatchV1`, `DecideFinanceInstrumentOpeningBatchV1`, `ReverseFinanceInstrumentOpeningLinesV1`, `ApproveFinancePartyOffsetV1`, `ApproveFinancePartyOffsetReversalV1`, `RecordFinancePartyBalanceTransferV1`, `ReceiveFinanceCustomerInstrumentV1`, `EndorseFinanceCustomerInstrumentV1`, `ChangeFinanceCustomerInstrumentStatusV1`, `SettleFinanceCustomerInstrumentEndorsementsV1`, `IssueFinanceGivenInstrumentV1`, `ChangeFinanceGivenInstrumentStatusV1`, and an invoice's separate finance admission: `ResendSalesInvoiceFinanceAdmissionV1`, `RetrySalesOfficialInvoiceCancellationFinanceV1`, `ResendFinanceSalesSubcontractServiceInvoiceV1`, `RetryPurchaseIncomingInvoiceFinanceAdmissionV1` |
+| Stock | `RecordInventoryLabelTransformationV1`, `DecideInventoryOpeningBatchV1`, `DecideInventoryOpeningCostV1`, `RecordInventoryOpeningCountV1`, `DecideInventoryStockCountV1`, `DecideInventoryStockScrapV1`, `DispatchInventoryTransferV1`, `CancelInventoryTransferDispatchV1`, `ReceiveInventoryTransferLineV1`, `DecideInventoryTransferLossV1`, `DecideInventoryTransferOverageV1`, `ReverseInventoryTransferV1`, `RecordPurchaseGoodsReceiptV1`, `ApprovePurchaseGoodsReceiptBatchV1`, `ReversePurchaseGoodsReceiptV1`, `ReversePurchaseGoodsReceiptsV1`, `RecordPurchaseUnorderedPhysicalReceiptV1`, `CreatePurchaseSupplierReturnV1`, `RecordLoadingInstructionShipmentV1`, `RecordLoadingInstructionDeliveryV1`, `ShipLogisticsSubcontractDeliveryV1`, `ApproveLogisticsCustomerReturnV1`, `IssueManufacturingInputV1`, `ReturnManufacturingInputV1`, `DeclareManufacturingOutputV1`, `CorrectManufacturingOutputV1` |
+
+`*` = listed under more than one group (refused while any of them is stopped).
+
+**Open by decision** (never refused by a stop): every accounting command (vouchers, journals, periods, mappings, cost
+approvals, control accounts), orders, quotes, requests, contracts, invoice create/submit/approve/finalize/cancel, master
+data (counterparties, bank/cash accounts, credit limits, collaterals), drafts and proposals, allocations (they pair facts
+and move no balance), the Settings routes.
+
+**Belirsiz — not listed, NEEDS-SINAN candidates** (their reconciled effect was not established from the code, or the
+effect is written inside an open invoice command):
+
+- Invoice party effect inside the invoice command: `FinalizeSalesInvoiceV1`, `FinalizePurchaseIncomingInvoiceV1`,
+  `FinalizeSalesSubcontractServiceInvoiceV1`, `RecordSalesInvoiceOfficialCancellationV1`, `ApplyFinanceOfficialInvoiceImportV1`,
+  `RecordFinanceOfficialSalesInvoiceV1`, `ApproveFinanceOfficialSalesInvoiceV1` (they admit the Finance open item in the
+  same command; only the separate retry/resend admission commands are Party).
+- Bank statement matches: `ConfirmFinanceBankStatementMatchV1`, `ReverseFinanceBankStatementMatchV1` (not a treasury
+  ledger source).
+- `DecideFinanceCashExchangeBookValueV1`, `CompleteFinanceRealizedExchangeDifferencesV1` (exchange book values/differences).
+- Stock-adjacent: `RecordInventoryStockCountV1`, `RecordInventoryStockScrapV1` (the movement is posted on their decision,
+  which is listed), `FinalizeInventoryTransferReceiptDocumentV1`, physical/future allocations (block/release, no physical
+  total change), `RecordLogisticsTransferDepartureV1`, `FinalizeLogisticsTransferOutgoingDocumentV1`,
+  `ApproveLoadingInstructionDispatchNoteV1`, `RecordLoadingInstructionLoadV1`, `LoadLogisticsSubcontractDeliveryV1`,
+  weighing commands, `FinalizeSalesCustomerReturnV1`, `RecordPurchaseAdditionalCostV1`, `AcceptPurchaseServiceV1`,
+  `RecognizeManufacturingOrderCostV1`, `RecordManufacturingOrderNonKgInputV1`, `DeclareManufacturingProcessLossV1`,
+  `RecordManufacturingWorkInProgressV1`.
+
+| Open | Role-scoped stop (company × group only here), which role holds the name, the "Belirsiz" commands above, body-level bank/cash narrowing: NEEDS-SINAN. |
+|---|---|
+
 ## Reference lists — expense type, service type, paint color, scrap kind (API-98, B-14; ALS-D79, BS-10, KIM-D49, KIM-D51)
 
 The company's reference lists are versioned Settings records. The purchasing, stock/logistics, production and finance modules

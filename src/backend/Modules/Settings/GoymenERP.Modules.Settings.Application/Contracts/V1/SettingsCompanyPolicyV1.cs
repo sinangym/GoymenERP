@@ -52,6 +52,19 @@ public static class CompanyPolicyKeysV1
     public const string WorkDigestTimeMidday = "work.digest-time-midday";
     /// <inheritdoc cref="WorkDigestTimeMorning"/>
     public const string WorkDigestTimeEvening = "work.digest-time-evening";
+    /// <summary>
+    /// İP-08 / M3 (YOL-D64; #1189 7884088731): one switch per reconciliation group, writes open (true) or stopped (false).
+    /// No record = open, the behaviour before the switches existed (backward compatible).
+    /// </summary>
+    public const string TransitionGroupActiveParty = "transition.group-active.party";
+    /// <inheritdoc cref="TransitionGroupActiveParty"/>
+    public const string TransitionGroupActiveBank = "transition.group-active.bank";
+    /// <inheritdoc cref="TransitionGroupActiveParty"/>
+    public const string TransitionGroupActiveCash = "transition.group-active.cash";
+    /// <inheritdoc cref="TransitionGroupActiveParty"/>
+    public const string TransitionGroupActiveStock = "transition.group-active.stock";
+    /// <summary>İP-08 / M3 (#1189 7871442056): a reconciliation difference stops its group by itself. No record = off.</summary>
+    public const string TransitionAutoStopOnDifference = "transition.auto-stop-on-difference";
     public const int MaximumLength = 64;
 
     public static IReadOnlyList<string> All { get; } =
@@ -68,6 +81,11 @@ public static class CompanyPolicyKeysV1
         ManufacturingDueDateBuffer,
         SalesSubcontractTaxDefault,
         PurchasingSubcontractTaxDefault,
+        TransitionGroupActiveParty,
+        TransitionGroupActiveBank,
+        TransitionGroupActiveCash,
+        TransitionGroupActiveStock,
+        TransitionAutoStopOnDifference,
     ];
 }
 

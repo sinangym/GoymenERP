@@ -272,6 +272,7 @@ settings.manufacturing-tolerance-profiles.prepare,settings,hayır,evet,,,,,,,,,+
 settings.manufacturing-tolerance-profiles.approve,settings,hayır,evet,K,,,,,K,,,,,,,,,,,ÖNERİ,Hazırlayan ≠ onaylayan; ROL-D5.
 settings.manufacturing-tolerance-profiles.publish,settings,hayır,evet,+,,,,,+,,,,,,,,,,,ÖNERİ,Onaylı profili yayımlama.
 settings.work-approval-duration.manage,settings,hayır,evet,+,,,,,,,,,,,,,,,+,ÖNERİ,"YOL-D18 onay süre değerleri Ayarlar parametresidir; ROL-D19 onay eşiklerindeki dağılımla aynı öneri: GM + Sistem Yöneticisi. İş onayı değil, sistem ayarıdır."
+settings.transition-stop.manage,settings,hayır,evet,,,,,,,,,,,,,,,,,YOK,"İP-08/M3 bir mutabakat grubunun (cari, banka, kasa, stok) ERP'deki kayıt girişini elle durdurur/yeniden başlatır ve otomatik durdurma ayarını (varsayılan kapalı) açar/kapatır; geçmişi okur (YOL-D64; #1189 7871442056, 7884088731). NEEDS-SINAN: hangi rolün durduracağı; rol önerilmez, grant yok."
 documents.files.read,documents,hayır,evet,+,+,+,+,+,+,+,+,+,+,+,+,+,+,+,+,ÖNERİ,Kayda bağlı dosya okuması; kayıt yetkisiyle birlikte geçerli.
 documents.files.upload,documents,hayır,evet,,+,+,+,+,+,+,+,+,+,,+,+,+,+,,ÖNERİ,İş kaydına belge ekleme.
 documents.files.link,documents,hayır,evet,,+,+,+,+,+,+,+,+,+,,+,+,+,+,,ÖNERİ,Belgeyi kayda bağlama.

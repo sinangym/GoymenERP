@@ -53,6 +53,7 @@ public sealed class SettingsSalesDiscountLimitPermissionRegistrationTests
                 "settings.sales-quote-policies.manage",
                 "settings.segregation-of-duties.manage",
                 "settings.tax-master.manage",
+                "settings.transition-stop.manage",
                 "settings.unit-conversion-policies.manage",
                 "settings.unit-profiles.manage",
                 "settings.warehouse-transfer-scale.manage",
