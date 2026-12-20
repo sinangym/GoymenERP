@@ -6,7 +6,7 @@ Kaynaklar: oturumların duraklama özetleri ([B], oturumun kendi beyanı), Orche
 
 - Duraklama 20.11'den beri sürüyor. Hiçbir oturum yeni işe başlamadı; push, merge veya onay verilmedi.
 - A2 (satış) duraklamayı geç okudu ve bu arada üç adım yaptı. Bu sapma kayda geçti; yaptığı işler yalnız kendi ortamında duruyor, GitHub'a gönderilmedi.
-- İki oturumun özeti henüz gelmedi: UX ve #1441. Durumları aşağıda [İ] olarak yazıldı.
+- UX özeti 21.35'te geldi; yalnız #1441 özeti eksik (durumu GitHub'dan okundu, [İ]).
 - main e0917ca4'te. tren-13 7040b66c'de. tren-13 adayı 3b057dd9'da; bunu GitHub'dan okuyarak doğruladım. Aday için PR ve CI yok.
 
 ## 2. Oturum bazında durum
@@ -15,7 +15,7 @@ Kaynaklar: oturumların duraklama özetleri ([B], oturumun kendi beyanı), Orche
 |---|---|---|---|
 | Tren | Aday 3b057dd9 (A + E), yerel ölçümler geçti | #1441 B/C ve #1465 D henüz eklenmedi; PR/CI yok | B/C → D → son kontrol → iki tam inceleme + PR + CI → sizin tren-13 kartınız |
 | #1441 (muhasebe) | #1441 başı 68cd81f9 (19 Ara) | **Özet gelmedi.** S25 push'u onaylanmıştı ama yapılmamış: hedef dal GitHub'da yok [İ]. S26a sürüyor | Özet + S25 push makbuzu + iki K3 incelemesi |
-| UX | S17 b54e8ab5 (iki APPROVE) | **Özet gelmedi.** 41b80c4f→bdefd3c8 push'u onaylanmıştı; GitHub'da hâlâ 41b80c4f [İ] | Özet + push makbuzu |
+| UX | S17 b54e8ab5 ve sales-wiring 41b80c4f (ikisi de iki K3 APPROVE); AG-179/181 birleşik aday 9682a92c | Özet 21.35'te geldi. bdefd3c8 push'u onaylı ama worker yeniden başladığı için yapılmadı; rapor yığını (#1469 vb.) merge edilmedi; #1469 Finans S22'yi bekletiyor | bdefd3c8 push + 2b8bb76b merge (ayrı onay) |
 | A2 (satış) | Yerel cf7b7f9: S15/S16 merge, S31, A4 + S29 başka birim; birim testleri 3390/3390, SQL testleri geçti | Push yok; S31 ve A4 incelenmedi; merge için iki delta incelemesi gerekiyor; birim dönüşümü kaynağı açık | Push kararı → incelemeler → madde 5 testleri |
 | Masraf | #1500 (DELTA-OK ×2), fiş okuma (A onayı) | #1503: iki P2 (tekrar isteğinde 404, 50'den fazla bekleyen kayıtta servis yok); S33/S34 kararları oturuma henüz iletilmedi | P2 düzeltmeleri, S33, S34 |
 | Mikro | #1502, m3b, m3c, K1c incelendi; K1d uzak 674958b0 | K1d yerel a6b7f822 incelenmedi; K2, #1441 S26a'yı bekliyor; İP-17 sizin örnek dosyanızı bekliyor | K1d iki delta + push |
