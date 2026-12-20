@@ -662,6 +662,152 @@ public sealed class AccountingMikroExportServiceTests
         Assert.Empty(lone.SourceReads);
     }
 
+    // ---- İP-17 K1c: missing data, return from the source, selection ------------------------------------------------------
+
+    [Fact]
+    public async Task A_queued_row_names_its_missing_cari_code_and_after_the_code_is_completed_its_reevaluation_makes_it_ready()
+    {
+        var run = new Run { CariCode = null };
+        var journal = await run.SeedInvoiceJournalAsync(CompanyA, "SENTETIK-INV-K1C-1");
+        await run.SetOwnerAsync(CompanyA, AccountingMikroExportSourceKindsV1.SalesInvoice);
+        await run.Service(CompanyA).PrepareAsync(null, Key("prepare"));
+
+        var page = await run.Service(CompanyA).ListRowDetailsAsync("Queued", 0);
+        var detail = Assert.Single(page.Resource!.Items);
+        Assert.Equal((journal, AccountingMikroExportQueueReasonsV1.CounterpartyCodeMissing, AccountingMikroExportResolutionsV1.CounterpartyCode),
+            (detail.Row.JournalId, detail.Row.QueueReason, detail.Resolution));
+        Assert.Equal((true, Party, AccountingMikroExportRulesV1.SalesPartyRole), (detail.PartyVisible, detail.Party!.PartyId, detail.Party.Role));
+        Assert.Equal([new AccountingMikroExportAccountRefV1(Receivable, "120.01", "SENTETIK alıcılar")], detail.Accounts);
+        Assert.Equal((AccountingSourceDocumentPostingPurposesV1.InvoiceSource, AccountingSourceDocumentKindsV1.SalesInvoice, "SENTETIK-INV-K1C-1"),
+            (detail.Source.PostingPurpose, detail.Source.DocumentKind, detail.Source.DocumentNo));
+        Assert.Empty(detail.Warnings);
+
+        // Still missing: the reevaluation keeps the reason and steps no version (the key is still recorded and replays).
+        var unchangedKey = Key("reevaluate-unchanged");
+        var unchanged = await run.Service(CompanyA).ReevaluateAsync(journal, new(detail.Row.Version), unchangedKey);
+        Assert.Equal((AccountingApiStatus.Ok, "Queued", detail.Row.Version), (unchanged.Status, unchanged.Resource!.Status, unchanged.Resource.Version));
+        Assert.True((await run.Service(CompanyA).ReevaluateAsync(journal, new(detail.Row.Version), unchangedKey)).IsReplay);
+
+        // The code is completed at the Cari card; the return re-evaluates the same row with its current version.
+        run.CariCode = "SENTETIK-C-K1C";
+        var audits = run.Audits.Count;
+        var ready = await run.Service(CompanyA).ReevaluateAsync(journal, new(detail.Row.Version), Key("reevaluate"));
+        Assert.Equal(("Ready", (long.Parse(detail.Row.Version) + 1).ToString()), (ready.Resource!.Status, ready.Resource.Version));
+        var audit = Assert.Single(run.Audits.Skip(audits));
+        Assert.Equal(("accounting.mikro-export.row.reevaluated.v1", "Reevaluate"), (audit.EventType, audit.Operation));
+        Assert.Null((await run.Service(CompanyA).ReadRowDetailAsync(journal)).Resource!.Resolution);
+    }
+
+    [Fact]
+    public async Task Reevaluation_is_for_open_rows_only_and_a_stale_version_is_a_recorded_conflict()
+    {
+        var run = new Run();
+        var journal = await run.SeedInvoiceJournalAsync(CompanyA, "SENTETIK-INV-K1C-2");
+        await run.SetOwnerAsync(CompanyA, AccountingMikroExportSourceKindsV1.SalesInvoice);
+        await run.Service(CompanyA).PrepareAsync(null, Key("prepare"));
+        var stale = await run.Service(CompanyA).ReevaluateAsync(journal, new("9"), Key("stale"));
+        Assert.Equal((AccountingApiStatus.Conflict, AccountingApiCodes.VersionConflict), (stale.Status, stale.Code));
+        await run.Service(CompanyA).CreateBatchAsync(new(Guid.NewGuid(), [new(journal, "1")]), Key("batch"));
+        var inFile = await run.Service(CompanyA).ReevaluateAsync(journal, new("2"), Key("in-file"));
+        Assert.Equal((AccountingApiStatus.Conflict, AccountingMikroExportCodesV1.StateConflict), (inFile.Status, inFile.Code));
+        Assert.Equal(AccountingApiStatus.NotFound, (await run.Service(CompanyB).ReevaluateAsync(journal, new("2"), Key("foreign"))).Status);
+        Assert.Equal(AccountingApiStatus.Invalid, (await run.Service(CompanyA).ReevaluateAsync(journal, new("02"), Key("bad"))).Status);
+    }
+
+    [Fact]
+    public async Task A_row_far_down_the_list_is_read_by_its_journal_and_another_companys_row_is_not_found()
+    {
+        var run = new Run();
+        Guid last = Guid.Empty;
+        for (var index = 0; index < 60; index++)
+            last = await run.SeedInvoiceJournalAsync(CompanyA, $"SENTETIK-INV-K1C-L{index:00}", date: new DateOnly(2026, 12, 1).AddDays(index % 20));
+        await run.SetOwnerAsync(CompanyA, AccountingMikroExportSourceKindsV1.SalesInvoice);
+        await run.Service(CompanyA).PrepareAsync(null, Key("prepare"));
+        var first = await run.Service(CompanyA).ListRowDetailsAsync("Ready", 0);
+        Assert.Equal((50, 50), (first.Resource!.Items.Count, first.Resource.NextOffset));
+        Assert.Equal(last, (await run.Service(CompanyA).ReadRowDetailAsync(last)).Resource!.Row.JournalId);
+        Assert.Equal(AccountingApiStatus.NotFound, (await run.Service(CompanyB).ReadRowDetailAsync(last)).Status);
+        Assert.Equal(AccountingApiStatus.NotFound, (await run.Service(CompanyA).ReadRowDetailAsync(Guid.NewGuid())).Status);
+        Assert.Equal(AccountingApiStatus.Invalid, (await run.Service(CompanyA).ListRowDetailsAsync("queued", 0)).Status);
+    }
+
+    [Fact]
+    public async Task Details_leave_out_the_cari_and_the_accounts_without_their_own_read_permissions()
+    {
+        var run = new Run { CariCode = null, PartyReadGranted = false, PlanReadGranted = false };
+        await run.SeedInvoiceJournalAsync(CompanyA, "SENTETIK-INV-K1C-3");
+        await run.SetOwnerAsync(CompanyA, AccountingMikroExportSourceKindsV1.SalesInvoice);
+        await run.Service(CompanyA).PrepareAsync(null, Key("prepare"));
+        var detail = Assert.Single((await run.Service(CompanyA).ListRowDetailsAsync("Queued", 0)).Resource!.Items);
+        Assert.Equal((false, (AccountingMikroExportPartyRefV1?)null, false), (detail.PartyVisible, detail.Party, detail.AccountsVisible));
+        Assert.Empty(detail.Accounts);
+        // The reason and who completes it stay visible: they are the export's own facts.
+        Assert.Equal(AccountingMikroExportResolutionsV1.CounterpartyCode, detail.Resolution);
+        run.Granted = false;
+        Assert.Equal(AccountingApiStatus.Denied, (await run.Service(CompanyA).ListRowDetailsAsync("Queued", 0)).Status);
+    }
+
+    [Fact]
+    public async Task An_unmapped_account_is_named_without_a_mikro_code_and_has_no_path_to_guess()
+    {
+        var run = new Run();
+        var journal = await run.SeedJournalAsync(CompanyA, "finance-receipt", Unmapped, Revenue);
+        await run.SetOwnerAsync(CompanyA, "finance-receipt");
+        await run.Service(CompanyA).PrepareAsync(null, Key("prepare"));
+        var detail = (await run.Service(CompanyA).ReadRowDetailAsync(journal)).Resource!;
+        Assert.Equal((AccountingMikroExportQueueReasonsV1.AccountUnmapped, AccountingMikroExportResolutionsV1.AccountPlan),
+            (detail.Row.QueueReason, detail.Resolution));
+        Assert.Equal([new AccountingMikroExportAccountRefV1(Unmapped, null, null)], detail.Accounts);
+    }
+
+    [Fact]
+    public async Task A_non_invoice_journal_without_a_cari_line_stays_ready_with_an_honest_warning()
+    {
+        // #1499 review A P3-1: a source whose kind cannot be named and a rule/mapping without a Cari line go out codeless.
+        var run = new Run();
+        var journal = await run.SeedJournalAsync(CompanyA, "finance-receipt", Revenue, Revenue);
+        await run.SetOwnerAsync(CompanyA, "finance-receipt");
+        await run.Service(CompanyA).PrepareAsync(null, Key("prepare"));
+        var detail = (await run.Service(CompanyA).ReadRowDetailAsync(journal)).Resource!;
+        Assert.Equal(("Ready", (string?)null), (detail.Row.Status, detail.Resolution));
+        Assert.Equal([AccountingMikroExportWarningsV1.CounterpartyNotVerified], detail.Warnings);
+        // An invoice with its Cari line carries no such note.
+        var invoice = await run.SeedInvoiceJournalAsync(CompanyA, "SENTETIK-INV-K1C-4");
+        await run.SetOwnerAsync(CompanyA, AccountingMikroExportSourceKindsV1.SalesInvoice);
+        await run.Service(CompanyA).PrepareAsync(null, Key("prepare-invoice"));
+        Assert.Empty((await run.Service(CompanyA).ReadRowDetailAsync(invoice)).Resource!.Warnings);
+    }
+
+    [Theory]
+    [InlineData("Receivable")]
+    [InlineData("receivable ")]
+    [InlineData("customer-receivable")]
+    [InlineData("payables")]
+    public async Task A_rule_key_that_is_not_exactly_receivable_or_payable_names_no_cari_line_and_the_receipt_waits(string key)
+    {
+        // #1499 review A P3-2: the Cari role is read from the approved package's key spelled exactly receivable / payable.
+        var run = new Run();
+        var source = Guid.Parse("a1710000-0000-4000-8000-0000000005e1");
+        run.SourceParties[source] = Party;
+        var receipt = await run.SeedJournalAsync(CompanyA, "finance-receipt", Revenue, ReceivableSub, source: source);
+        run.SeedNormalDraft(CompanyA, receipt, (Revenue, "cash"), (ReceivableSub, key));
+        await run.SetOwnerAsync(CompanyA, "finance-receipt");
+        await run.Service(CompanyA).PrepareAsync(null, Key("prepare"));
+        Assert.Equal(("Queued", AccountingMikroExportQueueReasonsV1.CounterpartyUnresolved),
+            ((await run.RowAsync(CompanyA, receipt)).Status, (await run.RowAsync(CompanyA, receipt)).QueueReason));
+    }
+
+    [Fact]
+    public async Task An_invoice_with_a_party_but_no_cari_role_line_waits_unresolved()
+    {
+        // #1499 review B P3 (3): the "party but no Cari line" rule holds for invoice journals too.
+        var run = new Run();
+        var invoice = await run.SeedInvoiceJournalAsync(CompanyA, "SENTETIK-INV-K1C-5", receivableKey: "customer");
+        await run.SetOwnerAsync(CompanyA, AccountingMikroExportSourceKindsV1.SalesInvoice);
+        await run.Service(CompanyA).PrepareAsync(null, Key("prepare"));
+        Assert.Equal(AccountingMikroExportQueueReasonsV1.CounterpartyUnresolved, (await run.RowAsync(CompanyA, invoice)).QueueReason);
+    }
+
     private static string Key(string purpose) => $"SENTETIK-ip17-{purpose}-{Guid.NewGuid():N}";
 
     private sealed class Run
@@ -676,6 +822,8 @@ public sealed class AccountingMikroExportServiceTests
         public bool MapUnmapped { get; set; }
         public Func<Task>? RaceBeforeSave { get; set; }
         public bool Granted { get; set; } = true;
+        public bool PartyReadGranted { get; set; } = true;
+        public bool PlanReadGranted { get; set; } = true;
         public bool CompanyWide { get; set; } = true;
         public int AuthorityCalls { get; set; }
         public int DenyAfterCalls { get; set; } = int.MaxValue;
@@ -790,7 +938,7 @@ public sealed class AccountingMikroExportServiceTests
         }
 
         public async Task<Guid> SeedInvoiceJournalAsync(Guid company, string invoiceNo, Guid? party = null, DateOnly? date = null,
-            DateOnly? transactionDate = null)
+            DateOnly? transactionDate = null, string receivableKey = AccountingPostingAccountMappingKeysV1.Receivable)
         {
             var journal = Guid.NewGuid();
             await SeedAsync(company, AccountingSourceDocumentPostingPurposesV1.InvoiceSource, Receivable, Revenue, null, journal,
@@ -808,7 +956,7 @@ public sealed class AccountingMikroExportServiceTests
             });
             context.SourceDocumentVoucherDraftLines.AddRange(
                 new AccountingSourceDocumentVoucherDraftLineRow { CompanyId = company, DraftId = journal, LineNumber = 1,
-                    MappingKey = AccountingPostingAccountMappingKeysV1.Receivable, Side = 1, AccountId = Receivable, Amount = 1440 },
+                    MappingKey = receivableKey, Side = 1, AccountId = Receivable, Amount = 1440 },
                 new AccountingSourceDocumentVoucherDraftLineRow { CompanyId = company, DraftId = journal, LineNumber = 2,
                     MappingKey = AccountingPostingAccountMappingKeysV1.Revenue, Side = 2, AccountId = Revenue, Amount = 1440 });
             await context.SaveChangesAsync();
@@ -918,6 +1066,16 @@ public sealed class AccountingMikroExportServiceTests
             public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId,
                 CancellationToken cancellationToken = default)
             {
+                // İP-17 K1c: the details measure the Cari and account plan read permissions (counted apart from the fence).
+                if (permission == ErpPermissions.CounterpartyPartiesRead || permission == AccountPlanPermissionNamesV1.Read)
+                {
+                    var detail = permission == ErpPermissions.CounterpartyPartiesRead ? run.PartyReadGranted : run.PlanReadGranted;
+                    return Task.FromResult(detail
+                        ? new PermissionScope(true, true, new HashSet<string>(["SENTETIK-MUH"]), new HashSet<Guid>(), new HashSet<Guid>(),
+                            new HashSet<Guid>())
+                        : PermissionScope.Denied);
+                }
+
                 run.AuthorityCalls++;
                 Assert.Contains(permission, AccountingMikroExportPermissionNamesV1.All);
                 var granted = run.Granted && run.AuthorityCalls <= run.DenyAfterCalls;

@@ -36,6 +36,9 @@ public static class AccountingMikroExportCommandNamesV1
     public const string CorrectNumber = "accounting.mikro-export.rows.correct-number.v1";
     public const string Reject = "accounting.mikro-export.rows.reject.v1";
     public const string Reprepare = "accounting.mikro-export.rows.reprepare.v1";
+
+    /// <summary>İP-17 K1c: one open (Ready/Queued) row evaluated again after its missing data was completed at the source.</summary>
+    public const string Reevaluate = "accounting.mikro-export.rows.reevaluate.v1";
 }
 
 /// <summary>The 409 codes of the Mikro export commands (recorded under the key, the same key answers them again).</summary>
@@ -188,6 +191,85 @@ public sealed record RejectAccountingMikroExportRowRequestV1(
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record ReprepareAccountingMikroExportRowRequestV1(
     [property: JsonRequired] string ExpectedVersion);
+
+/// <summary>İP-17 K1c: evaluate one open (Ready/Queued) row again with its current facts (expected row version).</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record ReevaluateAccountingMikroExportRowRequestV1(
+    [property: JsonRequired] string ExpectedVersion);
+
+/// <summary>
+/// İP-17 K1c (Sinan karar 7, orkestrasyon R18): who / which path completes a queued row's missing data. A fixed fact of the
+/// typed queue reason, not a policy: the screen shows a link only where the shell publishes the path for the viewer.
+/// </summary>
+public static class AccountingMikroExportResolutionsV1
+{
+    /// <summary>The Cari's Mikro sales/purchase code is completed on the Cari card (Counterparty, company account).</summary>
+    public const string CounterpartyCode = "counterparty-code";
+
+    /// <summary>The account gets its code with a new approved Mikro account plan package (prepared and activated by two people).</summary>
+    public const string AccountPlan = "account-plan";
+
+    /// <summary>The single owner of the source kind is set in the owner table (<c>accounting.mikro-export.owners.manage</c>).</summary>
+    public const string OwnerTable = "owner-table";
+
+    /// <summary>The event is kept in Mikro by decision: nothing to complete.</summary>
+    public const string KeptInMikro = "kept-in-mikro";
+
+    /// <summary>A reversal/correction waits for its linked journal to be InMikro.</summary>
+    public const string WaitOriginal = "wait-original";
+
+    /// <summary>
+    /// No authorized path completes it today (an unnamed source kind, or a Cari that the journal's own recorded rule / the
+    /// approved mapping in force when it was recorded cannot name). A later mapping is never applied to the past: the row waits
+    /// with its reason.
+    /// </summary>
+    public const string None = "none";
+
+    public static string? Of(string? queueReason) => queueReason switch
+    {
+        null => null,
+        AccountingMikroExportQueueReasonsV1.CounterpartyCodeMissing => CounterpartyCode,
+        AccountingMikroExportQueueReasonsV1.AccountUnmapped or AccountingMikroExportQueueReasonsV1.AccountPlanMissing => AccountPlan,
+        AccountingMikroExportQueueReasonsV1.OwnerUndefined or AccountingMikroExportQueueReasonsV1.OwnerNotEffective => OwnerTable,
+        AccountingMikroExportQueueReasonsV1.OwnerIsMikro => KeptInMikro,
+        AccountingMikroExportQueueReasonsV1.OriginalNotInMikro => WaitOriginal,
+        _ => None,
+    };
+}
+
+/// <summary>İP-17 K1c: notes on a row that is not queued but that the screen must say honestly.</summary>
+public static class AccountingMikroExportWarningsV1
+{
+    /// <summary>
+    /// A non-invoice journal goes without any Cari code: none of its lines carries the Cari role (neither its recorded rule nor the
+    /// approved mapping in force when it was recorded names one) and no party was read for its source. Queuing it would be a new
+    /// policy (NEEDS-SINAN #1189 7885362903); the row stays Ready and the screen warns.
+    /// </summary>
+    public const string CounterpartyNotVerified = "counterparty_not_verified";
+}
+
+/// <summary>The source of the journal: its posting purpose (source kind), its source id and, for an invoice, the document.</summary>
+public sealed record AccountingMikroExportSourceRefV1(string PostingPurpose, Guid SourceId, string? DocumentKind, string? DocumentNo);
+
+/// <summary>The Cari of the journal and the code role (sales / purchase) it goes out with.</summary>
+public sealed record AccountingMikroExportPartyRefV1(Guid PartyId, string? Role);
+
+/// <summary>
+/// An account the reason is about: the lines without a Mikro plan code (<c>account_unmapped</c>) or the Cari lines. Code and
+/// name come from the active approved Mikro plan; both are null when the plan has no row for the account (the missing data).
+/// </summary>
+public sealed record AccountingMikroExportAccountRefV1(Guid AccountId, string? Code, string? Name);
+
+/// <summary>
+/// İP-17 K1c: one export row with what is missing and who completes it. <see cref="PartyVisible"/> / <see cref="AccountsVisible"/>
+/// are false when the viewer lacks <c>counterparty.parties.read</c> / <c>accounting.account-plan.read</c> (the details are then
+/// left out, never guessed). Read only; nothing is evaluated or written.
+/// </summary>
+public sealed record AccountingMikroExportRowDetailV1(AccountingMikroExportRowViewV1 Row, string? Resolution,
+    AccountingMikroExportSourceRefV1 Source, bool PartyVisible, AccountingMikroExportPartyRefV1? Party, bool AccountsVisible,
+    IReadOnlyList<AccountingMikroExportAccountRefV1> Accounts, IReadOnlyList<string> Warnings);
+
+public sealed record AccountingMikroExportRowDetailPageV1(IReadOnlyList<AccountingMikroExportRowDetailV1> Items, int? NextOffset);
 
 public sealed record AccountingMikroExportOwnerViewV1(string SourceKind, string Owner, DateOnly EffectiveFrom, string Version,
     string UpdatedBy, DateTimeOffset UpdatedAtUtc, string Reason);
@@ -538,6 +620,15 @@ public interface IAccountingMikroExportStoreV1
         Func<CancellationToken, Task> fence, CancellationToken token = default);
     Task<AccountingMikroExportBatchViewV1?> ReadBatchAsync(Guid batchId, Func<CancellationToken, Task> fence,
         CancellationToken token = default);
+
+    /// <summary>İP-17 K1c: a page of rows (one status, or one journal) with their missing-data details.</summary>
+    Task<AccountingMikroExportRowDetailPageV1> ListRowDetailsAsync(AccountingMikroExportRowStatusV1? status, Guid? journalId, int offset,
+        bool includeParty, bool includeAccounts, Func<CancellationToken, Task> fence, CancellationToken token = default);
+
+    /// <summary>İP-17 K1c: evaluates one open (Ready/Queued) row again; an unchanged evaluation steps no version.</summary>
+    Task<AccountingApiResult<AccountingMikroExportRowViewV1>> ReevaluateAsync(Guid journalId,
+        ReevaluateAccountingMikroExportRowRequestV1 request, string payloadJson, AccountingCommandMetadata metadata,
+        Func<CancellationToken, Task> fence, CancellationToken token = default);
 
     Task<AccountingApiResult<AccountingMikroExportOwnerViewV1>> SetOwnerAsync(SetAccountingMikroExportOwnerRequestV1 request,
         string payloadJson, AccountingCommandMetadata metadata, Func<CancellationToken, Task> fence, CancellationToken token = default);

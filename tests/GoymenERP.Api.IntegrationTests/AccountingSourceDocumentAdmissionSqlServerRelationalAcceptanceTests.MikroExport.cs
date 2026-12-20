@@ -242,7 +242,9 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
             public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId,
                 CancellationToken cancellationToken = default)
             {
-                Assert.Contains(permission, AccountingMikroExportPermissionNamesV1.All);
+                // İP-17 K1c: the details also measure the Cari and account plan read names (granted to the SENTETIK actor).
+                Assert.Contains(permission, AccountingMikroExportPermissionNamesV1.All
+                    .Concat([GoymenERP.BuildingBlocks.Security.ErpPermissions.CounterpartyPartiesRead, AccountPlanPermissionNamesV1.Read]));
                 Assert.Equal(CompanyA, companyId);
                 return Task.FromResult(new PermissionScope(true, true, new HashSet<string>(["SENTETIK-MUH"]), new HashSet<Guid>(),
                     new HashSet<Guid>(), new HashSet<Guid>()));

@@ -12,3 +12,7 @@ uc-nokta,POST /api/v1/accounting/mikro-export/rows/{journalId}/rejection,RK-MUHA
 uc-nokta,POST /api/v1/accounting/mikro-export/rows/{journalId}/repreparation,RK-MUHASEBE-MIKRO-AKTARIM,-
 uc-nokta,POST /api/v1/accounting/mikro-export/batches,RK-MUHASEBE-MIKRO-AKTARIM,-
 uc-nokta,GET /api/v1/accounting/mikro-export/batches/{batchId},RK-MUHASEBE-MIKRO-AKTARIM,-
+uc-nokta,GET /api/v1/accounting/mikro-export/row-details,RK-MUHASEBE-MIKRO-AKTARIM,-
+uc-nokta,GET /api/v1/accounting/mikro-export/rows/{journalId},RK-MUHASEBE-MIKRO-AKTARIM,-
+uc-nokta,POST /api/v1/accounting/mikro-export/rows/{journalId}/reevaluation,RK-MUHASEBE-MIKRO-AKTARIM,-
+ekran,accounting/MikroExportPage.tsx,RK-MUHASEBE-MIKRO-AKTARIM,-

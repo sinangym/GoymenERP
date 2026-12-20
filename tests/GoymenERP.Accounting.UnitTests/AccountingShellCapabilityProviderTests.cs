@@ -17,7 +17,7 @@ public sealed class AccountingShellCapabilityProviderTests
     {
         var declarations = new AccountingShellCapabilityProvider().GetDeclarations();
 
-        Assert.Equal(43, declarations.Count);
+        Assert.Equal(45, declarations.Count);
         // ACC-V0c published what acc01 walked; the ACC-V1 reversal slice adds the journal DETAIL and M-06, whose real
         // read routes exist and which acc01 ACC01-09 walks over the synthetic posted-journal fixture.
         Assert.Equal(
@@ -73,6 +73,8 @@ public sealed class AccountingShellCapabilityProviderTests
                 AccountingShellCapabilityProvider.PostingMappingsPrepareCapabilityId,
                 AccountingShellCapabilityProvider.PostingMappingsActivateCapabilityId,
                 AccountingShellCapabilityProvider.FiscalClassificationManageCapabilityId,
+                AccountingShellCapabilityProvider.MikroExportCapabilityId,
+                AccountingShellCapabilityProvider.MikroExportManageCapabilityId,
             },
             id => Assert.False(Assert.Single(declarations, item => item.CapabilityId == id).ImplementationAvailable));
     }
@@ -85,9 +87,13 @@ public sealed class AccountingShellCapabilityProviderTests
 
         // 1.3: the reversal slice changed the declaration set (detail and M-06 published, reversal actions declared staged).
         // 1.4: FIN-S16 declares the staged M-05 account plan route.
-        Assert.Equal(("ACCOUNTING", "1.23"), (provider.Owner, provider.ContractVersion));
+        Assert.Equal(("ACCOUNTING", "1.24"), (provider.Owner, provider.ContractVersion));
         (string Capability, string Route, string Path, string Screen, ShellCapabilityRoutePrecedence Precedence, string[] Permissions)[] expected =
         [
+            ("accounting.mikro-export", "accounting.mikro-export", "/muhasebe/mikro-aktarim", "M-MIKRO-EXPORT",
+                ShellCapabilityRoutePrecedence.Static, [AccountingMikroExportPermissionNamesV1.Read]),
+            ("accounting.mikro-export.manage", "accounting.mikro-export", "/muhasebe/mikro-aktarim", "M-MIKRO-EXPORT",
+                ShellCapabilityRoutePrecedence.Static, [AccountingMikroExportPermissionNamesV1.Read, AccountingMikroExportPermissionNamesV1.Manage]),
             ("accounting.invoiced-shipment-costs.prepare", "accounting.invoiced-shipment-costs.prepare", "/muhasebe/sevk-smm-hazirla",
                 "M-04-INVOICEDSHIPMENTPREPARE", ShellCapabilityRoutePrecedence.Static, [NormalJournalPermissionNamesV1.DraftCreate]),
             ("accounting.invoiced-shipment-costs.approve", "accounting.invoiced-shipment-costs.approve", "/muhasebe/sevk-smm-onay",
@@ -189,6 +195,7 @@ public sealed class AccountingShellCapabilityProviderTests
             .Concat(AccountPlanPermissionNamesV1.All)
             .Concat(AccountingPostingAccountMappingPermissionNamesV1.All)
             .Concat([ApprovedAccountingSourceCatalogPermissionNamesV1.Activate, AccountingFiscalClassificationPermissionNamesV1.Manage])
+            .Concat(AccountingMikroExportPermissionNamesV1.All)
             .ToHashSet(StringComparer.Ordinal);
 
         foreach (var item in expected)
@@ -225,7 +232,21 @@ public sealed class AccountingShellCapabilityProviderTests
                 control.RequiredPermissions.ToHashSet(StringComparer.Ordinal));
         }
 
-        Assert.Equal(7, declarations.Count(item => item.ParentCapabilityId is not null));
+        // İP-17 K1c adds the Mikro aktarım manage control (8 controls).
+        Assert.Equal(8, declarations.Count(item => item.ParentCapabilityId is not null));
+    }
+
+    [Fact]
+    public void The_mikro_export_route_and_its_manage_control_are_staged_and_need_read_apart_from_manage()
+    {
+        var declarations = new AccountingShellCapabilityProvider().GetDeclarations();
+        var route = Assert.Single(declarations, x => x.CapabilityId == AccountingShellCapabilityProvider.MikroExportCapabilityId);
+        var manage = Assert.Single(declarations, x => x.CapabilityId == AccountingShellCapabilityProvider.MikroExportManageCapabilityId);
+        Assert.Equal((false, false), (route.ImplementationAvailable, manage.ImplementationAvailable));
+        Assert.Equal([AccountingMikroExportPermissionNamesV1.Read], route.RequiredPermissions);
+        Assert.Equal([AccountingMikroExportPermissionNamesV1.Read, AccountingMikroExportPermissionNamesV1.Manage], manage.RequiredPermissions);
+        Assert.Equal(manage with { CapabilityId = route.CapabilityId, ParentCapabilityId = null, RequiredPermissions = route.RequiredPermissions },
+            route);
     }
 
     [Fact]
@@ -316,7 +337,7 @@ public sealed class AccountingShellCapabilityProviderTests
     {
         var routes = new AccountingShellCapabilityProvider().GetDeclarations().Where(item => item.ParentCapabilityId is null).ToArray();
 
-        Assert.Equal(["M-01", "M-01-COST-APPROVE", "M-01-COST-PREPARE", "M-04", "M-04-APPROVE", "M-04-DETAIL", "M-04-DRAFT", "M-04-INVOICEDSHIPMENTAPPROVE", "M-04-INVOICEDSHIPMENTPREPARE", "M-04-INVOICEDSHIPMENTREVERSE", "M-04-INVOICEDSHIPMENTREVERSEAPPROVE", "M-04-LINE-COGS-APPROVE", "M-04-LINE-COGS-PREPARE", "M-04-NEW", "M-04-PURCHASECOSTAPPROVE", "M-04-PURCHASECOSTPREPARE", "M-04-REVERSAL-APPROVE", "M-04-SOURCE", "M-05", "M-05-COGS-MAPPING", "M-06", "M-07", "M-07-NEW", "M-APPROVED-SOURCE-CATALOG-WORK-DECISION", "M-FISCAL-CLASSIFICATION", "M-INVENTORY-COST-CANCELLATION-WORK-DECISION", "M-INVOICE-LINE-COGS-CORRECTION-WORK-DECISION", "M-INVOICED-SHIPMENT-COST-WORK-DECISION", "M-JOURNAL-REVERSAL-WORK-DECISION", "M-MANUFACTURING-COST-DIFFERENCE-WORK-DECISION", "M-NORMAL-JOURNAL-DRAFT-WORK-DECISION", "M-PERIOD-OPENING-WORK-DECISION", "M-PERIOD-REOPENING-WORK-DECISION", "M-POSTING-MAPPING-WORK-DECISION", "M-PURCHASE-COST-DIFFERENCE-WORK-DECISION", "M-SOURCE-VOUCHER-WORK-DECISION"], routes.Select(item => item.ScreenId).Order(StringComparer.Ordinal));
+        Assert.Equal(["M-01", "M-01-COST-APPROVE", "M-01-COST-PREPARE", "M-04", "M-04-APPROVE", "M-04-DETAIL", "M-04-DRAFT", "M-04-INVOICEDSHIPMENTAPPROVE", "M-04-INVOICEDSHIPMENTPREPARE", "M-04-INVOICEDSHIPMENTREVERSE", "M-04-INVOICEDSHIPMENTREVERSEAPPROVE", "M-04-LINE-COGS-APPROVE", "M-04-LINE-COGS-PREPARE", "M-04-NEW", "M-04-PURCHASECOSTAPPROVE", "M-04-PURCHASECOSTPREPARE", "M-04-REVERSAL-APPROVE", "M-04-SOURCE", "M-05", "M-05-COGS-MAPPING", "M-06", "M-07", "M-07-NEW", "M-APPROVED-SOURCE-CATALOG-WORK-DECISION", "M-FISCAL-CLASSIFICATION", "M-INVENTORY-COST-CANCELLATION-WORK-DECISION", "M-INVOICE-LINE-COGS-CORRECTION-WORK-DECISION", "M-INVOICED-SHIPMENT-COST-WORK-DECISION", "M-JOURNAL-REVERSAL-WORK-DECISION", "M-MANUFACTURING-COST-DIFFERENCE-WORK-DECISION", "M-MIKRO-EXPORT", "M-NORMAL-JOURNAL-DRAFT-WORK-DECISION", "M-PERIOD-OPENING-WORK-DECISION", "M-PERIOD-REOPENING-WORK-DECISION", "M-POSTING-MAPPING-WORK-DECISION", "M-PURCHASE-COST-DIFFERENCE-WORK-DECISION", "M-SOURCE-VOUCHER-WORK-DECISION"], routes.Select(item => item.ScreenId).Order(StringComparer.Ordinal));
     }
 
     [Fact]

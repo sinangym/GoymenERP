@@ -58,7 +58,13 @@ public sealed class AccountingShellCapabilityProvider : IShellCapabilityProvider
     /// <para>1.19 (WP8): both inventory cost approvals have standalone Work routes with their existing native permissions.</para>
     /// </summary>
     // 1.23: staged narrow classification route; no broad queue read or automatic grant.
-    public const string OwnerContractVersion = "1.23";
+    // 1.24 (İP-17 K1c): the staged Mikro aktarım route under accounting.mikro-export.read and its manage control; no grant.
+    public const string OwnerContractVersion = "1.24";
+
+    public const string MikroExportCapabilityId = "accounting.mikro-export";
+    public const string MikroExportManageCapabilityId = "accounting.mikro-export.manage";
+    public const string MikroExportRoutePath = "/muhasebe/mikro-aktarim";
+    public const string MikroExportScreenId = "M-MIKRO-EXPORT";
 
     public const string InvoicedShipmentPrepareCapabilityId = "accounting.invoiced-shipment-costs.prepare";
     public const string InvoicedShipmentPrepareRoutePath = "/muhasebe/sevk-smm-hazirla";
@@ -215,8 +221,15 @@ public sealed class AccountingShellCapabilityProvider : IShellCapabilityProvider
             "M-04-SOURCE", ShellCapabilityRoutePrecedence.Static, [AccountingPermissionManifestV1.JournalsRead], available: false);
         var mappings = Declaration(PostingMappingsReadCapabilityId, PostingMappingsReadCapabilityId, PostingMappingsRoutePath,
             "M-05-COGS-MAPPING", ShellCapabilityRoutePrecedence.Static, [AccountingPostingAccountMappingPermissionNamesV1.Read], available: false);
+        // İP-17 K1c: the Mikro aktarım screen and its write control (prepare, re-evaluate, batch). Staged until the train's
+        // browser walk; the permissions are registered and granted to nobody (NEEDS-SINAN #1189 7871442056).
+        var mikroExport = Declaration(MikroExportCapabilityId, MikroExportCapabilityId, MikroExportRoutePath, MikroExportScreenId,
+            ShellCapabilityRoutePrecedence.Static, [AccountingMikroExportPermissionNamesV1.Read], available: false);
         return
         [
+            mikroExport,
+            mikroExport with { CapabilityId = MikroExportManageCapabilityId, ParentCapabilityId = MikroExportCapabilityId,
+                RequiredPermissions = [AccountingMikroExportPermissionNamesV1.Read, AccountingMikroExportPermissionNamesV1.Manage] },
             Declaration(InvoicedShipmentPrepareCapabilityId, InvoicedShipmentPrepareCapabilityId, InvoicedShipmentPrepareRoutePath,
                 "M-04-INVOICEDSHIPMENTPREPARE", ShellCapabilityRoutePrecedence.Static, [NormalJournalPermissionNamesV1.DraftCreate], available: false),
             Declaration(InvoicedShipmentApproveCapabilityId, InvoicedShipmentApproveCapabilityId, InvoicedShipmentApproveRoutePath,

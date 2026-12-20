@@ -251,14 +251,28 @@ public sealed partial class ApprovedAccountingSourceCatalogStoreV1(
             cancellationToken);
     }
 
+    // #1499 review B P3 (2): the active package's source kinds are parsed once per request (this scoped store) and reused while
+    // the active row is the same (id and version, read again on every call), so the answer is exactly the uncached one.
+    private (Guid Id, long Version, Guid CompanyId, Dictionary<Guid, string[]> Kinds)? kindCache;
+
     public async Task<string?> ResolveKindAsync(Guid companyId, Guid sourceId, CancellationToken cancellationToken = default)
     {
         RequireCompany();
         if (companyId != companyContext.CompanyId || sourceId == Guid.Empty) return null;
-        var row = await dbContext.ApprovedSourceCatalogs.AsNoTracking().SingleOrDefaultAsync(x => x.Status == Active, cancellationToken);
-        if (row is null) return null;
-        var kinds = Restore(row).Package.Bindings.Where(x => x.CompanyId == companyId && x.SourceId == sourceId)
-            .Select(x => x.SourceKind).Distinct(StringComparer.Ordinal).ToArray();
+        var head = await dbContext.ApprovedSourceCatalogs.AsNoTracking().Where(x => x.Status == Active)
+            .Select(x => new { x.Id, x.Version }).SingleOrDefaultAsync(cancellationToken);
+        if (head is null) return null;
+        if (kindCache is not { } cached || cached.Id != head.Id || cached.Version != head.Version || cached.CompanyId != companyId)
+        {
+            var row = await dbContext.ApprovedSourceCatalogs.AsNoTracking()
+                .SingleOrDefaultAsync(x => x.Status == Active && x.Id == head.Id && x.Version == head.Version, cancellationToken);
+            if (row is null) return null;
+            kindCache = cached = (row.Id, row.Version, companyId, Restore(row).Package.Bindings.Where(x => x.CompanyId == companyId)
+                .GroupBy(x => x.SourceId)
+                .ToDictionary(x => x.Key, x => x.Select(y => y.SourceKind).Distinct(StringComparer.Ordinal).ToArray()));
+        }
+
+        var kinds = cached.Kinds.GetValueOrDefault(sourceId) ?? [];
         return kinds.Length == 1 && NormalJournalSourceKindsV1.IsSupported(kinds[0]) ? kinds[0] : null;
     }
 

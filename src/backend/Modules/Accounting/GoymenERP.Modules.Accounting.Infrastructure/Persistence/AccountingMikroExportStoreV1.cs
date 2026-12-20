@@ -72,6 +72,69 @@ public sealed class AccountingMikroExportStoreV1(
         return row is null ? null : BatchView(row);
     }
 
+    // İP-17 K1c: a page of rows with what is missing. The facts are read as the evaluation reads them (the journal's own lines,
+    // its recorded rule, the approved mapping in force when it was recorded, the active Mikro plan); the Cari codes are not
+    // read and nothing is evaluated or written. Without includeParty the source owner is not asked (no party is shown); a
+    // denied or unavailable source read only hides the party of that row.
+    public async Task<AccountingMikroExportRowDetailPageV1> ListRowDetailsAsync(AccountingMikroExportRowStatusV1? status, Guid? journalId,
+        int offset, bool includeParty, bool includeAccounts, Func<CancellationToken, Task> fence, CancellationToken token = default)
+    {
+        Company();
+        var query = db.MikroExportRows.AsNoTracking();
+        if (journalId is { } wantedJournal) query = query.Where(x => x.JournalId == wantedJournal);
+        if (status is { } wanted) query = query.Where(x => x.Status == (int)wanted);
+        var rows = await query.OrderBy(x => x.AccountingDate).ThenBy(x => x.JournalId).Skip(offset).Take(PageSize + 1).ToListAsync(token);
+        var page = rows.Take(PageSize).ToArray();
+        if (page.Length == 0)
+        {
+            await fence(token);
+            return new([], null);
+        }
+
+        var context = await EvaluationContextAsync([.. page.Select(x => x.JournalId)], null, token,
+            readCodes: false, readSources: includeParty, tolerant: true);
+        await fence(token);
+        return new([.. page.Select(row => Detail(row, context, includeParty, includeAccounts))],
+            rows.Count > PageSize ? offset + PageSize : null);
+    }
+
+    private static AccountingMikroExportRowDetailV1 Detail(AccountingMikroExportRow row, EvaluationContext context, bool includeParty,
+        bool includeAccounts)
+    {
+        var facts = context.Facts[row.JournalId];
+        var origin = context.Origins[row.JournalId];
+        var queued = row.Status == (int)AccountingMikroExportRowStatusV1.Queued;
+        var reason = queued ? row.QueueReason : null;
+        IReadOnlyList<AccountingMikroExportAccountRefV1> accounts = [];
+        if (includeAccounts)
+        {
+            AccountingMikroExportAccountRefV1 Ref(Guid id) => context.Account?.Invoke(id) is { } plan
+                ? new(id, plan.Code, plan.Name)
+                : new(id, null, null);
+            accounts = reason switch
+            {
+                AccountingMikroExportQueueReasonsV1.AccountUnmapped => [.. facts.Lines
+                    .Where(line => string.IsNullOrWhiteSpace(context.AccountCode?.Invoke(line.AccountId)))
+                    .Select(line => line.AccountId).Distinct().Select(Ref)],
+                AccountingMikroExportQueueReasonsV1.CounterpartyCodeMissing or AccountingMikroExportQueueReasonsV1.CounterpartyUnresolved =>
+                    [.. facts.Lines.Where(line => line.IsCounterpartyLine).Select(line => line.AccountId).Distinct().Select(Ref)],
+                _ => [],
+            };
+        }
+
+        var partyVisible = includeParty && (origin.IsInvoice || !context.UnreadSources.Contains(row.JournalId));
+        var party = partyVisible && facts.PartyId is { } partyId ? new AccountingMikroExportPartyRefV1(partyId, facts.PartyRole) : null;
+        // An honest note (orchestration, #1499 review A P3-1): a non-invoice journal without any Cari-role line goes without a
+        // Cari code. It stays Ready (queuing it would be a new policy, NEEDS-SINAN 7885362903); the screen warns.
+        IReadOnlyList<string> warnings = !queued && !origin.IsInvoice && !facts.Lines.Any(line => line.IsCounterpartyLine)
+            && facts.PartyId is null
+                ? [AccountingMikroExportWarningsV1.CounterpartyNotVerified]
+                : [];
+        return new(RowView(row), AccountingMikroExportResolutionsV1.Of(reason),
+            new(origin.Journal.PostingPurpose, origin.Journal.SourceId, origin.DocumentKind, facts.SourceDocumentNo),
+            partyVisible, party, includeAccounts, accounts, warnings);
+    }
+
     // ---- commands ------------------------------------------------------------------------------------------------------
 
     public Task<AccountingApiResult<AccountingMikroExportOwnerViewV1>> SetOwnerAsync(SetAccountingMikroExportOwnerRequestV1 request,
@@ -357,6 +420,33 @@ public sealed class AccountingMikroExportStoreV1(
             return after;
         }, token);
 
+    // İP-17 K1c: the return from the source. One open row (Ready/Queued) is evaluated with its current facts, the way a
+    // preparation step evaluates the open rows; a Rejected row goes back only by re-prepare, InFile/InMikro never.
+    public Task<AccountingApiResult<AccountingMikroExportRowViewV1>> ReevaluateAsync(Guid journalId,
+        ReevaluateAccountingMikroExportRowRequestV1 request, string payloadJson, AccountingCommandMetadata metadata,
+        Func<CancellationToken, Task> fence, CancellationToken token = default) =>
+        Run(AccountingMikroExportCommandNamesV1.Reevaluate, payloadJson, metadata, fence, AccountingApiStatus.Ok, async (actor, now) =>
+        {
+            var row = await RowAsync(journalId, token);
+            RequireVersion(row, request.ExpectedVersion);
+            if (row.Status != (int)AccountingMikroExportRowStatusV1.Ready && row.Status != (int)AccountingMikroExportRowStatusV1.Queued)
+                throw new AccountingMikroExportRefusalException(AccountingMikroExportCodesV1.StateConflict, "journalId");
+            var context = await EvaluationContextAsync([journalId], null, token);
+            var facts = context.Facts[journalId];
+            var evaluation = context.Evaluate(facts);
+            await fence(token);
+            if ((int)evaluation.Status == row.Status && evaluation.QueueReason == row.QueueReason
+                && (row.SourceKind is not null || facts.SourceKind is null)) return RowView(row);
+            var before = RowView(row);
+            row.SourceKind ??= facts.SourceKind;
+            Move(row, evaluation.Status, actor, now);
+            row.QueueReason = evaluation.QueueReason;
+            var after = RowView(row);
+            Audit(metadata, "accounting.mikro-export.row.reevaluated.v1", "Accounting.MikroExportRow", journalId.ToString("D"),
+                "Reevaluate", row.Version - 1, row.Version, before, after, evaluation.QueueReason ?? "Hazır");
+            return after;
+        }, token);
+
     public async Task<AccountingMikroExportStoredAnswerV1?> FindStoredAsync(string commandName, AccountingCommandMetadata metadata,
         CancellationToken token = default)
     {
@@ -541,16 +631,27 @@ public sealed class AccountingMikroExportStoreV1(
     private sealed record PreRead(IReadOnlyDictionary<Guid, AccountingMikroPartyCodeV1> Parties,
         IReadOnlyDictionary<Guid, Guid?> SourceParties);
 
+    private sealed record Origin(JournalRow Journal, bool IsInvoice, string? DocumentKind);
+
     private sealed class EvaluationContext(
         Dictionary<Guid, AccountingMikroExportJournalFactsV1> facts,
         Dictionary<string, AccountingMikroExportOwnerVersionFactV1[]> owners,
-        Func<Guid, string?>? accountCode,
+        Func<Guid, AccountPlanMirrorRowV1?>? account,
         Dictionary<Guid, AccountingMikroPartyCodeV1> parties,
-        Dictionary<Guid, Guid?> sourceParties)
+        Dictionary<Guid, Guid?> sourceParties,
+        Dictionary<Guid, Origin> origins,
+        HashSet<Guid> unreadSources)
     {
         public Dictionary<Guid, AccountingMikroExportJournalFactsV1> Facts { get; } = facts;
         public PreRead Read { get; } = new PreRead(parties, sourceParties);
-        public Func<Guid, string?>? AccountCode { get; } = accountCode;
+        public Func<Guid, AccountPlanMirrorRowV1?>? Account { get; } = account;
+        public Func<Guid, string?>? AccountCode { get; } = account is null ? null : id => account(id)?.Code;
+
+        /// <summary>The journal row and, for an invoice, its frozen voucher's document kind (K1c details).</summary>
+        public Dictionary<Guid, Origin> Origins { get; } = origins;
+
+        /// <summary>Journals whose source party was not read (K1c read without the party, or a tolerant read that failed).</summary>
+        public HashSet<Guid> UnreadSources { get; } = unreadSources;
 
         public string? CounterpartyCode(AccountingMikroExportJournalFactsV1 journal) =>
             journal.PartyId is { } party && parties.TryGetValue(party, out var codes)
@@ -567,8 +668,10 @@ public sealed class AccountingMikroExportStoreV1(
 
     // Cari codes and source parties already read for this command (the preparation's pre-read) are reused; only the rest is
     // read.
+    // K1c reads pass readCodes: false (no Cari code read), readSources: false (no source owner read) and tolerant: true (a
+    // denied/unavailable source read hides the party instead of refusing the read). Commands keep the fail-closed defaults.
     private async Task<EvaluationContext> EvaluationContextAsync(IReadOnlyCollection<Guid> journalIds, PreRead? known,
-        CancellationToken token)
+        CancellationToken token, bool readCodes = true, bool readSources = true, bool tolerant = false)
     {
         var companyId = Company();
         var ids = journalIds.Distinct().ToArray();
@@ -627,6 +730,7 @@ public sealed class AccountingMikroExportStoreV1(
             .Select(x => x.JournalId).ToListAsync(token)).ToHashSet();
 
         var facts = new Dictionary<Guid, AccountingMikroExportJournalFactsV1>(journals.Count);
+        var origins = new Dictionary<Guid, Origin>(journals.Count);
         var sourceWanted = new Dictionary<Guid, Guid>();
         foreach (var journal in journals)
         {
@@ -650,6 +754,7 @@ public sealed class AccountingMikroExportStoreV1(
                 // party-bearing source (a receipt) whose rule names no Cari line waits unresolved instead of going out codeless.
                 if ((cari.Length > 0 || ruleDrafts.Length > 0) && hasRoot && chains.Sources.TryGetValue(root, out var source))
                     sourceWanted[journal.Id] = source;
+                origins[journal.Id] = new Origin(journal, false, null);
                 facts[journal.Id] = new AccountingMikroExportJournalFactsV1(companyId, journal.Id, journal.Kind, journal.LinkedJournalId,
                     AccountingMikroExportSourceKindsV1.Classify(journal.PostingPurpose, null),
                     journal.TransactionDate, journal.AccountingDate, journal.CurrencyId, null, null, null, null, role,
@@ -665,6 +770,7 @@ public sealed class AccountingMikroExportStoreV1(
                 draft = candidates.Length == 1 ? candidates[0] : null;
             }
 
+            origins[journal.Id] = new Origin(journal, true, draft?.DocumentKind);
             var partyAccounts = draft is null
                 ? []
                 : partyLines.Where(x => x.DraftId == draft.Id).Select(x => x.AccountId).ToHashSet();
@@ -687,10 +793,17 @@ public sealed class AccountingMikroExportStoreV1(
         // The source documents' Cari, through the source owner's contract (never its tables), in parts.
         var sourceParties = new Dictionary<Guid, Guid?>();
         var unreadSources = new List<Guid>();
+        var unread = new HashSet<Guid>();
         foreach (var source in sourceWanted.Values.Distinct())
         {
             if (known is not null && known.SourceParties.TryGetValue(source, out var party)) sourceParties[source] = party;
             else unreadSources.Add(source);
+        }
+
+        if (!readSources)
+        {
+            foreach (var source in unreadSources) unread.Add(source);
+            unreadSources.Clear();
         }
 
         foreach (var part in unreadSources.Chunk(Math.Max(1, PartyReadLimit)))
@@ -707,6 +820,9 @@ public sealed class AccountingMikroExportStoreV1(
                     }
 
                     break;
+                case not AccountingMikroPartyCodeOutcomeV1.Found when tolerant:
+                    foreach (var source in part) unread.Add(source);
+                    break;
                 case AccountingMikroPartyCodeOutcomeV1.Denied:
                     throw new AccountingStoreException(AccountingStoreCodes.CompanyContextMismatch, "Kaynak belgenin carisi okunamadı (yetki).");
                 default:
@@ -716,18 +832,21 @@ public sealed class AccountingMikroExportStoreV1(
 
         foreach (var (journalId, source) in sourceWanted)
             facts[journalId] = facts[journalId] with { PartyId = sourceParties.GetValueOrDefault(source) };
+        var unreadJournals = sourceWanted.Where(x => unread.Contains(x.Value)).Select(x => x.Key).ToHashSet();
 
         var owners = (await db.MikroExportOwnerHistory.AsNoTracking().ToListAsync(token))
             .GroupBy(x => x.SourceKind, StringComparer.Ordinal)
             .ToDictionary(x => x.Key, x => x.Select(y => new AccountingMikroExportOwnerVersionFactV1(y.Version,
                 (AccountingMikroExportOwnerKindV1)y.Owner, y.EffectiveFrom)).ToArray(), StringComparer.Ordinal);
         var plan = await plans.ReadActiveAsync(token);
-        Func<Guid, string?>? accountCode = plan is null || plan.CompanyId != companyId
+        Func<Guid, AccountPlanMirrorRowV1?>? account = plan is null || plan.CompanyId != companyId
             || plan.Status != ApprovedAccountingSourceCatalogStatusV1.Active || plan.Package.Mirror.CompanyId != companyId
             ? null
-            : id => plan.Package.Mirror.Lookup(new AccountRef(companyId, id))?.Code;
-        var partyIds = facts.Values.Where(x => x.PartyId is not null && x.Lines.Any(line => line.IsCounterpartyLine))
-            .Select(x => x.PartyId!.Value).Distinct().ToArray();
+            : id => plan.Package.Mirror.Lookup(new AccountRef(companyId, id));
+        var partyIds = readCodes
+            ? facts.Values.Where(x => x.PartyId is not null && x.Lines.Any(line => line.IsCounterpartyLine))
+                .Select(x => x.PartyId!.Value).Distinct().ToArray()
+            : [];
         var parties = new Dictionary<Guid, AccountingMikroPartyCodeV1>();
         var missing = new List<Guid>(partyIds.Length);
         foreach (var partyId in partyIds)
@@ -752,7 +871,7 @@ public sealed class AccountingMikroExportStoreV1(
             }
         }
 
-        return new EvaluationContext(facts, owners, accountCode, parties, sourceParties);
+        return new EvaluationContext(facts, owners, account, parties, sourceParties, origins, unreadJournals);
     }
 
     // Account → Cari role (sales for receivable, purchase for payable); an account under both keys has no role (unresolved).

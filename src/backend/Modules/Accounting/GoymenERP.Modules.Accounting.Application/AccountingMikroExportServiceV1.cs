@@ -53,6 +53,70 @@ public sealed class AccountingMikroExportServiceV1(
             ? Task.FromResult(new AccountingApiResult<AccountingMikroExportBatchViewV1>(AccountingApiStatus.NotFound, null, false, null))
             : Read(AccountingMikroExportPermissionNamesV1.Read, async fence => await store.ReadBatchAsync(batchId, fence, token), token);
 
+    /// <summary>
+    /// İP-17 K1c: a page of rows of one status (or all) with what is missing and who completes it. The Cari is shown only
+    /// with <c>counterparty.parties.read</c>, the accounts only with <c>accounting.account-plan.read</c> (each measured
+    /// company-wide for this read); without them the details are left out and the flags say so.
+    /// </summary>
+    public Task<AccountingApiResult<AccountingMikroExportRowDetailPageV1>> ListRowDetailsAsync(string? status, int offset,
+        CancellationToken token = default)
+    {
+        AccountingMikroExportRowStatusV1? parsed = null;
+        if (status is not null)
+        {
+            if (!Enum.TryParse<AccountingMikroExportRowStatusV1>(status, ignoreCase: false, out var value)
+                || !Enum.IsDefined(value) || value.ToString() != status)
+            {
+                return Task.FromResult(Invalid<AccountingMikroExportRowDetailPageV1>("status"));
+            }
+
+            parsed = value;
+        }
+
+        if (offset is < 0 or > 100_000) return Task.FromResult(Invalid<AccountingMikroExportRowDetailPageV1>("offset"));
+        return Details(parsed, null, offset, token);
+    }
+
+    /// <summary>İP-17 K1c: one row by its journal (any position in the list) with its details; another company's is a 404.</summary>
+    public async Task<AccountingApiResult<AccountingMikroExportRowDetailV1>> ReadRowDetailAsync(Guid journalId,
+        CancellationToken token = default)
+    {
+        if (journalId == Guid.Empty) return NotFound<AccountingMikroExportRowDetailV1>();
+        var page = await Details(null, journalId, 0, token);
+        return page.Status != AccountingApiStatus.Ok
+            ? new(page.Status, null, false, page.Code, page.Field)
+            : page.Resource!.Items is [var only] ? new(AccountingApiStatus.Ok, only, false, null) : NotFound<AccountingMikroExportRowDetailV1>();
+    }
+
+    private async Task<AccountingApiResult<AccountingMikroExportRowDetailPageV1>> Details(AccountingMikroExportRowStatusV1? status,
+        Guid? journalId, int offset, CancellationToken token)
+    {
+        if (!TryContext(out var company, out _)) return Denied<AccountingMikroExportRowDetailPageV1>();
+        bool includeParty, includeAccounts;
+        try
+        {
+            includeParty = await HoldsAsync(ErpPermissions.CounterpartyPartiesRead, company, token);
+            includeAccounts = await HoldsAsync(AccountPlanPermissionNamesV1.Read, company, token);
+        }
+        catch (DeniedException)
+        {
+            return Denied<AccountingMikroExportRowDetailPageV1>();
+        }
+
+        return await Read(AccountingMikroExportPermissionNamesV1.Read, async fence =>
+            (AccountingMikroExportRowDetailPageV1?)await store.ListRowDetailsAsync(status, journalId, offset, includeParty, includeAccounts,
+                fence, token), token);
+    }
+
+    // A detail permission held company-wide by the same actor in the same company; an unknown name shows nothing.
+    private async Task<bool> HoldsAsync(string permission, Guid company, CancellationToken token)
+    {
+        if (!ErpPermissions.IsKnown(permission)) return false;
+        var scope = await authority.RevalidatePermissionScopeAsync(permission, company, token);
+        if (!TryContext(out var current, out _) || current != company) throw new DeniedException();
+        return Granted(scope);
+    }
+
     // ---- commands ------------------------------------------------------------------------------------------------------
 
     public Task<AccountingApiResult<AccountingMikroExportOwnerViewV1>> SetOwnerAsync(SetAccountingMikroExportOwnerRequestV1? request,
@@ -176,6 +240,23 @@ public sealed class AccountingMikroExportServiceV1(
         return Write(AccountingMikroExportPermissionNamesV1.Manage, AccountingMikroExportCommandNamesV1.Reprepare, idempotencyKey,
             new { journalId, request.ExpectedVersion },
             (metadata, payload, fence) => store.ReprepareAsync(journalId, request, payload, metadata, fence, token), token);
+    }
+
+    /// <summary>
+    /// İP-17 K1c: the return from the source (Sinan karar 7). One open (Ready/Queued) row is evaluated again with its current
+    /// facts; a row whose missing data is still missing keeps its reason and an unchanged row steps no version. Rejected rows
+    /// go back only by re-prepare; InFile/InMikro rows are a recorded <c>mikro_export_state_conflict</c>.
+    /// </summary>
+    public Task<AccountingApiResult<AccountingMikroExportRowViewV1>> ReevaluateAsync(Guid journalId,
+        ReevaluateAccountingMikroExportRowRequestV1? request, string idempotencyKey, CancellationToken token = default)
+    {
+        if (journalId == Guid.Empty) return Task.FromResult(NotFound<AccountingMikroExportRowViewV1>());
+        if (request is null) return Task.FromResult(Invalid<AccountingMikroExportRowViewV1>("request"));
+        if (!AccountingMikroExportRulesV1.TryParseVersion(request.ExpectedVersion, false, out _))
+            return Task.FromResult(Invalid<AccountingMikroExportRowViewV1>("expectedVersion"));
+        return Write(AccountingMikroExportPermissionNamesV1.Manage, AccountingMikroExportCommandNamesV1.Reevaluate, idempotencyKey,
+            new { journalId, request.ExpectedVersion },
+            (metadata, payload, fence) => store.ReevaluateAsync(journalId, request, payload, metadata, fence, token), token);
     }
 
     // ---- skeleton ------------------------------------------------------------------------------------------------------

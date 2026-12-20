@@ -774,12 +774,29 @@ satırlarında görülen kaynak türlerini (`observedSourceKinds`) listeler; sah
   Cari, kaynak belgeden `IAccountingMikroSourcePartyReaderV1` ile okunur; Finance tablosuna doğrudan erişilmez. Kapsanan
   kaynak türü: `finance.manual-receipt.recorded.v1` (tahsilat; `IManualReceiptService.DetailAuthorizedAsync` →
   `SourceSummary.PartyId`). Tür, Accounting'in **o anki etkin** onaylı paketinden (`ResolveKindAsync`) adlanır: paket
-  değişir ve eski tahsilatın bağlaması yeni pakette yoksa o fiş `counterparty_unresolved` ile bekler (fail-closed; eski
-  paketten okumak ileride ayrı bir karar). Gider ödemesi, nakit transferi, döviz bozdurma ve kredi hareketi sözleşmelerinde
+  değişir ve eski tahsilatın bağlaması yeni pakette yoksa kaynağın carisi okunmaz (taraf `null`). Fişte cari satırı
+  (kuralda ya da kayıt anındaki onaylı eşlemede) **varsa** o fiş `counterparty_unresolved` ile bekler (fail-closed);
+  **yoksa** fiş cari kodu olmadan Hazır olur (#1499 review A P3-1): bu durumu kuyruğa almak yeni bir politika olur,
+  NEEDS-SINAN #1189 7885362903'e bağlıdır; K1c ekranı böyle satırda `counterparty_not_verified` uyarısı gösterir. Eski
+  paketten okumak ileride ayrı bir karar. `ResolveKindAsync` etkin paketin türlerini istek (scoped store) içinde bir kez
+  çözer ve etkin satırın kimliği ile sürümü aynı kaldıkça yeniden kullanır; her çağrı kimlik/sürümü yine okur, cevap
+  önbelleksizle aynıdır (#1499 review B P3).
+  **Anahtar adı bağımlılığı (#1499 review A P3-2):** kuraldan cari tanıma, onaylı paketteki eşleme anahtarının **tam
+  olarak** `receivable` (satış kodu) ya da `payable` (alış kodu) olmasına bağlıdır (`AccountingPostingAccountMappingKeysV1`,
+  büyük/küçük harf ve boşluk dahil). Paket başka bir ad kullanırsa (`Receivable`, `customer-receivable`, `payables`…) satır
+  cari sayılmaz; kaynağın carisi okunduysa tahsilat `counterparty_unresolved` ile bekler (fail-closed; unit test
+  `A_rule_key_that_is_not_exactly_receivable_or_payable_names_no_cari_line_and_the_receipt_waits`). "Kaynakta cari var ama
+  cari rolünde satır yok → `counterparty_unresolved`" kuralı fatura fişlerinde de geçerlidir
+  (`An_invoice_with_a_party_but_no_cari_role_line_waits_unresolved`). Gider ödemesi, nakit transferi, döviz bozdurma ve kredi hareketi sözleşmelerinde
   taraf yoktur. `counterparty_unresolved`: cari satırı var ama cari okunamıyor (tür sözleşmesiz, kaynak bulunamadı, hesap
   hem alacak hem borç rolünde) **ya da** kaynağın carisi var ama kuralda cari rolünde satır yok (tahsilat kodsuz Hazır
   gitmez). Carinin Mikro kodu boşsa `counterparty_code_missing`. Finance okuması reddedilirse 403, erişilemezse 503;
-  ikisinde de hiçbir satır ve komut kaydı yazılmaz.
+  ikisinde de hiçbir satır ve komut kaydı yazılmaz. **Rol ataması notu (#1499 review B P3):** kural taslağı olan her fatura
+  dışı fiş kaynak okumasına gider; bu yüzden Hazırla adımı, pencerede tek bir tahsilat fişi bile varsa Finance tahsilat
+  okuma yetkisi (`finance.manual-receipt.draft.read`) olmayan kullanıcıya bütünüyle 403 döner. Rol ataması yapılırken
+  Mikro aktarım yöneticisine `accounting.mikro-export.manage` ile birlikte `counterparty.parties.read` ve
+  `finance.manual-receipt.draft.read` da verilmelidir (bu dilim grant yapmaz; insan kapısı). Reddi satır bazına çevirmek
+  politika değişikliğidir, yapılmadı (NEEDS-SINAN adayı). K1c ekranı 403'te bu yetkileri adıyla söyler.
 - **Mikro fiş numarası (madde 4).** Tekillik yıl bazındadır: `UX_MikroExportRows_Year_MikroVoucherNo`
   (`CompanyId, AccountingYear, MikroVoucherNo`, filtreli). **Yıl = ERP fişinin muhasebe tarihinin (`AccountingDate`)
   takvim yılı**; belge tarihi (`TransactionDate`) ya da ayrı bir mali yıl değildir. Gerekçe: (1) kod tabanında mali yıl
@@ -813,6 +830,40 @@ sonucudur; açma komutu yoktur. Operasyon yolu: ters fiş de Mikro'da elle tutul
 **Bilgi notları.** Sahip geçmişinin yalnız eklenebilir olması EF yazma guard'ı (Modified/Deleted reddi) ve sahip satırına
 FK ile korunur; veritabanında UPDATE/DELETE için ayrı bir engel (trigger/izin) yoktur (kod tabanının genel deseni,
 review B P3-5). Numara sahibi okuması yıl koşuluyla yapılır (yeni indeksin baş kolonları üzerinde seek).
+
+**İP-17 K1c — eksik fişten kaynağa gidip düzeltme ve seçerek aktarma (Sinan karar 7, orkestrasyon R18).**
+
+- `GET …/row-details?status=&offset=` bir durumun satırlarını eksik bilgisiyle verir: tipli neden, `resolution`
+  (`counterparty-code`, `account-plan`, `owner-table`, `kept-in-mikro`, `wait-original`, `none`), kaynak (amaç, kaynak
+  kimliği, fatura belge türü/no), cari (`partyId`, satış/alış rolü) ve ilgili hesaplar (`account_unmapped`'de Mikro
+  kodu olmayan satır hesapları, cari nedenlerinde cari satır hesapları; kod/ad etkin onaylı Mikro planından, yoksa `null`).
+  `GET …/rows/{journalId}` aynı ayrıntıyı tek fiş için verir (listede kaçıncı sırada olursa olsun; başka şirketin fişi
+  kodsuz 404). İkisi de `accounting.mikro-export.read` ister; cari yalnız `counterparty.parties.read`, hesaplar yalnız
+  `accounting.account-plan.read` şirket genelinde tutulursa gösterilir (`partyVisible`/`accountsVisible`). Okuma Cari
+  kodunu okumaz, değerlendirme yapmaz, yazmaz; kaynak sahibinin (Finance) reddi okumayı düşürmez, yalnız o satırın
+  carisini gizler.
+- `POST …/rows/{journalId}/reevaluation {expectedVersion}` (K3 iskeleti, `manage`, Idempotency-Key, expected version,
+  audit `accounting.mikro-export.row.reevaluated.v1`/`Reevaluate`): **yalnız açık (Hazır/Kuyruk)** tek satırı güncel
+  olgularla, hazırla adımının açık satırları değerlendirdiği gibi değerlendirir. Değişmeyen değerlendirme sürüm
+  adımlamaz (komut kaydı yine tutulur, aynı anahtar replay eder). Dosyada/Mikro'da satır `mikro_export_state_conflict`,
+  Reddedilmiş satır yalnız `…/repreparation` ile döner. Bu, kaynaktan dönüşte 1.001. sıradaki fişe de (imleç gerekmeden)
+  dönülebilmesini sağlar.
+- **Kod eksikliği ≠ geçmiş eşleme eksikliği.** Cari satırı fişin kayıt anındaki son onaylı eşlemeden okunur; yeni eşleme
+  geçmişe uygulanmaz. Cari kodu boşsa (`counterparty_code_missing`) kod Cari kartında tamamlanır ve dönüşte fiş Hazır olur.
+  Cari satırı ya da kaynağın carisi tanınamıyorsa (`counterparty_unresolved`) veya tür adlanamıyorsa yetkili bir yol yoktur
+  (`resolution = none`): fiş gerekçesiyle bekler.
+- **Yetkili yol kanıtı.** Ekran "Eksik bilgiyi tamamla"yı yalnız kabuğun bu kullanıcıya yayımladığı hedefte gösterir:
+  bugün tek yol Cari kartındaki Mikro kodu kontrolüdür (`cari.accounts.integration-code.update`, C-03 detayının kontrolü,
+  `ImplementationAvailable: true`; izin kayıtlı, kimseye verilmemiş). Hesap kodu (`account-plan`) için onaylı hesap planı
+  paketi hazırlama ekranı yoktur, M-05 Hesap Planı salt okunur ve aşamalıdır, hesap eşleme ekranı
+  (`accounting.posting-mappings.*`) kabukta aşamalıdır: eylem gösterilmez, nedeni gösterilir. Sahip tablosu ekranı yoktur.
+- Kabuk: `accounting.mikro-export` rotası (`/muhasebe/mikro-aktarim`, `M-MIKRO-EXPORT`, `accounting.mikro-export.read`) ve
+  `accounting.mikro-export.manage` kontrolü (read + manage) **aşamalı** (`ImplementationAvailable: false`), sağlayıcı
+  1.24; yeni izin yok, grant yok.
+- Paket: kullanıcı Hazır fişleri seçer; `CreateBatch` seçimdeki bir satır uygunluğunu yitirdiyse paketin tamamını reddeder
+  (`rows[i].journalId` alanıyla `mikro_export_row_not_ready`/`mikro_export_state_conflict`, sürüm farkında
+  `accounting_version_conflict`). Ekran düşen satırı yeni durumuyla gösterir ve yeni seçim ister; kısmi ya da sessiz paket
+  yoktur. Gerçek Mikro gönderimi yoktur.
 
 Açık kalanlar:
 - `accounting.mikro-export.*` izinlerinin rol ataması (NEEDS-SINAN, insan kapısı); hiçbir OPEN-* kapanmaz.

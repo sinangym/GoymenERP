@@ -29,6 +29,7 @@ import { JournalReversalApprovalPage } from './JournalReversalPages'
 import { SourceVouchersPage } from './SourceVouchersPage'
 import { CogsMappingPage } from './CogsMappingPage'
 import { InventoryCostProposalsPage } from './InventoryCostProposalsPage'
+import { MikroExportPage } from './MikroExportPage'
 import {
   NormalJournalDraftCreatePage,
   NormalJournalDraftPage,
@@ -46,6 +47,7 @@ function gate(capability: AccountingCapabilityId, children: ReactNode) {
 }
 
 export const accountingRoutes: RouteObject[] = [
+  { path: ACCOUNTING_ROUTE.mikroExport.slice(1), element: gate(ACCOUNTING_CAPABILITY.mikroExport, <MikroExportPage />) },
   { path: 'muhasebe/mali-duzeltme-onay', element: gate(ACCOUNTING_CAPABILITY.normalDraftApprove, <FiscalCorrectionPanel />) },
   { path: ACCOUNTING_ROUTE.fiscalClassifications.slice(1), element: gate(ACCOUNTING_CAPABILITY.fiscalClassificationsManage, <FiscalClassificationPage />) },
   { path: ACCOUNTING_ROUTE.invoicedShipmentPrepare.slice(1), element: gate(ACCOUNTING_CAPABILITY.invoicedShipmentPrepare, <InventoryCostWorkspace kind={1} />) },

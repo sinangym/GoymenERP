@@ -72,6 +72,10 @@ export const ACCOUNTING_CAPABILITY = {
   journalReversalPropose: 'accounting.journal-reversals.propose',
   /** ACC-V1 — approve ANOTHER person's pending reversal proposal (maker ≠ checker). */
   journalReversalApprove: 'accounting.journal-reversals.approve',
+  /** İP-17 K1c — Mikro aktarım (staged; `accounting.mikro-export.read`, granted to nobody). */
+  mikroExport: 'accounting.mikro-export',
+  /** İP-17 K1c — the write control of the Mikro aktarım screen (prepare, re-evaluate, package; not a route). */
+  mikroExportManage: 'accounting.mikro-export.manage',
 } as const
 
 export type AccountingCapabilityId = (typeof ACCOUNTING_CAPABILITY)[keyof typeof ACCOUNTING_CAPABILITY]
@@ -114,6 +118,7 @@ export const ACCOUNTING_ROUTE = {
   trialBalance: '/muhasebe/mizan',
   accountPlan: '/muhasebe/hesap-plani',
   journalReversalApprove: '/muhasebe/ters-kayit-onay/:proposalId',
+  mikroExport: '/muhasebe/mikro-aktarim',
 } as const
 
 export const invoiceLineCogsPath = (invoiceId: string, invoiceLineId: string, mode: 'prepare' | 'approve' = 'prepare') =>

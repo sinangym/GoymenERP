@@ -63,7 +63,8 @@ public sealed class AccountingShellRegistrationTests
             .ToArray();
         // The twelve native WP8 purpose routes are published alongside the original owner routes;
         // classification is declared but remains staged under its own narrow, ungranted permission.
-        Assert.Equal(43, accounting.Length);
+        // İP-17 K1c: + the staged Mikro aktarım route and its manage control (45; neither is published).
+        Assert.Equal(45, accounting.Length);
         // Keep the exact published set: registration is not a grant, and staged declarations
         // must not become available merely because a new native purpose route was added.
         string[] published =
@@ -140,6 +141,8 @@ public sealed class AccountingShellRegistrationTests
             "accounting.manufacturing-cost-difference.work-decision",
             "accounting.manufacturing-cost-differences.approve",
             "accounting.manufacturing-cost-differences.prepare",
+            "accounting.mikro-export",
+            "accounting.mikro-export.manage",
             "accounting.normal-journal-draft.work-decision",
             "accounting.normal-journal-drafts.approve",
             "accounting.normal-journal-drafts.create",

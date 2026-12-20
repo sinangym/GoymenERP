@@ -51,6 +51,42 @@ public static partial class AccountingEndpoints
         }).RequireAuthorization(AccountingMikroExportPermissionNamesV1.Read).WithName("ListAccountingMikroExportRowsV1")
             .Produces<AccountingMikroExportRowPageV1>().WithMikroExportProblems();
 
+        // İP-17 K1c: rows of one status with what is missing and who completes it (read only; the Cari and the accounts are
+        // shown only to holders of their own read permissions).
+        group.MapGet("/row-details", async (string? status, int? offset, HttpContext http, AccountingMikroExportServiceV1 service,
+            CancellationToken token) =>
+        {
+            SetPrivateNoStore(http.Response.Headers);
+            if (http.Request.Query.Keys.Any(name => name is not ("status" or "offset"))
+                || http.Request.Query["status"].Count > 1 || http.Request.Query["offset"].Count > 1)
+                return Problem(400, AccountingApiCodes.RequestInvalid, "request");
+            return ToHttpResult(http, await service.ListRowDetailsAsync(status, offset ?? 0, token), null);
+        }).RequireAuthorization(AccountingMikroExportPermissionNamesV1.Read).WithName("ListAccountingMikroExportRowDetailsV1")
+            .Produces<AccountingMikroExportRowDetailPageV1>().WithMikroExportProblems();
+
+        // İP-17 K1c: one row by its journal, wherever it is in the list (the return from the source lands on it).
+        group.MapGet("/rows/{journalId:guid}", async (Guid journalId, HttpContext http, AccountingMikroExportServiceV1 service,
+            CancellationToken token) =>
+        {
+            SetPrivateNoStore(http.Response.Headers);
+            if (http.Request.Query.Count != 0) return Problem(400, AccountingApiCodes.RequestInvalid, "request");
+            return ToHttpResult(http, await service.ReadRowDetailAsync(journalId, token), null);
+        }).RequireAuthorization(AccountingMikroExportPermissionNamesV1.Read).WithName("GetAccountingMikroExportRowV1")
+            .Produces<AccountingMikroExportRowDetailV1>().WithMikroExportProblems(notFound: true);
+
+        // İP-17 K1c: evaluate one open (Ready/Queued) row again after its missing data was completed at the source.
+        group.MapPost("/rows/{journalId:guid}/reevaluation", async (Guid journalId, HttpContext http,
+            AccountingMikroExportServiceV1 service, CancellationToken token) =>
+        {
+            SetPrivateNoStore(http.Response.Headers);
+            var input = await CorrectionBody<ReevaluateAccountingMikroExportRowRequestV1>(http, token);
+            if (input is null) return Problem(400, AccountingApiCodes.RequestInvalid, "request");
+            return await WriteAsync(http, key => service.ReevaluateAsync(journalId, input, key, token));
+        }).RequireAuthorization(AccountingMikroExportPermissionNamesV1.Manage).WithName("ReevaluateAccountingMikroExportRowV1")
+            .Accepts<ReevaluateAccountingMikroExportRowRequestV1>("application/json").Produces<AccountingMikroExportRowViewV1>()
+            .WithIdempotencyContract(200, 409).WithMikroExportProblems(notFound: true,
+                conflicts: [.. MikroExportConflictCodes, AccountingMikroExportCodesV1.StateConflict]);
+
         // One preparation step; afterJournalId is the previous step's nextAfterJournalId (keyset cursor, in the key's hash).
         group.MapPost("/rows/preparation", async (Guid? afterJournalId, HttpContext http, AccountingMikroExportServiceV1 service,
             CancellationToken token) =>

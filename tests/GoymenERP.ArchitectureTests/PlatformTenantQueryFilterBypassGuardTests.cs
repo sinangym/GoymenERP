@@ -306,7 +306,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // İP-17 K1b review (#1499): +3 facts (Prepared mapping is inert, the receipt rule's Cari account, real Finance
                 // reader 403) (cbbb406e… -> e9d7c6b7…); +1 fact (a later-activated mapping version keeps an earlier journal)
                 // (e9d7c6b7… -> 323288cb…).
-                "323288cb83785caaaf70c5822c0d20309b67b51049df224c433708604d1e2d90",
+                // İP-17 K1c: +2 facts (missing Cari code → re-evaluated Ready → selected package; another company's same number)
+                // (323288cb… -> db3dff2d…).
+                "db3dff2d9f62b47a25aa9d0e27aaeeb0a6773bb0893fea8c570de34db134a81a",
 
             // counterparty
             // AT-009: +2 real-SQL fresh-authority interleavings (duplicate read and same-key winner replay).
@@ -1739,7 +1741,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // #1499 review: Cari role from the journal's own approved normal draft and APPROVED mapping versions only, year-scoped
                 // holder read; the K1b construction sites are explicitly typed (the target-typed count stays 9). The mapping net is
                 // the approved version in force when the original journal was recorded (a81cf59e -> ece6e8ab).
-                ["src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/AccountingMikroExportStoreV1.cs"] = new("ece6e8abb66f71a47fa3613e5b00e2f01af25554d95c9a1452e96f656343d7e4",
+                // İP-17 K1c: the missing-data detail read (no Cari code read, tolerant source read) and the single-row re-evaluation
+                // command in the same Run skeleton; no new SqlClient use (ece6e8ab -> e4198019).
+                ["src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/AccountingMikroExportStoreV1.cs"] = new("e4198019e8eaa553db951bb6001278c5d9b6c7fdbd820623b39e992dcea21467",
                     new Dictionary<string, int>(StringComparer.Ordinal) { ["Microsoft.Data.SqlClient"] = 1 }),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
                 ["src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Persistence/WorkApprovalInboxMeasurementStoreV1.cs"] = new("5b104cbbcb7eb25a47cefacbf47ca672b80d064d2ab172cd7996e47414ef3aff", new Dictionary<string, int>(StringComparer.Ordinal)),
@@ -2643,7 +2647,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 [ReviewedApprovedAccountingSourceCatalogStorePath] =
                     new(
                 // Source candidate cf039b3eb: measured be1ec952 -> a6ece5e3; semantic K3 acceptance remains pending.
-                        "e4118a34a4381bf91607e4dbf1a8b3e24ed689805a9bbd0e1fa4d3b75dfb3d96",
+                // #1499 review B P3: ResolveKindAsync parses the active package once per scoped store while its id/version hold
+                // (e4118a34 -> 4db9ae52); same reads, no new SqlClient use.
+                        "4db9ae522b52fce4daae76ad16e759236f6d9b639f9de521bcce6cbf99a20289",
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["Microsoft.Data.SqlClient"] = 1 }),
                 // FIN-T04a (#305): the Finance initializer's one provider branch, as Organization.
                 // Re-fingerprinted for DEC-FIN-016: the customer-instrument service registration; the provider
