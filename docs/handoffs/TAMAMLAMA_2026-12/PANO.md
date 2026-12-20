@@ -109,7 +109,7 @@ Uzak dalda `git ls-remote` ile doğrulandı:
 | Şerit | Dal | SHA |
 |---|---|---|
 | Mutabakat M1 | claude/ip08-m1-mutabakat | a2de2aa6f8 |
-| Mikro K1 | claude/ip17-k1-mikro-aktarim | d3d68c1a63 (eski kesit; 20 Ara güncel: #1477 a0bd4214, #1499 2bede305) |
+| Mikro K1 | claude/ip17-k1-mikro-aktarim | d3d68c1a63 (eski kesit; 20 Ara güncel: #1477 a0bd4214, #1499 2bede305) — 20 Ara 13.12 UTC durum notu: #1499 güncel baş 6e0e1487, tam görüş 2 (6430232413, 6430245302; COMMENTED, APPROVED değil), #1477 a0bd4214 taslak, son uçta yalnız DELTA-OK; ayrıntı `hazirlik/30` §4 |
 | UX R1 | claude/ux-menu-20261208-r1 | 0b1437c1ae |
 | UX R2 | claude/ux-menu-20261208-r2 | e0f36bf50d |
 | UX R3 (WIP) | claude/ux-menu-20261208-r3-wip | 1dbe9c1909 |
