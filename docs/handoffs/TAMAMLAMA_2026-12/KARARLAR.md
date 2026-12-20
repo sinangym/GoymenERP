@@ -334,3 +334,71 @@ Ayrıntı `hazirlik/31` §14; merkezi tablo `hazirlik/KOORDINASYON_DURUM.md`.
 > - Cariye yazan Retry ve Apply uçları Party grubundadır.
 > - Yalnız kayıt yazan iptal kaydı ve içe aktarma toplu onayı NoBalance grubundadır.
 > Sinan aksini söylerse değişir.
+
+## Ek — 20 Aralık 2026 ~17.47 UTC: soru dosyası cevapları (hazirlik/34)
+
+[K] Sinan, `hazirlik/34_Sinan_Sorular_Dosyasi.md` için hazırlanan cevap taslağını seçenek kartında "Hepsini benimse" diyerek kabul etti. Aşağıdaki 21 cevap karardır. Her cevaptaki açıklama, kararın parçasıdır.
+
+**Tren ve yayın**
+- S3 (#1428) — a. Kod ve testler main'e girer; bugün dizin onayı (`ai.knowledge.approve`) yapılmaz. Bu onay, AI açılırken ayrı kartla Sinan'a gelir.
+- S4 (#1491) — a. PR izni hiçbir role vermeden tren-14 listesinde değerlendirilir. Ayrıntı panelinin kullanılabilmesi için rol ataması ayrıca gerekir.
+
+**Mikro aktarımı (#1499)**
+- S5 — a. Fişin muhasebe tarihindeki sahip geçerlidir. Örnek: yürürlük günü 15 Ocak ise 10 Ocak fişini ERP taşır; 15 Ocak dahil sonraki tarihli fişlerde yeni sahip geçerlidir.
+- S6 — a. Ters fiş, asıl fişin Mikro'ya ulaştığı doğrulanana kadar bekler.
+- S7 — a. Cari kaynak belgeden alınır, hesap kodundan tahmin yapılmaz. Çözülemeyen fişten kaynak belgeye gidilebilir ve hazır fişler ayrı seçilebilir.
+
+**Mutabakat durdurma**
+- S8 — a. Grup durdurulduğunda sayım, fire, transfer kayıp/fazla, açılış maliyeti ve kredi hareketi türlerinin hem onayı hem reddi bekler.
+
+**Finans ve muhasebe**
+- S9 (FNS-D239) — a. Mevcut Ayarlar belge numara serisi kullanılır: şirket, fiş türü ve muhasebe tarihinin takvim yılı ayrı seri oluşturur (ör. MF-2026-000123). Seri boşluksuzdur ve yıl başında sıfırlanır. Numara kesin kayıtta verilir; aynı işlemin tekrarında aynı numara korunur.
+- S10 — Soru değildir; FNS-D236 aynen geçerlidir.
+- S11 — b. Aynı şirketin kendi hesapları arasındaki virman şirket toplamında netlenir, hesap kırılımında iki satır kalır. Örnek: 1.000 TL virman, kaynak hesapta −1.000 TL ve hedef hesapta +1.000 TL olarak görünür. Farklı para birimleri doğrudan toplanmaz.
+- S12 — a. Ekranda "Kural öncesi kayıt — onaylı sayılır" metni gösterilir; kural değişmez. Geçmiş kayda onaylayan kişi veya zaman yazılmaz.
+- S21 — a. Ortak listenin başlığı "Giden banka ve kasa ödemeleri" olur (fark incelemesi gerekir).
+- S22 (AG-059-02) — a. #1469'dan sonra yerel, sentetik bir SQL testi yapılır; push yoktur. İlk senaryo: iade kapanıştan önce kaydedilir, 1.000 TL fatura, 400 TL tahsilat ve 100 TL iade. Açık kalem, ekstre kapanışı ve yeni dönem açılışının her biri 500 TL olmalıdır. Geriye tarihli kayıt ayrı bir senaryoda ölçülür. Hata kanıtlanırsa düzeltme ayrıca sorulur.
+- S19 — a. Yalnız bugün ve öncesi kabul edilir. "Bugün", şirketin İstanbul iş günüdür; gün sınırındaki kayıt buna göre değerlendirilir.
+- S20 — a. 4 Ocak için ekstre tarihleri elle girilir. Kart bazlı kurallar canlıya geçişten sonra yapılır.
+
+**Satış ve sevkiyat**
+- S13 — a. 20 → 22 t artışında yürürlükteki sipariş revizyonu ve bağımsız onaylayan bilgisi aranır; ayrı bir izin eklenmez.
+- S14 — a. Lojistiğin "yükleme" tanımı netleşene kadar mevcut geri çekme tabanı korunur.
+- S15 (AG-058-41) — a. Kalan onayı, gelecek tedarik ayırmasını aynı işlemde bırakır. Örnek: 100 kg → 80 kg'da 20 kg bırakılır; kalanın tümü iptal edildiğinde 60 kg bırakılır. Ayırma bırakılamazsa onay tamamlanmaz. Fiziksel tahsis varsa ret kodu PhysicalReleaseUnavailable olur. Yeni K3 işidir; yeni iznin bir role atanması ayrı insan kararıdır.
+- S16 — b. Pay azaltılırken "açık talep ≤ yeni pay" kuralı, karşı defter sürümü koşulu ve satış satırı kilidi (KLN-D65 deseni) uygulanır. Örnek: 18 t açık talep varken payın 10 t'ye indirilmesi reddedilir; eşzamanlı talep açma ve pay azaltmada da bu sınır korunur. Yeni K3 işidir.
+- S17 — a. Hazır miktar tahsisin kendi birimiyle gösterilir; adet, metre ve kg ayrı kalır, birimler toplanmaz.
+
+**Üretim**
+- S18 (AG-179) — a. 4 Ocak için mevcut akış kullanılır. Eğitimde, onaydan önce net kullanılabilir enin kontrol edilmesi ve eksikse doğru enle yeni plan açılması gösterilir.
+
+**Test ve prova**
+- S23 — a. 21–22 Aralık'ta yalnız test ortamı için S-1a rol paketi PR'ı hazırlanır ve açılır (bugüne kadarki "ek PR yok" sınırına bu karar istisnadır). EK6 farkı işlendikten sonra provada kullanılacak son paket Sinan'ın tek onayına sunulur.
+- S24 — a. R18'in 17 SQL örneği ve S5 senaryosu tren CI kapsamına açıkça alınır. S5 için önce çalıştırılabilir bir test gerekir. Kanıt, son tren başında bu örneklerin gerçekten çalıştığını gösteren sonuçtur.
+
+[İ] Orchestration uygulama notu: S15 ve S16 için önce sahibi oturumdan kesime göre süre tahmini alınır. 25 Aralık'a yetişmeyen iş Sinan'a geri getirilir.
+
+[Ö] §8 rol matrisi, §9 değerler, §10 belgeler ve §11 baskı satırları, Sinan'ın seçimiyle **öneri olarak** kaydedilir; karar değildir. Hiçbir rol ataması, değer girişi veya otomatik baskı açılması yapılmaz; bunlar Sinan'ın ayrı işlemidir.
+- §8 önerileri (rol adıyla):
+  - `settings.transition-stop.manage`: şimdilik yok.
+  - Mikro aktarımı: okuma Muhasebe, yönetim Muhasebe Müdürü; sahiplik ayarı teyide kadar kapalı.
+  - Alt defter mutabakatı, masraf merkezi ve demirbaş sınıfı ayarları: Muhasebe Müdürü.
+  - Demirbaş kaydı ve çalışan yönetimi: şimdilik yok, sorumlusu belirlenecek.
+  - Masraf: çalışan kendi beyanını hazırlar; onay masraf onay yetkilisinde; ikinci adım kuraldaki rolde; ödeme ayrı Finans kayıt rolünde.
+  - DBS ve şirket kartı: şimdilik yok.
+  - Elle dekont ve kasa virmanı onayı: finansal onay rolü, Sinan teyit edecek.
+  - Bağlantı tavanı artışı: bağımsız satış onay rolü.
+  - Kantar farkı okuma: kaydeden ve onaylayan roller, şirket kapsamı korunur.
+  - Baskı okuma ve teyit: Muhasebe ve yazıcı başındaki görevli.
+  - Tekrar baskı ve ilk baskı: Muhasebe Sorumlusu.
+  - Belge kasası okuma: masraf onaylayan roller, yalnız inceleme yetkileri olan beyanın fişleri için.
+- §9 karar bekliyor:
+  - kontrol hesabı eşlemesi (mali müşavirden);
+  - FNS-D136 iki limit ve para birimi;
+  - demirbaş ve masraf para profilleri;
+  - masraf ikinci onay eşiği, para birimi ve rolü (boşken tek adım);
+  - iş avansı tutarı, para birimi ve süresi (boşken sınırsız).
+- §10:
+  - Mikro'dan sentetik, kişisel veri içermeyen örnek dosya istenecek.
+  - AI sözleşme ve anahtar teslimi için yalnız hazırlık yapılır; gizli değer dosyaya girmez; K-01 sürer.
+  - AG-020 aile taslağı ve AG-042 emanet kabul usulü Sinan'ın onayına sunulacak.
+- §11 baskı: a, a, a, a önerisi; 10 yıllık saklama, belge saklama politikasıyla birlikte insan onayı bekler.
