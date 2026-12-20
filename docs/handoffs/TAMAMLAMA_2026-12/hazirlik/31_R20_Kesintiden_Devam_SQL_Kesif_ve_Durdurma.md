@@ -377,3 +377,4 @@ Sinan'ın kararı: işi kalmayan oturumlar kapatılsın; Orchestration ana koord
 - 19.40 [İ] S26.3 (yabancı para birimli fiş) Sinan'a soruldu (hazirlik/36). Cevaba kadar yalnız TRY fiş için kural etkin.
 - 19.38 [B] A, kalan değişikliğine açık talep ve pay kontrolünü ekledi (2b8bb76b, Sales 3368/3368). S15 ile S16 birleşince elle çakışma çözümü gerekecek.
 - 19.40 [İ] 2b8bb76b için tek push onayı verildi. Çakışmayı A çözecek: iki dalın tam incelemelerinden sonra S15, S16 dalına normal merge ile alınacak. Merge commit'i iki delta incelemesi alacak (GOV-D1/D6).
+- 19.38 [KA] m3c f64e7fb4 iki tam K3 incelemesinden APPROVE aldı (rm3c2-a, rm3c2-b); P0–P2 yok. Mutasyon testi P1 düzeltmesini doğruladı. P3'ler ve bilinen sınır tren adayına girerken tek belge commit'inde toplanacak; o commit bir delta incelemesi alacak.
