@@ -436,3 +436,6 @@ Sinan'ın kararı: işi kalmayan oturumlar kapatılsın; Orchestration ana koord
   - Withdraw P3'ü düzeltildi.
   - Sales testleri 3369/0/0. SQL örneği yazılmadı.
 - 20.04 [İ] 377aea2a yerelde tutuluyor; S29 ve S30 cevabına kadar push yok. A3'ün bağlaması UX entegrasyon commit'inde; S16 ile UX entegrasyonu aynı trende girmeli (P2 şartı).
+- 20.03 [Ç] A, S15 dalını f5585e3f'ten dfd849c5'e onaylı ileri push ile taşıdı (PR yok). Orchestration fetch ile doğruladı.
+- 20.05 [İ] dfd849c5 için iki bağımsız K3 delta incelemesi başladı.
+- 20.05 [B] A: iptal/kapalı satır serbest bırakma okumasını Orchestration'a yanlış atfettiğini kabul etti; okuma A'nın R12'deki önerisiydi. Kod etiketi S30 cevabıyla birlikte düzeltilecek. 6e9e2516'nın commit mesajı geçmişte kalıyor, yeniden yazılmayacak.
