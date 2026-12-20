@@ -235,3 +235,5 @@ Sinan'ın kararı: işi kalmayan oturumlar kapatılsın; Orchestration ana koord
   - İncelemeler: #1450–#1453 tam. #1454 ve #1455 head'lerinde yalnız GOV-D7 makine kanıtı var.
     - [İ] Bu ikisi için yeni head'de iki DELTA-OK alınacak.
   - #1441 ile ortak 11 dosya var; asıl çakışma Finance OwnerContractVersion. #1441 trene girmeden birleşik çözüm yapılmayacak. Elle çözümden sonra iki imza gerekecek; Authorities ve OpenAPI yalnız üreticiyle üretilecek.
+- [KA] 17.29 UTC #1500 b023e087: iki DELTA-OK (6431494166, 6431526343) [B koordinatör]. #1503 4c167ae0: A CHANGES 6431513167 (P1: guard kaydı eksik), B onay 6431526396. Ortak P2: ikinci adımdaki salt okunur görünüm kural rolünü kontrol etmiyor. CI'daki recovery ve manifest kırmızıları tren head'inde kapanacak.
+  - [İ] PR'larda karar kaynağı KARARLAR.md eklerine (saat ile) atıfla yazılacak; #1189 kimliği uydurulmayacak.
