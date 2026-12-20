@@ -33,6 +33,9 @@ public sealed class ReportingServiceV1(
     IReportingTrialBalanceSourceV1 trialBalance,
     IReportingPartyAgingSourceV1 partyAging,
     IReportingCustomerReturnSourceV1 customerReturns,
+    IReportingPartyBalanceSourceV1 partyBalances,
+    IReportingReadyStockSourceV1 readyStock,
+    IReportingShipmentSourceV1 shipments,
     IAuditEventCollector audit,
     ICorrelationContext correlation,
     TimeProvider time) : IReportingServiceV1
@@ -113,6 +116,9 @@ public sealed class ReportingServiceV1(
             ReportingCatalogV1.PartyAging => await PartyAgingAsync(actor, report, set, page, pageSize, cancellationToken),
             ReportingCatalogV1.CustomerReturns => await CustomerReturnsAsync(actor, report, set, page, pageSize, cancellationToken),
             ReportingCatalogV1.ReceivableAgingSummary => await ReceivableAgingSummaryAsync(actor, report, set, page, pageSize, cancellationToken),
+            ReportingCatalogV1.PartyBalances => await PartyBalancesAsync(actor, report, set, page, pageSize, cancellationToken),
+            ReportingCatalogV1.ReadyStock => await ReadyStockAsync(actor, report, set, page, pageSize, cancellationToken),
+            ReportingCatalogV1.Shipments => await ShipmentsAsync(actor, report, set, page, pageSize, cancellationToken),
             _ => throw new ReportingException(404, "not_found"),
         };
 
@@ -269,6 +275,344 @@ public sealed class ReportingServiceV1(
         return Table(actor, report, set, rows, page, pageSize, answer.HasMore,
             [new ReportingSummaryItemV1("pageRows", rows.Count.ToString(CultureInfo.InvariantCulture))], []);
     }
+
+    /// <summary>
+    /// YOL-D143 (#1189 7871425141): "Cari bakiye listesi" — every party account of the company and, per currency, Finance's all-time
+    /// totals, balance and the balance's informational TL equivalent, exactly as the owner answers them (each amount is checked to be
+    /// an invariant non-negative number, never recomputed, converted or added across currencies). A company with more accounts than
+    /// one run may read is refused (never a cut list); an account the owner could not sum stays a row of its own, marked
+    /// <c>TooManyFacts</c>, and is counted in the summary (never dropped). Any malformed owner row fails the whole report. Rows are
+    /// ordered by party code (numeric order of the CAR- codes), account and currency; the page is a slice of that whole list.
+    /// </summary>
+    private async Task<ReportingTableV1> PartyBalancesAsync(Actor actor, ReportingReportDefinitionV1 report, ReportingParameterSetV1 set,
+        int page, int pageSize, CancellationToken cancellationToken)
+    {
+        var answer = await partyBalances.ReadAsync(actor.CompanyId, cancellationToken);
+        RequireStill(actor);
+        RequireFound(answer.Outcome, answer.CompanyId, actor);
+        if (answer.WindowFull) throw new ReportingException(503, ReportingProblemCodesV1.SourceTooManyAccounts);
+        var seen = new HashSet<(Guid Account, Guid? Currency)>();
+        var partyOf = new Dictionary<Guid, Guid>();
+        var notCalculated = new HashSet<Guid>();
+        foreach (var row in answer.Rows)
+        {
+            if (row.PartyId == Guid.Empty || row.CompanyAccountId == Guid.Empty || string.IsNullOrWhiteSpace(row.PartyCode)
+                || string.IsNullOrWhiteSpace(row.PartyName) || row.CurrencyId == Guid.Empty || !seen.Add((row.CompanyAccountId, row.CurrencyId))
+                || (partyOf.TryGetValue(row.CompanyAccountId, out var party) && party != row.PartyId) || !PartyBalanceRowIsWellFormed(row))
+                throw new ReportingException(503, ReportingProblemCodesV1.SourceUnavailable);
+            partyOf[row.CompanyAccountId] = row.PartyId;
+            if (!row.Calculated) notCalculated.Add(row.CompanyAccountId);
+        }
+
+        // An account is either one row without a currency (no fact, or not calculated) or one row per currency, never both.
+        if (answer.Rows.GroupBy(row => row.CompanyAccountId).Any(account => account.Count() > 1 && account.Any(row => row.CurrencyId is null)))
+            throw new ReportingException(503, ReportingProblemCodesV1.SourceUnavailable);
+        var rows = answer.Rows
+            .OrderBy(row => row.PartyCode.Length).ThenBy(row => row.PartyCode, StringComparer.Ordinal)
+            .ThenBy(row => row.CompanyAccountId).ThenBy(row => row.CurrencyId)
+            .Select(row => (IReadOnlyList<string?>)
+            [
+                row.PartyCode, row.PartyName, row.CompanyAccountId.ToString("D"), row.PartyId.ToString("D"), row.CurrencyId?.ToString("D"),
+                row.DebitTotal, row.CreditTotal, row.Balance, row.BalanceSide, row.TryEquivalent, row.TryEquivalentSide,
+                row.TryEquivalentState, row.TryRateDay is { } day ? DateText(day) : null,
+                row.Calculated ? PartyBalanceCalculated : PartyBalanceTooManyFacts,
+            ]).ToArray();
+        var skip = (long)(page - 1) * pageSize;
+        var slice = rows.Skip((int)Math.Min(skip, int.MaxValue)).Take(pageSize).ToArray();
+        return Table(actor, report, set, slice, page, pageSize, skip + slice.Length < rows.Length,
+        [
+            new ReportingSummaryItemV1("accounts", partyOf.Count.ToString(CultureInfo.InvariantCulture)),
+            new ReportingSummaryItemV1("accountsNotCalculated", notCalculated.Count.ToString(CultureInfo.InvariantCulture)),
+            new ReportingSummaryItemV1("pageRows", slice.Length.ToString(CultureInfo.InvariantCulture)),
+        ], []);
+    }
+
+    private const string PartyBalanceCalculated = "Calculated";
+    private const string PartyBalanceTooManyFacts = "TooManyFacts";
+    private const string TryEquivalentCalculated = "Calculated";
+    private const string TryEquivalentUnavailable = "Unavailable";
+    private static readonly string[] BalanceSides = ["Debit", "Credit", "Zero"];
+
+    /// <summary>
+    /// The owner's row shape: a not-calculated account carries no currency and no figure; a calculated one carries non-negative
+    /// invariant totals, a balance whose side agrees with it (zero only with <c>Zero</c>), and a TL figure that is either calculated
+    /// (amount and side, its side agreeing with its amount) or unavailable (no amount, no side); the rate day is the owner's.
+    /// </summary>
+    private static bool PartyBalanceRowIsWellFormed(ReportingPartyBalanceSourceRowV1 row)
+    {
+        if (!row.Calculated)
+            return row.CurrencyId is null && row.DebitTotal is null && row.CreditTotal is null && row.Balance is null
+                && row.BalanceSide is null && row.TryEquivalent is null && row.TryEquivalentSide is null && row.TryEquivalentState is null;
+        if (row.DebitTotal is null || row.CreditTotal is null || row.Balance is null || row.BalanceSide is null
+            || !BalanceSides.Contains(row.BalanceSide, StringComparer.Ordinal))
+            return false;
+        var debit = OwnerNumber(row.DebitTotal);
+        var credit = OwnerNumber(row.CreditTotal);
+        var balance = OwnerNumber(row.Balance);
+        if (debit < 0 || credit < 0 || balance < 0 || (balance == 0) != (row.BalanceSide == "Zero")) return false;
+        if (row.CurrencyId is null && (debit != 0 || credit != 0 || balance != 0)) return false;
+        return row.TryEquivalentState switch
+        {
+            TryEquivalentCalculated => row.TryEquivalent is not null && row.TryEquivalentSide is not null
+                && BalanceSides.Contains(row.TryEquivalentSide, StringComparer.Ordinal) && OwnerNumber(row.TryEquivalent) is var amount
+                && amount >= 0 && (amount == 0) == (row.TryEquivalentSide == "Zero") && row.TryRateDay is not null,
+            TryEquivalentUnavailable => row.TryEquivalent is null && row.TryEquivalentSide is null,
+            _ => false,
+        };
+    }
+
+    /// <summary>
+    /// YOL-D144 (Sinan, S-18 / E-23): "Hazır stok" — every stocked label of the company with the stock-position screen's own
+    /// components, exactly as Inventory answers them, and under each label one row per active allocation (with the sales order it
+    /// belongs to). The four cards (Fiziksel, Tahsisli, Kullanılabilir, Bloklu) are Inventory's totals over the WHOLE list, in kg
+    /// and — over the labels that record pieces (KLN-D119) — in pieces; they are checked against the rows, never recomputed or
+    /// guessed. Each label's figures must keep the screen's identity (physical = available + allocated + blocked) and its
+    /// allocations must add up to its allocated kilograms (and pieces); any malformed owner answer fails the whole report (503).
+    /// More labels than one run may read is refused (never a cut list). Base-unit labels (pieces, metres…) are outside the
+    /// kilogram rule: their count is a source status, never zero stock. Rows are ordered by label code and label; a page is a
+    /// slice of that whole list.
+    /// </summary>
+    private async Task<ReportingTableV1> ReadyStockAsync(Actor actor, ReportingReportDefinitionV1 report, ReportingParameterSetV1 set,
+        int page, int pageSize, CancellationToken cancellationToken)
+    {
+        var answer = await readyStock.ReadAsync(actor.CompanyId, cancellationToken);
+        RequireStill(actor);
+        RequireFound(answer.Outcome, answer.CompanyId, actor);
+        if (answer.TooManyLabels) throw new ReportingException(503, ReportingProblemCodesV1.SourceTooManyLabels);
+        if (answer.Totals is not { } totals || answer.BaseUnitLabelsNotListed < 0) throw new ReportingException(503, ReportingProblemCodesV1.SourceUnavailable);
+        var labels = new HashSet<Guid>();
+        var allocations = new HashSet<Guid>();
+        decimal physicalKg = 0, allocatedKg = 0, availableKg = 0, blockedKg = 0;
+        long physicalPieces = 0, allocatedPieces = 0, availablePieces = 0, blockedPieces = 0;
+        int tracked = 0, incomplete = 0, allocatedLabels = 0;
+        var rows = new List<IReadOnlyList<string?>>();
+        foreach (var label in answer.Labels.OrderBy(label => label.LabelCode, StringComparer.Ordinal).ThenBy(label => label.LabelId))
+        {
+            if (label.LabelId == Guid.Empty || label.ProductId == Guid.Empty || label.LocationId == Guid.Empty
+                || string.IsNullOrWhiteSpace(label.LabelCode) || !labels.Add(label.LabelId) || !ReadyStockPiecesAreWellFormed(label))
+                throw new ReportingException(503, ReportingProblemCodesV1.SourceUnavailable);
+            var physical = OwnerNumber(label.PhysicalKg);
+            var allocated = OwnerNumber(label.AllocatedKg);
+            var available = OwnerNumber(label.AvailableKg);
+            var blocked = OwnerNumber(label.BlockedKg);
+            // KLN-D146: a listed label holds stock; the screen's identity holds and its allocations are the allocated part.
+            if (physical <= 0 || allocated < 0 || available < 0 || blocked < 0 || physical != available + allocated + blocked
+                || (allocated > 0) != (label.Allocations.Count > 0))
+                throw new ReportingException(503, ReportingProblemCodesV1.SourceUnavailable);
+            decimal allocationKg = 0;
+            long allocationPieces = 0;
+            var allocationRows = new List<IReadOnlyList<string?>>(label.Allocations.Count);
+            foreach (var allocation in label.Allocations.OrderBy(item => item.SalesOrderId).ThenBy(item => item.AllocationId))
+            {
+                var remaining = OwnerNumber(allocation.RemainingKg);
+                var sales = string.Equals(allocation.DemandKind, SalesOrderLineDemand, StringComparison.Ordinal);
+                if (allocation.AllocationId == Guid.Empty || !allocations.Add(allocation.AllocationId) || remaining <= 0
+                    || allocation.RemainingPieces < 0 || (allocation.DemandKind is not null && string.IsNullOrWhiteSpace(allocation.DemandKind))
+                    || sales != (allocation.SalesOrderId is not null) || sales != (allocation.SalesOrderLineId is not null)
+                    || allocation.SalesOrderId == Guid.Empty || allocation.SalesOrderLineId == Guid.Empty)
+                    throw new ReportingException(503, ReportingProblemCodesV1.SourceUnavailable);
+                allocationKg += remaining;
+                allocationPieces += allocation.RemainingPieces ?? 0;
+                allocationRows.Add(
+                [
+                    ReadyStockAllocationRow, label.LabelCode, label.LabelId.ToString("D"), label.ProductId.ToString("D"),
+                    label.LocationId.ToString("D"), Flag(true), null, Number(remaining), null, null, null, null,
+                    allocation.RemainingPieces?.ToString(CultureInfo.InvariantCulture), null, null, allocation.DemandKind,
+                    allocation.SalesOrderId?.ToString("D"), allocation.SalesOrderLineId?.ToString("D"), allocation.AllocationId.ToString("D"),
+                ]);
+            }
+
+            if (allocationKg != allocated
+                || (label.PieceState == ReadyStockPiecesTracked && allocationPieces != label.AllocatedPieces))
+                throw new ReportingException(503, ReportingProblemCodesV1.SourceUnavailable);
+            physicalKg += physical; allocatedKg += allocated; availableKg += available; blockedKg += blocked;
+            if (label.PieceState == ReadyStockPiecesTracked)
+            {
+                tracked++;
+                physicalPieces += label.PhysicalPieces!.Value; allocatedPieces += label.AllocatedPieces!.Value;
+                availablePieces += label.AvailablePieces!.Value; blockedPieces += label.BlockedPieces!.Value;
+            }
+            else if (label.PieceState == ReadyStockPiecesIncomplete) incomplete++;
+            if (allocated > 0) allocatedLabels++;
+            rows.Add(
+            [
+                ReadyStockLabelRow, label.LabelCode, label.LabelId.ToString("D"), label.ProductId.ToString("D"), label.LocationId.ToString("D"),
+                Flag(allocated > 0), Number(physical), Number(allocated), Number(available), Number(blocked), label.PieceState,
+                Pieces(label.PhysicalPieces), Pieces(label.AllocatedPieces), Pieces(label.AvailablePieces), Pieces(label.BlockedPieces),
+                null, null, null, null,
+            ]);
+            rows.AddRange(allocationRows);
+        }
+
+        // The owner's cards are the sums of the rows it listed (kilograms over all, pieces over Tracked labels only).
+        if (OwnerNumber(totals.PhysicalKg) != physicalKg || OwnerNumber(totals.AllocatedKg) != allocatedKg
+            || OwnerNumber(totals.AvailableKg) != availableKg || OwnerNumber(totals.BlockedKg) != blockedKg
+            || totals.PieceTrackedLabels != tracked || totals.PieceIncompleteLabels != incomplete
+            || totals.PhysicalPieces != physicalPieces || totals.AllocatedPieces != allocatedPieces
+            || totals.AvailablePieces != availablePieces || totals.BlockedPieces != blockedPieces)
+            throw new ReportingException(503, ReportingProblemCodesV1.SourceUnavailable);
+        var skip = (long)(page - 1) * pageSize;
+        var slice = rows.Skip((int)Math.Min(skip, int.MaxValue)).Take(pageSize).ToArray();
+        var summary = new List<ReportingSummaryItemV1>
+        {
+            new ReportingSummaryItemV1("readyPhysicalKg", Number(physicalKg)), new ReportingSummaryItemV1("readyAllocatedKg", Number(allocatedKg)),
+            new ReportingSummaryItemV1("readyAvailableKg", Number(availableKg)), new ReportingSummaryItemV1("readyBlockedKg", Number(blockedKg)),
+        };
+        // Pieces only where a label records them (YOL-D144: "birimi olan ailelerde adet"); never converted from kilograms.
+        if (tracked > 0)
+            summary.AddRange(
+            [
+                new ReportingSummaryItemV1("readyPhysicalPieces", Count(physicalPieces)), new ReportingSummaryItemV1("readyAllocatedPieces", Count(allocatedPieces)),
+                new ReportingSummaryItemV1("readyAvailablePieces", Count(availablePieces)), new ReportingSummaryItemV1("readyBlockedPieces", Count(blockedPieces)),
+            ]);
+        summary.AddRange(
+        [
+            new ReportingSummaryItemV1("labels", Count(labels.Count)), new ReportingSummaryItemV1("allocatedLabels", Count(allocatedLabels)), new ReportingSummaryItemV1("pieceTrackedLabels", Count(tracked)),
+            new ReportingSummaryItemV1("pieceIncompleteLabels", Count(incomplete)), new ReportingSummaryItemV1("pageRows", Count(slice.Length)),
+        ]);
+        IReadOnlyList<ReportingSummaryItemV1> statuses = answer.BaseUnitLabelsNotListed == 0 ? []
+            : [new ReportingSummaryItemV1("baseUnitLabelsNotListed", Count(answer.BaseUnitLabelsNotListed))];
+        return Table(actor, report, set, slice, page, pageSize, skip + slice.Length < rows.Count, summary, statuses);
+
+        static string? Pieces(int? value) => value?.ToString(CultureInfo.InvariantCulture);
+        static string Count(long value) => value.ToString(CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    /// YOL-D143 / S-22 (H-8, E-31): "Sevkiyat raporu" — every open sales order line with Sales' own ordered (accepted), shipped and
+    /// remaining quantities (the API-41 open-order computation) and the stock allocated to it ("hazır", #1189 7871425141 md.2), exactly
+    /// as the owners answer them. Each line's figures are checked, never recomputed: a measured line carries four non-negative
+    /// invariant numbers in its order unit whose remainder is either zero or ordered − shipped (API-41's rule); an unmeasured line
+    /// carries none (its reason is shown, never zero); the allocation state agrees with its kilograms and count. Order quantities and
+    /// the allocated kilograms are never added together or converted (different units are different columns). Any malformed owner
+    /// row fails the whole report (503); more lines than one run may read is refused (never a cut list). Rows are ordered by order
+    /// number, line number and line; a page is a slice of that whole list; the summary is the whole report's.
+    /// </summary>
+    private async Task<ReportingTableV1> ShipmentsAsync(Actor actor, ReportingReportDefinitionV1 report, ReportingParameterSetV1 set,
+        int page, int pageSize, CancellationToken cancellationToken)
+    {
+        var answer = await shipments.ReadAsync(actor.CompanyId, cancellationToken);
+        RequireStill(actor);
+        RequireFound(answer.Outcome, answer.CompanyId, actor);
+        if (answer.TooManyLines) throw new ReportingException(503, ReportingProblemCodesV1.SourceTooManyLines);
+        var lines = new HashSet<Guid>();
+        var orders = new HashSet<Guid>();
+        int unmeasured = 0, unreadable = 0, allocatedLines = 0;
+        decimal readyKg = 0;
+        foreach (var line in answer.Lines)
+        {
+            if (line.OrderId == Guid.Empty || line.LineId == Guid.Empty || line.PartyId == Guid.Empty || line.CompanyAccountId == Guid.Empty
+                || line.ProductId == Guid.Empty || line.LineNumber < 1 || string.IsNullOrWhiteSpace(line.OrderNumber)
+                || string.IsNullOrWhiteSpace(line.PartyCode) || string.IsNullOrWhiteSpace(line.PartyName)
+                || string.IsNullOrWhiteSpace(line.ProductCode) || string.IsNullOrWhiteSpace(line.UnitCode) || !lines.Add(line.LineId)
+                || !ShipmentLineIsWellFormed(line))
+                throw new ReportingException(503, ReportingProblemCodesV1.SourceUnavailable);
+            orders.Add(line.OrderId);
+            if (line.MeasureState != ShipmentMeasured) unmeasured++;
+            if (line.ReadyState == ShipmentReadyUnreadable) unreadable++;
+            if (line.ReadyState == ShipmentReadyAllocated)
+            {
+                allocatedLines++;
+                readyKg += OwnerNumber(line.ReadyKg!);
+            }
+        }
+
+        // One order is one customer: two lines of an order under two customers is not an owner answer.
+        if (answer.Lines.GroupBy(line => line.OrderId).Any(order => order.Select(line => (line.PartyId, line.CompanyAccountId)).Distinct().Count() > 1))
+            throw new ReportingException(503, ReportingProblemCodesV1.SourceUnavailable);
+        var rows = answer.Lines
+            .OrderBy(line => line.OrderNumber, StringComparer.Ordinal).ThenBy(line => line.LineNumber).ThenBy(line => line.LineId)
+            .Select(line => (IReadOnlyList<string?>)
+            [
+                line.OrderNumber, line.OrderId.ToString("D"), line.OrderDate is { } day ? DateText(day) : null,
+                line.RequestedDeliveryDate is { } requested ? DateText(requested) : null, line.PartyCode, line.PartyName,
+                line.PartyId.ToString("D"), line.CompanyAccountId.ToString("D"), line.LineNumber.ToString(CultureInfo.InvariantCulture),
+                line.LineId.ToString("D"), line.ProductCode, line.ProductName, line.ProductId.ToString("D"), line.UnitCode,
+                Quantity(line.OrderedQuantity), Quantity(line.ShippedQuantity), Quantity(line.RemainingQuantity), Quantity(line.ReadyKg),
+                line.ReadyAllocationCount?.ToString(CultureInfo.InvariantCulture), line.ReadyState, Quantity(line.AwaitingAcceptanceQuantity),
+                Flag(line.CompletedWithinTolerance), line.MeasureState,
+            ]).ToArray();
+        var skip = (long)(page - 1) * pageSize;
+        var slice = rows.Skip((int)Math.Min(skip, int.MaxValue)).Take(pageSize).ToArray();
+        return Table(actor, report, set, slice, page, pageSize, skip + slice.Length < rows.Length,
+        [
+            new ReportingSummaryItemV1("shipmentOrders", Count(orders.Count)), new ReportingSummaryItemV1("shipmentLines", Count(lines.Count)),
+            new ReportingSummaryItemV1("unmeasuredLines", Count(unmeasured)), new ReportingSummaryItemV1("readyLines", Count(allocatedLines)),
+            new ReportingSummaryItemV1("readyKgTotal", Number(readyKg)), new ReportingSummaryItemV1("readyUnreadableLines", Count(unreadable)),
+            new ReportingSummaryItemV1("pageRows", Count(slice.Length)),
+        ], []);
+
+        static string? Quantity(string? value) => value is null ? null : Number(OwnerNumber(value));
+        static string Count(int value) => value.ToString(CultureInfo.InvariantCulture);
+    }
+
+    private const string ShipmentMeasured = "Measured";
+    private const string ShipmentReadyAllocated = "Allocated";
+    private const string ShipmentReadyNone = "None";
+    private const string ShipmentReadyUnreadable = "Unreadable";
+    private static readonly string[] ShipmentUnmeasuredReasons = ["PendingReapproval", "TolerancePolicyUnavailable", "DeliveryAnswerInvalid"];
+
+    /// <summary>
+    /// The owners' line shape. Measured: ordered, shipped, remaining and awaiting are non-negative invariant numbers and the remainder
+    /// is zero or exactly ordered − shipped (API-41: nothing open when shipped in full or completed within the tolerance); "completed
+    /// within the tolerance" only with nothing remaining. Unmeasured (a known reason): no quantity and no completion. Allocated: more
+    /// than zero kilograms in at least one allocation; None: "0" in none; Unreadable: no figure.
+    /// </summary>
+    private static bool ShipmentLineIsWellFormed(ReportingShipmentSourceLineV1 line)
+    {
+        bool measureOk;
+        if (line.MeasureState == ShipmentMeasured)
+        {
+            if (line is not { OrderedQuantity: { } orderedText, ShippedQuantity: { } shippedText, RemainingQuantity: { } remainingText,
+                    AwaitingAcceptanceQuantity: { } awaitingText })
+                return false;
+            var (ordered, shipped, remaining, awaiting) = (OwnerNumber(orderedText), OwnerNumber(shippedText), OwnerNumber(remainingText),
+                OwnerNumber(awaitingText));
+            measureOk = ordered >= 0 && shipped >= 0 && remaining >= 0 && awaiting >= 0
+                && (remaining == 0 || remaining == ordered - shipped)
+                && (!line.CompletedWithinTolerance || remaining == 0);
+        }
+        else
+        {
+            measureOk = ShipmentUnmeasuredReasons.Contains(line.MeasureState, StringComparer.Ordinal)
+                && line is { OrderedQuantity: null, ShippedQuantity: null, RemainingQuantity: null, AwaitingAcceptanceQuantity: null,
+                    CompletedWithinTolerance: false };
+        }
+
+        return measureOk && line.ReadyState switch
+        {
+            ShipmentReadyAllocated => line.ReadyKg is { } kg && OwnerNumber(kg) > 0 && line.ReadyAllocationCount > 0,
+            ShipmentReadyNone => line.ReadyKg is { } kg && OwnerNumber(kg) == 0 && line.ReadyAllocationCount == 0,
+            ShipmentReadyUnreadable => line.ReadyKg is null && line.ReadyAllocationCount is null,
+            _ => false,
+        };
+    }
+
+    private const string ReadyStockLabelRow = "Label";
+    private const string ReadyStockAllocationRow = "Allocation";
+    private const string ReadyStockPiecesNotTracked = "NotTracked";
+    private const string ReadyStockPiecesTracked = "Tracked";
+    private const string ReadyStockPiecesIncomplete = "Incomplete";
+    private const string SalesOrderLineDemand = "sales.order-line";
+
+    /// <summary>
+    /// The owner's piece shape: <c>NotTracked</c> carries no count; <c>Tracked</c> carries all four, non-negative, the available
+    /// pieces being the free pieces no active allocation holds (the owner's unreserved rule, never below zero — checked, not
+    /// shown as a second figure); <c>Incomplete</c> carries no allocated/available count and physical/blocked both or neither.
+    /// </summary>
+    private static bool ReadyStockPiecesAreWellFormed(ReportingReadyStockSourceLabelV1 label) => label.PieceState switch
+    {
+        ReadyStockPiecesNotTracked => label.PhysicalPieces is null && label.BlockedPieces is null && label.AllocatedPieces is null
+            && label.AvailablePieces is null && label.Allocations.All(allocation => allocation.RemainingPieces is null),
+        ReadyStockPiecesTracked => label is { PhysicalPieces: { } physical, BlockedPieces: { } blocked, AllocatedPieces: { } allocated,
+                AvailablePieces: { } available }
+            && blocked >= 0 && allocated >= 0 && blocked <= physical && available == Math.Max(0, physical - blocked - allocated)
+            && label.Allocations.All(allocation => allocation.RemainingPieces is not null),
+        ReadyStockPiecesIncomplete => label.AllocatedPieces is null && label.AvailablePieces is null
+            && (label.PhysicalPieces is null) == (label.BlockedPieces is null)
+            && (label.PhysicalPieces is null || (label.PhysicalPieces >= 0 && label.BlockedPieces >= 0 && label.BlockedPieces <= label.PhysicalPieces)),
+        _ => false,
+    };
 
     /// <summary>
     /// YOL-D30: one row per (party, party account, currency) of the chosen direction, the outstanding money of its open items in

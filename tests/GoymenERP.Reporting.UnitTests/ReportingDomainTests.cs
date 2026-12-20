@@ -18,7 +18,7 @@ public sealed class ReportingDomainTests
         Assert.All(ReportingCatalogV1.Reports.SelectMany(report => report.RequiredPermissions),
             permission => Assert.True(ErpPermissions.IsKnown(permission)));
         Assert.Equal(new[] { "stock-aging", "otif", "recall", "intercompany", "party-aging", "customer-returns",
-            "receivable-aging-summary" },
+            "receivable-aging-summary", "party-balances", "ready-stock", "shipments" },
             ReportingCatalogV1.Reports.Select(report => report.Id).ToArray());
         // ROL-D15: the separate intercompany permission, plus Finance's own reads (the dump shows sub-ledger money).
         Assert.Equal(new[] { ErpPermissions.ReportingIntercompanyRead, ErpPermissions.FinanceOpenItemsRead, ErpPermissions.FinanceOpenItemsAmountRead },
@@ -67,6 +67,108 @@ public sealed class ReportingDomainTests
         var missing = Assert.Throws<ReportingException>(() => ReportingParameterSetV1.Parse(report,
             new Dictionary<string, string?> { ["from"] = "2026-11-01" }));
         Assert.Equal((422, ReportingProblemCodesV1.ParameterRequired, "to"), (missing.StatusCode, missing.Code, missing.Field));
+    }
+
+    [Fact]
+    public void The_party_balance_list_is_gated_as_the_party_ledger_and_the_party_read_takes_no_parameter_and_keeps_account_and_currency()
+    {
+        // YOL-D143 (#1189 7871425141): no new permission; the party ledger's read and amount read (every row carries amounts) and
+        // the party read (the account list with party code and name comes from Counterparty).
+        var report = ReportingCatalogV1.Find(ReportingCatalogV1.PartyBalances)!;
+        Assert.Equal("finance", report.OwnerModule);
+        Assert.Equal(new[] { ErpPermissions.FinancePartyLedgerRead, ErpPermissions.FinancePartyLedgerAmountRead, ErpPermissions.CounterpartyPartiesRead },
+            report.RequiredPermissions.ToArray());
+        // All recorded facts: no period, no "only non-zero" filter.
+        Assert.Empty(report.Parameters);
+        Assert.Empty(ReportingParameterSetV1.Parse(report, new Dictionary<string, string?>()).Canonical);
+        var unknown = Assert.Throws<ReportingException>(() => ReportingParameterSetV1.Parse(report,
+            new Dictionary<string, string?> { ["asOf"] = "2026-12-19" }));
+        Assert.Equal((400, ReportingProblemCodesV1.ParameterUnknown), (unknown.StatusCode, unknown.Code));
+        Assert.Equal(new[]
+        {
+            ("partyCode", ReportingColumnKindV1.Text), ("partyName", ReportingColumnKindV1.Text),
+            ("companyAccountId", ReportingColumnKindV1.Identifier), ("partyId", ReportingColumnKindV1.Identifier),
+            ("currencyId", ReportingColumnKindV1.Identifier), ("debitTotal", ReportingColumnKindV1.Number),
+            ("creditTotal", ReportingColumnKindV1.Number), ("balance", ReportingColumnKindV1.Number), ("balanceSide", ReportingColumnKindV1.Text),
+            ("tryEquivalent", ReportingColumnKindV1.Number), ("tryEquivalentSide", ReportingColumnKindV1.Text),
+            ("tryEquivalentState", ReportingColumnKindV1.Text), ("tryRateDay", ReportingColumnKindV1.Date), ("calculation", ReportingColumnKindV1.Text),
+        }, report.Columns.Select(column => (column.Id, column.Kind)).ToArray());
+        Assert.Equal(["companyAccountId", "currencyId"], ReportingCatalogV1.RequiredColumns(ReportingCatalogV1.PartyBalances));
+        // Every column has a Turkish export header and every wire side/state an export text.
+        Assert.All(report.Columns, column => Assert.NotEqual(column.Id, ReportingTextsTrV1.Header(column.Id)));
+        Assert.Equal(("Toplam borç", "Toplam alacak", "Bakiye", "TL karşılığı"),
+            (ReportingTextsTrV1.Header("debitTotal"), ReportingTextsTrV1.Header("creditTotal"), ReportingTextsTrV1.Header("balance"),
+                ReportingTextsTrV1.Header("tryEquivalent")));
+        Assert.Equal(("Borç", "Alacak", "Sıfır"), (ReportingTextsTrV1.CellValue(report.Id, "balanceSide", "Debit"),
+            ReportingTextsTrV1.CellValue(report.Id, "balanceSide", "Credit"), ReportingTextsTrV1.CellValue(report.Id, "tryEquivalentSide", "Zero")));
+        Assert.StartsWith("Hesaplanamadı", ReportingTextsTrV1.CellValue(report.Id, "tryEquivalentState", "Unavailable"));
+        Assert.StartsWith("Hesaplanamadı", ReportingTextsTrV1.CellValue(report.Id, "calculation", "TooManyFacts"));
+    }
+
+    [Fact]
+    public void The_ready_stock_report_is_gated_as_the_stock_position_screen_takes_no_parameter_and_keeps_row_kind_label_and_allocation()
+    {
+        // YOL-D144 (S-18 / E-23): no new permission; the stock-position screen's two reads. The order link is Inventory's own
+        // allocation fact, so no Sales read is asked.
+        var report = ReportingCatalogV1.Find(ReportingCatalogV1.ReadyStock)!;
+        Assert.Equal("inventory", report.OwnerModule);
+        Assert.Equal(new[] { ErpPermissions.InventoryLabelsRead, ErpPermissions.InventoryBalancesRead }, report.RequiredPermissions.ToArray());
+        Assert.Empty(report.Parameters);
+        var unknown = Assert.Throws<ReportingException>(() => ReportingParameterSetV1.Parse(report,
+            new Dictionary<string, string?> { ["asOf"] = "2026-12-19" }));
+        Assert.Equal((400, ReportingProblemCodesV1.ParameterUnknown), (unknown.StatusCode, unknown.Code));
+        Assert.Equal(new[]
+        {
+            ("rowKind", ReportingColumnKindV1.Text), ("labelCode", ReportingColumnKindV1.Text), ("labelId", ReportingColumnKindV1.Identifier),
+            ("productId", ReportingColumnKindV1.Identifier), ("locationId", ReportingColumnKindV1.Identifier), ("allocated", ReportingColumnKindV1.Flag),
+            ("physicalKg", ReportingColumnKindV1.Number), ("allocatedKg", ReportingColumnKindV1.Number), ("availableKg", ReportingColumnKindV1.Number),
+            ("blockedKg", ReportingColumnKindV1.Number), ("pieceState", ReportingColumnKindV1.Text), ("physicalPieces", ReportingColumnKindV1.Number),
+            ("allocatedPieces", ReportingColumnKindV1.Number), ("availablePieces", ReportingColumnKindV1.Number),
+            ("blockedPieces", ReportingColumnKindV1.Number), ("demandKind", ReportingColumnKindV1.Text),
+            ("salesOrderId", ReportingColumnKindV1.Identifier), ("salesOrderLineId", ReportingColumnKindV1.Identifier),
+            ("allocationId", ReportingColumnKindV1.Identifier),
+        }, report.Columns.Select(column => (column.Id, column.Kind)).ToArray());
+        Assert.Equal(["rowKind", "labelId", "allocationId"], ReportingCatalogV1.RequiredColumns(ReportingCatalogV1.ReadyStock));
+        Assert.All(report.Columns, column => Assert.NotEqual(column.Id, ReportingTextsTrV1.Header(column.Id)));
+        Assert.Equal(("Fiziksel kg", "Tahsisli kg", "Kullanılabilir kg", "Bloklu kg"),
+            (ReportingTextsTrV1.Header("physicalKg"), ReportingTextsTrV1.Header("allocatedKg"), ReportingTextsTrV1.Header("availableKg"),
+                ReportingTextsTrV1.Header("blockedKg")));
+        Assert.Equal(("Etiket", "Tahsis", "Satış siparişi"), (ReportingTextsTrV1.CellValue(report.Id, "rowKind", "Label"),
+            ReportingTextsTrV1.CellValue(report.Id, "rowKind", "Allocation"), ReportingTextsTrV1.CellValue(report.Id, "demandKind", "sales.order-line")));
+        Assert.StartsWith("Listeye alınmayan temel birimli", ReportingTextsTrV1.SourceStatusLabels["baseUnitLabelsNotListed"]);
+    }
+
+    [Fact]
+    public void The_shipment_report_is_gated_as_the_open_order_report_plus_the_party_read_takes_no_parameter_and_keeps_order_and_line()
+    {
+        // YOL-D143 / S-22 (H-8, E-31): no new permission; the open-order report's read and the party read (customer code and name).
+        var report = ReportingCatalogV1.Find(ReportingCatalogV1.Shipments)!;
+        Assert.Equal("sales", report.OwnerModule);
+        Assert.Equal(new[] { ErpPermissions.SalesReportsRead, ErpPermissions.CounterpartyPartiesRead }, report.RequiredPermissions.ToArray());
+        Assert.Empty(report.Parameters);
+        var unknown = Assert.Throws<ReportingException>(() => ReportingParameterSetV1.Parse(report,
+            new Dictionary<string, string?> { ["from"] = "2026-12-01" }));
+        Assert.Equal((400, ReportingProblemCodesV1.ParameterUnknown), (unknown.StatusCode, unknown.Code));
+        Assert.Equal(new[]
+        {
+            ("orderNumber", ReportingColumnKindV1.Text), ("orderId", ReportingColumnKindV1.Identifier), ("orderDate", ReportingColumnKindV1.Date),
+            ("requestedDeliveryDate", ReportingColumnKindV1.Date), ("partyCode", ReportingColumnKindV1.Text), ("partyName", ReportingColumnKindV1.Text),
+            ("partyId", ReportingColumnKindV1.Identifier), ("companyAccountId", ReportingColumnKindV1.Identifier),
+            ("lineNumber", ReportingColumnKindV1.Number), ("salesOrderLineId", ReportingColumnKindV1.Identifier),
+            ("productCode", ReportingColumnKindV1.Text), ("productName", ReportingColumnKindV1.Text), ("productId", ReportingColumnKindV1.Identifier),
+            ("unitCode", ReportingColumnKindV1.Text), ("orderedQuantity", ReportingColumnKindV1.Number), ("shippedQuantity", ReportingColumnKindV1.Number),
+            ("remainingQuantity", ReportingColumnKindV1.Number), ("readyKg", ReportingColumnKindV1.Number),
+            ("readyAllocationCount", ReportingColumnKindV1.Number), ("readyState", ReportingColumnKindV1.Text),
+            ("awaitingAcceptanceQuantity", ReportingColumnKindV1.Number), ("completedWithinTolerance", ReportingColumnKindV1.Flag),
+            ("measureState", ReportingColumnKindV1.Text),
+        }, report.Columns.Select(column => (column.Id, column.Kind)).ToArray());
+        Assert.Equal(["orderId", "salesOrderLineId"], ReportingCatalogV1.RequiredColumns(ReportingCatalogV1.Shipments));
+        Assert.All(report.Columns, column => Assert.NotEqual(column.Id, ReportingTextsTrV1.Header(column.Id)));
+        Assert.Equal(("Sipariş miktarı", "Sevk miktarı", "Kalan miktar", "Hazır (tahsisli) kg"),
+            (ReportingTextsTrV1.Header("orderedQuantity"), ReportingTextsTrV1.Header("shippedQuantity"), ReportingTextsTrV1.Header("remainingQuantity"),
+                ReportingTextsTrV1.Header("readyKg")));
+        Assert.Equal(("Tahsisli stok var", "Tahsisli stok yok", "Ölçüldü"), (ReportingTextsTrV1.CellValue(report.Id, "readyState", "Allocated"),
+            ReportingTextsTrV1.CellValue(report.Id, "readyState", "None"), ReportingTextsTrV1.CellValue(report.Id, "measureState", "Measured")));
     }
 
     [Theory]

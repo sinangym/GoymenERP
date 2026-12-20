@@ -13,6 +13,18 @@ public static class ReportingProblemCodesV1
     public const string SourceNotConnected = "reporting_source_not_connected";
     public const string SourceNotFound = "reporting_source_not_found";
     public const string SourceWindowFull = "reporting_source_window_full";
+
+    /// <summary>YOL-D143: the company has more party accounts than one party balance list run may read (refused, never cut).</summary>
+    public const string SourceTooManyAccounts = "reporting_source_too_many_accounts";
+
+    /// <summary>YOL-D144: the company has more stocked labels than one ready-stock run may read (refused, never cut).</summary>
+    public const string SourceTooManyLabels = "reporting_source_too_many_labels";
+
+    /// <summary>
+    /// YOL-D143 (Sevkiyat raporu): the company has more open order lines than one shipment report run may read, or an order group
+    /// too large for the open-order measurement (refused, never cut).
+    /// </summary>
+    public const string SourceTooManyLines = "reporting_source_too_many_lines";
     public const string TimeZoneUnavailable = "reporting_time_zone_unavailable";
     public const string CommandMetadataInvalid = "reporting_command_metadata_invalid";
     public const string SameKeyPayloadMismatch = "reporting_same_key_payload_mismatch";

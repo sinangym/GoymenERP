@@ -128,6 +128,8 @@ public static class CounterpartyModuleExtensions
         services.AddScoped<ICounterpartyGroupCompanyLinkService>(provider =>
             provider.GetRequiredService<CounterpartyCommandService>());
         services.AddScoped<ICounterpartyGroupCompanyLinkReadPortV1, CounterpartyGroupCompanyLinkReadPortV1>();
+        // YOL-D143 (WP14): every party account of the company with its party's code and names, for the party balance list.
+        services.AddScoped<ICounterpartyCompanyAccountDirectoryReadPortV1, CounterpartyCompanyAccountDirectoryReadPortV1>();
         services.AddScoped<ICounterpartyLegalNameService>(provider =>
             provider.GetRequiredService<CounterpartyCommandService>());
         services.AddScoped<ICounterpartyPartyMergeService>(provider =>

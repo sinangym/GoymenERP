@@ -11,6 +11,7 @@ import { useReportCatalog } from './useReportCatalog'
 import { useReportDownloadScope } from './useReportDownloadScope'
 import { createSavedView, exportReport, fetchSavedViews, passivateSavedView, runReport, updateSavedView } from './reportingApi'
 import { REPORTING_ROUTE, requiredColumns, type ReportColumn, type ReportDefinition, type ReportTable, type SavedView } from './reportingContract'
+import { cellLink } from './reportingLinks'
 import { namedProblem, refusalText } from './reportingProblems'
 import { REPORTING_TEXT as T } from './reportingText'
 import styles from './Reporting.module.css'
@@ -117,9 +118,17 @@ function withRequiredColumns(definition: ReportDefinition, columns: readonly str
   return definition.columns.map((column) => column.id).filter((id) => columns.includes(id) || required.includes(id))
 }
 
-function Cell({ reportId, column, value }: { readonly reportId: string; readonly column: ReportColumn; readonly value: string | null }) {
-  if (value === null) return <td className={styles.note}>{T.unknownCell}</td>
+function Cell({ reportId, column, value, cell }: {
+  readonly reportId: string; readonly column: ReportColumn; readonly value: string | null; readonly cell: (columnId: string) => string | null
+}) {
+  if (value === null) return <td className={styles.note}>{T.emptyCellLabels[reportId] ?? T.unknownCell}</td>
+  const highlight = T.rowHighlights[reportId]
+  // YOL-D144: the highlight flag says its meaning in text (the row colour is never the only mark).
+  if (column.kind === 'flag' && highlight?.column === column.id && value === 'true') return <td><strong className={styles.badge}>{highlight.text}</strong></td>
   if (column.kind === 'flag') return <td>{value === 'true' ? T.flagTrue : T.flagFalse}</td>
+  const linkText = T.cellLinks[reportId]?.[column.id]
+  const to = linkText === undefined ? null : cellLink(reportId, column.id, value, cell)
+  if (to !== null) return <td><Link to={to} title={value}>{linkText}</Link></td>
   const label = T.cellValueLabels[reportId]?.[column.id]?.[value]
   if (label !== undefined) return <td>{label}</td>
   if (column.kind === 'instant') return <td><time dateTime={value}>{value}</time></td>
@@ -136,13 +145,24 @@ function ReportResult({ table, definition, selected, page, onPage, onExport }: {
 }) {
   const shown = definition.columns.map((column, index) => ({ column, index })).filter(({ column }) => selected.includes(column.id))
   const title = T.reports[definition.id] ?? definition.id
+  const highlight = T.rowHighlights[definition.id]
+  // YOL-D144: the summary items a report presents as cards (in the server's values), the rest as the plain list.
+  const cardIds = T.summaryCards[definition.id] ?? []
+  const cards = cardIds.flatMap((id) => table.summary.filter((item) => item.id === id))
+  const listed = table.summary.filter((item) => !cardIds.includes(item.id))
   return <>
     {table.rows.length === 0 ? <StateBlock state={{ kind: 'empty-filtered' }} subject={T.subject} />
       : <div className={styles.tableWrap} role="region" aria-label={title} tabIndex={0}>
         <table className={styles.table}>
           <caption>{title} — {T.page} {table.page}</caption>
           <thead><tr>{shown.map(({ column }) => <th key={column.id} scope="col">{T.columnLabels[column.id] ?? column.id}</th>)}</tr></thead>
-          <tbody>{table.rows.map((row, rowIndex) => <tr key={rowIndex}>{shown.map(({ column, index }) => <Cell key={column.id} reportId={definition.id} column={column} value={row[index]} />)}</tr>)}</tbody>
+          <tbody>{table.rows.map((row, rowIndex) => {
+            const cell = (columnId: string) => { const at = definition.columns.findIndex((column) => column.id === columnId); return at < 0 ? null : row[at] }
+            const highlighted = highlight !== undefined && cell(highlight.column) === 'true'
+            return <tr key={rowIndex} className={highlighted ? styles.highlighted : undefined} data-highlighted={highlighted ? 'true' : undefined}>
+              {shown.map(({ column, index }) => <Cell key={column.id} reportId={definition.id} column={column} value={row[index]} cell={cell} />)}
+            </tr>
+          })}</tbody>
         </table>
       </div>}
     <div className={styles.actions}>
@@ -155,8 +175,11 @@ function ReportResult({ table, definition, selected, page, onPage, onExport }: {
       </>}
     </div>
     <h2>{T.summary}</h2>
-    <p className={styles.note}>{T.pageOnly}</p>
-    <dl>{table.summary.map((item) => <div key={item.id}><dt>{summaryLabel(item.id)}</dt><dd>{item.value}</dd></div>)}</dl>
+    <p className={styles.note}>{T.summaryScope[definition.id] ?? T.pageOnly}</p>
+    {cards.length === 0 ? null : <ul className={styles.cards} aria-label={T.summary}>{cards.map((item) => <li key={item.id} className={styles.card}>
+      <span className={styles.note}>{summaryLabel(item.id)}</span> <strong className={styles.cardValue}>{item.value}</strong>
+    </li>)}</ul>}
+    <dl>{listed.map((item) => <div key={item.id}><dt>{summaryLabel(item.id)}</dt><dd>{item.value}</dd></div>)}</dl>
     {table.sourceStatuses.length === 0 ? null : <><h2>{T.sourceStatus}</h2>
       <dl>{table.sourceStatuses.map((item) => <div key={item.id}><dt>{summaryLabel(item.id)}</dt><dd>{item.value}</dd></div>)}</dl></>}
     <p className={styles.note}>{T.generatedAt}: <time dateTime={table.generatedAtUtc}>{table.generatedAtUtc}</time></p>

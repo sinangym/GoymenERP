@@ -26,6 +26,9 @@ internal sealed class ReportingHarness
     public FakePartyAging PartyAging { get; } = new();
     public FakeIntercompany Intercompany { get; } = new();
     public FakeCustomerReturns CustomerReturns { get; } = new();
+    public FakePartyBalances PartyBalances { get; } = new();
+    public FakeReadyStock ReadyStock { get; } = new();
+    public FakeShipments Shipments { get; } = new();
     public Action? SavingExport { get; set; }
     public Action? SavedExport { get; set; }
     public ReportingNotConnectedSourcesV1 NotConnected { get; } = new();
@@ -43,7 +46,7 @@ internal sealed class ReportingHarness
         var user = new FakeUser(actor, companyId);
         LastCompany = company; LastUser = user;
         return new ReportingServiceV1(Database(company), company, user, authority, StockAging, NotConnected, Recall,
-            Intercompany, TrialBalance, PartyAging, CustomerReturns, Audit, new FakeCorrelation(), new FixedTime());
+            Intercompany, TrialBalance, PartyAging, CustomerReturns, PartyBalances, ReadyStock, Shipments, Audit, new FakeCorrelation(), new FixedTime());
     }
 
     public ReportingDbContext Database(ICompanyContext? company = null) => new(
@@ -239,5 +242,55 @@ internal sealed class FakeCustomerReturns : IReportingCustomerReturnSourceV1
     {
         Asked.Add((companyId, from, to, page, pageSize));
         return Task.FromResult(new ReportingCustomerReturnSourcePageV1(Outcome, AnswerAs ?? companyId, Rows, HasMore));
+    }
+}
+
+internal sealed class FakePartyBalances : IReportingPartyBalanceSourceV1
+{
+    public ReportingSourceOutcomeV1 Outcome { get; set; } = ReportingSourceOutcomeV1.Found;
+    public List<Guid> Asked { get; } = [];
+    public List<ReportingPartyBalanceSourceRowV1> Rows { get; } = [];
+    public bool WindowFull { get; set; }
+    public Guid? AnswerAs { get; set; }
+    public Action? AfterRead { get; set; }
+
+    public Task<ReportingPartyBalanceSourceV1> ReadAsync(Guid companyId, CancellationToken cancellationToken = default)
+    {
+        Asked.Add(companyId);
+        AfterRead?.Invoke();
+        return Task.FromResult(new ReportingPartyBalanceSourceV1(Outcome, AnswerAs ?? companyId, Rows, WindowFull));
+    }
+}
+
+internal sealed class FakeReadyStock : IReportingReadyStockSourceV1
+{
+    public ReportingSourceOutcomeV1 Outcome { get; set; } = ReportingSourceOutcomeV1.Found;
+    public List<Guid> Asked { get; } = [];
+    public List<ReportingReadyStockSourceLabelV1> Labels { get; } = [];
+    public ReportingReadyStockTotalsV1? Totals { get; set; }
+    public int BaseUnitLabelsNotListed { get; set; }
+    public bool TooManyLabels { get; set; }
+    public Guid? AnswerAs { get; set; }
+
+    public Task<ReportingReadyStockSourceV1> ReadAsync(Guid companyId, CancellationToken cancellationToken = default)
+    {
+        Asked.Add(companyId);
+        return Task.FromResult(new ReportingReadyStockSourceV1(Outcome, AnswerAs ?? companyId, Labels, Totals, BaseUnitLabelsNotListed,
+            TooManyLabels));
+    }
+}
+
+internal sealed class FakeShipments : IReportingShipmentSourceV1
+{
+    public ReportingSourceOutcomeV1 Outcome { get; set; } = ReportingSourceOutcomeV1.Found;
+    public List<Guid> Asked { get; } = [];
+    public List<ReportingShipmentSourceLineV1> Lines { get; } = [];
+    public bool TooManyLines { get; set; }
+    public Guid? AnswerAs { get; set; }
+
+    public Task<ReportingShipmentSourceV1> ReadAsync(Guid companyId, CancellationToken cancellationToken = default)
+    {
+        Asked.Add(companyId);
+        return Task.FromResult(new ReportingShipmentSourceV1(Outcome, AnswerAs ?? companyId, Lines, TooManyLines));
     }
 }

@@ -78,6 +78,41 @@ public static class ReportingTextsTrV1
         ["lineCount"] = "Satır",
         ["createdAt"] = "Oluşturulma (UTC)",
         ["customerReturnId"] = "İade kimliği",
+        // YOL-D143: the party balance list.
+        ["debitTotal"] = "Toplam borç",
+        ["creditTotal"] = "Toplam alacak",
+        ["tryEquivalent"] = "TL karşılığı",
+        ["tryEquivalentSide"] = "TL karşılığı yönü",
+        ["tryEquivalentState"] = "TL karşılığı durumu",
+        ["tryRateDay"] = "Kur tarihi",
+        ["calculation"] = "Hesaplama",
+        // YOL-D144: the ready-stock report.
+        ["rowKind"] = "Satır türü",
+        ["allocated"] = "Tahsisli",
+        ["allocatedKg"] = "Tahsisli kg",
+        ["availableKg"] = "Kullanılabilir kg",
+        ["blockedKg"] = "Bloklu kg",
+        ["pieceState"] = "Adet bilgisi",
+        ["physicalPieces"] = "Fiziksel adet",
+        ["allocatedPieces"] = "Tahsisli adet",
+        ["availablePieces"] = "Kullanılabilir adet",
+        ["blockedPieces"] = "Bloklu adet",
+        ["demandKind"] = "Tahsis türü",
+        ["salesOrderId"] = "Sipariş kimliği",
+        ["salesOrderLineId"] = "Sipariş satırı kimliği",
+        ["allocationId"] = "Tahsis kimliği",
+        // YOL-D143: the shipment report.
+        ["orderDate"] = "Sipariş tarihi",
+        ["requestedDeliveryDate"] = "İstenen teslim tarihi",
+        ["productCode"] = "Ürün kodu",
+        ["productName"] = "Ürün adı",
+        ["remainingQuantity"] = "Kalan miktar",
+        ["readyKg"] = "Hazır (tahsisli) kg",
+        ["readyAllocationCount"] = "Tahsis sayısı",
+        ["readyState"] = "Hazır bilgisi",
+        ["awaitingAcceptanceQuantity"] = "Müşteri onayı bekleyen miktar",
+        ["completedWithinTolerance"] = "Tolerans içinde tamamlandı",
+        ["measureState"] = "Ölçüm durumu",
     };
 
     /// <summary>Source status labels; the same texts the report screen shows (reportingText.ts summaryLabels).</summary>
@@ -88,6 +123,14 @@ public static class ReportingTextsTrV1
         ["partyStatus"] = "Cari bilgisi",
         ["partyNameStatus"] = "Cari unvanı bilgisi",
         ["baseUnitPositionsNotAged"] = "Yaşlandırmaya dahil edilmeyen temel birimli (adet, metre vb.) stok pozisyonu",
+        ["baseUnitLabelsNotListed"] = "Listeye alınmayan temel birimli (adet, metre vb.) stok etiketi",
+    };
+
+    private static readonly IReadOnlyDictionary<string, string> PartyBalanceSides = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["Debit"] = "Borç",
+        ["Credit"] = "Alacak",
+        ["Zero"] = "Sıfır",
     };
 
     /// <summary>
@@ -109,6 +152,60 @@ public static class ReportingTextsTrV1
                     ["Finalized"] = "Kesinleşti",
                     ["Rejected"] = "Reddedildi",
                     ["Cancelled"] = "İptal edildi",
+                },
+            },
+            // YOL-D143: the party balance list's sides and states, as the report screen shows them (reportingText.ts).
+            [ReportingCatalogV1.PartyBalances] = new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.Ordinal)
+            {
+                ["balanceSide"] = PartyBalanceSides,
+                ["tryEquivalentSide"] = PartyBalanceSides,
+                ["tryEquivalentState"] = new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["Calculated"] = "Hesaplandı",
+                    ["Unavailable"] = "Hesaplanamadı (kur tarihinde TCMB döviz satış kuru bulunamadı)",
+                },
+                ["calculation"] = new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["Calculated"] = "Hesaplandı",
+                    ["TooManyFacts"] = "Hesaplanamadı (hareket sayısı okuma sınırını aşıyor)",
+                },
+            },
+            // YOL-D144: the ready-stock report's row kinds, piece states and allocation kinds, as the report screen shows them.
+            [ReportingCatalogV1.ReadyStock] = new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.Ordinal)
+            {
+                ["rowKind"] = new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["Label"] = "Etiket",
+                    ["Allocation"] = "Tahsis",
+                },
+                ["pieceState"] = new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["NotTracked"] = "Adet izlenmiyor",
+                    ["Tracked"] = "Adet izleniyor",
+                    ["Incomplete"] = "Adet eksik (bir kısmı kayıtlı değil)",
+                },
+                ["demandKind"] = new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["sales.order-line"] = "Satış siparişi",
+                    ["sales.subcontract-service-order-line"] = "Fason hizmet siparişi",
+                    ["manufacturing.plan-input"] = "Üretim planı girdisi",
+                },
+            },
+            // YOL-D143: the shipment report's allocation and measurement states, as the report screen shows them.
+            [ReportingCatalogV1.Shipments] = new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.Ordinal)
+            {
+                ["readyState"] = new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["Allocated"] = "Tahsisli stok var",
+                    ["None"] = "Tahsisli stok yok",
+                    ["Unreadable"] = "Okunamadı (tahsis bilgisi alınamadı)",
+                },
+                ["measureState"] = new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["Measured"] = "Ölçüldü",
+                    ["PendingReapproval"] = "Ölçülemedi (revizyon karşılaştırılamıyor)",
+                    ["TolerancePolicyUnavailable"] = "Ölçülemedi (teslim toleransı okunamadı)",
+                    ["DeliveryAnswerInvalid"] = "Ölçülemedi (sevk bilgisi okunamadı)",
                 },
             },
         };

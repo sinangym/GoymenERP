@@ -171,6 +171,9 @@ public static class SalesModuleExtensions
         // evaluation as a company-scoped system read, with the shipment's risk exception embedded. Read-only; amount-free.
         services.AddScoped<ISalesShipmentRiskGateSource>(serviceProvider => serviceProvider.GetRequiredService<SalesDraftService>());
         services.AddScoped<ISalesShipmentRiskGateReadPortV1, SalesShipmentRiskGateReadPort>();
+        // YOL-D143 / S-22 (H-8): the report centre's shipment report read — API-41's own open-order computation as a company-scoped
+        // system read of the whole company. Read-only; the report centre measures its own names.
+        services.AddScoped<ISalesShipmentReportReadPortV1>(serviceProvider => serviceProvider.GetRequiredService<SalesDraftService>());
         // WP4 (SAT-D475 / SAT-D476): the approval requests — store, service and the Logistics over-delivery gate port.
         services.AddScoped<ISalesApprovalRequestStore>(serviceProvider => serviceProvider.GetRequiredService<SalesStore>());
         services.AddScoped<ISalesApprovalRequestService>(serviceProvider => serviceProvider.GetRequiredService<SalesDraftService>());

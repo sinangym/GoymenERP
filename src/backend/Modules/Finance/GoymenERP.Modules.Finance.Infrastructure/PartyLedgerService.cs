@@ -325,8 +325,39 @@ public sealed partial class PartyLedgerService(
             return new PartyBalanceResult(PartyBalanceOutcome.Invalid, null);
         }
 
-        var partyId = request.PartyId;
-        var accountId = request.CompanyAccountId;
+        // The ledger authority is measured again after the reads and the amount authority decides the disclosure, at
+        // the same point of the read as before the YOL-D143 report core was split out.
+        return await SummarizeCoreAsync(context.CompanyId, request.PartyId, request.CompanyAccountId, async token =>
+        {
+            var amount = await permissions.CheckAsync(context, FinanceAction.ReadPartyLedgerAmount, null, token);
+            var again = await permissions.CheckAsync(context, FinanceAction.ReadPartyLedger, null, token);
+            return again != PermissionDecision.Allowed || !SameContext(context)
+                ? new BalanceGate(new PartyBalanceResult(BalanceRefusal(again), null), AmountDisclosure.Unavailable)
+                : new BalanceGate(null, Disclosure(amount));
+        }, cancellationToken);
+    }
+
+    /// <summary>
+    /// YOL-D143 (#1189 7871425141): the same all-time summary (<see cref="SummarizeAuthorizedAsync"/>'s own rule, facts and
+    /// refusals) for the report centre's party balance list, WITHOUT authority: the consumer (the report centre) measures the
+    /// party ledger read and amount permissions company-wide before and after asking. The amounts are therefore disclosed.
+    /// It reads only the context company's rows (the tenant-filtered context) and writes nothing.
+    /// </summary>
+    internal Task<PartyBalanceResult> SummarizeForReportAsync(Guid companyId, Guid partyId, Guid accountId,
+        CancellationToken cancellationToken) =>
+        SummarizeCoreAsync(companyId, partyId, accountId,
+            _ => Task.FromResult(new BalanceGate(null, AmountDisclosure.Visible)), cancellationToken);
+
+    /// <summary>What the caller decides after the reads: a refusal to answer instead, or the disclosure of the amounts.</summary>
+    private readonly record struct BalanceGate(PartyBalanceResult? Refusal, AmountDisclosure Disclosure);
+
+    /// <summary>
+    /// The one fact gathering and <see cref="PartyLedgerPolicy.Build"/> of the all-time summary. <paramref name="afterReads"/> runs
+    /// once, after every read and before anything is built, exactly where the authorized summary measures its authorities.
+    /// </summary>
+    private async Task<PartyBalanceResult> SummarizeCoreAsync(Guid companyId, Guid partyId, Guid accountId,
+        Func<CancellationToken, Task<BalanceGate>> afterReads, CancellationToken cancellationToken)
+    {
         var take = PartyBalanceRules.MaximumFacts + 1;
         var moneyEvents = await dbContext.MoneyEvents.AsNoTracking()
             .Where(row => row.PartyId == partyId && row.CompanyAccountId == accountId)
@@ -406,11 +437,10 @@ public sealed partial class PartyLedgerService(
         catch (InvalidOperationException) { return new PartyBalanceResult(PartyBalanceOutcome.Unavailable, null); }
         tooMany |= currentOpenItems.Count > PartyBalanceRules.MaximumFacts || transfers.Count > PartyBalanceRules.MaximumFacts;
 
-        var amount = await permissions.CheckAsync(context, FinanceAction.ReadPartyLedgerAmount, null, cancellationToken);
-        var again = await permissions.CheckAsync(context, FinanceAction.ReadPartyLedger, null, cancellationToken);
-        if (again != PermissionDecision.Allowed || !SameContext(context))
+        var gate = await afterReads(cancellationToken);
+        if (gate.Refusal is { } refusal)
         {
-            return new PartyBalanceResult(BalanceRefusal(again), null);
+            return refusal;
         }
 
         if (tooMany)
@@ -512,7 +542,7 @@ public sealed partial class PartyLedgerService(
         IReadOnlyList<PartyLedgerCurrency> ledger;
         try
         {
-            ledger = PartyLedgerPolicy.Build(facts, Disclosure(amount));
+            ledger = PartyLedgerPolicy.Build(facts, gate.Disclosure);
         }
         catch (InvalidOperationException)
         {
@@ -520,7 +550,7 @@ public sealed partial class PartyLedgerService(
             return new PartyBalanceResult(PartyBalanceOutcome.Unavailable, null);
         }
 
-        var disclosure = Disclosure(amount);
+        var disclosure = gate.Disclosure;
         var byCurrency = ledger.ToDictionary(currency => currency.CurrencyId);
         var currencies = byCurrency.Keys.Union(receivable.Keys).Union(payable.Keys).OrderBy(id => id).Select(id =>
         {
@@ -531,7 +561,7 @@ public sealed partial class PartyLedgerService(
                 OpenAmount(receivable, id, disclosure), OpenAmount(payable, id, disclosure));
         }).ToList();
         return new PartyBalanceResult(PartyBalanceOutcome.Found,
-            new PartyBalanceView(context.CompanyId, partyId, accountId, currencies));
+            new PartyBalanceView(companyId, partyId, accountId, currencies));
     }
 
     private static AmountView OpenAmount(Dictionary<Guid, FinanceExactDecimalText> sums, Guid currencyId,
