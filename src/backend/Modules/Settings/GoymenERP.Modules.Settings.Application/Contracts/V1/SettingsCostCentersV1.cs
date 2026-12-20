@@ -217,4 +217,11 @@ public sealed record SettingsCostCenterLookupV1(SettingsCostCenterLookupOutcomeV
 public interface ISettingsCostCenterReaderV1
 {
     Task<SettingsCostCenterLookupV1> GetAsync(Guid companyId, Guid costCenterId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// İP-15 / FNS-D145: the active line/plant cost centers whose department is active too (what an expense line may carry),
+    /// by department code then line code; <c>null</c> when the owner cannot answer or its data is malformed (fail closed).
+    /// The same company rule as <see cref="GetAsync"/>.
+    /// </summary>
+    Task<IReadOnlyList<SettingsCostCenterV1>?> ListActiveLinesAsync(Guid companyId, CancellationToken cancellationToken = default);
 }

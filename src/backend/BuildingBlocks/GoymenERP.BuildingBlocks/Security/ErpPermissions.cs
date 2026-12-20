@@ -823,6 +823,20 @@ public static class ErpPermissions
     public const string FinancePartyBalanceTransfersRecord = "finance.party-balance-transfers.record";
 
     /// <summary>
+    /// İP-15 / FNS-D142 (Sinan #1189 7874130749): an employee enters, revises, submits and withdraws expense claims of the
+    /// employee linked to their own ERP user (ASSUMPTION-IP15-EC-1). Registered, not granted. Company-wide only; not
+    /// Critical; no seeded assignment.
+    /// </summary>
+    public const string FinanceExpenseClaimsSubmitOwn = "finance.expense-claims.submit-own";
+
+    /// <summary>
+    /// İP-15 / FNS-D142 (Sinan #1189 7874130749: "finans onun adına girer"): finance enters, revises, submits and withdraws
+    /// expense claims on behalf of any active employee and reads every claim (ASSUMPTION-IP15-EC-1). Registered, not
+    /// granted. Company-wide only; not Critical; no seeded assignment.
+    /// </summary>
+    public const string FinanceExpenseClaimsManage = "finance.expense-claims.manage";
+
+    /// <summary>
     /// FX-F (FNS-D157, FNS-D156, FNS-D144): propose and decide an offset of a party's receivable open item against the same
     /// party account's payable open item; no money movement. The preparer never approves (service rule). Registered,
     /// not granted. Company-wide only; not Critical; no seeded assignment.
@@ -2205,6 +2219,8 @@ public static class ErpPermissions
         FinancePartyLedgerRead,
         FinancePartyLedgerAmountRead,
         FinancePartyBalanceTransfersRecord,
+        FinanceExpenseClaimsSubmitOwn,
+        FinanceExpenseClaimsManage,
         FinancePartyOffsetsPropose,
         FinancePartyOffsetsApprove,
         FinanceBankStatementsImport,
@@ -2553,6 +2569,8 @@ public static class ErpPermissions
         FinancePartyLedgerRead,
         FinancePartyLedgerAmountRead,
         FinancePartyBalanceTransfersRecord,
+        FinanceExpenseClaimsSubmitOwn,
+        FinanceExpenseClaimsManage,
         FinancePartyOffsetsPropose,
         FinancePartyOffsetsApprove,
         FinanceBankStatementsImport,
