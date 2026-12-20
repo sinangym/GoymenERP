@@ -17,7 +17,7 @@ Orchestration (ana koordinatör). Kod, test, push ve merge ben yapmadım; yalnı
 
 | İş | Son durum | İnceleme | Sıradaki |
 |---|---|---|---|
-| #1500 masraf beyanı | b023e087 push edildi | önceki baş iki tam inceleme; son belge satırı için fark incelemesi gerekli | tren CI (5 RecordFirst kaydı trende çözülür) |
+| #1500 masraf beyanı | b023e087 push edildi | önceki baş iki tam inceleme. Rapor anında son belge farkının incelemesi bekleniyordu; 17.29'da iki DELTA-OK geldi (6431494166, 6431526343) | tren CI (5 RecordFirst kaydı trende çözülür) |
 | #1503 masraf onayı | 4c167ae0 push edildi: taslağa döndürme, salt okunur görünüm, geçmişe dayalı dışlama, fiş kilidi | yeni baş için iki tam inceleme gerekli | inceleme |
 | Masraf fiş dosyası okuma | tasarım onaylandı, ayrı dal | — | 21 Aralık gün sonuna kadar; olmazsa 3b'ye geçilir |
 | #1502 otomatik durdurma | e75510a2 sabit | iki tam inceleme tamam | tren |
@@ -51,7 +51,7 @@ Ayrıntı ve öneriler aşağıdaki tabloda. Bunları sırayla kartla soracağı
 | 7 | #1499: fatura dışı fişte cari kaynağı | mutabakat | Kaynak belge + etkin paket; yoksa bekler |
 | 8 | Tek Decide ucundaki retler grup kapalıyken durur | mutabakat | Böyle kalsın |
 | 9 | ERP muhasebe fiş numarası biçimi (FNS-D239) | #1441 yazarı | Şirket + tür + yıl serisi |
-| 10 | Hiç kesinleşmeyen asıl fişin reddi | #1441 yazarı | Taslak iptal, ters fiş yok |
+| 10 | Hiç kesinleşmeyen asıl fişin reddi | #1441 yazarı | **Karar zaten var: FNS-D236** (SINAN_KARARLARI_2026-12-15_KASA_EK7.md, tren-13). Karşı olay asıl fiş kesinleşene kadar bekler; asıl fiş kesinleşince ters fiş önerisi kendiliğinden oluşup onaya düşer; ret yüzünden asıl taslak iptal edilmez. Oturumun "taslağı iptal et" önerisi bu kararı değiştirir. Soru listeden çıkarıldı; değiştirmek istenirse ayrı kartla sorulur. |
 | 11 | Günlük kasa/banka raporunda kendi hesaplar arası virman | #1441 yazarı | Şirket toplamında netle, hesapta iki satır |
 | 12 | Eski virmanlarda "Onay gerekmiyor" metni | #1441 yazarı | "Kural öncesi kayıt — onaylı sayılır" |
 | 13 | Ürün belirleme artışına ayrı onay | A | Ayrı onay yok |
@@ -105,3 +105,9 @@ Ayrıntı ve öneriler aşağıdaki tabloda. Bunları sırayla kartla soracağı
    - Baskı geçmişinin saklama süresi (öneri: 10 yıl)
 5. **#1189:** 7885362903 ve 7885736810'un kapanış satırları ile bugünkü kararların SINAN-CEVAP satırları yalnız Sinan'ca yazılır.
 6. **#1439:** 21 Aralık ~06.00 UTC'de main'e tek işlem onayı istenecek.
+
+## Düzeltme notu (20 Aralık ~17.45 UTC, Sinan'ın değerlendirmesi üzerine)
+
+- #1500: Rapor anında son belge farkının incelemesi bekleniyordu; "trene hazır" ifadesi erkendi. 17.29 UTC'de iki DELTA-OK geldi.
+- Soru 10: FNS-D236 zaten karar ("asıl fiş kesinleşene kadar karşı olay bekler; asıl taslak iptal edilmez"). Oturumun önerisi bu kararla çelişir. Soru listeden çıkarıldı; #1441 yazarına FNS-D236'ya uyması bildirildi.
+- Soru sırası (Sinan, ~17.45): 1–4 ilk grup, 5–8 ikinci grup. Her kartta mevcut davranış, önerilen değişiklik ve seçimin izin vereceği somut işlem yazılır.

@@ -15,7 +15,7 @@ Oturumların 17.23 UTC'de gönderdiği bekleyen sorular. Önerileri oturumlar ya
 | 7 | #1499: fatura dışı fişte cari kaynağı | mutabakat | Kaynak belge + etkin paket; yoksa bekler |
 | 8 | Tek Decide ucundaki retler grup kapalıyken durur | mutabakat | Böyle kalsın |
 | 9 | ERP muhasebe fiş numarası biçimi (FNS-D239) | #1441 yazarı | Şirket + tür + yıl serisi |
-| 10 | Hiç kesinleşmeyen asıl fişin reddi | #1441 yazarı | Taslak iptal, ters fiş yok |
+| 10 | Hiç kesinleşmeyen asıl fişin reddi | #1441 yazarı | **Karar zaten var: FNS-D236** (SINAN_KARARLARI_2026-12-15_KASA_EK7.md, tren-13). Karşı olay asıl fiş kesinleşene kadar bekler; asıl fiş kesinleşince ters fiş önerisi kendiliğinden oluşup onaya düşer; ret yüzünden asıl taslak iptal edilmez. Oturumun "taslağı iptal et" önerisi bu kararı değiştirir. Soru listeden çıkarıldı; değiştirmek istenirse ayrı kartla sorulur. |
 | 11 | Günlük kasa/banka raporunda kendi hesaplar arası virman | #1441 yazarı | Şirket toplamında netle, hesapta iki satır |
 | 12 | Eski virmanlarda "Onay gerekmiyor" metni | #1441 yazarı | "Kural öncesi kayıt — onaylı sayılır" |
 | 13 | Ürün belirleme artışına ayrı onay | A | Ayrı onay yok |
