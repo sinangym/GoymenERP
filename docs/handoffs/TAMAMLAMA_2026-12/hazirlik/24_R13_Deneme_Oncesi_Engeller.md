@@ -194,3 +194,6 @@ açılmaz.
   - **Çelişki:** Finans, koordinatörün brifindeki "K3'te gerçek SQL kanıtı" şartına dayanarak kendi dallarında yerel
     derleme ve test koşturuyor (CI tetiklemiyor). R12 §8 ve R13 §7 "mevcut izinler dışında yerel test yok" diyor.
     Koordinatör brifinin Sinan izni olup olmadığı orkestrasyonca doğrulanmadı; Sinan'a soruldu.
+  - Finans'ın dayanağı (09.49 UTC): AGENTS.md 31 Ağustos K3 merge kapısı ("gerçek SQL/browser/failure kanıtı") ve
+    koordinatör brifi ("gerçek SQL kanıtı PR'da"). Çelişen kural GOV-D9 (testler yazılır, koşulmaz; tam test tren head'inde).
+    Tarihli bir Sinan kararı veya #66/#1189 satırı gösterilmedi. Finans yeni yerel koşum başlatmıyor; çalışan koşum yok.
