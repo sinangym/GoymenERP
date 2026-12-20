@@ -53,6 +53,7 @@ import { CollateralPage } from './CollateralPage'
 import { OpeningBalancePage } from './OpeningBalancePage'
 import { CashAccountsPage } from './CashAccountsPage'
 import { TreasuryDeskPage } from './TreasuryDeskPage'
+import { DbsPage } from './DbsPage'
 import { EXPENSE_PAYMENT_TEXT } from './expensePaymentText'
 import { CashTransferPage } from './CashTransferPage'
 import { CashExchangeBookValuePage } from './CashExchangeBookValuePage'
@@ -375,6 +376,8 @@ export const financeRoutes: RouteObject[] = [
     path: FINANCE_ROUTE.treasuryDesk.slice(1),
     element: gate(FINANCE_CAPABILITY.treasuryDesk, <TreasuryDeskRoute />),
   },
+  /** DBS-2 (FNS-D201): the DBS workspace; propose and approve are controls the page reads from the shell. */
+  { path: FINANCE_ROUTE.dbsWorkspace.slice(1), element: gate(FINANCE_CAPABILITY.dbsWorkspace, <DbsPage />) },
   { path: FINANCE_ROUTE.openItemsList.slice(1), element: gate(FINANCE_CAPABILITY.openItemsList, <OpenItemListPage />) },
   {
     path: FINANCE_ROUTE.openItemsDetail.slice(1),

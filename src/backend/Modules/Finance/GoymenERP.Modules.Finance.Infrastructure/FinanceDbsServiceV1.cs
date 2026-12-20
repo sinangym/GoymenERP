@@ -73,7 +73,26 @@ public sealed class FinanceDbsServiceV1(
             if (LineView(line, open.Where(x => x.LineId == line.Id)) is not { } view) return new ReadResult<FinanceDbsWorkspaceV1>(ReadOutcome.Unavailable, null);
             views.Add(view);
         }
-        return new ReadResult<FinanceDbsWorkspaceV1>(ReadOutcome.Found, new FinanceDbsWorkspaceV1(views, pending.Select(x => ProposalView(x, context)).ToArray()));
+        // DBS-2: the proposal form's currency list is the same candidate read the proposal is checked against. A caller Settings
+        // refuses gets none (the proposal would be refused too); an unavailable Settings makes the workspace unavailable.
+        IReadOnlyList<FinanceDbsCurrencyV1> currencyViews;
+        try
+        {
+            currencyViews = MoneyCurrencyCandidatesV1.EnsureWellFormed(
+                    await currencies.GetMoneyCurrencyCandidatesAsync(CurrencyOperation, cancellationToken))
+                .Select(x => new FinanceDbsCurrencyV1(x.CurrencyId, x.Code, x.DisplayLabel)).ToArray();
+        }
+        catch (SettingsPrerequisiteException exception) when (exception.Code == "settings_access_denied")
+        {
+            currencyViews = [];
+        }
+        catch (SettingsPrerequisiteException)
+        {
+            return new ReadResult<FinanceDbsWorkspaceV1>(ReadOutcome.Unavailable, null);
+        }
+        if (await ReadFenceAsync(context, cancellationToken) is { } fenced) return new ReadResult<FinanceDbsWorkspaceV1>(fenced, null);
+        return new ReadResult<FinanceDbsWorkspaceV1>(ReadOutcome.Found, new FinanceDbsWorkspaceV1(views,
+            pending.Select(x => ProposalView(x, context)).ToArray(), currencyViews, []));
     }
 
     public async Task<ReadResult<FinanceDbsLineDetailV1>> LineAsync(FinanceContext context, Guid lineId,
@@ -90,8 +109,77 @@ public sealed class FinanceDbsServiceV1(
         if (line is null) return new ReadResult<FinanceDbsLineDetailV1>(ReadOutcome.NotFound, null);
         if (LineView(line, used) is not { } view)
             return new ReadResult<FinanceDbsLineDetailV1>(ReadOutcome.Unavailable, null);
+        var (items, settlements, truncated) = await CandidatesAsync(context, line, assignments, cancellationToken);
+        if (await ReadFenceAsync(context, cancellationToken) is { } fenced) return new ReadResult<FinanceDbsLineDetailV1>(fenced, null);
         return new ReadResult<FinanceDbsLineDetailV1>(ReadOutcome.Found, new FinanceDbsLineDetailV1(view, assignments.Select(AssignmentView).ToArray(),
-            proposals.Select(x => ProposalView(x, context)).ToArray()));
+            proposals.Select(x => ProposalView(x, context)).ToArray(), items, settlements, truncated, []));
+    }
+
+    /// <summary>
+    /// DBS-2: what the assign and settle commands would accept on this line now, for a caller who may run them. The commands
+    /// check every rule again; this read only spares the screen from guessing ids. Same rules as <c>AssignCoreAsync</c> and
+    /// <c>CloseCoreAsync</c>: an open item of the line's direction, currency (and counterparty account when the line names one)
+    /// with no live assignment; an active allocation on an assignment's item, for its amount, made after it, from a bank
+    /// movement and not already settling another assignment.
+    /// </summary>
+    private async Task<(IReadOnlyList<FinanceDbsAssignableItemV1> Items, IReadOnlyList<FinanceDbsSettlementCandidateV1> Settlements,
+        bool Truncated)> CandidatesAsync(FinanceContext context, FinanceDbsLineRow line,
+        IReadOnlyList<FinanceDbsAssignmentRow> assignments, CancellationToken cancellationToken)
+    {
+        if (await permissions.CheckAsync(context, FinanceAction.ProposeDbs, null, cancellationToken) != PermissionDecision.Allowed)
+            return ([], [], false);
+        const int maximum = FinanceDbsLineDetailLimitsV1.MaximumCandidates;
+        var truncated = false;
+        var items = new List<FinanceDbsAssignableItemV1>();
+        if (line.Status == FinanceDbsStates.LineActive)
+        {
+            var direction = line.Direction == FinanceDbsStates.Collection
+                ? FinanceOpenItemDirectionCodes.Receivable : FinanceOpenItemDirectionCodes.Payable;
+            var query = database.OpenItems.AsNoTracking().Where(x => x.Status == FinanceOpenItemStatuses.Open
+                && x.Direction == direction && x.CurrencyId == line.CurrencyId);
+            if (line.CounterpartyCompanyAccountId is { } account)
+                query = query.Where(x => x.CompanyAccountId == account && x.PartyId == line.CounterpartyPartyId);
+            query = query.Where(x => !database.DbsAssignments.Any(a => a.OpenItemId == x.Id
+                && (a.Status == FinanceDbsStates.AssignmentOpen || (a.Status == FinanceDbsStates.AssignmentSettled
+                    && !database.Allocations.Any(z => z.Id == a.SettlementAllocationId && z.Status == FinanceAllocationStatuses.Active)
+                    && !database.PaymentAllocations.Any(z => z.Id == a.SettlementAllocationId && z.Status == FinanceAllocationStatuses.Active)))));
+            var rows = await query.OrderBy(x => x.DueOn).ThenBy(x => x.Id).Take(maximum + 1).ToListAsync(cancellationToken);
+            truncated = rows.Count > maximum;
+            foreach (var row in rows.Take(maximum))
+            {
+                if (!FinanceExactDecimalText.TryParseNonNegative(row.OutstandingAmountText, out var outstanding)) continue;
+                if (outstanding.Text == "0") continue;
+                items.Add(new FinanceDbsAssignableItemV1(row.Id, row.PartyId, row.CompanyAccountId, outstanding.Text, row.DueOn,
+                    row.EconomicDate, row.Version.ToString(CultureInfo.InvariantCulture)));
+            }
+        }
+        var settlements = new List<FinanceDbsSettlementCandidateV1>();
+        var used = database.DbsAssignments.Where(x => x.SettlementAllocationId != null).Select(x => x.SettlementAllocationId);
+        foreach (var assignment in assignments)
+        {
+            if (assignment.Status != FinanceDbsStates.AssignmentOpen && !await StaleSettlementAsync(assignment, cancellationToken)) continue;
+            IReadOnlyList<(Guid Id, string Amount, DateTimeOffset At)> found;
+            if (line.Direction == FinanceDbsStates.Collection)
+                found = (await database.Allocations.AsNoTracking().Where(x => x.OpenItemId == assignment.OpenItemId
+                        && x.Status == FinanceAllocationStatuses.Active && x.CreatedAtUtc >= assignment.CreatedAtUtc && !used.Contains(x.Id)
+                        && database.ReceiptDrafts.Any(r => r.Id == x.SourceId && r.TreasuryKind == TreasuryKinds.Bank))
+                    .OrderBy(x => x.CreatedAtUtc).ThenBy(x => x.Id).Take(maximum + 1).ToListAsync(cancellationToken))
+                    .Select(x => (x.Id, FinanceAllocationSides.ItemAmount(x), x.CreatedAtUtc)).ToArray();
+            else
+                found = (await database.PaymentAllocations.AsNoTracking().Where(x => x.OpenItemId == assignment.OpenItemId
+                        && x.Status == FinanceAllocationStatuses.Active && x.CreatedAtUtc >= assignment.CreatedAtUtc && !used.Contains(x.Id)
+                        && database.ManualBankPayments.Any(p => p.Id == x.PaymentId && p.TreasuryKind == TreasuryKinds.Bank))
+                    .OrderBy(x => x.CreatedAtUtc).ThenBy(x => x.Id).Take(maximum + 1).ToListAsync(cancellationToken))
+                    .Select(x => (x.Id, FinanceAllocationSides.ItemAmount(x), x.CreatedAtUtc)).ToArray();
+            truncated |= found.Count > maximum;
+            foreach (var (id, amount, at) in found.Take(maximum))
+            {
+                if (settlements.Count == maximum) { truncated = true; break; }
+                if (FinanceExactDecimalText.Equal(amount, assignment.AmountText))
+                    settlements.Add(new FinanceDbsSettlementCandidateV1(assignment.Id, id, assignment.AmountText, at));
+            }
+        }
+        return (items, settlements, truncated);
     }
 
     public async Task<FinanceDbsCommandResultV1> ProposeAsync(FinanceContext context, CommandMetadata metadata,

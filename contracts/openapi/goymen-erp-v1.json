@@ -360171,6 +360171,52 @@
           }
         }
       },
+      "FinanceDbsAssignableItemV1": {
+        "required": [
+          "openItemId",
+          "partyId",
+          "companyAccountId",
+          "outstandingAmount",
+          "dueOn",
+          "economicDate",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "openItemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "partyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "companyAccountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "outstandingAmount": {
+            "type": "string"
+          },
+          "dueOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "economicDate": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      },
       "FinanceDbsAssignmentStatusV1": {
         "enum": [
           "Open",
@@ -360315,6 +360361,26 @@
           }
         }
       },
+      "FinanceDbsCurrencyV1": {
+        "required": [
+          "currencyId",
+          "code",
+          "displayLabel"
+        ],
+        "type": "object",
+        "properties": {
+          "currencyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "displayLabel": {
+            "type": "string"
+          }
+        }
+      },
       "FinanceDbsDirectionV1": {
         "enum": [
           "Collection",
@@ -360325,7 +360391,11 @@
         "required": [
           "line",
           "assignments",
-          "proposals"
+          "proposals",
+          "assignableItems",
+          "settlementCandidates",
+          "candidatesTruncated",
+          "partyDisplays"
         ],
         "type": "object",
         "properties": {
@@ -360342,6 +360412,27 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/FinanceDbsProposalViewV1"
+            }
+          },
+          "assignableItems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FinanceDbsAssignableItemV1"
+            }
+          },
+          "settlementCandidates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FinanceDbsSettlementCandidateV1"
+            }
+          },
+          "candidatesTruncated": {
+            "type": "boolean"
+          },
+          "partyDisplays": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FinanceDbsPartyDisplayV1"
             }
           }
         }
@@ -360442,6 +360533,33 @@
           },
           "version": {
             "type": "string"
+          }
+        }
+      },
+      "FinanceDbsPartyDisplayV1": {
+        "required": [
+          "partyId",
+          "code",
+          "legalName",
+          "tradeName"
+        ],
+        "type": "object",
+        "properties": {
+          "partyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "legalName": {
+            "type": "string"
+          },
+          "tradeName": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -360570,10 +360688,38 @@
           }
         }
       },
+      "FinanceDbsSettlementCandidateV1": {
+        "required": [
+          "assignmentId",
+          "allocationId",
+          "amount",
+          "allocatedAtUtc"
+        ],
+        "type": "object",
+        "properties": {
+          "assignmentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "allocationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amount": {
+            "type": "string"
+          },
+          "allocatedAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "FinanceDbsWorkspaceV1": {
         "required": [
           "lines",
-          "pendingProposals"
+          "pendingProposals",
+          "currencies",
+          "partyDisplays"
         ],
         "type": "object",
         "properties": {
@@ -360587,6 +360733,18 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/FinanceDbsProposalViewV1"
+            }
+          },
+          "currencies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FinanceDbsCurrencyV1"
+            }
+          },
+          "partyDisplays": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FinanceDbsPartyDisplayV1"
             }
           }
         }

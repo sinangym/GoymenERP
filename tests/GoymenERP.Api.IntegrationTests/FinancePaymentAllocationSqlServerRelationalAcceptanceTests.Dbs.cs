@@ -11,6 +11,7 @@ namespace GoymenERP.Api.IntegrationTests;
 public sealed partial class FinancePaymentAllocationSqlServerRelationalAcceptanceTests
 {
     private const string DbsApprover = "SENTETIK-dbs-approver";
+    private const string DbsReader = "SENTETIK-dbs-reader";
 
     [SqlServerFact]
     public async Task A_dbs_payment_line_tracks_an_assigned_payable_and_only_the_bank_payments_allocation_settles_it()
@@ -37,6 +38,21 @@ public sealed partial class FinancePaymentAllocationSqlServerRelationalAcceptanc
             new CommandMetadata("dbs-approve"), open.ProposalId, new("1", null), CancellationToken.None));
         Assert.Equal(CommandOutcome.Succeeded, approved.Outcome);
 
+        // DBS-2: the line detail offers the payable as the one assignable item (its outstanding text and version), and the
+        // workspace offers the candidate currency; both read through EF Core on SQL Server.
+        var workspace = await run.DbsAsync(Actor, (service, context) => service.WorkspaceAsync(context, CancellationToken.None));
+        Assert.Equal([(Lira, "TRY")], workspace.Resource!.Currencies.Select(x => (x.CurrencyId, x.Code)));
+        var before = (await run.DbsAsync(Actor, (service, context) => service.LineAsync(context, open.LineId, CancellationToken.None))).Resource!;
+        // A payment line with no named supplier offers every open TRY payable: both installments of the invoice.
+        Assert.Equal(invoice.Installments.Select(x => x.OpenItemId).Order(), before.AssignableItems.Select(x => x.OpenItemId).Order());
+        var offered = Assert.Single(before.AssignableItems, x => x.OpenItemId == item);
+        Assert.Equal(("600.00", "1"), (offered.OutstandingAmount, offered.Version));
+        Assert.Empty(before.SettlementCandidates);
+        Assert.False(before.CandidatesTruncated);
+        var unauthorised = (await run.DbsAsync(DbsReader, (service, context) => service.LineAsync(context, open.LineId,
+            CancellationToken.None))).Resource!;
+        Assert.Empty(unauthorised.AssignableItems);
+
         AssignFinanceDbsV1 Assign(string amount) => new(Guid.NewGuid(), open.LineId, item, "1", amount, new DateOnly(2027, 1, 15), "SENTETIK");
         var raced = await Task.WhenAll(
             run.DbsAsync(Actor, (service, context) => service.AssignAsync(context, new CommandMetadata("dbs-a1"), Assign("600.00"),
@@ -56,6 +72,10 @@ public sealed partial class FinancePaymentAllocationSqlServerRelationalAcceptanc
         var payment = await run.RecordPaymentAsync("600.00");
         var allocation = Allocate(payment, item, "600.00");
         Assert.Equal(CommandOutcome.Succeeded, (await run.CreateAsync("dbs-bank-paid", allocation)).Outcome);
+        var due = (await run.DbsAsync(Actor, (service, context) => service.LineAsync(context, open.LineId, CancellationToken.None))).Resource!;
+        Assert.DoesNotContain(due.AssignableItems, x => x.OpenItemId == item);
+        var candidate = Assert.Single(due.SettlementCandidates);
+        Assert.Equal((assigned.Assignment!.Id, allocation.AllocationId, "600.00"), (candidate.AssignmentId, candidate.AllocationId, candidate.Amount));
         var settled = await run.DbsAsync(Actor, (service, context) => service.SettleAsync(context, new CommandMetadata("dbs-settle"),
             assigned.Assignment!.Id, new("1", allocation.AllocationId), CancellationToken.None));
         Assert.Equal(CommandOutcome.Succeeded, settled.Outcome);
@@ -93,6 +113,17 @@ public sealed partial class FinancePaymentAllocationSqlServerRelationalAcceptanc
                 FinanceCreditLenderStatusV1.Available, "SENTETIK Banka", 1, 1));
     }
 
+    /// <summary>DBS-2: a reader who may not propose sees no assign or settle candidates.</summary>
+    private sealed class DbsReadOnlyPermissions : IFinancePermissionPort
+    {
+        public Task<FinanceOpenItemReadAuthorityV1?> CheckOpenItemReadAsync(FinanceContext context, Guid? sourceId,
+            CancellationToken token) => Task.FromResult<FinanceOpenItemReadAuthorityV1?>(null);
+
+        public Task<PermissionDecision> CheckAsync(FinanceContext context, FinanceAction action, Guid? sourceId,
+            CancellationToken cancellationToken) =>
+            Task.FromResult(action == FinanceAction.ProposeDbs ? PermissionDecision.Denied : PermissionDecision.Allowed);
+    }
+
     private sealed class DbsCurrencies : ISettingsMoneyCandidateReaderV2
     {
         public Task<IReadOnlyList<MoneyCurrencyCandidateV1>> GetMoneyCurrencyCandidatesAsync(string operation,
@@ -102,8 +133,7 @@ public sealed partial class FinancePaymentAllocationSqlServerRelationalAcceptanc
 
     private sealed partial class Run
     {
-        public async Task<FinanceDbsCommandResultV1> DbsAsync(string actor,
-            Func<FinanceDbsServiceV1, FinanceContext, Task<FinanceDbsCommandResultV1>> call)
+        public async Task<T> DbsAsync<T>(string actor, Func<FinanceDbsServiceV1, FinanceContext, Task<T>> call)
         {
             var (companyContext, collector) = Scope(CompanyA);
             await using var dbContext = new FinanceDbContext(Options(companyContext, collector), companyContext);
@@ -111,7 +141,7 @@ public sealed partial class FinancePaymentAllocationSqlServerRelationalAcceptanc
                 new(FinanceDbsPermissionsV1.Propose, ["SENTETIK-FINANCE"], "Web"),
                 new(FinanceDbsPermissionsV1.Approve, ["SENTETIK-FINANCE"], "Web"));
             var service = new FinanceDbsServiceV1(dbContext, companyContext, new FixedCurrentUser(actor, CompanyA),
-                new OffsetPermissions(), new DbsCurrencies(), new DbsParties(), collector, envelopes, TimeProvider.System);
+                actor == DbsReader ? new DbsReadOnlyPermissions() : new OffsetPermissions(), new DbsCurrencies(), new DbsParties(), collector, envelopes, TimeProvider.System);
             return await call(service, new FinanceContext(CompanyA, actor, $"dbs-{Guid.NewGuid():N}", null));
         }
     }

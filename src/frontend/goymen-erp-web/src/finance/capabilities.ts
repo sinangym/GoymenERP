@@ -111,6 +111,10 @@ export const FINANCE_CAPABILITY = {
   cashAccountsReactivationPropose: 'finance.cash-accounts.reactivation.propose',
   /** H-2 (FNS-D204) Hazine masası — each treasury account's ledger balance as of a date, under `finance.treasury-balance.read`. */
   treasuryDesk: 'finance.treasury-desk.view',
+  /** DBS-2 (FNS-D201): the DBS workspace under `finance.dbs.read`; propose and approve are its controls. */
+  dbsWorkspace: 'finance.dbs.workspace',
+  dbsPropose: 'finance.dbs.propose',
+  dbsApprove: 'finance.dbs.approve',
 } as const
 
 export type FinanceCapabilityId = (typeof FINANCE_CAPABILITY)[keyof typeof FINANCE_CAPABILITY]
@@ -149,6 +153,7 @@ export const FINANCE_ROUTE = {
   openingBalancesList: '/finans/acilis-bakiyeleri',
   cashAccountsList: '/finans/kasa-hesaplari',
   treasuryDesk: '/finans/hazine-masasi',
+  dbsWorkspace: '/finans/dbs',
 } as const
 
 export const receiptDetailPath = (sourceId: string) => `/finans/tahsilatlar/${encodeURIComponent(sourceId)}`

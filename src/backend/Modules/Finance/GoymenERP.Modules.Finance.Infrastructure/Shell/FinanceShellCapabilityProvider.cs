@@ -101,11 +101,16 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Shell;
 /// <para>1.38 (FNS-D208, FNS-D210, FNS-D213, FNS-D215): a record-first expense payment is decided after its record in
 /// Onaylarım at <c>/onaylarim/finance.recorded-expense-payment.v1/:approvalId</c> under the existing
 /// <c>finance.expense-payment.approve</c> (no new name; no role or user receives it here).</para>
+/// <para>1.39 (DBS-2; FNS-D201, E-41, SINAN-CEVAP Issue #1189 7872288211): the DBS workspace opens at <c>/finans/dbs</c> under
+/// the existing <c>finance.dbs.read</c> with the party-ledger read and amount names its read fence measures. Proposing a line
+/// (open, limit change, close), assigning, settling and cancelling are one control under <c>finance.dbs.propose</c>; approving
+/// or rejecting another user's proposal is one control under <c>finance.dbs.approve</c>. No new name; no role or user receives
+/// any of these names here.</para>
 /// </summary>
 public sealed class FinanceShellCapabilityProvider : IShellCapabilityProvider
 {
     public const string OwnerId = "CHATGPT-BUSINESS/FINANCE";
-    public const string OwnerContractVersion = "1.38";
+    public const string OwnerContractVersion = "1.39";
     public const string BankStatementCapabilityId = "finance.bank-statements.read";
     public const string BankStatementImportCapabilityId = "finance.bank-statements.import";
     public const string BankStatementMatchCapabilityId = "finance.bank-statements.match";
@@ -267,6 +272,10 @@ public sealed class FinanceShellCapabilityProvider : IShellCapabilityProvider
     public const string CashAccountReactivationProposeCapabilityId = "finance.cash-accounts.reactivation.propose";
     public const string TreasuryDeskScreenId = "F-05-TREASURY-DESK";
     public const string TreasuryDeskCapabilityId = "finance.treasury-desk.view";
+    public const string DbsCapabilityId = "finance.dbs.workspace";
+    public const string DbsProposeCapabilityId = "finance.dbs.propose";
+    public const string DbsApproveCapabilityId = "finance.dbs.approve";
+    public const string DbsPath = "/finans/dbs";
     public const string TreasuryDeskRouteId = "finance.treasury-desk.view";
     public const string TreasuryDeskRoutePath = "/finans/hazine-masasi";
 
@@ -308,8 +317,17 @@ public sealed class FinanceShellCapabilityProvider : IShellCapabilityProvider
         var officialRecord = Declaration(OfficialInvoiceRecordCapabilityId, OfficialInvoiceRecordCapabilityId,
             OfficialInvoiceRecordPath, "F-005-OFFICIAL", ShellCapabilityRoutePrecedence.Static,
             [FinanceOfficialSalesInvoicePermissionNamesV1.Record]) with { ImplementationAvailable = false };
+        var dbs = Declaration(DbsCapabilityId, DbsCapabilityId, DbsPath, "F-41-DBS", ShellCapabilityRoutePrecedence.Static,
+            [ErpPermissions.FinanceDbsRead, FinancePermissionNames.PartyLedgerRead, FinancePermissionNames.PartyLedgerAmountRead]);
         return
         [
+            dbs,
+            dbs with { CapabilityId = DbsProposeCapabilityId, ParentCapabilityId = DbsCapabilityId,
+                RequiredPermissions = [ErpPermissions.FinanceDbsRead, FinancePermissionNames.PartyLedgerRead,
+                    FinancePermissionNames.PartyLedgerAmountRead, ErpPermissions.FinanceDbsPropose] },
+            dbs with { CapabilityId = DbsApproveCapabilityId, ParentCapabilityId = DbsCapabilityId,
+                RequiredPermissions = [ErpPermissions.FinanceDbsRead, FinancePermissionNames.PartyLedgerRead,
+                    FinancePermissionNames.PartyLedgerAmountRead, ErpPermissions.FinanceDbsApprove] },
             // Separate entries express either existing Accounting purpose without adding a Finance read grant.
             // Their staged status is retained until their own acceptance evidence is reviewed.
             Declaration(ExchangeBookValuePrepareCapabilityId, ExchangeBookValuePrepareCapabilityId,

@@ -13,11 +13,24 @@ namespace GoymenERP.Finance.UnitTests;
 public sealed class FinanceShellCapabilityProviderTests
 {
     [Fact]
+    public void The_DBS_workspace_is_one_route_with_propose_and_approve_controls_under_the_existing_names()
+    {
+        var byId = new FinanceShellCapabilityProvider().GetDeclarations().ToDictionary(row => row.CapabilityId, StringComparer.Ordinal);
+        string[] read = [ErpPermissions.FinanceDbsRead, FinancePermissionNames.PartyLedgerRead, FinancePermissionNames.PartyLedgerAmountRead];
+        var route = byId[FinanceShellCapabilityProvider.DbsCapabilityId];
+        Assert.Equal(("/finans/dbs", "F-41-DBS", (string?)null, true), (route.RoutePath, route.ScreenId, route.ParentCapabilityId, route.ImplementationAvailable));
+        Assert.Equal(read, route.RequiredPermissions);
+        Assert.Equal([.. read, ErpPermissions.FinanceDbsPropose], byId[FinanceShellCapabilityProvider.DbsProposeCapabilityId].RequiredPermissions);
+        Assert.Equal([.. read, ErpPermissions.FinanceDbsApprove], byId[FinanceShellCapabilityProvider.DbsApproveCapabilityId].RequiredPermissions);
+        Assert.Equal(FinanceShellCapabilityProvider.DbsCapabilityId, byId[FinanceShellCapabilityProvider.DbsApproveCapabilityId].ParentCapabilityId);
+    }
+
+    [Fact]
     public void Existing_declarations_remain_published_and_credit_source_work_stays_staged()
     {
         var declarations = new FinanceShellCapabilityProvider().GetDeclarations();
 
-        Assert.Equal(77, declarations.Count);
+        Assert.Equal(80, declarations.Count);
         Assert.All(declarations, declaration => Assert.Equal(
             !declaration.CapabilityId.StartsWith("finance.credits.", StringComparison.Ordinal)
             && !declaration.CapabilityId.StartsWith("finance.official-sales-invoices.", StringComparison.Ordinal)
@@ -62,7 +75,7 @@ public sealed class FinanceShellCapabilityProviderTests
         var byId = provider.GetDeclarations().ToDictionary(declaration => declaration.CapabilityId, StringComparer.Ordinal);
 
         Assert.Equal("CHATGPT-BUSINESS/FINANCE", provider.Owner);
-        Assert.Equal("1.38", provider.ContractVersion);
+        Assert.Equal("1.39", provider.ContractVersion);
         (string Capability, string Route, string Path, string Screen, ShellCapabilityRoutePrecedence Precedence, string[] Permissions)[] expected =
         [
             ("finance.credit-movement.work-decision", "finance-credit-movement-work-decision", "/onaylarim/finance.credit-movement.v1/:approvalId", "F-CREDIT-MOVEMENT-WORK-DECISION",
@@ -262,6 +275,15 @@ public sealed class FinanceShellCapabilityProviderTests
             // 1.36 (H-2; FNS-D204): the treasury desk under the existing treasury ledger balance read.
             ("finance.treasury-desk.view", "finance.treasury-desk.view", "/finans/hazine-masasi", "F-05-TREASURY-DESK",
                 ShellCapabilityRoutePrecedence.Static, [ErpPermissions.FinanceTreasuryBalanceRead]),
+            // 1.39 (DBS-2; FNS-D201): the DBS workspace and its propose/approve controls under the existing DBS names.
+            ("finance.dbs.workspace", "finance.dbs.workspace", "/finans/dbs", "F-41-DBS", ShellCapabilityRoutePrecedence.Static,
+                [ErpPermissions.FinanceDbsRead, FinancePermissionNames.PartyLedgerRead, FinancePermissionNames.PartyLedgerAmountRead]),
+            ("finance.dbs.propose", "finance.dbs.workspace", "/finans/dbs", "F-41-DBS", ShellCapabilityRoutePrecedence.Static,
+                [ErpPermissions.FinanceDbsRead, FinancePermissionNames.PartyLedgerRead, FinancePermissionNames.PartyLedgerAmountRead,
+                    ErpPermissions.FinanceDbsPropose]),
+            ("finance.dbs.approve", "finance.dbs.workspace", "/finans/dbs", "F-41-DBS", ShellCapabilityRoutePrecedence.Static,
+                [ErpPermissions.FinanceDbsRead, FinancePermissionNames.PartyLedgerRead, FinancePermissionNames.PartyLedgerAmountRead,
+                    ErpPermissions.FinanceDbsApprove]),
         ];
 
         Assert.Equal(expected.Select(item => item.Capability).Order(StringComparer.Ordinal), byId.Keys.Order(StringComparer.Ordinal));
@@ -364,6 +386,8 @@ public sealed class FinanceShellCapabilityProviderTests
                          [FinanceShellCapabilityProvider.OfficialInvoiceWithdrawCapabilityId]),
                      (FinanceShellCapabilityProvider.CollateralListCapabilityId,
                          [FinanceShellCapabilityProvider.CollateralRecordCapabilityId]),
+                     (FinanceShellCapabilityProvider.DbsCapabilityId,
+                         [FinanceShellCapabilityProvider.DbsProposeCapabilityId, FinanceShellCapabilityProvider.DbsApproveCapabilityId]),
                      (FinanceShellCapabilityProvider.OpeningBalanceListCapabilityId,
                          [FinanceShellCapabilityProvider.OpeningBalanceProposeCapabilityId,
                              FinanceShellCapabilityProvider.OpeningBalanceApproveCapabilityId]),
@@ -382,7 +406,7 @@ public sealed class FinanceShellCapabilityProviderTests
                     control.RequiredPermissions.ToHashSet(StringComparer.Ordinal));
             }
         }
-        Assert.Equal(25, declarations.Count(item => item.ParentCapabilityId is not null));
+        Assert.Equal(27, declarations.Count(item => item.ParentCapabilityId is not null));
     }
 
     [Fact]
@@ -466,7 +490,7 @@ public sealed class FinanceShellCapabilityProviderTests
                 "F-02-PAYMENTS", "F-02-REVERSAL-APPROVAL", "F-03", "F-03-OPEN-ITEM-DETAIL",
                 "F-03-OPEN-ITEMS", "F-04", "F-04-NEW", "F-05-TREASURY-DESK", "F-13-BANK-STATEMENT", "F-18-COLLATERALS", "F-18-CREDIT-LIMITS", "F-23-OPENING-BALANCES",
                 "F-25-EXPENSE-PAYMENTS", "F-30-CASH-ACCOUNTS", "F-32-CASH-TRANSFERS", "F-32-EXCHANGE-BOOK-APPROVE", "F-32-EXCHANGE-BOOK-PREPARE",
-                "F-32-PARTY-BALANCE-TRANSFER", "F-47-CREDITS", "F-BANK-ACCOUNT-IBAN-CHANGE-WORK-DECISION", "F-BANK-ACCOUNT-WORK-DECISION", "F-BANK-CREDIT-LIMIT-WORK-DECISION",
+                "F-32-PARTY-BALANCE-TRANSFER", "F-41-DBS", "F-47-CREDITS", "F-BANK-ACCOUNT-IBAN-CHANGE-WORK-DECISION", "F-BANK-ACCOUNT-WORK-DECISION", "F-BANK-CREDIT-LIMIT-WORK-DECISION",
                 "F-CASH-EXCHANGE-BOOK-VALUE-WORK-DECISION", "F-CASH-RECEIPT-WORK-DECISION", "F-CREDIT-MOVEMENT-WORK-DECISION", "F-EXPENSE-PAYMENT-WORK-DECISION", "F-MANUAL-BANK-PAYMENT-REVERSAL-WORK-DECISION", "F-MANUAL-BANK-PAYMENT-WORK-DECISION", "F-MANUAL-RECEIPT-REVERSAL-WORK-DECISION",
                 "F-OFFICIAL-INVOICE-IMPORT-WORK-DECISION", "F-OFFICIAL-SALES-INVOICE-WORK-DECISION", "F-OPENING-BALANCE-REVERSAL-WORK-DECISION", "F-OPENING-BALANCE-WORK-DECISION", "F-PARTY-CREDIT-LIMIT-WORK-DECISION", "F-RECORDED-EXPENSE-PAYMENT-WORK-DECISION", "M-03", "W-FIN-CASH-ACCOUNT-01",
                 "W-FIN-CASH-ACCOUNT-PASSIVATION-01", "W-FIN-CASH-ACCOUNT-REACTIVATION-01", "W-FIN-CREDIT-ACCOUNT-01"],

@@ -191,11 +191,40 @@ public sealed record FinanceDbsCommandResultV1(
     string? OriginalCorrelationId = null);
 
 /// <summary>The lines (with their usage) and the pending proposals; or one line with its assignments.</summary>
+/// <remarks>DBS-2: <see cref="Currencies"/> is the bank-credit money candidate list the proposal is checked against (the code is a
+/// label, never an identity); <see cref="PartyDisplays"/> is the Cari owner's presentation of the listed banks and counterparties, a
+/// party Cari does not answer being absent.</remarks>
 public sealed record FinanceDbsWorkspaceV1(IReadOnlyList<FinanceDbsLineViewV1> Lines,
-    IReadOnlyList<FinanceDbsProposalViewV1> PendingProposals);
+    IReadOnlyList<FinanceDbsProposalViewV1> PendingProposals, IReadOnlyList<FinanceDbsCurrencyV1> Currencies,
+    IReadOnlyList<FinanceDbsPartyDisplayV1> PartyDisplays);
 
+/// <summary>One money currency a DBS line may be opened in.</summary>
+public sealed record FinanceDbsCurrencyV1(Guid CurrencyId, string Code, string DisplayLabel);
+
+/// <summary>The Cari owner's current presentation of one party (UX-04 pattern).</summary>
+public sealed record FinanceDbsPartyDisplayV1(Guid PartyId, string Code, string LegalName, string? TradeName);
+
+/// <summary>DBS-2: an open item the assign command would accept on this line now (the same rules; the command checks them again).</summary>
+public sealed record FinanceDbsAssignableItemV1(Guid OpenItemId, Guid PartyId, Guid CompanyAccountId, string OutstandingAmount,
+    DateOnly? DueOn, DateOnly? EconomicDate, string Version);
+
+/// <summary>DBS-2: an allocation the settle command would accept for this assignment now (same item and amount, after the
+/// assignment, from a bank movement, not used by another settlement; the command checks them again).</summary>
+public sealed record FinanceDbsSettlementCandidateV1(Guid AssignmentId, Guid AllocationId, string Amount, DateTimeOffset AllocatedAtUtc);
+
+/// <remarks>DBS-2: <see cref="AssignableItems"/> and <see cref="SettlementCandidates"/> are filled only for a caller who may propose
+/// (assign and settle are that permission's commands), each capped at <see cref="FinanceDbsLineDetailLimitsV1.MaximumCandidates"/>
+/// with <see cref="CandidatesTruncated"/> set when more exist.</remarks>
 public sealed record FinanceDbsLineDetailV1(FinanceDbsLineViewV1 Line, IReadOnlyList<FinanceDbsAssignmentViewV1> Assignments,
-    IReadOnlyList<FinanceDbsProposalViewV1> Proposals);
+    IReadOnlyList<FinanceDbsProposalViewV1> Proposals, IReadOnlyList<FinanceDbsAssignableItemV1> AssignableItems,
+    IReadOnlyList<FinanceDbsSettlementCandidateV1> SettlementCandidates, bool CandidatesTruncated,
+    IReadOnlyList<FinanceDbsPartyDisplayV1> PartyDisplays);
+
+public static class FinanceDbsLineDetailLimitsV1
+{
+    /// <summary>The most candidates of each kind one detail read returns (a screen bound, not a business rule).</summary>
+    public const int MaximumCandidates = 200;
+}
 
 public interface IFinanceDbsServiceV1
 {

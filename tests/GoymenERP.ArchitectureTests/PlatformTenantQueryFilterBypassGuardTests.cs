@@ -2756,7 +2756,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // a released settling allocation uses the limit again; SqlClient count unchanged (3aa5b57a -> 9dfd392a).
                         // #1470 review A (86725de) P2: a settled assignment whose allocation was released re-settles or cancels;
                         // the item is not assigned twice meanwhile; SqlClient count unchanged (9dfd392a -> 4387a77c).
-                        "4387a77c56aff22f44e74d670f76fba44cee862def91df5f8417917f45c327dc",
+                        // DBS-2: the workspace adds the candidate currencies and the line detail its assign/settle candidates
+                        // (read-only LINQ, same rules as the commands); SqlClient count unchanged (4387a77c -> 2a43c884).
+                        "2a43c884103637266bfb376154788714584cc5a10da7003b18d82dc49199420e",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1

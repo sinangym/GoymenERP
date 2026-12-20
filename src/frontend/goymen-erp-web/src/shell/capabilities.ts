@@ -293,6 +293,8 @@ export const CAPABILITY = {
   financeCashAccountsList: 'finance.cash-accounts.list',
   /** H-2 (FNS-D204) Hazine masası: a read-only desk; no control hangs under it. */
   financeTreasuryDesk: 'finance.treasury-desk.view',
+  /** DBS-2 (FNS-D201) DBS hatları; propose and approve are CONTROLS of this route. */
+  financeDbsWorkspace: 'finance.dbs.workspace',
   financeManualBankPaymentWorkDecision: 'finance.manual-bank-payment.work-decision',
   productPriceListWorkDecision: 'price-lists.price-list-version.work-decision',
   productPackageStandardWorkDecision: 'price-lists.package-standard-version.work-decision',
@@ -643,6 +645,7 @@ export const CAPABILITY_ROUTE: Record<CapabilityId, string> = {
   [CAPABILITY.financeOpeningBalancesList]: '/finans/acilis-bakiyeleri',
   [CAPABILITY.financeCashAccountsList]: '/finans/kasa-hesaplari',
   [CAPABILITY.financeTreasuryDesk]: '/finans/hazine-masasi',
+  [CAPABILITY.financeDbsWorkspace]: '/finans/dbs',
   [CAPABILITY.financeManualBankPaymentWorkDecision]: '/onaylarim/finance.manual-bank-payment.v1/:approvalId',
   [CAPABILITY.productPriceListWorkDecision]: '/onaylarim/product.price-list-version.v1/:approvalId',
   [CAPABILITY.productPackageStandardWorkDecision]: '/onaylarim/product.package-standard-version.v1/:approvalId',
