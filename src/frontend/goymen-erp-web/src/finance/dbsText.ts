@@ -107,5 +107,5 @@ export const DBS_TEXT = {
   status403: 'Bu işlem için yetkiniz yok.',
   status404: 'Kayıt bulunamadı.',
   status400: 'İstek geçersiz.',
-  idempotencyConflict: 'Aynı işlem anahtarı başka bir istekte kullanılmış; formu yeniden gönderin.',
+  idempotencyConflict: 'Bu işlem başka bir istekle çakıştı; formu yeniden gönderin.',
 } as const
