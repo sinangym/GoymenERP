@@ -161,3 +161,8 @@ Sinan'ın kararı: işi kalmayan oturumlar kapatılsın; Orchestration ana koord
   - Ret gruplu kalanlar: cash-receipt, recorded-expense-payment. Diğer türlerde ret durdurulmaz.
   - Her türde reddin bakiye ya da stok hareketi yazmadığı türün kendi kodunda doğrulanacak. Yazan bir ret çıkarsa o tür değişmeyecek, NEEDS-SINAN olacak.
   - Bu turda 3(B) değişmez. Düzeltme iki K3 incelemesinden sonra başlar.
+- [B] 14.31 UTC Finans ara durum:
+  - Mesaj aktarımı yamayı bozdu: satır başına girinti eklendi, HTML kaçışları oluştu. İnceleyici B'nin statik incelemesi sayılmadı (yalnız bilgi: P0/P1 yok, 1×P2, 3×P3).
+  - P2 (süzgeç değişince "Devamını yükle" kilitli kalıyordu) düzeltildi. Yeni yerel baş cc4df497, ağaç 14d11104, ebeveyn 147dc679.
+  - Kurtarma tarifi: girinti silinir, kaçışlar açılır, dosya sha256 ile doğrulanır. Ana yama 9b90b644…, P2 yaması 2c49ff4e…. İki yama uygulanınca ağaç 14d11104 olmalı; tutmazsa inceleme yok.
+  - [İ] sha256 doğrulaması birebir içerik kanıtı sayılır; yöntem uygun. İki inceleme yeniden istendi.
