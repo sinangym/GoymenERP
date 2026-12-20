@@ -329,3 +329,8 @@ Ayrıntı `hazirlik/31` §14; merkezi tablo `hazirlik/KOORDINASYON_DURUM.md`.
 - 1c: "Liste onayı (Önerilen)". Kapıları tamam olan PR'lar PR, head SHA ve inceleme kimlikleriyle tek listede sunulur ve tek kartla onaylanır. Kapılar değişmez; listede olmayan ya da head'i değişen PR girmez.
 - 2: "Tek push + iki tam inceleme (Önerilen)". Finans cc4df497 #1501 dalına tek ileri push ile gider; force yok; PR taslak kalır. Push ci.yml, C-01, cari C02 ve UI katalog koşularını başlatır. Ardından df739cec → cc4df497 zinciri iki tam K3 incelemeden geçer.
 - 3 (#1428) ve 4 (#1491): cevaplanmadı. Sinan, kalan bütün soruların dosya olarak verilmesini istedi.
+
+> Uygulama notu (Orchestration, 20 Aralık 16.42 UTC) — karar değildir. 15.15 M1 kararı ("Cari kapalıyken dursun"), cari açık kalemi yazan uçlara uygulanır. Kararın "her uç kendi kodunda doğrulanır" ilkesine göre:
+> - Cariye yazan Retry ve Apply uçları Party grubundadır.
+> - Yalnız kayıt yazan iptal kaydı ve içe aktarma toplu onayı NoBalance grubundadır.
+> Sinan aksini söylerse değişir.

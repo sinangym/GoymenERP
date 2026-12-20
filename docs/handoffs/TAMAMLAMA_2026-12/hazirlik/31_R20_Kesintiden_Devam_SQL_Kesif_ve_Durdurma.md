@@ -237,3 +237,10 @@ Sinan'ın kararı: işi kalmayan oturumlar kapatılsın; Orchestration ana koord
   - #1441 ile ortak 11 dosya var; asıl çakışma Finance OwnerContractVersion. #1441 trene girmeden birleşik çözüm yapılmayacak. Elle çözümden sonra iki imza gerekecek; Authorities ve OpenAPI yalnız üreticiyle üretilecek.
 - [KA] 17.29 UTC #1500 b023e087: iki DELTA-OK (6431494166, 6431526343) [B koordinatör]. #1503 4c167ae0: A CHANGES 6431513167 (P1: guard kaydı eksik), B onay 6431526396. Ortak P2: ikinci adımdaki salt okunur görünüm kural rolünü kontrol etmiyor. CI'daki recovery ve manifest kırmızıları tren head'inde kapanacak.
   - [İ] PR'larda karar kaynağı KARARLAR.md eklerine (saat ile) atıfla yazılacak; #1189 kimliği uydurulmayacak.
+- [KA] 17.30 UTC m3c 9d917a25 A incelemesi: onay; P0–P2 yok, 5 P3. README'deki dosya:satır atıfları doğrulandı. B incelemesi sürüyor.
+  - [İ] M1 sınıflaması bir uygulama yorumu olarak KARARLAR'a eklendi ("karar değil" etiketiyle).
+- [B] 17.30 UTC #1441 yazarı FNS-D236'yı doğruladı ve önerisini geri çekti.
+- [İ] 17.34 UTC Tren: 1a kararı adayın tren-13 merge'ünü işlem olarak onaylamıyor. Bu merge için ayrı tek işlem kartı gerekecek.
+- [Ç] 17.35 UTC Finans tek push: #1501 8790547a → cc4df497, taslak (doğrulandı).
+  - Run'lar: CI 50657470605, C-01 50657470604, C006 50657470638, UI katalog 50657470614 (başarılı).
+  - İki tam K3 incelemesi başlıyor.
