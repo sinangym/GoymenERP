@@ -170,3 +170,12 @@ Yeni oturum, rol, grant, ücretli kaynak, dış ileti, #1189 yorumu, gerçek öd
     ve gider ödemesi `counterparty_unresolved` ile bekliyor. Store 203–229 hep-ya-hiç: tek bekleyen satır paketi reddediyor.
   - Migration sırası zaman damgasıyla: #1476 20261219173625 → #1477 20261219174745 → #1499 20261220094535; ikinci giren
     snapshot'ı modelden yeniden üretir, elle birleştirme yok.
+
+### §10 ek — 20 Aralık 11.51 UTC (R16 düzeltmeleri; eski kesitler korunur)
+
+- #1501 açıklamasındaki "GitHub CI tetiklenmedi" ifadesi yanlıştır: açılışta 50617603264/297/289/354 başladı ve iptal edildi
+  (yukarıdaki kayıt doğru). Bu koşular kalıcı adayın tek PR izninden düşülmez.
+- #1499 "iki K3 inceleme sürüyor" satırının güncellemesi: B 6429871152 REQUEST-CHANGES (üç engelleyici P2), A 6429882671
+  APPROVE; GitHub durumu ikisinde de COMMENTED.
+- #1497 yeni baş 154abd2b (11.44 UTC, #1498 birleşimi); CI 50620741115 iptal, UI 50620741071 başarılı.
+- R16 kararları 1–3 ve bekleyen 4–7: `hazirlik/27`.

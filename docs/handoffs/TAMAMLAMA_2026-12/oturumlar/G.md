@@ -36,3 +36,5 @@ YETKİ SINIRI (Sinan, 19 Aralık)
 - Codex başlatma yok. AI kapalı; Ai/** klasörlerine yazma.
 
 RAPOR (send_message "@parent", her push sonrası kısa): dal, son SHA, tamamlanan / devam eden / engellenen görev, yazılan ama çalıştırılmamış testler, sıradaki ortak dosya ihtiyaçları. Yarım işi tamamlandı gösterme.
+
+R16 EKİ (20 Aralık): Sinan madde 5'i henüz cevaplamadı. PurchaseOrder.cs ve PurchaseAcceptanceParticipant.cs için YAZIM KAPALI (R14 düzeltmesi: #1093 ve #1101 bu iki dosyada aynı; eski gerekçeyi kullanma). İzin gelirse yalnız bu iki dosya ve doğrudan testleri; başlamadan dosya sahibi, taban, açık farklar ve bağımlılıkları doğrula. Payda örneği karar değil: 10.000 kg açık siparişte önceden onaylı, kabule bağlı, sürümü izlenen 4.000 kg dilim tam gelirse fark 0; 10.000 beklenirken 4.000 gelirse %60 eksik. KLN-D45 ile ALS-D114/116/117 ayrı; 10.050–10.250 kg ayar sürümüyle. Karar 3: yetkili işte izole derleme/birim/sentetik SQL serbest (SHA, komut, exit, sayılar). Ön yüz F/#1451 devrini bekler.

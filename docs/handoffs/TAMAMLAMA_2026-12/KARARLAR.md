@@ -210,3 +210,21 @@ Kaynak: Sinan'ın R12 talimatı (doğrudan). R10 ve R11 kararları sürer. Ayrı
 
 - `hazirlik/22` §3.3, §9.1 ve §9.5'teki deneme önerileri bu kararla cevaplandı.
 - İşlem yok: R10–R12 kapsamında kullanılan tren/main işlem onayı 0.
+
+## On birinci karar seti (R16, 20 Aralık 2026)
+
+Kaynak: Sinan'ın bu görüşmede kartlara doğrudan yanıtları (R16 metni; karar saati bilinmiyor, orkestrasyonda en geç 11.48 UTC
+görüldü). R10–R12 kararları ve dondurma sürer. Ayrıntı: `hazirlik/27_R16_Kalici_Aday_Banka_Kasa_Yerel_Test.md`.
+
+1. **Kalıcı tren adayı:** "Geçici plan kalksın. Tek aday hazırlansın, iki bağımsız tam incelemeden sonra tek PR ve ilk
+   otomatik koşulara izin veriyorum." R12 karar 1'in iki geçici PR planı kalktı (0/2 kullanımla kapandı). Dokuz dosyalık tek
+   K3 aday, hedef tren-13 tek PR ve açılıştaki ilk otomatik işler. Birleştirme dahil değil.
+2. **Banka ve kasa:** "Banka ve kasa için açıkça onaya gönderme şartı olsun. #1501 taslak olarak korunsun." Eski/yeni banka
+   taslakları ve kasa tediyesi açık gönderim ister; geçmiş onay/kayıt korunur. Geriye dönük yetki, DB uygulaması veya
+   birleştirme talimatı değildir.
+3. **Yerel kontroller:** "Derleme, birim ve sentetik gerçek SQL testlerine izin veriyorum." Yetkili yazılım işlerinde izole
+   ortamda; Actions, tren, main, gerçek veri, ortak DB, tarayıcı provası, ücretli kaynak, Mikro, baskı, canlı kabul, O-5
+   dışarıda; yeni yazım yetkisi doğmaz.
+
+- Bekleyen: kart teyit koşulu (4), AG-177 iki dosya ve payda (5), Mikro yıl kaynağı (6); açık soru: eksik fişin hemen
+  düzenlenmesi (7). Aktarılmış kart yanıtları bu sete yazılmadı.

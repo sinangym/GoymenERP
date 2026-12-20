@@ -33,3 +33,5 @@ YETKİ SINIRI (Sinan, 19 Aralık)
 - Codex başlatma yok. AI kapalı; Ai/** klasörlerine yazma.
 
 RAPOR (send_message "@parent", her push sonrası kısa): dal, son SHA, tamamlanan / devam eden / engellenen görev, yazılan ama çalıştırılmamış testler, sıradaki ortak dosya ihtiyaçları. Yarım işi tamamlandı gösterme.
+
+R16 EKİ (20 Aralık, Sinan karar 3): Yetkili işlerinde izole ortamda derleme, birim ve sentetik gerçek SQL testi serbest (SHA, kapsam, komut, exit, geçen/kalan/atlanan, izole DB; düzeltilmiş tekrar ayrı); bu, önceki eklerdeki "Derleme, tsc, lint, test yok" satırının yerine geçer. StockLedger ve şema kapsam dışı kalır. Sıra değişmedi: 22 Aralık MRK-181 / AG-058-22 (100 kg/10 adet, başkasına 60/8: 30/3 çıkış ve 70/7 sayım ret; 30/2 ve 70/8 diğer şartlarda geçebilir); 23 Aralık AG-180 (47,100 kg, 6 × 7,850 sınır, 7 ret) + AG-179 dilme onay kontrolü (1.230 mm: 4 × 310 ret, 3 × 410 sınır, 1.220 mm ikinci rulo ret); 24 Aralık AG-182 (1,2345 × 3 → 3,704; yetişmezse Boru/Profil 4 Ocak'ta tümüyle kapalı); AG-041 kalanı sonra.

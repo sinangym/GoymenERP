@@ -7,6 +7,7 @@ Bu pano **78 zorunlu görevi** izler (70 + AG-080 + AG-176, Sinan 19 Aralık; + 
 - Kesime kadar (25 Aralık): 70 (AG-080, AG-176, AG-177, AG-178, AG-179…AG-182 dahil)
 - Kesim sonrası planlı: 8
 
+> 20 Aralık (R16): Üç Sinan kararı — geçici plan kalktı, dokuz dosyalık tek kalıcı K3 aday + iki tam inceleme sonrası tek PR ve ilk otomatik koşular (birleştirme yok); banka ve kasa tediyesinde açık onaya gönderme, #1501 taslak; yazılım oturumlarında izole derleme/birim/sentetik SQL. Bekleyen: 4–7. İşlem 0; aday, inceleme, PR yok; #1465 sahibi (AI) bekletmede. Ayrıntı: `hazirlik/27`.
 > 20 Aralık (R15): Yeni onay yok; yedi öneri beklemede. İşlem 0, deneme hakkı 0/2. Yeni kaynak kanıtları: #1497/#1498 kurucu argüman sayısı (derleme riski), FinanceJournalSources CHECK'i üç ret olayını kabul etmiyor (AG-007), #1499 yıl = muhasebe tarihi (teyit bekliyor). Ayrıntı: `hazirlik/26`.
 > 20 Aralık (R14): Yeni onay yok; beş öneri (kalıcı aday, banka migration'ı, yerel test, kart teyit ölçütü, G iki dosya) Sinan teyidi bekliyor. #1497/#1498 geç kabul alanı statik riski mutabakat sahibine iletildi. R13'teki #1093 gerekçesi düzeltildi. İşlem 0. Ayrıntı: `hazirlik/25`.
 > 20 Aralık (R13): Kaynakta yeni engeller (SQL-B 87 tablo, altı mimari parmak izi, recovery blob özeti). PR-2 açılmaz (durma kuralı); PR-1 dalı yayımlanıp incelenir ama PR açılmaz (koşusu kendi kaydını ölçemez). Harcanan PR hakkı 0/2. DBS-2 ve KK-2'yi Finans yazdı, UX devri yok. Ayrıntı: `hazirlik/24`.
