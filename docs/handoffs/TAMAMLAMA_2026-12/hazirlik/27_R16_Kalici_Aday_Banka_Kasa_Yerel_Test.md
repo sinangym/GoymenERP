@@ -186,3 +186,13 @@ gerçekleşeni doğrula).
   migration 460 → 461, iki blob beklenenle eşit, bağlam 21 ve kalıcı depo 78 değişmedi; fark kaynağı yalnız #1445 (70b657cb).
   Toplam 5 dosya, +19/−12. Üretici ve recovery/release birim koşuları sürüyor (yerel, karar 3; sonuç gelince ayrı yazılır).
   Bu SHA'lar uzakta değil; inceleme kanıtı değildir.
+
+## 11. Tarihli ek — 20 Aralık 11.56 UTC (B yerel koşu kaydı, karar 3)
+
+- Kurulum kendi konteynerinde: .NET SDK 10.0.300 (global.json), ön yüz npm ci (exit 0). Gerçek SQL atlandı (Printing SQL olgusu yok).
+- İlk toplu koşu, taban 4fcfa726: Printing birim testleri exit 1 — 89 geçti, 2 kaldı (A_claimed_dispatch_is_not_stopped_its_trace_stays,
+  Guarantee_4; aynı DbContext'te izlenen eski satır nedeniyle eşzamanlılık hatası). FinanceReceiptDocumentOutboxV1Tests exit 0 —
+  10/10. print Vitest exit 0 — 19/19.
+- Düzeltilmiş tekrar (ayrı): B kendi dalına `5255bb604bd55d8d6e1134abaffe76c4ba5de121` (PrintJobService.DropStaleTracking; test
+  beklentisi değişmedi) — Printing exit 0, 91/91. Bu, B'nin önceden yetkili AG-111…113 kapsamında kendi dalı; yeni kapsam değil.
+  Yerel koşu; inceleme veya CI kanıtı değildir.
