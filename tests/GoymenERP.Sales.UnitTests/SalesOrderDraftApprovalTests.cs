@@ -178,7 +178,9 @@ public sealed class SalesOrderDraftApprovalTests
             "ReviseLines", "ReviseQuantities",
             // B2c-3: ServiceLineInvoiceCap is a query (the most a service line may hold on active invoices); ServiceLineBasisQuantity
             // and ServiceLineInvoiceTarget are queries too (P2-2: the basis quantity and the invoicing-complete target).
-            "ServiceLineBasisQuantity", "ServiceLineInvoiceCap", "ServiceLineInvoiceTarget", "Submit", "Withdraw"], entries);
+            "ServiceLineBasisQuantity", "ServiceLineInvoiceCap", "ServiceLineInvoiceTarget", "Submit", "Withdraw",
+            // AG-110 C9 (R9 option A): the preparer's withdrawal of their own pending revision is a mutation entry too.
+            "WithdrawPendingRevision"], entries);
 
         var draft = Draft();
         draft.Withdraw(2, Preparer, "SENTETIK", T0);
@@ -233,6 +235,9 @@ public sealed class SalesOrderDraftApprovalTests
         // SAT-D253: a withdrawn draft's source plan does not move.
         Assert.Equal(SalesRuleCodes.StateConflict, CodeOf(() => draft.RecordSourcePlan(3, "synthetic-planner",
             new SourcePlanInput([new SourcePlanLineInput(draft.Lines[0].Id, 0m, 0m, draft.Lines[0].Quantity.Value, 0m, 0m)], false), T0)));
+        // AG-110 C9: a withdrawn draft has no pending revision of an approved order to withdraw.
+        Assert.Equal(SalesRuleCodes.StateConflict, CodeOf(() => draft.WithdrawPendingRevision(3, Preparer, "SENTETIK",
+            new Dictionary<Guid, decimal>(), T0)));
         Assert.Equal(before, (draft.ApprovalState, draft.Version, draft.Revision, draft.Approval, draft.Lines.Count, draft.Lines[0].Commercial));
         Assert.Equal(InternalApprovalState.Withdrawn, draft.ApprovalState);
     }
