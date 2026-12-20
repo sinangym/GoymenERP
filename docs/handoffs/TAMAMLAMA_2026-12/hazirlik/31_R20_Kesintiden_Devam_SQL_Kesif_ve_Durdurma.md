@@ -64,3 +64,14 @@ Henüz trende olmayanlar varmış veya 29 çalışan hata gibi sayılmaz.
 | Masraf | §2 iki test adı, §3 DI/ikinci rol kanıtı |
 | Mutabakat | §4 test ölçümü, 503 planı, kapsam riskleri |
 | Tren | §5 27 POST + 2 tür, ayrı listeler |
+
+## §8 Ek — 20 Ara 13.52 UTC
+
+- **Finans inceleme dalı** [İ]: `claude/fns-manual-submit-review-20261220` = 442ece2d4263500325886d8f0afde874a4e9c64e
+  (ağaç fa8e79635e27af17a16ce970c47a9807bf156748 [B], ebeveyn 8790547a; 8790547a'ya göre 9 dosya +170/−33; head_sha koşu sayısı 0).
+  [B] Push öncesi iş akışı farkı yok. #1501 8790547a, taslak, değişmedi. İnceleme 0/2: sahip, mevcut ve içeriği yazmamış iki
+  incelemeci oturumuyla ayarlayacak (yeni oturum yok; PR olmadığından GitHub review yok; rapor tam SHA ile).
+- **Mutabakat** [B]: #1502 ölçümü için izole yerel ölçüm ajanı başladı (8b8a4e64 ve e75510a2, dört sayım × dört aşama,
+  3A/3B dahil); push, yorum, CI yok. R20 incelemecilere verilmiyor (bağımsızlık). Sonuç yok.
+- **Tren** [B]: 27 POST + iki tür tren kayıtlarına alındı; aday kapsamı değil; 21.01 planı aynı.
+- Sinan R20 metnini ikinci kez gönderdi; içerik §0–§7 ile aynı, yeniden uygulanmadı.
