@@ -150,6 +150,11 @@ export const ORGANIZATION_CAPABILITY = {
    * alone (not Critical, granted to no role here).
    */
   fixedAssets: 'organization.fixed-assets.manage',
+  /**
+   * İP-15 / FNS-D142 (ORG-07, Organization 1.8): the minimal employee list, company-wide on `organization.employees.manage`
+   * alone (not Critical, granted to no role here).
+   */
+  employees: 'organization.employees.manage',
 } as const
 
 export type OrganizationCapabilityId =
@@ -164,6 +169,7 @@ export const ORGANIZATION_ROUTE: Record<string, string> = {
   [ORGANIZATION_CAPABILITY.companyTaxId]: '/ayarlar/organizasyon/sirket-vergi-no',
   [ORGANIZATION_CAPABILITY.companyTaxIdWorkDecision]: '/onaylarim/organization.company-tax-id-change.v1/:approvalId',
   [ORGANIZATION_CAPABILITY.fixedAssets]: '/ayarlar/organizasyon/demirbaslar',
+  [ORGANIZATION_CAPABILITY.employees]: '/ayarlar/organizasyon/calisanlar',
 }
 
 /**
@@ -183,6 +189,7 @@ export const ORGANIZATION_NAV_LABEL: Record<string, string> = {
   [ORGANIZATION_CAPABILITY.companyTaxId]: 'Şirket vergi numarası',
   [ORGANIZATION_CAPABILITY.companyTaxIdWorkDecision]: '',
   [ORGANIZATION_CAPABILITY.fixedAssets]: 'Demirbaş kartları',
+  [ORGANIZATION_CAPABILITY.employees]: 'Çalışanlar',
 }
 
 /** Concrete path to one location's card. */

@@ -1736,6 +1736,13 @@ public static class ErpPermissions
     public const string OrganizationFixedAssetsManage = "organization.fixed-assets.manage";
 
     /// <summary>
+    /// İP-15 / FNS-D142 (Sinan #1189 7874130749): read the company's minimal employee list and add, rename, link, deactivate
+    /// or reactivate an employee (<c>OrganizationEmployeePermissionManifestV1.Manage</c>). Registered, not granted: no role,
+    /// seed or user receives it here (human grant gate). Company-wide only. Not Critical.
+    /// </summary>
+    public const string OrganizationEmployeesManage = "organization.employees.manage";
+
+    /// <summary>
     /// DEC-FIN-010 / KUR_GUNU / EK24 SAT-D169…D172: the Settings exchange-rate record's names
     /// (<c>SettingsExchangeRatePermissionManifestV1</c>): read the record and a rate-day resolution, correct a rate with a reason
     /// (SAT-D169; EK28 SAT-D188 intended holders: Muhasebe, Muhasebe Müdürü, Genel Müdür, Admin), and run the import from the
@@ -2247,6 +2254,7 @@ public static class ErpPermissions
             SettingsCostCentersManage,
             SettingsFixedAssetClassesManage,
             OrganizationFixedAssetsManage,
+            OrganizationEmployeesManage,
             SettingsExchangeRatesRead,
             SettingsExchangeRatesCorrect,
             SettingsExchangeRatesImport,
@@ -2594,6 +2602,7 @@ public static class ErpPermissions
             SettingsCostCentersManage,
             SettingsFixedAssetClassesManage,
             OrganizationFixedAssetsManage,
+            OrganizationEmployeesManage,
             SettingsExchangeRatesRead,
             SettingsExchangeRatesCorrect,
             SettingsExchangeRatesImport,

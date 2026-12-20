@@ -95,6 +95,7 @@ public sealed partial class OrganizationDbContext(
         ConfigureCompanyTaxIdChangeRequest(modelBuilder);
         ConfigureCompanyTaxIdCorrection(modelBuilder);
         ConfigureFixedAssets(modelBuilder);
+        ConfigureEmployees(modelBuilder);
         modelBuilder.ConfigureAuditEvent(excludeFromMigrations: true);
         modelBuilder.Entity<AuditEvent>()
             .HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);

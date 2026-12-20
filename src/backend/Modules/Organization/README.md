@@ -126,3 +126,22 @@ fail closed), stored as text with its currency and the profile id/version snapsh
 (ASSUMPTION-IP15-FA-3). The invoice link comes after go-live. Routes under `/api/v1/organization/fixed-assets` stand on `organization.fixed-assets.manage` (company-wide,
 not Critical, registered, granted to no role). The class is checked through `IOrganizationFixedAssetClassSourceV1`
 (module default fail-closed; the host adapts the Settings reference list).
+
+## İP-15 employee list (FNS-D142; Sinan #1189 7874130749)
+
+- Finance records expense claims and work advances on behalf of employees with no ERP user, so Organization keeps a
+  minimal employee list: code (unique per company, immutable), name, active and an optional ERP user link. No other
+  personal data is stored; tests use SENTETIK data only. Module placement is an implementation detail (reversible).
+- Tables `organization.Employees` / `organization.EmployeeVersions`: company in every key and foreign key, company query
+  filter, insert-only (a change is a new version). Migration `20261219212408_AddEmployees` is pure DDL; its Down refuses
+  with `THROW 52613` while any employee exists (forward fix).
+- `organization.employees.manage` (company-wide, not Critical, granted to no role). Commands take reason,
+  Idempotency-Key and the expected version; one audit per real change; nothing is deleted.
+- A linked user must be an active member of the company (host adapter over Identity's membership port, fail closed) and
+  links to at most one active employee. Versions are insert-only, so no filtered unique index can carry that rule;
+  instead every link is checked and written in one transaction under a fixed `sp_getapplock` on (company, user)
+  (`EmployeeUserLinkLock`), so racing links of the same user are serialized. Should two active links still exist
+  (written around the service), the reader answers `Unavailable` for that user (fail closed). The user picker (`GET /employees/user-choices?query=`) lists active members by
+  display name only; the list shows the linked user's display name or `null` when the directory cannot answer.
+- `IOrganizationEmployeeReaderV1` is the read port Finance will use (by id, or the active employee linked to a user); it
+  applies no Organization permission and refuses another company.

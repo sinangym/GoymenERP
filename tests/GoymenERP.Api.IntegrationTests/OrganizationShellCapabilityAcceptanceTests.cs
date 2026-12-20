@@ -40,8 +40,8 @@ public sealed class OrganizationShellCapabilityAcceptanceTests(
         // its existing master/calendar controls, native tax-id route, its WP8 decision and the İP-15 fixed asset screen.
         // These exact owner counts include unavailable declarations; none is an authorization grant.
         Assert.Equal(12, registry.Registrations.Count(item => item.Owner == CounterpartyShellCapabilityProvider.OwnerId));
-        Assert.Equal(15, registry.Registrations.Count(item => item.Owner == OrganizationShellCapabilityProvider.OwnerId));
-        Assert.Equal(27, registry.Registrations.Count);
+        Assert.Equal(16, registry.Registrations.Count(item => item.Owner == OrganizationShellCapabilityProvider.OwnerId));
+        Assert.Equal(28, registry.Registrations.Count);
         Assert.Throws<InvalidOperationException>(() => new ShellCapabilityRegistry(
             providers, new ShellCapabilityAuthorityCatalog(
                 [ShellCapabilityRegistryAuthorities.CounterpartyV15PublishedListCreateAndDetail])));
@@ -86,6 +86,7 @@ public sealed class OrganizationShellCapabilityAcceptanceTests(
         ErpPermissions.OrganizationContextRead,
         OrganizationCompanyTaxIdPermissionsV1.Approve,
         OrganizationFixedAssetPermissionManifestV1.Manage,
+        OrganizationEmployeePermissionManifestV1.Manage,
     ];
 
     /// <summary>
@@ -262,6 +263,9 @@ public sealed class OrganizationShellCapabilityAcceptanceTests(
         // İP-15: the fixed asset card screen stands on its own name alone, company-wide only.
         if ((permissions & Bit(OrganizationFixedAssetPermissionManifestV1.Manage)) != 0 && scope == 0)
             expected.Add(OrganizationShellCapabilityProvider.FixedAssetsCapabilityId);
+        // İP-15 / FNS-D142: the employee list screen stands on its own name alone, company-wide only.
+        if ((permissions & Bit(OrganizationEmployeePermissionManifestV1.Manage)) != 0 && scope == 0)
+            expected.Add(OrganizationShellCapabilityProvider.EmployeesCapabilityId);
 
         Assert.Equal(expected.Order(StringComparer.Ordinal), snapshot.Capabilities);
     }

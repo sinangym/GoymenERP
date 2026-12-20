@@ -3,7 +3,7 @@
  "schema": "contracts/ai/release-knowledge-v1.schema.json",
  "generator": "tools/generate_ai_release_knowledge.py",
  "source_root": "docs/release-knowledge",
- "source_set_sha256": "621570ce0763d0c039945bae1ecd21de1fab9bd329a2b15d09854d24fba332c2",
+ "source_set_sha256": "3d1f04ea2f0c2391b013fdff975d89e9463025b1c3dfa1827d7ca8c70ae9c5ba",
  "sources": [
   {
    "path": "docs/release-knowledge/RK-AI-BELGEDEN-TASLAK-DIS-MODEL.md",
@@ -30,6 +30,10 @@
    "sha256": "a7613de622a0fb2e7d75c1d4fe4ad9d49078da2928747711d52dc5686027bec3"
   },
   {
+   "path": "docs/release-knowledge/RK-ORGANIZASYON-CALISANLAR.md",
+   "sha256": "75e3f5e0a4f243d43543bf896d82e83ef104941cb68b7ad3015139efa8f7e75f"
+  },
+  {
    "path": "docs/release-knowledge/RK-ORGANIZASYON-DEMIRBAS-KARTI.md",
    "sha256": "1c4c7ba0fee7efb60cb9c112ef5aae42727a6bb8a77d2a2e6ead981f1bd6443f"
   },
@@ -46,11 +50,11 @@
  "mask_policy": "ai-d36-person-name-mask-at-generation@1",
  "cloud_eligibility_basis": "AI-D78, AI-D93, AI-D94: kişisel veri üretimde maskelenir; maskeli kayıt ve para tutarı içeren kayıt bulut adayıdır, kapalı veri türünün tanınan değeri dış çıkışta maskelenir; yalnız maskelenmemiş kişisel veri sinyali taşıyan kayıt yerel kalır; belge adı kullanılmaz",
  "statistics": {
-  "note_count": 6,
+  "note_count": 7,
   "excluded_count": 3,
   "masked_note_count": 0,
   "cloud_eligibility_counts": {
-   "bulut_uygun_aday": 6,
+   "bulut_uygun_aday": 7,
    "yerel_kalir": 0
   }
  },
@@ -130,6 +134,34 @@
    ],
    "source": {
     "path": "docs/release-knowledge/RK-FINANS-MASRAF-ODEMESI-DORT-GOZ.md",
+    "line": 9
+   },
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal"
+  },
+  {
+   "id": "RK-ORGANIZASYON-CALISANLAR",
+   "title": "Çalışan listesi: kod, ad, isteğe bağlı ERP kullanıcısı",
+   "text": "Ayarlar > Organizasyon > Çalışanlar ekranında şirketin çalışan listesi tutulur. Masraf beyanı ve iş avansı kayıtlarında çalışan bu listeden seçilir; ERP kullanıcısı olmayan çalışan için finans sorumlusu kaydı onun adına yapar.\n\nListede yalnız kod, ad, aktif bilgisi ve isteğe bağlı ERP kullanıcısı bağlantısı bulunur; başka kişisel bilgi tutulmaz. Kod zorunludur, şirkette tekildir ve sonradan değişmez. Kod olarak şirket içi sicil veya kısa kod kullanılır; TC kimlik numarası gibi kişisel numara girilmez. Kullanıcı, şirkette aktif kullanıcılar arasında ada göre aranıp seçilir. Sistem kaydederken kullanıcının şirkette aktif olduğunu yeniden denetler. Bir kullanıcı en fazla bir aktif çalışana bağlanabilir.\n\nÇalışan silinmez. Ayrılan çalışan pasif yapılır. Her değişiklik gerekçeyle yeni sürüm olarak kaydedilir ve denetim kaydına geçer.\n\nEkranı yalnız `organization.employees.manage` iznine sahip kişi açar; bu izin hiçbir role hazır verilmez.",
+   "required_permissions": [
+    "organization.employees.manage"
+   ],
+   "evidence": [
+    {
+     "path": "src/backend/GoymenERP.Api/Endpoints/OrganizationEmployeeEndpoints.cs",
+     "token": "\"/{employeeId:guid}/versions\""
+    },
+    {
+     "path": "src/frontend/goymen-erp-web/src/organization/employeeText.ts",
+     "token": "Çalışanlar"
+    }
+   ],
+   "source": {
+    "path": "docs/release-knowledge/RK-ORGANIZASYON-CALISANLAR.md",
     "line": 9
    },
    "data_class_candidate": "kisisel_veri_isareti_yok",
