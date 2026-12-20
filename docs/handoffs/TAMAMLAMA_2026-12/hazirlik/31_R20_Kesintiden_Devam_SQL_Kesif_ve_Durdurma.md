@@ -479,3 +479,4 @@ Sinan'ın kararı: işi kalmayan oturumlar kapatılsın; Orchestration ana koord
   - S15: 4440dea1.
   - S16: 3bd885a1 (377aea2a dahil).
   - P3-2 uygulanmadı (onaylanan SHA'yı değiştirmemek için); yeni oturumun brief'ine eklendi. A'nın oturumunda iş bitti.
+- 20.11 [İ] S32=a: yeni satış oturumu açıldı. Başlık '20 Aralık A2 — Satış bağlantı/sevk talebi kesim düzeltmeleri', dal pay-talep-kilit 3bd885a1, brief hazirlik/38. Aktif oturum sayısı 12.
