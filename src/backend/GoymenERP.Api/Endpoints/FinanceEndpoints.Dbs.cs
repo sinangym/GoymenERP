@@ -13,18 +13,29 @@ public static partial class FinanceEndpoints
     public static IEndpointRouteBuilder MapFinanceDbsV1(this IEndpointRouteBuilder endpoints)
     {
         const string path = "/api/v1/finance/dbs";
-        endpoints.MapGet(path, async (IFinanceDbsServiceV1 service, ICompanyContext company, ICurrentUser user,
-            ICorrelationContext correlation, HttpContext http, CancellationToken token) =>
-        {
-            SetPrivateNoStore(http);
-            return DbsRead(await service.WorkspaceAsync(Context(company, user, correlation), token));
-        }).WithName("GetFinanceDbsWorkspaceV1").WithTags("Finance").RequireAuthorization().RequireCompanyContext()
-            .Produces<FinanceDbsWorkspaceV1>().ProducesErpAuthenticatedProblems().ProducesErpServiceUnavailable();
-        endpoints.MapGet(path + "/lines/{lineId:guid}", async (Guid lineId, IFinanceDbsServiceV1 service, ICompanyContext company,
+        endpoints.MapGet(path, async (IFinanceDbsServiceV1 service, FinancePartyDisplayHost parties, ICompanyContext company,
             ICurrentUser user, ICorrelationContext correlation, HttpContext http, CancellationToken token) =>
         {
             SetPrivateNoStore(http);
-            return DbsRead(await service.LineAsync(Context(company, user, correlation), lineId, token));
+            var context = Context(company, user, correlation);
+            var result = await service.WorkspaceAsync(context, token);
+            if (result is not { Outcome: ReadOutcome.Found, Resource: { } workspace }) return DbsRead(result);
+            // DBS-2 (UX-04 pattern): the banks and counterparties the screen names, as Cari shows them now.
+            var displays = await DbsPartyDisplaysAsync(parties, context, workspace.Lines.SelectMany(x => DbsParties(x.BankPartyId,
+                x.CounterpartyPartyId)).Concat(workspace.PendingProposals.SelectMany(x => DbsParties(x.BankPartyId, x.CounterpartyPartyId))), token);
+            return DbsRead(result with { Resource = workspace with { PartyDisplays = displays } });
+        }).WithName("GetFinanceDbsWorkspaceV1").WithTags("Finance").RequireAuthorization().RequireCompanyContext()
+            .Produces<FinanceDbsWorkspaceV1>().ProducesErpAuthenticatedProblems().ProducesErpServiceUnavailable();
+        endpoints.MapGet(path + "/lines/{lineId:guid}", async (Guid lineId, IFinanceDbsServiceV1 service, FinancePartyDisplayHost parties, ICompanyContext company,
+            ICurrentUser user, ICorrelationContext correlation, HttpContext http, CancellationToken token) =>
+        {
+            SetPrivateNoStore(http);
+            var context = Context(company, user, correlation);
+            var result = await service.LineAsync(context, lineId, token);
+            if (result is not { Outcome: ReadOutcome.Found, Resource: { } detail }) return DbsRead(result);
+            var displays = await DbsPartyDisplaysAsync(parties, context, DbsParties(detail.Line.BankPartyId, detail.Line.CounterpartyPartyId)
+                .Concat(detail.AssignableItems.Select(x => x.PartyId)), token);
+            return DbsRead(result with { Resource = detail with { PartyDisplays = displays } });
         }).WithName("GetFinanceDbsLineV1").WithTags("Finance").RequireAuthorization().RequireCompanyContext()
             .Produces<FinanceDbsLineDetailV1>().ProducesErpAuthenticatedProblems().ProducesErpBadRequest()
             .AllowsEmptyErpBadRequestBody().AllowsCodeLessErpBadRequestBody().ProducesErpCodeLessNotFound()
@@ -91,6 +102,18 @@ public static partial class FinanceEndpoints
             CommandOutcome.ValidationFailed => Results.Json(result, statusCode: 422),
             _ => Results.Problem(statusCode: 503),
         };
+    }
+
+    private static IEnumerable<Guid> DbsParties(Guid bank, Guid? counterparty) =>
+        counterparty is { } other ? [bank, other] : [bank];
+
+    private static async Task<IReadOnlyList<FinanceDbsPartyDisplayV1>> DbsPartyDisplaysAsync(FinancePartyDisplayHost parties,
+        FinanceContext context, IEnumerable<Guid> ids, CancellationToken token)
+    {
+        // A party Cari does not answer is absent; the screen then names it without an id fragment.
+        var displays = await parties.ReadAsync(context.CompanyId, context.ActorId, ids.Distinct(), token);
+        return [.. displays.OrderBy(pair => pair.Key).Select(pair =>
+            new FinanceDbsPartyDisplayV1(pair.Key, pair.Value.Code, pair.Value.LegalName, pair.Value.TradeName))];
     }
 
     private static IResult DbsRead<T>(ReadResult<T> result) where T : class => result.Outcome switch

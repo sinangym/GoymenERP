@@ -10,6 +10,7 @@ uc-nokta,POST /api/v1/finance/dbs/proposals/{id}/rejection,RK-FINANS-DBS-TAKIBI,
 uc-nokta,POST /api/v1/finance/dbs/assignments,RK-FINANS-DBS-TAKIBI,-
 uc-nokta,POST /api/v1/finance/dbs/assignments/{id}/settlement,RK-FINANS-DBS-TAKIBI,-
 uc-nokta,POST /api/v1/finance/dbs/assignments/{id}/cancellation,RK-FINANS-DBS-TAKIBI,-
+ekran,finance/DbsPage.tsx,RK-FINANS-DBS-TAKIBI,-
 uc-nokta,GET /api/v1/finance/company-cards,RK-FINANS-SIRKET-KARTI,-
 uc-nokta,GET /api/v1/finance/company-cards/{cardId},RK-FINANS-SIRKET-KARTI,-
 uc-nokta,POST /api/v1/finance/company-cards/proposals,RK-FINANS-SIRKET-KARTI,-
