@@ -2,6 +2,7 @@ using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Finance.Contracts;
 using GoymenERP.Modules.Finance.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
 
 namespace GoymenERP.Modules.Finance.Infrastructure;
 
@@ -120,8 +121,79 @@ public sealed class FinancePartyBalanceAsOfReadService(
                 new AmountView(AmountDisclosure.Visible, new MoneyText(net.Text, currencyId)))));
         }
 
+        var lateAcceptances = await LateAcceptancesAsync(context, throughDate, cancellationToken);
+        if (lateAcceptances is null)
+        {
+            return Answer(ReadOutcome.Unavailable, null);
+        }
+
         return await AfterAsync(context, Answer(ReadOutcome.Found,
-            new FinancePartyBalanceAsOfViewV1(context.CompanyId, throughDate, accounts.Count, currencies)), cancellationToken);
+            new FinancePartyBalanceAsOfViewV1(context.CompanyId, throughDate, accounts.Count, currencies, lateAcceptances)),
+            cancellationToken);
+    }
+
+    /// <summary>
+    /// İP-08 / M1c (SINAN-CEVAP #1189 7884027915 item 5 (a)): the recorded official invoice open items the party ledger
+    /// dates AFTER <paramref name="throughDate"/> (it dates an open item by the UTC day Finance admitted it) although their
+    /// verified economic (document) date is on or before it. Their recorded original amounts are added per currency in
+    /// the ledger's sides; no balance is changed and nothing is recalculated. Null (Unavailable) for a broken row or more
+    /// rows than the ledger's own cap; a row without an economic date is never guessed into the note.
+    /// </summary>
+    private async Task<IReadOnlyList<FinancePartyLateAcceptanceV1>?> LateAcceptancesAsync(FinanceContext context,
+        DateOnly throughDate, CancellationToken cancellationToken)
+    {
+        var admittedAfter = new DateTimeOffset(throughDate.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+        const string sales = FinanceOpenItemSourceKinds.ApprovedOfficialInvoiceInstallment;
+        const string purchase = FinanceOpenItemSourceKinds.ApprovedOfficialIncomingInvoiceInstallment;
+        var rows = await dbContext.OpenItems.AsNoTracking()
+            .Where(row => (row.SourceKind == sales || row.SourceKind == purchase)
+                && row.EconomicDate != null && row.EconomicDate <= throughDate && row.CreatedAtUtc >= admittedAfter)
+            .OrderBy(row => row.Id)
+            .Take(PartyBalanceRules.MaximumFacts + 1)
+            .Select(row => new { row.CompanyId, row.SourceKind, row.Direction, row.CurrencyId, row.OriginalAmountText })
+            .ToListAsync(cancellationToken);
+        if (rows.Count > PartyBalanceRules.MaximumFacts)
+        {
+            return null;
+        }
+
+        var amount = await permissions.CheckAsync(context, FinanceAction.ReadPartyLedgerAmount, null, cancellationToken);
+        var visible = amount == PermissionDecision.Allowed;
+        var notes = new SortedDictionary<Guid, (int Count, FinanceExactDecimalText Debit, FinanceExactDecimalText Credit)>();
+        foreach (var row in rows)
+        {
+            if (row.CompanyId != context.CompanyId || row.CurrencyId == Guid.Empty
+                || FinanceOpenItemDirectionCodes.ForSourceKind(row.SourceKind) != row.Direction
+                || !FinanceExactDecimalText.TryParseNonNegative(row.OriginalAmountText, out var original))
+            {
+                return null;
+            }
+
+            var (count, debit, credit) = notes.GetValueOrDefault(row.CurrencyId);
+            notes[row.CurrencyId] = row.Direction == FinanceOpenItemDirectionCodes.Receivable
+                ? (count + 1, debit.Add(original), credit)
+                : (count + 1, debit, credit.Add(original));
+        }
+
+        var result = new List<FinancePartyLateAcceptanceV1>(notes.Count);
+        foreach (var (currencyId, (count, debit, credit)) in notes)
+        {
+            if (!visible)
+            {
+                result.Add(new FinancePartyLateAcceptanceV1(currencyId, count,
+                    new PartyLedgerBalanceView(null, new AmountView(AmountDisclosure.Redacted, null))));
+                continue;
+            }
+
+            var comparison = debit.CompareTo(credit);
+            var net = comparison >= 0 ? debit.Subtract(credit) : credit.Subtract(debit);
+            var side = comparison == 0 ? PartyLedgerBalanceSide.Zero
+                : comparison > 0 ? PartyLedgerBalanceSide.Debit : PartyLedgerBalanceSide.Credit;
+            result.Add(new FinancePartyLateAcceptanceV1(currencyId, count, new PartyLedgerBalanceView(side,
+                new AmountView(AmountDisclosure.Visible, new MoneyText(net.Text, currencyId)))));
+        }
+
+        return result;
     }
 
     private async Task<ReadResult<FinancePartyBalanceAsOfViewV1>> AfterAsync(FinanceContext context,

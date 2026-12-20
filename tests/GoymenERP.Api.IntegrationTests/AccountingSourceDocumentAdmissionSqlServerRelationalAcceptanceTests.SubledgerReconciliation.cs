@@ -392,7 +392,7 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
     /// A second approved catalog (SENTETIK): the first plan's accounts plus a bank account 102, and a posting rule for
     /// exactly this recorded collection (bank debit, receivable credit). Nothing here is a company's real mapping.
     /// </summary>
-    private static async Task ActivateReceiptCatalogAsync(Run run, Guid currency, RecordedReceipt receipt)
+    private static async Task ActivateReceiptCatalogAsync(Run run, Guid currency, RecordedReceipt receipt, string extraAccounts = "")
     {
         const string planUser = TestUsers.GroupAdmin;
         await run.GrantAsync(planUser, ApprovedAccountingSourceCatalogPermissionNamesV1.Prepare,
@@ -408,7 +408,8 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
             + $"{Expense770:D},770.01,SENTETIK hizmet\n"
             + $"{VatInput191:D},191.01,SENTETIK indirilecek kdv\n"
             + $"{Withholding360:D},360.01,SENTETIK tevkifat\n"
-            + $"{Bank102:D},102.01,SENTETIK bankalar\n");
+            + $"{Bank102:D},102.01,SENTETIK bankalar\n"
+            + extraAccounts);
         string Rule(string key, string side, Guid account) =>
             $"{receipt.Id:D},{NormalJournalSourceKindsV1.RecordedManualReceipt},{receipt.Version},{receipt.ProfileId},"
             + $"{receipt.ProfileVersion},{currency:D},receipt,rule-v1,{key},{side},{account:D}\n";

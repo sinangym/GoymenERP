@@ -301,7 +301,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Source candidate cf039b3eb: measured 745e8991 -> 317dab3a; semantic K3 acceptance remains pending.
                 // İP-08/M1 (#1476): +3 sub-ledger reconciliation SQL facts (party group, Down, HTTP writes) (70863c0d… -> b8134742…).
                 // İP-08/M1b: +1 stock-row reconciliation SQL fact (current Inventory value, rounding, in transit) (b8134742… -> 2a52696a…).
-                "2a52696a5952caee00c669bda1560016ceeb8ce0a61dd979db9d33840a80276f",
+                // İP-08/M1c (#1189 7884027915 items 5-6): +2 SQL facts (late-acceptance note, cheque account in the party group)
+                // (2a52696a… -> b461b3e0…).
+                "b461b3e06293fa5fa5c3e6f390373a292d9e5ddaa51f7930521feaa594d3026e",
 
             // counterparty
             // AT-009: +2 real-SQL fresh-authority interleavings (duplicate read and same-key winner replay).
