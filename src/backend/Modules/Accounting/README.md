@@ -708,3 +708,15 @@ Missing frozen source-line proof, missing mapping or a posted voucher remains cl
 consumption/posting, actual-audit rollback, approval race and a tiny positive NET with zero-money quantity portions; not yet executed here.
 
 CORRECTION-MIN: `20261129111600_AddAccountingFiscalCorrections` adds company-scoped frozen proposals and native journal provenance. Down refuses with **THROW 52420** before any drop while a correction row exists; empty stores may roll back. No automatic Mikro export or verified external reconciliation is inferred. Migration generated locally; actual SQL acceptance is pending.
+
+## S25 / FNS-D136: the preparer never approves their own manual journal draft
+
+- `POST /api/v1/accounting/normal-journal-drafts/{draftId}/approval` refuses the draft's preparer with 403
+  (`accounting_normal_journal_draft_self_approval` in the service result; the wire is the usual code-less 403), whatever
+  grants they hold. `NormalJournalDraftApprovalPolicyV1` answers it after the authority re-check and before any write; the
+  store refuses the same inside its transaction (ROL-D14, credit drafts keep `accounting_credit_journal_self_approval`).
+  Another person with `accounting.normal-journal.draft.approve` approves and posts the draft once.
+- The one-step party balance transfer (KLN-D72, EK8 29.3: the authorised person prepares and records it alone) is not an
+  Accounting draft. It is Finance's own command (`FinancePartyBalanceTransferServiceV1`,
+  `FinanceEndpoints.PartyBalanceTransfers.cs`) and never reaches this policy, so that exception stays as decided.
+- No permission, grant, migration or OpenAPI change.
