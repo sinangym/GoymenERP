@@ -292,3 +292,7 @@ Sinan'ın kararı: işi kalmayan oturumlar kapatılsın; Orchestration ana koord
 - 17.55 [Ç] #1501'e tek ileri push yapıldı: cc4df497 → e62f96a6. Head uzakta doğrulandı, PR taslak.
   - Run'lar: CI 50659583994, C-01 50659584173, C006 50659584017, UI catalog 50659584704.
   - İnceleme kanıtı: zincirin iki tam incelemesi ve DELTA-OK e62f96a6.
+- 18.00 [B] #1441 oturumu, S9'un K3 kapsam listesini gönderdi. Tahmin 4–5 gün, iş S9a ve S9b olarak bölündü.
+- 18.03 [İ] S9 bölümü onaylandı. Sıra S11 → S9a → S12 → S9b.
+  - N1: Ayarlar değeri YOL-D91'e göre girilecek. Tanımsızken davranış K2 diliminkiyle aynı olacak; K2'de karşılığı yoksa ters fiş onaylanmaz ve uyarı verir (ASSUMPTION-S9-N1).
+  - N3 (normal fişte kendi kendine onay): Sinan'a S25 olarak soruldu (hazirlik/35).
