@@ -431,3 +431,28 @@ Ayrıntı `hazirlik/31` §14; merkezi tablo `hazirlik/KOORDINASYON_DURUM.md`.
   - Örnek: 3.000 TL eski ve 5.000 TL yeni açık avans varken 4.000 TL'lik onaylı masraf eski avansı kapatır; yeni avansın bakiyesi 4.000 TL olur.
 - **S28.4 (süre aşımı) — a.** Yalnız uyarı verilir; gecikme listede görünür. Yeni avansı değerlendiren yetkili, geciken açık bakiyeyi ve gecikme gününü görerek karar verir.
 - **S26.3 (yabancı para birimli fişte GM limiti) — a.** TRY dışı muhasebe fişinde TL karşılığı fişte kayıtlı olmadığı için limitten bağımsız olarak GM onayı istenir. Yeni kur okuması yapılmaz.
+
+### 20 Aralık 2026 ~20.04 eki — Satış bağlantı ve sevk talebi (hazirlik/37, S29–S32)
+
+[K] Sinan dört cevabı da benimsedi; aşağıdaki ek şartlar dahil.
+- **S29 (pay azaltmada alt sınır) — a.**
+  - Açık satırda korunacak en düşük pay = gerçekleşmiş sevk + hâlâ sevk edilebilir açık talep. Açık talep, talebin henüz sevk edilmemiş kısmıdır.
+  - Pay azaltma ve geri çekmede aynı ölçü kullanılır.
+  - Başka birimde kaydedilmiş sevk, doğrulanmış birim dönüşümüyle hesaba katılır. Dönüşüm karşılığı bilinmiyorsa pay bırakma bekler (fail-closed).
+  - Örnek: 18 t talebin 8 t'si sevk edildiyse alt sınır 8 + 10 = 18 t olur.
+- **S30 (iptal ve kapanışta serbest kalan pay) — a.** AG-079 uygulanır.
+  - İptalde siparişe bağlı pay sıfıra iner. Kapanan satırda yalnız fiilen sevk edilen miktar tutulur.
+  - Eski açık talepler üzerinden sevk yapılamadığı aynı işlem sonucunda güvenceye alınır.
+  - Örnekler: iptalde 20 t pay, 18 t açık talep ve sevk yoksa 20 t bağlantıya döner. Kapanışta 20 t payın 8 t'si sevk edildiyse 8 t tutulur, 12 t döner.
+  - Kısmen sevk edilmiş siparişin iptaline izin veriliyorsa, pay sıfırlanırken gerçekleşmiş sevkin bağlantı tüketiminde nasıl korunduğu gösterilir. İptal ve sevk aynı anda istenirse gerçekleşen sevk yalnız bir kez sayılır.
+  - Kaynak bu durumu karşılamıyorsa S29 ile çelişen örnek Orchestration üzerinden Sinan'a getirilir.
+- **S31 (kalan değişikliği bağlı payın altına inerse) — a.**
+  - Yeni miktar S29 sınırını karşılıyorsa onay ve fazla payın bırakılması aynı işlemde tamamlanır.
+  - Bırakma başarısız olursa onay da geri alınır. Tekrarlanan istek aynı payı ikinci kez bırakmaz.
+  - Örnekler: 20 t satır ve 20 t pay, sevk ve talep yokken 12 t'ye indirilirse 8 t geri açılır. 8 t sevk ve 10 t açık talep varken 12 t'ye indirme reddedilir (alt sınır 18 t) ve pay korunur.
+- **S32 (kesime giriş) — a.**
+  - İlk oturum A1–A3'ü tamamlayıp değişiklikleri ve kalan bulguları devreder. A4–A14'ü tek yeni oturum üstlenir.
+  - Orchestration açılıştan önce aktif oturum sayısını kontrol eder; yeni oturumla birlikte en fazla 13 aktif oturum olur.
+  - Kesime giriş için son birleşik sürümde dört P1'in kapandığı gösterilir: R18 testi geçer; farklı birimdeki sevk doğru sayılır; uç ve servislerde yetki, şirket kapsamı ve tekrar davranışı sınanır; S29 pay sınırı doğrulanır.
+  - Kalan inceleme maddeleri sonuçlandırılır. Gerçek SQL kanıtı ve iki bağımsız tam K3 incelemesi aynı son sürüme bağlanır.
+  - 25 Aralık akşamına yetişmezse satış bağlantı ve sevk talebi uçları kapalı kalır ve iş tren-15'e taşınır.

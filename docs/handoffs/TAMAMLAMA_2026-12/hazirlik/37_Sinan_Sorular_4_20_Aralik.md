@@ -22,7 +22,7 @@ Aynı ölçü, payın geri çekilmesinde ve kapalı/iptal satırda bırakılan m
 - b) Sınır yalnız açık talep olsun (karar metninin harfi). Sevk edilen miktar bağlantıya geri dönebilir. Bu durumda R6 kuralının
   da değişmesi gerekir; ayrı bir karar ister.
 
-**Cevap:** ____
+**Cevap:** a (Sinan, 20 Aralık ~20.04; KARARLAR.md)
 
 ## S30 — Sipariş iptal edilince veya satır kapanınca bağlantı payının ne kadarı serbest kalır?
 
@@ -39,7 +39,7 @@ uygulama yorumu" diye etiketlenmiş, ama bu konuda verilmiş bir yorum veya kara
   talepleri sevk edilemeyeceği için pay hesabına girmez. Dal bu davranışa geri döndürülür ve test eklenir.
 - b) Yeni davranış: açık talepler geri çekilene kadar o miktar bağlantıda tutulur.
 
-**Cevap:** ____
+**Cevap:** a (Sinan, 20 Aralık ~20.04; KARARLAR.md)
 
 ## S31 — Kalan değişikliği, satırı bağlantıdan alınan payın altına indirmek isterse ne olur?
 
@@ -56,7 +56,7 @@ kuraldır ve her iki seçenekte de kalır (açık talebin altına inilemez).
   "iptal/kapama kalanı geri açar" kuralıyla uyumludur. Bırakma başarısız olursa onay tamamlanmaz.
 - b) Ret (409): önce pay elle azaltılır.
 
-**Cevap:** ____
+**Cevap:** a (Sinan, 20 Aralık ~20.04; KARARLAR.md)
 
 ## S32 — Satış bağlantı/sevk talebi işi 25 Aralık kesimine nasıl girsin?
 
@@ -76,4 +76,4 @@ Bu işi yazan oturumun bağlamı dolu. Yalnız ilk üç küçük düzeltmeyi yap
 - b) Yeni oturum açılmasın. Satış bağlantı/sevk talebi işi bu kesimden çıkarılır; yalnız S15 (kalan → gelecek tedarik) ve
   hazır olan küçük düzeltmeler girer.
 
-**Cevap:** ____
+**Cevap:** a (Sinan, 20 Aralık ~20.04; KARARLAR.md)
