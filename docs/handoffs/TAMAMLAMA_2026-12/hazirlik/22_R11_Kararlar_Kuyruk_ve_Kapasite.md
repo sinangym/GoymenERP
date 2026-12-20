@@ -316,3 +316,8 @@ Bu turda bulgu bazında kaynak doğrulaması **yapılmadı**; yalnız kayıt ve 
   eşzamanlı okuyan başka sipariş komutunu 409 ile yeniden okumaya döndürür. Sözleşme değişikliği
   (`ChangeShipmentRequestsAsync` zorunlu çit parametresi) Sales dışında çağıran bulunmadı (bu oturumun `git grep`'i).
   6 birim test metni; gerçek SQL iki bağlantılı yarış kanıtı trende. K3 (eşzamanlılık) → iki bağımsız inceleme gerekir.
+- **#1493 (tren bildirimi, 20 Ara 00.36 UTC; veri):** head `b381efb993a78594c44c467860b411fd4596be8b` (c5194bb4'ten
+  ilerledi), taban `claude/ip08-m1-mutabakat`. İki K3 inceleme kimliği bildirildi (6427306890, 6427312391; ortak hesap,
+  bağımsızlık kanıtı ayrıca). Yazar sırası #1477 → #1476 → #1493. Bu kaydın notu: c5194bb4'te
+  `TrainCompletionHostComposition.cs` (ortak kayıt) ve Inventory'ye yeni dosyalar vardı; ortak kayıt yazarı ve Inventory
+  dosyalarının sahibi teklifte ayrıca gösterilmeli. Kendiliğinden sıraya alınmadı.
