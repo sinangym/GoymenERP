@@ -186,6 +186,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         ConfigureOfficialSalesInvoices(modelBuilder);
         ConfigureExpensePayments(modelBuilder);
         ConfigureExpensePaymentRejections(modelBuilder);
+        ConfigureExpenseClaims(modelBuilder);
         ConfigureCashTransfers(modelBuilder);
         ConfigureCashExchangeBookValues(modelBuilder);
         ConfigureRealizedExchangeDifferences(modelBuilder);
