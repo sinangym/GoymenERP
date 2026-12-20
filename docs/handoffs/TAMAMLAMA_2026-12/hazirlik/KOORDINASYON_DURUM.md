@@ -20,4 +20,4 @@ Orchestration tutar. Son güncelleme 20 Aralık 2026 ~14.15 UTC. Sınır: toplam
 | G/H | — | 22 Ara 06.00 açılış | — | kontrol sonrası başlama | #1451 (G ön yüz) |
 | F | — | açılmaz | — | O-4 | — |
 | O-5 | — | R15'te durur | — | — | — |
-| "Sayfalama ve GPT" yerel işi | uzak dal 42a7b9c5 | doğrulanmadı | — | salt okunur rapor | — |
+| "Sayfalama ve GPT" yerel işi | 42a7b9c5 (#1425, main'de) | kapandı; eski kapsayıcı içeriği bilinmiyor | — | yok | — |
