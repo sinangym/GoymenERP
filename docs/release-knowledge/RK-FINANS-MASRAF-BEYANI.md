@@ -35,10 +35,11 @@ turda düzelten, gönderen veya taslağa döndüren kişi ile ikinci adımda ilk
 - **Matris değişirse:** ilk onayda kaydedilen matris (politika ve sürüm) artık geçerli değilse beyan "İlk onaylı" olarak
   bekler; sistem yeni matrisi tahmin etmez. Matris girilmemişse tek onay yeterlidir; okunamazsa karar verilmez.
 - **Taslağa döndür:** beyan sahibi veya `finance.expense-claims.manage` yetkisi olan kişi bekleyen beyanı gerekçeyle
-  taslağa döndürür (onaylayanın da döndürebilmesi **karar bekliyor**). Onay baştan başlar; geçmiş ve denetim kaydı
+  taslağa döndürür; onaylayan döndüremez. Onay baştan başlar; geçmiş ve denetim kaydı
   korunur. Fiş beyana bağlı kalır: yeni bir revizyon fişi çıkarsa bile o fiş başka beyanda kullanılamaz.
 
 Onaylayan, karar vereceği beyanın satırlarını Onaylarım'da salt okunur görür; görünüm yalnız karar bekleyen beyan için ve
-karar veremeyecek kişiye kapalı açılır. Fişleri de salt okunur açar; bu yoldan belge eklenemez (belge okuma
-izni rolde yoksa verilmesi insan kararıdır). Onaylanan beyan "Ödemeye hazır" olur;
-bu bir ödeme hareketi değildir. Kararlar 20 Aralık (#1189) kararlarına dayanır.
+karar veremeyecek kişiye kapalı açılır; ikinci adımda yalnız kuraldaki role açılır. Fişleri de salt okunur
+açar; bu yoldan belge eklenemez (belge okuma izni rolde yoksa verilmesi insan kararıdır). Onaylanan beyan "Ödemeye hazır" olur;
+bu bir ödeme hareketi değildir. Dayanak: #1189 7874130749 ve 7886712243; Sinan kararı, 20 Aralık 2026, KARARLAR.md
+ekleri ~14.02, ~14.20, ~15.15 ve ~17.40 UTC (claude/pano-kararlar-20261219).

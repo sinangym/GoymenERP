@@ -108,9 +108,8 @@ public sealed partial class FinanceExpenseClaimServiceV1
             if (matrix is null) return Refused(CommandOutcome.Unavailable, FinanceExpenseClaimCodesV1.Unavailable);
             if (step == 2)
             {
-                secondRules = matrix.Applicable(2);
-                if (matrix.PolicyId is null || matrix.PolicyId != row.ApprovalPolicyId
-                    || matrix.PolicyVersion != row.ApprovalPolicyVersion || secondRules.Count == 0)
+                secondRules = SecondStepRules(matrix, row);
+                if (secondRules is null)
                     return Refused(CommandOutcome.ValidationFailed, FinanceExpenseClaimCodesV1.SecondStepUnverifiable);
                 if (!HoldsRuleRole(secondRules))
                     return Refused(CommandOutcome.Denied, FinanceExpenseClaimCodesV1.ApproverRoleMismatch);
@@ -174,20 +173,32 @@ public sealed partial class FinanceExpenseClaimServiceV1
         Guid claimId, CancellationToken cancellationToken)
     {
         if (await ApproverAsync(context, cancellationToken) is { } refusal)
-            return new(refusal == CommandOutcome.Unavailable ? ReadOutcome.Unavailable : ReadOutcome.Denied, null);
+            return DecisionRead(refusal == CommandOutcome.Unavailable ? ReadOutcome.Unavailable : ReadOutcome.Denied, null);
         var row = await database.ExpenseClaims.AsNoTracking().SingleOrDefaultAsync(x => x.Id == claimId, cancellationToken);
         if (row is null || row.Status is not (FinanceExpenseClaimStatuses.Submitted or FinanceExpenseClaimStatuses.FirstApproved))
-            return new(ReadOutcome.NotFound, null);
+            return DecisionRead(ReadOutcome.NotFound, null);
         var employee = await employees.GetAsync(context.CompanyId, row.EmployeeId, cancellationToken);
-        if (employee.Employee is null) return new(ReadOutcome.Unavailable, null);
+        if (employee.Employee is null) return DecisionRead(ReadOutcome.Unavailable, null);
         var excluded = await ExcludedDecidersAsync(database, row, employee.Employee.UserId, cancellationToken);
         // Maker ≠ checker: a person who may not decide the claim does not get the decision view either (NotFound).
-        if (excluded.Any(actor => WorkInboxRulesV1.SameUser(actor, context.ActorId))) return new(ReadOutcome.NotFound, null);
+        if (excluded.Any(actor => WorkInboxRulesV1.SameUser(actor, context.ActorId))) return DecisionRead(ReadOutcome.NotFound, null);
+        // The second step is the rule role's only (Sinan, 20 December 2026, KARARLAR.md eki ~14.02 UTC): the view of a
+        // first-approved claim opens to the role of a step-2 rule of the very matrix the first approval recorded, as the
+        // Onaylarım item does; a changed matrix opens it to nobody (the claim waits; the owner returns it to draft).
+        IReadOnlyList<SettingsFinanceApprovalRuleV1>? secondRules = null;
+        if (row.Status == FinanceExpenseClaimStatuses.FirstApproved)
+        {
+            var matrix = await MatrixAsync(context.CompanyId, row, cancellationToken);
+            if (matrix is null) return DecisionRead(ReadOutcome.Unavailable, null);
+            secondRules = SecondStepRules(matrix, row);
+            if (secondRules is null || !HoldsRuleRole(secondRules)) return DecisionRead(ReadOutcome.NotFound, null);
+        }
+
         var view = await ViewAsync(context, row, cancellationToken);
-        if (view is null) return new(ReadOutcome.Unavailable, null);
+        if (view is null) return DecisionRead(ReadOutcome.Unavailable, null);
 
         var items = await expenseItems.ReadAsync(context, cancellationToken);
-        if (items.Outcome != ReadOutcome.Found || items.Resource is not { } catalog) return new(ReadOutcome.Unavailable, null);
+        if (items.Outcome != ReadOutcome.Found || items.Resource is not { } catalog) return DecisionRead(ReadOutcome.Unavailable, null);
         var itemIds = view.Lines.Select(line => line.ExpenseItemId).ToHashSet();
         var itemNames = catalog.Items.Where(item => itemIds.Contains(item.Id))
             .Select(item => new FinanceExpenseClaimChoiceV1(item.Id, item.Code, item.DisplayName ?? item.Code)).ToArray();
@@ -201,17 +212,32 @@ public sealed partial class FinanceExpenseClaimServiceV1
             }
             catch (SettingsPrerequisiteException)
             {
-                return new(ReadOutcome.Unavailable, null);
+                return DecisionRead(ReadOutcome.Unavailable, null);
             }
 
-            if (lookup.Outcome == SettingsCostCenterLookupOutcomeV1.Unavailable) return new(ReadOutcome.Unavailable, null);
+            if (lookup.Outcome == SettingsCostCenterLookupOutcomeV1.Unavailable) return DecisionRead(ReadOutcome.Unavailable, null);
             if (lookup.CostCenter is { } center && center.Id == centerId)
                 centers.Add(new FinanceExpenseClaimChoiceV1(center.Id, center.Code, center.Name));
         }
 
         if (await ApproverAsync(context, cancellationToken) is { } late)
-            return new(late == CommandOutcome.Unavailable ? ReadOutcome.Unavailable : ReadOutcome.Denied, null);
-        return new(ReadOutcome.Found, new FinanceExpenseClaimDecisionViewV1(view, itemNames, centers));
+            return DecisionRead(late == CommandOutcome.Unavailable ? ReadOutcome.Unavailable : ReadOutcome.Denied, null);
+        if (secondRules is not null && !HoldsRuleRole(secondRules)) return DecisionRead(ReadOutcome.NotFound, null);
+        return DecisionRead(ReadOutcome.Found, new FinanceExpenseClaimDecisionViewV1(view, itemNames, centers));
+    }
+
+    private static FinanceExpenseClaimReadResultV1<FinanceExpenseClaimDecisionViewV1> DecisionRead(ReadOutcome outcome,
+        FinanceExpenseClaimDecisionViewV1? view) => new FinanceExpenseClaimReadResultV1<FinanceExpenseClaimDecisionViewV1>(outcome, view);
+
+    /// <summary>
+    /// The applicable step-2 rules of the matrix the first approval recorded, or null when that matrix no longer holds
+    /// (another policy or version, not configured, or no applicable step-2 rule): the second step cannot be verified.
+    /// </summary>
+    internal static IReadOnlyList<SettingsFinanceApprovalRuleV1>? SecondStepRules(ApprovalMatrix matrix, FinanceExpenseClaimRow row)
+    {
+        var rules = matrix.Applicable(2);
+        return matrix.PolicyId is null || matrix.PolicyId != row.ApprovalPolicyId || matrix.PolicyVersion != row.ApprovalPolicyVersion
+            || rules.Count == 0 ? null : rules;
     }
 
     /// <summary>Whether the last measurement of the approve name carries a role named by one of <paramref name="rules"/>.</summary>
@@ -276,7 +302,12 @@ public sealed partial class FinanceExpenseClaimServiceV1
     /// day. Null when the zone or the owner cannot answer (other than "not configured") or a stored threshold is not a plain
     /// decimal.
     /// </summary>
-    internal async Task<ApprovalMatrix?> MatrixAsync(Guid companyId, FinanceExpenseClaimRow row, CancellationToken cancellationToken)
+    internal Task<ApprovalMatrix?> MatrixAsync(Guid companyId, FinanceExpenseClaimRow row, CancellationToken cancellationToken) =>
+        ResolveMatrixAsync(approvals, companyId, row, cancellationToken);
+
+    /// <summary>The same matrix read for the owner's command, its decision view and its Onaylarım source.</summary>
+    internal static async Task<ApprovalMatrix?> ResolveMatrixAsync(ISettingsFinanceApprovalPolicyProviderV1 approvals,
+        Guid companyId, FinanceExpenseClaimRow row, CancellationToken cancellationToken)
     {
         if (row.SubmittedAtUtc is not { } submittedAt || !FinanceBusinessDay.TryDateOf(submittedAt, out var submissionDay)
             || !FinancePolicyRulesV1.TryAmount(row.TotalText, out var total))

@@ -1,7 +1,9 @@
 using System.Globalization;
+using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.BuildingBlocks.Work;
 using GoymenERP.Modules.Finance.Contracts;
 using GoymenERP.Modules.Finance.Infrastructure.Persistence;
+using GoymenERP.Modules.Settings.Application.Contracts.V1;
 using Microsoft.EntityFrameworkCore;
 
 namespace GoymenERP.Modules.Finance.Infrastructure.WorkInbox;
@@ -13,7 +15,9 @@ namespace GoymenERP.Modules.Finance.Infrastructure.WorkInbox;
 /// employee's linked user (stored with the draft and the one Organization links now), the revisers, the submitter and the
 /// first approver are its excluded deciders (the owner's command refuses them too). When the employee's current link
 /// cannot be read the answer is unavailable, never a list without that exclusion. The owner's permission port answers
-/// only a company-wide grant. The second step's matrix role is checked by the owner's command, not here.
+/// only a company-wide grant. A first-approved claim is offered only to a holder of a step-2 rule role of the matrix its
+/// first approval recorded (Sinan kararı, 20 Aralık 2026, KARARLAR.md eki ~14.02 UTC), as the owner's command and
+/// decision view decide; a changed matrix offers it to nobody (the claim waits until it is returned to draft).
 /// <para>
 /// The one rule carries the claim total; its code names the step. The claim's own screen is linked from the
 /// <c>expense-claim</c> reference.
@@ -22,7 +26,9 @@ namespace GoymenERP.Modules.Finance.Infrastructure.WorkInbox;
 internal sealed partial class FinanceExpenseClaimWorkInboxSourceV1(
     FinanceDbContext dbContext,
     FinanceWorkInboxFence fence,
-    IFinanceExpenseClaimEmployeePortV1 employees) : IWorkApprovalDecisionSourceV1
+    IFinanceExpenseClaimEmployeePortV1 employees,
+    ISettingsFinanceApprovalPolicyProviderV1 approvals,
+    IErpAuthorityRevalidationService authority) : IWorkApprovalDecisionSourceV1
 {
     public const string ModuleName = "finance";
     public const string KindName = "finance.expense-claim.v1";
@@ -53,13 +59,47 @@ internal sealed partial class FinanceExpenseClaimWorkInboxSourceV1(
             .Take(maxCount + 1)
             .ToListAsync(cancellationToken);
         var excluded = new Dictionary<Guid, IReadOnlyList<string>>();
+        var hidden = new HashSet<Guid>();
         foreach (var row in rows.Take(maxCount))
         {
+            if (row.Status == FinanceExpenseClaimStatuses.FirstApproved)
+            {
+                // Not answering (matrix unreadable) leaves no exclusion entry: the item is null and the answer unavailable.
+                if (await SecondStepOfferedAsync(companyId, row, cancellationToken) is not { } offered) continue;
+                if (!offered)
+                {
+                    hidden.Add(row.Id);
+                    continue;
+                }
+            }
+
             // A row whose employee link cannot be read gets no exclusion entry: its item is null and the answer unavailable.
             if (await CurrentEmployeeUserAsync(companyId, row, cancellationToken) is not { } user) continue;
             excluded[row.Id] = await FinanceExpenseClaimServiceV1.ExcludedDecidersAsync(dbContext, row, user.UserId, cancellationToken);
         }
-        return (rows, excluded);
+        return (rows.Where(row => !hidden.Contains(row.Id)).ToList(), excluded);
+    }
+
+    /// <summary>
+    /// Whether the actor holds a step-2 rule role of the matrix the claim's first approval recorded: true or false, or null
+    /// when the matrix or the actor's roles cannot be read.
+    /// </summary>
+    private async Task<bool?> SecondStepOfferedAsync(Guid companyId, FinanceExpenseClaimRow row, CancellationToken cancellationToken)
+    {
+        var matrix = await FinanceExpenseClaimServiceV1.ResolveMatrixAsync(approvals, companyId, row, cancellationToken);
+        if (matrix is null) return null;
+        if (FinanceExpenseClaimServiceV1.SecondStepRules(matrix, row) is not { } rules) return false;
+        PermissionScope scope;
+        try
+        {
+            scope = await authority.RevalidatePermissionScopeAsync(ApproverPermission, companyId, cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            return null;
+        }
+
+        return scope.IsGranted && rules.Any(rule => scope.RoleCodes.Contains(rule.ApproverRoleCode));
     }
 
     /// <summary>The employee's current user link (its value may be null), or null when the owner cannot answer.</summary>

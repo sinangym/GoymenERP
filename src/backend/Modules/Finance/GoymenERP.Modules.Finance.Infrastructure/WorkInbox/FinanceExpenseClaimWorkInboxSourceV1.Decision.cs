@@ -19,6 +19,13 @@ internal sealed partial class FinanceExpenseClaimWorkInboxSourceV1
         if (await fence.CheckAsync(context, ApproverPermission, token) is not null || row is null
             || row.Status == FinanceExpenseClaimStatuses.Draft || row.SubmittedAtUtc is null)
             return null;
+        if (row.Status == FinanceExpenseClaimStatuses.FirstApproved)
+        {
+            var offered = await SecondStepOfferedAsync(context.CompanyId, row, token)
+                ?? throw new InvalidOperationException("Expense claim approval source is unavailable.");
+            if (!offered) return null;
+        }
+
         var employee = await CurrentEmployeeUserAsync(context.CompanyId, row, token)
             ?? throw new InvalidOperationException("Expense claim approval source is unavailable.");
         var excluded = await FinanceExpenseClaimServiceV1.ExcludedDecidersAsync(dbContext, row, employee.UserId, token);
