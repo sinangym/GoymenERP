@@ -436,7 +436,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // İP-15 return-to-draft K3 reviews and the approver view: +5 SQL facts, ordinal-sorted; actual SQL run locally
                 // (2deee375 -> 7a9dd0c3).
                 // İP-15 3a-2 4c167ae reviews: +2 SQL facts, ordinal-sorted; actual SQL run locally (7a9dd0c3 -> 6f8fa430).
-                "6f8fa4305561dee3e8c7bf76157d13fc2334dd70ff7834245d3919bb28f1b76b",
+                // İP-15 S19: +1 SQL fact (Istanbul spending day), ordinal-sorted; actual SQL run locally (6f8fa430 -> 3ccb5e9a).
+                "3ccb5e9ab83ba8cdefdd34465ec63933102baf4109371fe6ad85c9ad1493b7d2",
 
             // identity
             // SY-01/SY-02: +2 IdentityAccessViewSqlServerRelationalAcceptanceTests facts (b159330c… -> a521143a…).
@@ -1860,7 +1861,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // tren-8 combined tree (FinanceSales closure source): re-fingerprinted on the train head (13532be0 -> b3e2565f).
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinancePartyBalanceTransferServiceV1.cs"] = new("b3e2565f13a9056a4fdc8a443473b267cdf262c08833e28c845ed06172a4d242", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // İP-15 expense claim: native owner target-typed DTO sites only; no executable direct database API.
-                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceExpenseClaimServiceV1.cs"] = new("19054dd6f46af0eefeacc7cc80314f3304b56d4609fc40bf1241ceeef433699e", new Dictionary<string, int>(StringComparer.Ordinal)),
+                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceExpenseClaimServiceV1.cs"] = new("b97d59fd68e8432cc2dbaefc4ccb1a10c7ee718d79ab6d4f8d42210868e6313d", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
                 ["src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/WorkInbox/AccountingPeriodReopeningWorkInboxSourceV1.cs"] = new("aabfa1f71cb325b3f669c3754b0cdf2022a8d5aa172dbfc05ff6b60e7e21f1a3", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.

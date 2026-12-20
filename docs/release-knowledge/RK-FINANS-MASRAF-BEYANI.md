@@ -9,7 +9,8 @@ kanit: src/frontend/goymen-erp-web/src/finance/expenseClaimText.ts | Masraf beya
 ---
 Finans > Masraf beyanlarım ekranında çalışan, işletme adına yaptığı harcamayı beyan eder. Beyan bir çalışana bağlıdır ve
 bir para biriminde girilir. Her satırda masraf kalemi, hat/tesis düzeyindeki masraf merkezi, harcama tarihi, tutar ve
-açıklama bulunur. Bölüm düzeyindeki masraf merkezi satırda seçilemez; bölüm toplamı hatlardan çıkar.
+açıklama bulunur. Harcama tarihi
+bugün veya öncesi olabilir; "bugün" şirketin İstanbul iş günüdür (Sinan kararı, 20 Aralık 2026, KARARLAR.md eki ~17.47 UTC). Bölüm düzeyindeki masraf merkezi satırda seçilemez; bölüm toplamı hatlardan çıkar.
 
 Beyan önce taslak olarak kaydedilir. Fiş veya fatura, kaydedilmiş taslağın belgeler bölümüne yüklenir ve satıra
 bağlanır. Taslak gönderilmeden önce her satırda fiş bulunmalıdır; sistem gönderirken her fişi yeniden denetler.

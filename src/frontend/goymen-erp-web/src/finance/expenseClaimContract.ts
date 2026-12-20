@@ -37,6 +37,7 @@ export const EXPENSE_CLAIM_PROBLEM = {
   expenseItemInvalid: 'finance_expense_claim_expense_item_invalid',
   costCenterInvalid: 'finance_expense_claim_cost_center_invalid',
   moneyProfileUnavailable: 'finance_expense_claim_money_profile_unavailable',
+  spentOnFuture: 'finance_expense_claim_spent_on_future',
   amountScaleInvalid: 'finance_expense_claim_amount_scale_invalid',
   receiptRequired: 'finance_expense_claim_receipt_required',
   receiptInvalid: 'finance_expense_claim_receipt_invalid',
