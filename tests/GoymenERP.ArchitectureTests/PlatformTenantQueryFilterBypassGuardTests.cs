@@ -1745,8 +1745,10 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // İP-17 K1c: the missing-data detail read (no Cari code read, tolerant source read) and the single-row re-evaluation
                 // command in the same Run skeleton; no new SqlClient use (ece6e8ab -> e4198019). Sinan karar 2: the source read
                 // carries whether the package names the kind; the K1c sites are explicitly typed, the target-typed count stays 9
-                // (e4198019 -> 3a880a5e).
-                ["src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/AccountingMikroExportStoreV1.cs"] = new("3a880a5e49ecc08f5edc0647a36fb106909e8bcb914691856220b0cafdda2142",
+                // (e4198019 -> 3a880a5e). İP-17 K1d (Sinan S7): the detail read names each non-invoice source's package kind
+                // (the source read's kind, else the catalog once per distinct source); no new SqlClient use, no target-typed site
+                // (3a880a5e -> 175b5a1a).
+                ["src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/AccountingMikroExportStoreV1.cs"] = new("175b5a1aab7cf4f91804a182deb02e9fcdd781d261c22f62495161813e28218a",
                     new Dictionary<string, int>(StringComparer.Ordinal) { ["Microsoft.Data.SqlClient"] = 1 }),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
                 ["src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Persistence/WorkApprovalInboxMeasurementStoreV1.cs"] = new("5b104cbbcb7eb25a47cefacbf47ca672b80d064d2ab172cd7996e47414ef3aff", new Dictionary<string, int>(StringComparer.Ordinal)),
