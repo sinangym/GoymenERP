@@ -2780,7 +2780,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // candidates (read-only LINQ, same rules as the commands); SqlClient count unchanged (13bb3c4a -> 7206e6c7).
                         // KK-1c: a payable closing also needs the approval permission and a foreign payable records its realized
                         // exchange difference (reversed on cancellation); SqlClient count unchanged (7206e6c7 -> fb4610a6).
-                        "fb4610a645498156a334d6d48f3c23b99361cc76d04291fa36e29b0ebc48372d",
+                        // #1495 review B P2-1 / A-B P3 merged from KK-2 (slip refuses the statement payment type; named payment
+                        // accounts read apart); measured on the merged file; SqlClient count unchanged (fb4610a6 -> a5b06f0c).
+                        "a5b06f0c8f5df028a99e73ba9c08c6545197e686400a751a313298f9ae8430e3",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1

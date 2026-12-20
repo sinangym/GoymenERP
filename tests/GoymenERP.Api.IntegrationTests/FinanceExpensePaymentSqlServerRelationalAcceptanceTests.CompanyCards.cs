@@ -43,7 +43,7 @@ public sealed partial class FinanceExpensePaymentSqlServerRelationalAcceptanceTe
         Assert.Equal(CommandOutcome.Succeeded, approved.Outcome);
 
         RecordFinanceCompanyCardSpendV1 Slip(string amount) => new(Guid.NewGuid(), open.CardId, new DateOnly(2026, 11, 3), amount,
-            "SENTETIK-FIS", "SENTETIK-harcayan", SingleExpenseItemCatalog.GeneralExpenseId, null);
+            "SENTETIK-FIS", "SENTETIK-harcayan", StatementPaymentCatalog.SlipExpenseId, null);
         Assert.Equal(CommandOutcome.Succeeded, (await run.CardAsync(Recorder, (cards, context) => cards.RecordSpendAsync(context,
             Key("slip-1"), Slip("400.00"), CancellationToken.None))).Outcome);
         var over = await run.CardAsync(Recorder, (cards, context) => cards.RecordSpendAsync(context, Key("slip-2"), Slip("850.50"),
@@ -126,8 +126,12 @@ public sealed partial class FinanceExpensePaymentSqlServerRelationalAcceptanceTe
     /// <summary>SENTETIK: the one expense type is the Settings-marked card statement payment (SINAN-CEVAP #1189 7874145060).</summary>
     private sealed class StatementPaymentCatalog : IFinanceExpenseItemCatalog
     {
+        /// <summary>#1495 review B P2-1: slips use an ordinary expense type; the marked type only pays the statement.</summary>
+        public static readonly Guid SlipExpenseId = Guid.Parse("5e1c0de5-0000-4000-8000-00000000c4d2");
+
         public IReadOnlyList<ExpenseItemView> Items { get; } =
         [
+            new ExpenseItemView(SlipExpenseId, "SENTETIK-GIDER"),
             new ExpenseItemView(SingleExpenseItemCatalog.GeneralExpenseId, SingleExpenseItemCatalog.GeneralExpenseCode)
             {
                 IsCardStatementPayment = true,
