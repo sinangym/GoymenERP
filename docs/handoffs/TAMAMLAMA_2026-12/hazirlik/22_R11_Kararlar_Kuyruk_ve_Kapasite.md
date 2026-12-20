@@ -302,3 +302,9 @@ Bu turda bulgu bazında kaynak doğrulaması **yapılmadı**; yalnız kayıt ve 
   Seçenekler: (a) "kısmi yeşil" — kırmızı başarılı sayılamayacağı için **bu kayıt kabul etmez**; (b) #1441 sahibinden
   yalnız bu iki guard kaydını içeren küçük K3 PR (iki bağımsız inceleme), adaya eklenir — **öneri**; (c) #1441'i adaya
   dahil etmek — #1441'in kendi kırmızılarını adaya taşır.
+- **AG-181 tamamlandı (yazılmış test; 20 Ara 00.01 UTC):** `169e0e3b8bfba33d6e529c9d37711ea5241b4e6b` = 03143722 + geçerlilik
+  bağlantısı (`onValidityChange`; PlanCreatePage/PlanEditForm geçersiz alanla önizleme ve kaydı reddediyor; 3 test metni).
+  perimeterMm/pieceLengthMm sunucu ölçeği 3 ondalık (UX kaynakla teyit etti: PlanProcessSpec.cs 22/45/47,
+  ManufacturingDbContext HasPrecision(18,3)). **Devir koşulu sağlandı**; devir, Finans'ın ekran ölçümü ve dar dosya sınırı
+  gelince tek seferde yapılır (ekran sınırı olmadan UX'in Finans dosyalarıyla çakışma riski var). Kapsam dışı kalanlar:
+  MRK-400, fiilî − teorik fark, onay sonrası adımlar, operatör kabulü.
