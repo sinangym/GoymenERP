@@ -182,7 +182,23 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         private readonly IServiceScope scope;
         private readonly AccountingDbContext db;
 
-        public MikroExportScope(Run run)
+        public MikroExportScope(Run run, IAccountingMikroSourcePartyReaderV1? sources = null, Func<Guid, string?>? salesCode = null)
+            : this(run, (_, _, _) => sources, salesCode)
+        {
+        }
+
+        /// <summary>
+        /// İP-17 K1b: the real Finance source Cari reader over the host's real manual receipt service. Only the kind catalog
+        /// is a SENTETIK double (it names every source a recorded manual receipt; the approved package is not seeded here).
+        /// </summary>
+        public static MikroExportScope WithRealFinanceReader(Run run) => new(run, (services, company, correlation) =>
+            new GoymenERP.Modules.Accounting.Infrastructure.FinanceMikroSourcePartyReaderV1(new ReceiptKinds(),
+                services.GetRequiredService<GoymenERP.Modules.Finance.Contracts.IManualReceiptService>(), company, new User(), correlation),
+            null);
+
+        private MikroExportScope(Run run,
+            Func<IServiceProvider, ICompanyContext, ICorrelationContext, IAccountingMikroSourcePartyReaderV1?> sourceReader,
+            Func<Guid, string?>? salesCode)
         {
             scope = run.Factory.Services.CreateScope();
             var services = scope.ServiceProvider;
@@ -192,10 +208,10 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
             db = new AccountingDbContext(new DbContextOptionsBuilder<AccountingDbContext>()
                 .UseSqlServer(run.Factory.DatabaseConnectionString)
                 .AddInterceptors(new AuditSaveChangesInterceptor(collector, company)).Options, company);
-            var store = new AccountingMikroExportStoreV1(db, company, services.GetRequiredService<IActiveAccountPlanReaderV1>(),
-                new PartyCodes(), collector, TimeProvider.System);
             var correlation = new CorrelationContext();
             correlation.Set("SENTETIK-ip17-" + Guid.NewGuid().ToString("N"), null, SourceChannels.Web, null, null);
+            var store = new AccountingMikroExportStoreV1(db, company, services.GetRequiredService<IActiveAccountPlanReaderV1>(),
+                new PartyCodes(salesCode), collector, TimeProvider.System, sourceReader(services, company, correlation));
             Service = new AccountingMikroExportServiceV1(store, new Authority(), company, new User(), correlation);
         }
 
@@ -207,11 +223,18 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
             scope.Dispose();
         }
 
-        private sealed class PartyCodes : IAccountingMikroPartyCodeSourceV1
+        private sealed class ReceiptKinds : IApprovedNormalJournalSourceKindCatalogV1
+        {
+            public Task<string?> ResolveKindAsync(Guid companyId, Guid sourceId, CancellationToken cancellationToken = default) =>
+                Task.FromResult<string?>(NormalJournalSourceKindsV1.RecordedManualReceipt);
+        }
+
+        private sealed class PartyCodes(Func<Guid, string?>? salesCode) : IAccountingMikroPartyCodeSourceV1
         {
             public Task<AccountingMikroPartyCodeAnswerV1> ReadAsync(Guid companyId, IReadOnlyCollection<Guid> partyIds,
                 CancellationToken cancellationToken = default) => Task.FromResult(new AccountingMikroPartyCodeAnswerV1(
-                AccountingMikroPartyCodeOutcomeV1.Found, [.. partyIds.Select(id => new AccountingMikroPartyCodeV1(id, "SENTETIK-C-IP17", null))]));
+                AccountingMikroPartyCodeOutcomeV1.Found, [.. partyIds.Select(id => new AccountingMikroPartyCodeV1(id,
+                    salesCode is null ? "SENTETIK-C-IP17" : salesCode(id), null))]));
         }
 
         private sealed class Authority : IErpAuthorityRevalidationService

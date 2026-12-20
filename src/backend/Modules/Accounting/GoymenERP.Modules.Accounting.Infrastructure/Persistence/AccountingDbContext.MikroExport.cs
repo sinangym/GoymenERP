@@ -22,11 +22,19 @@ public sealed partial class AccountingDbContext
     internal const string MikroExportRowStateCheck =
         "([Status] = 1 AND [QueueReason] IS NULL AND [BatchId] IS NULL AND [MikroVoucherNo] IS NULL AND [RejectionReason] IS NULL) OR "
         + "([Status] = 5 AND [QueueReason] IN (N'source_kind_unclassified', N'owner_undefined', N'owner_is_mikro', "
-        + "N'owner_not_effective', N'account_plan_missing', N'account_unmapped', N'counterparty_code_missing') "
+        + "N'owner_not_effective', N'account_plan_missing', N'account_unmapped', N'counterparty_code_missing', "
+        + "N'counterparty_unresolved', N'original_not_in_mikro') "
         + "AND [BatchId] IS NULL AND [MikroVoucherNo] IS NULL AND [RejectionReason] IS NULL) OR "
         + "([Status] = 2 AND [QueueReason] IS NULL AND [BatchId] IS NOT NULL AND [MikroVoucherNo] IS NULL AND [RejectionReason] IS NULL) OR "
         + "([Status] = 3 AND [QueueReason] IS NULL AND [BatchId] IS NOT NULL AND [MikroVoucherNo] IS NOT NULL AND [RejectionReason] IS NULL) OR "
         + "([Status] = 4 AND [QueueReason] IS NULL AND [BatchId] IS NOT NULL AND [MikroVoucherNo] IS NULL AND [RejectionReason] IS NOT NULL)";
+
+    /// <summary>İP-17 K1b: the Mikro voucher number year is the accounting date's calendar year (item 4).</summary>
+    internal const string MikroExportRowYearCheck = "[AccountingYear] = DATEPART(year, [AccountingDate])";
+
+    internal const string MikroExportOwnerHistoryCheck = "[CompanyId] <> '00000000-0000-0000-0000-000000000000' "
+        + "AND LEN([SourceKind]) > 0 AND [Owner] IN (1,2) AND [Version] >= 1 "
+        + "AND [UpdatedBy] <> '00000000-0000-0000-0000-000000000000' AND LEN([Reason]) > 0";
 
     internal const string MikroExportBatchCheck = "[CompanyId] <> '00000000-0000-0000-0000-000000000000' "
         + "AND [Id] <> '00000000-0000-0000-0000-000000000000' AND [CreatedBy] <> '00000000-0000-0000-0000-000000000000' "
@@ -51,6 +59,7 @@ public sealed partial class AccountingDbContext
     internal DbSet<AccountingMikroExportOwnerRow> MikroExportOwners => Set<AccountingMikroExportOwnerRow>();
     internal DbSet<AccountingMikroExportRow> MikroExportRows => Set<AccountingMikroExportRow>();
     internal DbSet<AccountingMikroExportBatchRow> MikroExportBatches => Set<AccountingMikroExportBatchRow>();
+    internal DbSet<AccountingMikroExportOwnerHistoryRow> MikroExportOwnerHistory => Set<AccountingMikroExportOwnerHistoryRow>();
 
     private void ConfigureMikroExport(ModelBuilder model)
     {
@@ -63,6 +72,20 @@ public sealed partial class AccountingDbContext
         owner.Property(x => x.Version).IsConcurrencyToken().ValueGeneratedNever();
         owner.HasOne<OrganizationCompanyReference>().WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.Restrict);
         owner.HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);
+
+        // İP-17 K1b (#1189 7884027915 item 1): every owner version, append-only; the evaluation reads the owner in force on
+        // the journal's accounting date from it. The owner row above stays the current version (API compatible).
+        var history = model.Entity<AccountingMikroExportOwnerHistoryRow>();
+        history.ToTable("MikroExportOwnerHistory", Schema,
+            table => table.HasCheckConstraint("CK_MikroExportOwnerHistory_Record", MikroExportOwnerHistoryCheck));
+        history.HasKey(x => new { x.CompanyId, x.SourceKind, x.Version });
+        history.Property(x => x.SourceKind).HasMaxLength(AccountingMikroExportSourceKindsV1.MaximumLength).UseCollation(IdentityCollation);
+        history.Property(x => x.EffectiveFrom).HasColumnType("date");
+        history.Property(x => x.Reason).HasMaxLength(AccountingMikroExportRulesV1.MaximumReasonLength);
+        history.Property(x => x.Version).ValueGeneratedNever();
+        history.HasOne<AccountingMikroExportOwnerRow>().WithMany().HasForeignKey(x => new { x.CompanyId, x.SourceKind })
+            .HasPrincipalKey(x => new { x.CompanyId, x.SourceKind }).OnDelete(DeleteBehavior.Restrict);
+        history.HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);
 
         var batch = model.Entity<AccountingMikroExportBatchRow>();
         batch.ToTable("MikroExportBatches", Schema, table => table.HasCheckConstraint("CK_MikroExportBatches_Record", MikroExportBatchCheck));
@@ -79,6 +102,7 @@ public sealed partial class AccountingDbContext
         {
             table.HasCheckConstraint("CK_MikroExportRows_Identity", MikroExportRowIdentityCheck);
             table.HasCheckConstraint("CK_MikroExportRows_State", MikroExportRowStateCheck);
+            table.HasCheckConstraint("CK_MikroExportRows_AccountingYear", MikroExportRowYearCheck);
         });
         row.HasKey(x => new { x.CompanyId, x.JournalId });
         row.Property(x => x.SourceKind).HasMaxLength(AccountingMikroExportSourceKindsV1.MaximumLength).UseCollation(IdentityCollation);
@@ -87,9 +111,10 @@ public sealed partial class AccountingDbContext
         row.Property(x => x.MikroVoucherNo).HasMaxLength(AccountingMikroExportRulesV1.MaximumMikroVoucherNoLength).UseCollation(IdentityCollation);
         row.Property(x => x.RejectionReason).HasMaxLength(AccountingMikroExportRulesV1.MaximumReasonLength);
         row.Property(x => x.Version).IsConcurrencyToken().ValueGeneratedNever();
-        // FNS-D138: one Mikro voucher number belongs to one journal of the company.
-        row.HasIndex(x => new { x.CompanyId, x.MikroVoucherNo }).IsUnique().HasFilter("[MikroVoucherNo] IS NOT NULL")
-            .HasDatabaseName("UX_MikroExportRows_MikroVoucherNo");
+        // FNS-D138 + İP-17 K1b (#1189 7884027915 item 4): one Mikro voucher number belongs to one journal of the company in
+        // one year (the accounting date's year); the same number may be used again in another year.
+        row.HasIndex(x => new { x.CompanyId, x.AccountingYear, x.MikroVoucherNo }).IsUnique().HasFilter("[MikroVoucherNo] IS NOT NULL")
+            .HasDatabaseName("UX_MikroExportRows_Year_MikroVoucherNo");
         row.HasIndex(x => new { x.CompanyId, x.Status, x.AccountingDate });
         row.HasIndex(x => new { x.CompanyId, x.BatchId });
         row.HasOne<JournalRow>().WithMany().HasForeignKey(x => new { x.CompanyId, x.JournalId })
@@ -119,6 +144,9 @@ public sealed partial class AccountingDbContext
             if (entry.Entity.Version != entry.Property(x => x.Version).OriginalValue + 1)
                 throw new InvalidOperationException("Mikro kayıt sahibi satırı bir sürüm ilerleyerek değişir.");
         }
+
+        if (ChangeTracker.Entries<AccountingMikroExportOwnerHistoryRow>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
+            throw new InvalidOperationException("Mikro kayıt sahibi geçmişi yalnız eklenir.");
     }
 }
 
@@ -135,6 +163,19 @@ internal sealed class AccountingMikroExportOwnerRow : IAccountingTenantRow
     public string Reason { get; set; } = string.Empty;
 }
 
+/// <summary>İP-17 K1b: one owner version of a source kind (append-only); the owner row holds the latest one.</summary>
+internal sealed class AccountingMikroExportOwnerHistoryRow : IAccountingTenantRow
+{
+    public Guid CompanyId { get; set; }
+    public string SourceKind { get; set; } = string.Empty;
+    public long Version { get; set; }
+    public int Owner { get; set; }
+    public DateOnly EffectiveFrom { get; set; }
+    public Guid UpdatedBy { get; set; }
+    public DateTimeOffset UpdatedAtUtc { get; set; }
+    public string Reason { get; set; } = string.Empty;
+}
+
 /// <summary>P20-7: the export row of one posted journal. Never deleted; a reversal or correction has its own row.</summary>
 internal sealed class AccountingMikroExportRow : IAccountingTenantRow
 {
@@ -144,6 +185,9 @@ internal sealed class AccountingMikroExportRow : IAccountingTenantRow
     public int JournalKind { get; set; }
     public Guid? LinkedJournalId { get; set; }
     public DateOnly AccountingDate { get; set; }
+
+    /// <summary>The Mikro voucher number's uniqueness year: the accounting date's year (İP-17 K1b).</summary>
+    public int AccountingYear { get; set; }
     public int Status { get; set; }
     public string? QueueReason { get; set; }
     public Guid? BatchId { get; set; }

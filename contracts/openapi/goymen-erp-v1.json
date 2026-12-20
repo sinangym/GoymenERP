@@ -335515,7 +335515,8 @@
       "AccountingMikroExportOwnerListV1": {
         "required": [
           "items",
-          "observedSourceKinds"
+          "observedSourceKinds",
+          "history"
         ],
         "type": "object",
         "properties": {
@@ -335529,6 +335530,12 @@
             "type": "array",
             "items": {
               "type": "string"
+            }
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountingMikroExportOwnerViewV1"
             }
           }
         }

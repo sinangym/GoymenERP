@@ -301,7 +301,12 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Source candidate cf039b3eb: measured 745e8991 -> 317dab3a; semantic K3 acceptance remains pending.
                 // İP-17 / K1 (#1477): +4 Mikro export SQL facts (ready/in-file/in-Mikro, Down guard, unique number, number race)
                 // (70863c0d… -> 9dc91cee…).
-                "9dc91cee299bccb61f3716da1aa2ee058edef9afac662ac66202a2b97c500cbc",
+                // İP-17 K1b: +5 Mikro decision SQL facts (owner change, reversal order, source Cari, year-scoped number, Down guard)
+                // (9dc91cee… -> cbbb406e…).
+                // İP-17 K1b review (#1499): +3 facts (Prepared mapping is inert, the receipt rule's Cari account, real Finance
+                // reader 403) (cbbb406e… -> e9d7c6b7…); +1 fact (a later-activated mapping version keeps an earlier journal)
+                // (e9d7c6b7… -> 323288cb…).
+                "323288cb83785caaaf70c5822c0d20309b67b51049df224c433708604d1e2d90",
 
             // counterparty
             // AT-009: +2 real-SQL fresh-authority interleavings (duplicate read and same-key winner replay).
@@ -1730,7 +1735,11 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                     new Dictionary<string, int>(StringComparer.Ordinal) { ["SqlQueryRaw"] = 1 }),
                 // İP-17 / K1 (#1477): SqlException deadlock/unique-violation classification only (1205, 2601, 2627) in the owner's
                 // Serializable EF transaction; no raw command, SQL text or new connection.
-                ["src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/AccountingMikroExportStoreV1.cs"] = new("673c6322310a9f2bc9b42a577d76426eb73beee94f9987b31c9eb7313f6f1d9b",
+                // İP-17 K1b: owner history, linked-row status, receivable/payable mapping and source Cari reads; same single SqlException use.
+                // #1499 review: Cari role from the journal's own approved normal draft and APPROVED mapping versions only, year-scoped
+                // holder read; the K1b construction sites are explicitly typed (the target-typed count stays 9). The mapping net is
+                // the approved version in force when the original journal was recorded (a81cf59e -> ece6e8ab).
+                ["src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/AccountingMikroExportStoreV1.cs"] = new("ece6e8abb66f71a47fa3613e5b00e2f01af25554d95c9a1452e96f656343d7e4",
                     new Dictionary<string, int>(StringComparer.Ordinal) { ["Microsoft.Data.SqlClient"] = 1 }),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
                 ["src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Persistence/WorkApprovalInboxMeasurementStoreV1.cs"] = new("5b104cbbcb7eb25a47cefacbf47ca672b80d064d2ab172cd7996e47414ef3aff", new Dictionary<string, int>(StringComparer.Ordinal)),
@@ -2602,7 +2611,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Source candidate cf039b3eb: measured b7b0655e -> 08235548; semantic K3 acceptance remains pending.
                 // İP-17 / K1 (#1477): the Mikro export store/service and the fail-closed Cari code source default; no bypass,
                 // Ensure/Migrate or initialization change (08235548 -> fefd7e5f).
-                        "fefd7e5f0bdf678140ad3da061abf9aaea7167a3b9e0384063cb793adde11d9e",
+                // İP-17 K1b: the Finance source Cari reader registration for the Mikro export; no bypass, Ensure/Migrate or
+                // initialization change (fefd7e5f -> bbb1e8d6).
+                        "bbb1e8d6c845e7e75a9c617e992acdc757506a72c3c7b70646411e8923d04af1",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["EnsureCreatedAsync"] = 1,
@@ -7341,6 +7352,11 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // row, batch or owner exists; forward fix. One SQL call, no data rewrite.
                 ["src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/Migrations/20261219174745_AddMikroExport.cs"] =
                     new("faf6f93c7100d73527631ef15cb3546eb5bfa8889f4d3decc213dea85ed23900", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
+                // İP-17 K1b (#1189 7884027915): Up backfills AccountingYear from AccountingDate and copies each current owner row into
+                // MikroExportOwnerHistory (two set-based statements, no other table). Down refuses (52673, 52674, used by no other
+                // migration) while a Mikro number is used in two years, a K1b queue reason or an earlier owner version exists.
+                ["src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/Migrations/20261220094535_ApplyMikroExportDecisions.cs"] =
+                    new("4dd919cc7ff61691313905ad03c67f8f4be010f78267a205a774a7183b8d394b", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 3 }),
                 // FX-F (FNS-D157): party offsets and their receipts; the Down refuses (52584, used by no other migration) while an
                 // offset or a receipt exists (forward fix). Up is pure DDL.
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261209235741_AddPartyOffsets.cs"] =

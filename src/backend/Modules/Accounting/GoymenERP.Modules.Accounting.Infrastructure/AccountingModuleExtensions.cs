@@ -121,6 +121,8 @@ public static class AccountingModuleExtensions
         // İP-17 / K1 (FNS-D138): the Mikro export core. The Cari code source is host-provided; without it every Cari
         // lookup answers Unavailable (fail-closed). No permission is granted here.
         services.TryAddScoped<IAccountingMikroPartyCodeSourceV1, UnavailableAccountingMikroPartyCodeSourceV1>();
+        // İP-17 K1b (#1189 7884027915 item 3): a non-invoice journal's source Cari, read through the Finance owner's contract.
+        services.TryAddScoped<IAccountingMikroSourcePartyReaderV1, FinanceMikroSourcePartyReaderV1>();
         services.AddScoped<IAccountingMikroExportStoreV1, AccountingMikroExportStoreV1>();
         services.AddScoped<AccountingMikroExportServiceV1>();
         services.AddScoped<AccountingApiService>();

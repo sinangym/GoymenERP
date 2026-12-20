@@ -169,6 +169,84 @@ public sealed class AccountingMikroExportRulesTests
         [Line(1, Receivable, 1440, 0, true), Line(2, Revenue, 0, 1440, false)]);
 
     [Fact]
+    public void The_owner_on_a_date_is_the_highest_version_in_force_so_an_erp_to_mikro_change_keeps_earlier_journals_on_the_erp()
+    {
+        AccountingMikroExportOwnerVersionFactV1[] versions =
+        [
+            new(1, AccountingMikroExportOwnerKindV1.Erp, new(2026, 1, 1)),
+            new(2, AccountingMikroExportOwnerKindV1.Mikro, new(2026, 12, 1)),
+        ];
+        Assert.Equal(AccountingMikroExportOwnerKindV1.Erp, AccountingMikroExportRulesV1.OwnerOn(versions, new(2026, 11, 30))!.Owner);
+        Assert.Equal(AccountingMikroExportOwnerKindV1.Mikro, AccountingMikroExportRulesV1.OwnerOn(versions, new(2026, 12, 1))!.Owner);
+        Assert.Equal(AccountingMikroExportQueueReasonsV1.OwnerNotEffective, AccountingMikroExportRulesV1.Evaluate(
+            Facts() with { AccountingDate = new(2025, 12, 31) }, AccountingMikroExportRulesV1.OwnerOn(versions, new(2025, 12, 31)), Code,
+            "SENTETIK-C-001").QueueReason);
+        Assert.Null(AccountingMikroExportRulesV1.OwnerOn([], Date));
+
+        // A later version that moves the ERP's start forward governs only from its own date; the earlier one stays in force.
+        AccountingMikroExportOwnerVersionFactV1[] narrowed = [.. versions, new(3, AccountingMikroExportOwnerKindV1.Erp, new(2027, 1, 1))];
+        Assert.Equal((AccountingMikroExportOwnerKindV1.Mikro, new DateOnly(2026, 12, 1)),
+            (AccountingMikroExportRulesV1.OwnerOn(narrowed, new(2026, 12, 15))!.Owner, AccountingMikroExportRulesV1.OwnerOn(narrowed, new(2026, 12, 15))!.EffectiveFrom));
+        // A Mikro owner's effectiveFrom is applied as well: before it no owner is in force.
+        Assert.Equal(AccountingMikroExportQueueReasonsV1.OwnerNotEffective, AccountingMikroExportRulesV1.Evaluate(Facts(),
+            new(AccountingMikroExportOwnerKindV1.Mikro, Date.AddDays(1)), Code, "SENTETIK-C-001").QueueReason);
+    }
+
+    [Fact]
+    public void A_reversal_or_correction_waits_until_its_linked_journal_is_in_mikro()
+    {
+        var reversal = Facts() with { JournalKind = 2, LinkedJournalId = Guid.Parse("a1700000-0000-4000-8000-000000000b00") };
+        Assert.Equal(AccountingMikroExportQueueReasonsV1.OriginalNotInMikro, AccountingMikroExportRulesV1.Evaluate(
+            reversal with { LinkedInMikro = false }, ErpOwner, Code, "SENTETIK-C-001").QueueReason);
+        Assert.Equal(AccountingMikroExportRowStatusV1.Ready,
+            AccountingMikroExportRulesV1.Evaluate(reversal, ErpOwner, Code, "SENTETIK-C-001").Status);
+        // An owner that keeps the kind in Mikro still says so first.
+        Assert.Equal(AccountingMikroExportQueueReasonsV1.OwnerIsMikro, AccountingMikroExportRulesV1.Evaluate(
+            reversal with { LinkedInMikro = false }, new(AccountingMikroExportOwnerKindV1.Mikro, new(2026, 1, 1)), Code, null).QueueReason);
+    }
+
+    [Fact]
+    public void A_cari_line_without_a_known_source_party_waits_unresolved_and_never_goes_out_without_its_code()
+    {
+        var unresolved = Facts() with { PartyId = null };
+        Assert.Equal(AccountingMikroExportQueueReasonsV1.CounterpartyUnresolved,
+            AccountingMikroExportRulesV1.Evaluate(unresolved, ErpOwner, Code, "SENTETIK-C-001").QueueReason);
+        Assert.Equal(AccountingMikroExportQueueReasonsV1.CounterpartyUnresolved,
+            AccountingMikroExportRulesV1.Evaluate(Facts() with { PartyRole = null }, ErpOwner, Code, "SENTETIK-C-001").QueueReason);
+        Assert.Equal(AccountingMikroExportCodesV1.RowNotReady, Assert.Throws<AccountingMikroExportRefusalException>(() =>
+            AccountingMikroExportRulesV1.Entry(unresolved, Code, "SENTETIK-C-001")).Code);
+        Assert.Contains(AccountingMikroExportQueueReasonsV1.CounterpartyUnresolved, AccountingMikroExportQueueReasonsV1.All);
+        Assert.Contains(AccountingMikroExportQueueReasonsV1.OriginalNotInMikro, AccountingMikroExportQueueReasonsV1.All);
+    }
+
+    [Fact]
+    public void A_journal_that_needs_a_cari_but_has_no_recognized_cari_line_never_looks_ready()
+    {
+        // The source has a Cari (a receipt) but no line carries the Cari role: unresolved, not Ready and not code-missing.
+        var noCariLine = Facts() with { Lines = [Line(1, Receivable, 1440, 0, false), Line(2, Revenue, 0, 1440, false)] };
+        var evaluation = AccountingMikroExportRulesV1.Evaluate(noCariLine, ErpOwner, Code, "SENTETIK-C-001");
+        Assert.Equal((AccountingMikroExportRowStatusV1.Queued, AccountingMikroExportQueueReasonsV1.CounterpartyUnresolved),
+            (evaluation.Status, evaluation.QueueReason));
+        // A Cari line whose party cannot be read is unresolved even when a code would be at hand.
+        Assert.Equal(AccountingMikroExportQueueReasonsV1.CounterpartyUnresolved,
+            AccountingMikroExportRulesV1.Evaluate(Facts() with { PartyId = null, PartyRole = null }, ErpOwner, Code, "SENTETIK-C-001").QueueReason);
+        // Only a known party with an empty code is code-missing.
+        Assert.Equal(AccountingMikroExportQueueReasonsV1.CounterpartyCodeMissing,
+            AccountingMikroExportRulesV1.Evaluate(Facts(), ErpOwner, Code, null).QueueReason);
+        // The canonical entry refuses a Cari line without a party or code, so nothing codeless reaches a file.
+        Assert.Equal(AccountingMikroExportCodesV1.RowNotReady, Assert.Throws<AccountingMikroExportRefusalException>(() =>
+            AccountingMikroExportRulesV1.Entry(Facts() with { PartyRole = null }, Code, "SENTETIK-C-001")).Code);
+        Assert.Equal(AccountingMikroExportCodesV1.RowNotReady, Assert.Throws<AccountingMikroExportRefusalException>(() =>
+            AccountingMikroExportRulesV1.Entry(Facts(), Code, null)).Code);
+    }
+
+    [Theory]
+    [InlineData(2026, 12, 31, 2026)]
+    [InlineData(2027, 1, 1, 2027)]
+    public void The_mikro_number_year_is_the_accounting_dates_year(int year, int month, int day, int expected) =>
+        Assert.Equal(expected, AccountingMikroExportRulesV1.MikroVoucherYear(new(year, month, day)));
+
+    [Fact]
     public void The_invoice_source_purpose_is_the_accounting_owner_constant() =>
         Assert.Equal("invoice-source", AccountingSourceDocumentPostingPurposesV1.InvoiceSource);
 }
