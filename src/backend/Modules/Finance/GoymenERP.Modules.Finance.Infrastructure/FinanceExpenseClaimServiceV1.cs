@@ -78,7 +78,7 @@ public sealed class FinanceExpenseClaimServiceV1(
             .ToListAsync(cancellationToken);
         var names = await EmployeeNamesAsync(context, rows.Select(row => row.EmployeeId), cancellationToken);
         if (names is null) return new(ReadOutcome.Unavailable, null);
-        if (await AuthorityAsync(context, cancellationToken) is { Refusal: { } late }) return ReadRefused<FinanceExpenseClaimListViewV1>(late);
+        if (await LateRefusalAsync(context, authority, cancellationToken) is { } late) return ReadRefused<FinanceExpenseClaimListViewV1>(late);
         return new(ReadOutcome.Found, new FinanceExpenseClaimListViewV1(rows.Select(row =>
         {
             var name = names[row.EmployeeId];
@@ -97,7 +97,7 @@ public sealed class FinanceExpenseClaimServiceV1(
         var access = await CanAccessAsync(context, authority, row, cancellationToken);
         if (access != ReadOutcome.Found) return new(access, null);
         var view = await ViewAsync(context, row, cancellationToken);
-        if (await AuthorityAsync(context, cancellationToken) is { Refusal: { } late }) return ReadRefused<FinanceExpenseClaimViewV1>(late);
+        if (await LateRefusalAsync(context, authority, cancellationToken) is { } late) return ReadRefused<FinanceExpenseClaimViewV1>(late);
         return view is null ? new(ReadOutcome.Unavailable, null) : new(ReadOutcome.Found, view);
     }
 
@@ -135,7 +135,7 @@ public sealed class FinanceExpenseClaimServiceV1(
         }
 
         if (lines is null) return new(ReadOutcome.Unavailable, null);
-        if (await AuthorityAsync(context, cancellationToken) is { Refusal: { } late }) return ReadRefused<FinanceExpenseClaimChoicesV1>(late);
+        if (await LateRefusalAsync(context, authority, cancellationToken) is { } late) return ReadRefused<FinanceExpenseClaimChoicesV1>(late);
         return new(ReadOutcome.Found, new FinanceExpenseClaimChoicesV1(authority.CanManage, people,
             catalog.Items.Select(item => new FinanceExpenseClaimChoiceV1(item.Id, item.Code, item.DisplayName ?? item.Code)).ToArray(),
             lines.Select(line => new FinanceExpenseClaimChoiceV1(line.Id, line.Code, line.Name)).ToArray(),
@@ -204,9 +204,10 @@ public sealed class FinanceExpenseClaimServiceV1(
         if (await LinesRefusalAsync(context, request.ClaimId, request.CurrencyId, lines, cancellationToken) is { } lineRefusal)
             return lineRefusal;
         var resolved = lines;
-        var total = Total(resolved.Select(line => line.Amount));
+        if (TryTotal(resolved.Select(line => line.Amount)) is not { } total)
+            return Refused(CommandOutcome.ValidationFailed, FinanceExpenseClaimCodesV1.RequestInvalid);
 
-        if (await AuthorityAsync(context, cancellationToken) is { Refusal: { } late }) return Refused(late);
+        if (await LateRefusalAsync(context, authority, cancellationToken) is { } late) return Refused(late);
         var now = clock.GetUtcNow();
         FinanceExpenseClaimRow row;
         string before;
@@ -292,11 +293,14 @@ public sealed class FinanceExpenseClaimServiceV1(
                         cancellationToken);
                     if (checkedReceipt != ReadOutcome.Found) return ReceiptRefused(checkedReceipt);
                 }
+
+                if (await ReceiptReusedAsync(row.Id, lines.Select(line => line.ReceiptSha256!).ToArray(), cancellationToken))
+                    return Refused(CommandOutcome.ValidationFailed, FinanceExpenseClaimCodesV1.ReceiptReused);
             }
 
             var employee = await employees.GetAsync(context.CompanyId, row.EmployeeId, cancellationToken);
             if (employee.Employee is null) return Refused(CommandOutcome.Unavailable, FinanceExpenseClaimCodesV1.Unavailable);
-            if (await AuthorityAsync(context, cancellationToken) is { Refusal: { } late }) return Refused(late);
+            if (await LateRefusalAsync(context, authority, cancellationToken) is { } late) return Refused(late);
             var before = JsonSerializer.Serialize(Image(row), Json);
             var now = clock.GetUtcNow();
             row.Version = checked(row.Version + 1);
@@ -348,6 +352,8 @@ public sealed class FinanceExpenseClaimServiceV1(
         }
         catch (DbUpdateConcurrencyException)
         {
+            // House rule (FinanceTreasuryTransaction): never convert a conflict that may hide a partially executed save.
+            if (FinanceTreasuryTransaction.RequiresFullRollback(database)) throw;
             database.ChangeTracker.Clear();
             return Refused(CommandOutcome.VersionConflict);
         }
@@ -421,8 +427,27 @@ public sealed class FinanceExpenseClaimServiceV1(
             }
         }
 
+        var hashes = lines.Where(line => line.Receipt is not null).Select(line => line.Receipt!.Sha256).ToArray();
+        if (hashes.Length != hashes.Distinct(StringComparer.Ordinal).Count()
+            || await ReceiptReusedAsync(claimId, hashes, cancellationToken))
+            return Refused(CommandOutcome.ValidationFailed, FinanceExpenseClaimCodesV1.ReceiptReused);
         return null;
     }
+
+    /// <summary>
+    /// Whether one of these receipt hashes is on a line of ANOTHER claim's current revision in the company (every state:
+    /// a withdrawn or rejected claim keeps its receipt). Read under the command's SERIALIZABLE transaction over the
+    /// (CompanyId, ReceiptSha256) index, so a concurrent claim with the same receipt waits or deadlocks (Unavailable).
+    /// </summary>
+    private Task<bool> ReceiptReusedAsync(Guid claimId, IReadOnlyCollection<string> hashes, CancellationToken cancellationToken) =>
+        hashes.Count == 0
+            ? Task.FromResult(false)
+            : (from line in database.ExpenseClaimLines
+               join claim in database.ExpenseClaims
+                   on new { line.CompanyId, Id = line.ClaimId, Revision = line.Revision }
+                   equals new { claim.CompanyId, claim.Id, Revision = claim.LinesRevision }
+               where line.ClaimId != claimId && line.ReceiptSha256 != null && hashes.Contains(line.ReceiptSha256)
+               select line.ClaimId).AnyAsync(cancellationToken);
 
     private async Task<(FinanceExpenseClaimCommandResultV1? Refusal, FinanceExpenseClaimEmployeeV1? Employee)> EmployeeForAsync(
         FinanceContext context, Authority authority, Guid? employeeId, CancellationToken cancellationToken)
@@ -517,12 +542,22 @@ public sealed class FinanceExpenseClaimServiceV1(
         var prior = await database.ExpenseClaimCommands.AsNoTracking()
             .SingleOrDefaultAsync(x => x.CommandName == command && x.IdempotencyKeyHash == keyHash, cancellationToken);
         if (prior is null) return null;
-        if (await AuthorityAsync(context, cancellationToken) is { Refusal: { } refusal }) return Refused(refusal);
+        var authority = await AuthorityAsync(context, cancellationToken);
+        if (authority.Refusal is { } refusal) return Refused(refusal);
         if (prior.ActorId != context.ActorId || prior.PayloadHash != payload) return Refused(CommandOutcome.IdempotencyConflict);
         try
         {
             var stored = JsonSerializer.Deserialize<FinanceExpenseClaimCommandResultV1>(prior.ResultJson, Json)
                 ?? throw new JsonException();
+            // A person who lost Manage does not replay another employee's claim (review: the fence keeps the class).
+            if (!authority.CanManage && stored.Resource is { } claim)
+            {
+                var own = await OwnEmployeeAsync(context, cancellationToken);
+                if (own.Outcome == FinanceExpenseClaimEmployeeOutcomeV1.Unavailable)
+                    return Refused(CommandOutcome.Unavailable, FinanceExpenseClaimCodesV1.Unavailable);
+                if (own.Employee?.Id != claim.EmployeeId) return Refused(CommandOutcome.Denied);
+            }
+
             return stored with { Replayed = true };
         }
         catch (JsonException)
@@ -551,6 +586,17 @@ public sealed class FinanceExpenseClaimServiceV1(
         return own == PermissionDecision.Allowed || manage == PermissionDecision.Allowed
             ? new Authority(null, own == PermissionDecision.Allowed, manage == PermissionDecision.Allowed)
             : new Authority(CommandOutcome.Denied, false, false);
+    }
+
+    /// <summary>
+    /// The fence before a save or an answer: the authority is measured again and the class the decision used must still be
+    /// held (a person who lost Manage but kept SubmitOwn is refused, not let through on the first measurement).
+    /// </summary>
+    private async Task<CommandOutcome?> LateRefusalAsync(FinanceContext context, Authority first, CancellationToken cancellationToken)
+    {
+        var late = await AuthorityAsync(context, cancellationToken);
+        if (late.Refusal is { } refusal) return refusal;
+        return (first.CanManage && !late.CanManage) || (first.CanSubmitOwn && !late.CanSubmitOwn) ? CommandOutcome.Denied : null;
     }
 
     private bool Same(FinanceContext context) => context is not null && company.IsResolved && company.CompanyId == context.CompanyId
@@ -620,6 +666,19 @@ public sealed class FinanceExpenseClaimServiceV1(
         if (!string.Equals(normalized, expected, StringComparison.Ordinal)) return false;
         canonical = normalized;
         return true;
+    }
+
+    /// <summary>The exact claim total, or null when the sum leaves the decimal range (refused as invalid, never a 500).</summary>
+    private static string? TryTotal(IEnumerable<string> amounts)
+    {
+        try
+        {
+            return Total(amounts);
+        }
+        catch (OverflowException)
+        {
+            return null;
+        }
     }
 
     private static string Total(IEnumerable<string> amounts)

@@ -1,6 +1,6 @@
-# Rol–Yetki Taslağı v1.4.7 (bütün modüller)
+# Rol–Yetki Taslağı v1.4.8 (bütün modüller)
 
-- **Durum:** TASLAK v1.4.7 (v1.4.7: AI-D81/AI-D92 açılış notları, rol hücreleri değişmez) (v1.4.6: Issue #1189 SINAN-CEVAP 7657376509 md.8 ve 7657448424 md.1 yansıtıldı) (v1.4.5: ROL-D41, ROL-D43–ROL-D47 yansıtıldı) (v1.4.4: ROL-D31–ROL-D38 ve FNS-D151 yansıtıldı; ROL-D40–ROL-D42 anıldı, rol içeriğini değiştirmez) (v1.4.3: WP3, ROL-D27 yönetim izni önerisi eklendi) (v1.4.1: ROL-D25 banka ekstresi izinleri, §2.4; v1.4: ROL-D24 izin → rol önerileri eklendi, §2.4; v1.3: yeni kayıtlı 5 izin öneri olarak eklendi, plan D12 / WP16). Sinan'ın S-01–S-20 cevaplarıyla (ROL-D1–ROL-D20,
+- **Durum:** TASLAK v1.4.8 (v1.4.8: İP-15 kayıtlı izinleri, öneri yok) (v1.4.7: AI-D81/AI-D92 açılış notları, rol hücreleri değişmez) (v1.4.6: Issue #1189 SINAN-CEVAP 7657376509 md.8 ve 7657448424 md.1 yansıtıldı) (v1.4.5: ROL-D41, ROL-D43–ROL-D47 yansıtıldı) (v1.4.4: ROL-D31–ROL-D38 ve FNS-D151 yansıtıldı; ROL-D40–ROL-D42 anıldı, rol içeriğini değiştirmez) (v1.4.3: WP3, ROL-D27 yönetim izni önerisi eklendi) (v1.4.1: ROL-D25 banka ekstresi izinleri, §2.4; v1.4: ROL-D24 izin → rol önerileri eklendi, §2.4; v1.3: yeni kayıtlı 5 izin öneri olarak eklendi, plan D12 / WP16). Sinan'ın S-01–S-20 cevaplarıyla (ROL-D1–ROL-D20,
   `docs/decisions/SINAN_KARARLARI_2026-11-22_ROL_YETKI.md`) ve Y-01–Y-05 cevaplarıyla (ROL-D21–ROL-D23, AI-D36,
   `docs/decisions/SINAN_KARARLARI_2026-11-22_EK_SORULAR.md`) güncellendi. Bu belge **karar değildir**; yeni karar kimliği
   üretmez, `KARAR_SICILI.md`'yi, `docs/decisions/**`'ı, seed'i, manifesti veya kodu değiştirmez.
@@ -10,6 +10,15 @@
   kişi listesiyle Sinan'a yeniden sunulur (ROL kararları "Sınırlar").
 - **Makine-okunur eş:** [`ROL_YETKI_TASLAGI_v1.csv`](ROL_YETKI_TASLAGI_v1.csv) — her izin için bir satır; §2.3 matrisi o
   dosyadan üretilmiştir. Çelişki olursa CSV'deki hücre esas alınır ve belge yeniden üretilir.
+
+## v1.4.8 değişiklik özeti (20 Aralık 2026)
+
+- İP-15'in kayıtlı altı izni (`settings.cost-centers.manage`, `settings.fixed-asset-classes.manage`,
+  `organization.fixed-assets.manage`, `organization.employees.manage`, `finance.expense-claims.submit-own`,
+  `finance.expense-claims.manage`) CSV'ye, §2.2'ye ve §2.3'e eklendi; hiçbir role öneri yazılmadı (durum `YOK`). Rol ataması
+  ve grant insan kapısıdır.
+- `finance.manual-receipt.approve` (E-35) satırı #1472 ile gelir; kanonik metin oradadır.
+- **Sayılar** (CSV'den sayıldı; kod `All` kümesi 334, CSV 333 + #1472): IK 16 · KARARLI 111 · KISMEN 13 · YOK 9 · ÖNERİ 184.
 
 ## v1.4.7 değişiklik özeti (15 Aralık 2026)
 
@@ -192,7 +201,7 @@ atanmaz, seed değişmez. ROL-D21–ROL-D23 v1.2'de yansıtılmıştı; v1.3'te 
 
 | Kaynak | Ne alındı |
 |---|---|
-| `src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs` | Bütün izin sabitleri: **327** (`All` kümesi 327; **17 Critical**; 312 yalnız şirket geneli — CSV sütunu; tren-8 envanter satırlarıyla CSV'den yeniden sayıldı) |
+| `src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs` | Bütün izin sabitleri: **334** (`All` kümesi 334; **17 Critical**; 319 yalnız şirket geneli — CSV sütunu; v1.4.8'de İP-15 satırlarıyla CSV'den yeniden sayıldı; `finance.manual-receipt.approve` satırı #1472'den gelir) |
 | `src/backend/GoymenERP.Api/Seed/identity-seed.json` | Mevcut 5 sistem rolü (§6) |
 | `docs/security/PERSONA_GRANT_MATRISI_KARTI_v0.md` | Kararlı persona eşlemeleri (SAT-D141…D205, SAT-D187…D197, ALS-D53…D73, K4) |
 | `docs/delivery/SATIS_ROL_YETKI_ONERISI_v1.md` | Satış önerisi (SAT-D230 ile onaylı satırlar) |
@@ -208,7 +217,7 @@ da gerekçedeki ek koşul) · `IK` = Critical; taslak vermez, bu rol yalnız ins
 kararlı çekirdek + öneri uzantısı. **ÖNERİ** = kararlarda persona kümesi yok. **IK** = Critical, insan kapısı. **YOK** =
 hiçbir role önerilmez.
 
-**Özet sayılar (CSV'den sayıldı; tren-8 envanter satırları dahil):** 327 izinden **307**'si en az bir role önerildi (`+` veya `K`); **20**'si hiçbir role önerilmedi (16'sı yalnız `IK` adayı taşır). Durum dağılımı: IK 16 · KARARLI 111 · KISMEN 13 · YOK 3 · ÖNERİ 184. Atama yapılmadı.
+**Özet sayılar (CSV'den sayıldı; İP-15 satırları dahil, `finance.manual-receipt.approve` #1472'den gelir):** 333 satırdan **307**'si en az bir role önerildi (`+` veya `K`); **26**'sı hiçbir role önerilmedi (16'sı yalnız `IK` adayı taşır). Durum dağılımı: IK 16 · KARARLI 111 · KISMEN 13 · YOK 9 · ÖNERİ 184. Atama yapılmadı.
 
 ## 1. Standart roller
 
@@ -262,7 +271,7 @@ bazında** atanır (§4).
 
 GM'nin sayısı yüksek kalır, çünkü ROL-D3 gereği her müdür onayının yedek onaycısıdır ve müdürlerin okumalarını taşır.
 
-### 2.2 Hiçbir role önerilmeyen izinler (20)
+### 2.2 Hiçbir role önerilmeyen izinler (26)
 
 | İzin | Neden / insan kapısı adayı |
 |---|---|
@@ -276,12 +285,13 @@ GM'nin sayısı yüksek kalır, çünkü ROL-D3 gereği her müdür onayının y
 | `counterparty.parties.tax-identity.approve` | Critical. Muhasebe Müdürü, yedeği GM; hazırlayandan farklı kişi. ROL-D44: rol paketine girer. |
 | `ai.email.send` | AI-D55/D56: kayda bağlı somut gönderimin insan onayı; hiçbir role öneri yok (29 Kasım C7 eki). |
 | `purchasing.unordered-service-control.decide` | ALS-D133: gerçek yetkili insan tarafından atanır; otomatik öneri yok (29 Kasım hizmet kabul eki). |
+| `settings.cost-centers.manage`, `settings.fixed-asset-classes.manage`, `organization.fixed-assets.manage`, `organization.employees.manage`, `finance.expense-claims.submit-own`, `finance.expense-claims.manage` | İP-15: kayıtlı, hiçbir role öneri yok; hangi role verileceği insan kararıdır (NEEDS-SINAN). |
 
 Kayıtta Critical olmayıp yalnız Sistem Yöneticisi'ne önerilen 5 ad: `settings.policies.publish-critical` (ROL-D22),
 `settings.login-rate-limit.manage`, `settings.segregation-of-duties.manage`, `settings.notification-retention.manage`,
 `identity.users.manage`.
 
-### 2.3 Matrisin tamamı (v1.4.7, CSV eşliği)
+### 2.3 Matrisin tamamı (v1.4.8, CSV eşliği)
 
 Yalnız öneri: izin ataması veya seed değişikliği değildir. `IK` insan kapısında adaydır.
 
@@ -709,16 +719,16 @@ Kayıtlı izinlerin eşlik tablosuna eklenmesidir. v1.4.6'da sekiz satırın rol
 | `finance.party-offsets.propose` | · | · | · | · | · | · | · | · | · | · | · | + | · | · | · | · | KARARLI | ROL-D51 (SINAN-CEVAP 7657376509 md.8 (Issue #1189, 12 Aralık 2026; FX-F1/FX-F3): Finans personeli önerir; hazırlayan ile onaylayan aynı kişi olamaz (servis zorlar). Rol taslağı kararıdır; grant insan kapısıdır ve Sinan'ın ilk atama paketine ayrıca açık onayını ister.) |
 | `finance.party-offsets.approve` | K | · | · | · | · | · | · | · | · | · | · | · | K | · | · | · | KARARLI | ROL-D51 (SINAN-CEVAP 7657376509 md.8 (Issue #1189, 12 Aralık 2026; FX-F1/FX-F3): Finans Müdürü onaylar, GM onaylarda üst yedektir (ROL-D35); hazırlayan onaylayamaz (servis zorlar). Rol taslağı kararıdır; grant insan kapısıdır ve Sinan'ın ilk atama paketine ayrıca açık onayını ister.) |
 
-### İP-15 ve E-35 envanter kayıtları (7 izin)
+### İP-15 envanter kayıtları (6 izin)
 
-Kayıtlı izinlerin eşlik tablosuna eklenmesidir (#1472 dersi). Hiçbir role öneri yazılmadı: hangi role verileceği insan
-kararıdır ve grant insan kapısıdır. Kayıtlı izin sayısı 334, Critical 17.
+İP-15 (#1471–#1500) kayıtlı izinlerinin eşlik tablosuna eklenmesidir (#1472 dersi). Hiçbir role öneri yazılmadı: hangi
+role verileceği insan kararıdır ve grant insan kapısıdır. `finance.manual-receipt.approve` satırı #1472'den gelir (kanonik
+metin orada). Kayıtlı izin sayısı 334, Critical 17.
 
 | İzin | GM | SAT | SATM | ALM | ALMM | OPM | DEPO | KNT | UPL | UOP | KAL | FIN | FINM | MUH | MUHM | SYS | Durum | Gerekçe |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | `finance.expense-claims.manage` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | YOK | İP-15 / FNS-D142 (Sinan #1189 7874130749, Finans çalışan adına girer; ASSUMPTION-IP15-EC-1 adı). Kayıtlıdır, kimseye grant edilmez; hangi role önerileceği insan kararıdır (NEEDS-SINAN). |
 | `finance.expense-claims.submit-own` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | YOK | İP-15 / FNS-D142: kendi masraf beyanını girme (ASSUMPTION-IP15-EC-1 adı). Kayıtlıdır, kimseye grant edilmez; hangi role önerileceği insan kararıdır (NEEDS-SINAN). |
-| `finance.manual-receipt.approve` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | YOK | E-35 / FNS-D210: kasa tahsilatının kayıt sonrası onayı. Kayıtlıdır, kimseye grant edilmez; hangi role önerileceği insan kararıdır (NEEDS-SINAN). |
 | `organization.employees.manage` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | YOK | İP-15 / FNS-D142 (Sinan #1189 7874130749): sade çalışan listesi. Kayıtlıdır, kimseye grant edilmez; hangi role önerileceği insan kararıdır (NEEDS-SINAN). |
 | `organization.fixed-assets.manage` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | YOK | İP-15 / FNS-D146: basit demirbaş kartı. Kayıtlıdır, kimseye grant edilmez; hangi role önerileceği insan kararıdır (NEEDS-SINAN). |
 | `settings.cost-centers.manage` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | YOK | İP-15 / FNS-D145: masraf merkezi (bölüm ve hat). Kayıtlıdır, kimseye grant edilmez; hangi role önerileceği insan kararıdır (NEEDS-SINAN). |

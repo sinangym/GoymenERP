@@ -128,6 +128,12 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                 });
 
             migrationBuilder.CreateIndex(
+                name: "IX_ExpenseClaimLines_CompanyId_ReceiptSha256",
+                schema: "finance",
+                table: "ExpenseClaimLines",
+                columns: new[] { "CompanyId", "ReceiptSha256" });
+
+            migrationBuilder.CreateIndex(
                 name: "IX_ExpenseClaimCommands_CompanyId_ClaimId_ActorId",
                 schema: "finance",
                 table: "ExpenseClaimCommands",
