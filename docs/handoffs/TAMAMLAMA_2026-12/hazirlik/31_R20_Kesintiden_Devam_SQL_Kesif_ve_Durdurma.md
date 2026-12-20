@@ -248,3 +248,7 @@ Sinan'ın kararı: işi kalmayan oturumlar kapatılsın; Orchestration ana koord
   - CI 50657470605'teki kırmızılar pin kategorisinde: recovery ve manifest (2140), RCSI 3133 (+2 SQL fact). Tren başında kapanacak.
   - PR'a genel açıklama yorumu yazıldı (7891350339). Kurala aykırı; uyarıldı.
   - #1501 tren-14 liste adayı.
+- [Ç] 17.41 UTC #1501 CI 50657470605 bitti (Finans beyanı):
+  - Gerçek hatalar yalnız pin kaynaklı: RCSI 3133, recovery ve manifest 2140.
+  - Bu hatalar yüzünden derleme, test, SQL ve OpenAPI işleri hiç koşmadı (skipped). Bu head'de kod testi kanıtı yok; kanıt tren başında alınacak.
+  - [İ] #1501 tren-14 listesine "CI kanıtı tren başında" notuyla girer.
