@@ -430,3 +430,9 @@ Sinan'ın kararı: işi kalmayan oturumlar kapatılsın; Orchestration ana koord
 - 20.03 [İ] Delta incelemesinin okuyabilmesi için dfd849c5'e tek seferlik push onayı verildi (f5585e3f'ten ileri, PR yok).
 - 20.03 [İ] OpenAPI ve OpenApiContractGenerationTests yeniden üretim eki tren oturumuna bildirildi.
 - 20.02 [Ç] Mikro: K1c onaylı ileri push 8a1cb9e9→7525cd88 (PR yok). Orchestration ls-remote ile doğruladı. K1d merge ve P3 turu yerelde başladı.
+- 20.03 [B] A: S16 yerel commit 377aea2a (2b8bb76b üstünde).
+  - P1-1: Sequence index+1 yapıldı. Gerçek SQL koşulamadı (konteynerde SQL yok); doğrulanmış sayılmadı.
+  - P1-2: taban max(talep toplamı, sevk) oldu; iptal/kapalı satır serbest bırakmasında da kullanılıyor. Kod 'Orchestration uygulama yorumu, dayanak R6 + K-04' diye etiketli.
+  - Withdraw P3'ü düzeltildi.
+  - Sales testleri 3369/0/0. SQL örneği yazılmadı.
+- 20.04 [İ] 377aea2a yerelde tutuluyor; S29 ve S30 cevabına kadar push yok. A3'ün bağlaması UX entegrasyon commit'inde; S16 ile UX entegrasyonu aynı trende girmeli (P2 şartı).
