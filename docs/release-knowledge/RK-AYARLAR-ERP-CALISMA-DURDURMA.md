@@ -18,11 +18,16 @@ kayıtlarını etkilemez.
 
 İki grubu birden etkileyen bir işlem (örneğin bankaya gelen müşteri tahsilatı hem banka hem cari) iki gruptan biri
 durdurulmuşsa reddedilir. Hesabın banka mı kasa mı olduğu seçilen işlemler (tahsilat, elle ödeme, masraf ödemesi, açılış
-bakiyesi) ikisinden biri durdurulmuşken de reddedilir. Aynı kural "Onaylarım" ekranından verilen onay ve retlerde de
-geçerlidir (örneğin stok durmuşken sayım onayı da durur). Reddedilen işlem "mutabakat grubu durduruldu" uyarısıyla döner,
+bakiyesi) ikisinden biri durdurulmuşken de reddedilir. Aynı kural "Onaylarım" ekranından verilen onaylarda da geçerlidir
+(örneğin stok durmuşken sayım onayı da durur). "Onaylarım"daki bir ret, aynı kaydın kendi ekranındaki ret düğmesiyle
+birebir aynı davranır: bakiye ya da stok yazmayan bir ret (ters kayıt önerisinin, açılış bakiyesinin, mal kabul
+partisinin, müşteri iadesinin reddi) grup durmuşken de iki yerden de verilebilir; kendi ters kaydını yazan ret (kasa
+tahsilatının ya da kaydedilmiş masraf ödemesinin reddi) ve sayım gibi onay ile reddin tek işlemde verildiği kararlar grup
+durmuşken iki yerden de durur. Kararın onay mı ret mi olduğu anlaşılamazsa onay gibi davranılır. Reddedilen işlem "mutabakat grubu durduruldu" uyarısıyla döner,
 uyarı hangi grubun durduğunu söyler ve hiçbir şey yazılmaz. Durdurulmuşken daha önce başarılı olmuş bir işlemin aynı
 istekle tekrar gönderilmesi de reddedilir; grup yeniden başlatılınca aynı istek ilk cevabını yeniden alır. Grupların
-durumu okunamazsa bu işlemler güvenli tarafta kalır ve "hizmet kullanılamıyor" cevabı döner. Raporlar ve listeler her
+durumu okunamazsa bu işlemler güvenli tarafta kalır ve genel "hizmet kullanılamıyor" cevabı döner; işlemi yapan modülde
+hiç yetkisi olmayan kişi de, grubun durduğunu öğrenmeden genel "erişim reddedildi" cevabını alır. Raporlar ve listeler her
 zaman açıktır. Durdurma yalnız ekrandan ve API'den gelen kayıtları keser; arka planda çalışan işler ve sistemler arası
 aktarımlar durdurmadan etkilenmez.
 

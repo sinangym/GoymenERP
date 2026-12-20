@@ -690,7 +690,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Re-fingerprinted for SINAN-CEVAP 7581557712: the #1293 A P2-1 service-line fact renamed (close/cancel the uninvoiced remainder), ordinal-sorted (a445c5fe… -> 080da16d…).
                 // Re-fingerprinted for #1293 B review 3 P1-1: +2 facts (rebuild/replay of held-back invoiced service quantities, the 52555 Down guard), ordinal-sorted (080da16d… -> bc538954…).
                 // Re-fingerprinted for KLN-D130 (#1189 7698644929): +2 facts (order rejection mark/resubmission round trip, the 52557 Down guard), ordinal-sorted (bc538954… -> 8f1b5c79…).
-                "8f1b5c794b8ea845c9d0908a634b458aa3378c777c07255a94a3389c48868320",
+                // Re-fingerprinted for İP-08 M3 review 3(A): +1 fact (the goods receipt batch approval refused and the rejection let
+                // through alike on its own endpoint and Onaylarım while Stock is stopped), ordinal-sorted (8f1b5c79… -> 08b2a720…).
+                "08b2a7203caa51ebb11959f0df9c60ab0d0b2ef9ec74bf3c1113002553be3fde",
 
             // sales
             // DEC-SAL-003: +3 SalesDeliveryScheduleSqlServerRelationalAcceptanceTests facts (16fa5110… -> 00189b7b…).

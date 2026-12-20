@@ -14,8 +14,12 @@ namespace GoymenERP.Api.SettingsRuntime;
 /// cash) is chosen in the request or in the draft, the command is listed under every kind it can move (NEEDS-SINAN #1189
 /// 7885736810 item 4 asks whether to narrow it).</item>
 /// <item><see cref="WorkDecisionKinds"/>: the "Onaylarım" decision endpoint (<c>DecideWorkApprovalV1</c>, <c>{kind}</c>
-/// route value) runs the owner's own command; approve AND reject of a kind follow the same groups (a cash receipt rejection
-/// writes the reversal on the decision day).</item>
+/// route value) runs the owner's own command. Its approve follows these groups; its reject follows
+/// <see cref="WorkDecisionRejectEndpoints"/>: the groups of the owner's own direct reject endpoint (review 3(A)). A reject
+/// that writes no reconciled balance (a reversal proposal, an opening balance, a goods receipt batch, a customer return) is
+/// therefore as open as its direct endpoint, while a cash receipt or recorded expense payment rejection (it writes its own
+/// reversal on the decision day) stays grouped. The direction comes from the request body's <c>approve</c>; an unreadable,
+/// ambiguous or missing direction takes the approve groups (fail closed).</item>
 /// <item><see cref="NotStopped"/>, <see cref="NotStoppedWorkDecisionKinds"/> and <see cref="NotStoppedModules"/>: every
 /// other write, with its reason. A test fails for any write endpoint or decision kind of the host found in none of these
 /// lists, so a new writer cannot stay open silently.</item>
@@ -107,8 +111,8 @@ public static class TransitionGroupWriteMapV1
         };
 
     /// <summary>
-    /// <c>DecideWorkApprovalV1</c> <c>{kind}</c> → groups. The same owner commands as the listed endpoints (the kind's
-    /// approve and reject both).
+    /// <c>DecideWorkApprovalV1</c> <c>{kind}</c> → the groups of its APPROVE (and of a request whose direction cannot be read).
+    /// The same owner commands as the listed endpoints. The reject direction: <see cref="WorkDecisionRejectEndpoints"/>.
     /// </summary>
     public static IReadOnlyDictionary<string, IReadOnlyList<string>> WorkDecisionKinds { get; } =
         new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal)
@@ -129,6 +133,34 @@ public static class TransitionGroupWriteMapV1
             [WorkDecisionHostV1.OpeningCost] = [S],
             [WorkDecisionHostV1.LogisticsCustomerReturn] = [S],
             [WorkDecisionHostV1.PurchaseGoodsReceiptBatch] = [S],
+        };
+
+    /// <summary>
+    /// Review 3(A): the direct endpoint whose reject the Onaylarım reject of a grouped kind runs (the same owner command), so
+    /// that both reject paths share one group set: the reject of a kind is refused exactly when its direct reject endpoint is.
+    /// A <see langword="null"/> value: the owner has no rejection for that kind (the Work host refuses a reject with 400 before
+    /// any write), so the approve groups stay. A <c>Decide…</c> endpoint carries approve and reject in one body; its groups are
+    /// the endpoint's (the guard does not read that endpoint's body), so the Onaylarım reject keeps them too.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string?> WorkDecisionRejectEndpoints { get; } =
+        new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            [WorkDecisionHostV1.ManualBankPayment] = null,
+            [WorkDecisionHostV1.ManualBankPaymentReversal] = "RejectFinanceManualBankPaymentReversalV1",
+            [WorkDecisionHostV1.ManualReceiptReversal] = "RejectFinanceManualReceiptReversalV1",
+            [WorkDecisionHostV1.CashReceipt] = "RejectFinanceCashReceiptV1",
+            [WorkDecisionHostV1.CreditMovement] = "DecideFinanceCreditMovementV1",
+            [WorkDecisionHostV1.ExpensePayment] = null,
+            [WorkDecisionHostV1.RecordedExpensePayment] = "RejectFinanceRecordedExpensePaymentV1",
+            [WorkDecisionHostV1.OpeningBalance] = "RejectFinanceOpeningBalanceV1",
+            [WorkDecisionHostV1.OpeningBalanceReversal] = "RejectFinanceOpeningBalanceReversalV1",
+            [WorkDecisionHostV1.InventoryStockCount] = "DecideInventoryStockCountV1",
+            [WorkDecisionHostV1.InventoryStockScrap] = "DecideInventoryStockScrapV1",
+            [WorkDecisionHostV1.InventoryTransferLoss] = "DecideInventoryTransferLossV1",
+            [WorkDecisionHostV1.InventoryTransferOverage] = "DecideInventoryTransferOverageV1",
+            [WorkDecisionHostV1.OpeningCost] = "DecideInventoryOpeningCostV1",
+            [WorkDecisionHostV1.LogisticsCustomerReturn] = "RejectLogisticsCustomerReturnV1",
+            [WorkDecisionHostV1.PurchaseGoodsReceiptBatch] = "RejectPurchaseGoodsReceiptBatchV1",
         };
 
     /// <summary>Decision kinds a stop never refuses, with the reason.</summary>
@@ -525,14 +557,33 @@ public static class TransitionGroupWriteMapV1
         };
 
     /// <summary>
-    /// The groups of a write: the decision endpoint's kind, or the endpoint name; an empty list when a stop never refuses it.
+    /// The groups of a write: the decision endpoint's kind (its reject direction per <see cref="WorkDecisionRejectEndpoints"/>;
+    /// <see cref="TransitionDecisionDirectionV1.Unknown"/> takes the approve groups), or the endpoint name; an empty list when
+    /// a stop never refuses it.
     /// </summary>
-    public static IReadOnlyList<string> GroupsOf(string? operationId, string? workDecisionKind = null)
+    public static IReadOnlyList<string> GroupsOf(string? operationId, string? workDecisionKind = null,
+        TransitionDecisionDirectionV1 direction = TransitionDecisionDirectionV1.Unknown)
     {
         if (operationId == WorkDecisionOperation)
-            return workDecisionKind is not null && WorkDecisionKinds.TryGetValue(workDecisionKind, out var kindGroups) ? kindGroups : [];
+        {
+            if (workDecisionKind is null || !WorkDecisionKinds.TryGetValue(workDecisionKind, out var kindGroups)) return [];
+            return direction == TransitionDecisionDirectionV1.Reject
+                && WorkDecisionRejectEndpoints.TryGetValue(workDecisionKind, out var rejectEndpoint) && rejectEndpoint is not null
+                    ? GroupsOf(rejectEndpoint)
+                    : kindGroups;
+        }
+
         return operationId is not null && Commands.TryGetValue(operationId, out var groups) ? groups : [];
     }
+
+    /// <summary>
+    /// True when the decision kind's reject is refused by fewer groups than its approve, i.e. the guard must read the request's
+    /// direction (it reads the body only then).
+    /// </summary>
+    public static bool RejectDiffers(string? operationId, string? workDecisionKind) =>
+        operationId == WorkDecisionOperation && workDecisionKind is not null
+        && WorkDecisionKinds.TryGetValue(workDecisionKind, out var approve)
+        && !GroupsOf(operationId, workDecisionKind, TransitionDecisionDirectionV1.Reject).SequenceEqual(approve, StringComparer.Ordinal);
 
     /// <summary>The permission-name prefix of the module that owns the command (for the 403-before-423 fence).</summary>
     public static string? OwnerPermissionPrefix(string? operationId, string? workDecisionKind, string? path)
@@ -551,4 +602,13 @@ public static class TransitionGroupWriteMapV1
             _ => null,
         } : null;
     }
+}
+
+/// <summary>The direction of an "Onaylarım" decision as the guard read it from the request body.</summary>
+public enum TransitionDecisionDirectionV1
+{
+    /// <summary>Not read, unreadable, ambiguous or absent: the approve groups apply (fail closed).</summary>
+    Unknown = 0,
+    Approve = 1,
+    Reject = 2,
 }

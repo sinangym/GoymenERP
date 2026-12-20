@@ -10,7 +10,7 @@ namespace GoymenERP.Api.IntegrationTests;
 /// İP-08 / M3 (#1189 7871442056 item 2, 7884088731) on a REAL SQL Server and the real host: an M1 reconciliation difference
 /// in the party (cari) group stops nothing while the automatic stop is off (the decided start); with it recorded on, the next
 /// report dated the business day and read by a holder of the stop name stops ONLY the party group, as the system and once
-/// (a reader without the name and a past or future report record nothing) — a party command is refused while a bank command, a stock
+/// (a reader without the name, and a past or future report showing the same difference, record nothing) — a party command is refused while a bank command, a stock
 /// command and the ledger (control-account rows) stay open. Every account, amount, party and grant is SENTETIK.
 /// </summary>
 public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelationalAcceptanceTests
@@ -56,14 +56,18 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         Assert.Equal(1, (await ReadReconciliationAsync(run, ReconciliationReader, CompanyA, today)).Summary.DifferenceCount);
         Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM settings.CompanyPolicyVersions"));
         await run.GrantAsync(ReconciliationReader, SettingsTransitionPermissionsV1.StopManage);
+        // Review B P3-5: the past and the future report SHOW the same party difference (the collection is dated 2026-11-20),
+        // read by a holder of the stop name with the automatic stop on, and still record nothing: only the date protects.
         foreach (var other in new[] { today.AddDays(-1), today.AddDays(1) })
         {
             var dated = await ReadReconciliationAsync(run, ReconciliationReader, CompanyA, other);
-            Assert.True(dated.Summary.DifferenceCount >= 0);
+            Assert.Equal(1, dated.Summary.DifferenceCount);
+            Assert.Equal([AccountingSubledgerKindsV1.Party], dated.Lines
+                .Where(line => line.Status == AccountingSubledgerReconciliationStatusesV1.Difference)
+                .Select(line => line.SubledgerKind).Distinct().ToArray());
+            Assert.Equal(0, await run.ScalarAsync<int>(
+                "SELECT COUNT(*) FROM settings.CompanyPolicyVersions WHERE PolicyKey LIKE N'transition.group-active.%'"));
         }
-
-        Assert.Equal(0, await run.ScalarAsync<int>(
-            "SELECT COUNT(*) FROM settings.CompanyPolicyVersions WHERE PolicyKey LIKE N'transition.group-active.%'"));
         var on = await ReadReconciliationAsync(run, ReconciliationReader, CompanyA, today);
         var view = (await stopper.GetFromJsonAsync<TransitionControlViewV1>(TransitionControlPath))!;
         var partyGroup = view.Groups.Single(group => group.Group == TransitionGroupsV1.Party);

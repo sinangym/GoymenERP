@@ -6677,7 +6677,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                  "$ref": "#/components/schemas/TransitionGroupStoppedProblemContract"
                 }
               }
             },
@@ -7389,7 +7389,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                  "$ref": "#/components/schemas/TransitionGroupStoppedProblemContract"
                 }
               }
             },
@@ -7757,7 +7757,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                  "$ref": "#/components/schemas/TransitionGroupStoppedProblemContract"
                 }
               }
             },
@@ -8125,7 +8125,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                  "$ref": "#/components/schemas/TransitionGroupStoppedProblemContract"
                 }
               }
             },
@@ -9593,7 +9593,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                  "$ref": "#/components/schemas/TransitionGroupStoppedProblemContract"
                 }
               }
             },
@@ -12314,7 +12314,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                  "$ref": "#/components/schemas/TransitionGroupStoppedProblemContract"
                 }
               }
             },
@@ -12689,7 +12689,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                  "$ref": "#/components/schemas/TransitionGroupStoppedProblemContract"
                 }
               }
             },
@@ -13856,7 +13856,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                  "$ref": "#/components/schemas/TransitionGroupStoppedProblemContract"
                 }
               }
             },
@@ -14231,7 +14231,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                  "$ref": "#/components/schemas/TransitionGroupStoppedProblemContract"
                 }
               }
             },
@@ -14606,7 +14606,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                  "$ref": "#/components/schemas/TransitionGroupStoppedProblemContract"
                 }
               }
             },
@@ -14981,7 +14981,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                  "$ref": "#/components/schemas/TransitionGroupStoppedProblemContract"
                 }
               }
             },
@@ -16304,7 +16304,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                  "$ref": "#/components/schemas/TransitionGroupStoppedProblemContract"
                 }
               }
             },
@@ -19934,7 +19934,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                  "$ref": "#/components/schemas/TransitionGroupStoppedProblemContract"
                 }
               }
             },
@@ -20538,7 +20538,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                  "$ref": "#/components/schemas/TransitionGroupStoppedProblemContract"
                 }
               }
             },
@@ -20913,7 +20913,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                  "$ref": "#/components/schemas/TransitionGroupStoppedProblemContract"
                 }
               }
             },
@@ -21288,7 +21288,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                  "$ref": "#/components/schemas/TransitionGroupStoppedProblemContract"
                 }
               }
             },
@@ -21654,7 +21654,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                  "$ref": "#/components/schemas/TransitionGroupStoppedProblemContract"
                 }
               }
             },
@@ -24243,7 +24243,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                  "$ref": "#/components/schemas/TransitionGroupStoppedProblemContract"
                 }
               }
             },
@@ -24847,7 +24847,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                  "$ref": "#/components/schemas/TransitionGroupStoppedProblemContract"
                 }
               }
             },
@@ -25222,7 +25222,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                  "$ref": "#/components/schemas/TransitionGroupStoppedProblemContract"
                 }
               }
             },
@@ -37478,7 +37478,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                  "$ref": "#/components/schemas/TransitionGroupStoppedProblemContract"
                 }
               }
             },
@@ -38555,7 +38555,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                  "$ref": "#/components/schemas/TransitionGroupStoppedProblemContract"
                 }
               }
             },
@@ -41910,7 +41910,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                  "$ref": "#/components/schemas/TransitionGroupStoppedProblemContract"
                 }
               }
             },
@@ -51355,7 +51355,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                  "$ref": "#/components/schemas/TransitionGroupStoppedProblemContract"
                 }
               }
             },
@@ -54158,7 +54158,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                  "$ref": "#/components/schemas/TransitionGroupStoppedProblemContract"
                 }
               }
             },
@@ -54896,7 +54896,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                  "$ref": "#/components/schemas/TransitionGroupStoppedProblemContract"
                 }
               }
             },
@@ -57247,7 +57247,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                  "$ref": "#/components/schemas/TransitionGroupStoppedProblemContract"
                 }
               }
             },
@@ -58645,7 +58645,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                  "$ref": "#/components/schemas/TransitionGroupStoppedProblemContract"
                 }
               }
             },
@@ -59877,7 +59877,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                  "$ref": "#/components/schemas/TransitionGroupStoppedProblemContract"
                 }
               }
             },
@@ -72177,7 +72177,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                  "$ref": "#/components/schemas/TransitionGroupStoppedProblemContract"
                 }
               }
             },
@@ -73234,7 +73234,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                  "$ref": "#/components/schemas/TransitionGroupStoppedProblemContract"
                 }
               }
             },
@@ -74173,7 +74173,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                  "$ref": "#/components/schemas/TransitionGroupStoppedProblemContract"
                 }
               }
             },
@@ -75112,7 +75112,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                  "$ref": "#/components/schemas/TransitionGroupStoppedProblemContract"
                 }
               }
             },
@@ -76041,7 +76041,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                  "$ref": "#/components/schemas/TransitionGroupStoppedProblemContract"
                 }
               }
             },
@@ -77001,7 +77001,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                  "$ref": "#/components/schemas/TransitionGroupStoppedProblemContract"
                 }
               }
             },
@@ -79215,7 +79215,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                  "$ref": "#/components/schemas/TransitionGroupStoppedProblemContract"
                 }
               }
             },
@@ -79594,7 +79594,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                  "$ref": "#/components/schemas/TransitionGroupStoppedProblemContract"
                 }
               }
             },
@@ -80461,7 +80461,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                  "$ref": "#/components/schemas/TransitionGroupStoppedProblemContract"
                 }
               }
             },
@@ -80835,7 +80835,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                  "$ref": "#/components/schemas/TransitionGroupStoppedProblemContract"
                 }
               }
             },
@@ -81554,7 +81554,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                  "$ref": "#/components/schemas/TransitionGroupStoppedProblemContract"
                 }
               }
             },
@@ -82905,7 +82905,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                  "$ref": "#/components/schemas/TransitionGroupStoppedProblemContract"
                 }
               }
             },
@@ -153829,7 +153829,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                  "$ref": "#/components/schemas/TransitionGroupStoppedProblemContract"
                 }
               }
             },
@@ -191599,7 +191599,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                  "$ref": "#/components/schemas/TransitionGroupStoppedProblemContract"
                 }
               }
             },
@@ -193301,7 +193301,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                  "$ref": "#/components/schemas/TransitionGroupStoppedProblemContract"
                 }
               }
             },
@@ -195876,7 +195876,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                  "$ref": "#/components/schemas/TransitionGroupStoppedProblemContract"
                 }
               }
             },
@@ -203332,7 +203332,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                  "$ref": "#/components/schemas/TransitionGroupStoppedProblemContract"
                 }
               }
             },
@@ -206089,7 +206089,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                  "$ref": "#/components/schemas/TransitionGroupStoppedProblemContract"
                 }
               }
             },
@@ -206468,7 +206468,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                  "$ref": "#/components/schemas/TransitionGroupStoppedProblemContract"
                 }
               }
             },
@@ -206872,7 +206872,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                  "$ref": "#/components/schemas/TransitionGroupStoppedProblemContract"
                 }
               }
             },
@@ -207261,7 +207261,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                  "$ref": "#/components/schemas/TransitionGroupStoppedProblemContract"
                 }
               }
             },
@@ -217171,7 +217171,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                  "$ref": "#/components/schemas/TransitionGroupStoppedProblemContract"
                 }
               }
             },
@@ -217632,7 +217632,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                  "$ref": "#/components/schemas/TransitionGroupStoppedProblemContract"
                 }
               }
             },
@@ -218966,7 +218966,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                  "$ref": "#/components/schemas/TransitionGroupStoppedProblemContract"
                 }
               }
             },
@@ -219452,7 +219452,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                  "$ref": "#/components/schemas/TransitionGroupStoppedProblemContract"
                 }
               }
             },
@@ -230051,7 +230051,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                  "$ref": "#/components/schemas/TransitionGroupStoppedProblemContract"
                 }
               }
             },
@@ -230442,7 +230442,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                  "$ref": "#/components/schemas/TransitionGroupStoppedProblemContract"
                 }
               }
             },
@@ -232619,7 +232619,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                  "$ref": "#/components/schemas/TransitionGroupStoppedProblemContract"
                 }
               }
             },
@@ -239162,7 +239162,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                  "$ref": "#/components/schemas/TransitionGroupStoppedProblemContract"
                 }
               }
             },
@@ -248134,7 +248134,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                  "$ref": "#/components/schemas/TransitionGroupStoppedProblemContract"
                 }
               }
             },
@@ -249902,7 +249902,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                  "$ref": "#/components/schemas/TransitionGroupStoppedProblemContract"
                 }
               }
             },
@@ -251747,7 +251747,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                  "$ref": "#/components/schemas/TransitionGroupStoppedProblemContract"
                 }
               }
             },
@@ -253413,7 +253413,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                  "$ref": "#/components/schemas/TransitionGroupStoppedProblemContract"
                 }
               }
             },
@@ -253810,7 +253810,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                  "$ref": "#/components/schemas/TransitionGroupStoppedProblemContract"
                 }
               }
             },
@@ -259645,7 +259645,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                  "$ref": "#/components/schemas/TransitionGroupStoppedProblemContract"
                 }
               }
             },
@@ -264637,7 +264637,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                  "$ref": "#/components/schemas/TransitionGroupStoppedProblemContract"
                 }
               }
             },
@@ -419959,6 +419959,55 @@
       },
       "TransitionGroupStateV1": {
         "type": "integer"
+      },
+      "TransitionGroupStoppedProblemContract": {
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "code",
+          "groups"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "correlationId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "groups": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "enum": [
+                "Party",
+                "Bank",
+                "Cash",
+                "Stock"
+              ],
+              "type": "string"
+            }
+          }
+        },
+        "description": "A stopped reconciliation group refused the write before the module (code transition_group_stopped). groups names the stopped group(s) of this write among Party, Bank, Cash and Stock, in that order; nothing was recorded and the Idempotency-Key was not consumed."
       },
       "TransitionGroupViewV1": {
         "required": [

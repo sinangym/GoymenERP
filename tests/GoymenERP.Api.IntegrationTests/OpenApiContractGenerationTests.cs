@@ -21647,6 +21647,15 @@ public sealed partial class OpenApiContractGenerationTests
                 ("status", "type:integer;format:int32"),
                 ("title", "type:string"),
                 ("type", "type:string")),
+            // İP-08 / M3 review A P3-2: the 423 of a stopped reconciliation group names the stopped group(s).
+            ["TransitionGroupStoppedProblemContract"] = ObjectSchema(["type", "title", "status", "detail", "code", "groups"],
+                ("code", "type:string"),
+                ("correlationId", "type:null|string"),
+                ("detail", "type:string"),
+                ("groups", "type:array;items:type:string"),
+                ("status", "type:integer;format:int32"),
+                ("title", "type:string"),
+                ("type", "type:string")),
             ["ManufacturingPlanAllocationShortfallV1"] = ObjectSchema(["companyId", "planId", "labelId", "productId", "labelVersion", "requestedKg", "availableKg", "missingKg", "freePositionCount"],
                 ("availableKg", "type:string"),
                 ("companyId", "type:string;format:uuid"),
@@ -23462,6 +23471,11 @@ public sealed partial class OpenApiContractGenerationTests
                 .GetProperty("properties").GetProperty(name).GetProperty("maxItems").GetInt32());
         }
 
+        var stoppedGroups = schemas.GetProperty("TransitionGroupStoppedProblemContract").GetProperty("properties").GetProperty("groups");
+        Assert.Equal(1, stoppedGroups.GetProperty("minItems").GetInt32());
+        Assert.Equal(GoymenERP.Modules.Settings.Application.Contracts.V1.TransitionGroupsV1.All.ToArray(),
+            stoppedGroups.GetProperty("items").GetProperty("enum").EnumerateArray().Select(value => value.GetString()!).ToArray());
+
         var problem = schemas.GetProperty("ErpProblemDetailsContract");
         Assert.Equal(
             ["code", "detail", "status", "title", "type"],
@@ -23929,7 +23943,9 @@ public sealed partial class OpenApiContractGenerationTests
             return;
         }
 
-        var expectedReference = statusCode == StatusCodes.Status409Conflict
+        var expectedReference = statusCode == StatusCodes.Status423Locked && IsTransitionGuarded(operationId)
+            ? "#/components/schemas/TransitionGroupStoppedProblemContract"
+            : statusCode == StatusCodes.Status409Conflict
             && operationId is ("ApproveManufacturingPlanV1" or "ReapproveManufacturingPlanV1")
             ? "#/components/schemas/ManufacturingPlanAllocationConflictProblemContract"
             : CombinedEndpointProblemResponses.TryGetValue(responseKey, out var endpointReference)

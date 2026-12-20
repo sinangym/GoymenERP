@@ -1052,9 +1052,32 @@ public static partial class ErpOpenApiContract
             }
         }
         // İP-08 / M3: a stopped reconciliation group refuses its commands before the handler (TransitionWriteStopMiddleware).
+        // Review A P3-2: the 423 body documents the stopped group(s) in "groups".
         if (GoymenERP.Api.SettingsRuntime.TransitionGroupWriteMapV1.Commands.ContainsKey(operation.OperationId ?? string.Empty)
             || operation.OperationId == GoymenERP.Api.SettingsRuntime.TransitionGroupWriteMapV1.WorkDecisionOperation)
         {
+            var document = context.Document ?? throw new InvalidOperationException("The OpenAPI document is not available.");
+            document.Components ??= new OpenApiComponents();
+            document.Components.Schemas ??= new Dictionary<string, IOpenApiSchema>(StringComparer.Ordinal);
+            if (!document.Components.Schemas.ContainsKey(nameof(TransitionGroupStoppedProblemContract)))
+            {
+                var stoppedSchema = await context.GetOrCreateSchemaAsync(typeof(TransitionGroupStoppedProblemContract),
+                    cancellationToken: cancellationToken);
+                if (stoppedSchema.Properties?.TryGetValue("groups", out var groupsSchema) != true
+                    || groupsSchema is not OpenApiSchema { Items: OpenApiSchema groupSchema } concreteGroups)
+                    throw new InvalidOperationException("The transition 423 schema has no groups array.");
+                SetIntegerProperty(stoppedSchema, "status", nullable: false);
+                groupSchema.Type = JsonSchemaType.String;
+                groupSchema.Enum = GoymenERP.Modules.Settings.Application.Contracts.V1.TransitionGroupsV1.All
+                    .Select(group => (System.Text.Json.Nodes.JsonNode)System.Text.Json.Nodes.JsonValue.Create(group)!)
+                    .ToList();
+                concreteGroups.MinItems = 1;
+                stoppedSchema.Description = "A stopped reconciliation group refused the write before the module "
+                    + "(code transition_group_stopped). groups names the stopped group(s) of this write among Party, Bank, "
+                    + "Cash and Stock, in that order; nothing was recorded and the Idempotency-Key was not consumed.";
+                document.Components.Schemas[nameof(TransitionGroupStoppedProblemContract)] = stoppedSchema;
+            }
+
             operation.Responses["423"] = new OpenApiResponse
             {
                 Description = "A reconciliation group of this command is stopped for the selected company; nothing was recorded.",
@@ -1062,7 +1085,7 @@ public static partial class ErpOpenApiContract
                 {
                     ["application/problem+json"] = new OpenApiMediaType
                     {
-                        Schema = new OpenApiSchemaReference(nameof(ErpProblemDetailsContract), context.Document, externalResource: null),
+                        Schema = new OpenApiSchemaReference(nameof(TransitionGroupStoppedProblemContract), document, externalResource: null),
                     },
                 },
             };
@@ -2134,6 +2157,24 @@ public sealed class ErpProblemDetailsContract
     public string? CorrelationId { get; init; }
 
     public ErpVersionConflictContract? Conflict { get; init; }
+}
+
+// Documentation only (review A P3-2): the 423 TransitionWriteStopMiddleware writes; ErpProblemDetailsContract plus "groups".
+public sealed class TransitionGroupStoppedProblemContract
+{
+    public required string Type { get; init; }
+
+    public required string Title { get; init; }
+
+    public required int Status { get; init; }
+
+    public required string Detail { get; init; }
+
+    public required string Code { get; init; }
+
+    public string? CorrelationId { get; init; }
+
+    public required IReadOnlyList<string> Groups { get; init; }
 }
 
 public sealed class ErpCodeLessProblemDetailsContract

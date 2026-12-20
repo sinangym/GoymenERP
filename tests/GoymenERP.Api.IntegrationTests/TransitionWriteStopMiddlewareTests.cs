@@ -18,8 +18,10 @@ namespace GoymenERP.Api.IntegrationTests;
 /// İP-08 / M3 (#1189 7884088731): the single write guard on a minimal host whose endpoints carry real operation names —
 /// a stopped group refuses only its own commands (423 naming the group); other groups, invoices and the ledger stay open; a
 /// command of two groups is refused while either is stopped; another company is untouched; an unreadable switch refuses only
-/// a mapped write (code-less 503); the same Idempotency-Key is refused while stopped without reaching the handler and
-/// reaches it unchanged after the restart. A real-host fact checks the one table against the application's endpoints.
+/// a mapped write (a 503 without the guard's code; the real host's problem writer adds its generic one); the Onaylarım
+/// reject follows its direct reject endpoint's groups, read from the body and fail closed; the same Idempotency-Key is
+/// refused while stopped without reaching the handler and reaches it unchanged after the restart. A real-host fact checks
+/// the one table against the application's endpoints.
 /// </summary>
 public sealed class TransitionWriteStopMiddlewareTests
 {
@@ -101,19 +103,126 @@ public sealed class TransitionWriteStopMiddlewareTests
     {
         await using var host = await StartAsync();
         host.Switches.Stop(CompanyA, TransitionGroupsV1.Stock);
-        foreach (var decision in new[] { "approve", "reject" })
+        foreach (var approve in new[] { true, false })
         {
-            await AssertStoppedAsync(await host.DecideAsync("inventory.stock-count.v1", CompanyA, decision), [TransitionGroupsV1.Stock]);
-            await AssertStoppedAsync(await host.DecideAsync("purchasing.goods-receipt-batch.v1", CompanyA, decision), [TransitionGroupsV1.Stock]);
-            await AssertWroteAsync(await host.DecideAsync("finance.credit-movement.v1", CompanyA, decision), "bank kind while stock stopped");
-            await AssertWroteAsync(await host.DecideAsync("sales.order-draft.v1", CompanyA, decision), "commercial kind");
-            await AssertWroteAsync(await host.DecideAsync("unknown.kind.v1", CompanyA, decision), "unknown kind reaches the owner refusal");
+            // A Decide… owner endpoint carries both directions: the Onaylarım reject keeps its groups too.
+            await AssertStoppedAsync(await host.DecideAsync("inventory.stock-count.v1", CompanyA, approve), [TransitionGroupsV1.Stock]);
+            await AssertWroteAsync(await host.DecideAsync("finance.credit-movement.v1", CompanyA, approve), "bank kind while stock stopped");
+            await AssertWroteAsync(await host.DecideAsync("sales.order-draft.v1", CompanyA, approve), "commercial kind");
+            await AssertWroteAsync(await host.DecideAsync("unknown.kind.v1", CompanyA, approve), "unknown kind reaches the owner refusal");
         }
 
         host.Switches.Stop(CompanyA, TransitionGroupsV1.Cash);
-        await AssertStoppedAsync(await host.DecideAsync("finance.cash-receipt.v1", CompanyA, "reject"), [TransitionGroupsV1.Cash]);
-        await AssertStoppedAsync(await host.DecideAsync("finance.manual-bank-payment.v1", CompanyA, "approve"), [TransitionGroupsV1.Cash]);
-        await AssertWroteAsync(await host.DecideAsync("inventory.stock-count.v1", CompanyB, "approve"), "company B");
+        await AssertStoppedAsync(await host.DecideAsync("finance.cash-receipt.v1", CompanyA, false), [TransitionGroupsV1.Cash]);
+        await AssertStoppedAsync(await host.DecideAsync("finance.manual-bank-payment.v1", CompanyA, true), [TransitionGroupsV1.Cash]);
+        await AssertWroteAsync(await host.DecideAsync("inventory.stock-count.v1", CompanyB, true), "company B");
+    }
+
+    [Fact]
+    public async Task An_Onaylarim_reject_that_writes_no_balance_is_as_open_as_its_direct_reject_and_an_unreadable_direction_fails_closed()
+    {
+        await using var host = await StartAsync();
+        host.Switches.Stop(CompanyA, TransitionGroupsV1.Stock);
+        host.Switches.Stop(CompanyA, TransitionGroupsV1.Party);
+        const string batch = "purchasing.goods-receipt-batch.v1";
+        await AssertStoppedAsync(await host.DecideAsync(batch, CompanyA, true), [TransitionGroupsV1.Stock]);
+        var reject = DecisionBody(false);
+        await AssertWroteAsync(await host.DecideAsync(batch, CompanyA, reject), "goods receipt batch reject");
+        // The endpoint reads the same, whole body after the guard read it.
+        Assert.Contains($"decision|{batch}|{reject}", host.Handled);
+        foreach (var kind in new[] { "finance.manual-receipt-reversal.v1", "finance.opening-balance.v1", "finance.opening-balance-reversal.v1",
+                     "finance.manual-bank-payment-reversal.v1" })
+        {
+            await AssertStoppedAsync(await host.DecideAsync(kind, CompanyA, true), [TransitionGroupsV1.Party]);
+            await AssertWroteAsync(await host.DecideAsync(kind, CompanyA, false), kind + " reject");
+        }
+
+        await AssertWroteAsync(await host.DecideAsync("logistics.customer-return.v1", CompanyA, false), "customer return reject");
+        await AssertWroteAsync(await host.DecideAsync(batch, CompanyA, "{\"Approve\":false,\"expectedVersion\":\"1\"}"), "case-insensitive");
+
+        // Fail closed: anything but exactly one literal false approve takes the approve groups.
+        foreach (var body in new[]
+                 {
+                     "{\"approve\":false,\"approve\":true}", "{\"approve\":false,\"Approve\":false}", "{\"approve\":\"false\"}",
+                     "{\"approve\":0}", "{\"approve\":null}", "{\"expectedVersion\":\"1\"}", "[{\"approve\":false}]", "{\"approve\":false",
+                     "{\"approve\":false} trailing", "{\"approve\":false /* c */}", "",
+                     "{\"approve\":false,\"reason\":\"" + new string('x', TransitionWriteStopMiddleware.DecisionBodyLimitBytes) + "\"}",
+                 })
+        {
+            await AssertStoppedAsync(await host.DecideAsync(batch, CompanyA, body), [TransitionGroupsV1.Stock]);
+        }
+
+        await AssertStoppedAsync(await host.DecideAsync(batch, CompanyA, reject, "text/plain"), [TransitionGroupsV1.Stock]);
+        Assert.Equal(1, host.Handled.Count(handled => handled.StartsWith($"decision|{batch}|", StringComparison.Ordinal)
+            && handled != $"decision|{batch}|{reject}"));
+    }
+
+    [Fact]
+    public void Every_Onaylarim_reject_is_refused_by_exactly_the_groups_of_its_direct_reject_endpoint()
+    {
+        var kinds = TransitionGroupWriteMapV1.WorkDecisionKinds;
+        var rejects = TransitionGroupWriteMapV1.WorkDecisionRejectEndpoints;
+        Assert.Equal(kinds.Keys.Order(StringComparer.Ordinal), rejects.Keys.Order(StringComparer.Ordinal));
+        foreach (var (kind, endpoint) in rejects)
+        {
+            var reject = TransitionGroupWriteMapV1.GroupsOf(TransitionGroupWriteMapV1.WorkDecisionOperation, kind,
+                TransitionDecisionDirectionV1.Reject);
+            var approve = TransitionGroupWriteMapV1.GroupsOf(TransitionGroupWriteMapV1.WorkDecisionOperation, kind,
+                TransitionDecisionDirectionV1.Approve);
+            Assert.Equal(kinds[kind], approve);
+            Assert.Equal(kinds[kind], TransitionGroupWriteMapV1.GroupsOf(TransitionGroupWriteMapV1.WorkDecisionOperation, kind));
+            if (endpoint is null)
+            {
+                Assert.Equal(approve, reject);
+                continue;
+            }
+
+            Assert.True(TransitionGroupWriteMapV1.Commands.ContainsKey(endpoint) || TransitionGroupWriteMapV1.NotStopped.ContainsKey(endpoint),
+                endpoint);
+            Assert.Equal(TransitionGroupWriteMapV1.GroupsOf(endpoint), reject);
+            Assert.All(reject, group => Assert.Contains(group, approve));
+        }
+
+        // Pinned: the rejects that write no reconciled balance are open on both paths; the ones that book a reversal are not.
+        var expected = new Dictionary<string, string[]>(StringComparer.Ordinal)
+        {
+            ["finance.manual-bank-payment.v1"] = [TransitionGroupsV1.Bank, TransitionGroupsV1.Cash, TransitionGroupsV1.Party],
+            ["finance.manual-bank-payment-reversal.v1"] = [],
+            ["finance.manual-receipt-reversal.v1"] = [],
+            ["finance.cash-receipt.v1"] = [TransitionGroupsV1.Party, TransitionGroupsV1.Cash],
+            ["finance.credit-movement.v1"] = [TransitionGroupsV1.Bank],
+            ["finance.expense-payment.v1"] = [TransitionGroupsV1.Bank, TransitionGroupsV1.Cash],
+            ["finance.recorded-expense-payment.v1"] = [TransitionGroupsV1.Bank, TransitionGroupsV1.Cash],
+            ["finance.opening-balance.v1"] = [],
+            ["finance.opening-balance-reversal.v1"] = [],
+            ["inventory.stock-count.v1"] = [TransitionGroupsV1.Stock],
+            ["inventory.stock-scrap.v1"] = [TransitionGroupsV1.Stock],
+            ["inventory.transfer-loss.v1"] = [TransitionGroupsV1.Stock],
+            ["inventory.transfer-overage.v1"] = [TransitionGroupsV1.Stock],
+            ["inventory.opening-cost.v1"] = [TransitionGroupsV1.Stock],
+            ["logistics.customer-return.v1"] = [],
+            ["purchasing.goods-receipt-batch.v1"] = [],
+        };
+        Assert.Equal(expected.Keys.Order(StringComparer.Ordinal), kinds.Keys.Order(StringComparer.Ordinal));
+        Assert.All(expected, entry => Assert.Equal(entry.Value, TransitionGroupWriteMapV1.GroupsOf(
+            TransitionGroupWriteMapV1.WorkDecisionOperation, entry.Key, TransitionDecisionDirectionV1.Reject).ToArray()));
+        Assert.All(expected, entry => Assert.Equal(entry.Value.Length != kinds[entry.Key].Count,
+            TransitionGroupWriteMapV1.RejectDiffers(TransitionGroupWriteMapV1.WorkDecisionOperation, entry.Key)));
+        Assert.False(TransitionGroupWriteMapV1.RejectDiffers("RejectPurchaseGoodsReceiptBatchV1", "purchasing.goods-receipt-batch.v1"));
+    }
+
+    [Fact]
+    public void The_decision_direction_is_a_reject_only_for_exactly_one_literal_false_approve()
+    {
+        static TransitionDecisionDirectionV1 Of(string body) =>
+            TransitionWriteStopMiddleware.DecisionDirectionOf(System.Text.Encoding.UTF8.GetBytes(body));
+        Assert.Equal(TransitionDecisionDirectionV1.Reject, Of("{\"expectedVersion\":\"1\",\"approve\":false,\"reason\":\"r\"}"));
+        Assert.Equal(TransitionDecisionDirectionV1.Reject, Of("{\"APPROVE\":false}"));
+        Assert.Equal(TransitionDecisionDirectionV1.Reject, Of("{\"appr\\u006fve\":false}"));
+        Assert.Equal(TransitionDecisionDirectionV1.Approve, Of("{\"approve\":true}"));
+        foreach (var unknown in new[] { "{\"approve\":false,\"APPROVE\":false}", "{\"approve\":\"false\"}", "{}", "null", "false",
+                     "{\"nested\":{\"approve\":false}}", "{\"approve\":false", "\u0000" })
+            Assert.Equal(TransitionDecisionDirectionV1.Unknown, Of(unknown));
     }
 
     [Fact]
@@ -216,6 +325,9 @@ public sealed class TransitionWriteStopMiddlewareTests
         }
     }
 
+    private static string DecisionBody(bool approve) =>
+        "{\"expectedVersion\":\"1\",\"approve\":" + (approve ? "true" : "false") + ",\"reason\":\"SENTETIK karar\"}";
+
     private static async Task AssertStoppedAsync(HttpResponseMessage response, string[] groups)
     {
         using (response)
@@ -280,9 +392,10 @@ public sealed class TransitionWriteStopMiddlewareTests
             app.MapGet(path, () => Results.Text("read")).WithName(operation + "Read");
         }
 
-        app.MapPost("/api/v1/work/decisions/{kind}/{id:guid}", (string kind) =>
+        app.MapPost("/api/v1/work/decisions/{kind}/{id:guid}", async (string kind, HttpContext context) =>
         {
-            handled.Enqueue("decision|" + kind);
+            using var reader = new StreamReader(context.Request.Body);
+            handled.Enqueue($"decision|{kind}|{await reader.ReadToEndAsync()}");
             return Results.Text("wrote");
         }).WithName(TransitionGroupWriteMapV1.WorkDecisionOperation);
 
@@ -302,10 +415,13 @@ public sealed class TransitionWriteStopMiddlewareTests
             return SendAsync(request, company, key, user);
         }
 
-        public Task<HttpResponseMessage> DecideAsync(string kind, Guid company, string decision) =>
+        public Task<HttpResponseMessage> DecideAsync(string kind, Guid company, bool approve) =>
+            DecideAsync(kind, company, DecisionBody(approve));
+
+        public Task<HttpResponseMessage> DecideAsync(string kind, Guid company, string body, string mediaType = "application/json") =>
             SendAsync(new HttpRequestMessage(HttpMethod.Post, $"/api/v1/work/decisions/{kind}/{Guid.NewGuid():D}")
             {
-                Content = new StringContent("{\"decision\":\"" + decision + "\"}", System.Text.Encoding.UTF8, "application/json"),
+                Content = new StringContent(body, System.Text.Encoding.UTF8, mediaType),
             }, company, null, null);
 
         private Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, Guid? company, string? key, string? user)
