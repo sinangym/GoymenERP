@@ -295,3 +295,9 @@ Ayrıntı `hazirlik/31` §14; merkezi tablo `hazirlik/KOORDINASYON_DURUM.md`.
 ### Ek — 20 Aralık 2026 ~14.25 UTC (seçenek kartı) — Finans AG-058-54 incelemeye aktarım
 
 - "Yama mesajla (Önerilen)": push/PR yok; yerel baş 147dc679 (ağaç 7294acc5) iki bağımsız inceleyiciye format-patch ile gider, ağaç eşleşmesi doğrulanır.
+
+### Ek — 20 Aralık 2026 ~14.50 UTC (seçenek kartları) — İP-17 K1c Mikro aktarımı
+
+- Hazırla adımında makbuz okuma izni yoksa: "Olduğu gibi (Önerilen)". İstek bütünüyle reddedilir (403); rol okuma iznini içermelidir.
+- Kodsuz Hazır fiş (7885362903): "Gerekçeyle beklesin (Önerilen)". Fiş "Cari rolü belirsiz" gerekçesiyle Kuyruk'ta bekler; kural ya da eşleme tanımlanınca yeniden değerlendirilir.
+- Hesap kodu eksikliği: "Ekran yok, süreçte (Önerilen)". Kod muhasebe paket sürecinde tamamlanır; fiş gerekçesiyle bekler; yeni ekran yok.

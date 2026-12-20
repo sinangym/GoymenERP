@@ -9,7 +9,7 @@ Orchestration tutar. Son güncelleme 20 Aralık 2026 ~14.15 UTC. Sınır: toplam
 | #1477 | a0bd4214 | açık | — | R10 tekil onay | — |
 | #1497 | 72e9a355 | açık | tam ×2 (72e9a355) | R10 tekil onay | — |
 | #1499 | 6e0e1487 | açık | — | üç seçimin kart dayanağı yok | — |
-| K1c dalı | 6c5e2bde | uzakta, PR yok | — | 2 tam K3 inceleme; 3 NEEDS-SINAN adayı | #1499 |
+| K1c dalı | 6c5e2bde | uzakta, PR yok | — | kodsuz fiş bekletme değişikliği + 2 tam K3 inceleme (14.50 kararları) | #1499 |
 | #1500 | a6256a6f | CI kırmızı | fark ×2 (fff772dc..a6256a6f) | finance.txt sınıf adı kökü | — |
 | #1501 | 8790547a (yerel cc4df497) | taslak | fark ×2 (442ece2d→cc4df497, ağaç eşleşti) | pin, RCSI, P3; tren adayında | karar 13 |
 | #1502 | e75510a2 | CI iptal (C-01, C006) | tam: A 6430716257; B bekleniyor | ölçüm geldi; 3(A) düzeltme turu + 2 K3 inceleme | NEEDS-SINAN 7885736810 m.4 |
