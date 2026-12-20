@@ -2500,16 +2500,28 @@ public sealed partial class SalesDraftServiceTests
 
         public List<RemainderChangeFacts> RemainderChanges { get; } = [];
 
+        /// <summary>S15: how many remainder approvals reached the release callback (the store's same-transaction hook).</summary>
+        public int RemainderReleaseTransactions { get; private set; }
+
         public async Task<SalesDraftStateResult?> ChangeRemainderAsync(SalesDraftWriteEnvelope envelope, string requestHash, string commandName,
             Guid draftId, Func<SalesOrderDraft, DateTimeOffset, RemainderChangeFacts> mutate, SalesDraftStateAudit audit,
-            Func<SalesOrderDraft, CancellationToken, Task> beforeWrite, CancellationToken cancellationToken = default)
+            Func<SalesOrderDraft, CancellationToken, Task> beforeWrite, CancellationToken cancellationToken = default,
+            Func<SalesOrderDraft, System.Data.IDbTransaction, CancellationToken, Task>? withinTransaction = null)
         {
             if (!SalesDraftCommands.IsRemainderCommand(commandName)) throw new ArgumentException("wrong command", nameof(commandName));
+            if (withinTransaction is not null && commandName != SalesDraftCommands.ApproveRemainderChangeV1)
+                throw new ArgumentException("only an approval releases", nameof(withinTransaction));
             RemainderChangeFacts? recorded = null;
             var draft = _drafts.SingleOrDefault(candidate => candidate.Id == draftId);
             var result = await UpdateDraftStateAsyncCore(envelope, requestHash, commandName, draftId,
                 (target, now) => recorded = mutate(target, now), audit,
-                token => beforeWrite(draft!, token), cancellationToken);
+                token => beforeWrite(draft!, token), cancellationToken,
+                withinTransaction: withinTransaction is null ? null : async (target, _, token) =>
+                {
+                    RemainderReleaseTransactions++;
+                    using var transaction = new SyntheticStateTransaction();
+                    await withinTransaction(target, transaction, token);
+                });
             if (recorded is not null) RemainderChanges.Add(recorded);
             return result;
         }

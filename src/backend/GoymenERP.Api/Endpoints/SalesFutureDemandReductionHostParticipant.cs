@@ -15,6 +15,8 @@ namespace GoymenERP.Api.Endpoints;
 /// then ALL purchase line locks in ascending order before asking Inventory to reduce any line. Inventory's writes enlist in
 /// the exact Sales transaction; only the Sales caller commits or rolls back. No extra Inventory permission or idempotency
 /// record is introduced. An earlier terminal refusal cannot hide a later unreadable source or concurrent change.
+/// S15 (Sinan, 20 Dec 2026; AG-058-41): an approved remainder change of a partly delivered line reaches the same host under the
+/// approve name; the order may still be on its first approved revision, so revision 0 is admitted (only a negative one refuses).
 /// </summary>
 public sealed class SalesFutureDemandReductionHostParticipant(
     ISalesOrderLineSerializationLockBinderV1 salesLineLocks,
@@ -31,7 +33,7 @@ public sealed class SalesFutureDemandReductionHostParticipant(
         ArgumentNullException.ThrowIfNull(request);
         cancellationToken.ThrowIfCancellationRequested();
         if (transaction is not DbTransaction { Connection: { State: ConnectionState.Open } connection } dbTransaction
-            || request.OrderId == Guid.Empty || request.Revision < 1 || request.Lines is null || request.Lines.Count == 0
+            || request.OrderId == Guid.Empty || request.Revision < 0 || request.Lines is null || request.Lines.Count == 0
             || request.Lines.Any(line => line is null || line.OrderLineId == Guid.Empty || line.ProductId == Guid.Empty
                 || string.IsNullOrWhiteSpace(line.ProductVersion) || line.DemandUnitId == Guid.Empty
                 || !InventoryFutureAllocationTextV1.TryNonNegativeQuantity(line.NewOpenQuantityText, out _))

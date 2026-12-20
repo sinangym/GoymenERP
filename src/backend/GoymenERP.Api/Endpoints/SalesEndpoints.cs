@@ -512,7 +512,7 @@ public static partial class SalesEndpoints
         MapRemainderChangeCommand(drafts);
         MapRemainderDecisionCommand(drafts, "approval", "ApproveSalesOrderDraftRemainderChangeV1", allowReason: false,
             (service, id, changeNo, body, metadata, cancellationToken) =>
-                service.ApproveRemainderChangeAsync(id, changeNo, body, metadata, cancellationToken));
+                service.ApproveRemainderChangeAsync(id, changeNo, body, metadata, cancellationToken), releasesFutureDemand: true);
         MapRemainderDecisionCommand(drafts, "rejection", "RejectSalesOrderDraftRemainderChangeV1", allowReason: true,
             (service, id, changeNo, body, metadata, cancellationToken) =>
                 service.RejectRemainderChangeAsync(id, changeNo, body, metadata, cancellationToken));
@@ -617,9 +617,9 @@ public static partial class SalesEndpoints
             .AllowsEmptyErpBadRequestBody()
             .ProducesErpUnsupportedMediaType()
             .ProducesErpCodeLessNotFound()
+            // S15 (SAT-D314): an allocation no longer refuses the request; sales_remainder_blocked is not answered any more.
             .ProducesErpConflict(SalesDraftProblemCodesV1.VersionConflict, SalesDraftProblemCodesV1.StateConflict,
-                SalesDraftProblemCodesV1.RemainderBlocked, SalesDraftProblemCodesV1.SameKeyPayloadMismatch,
-                SalesDraftProblemCodesV1.ConcurrentChange)
+                SalesDraftProblemCodesV1.SameKeyPayloadMismatch, SalesDraftProblemCodesV1.ConcurrentChange)
             .ProducesErpUnprocessableEntity("validation_failed")
             .ProducesErpServiceUnavailable()
             .ProducesErpAuthenticatedProblems();
@@ -627,7 +627,7 @@ public static partial class SalesEndpoints
 
     private static void MapRemainderDecisionCommand(RouteGroupBuilder drafts, string segment, string name, bool allowReason,
         Func<ISalesDraftService, Guid, int, SalesDraftRemainderDecisionRequest, SalesCommandMetadata, CancellationToken,
-            Task<SalesOrderDraftResponse>> command)
+            Task<SalesOrderDraftResponse>> command, bool releasesFutureDemand = false)
     {
         drafts.MapPost($"/{{id:guid}}/remainder-changes/{{changeNo:int:min(1)}}/{segment}", async (
             Guid id,
@@ -663,17 +663,22 @@ public static partial class SalesEndpoints
                 metadata => command(service, id, changeNo, body, metadata, cancellationToken), idempotencyKey);
         })
             .WithName(name)
-            .WithIdempotencyContract(SalesDraftApiV1.StateCommandStatus, StatusCodes.Status409Conflict)
+            .WithIdempotencyContract([SalesDraftApiV1.StateCommandStatus, StatusCodes.Status409Conflict,
+                // S15 delta review A: the owner's release_selection_invalid is the key's recorded 422, replayed under the same key.
+                .. releasesFutureDemand ? new[] { StatusCodes.Status422UnprocessableEntity } : []])
             .Accepts<SalesDraftRemainderDecisionRequest>("application/json")
             .Produces<SalesOrderDraftResponse>(SalesDraftApiV1.StateCommandStatus)
             .ProducesErpBadRequest("validation_failed", SalesDraftProblemCodesV1.CommandMetadataInvalid)
             .AllowsEmptyErpBadRequestBody()
             .ProducesErpUnsupportedMediaType()
             .ProducesErpCodeLessNotFound()
-            .ProducesErpConflict(SalesDraftProblemCodesV1.VersionConflict, SalesDraftProblemCodesV1.StateConflict,
-                SalesDraftProblemCodesV1.RemainderBlocked, SalesDraftProblemCodesV1.SameKeyPayloadMismatch,
-                SalesDraftProblemCodesV1.ConcurrentChange)
-            .ProducesErpUnprocessableEntity("validation_failed", SalesDraftProblemCodesV1.ApprovalReasonTooLong)
+            // S15 (AG-058-41): an approval releases the future supply in its own transaction, so the owner's codes survive it
+            // (the accepted revision's same participant); a rejection releases nothing. sales_remainder_blocked is gone (SAT-D314).
+            .ProducesErpConflict([SalesDraftProblemCodesV1.VersionConflict, SalesDraftProblemCodesV1.StateConflict,
+                SalesDraftProblemCodesV1.SameKeyPayloadMismatch, SalesDraftProblemCodesV1.ConcurrentChange,
+                .. releasesFutureDemand ? FutureDemandConflictCodes : []])
+            .ProducesErpUnprocessableEntity(["validation_failed", SalesDraftProblemCodesV1.ApprovalReasonTooLong,
+                .. releasesFutureDemand ? FutureDemandUnprocessableCodes : []])
             .ProducesErpServiceUnavailable()
             .ProducesErpAuthenticatedProblems();
     }

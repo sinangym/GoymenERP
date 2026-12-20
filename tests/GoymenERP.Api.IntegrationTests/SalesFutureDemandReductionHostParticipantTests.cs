@@ -47,6 +47,25 @@ public sealed class SalesFutureDemandReductionHostParticipantTests
     }
 
     [Fact]
+    public async Task S15_a_remainder_approval_on_the_first_approved_revision_zero_reaches_the_owner_and_a_negative_revision_does_not()
+    {
+        // S15 (AG-058-41): a partly delivered order approved once (revision 0) releases its reduced remainder too.
+        var world = new World();
+        await world.Host().ReduceForAcceptedRevisionAsync(world.Transaction, Request(Id(1)) with
+        {
+            Revision = 0, ReasonText = SalesOrderFutureDemandReductionTextsV1.RemainderChangeApproved,
+        });
+        var reduction = Assert.Single(world.Reductions);
+        Assert.Equal(SalesOrderFutureDemandReductionTextsV1.RemainderChangeApproved, reduction.Request.ReasonText);
+
+        var negative = new World();
+        var refused = await Assert.ThrowsAsync<SalesFutureAllocationReleaseException>(() =>
+            negative.Host().ReduceForAcceptedRevisionAsync(negative.Transaction, Request(Id(1)) with { Revision = -1 }));
+        Assert.False(refused.Terminal);
+        Assert.Empty(negative.Reductions);
+    }
+
+    [Fact]
     public async Task A_physical_only_line_still_reaches_the_owner_and_its_refusal_is_terminal()
     {
         var world = new World { OnReduce = _ => new InventoryAllocationException(409, InventoryFutureAllocationCodesV1.PhysicalReleaseUnavailable) };
