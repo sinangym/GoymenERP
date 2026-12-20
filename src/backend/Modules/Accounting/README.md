@@ -858,8 +858,10 @@ review B P3-5). Numara sahibi okuması yıl koşuluyla yapılır (yeni indeksin 
   #1189 kaydı açık (yalnız Sinan kapatır). Kural taslağıyla kaydedilmiş fatura dışı fişte kaynağın türünü etkin onaylı paket
   adlandıramıyorsa (`IAccountingMikroSourcePartyReaderV1` cevabında `KindNamed = false`) ve ne kuralda ne kayıt anındaki
   onaylı eşlemede cari rolünde satır yoksa fiş Hazır olmaz: `counterparty_role_undetermined` ile Kuyruk'ta bekler
-  (`resolution = account-plan`). Paket türü adlandırınca (ya da kural/eşleme cari satırını tanımlayınca) yeniden
-  değerlendirme (`…/reevaluation` ya da Hazırla adımı) satırı Hazır'a geçirir. Türü adlanan ama taraf sözleşmesi olmayan
+  (`resolution = account-plan`). Bu fişi Hazır'a geçiren tek yol, etkin onaylı paketin türü adlandırmasıdır; sonra yeniden
+  değerlendirme (`…/reevaluation` ya da Hazırla adımı) satırı Hazır'a geçirir. Kural fişin kaydedildiği onaylı taslaktır,
+  eşleme de kayıt anında yürürlükte olan onaylı sürümden okunur (`MappingRoleAt`); sonradan tanımlanan kural ya da
+  etkinleşen eşleme bu fişi değiştirmez (#K1c review A P3-1). Türü adlanan ama taraf sözleşmesi olmayan
   kaynak (gider ödemesi, transfer) ve kural taslağı olmayan fiş eskisi gibi değerlendirilir. Ekrandaki "kodsuz Hazır" uyarısı
   ve satır görünümündeki `warnings` alanı kaldırıldı. Not (#K1c review A P3-6): 6c5e2bde'deki
   `counterparty_not_verified` uyarısı görüntüleyenin yetkisine bağlıydı: cari okuma (`counterparty.parties.read`) yoksa kaynak
@@ -891,7 +893,25 @@ review B P3-5). Numara sahibi okuması yıl koşuluyla yapılır (yeni indeksin 
 Açık kalanlar:
 - `accounting.mikro-export.*` izinlerinin rol ataması (NEEDS-SINAN, insan kapısı); hiçbir OPEN-* kapanmaz.
 - NEEDS-SINAN #1189 7885362903: fatura dışı fişte cari satırının tanınması. Türü adlanamayan kaynak için seçenek kartı
-  kararıyla uygulandı (`counterparty_role_undetermined`, yukarıdaki karar notu); #1189 kaydı açık. Türü adlanan ve taraf
-  taşımayan (gider ödemesi, transfer) bir fişin, ne kuralda ne onaylı eşlemede cari sayılmayan 120/320 satırı cari kodu
-  olmadan gider. Kaynağı taraf taşıyan tahsilat ise kuralda cari rolü yoksa beklemeye alınır. Tedarikçi/gider ödemesi için
-  taraf veren Finance sözleşmesi yoktur.
+  kararıyla uygulandı (`counterparty_role_undetermined`, yukarıdaki karar notu); #1189 kaydı açık. **Türü adlanan, taraf
+  taşımayan fiş (koordinatör uygulama kararı 18.16; 14.50 kartının 2. maddesi ve R18-7'nin uygulaması; #1189 7885362903
+  kaydı açık):** kod bir satırın alacak/borç (120/320) hesabında olduğunu yalnız iki kaynaktan bilir: fişin kendi onaylı
+  kuralındaki `receivable`/`payable` anahtarı ya da asıl fişin kayıt anında yürürlükte olan onaylı fatura eşlemesindeki
+  `receivable`/`payable` hesabı (`AccountingMikroExportStoreV1.EvaluationContextAsync`, `IsCari`/`RoleOf`). Bu iki
+  kaynaktan biriyle tanınan satır her zaman cari satırıdır; gider ödemesi ve transferin kaynağı taraf taşımadığından fiş
+  `counterparty_unresolved` ile Kuyruk'ta bekler, kodsuz Hazır olmaz. Rolü çelişen satır (aynı hesap iki anahtarda ya da
+  satırlar farklı rolde) da `counterparty_unresolved` ile bekler. Unit testler
+  `A_named_expense_payment_whose_rule_names_a_receivable_line_waits_unresolved_and_never_goes_out_codeless`,
+  `A_named_expense_payment_whose_receivable_line_is_in_the_mapping_in_force_at_recording_waits_unresolved`,
+  `A_line_the_rule_names_both_receivable_and_payable_has_no_cari_role_and_waits_unresolved_even_with_a_party`; gerçek SQL
+  `A_named_expense_payment_with_a_rule_or_mapping_receivable_line_waits_unresolved_and_only_an_unnamed_line_goes_ready`.
+  **Bilinen sınır:** kalan boşluk yalnız **ne kuralda ne kayıt anındaki onaylı eşlemede olmayan** satırdır. Böyle bir
+  satır aktarım için yalnız "bir hesaptır"; türü adlanan, taraf taşımayan fişte bugün Hazır olur ve cari kodu olmadan
+  gider (unit `Known_limit_a_receivable_account_line_in_neither_the_rule_nor_the_approved_mapping_goes_ready_without_a_cari_code`,
+  aynı SQL fact'in son fişi). **Sinan kararı S27 (seçenek a; `claude/pano-kararlar-20261219` dalı
+  `docs/handoffs/TAMAMLAMA_2026-12/KARARLAR.md`, commit 958426ba):** 4 Ocak için kod değişmez; Muhasebe, hesap eşlemesini
+  onaylarken bütün 120/320 alt hesaplarını eşlemeye koyar ve boşluk bu açık süreçle kapanır; ne kuralda ne eşlemede olan
+  satırın durumu burada yazılı kalır. Kodla kapatmak ileride onaylı bir hesap sınıflama kaynağı ister (onaylı hesap planı
+  paketinde alacak/borç sınıfı gibi); bu ayrı bir karar konusudur. Hesap kodu önekinden tahmin yapılmaz. Kaynağı taraf taşıyan
+  tahsilat ise kuralda cari rolü yoksa beklemeye alınır. Tedarikçi/gider ödemesi için taraf veren Finance sözleşmesi
+  yoktur.

@@ -115,7 +115,9 @@ public static class AccountingMikroExportQueueReasonsV1
     /// İP-17 K1c (Sinan karar 2, seçenek kartı 20 Aralık 2026, NEEDS-SINAN #1189 7885362903): "Cari rolü belirsiz". A non-invoice
     /// journal posted from a source whose kind the active approved package cannot name, and on which no line carries the Cari
     /// role (neither its recorded rule nor the approved mapping in force when it was recorded): it never goes out without a
-    /// Cari code; it waits until the package names its kind (or a Cari line is defined) and a re-evaluation makes it Ready.
+    /// Cari code. The only way out is the active approved package naming its kind; a re-evaluation then makes it Ready. The rule
+    /// is the journal's recorded draft and the mapping is the version in force at recording, so a later rule or mapping does
+    /// not change it (#K1c review A P3-1).
     /// </summary>
     public const string CounterpartyRoleUndetermined = "counterparty_role_undetermined";
 

@@ -161,6 +161,55 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         await run.ExecuteAsync(guard);
     }
 
+    [SqlServerFact]
+    public async Task A_named_expense_payment_with_a_rule_or_mapping_receivable_line_waits_unresolved_and_only_an_unnamed_line_goes_ready()
+    {
+        // İP-17 K1c (koordinatör 18.16; 14.50 kartı madde 2, R18-7; #1189 7885362903 açık): with the real Finance reader and
+        // the source kind named an expense payment (no party contract), a line the journal's own rule or the approved mapping in
+        // force at recording names receivable/payable is a Cari line, so the fiş waits counterparty_unresolved.
+        await using var run = await Run.StartAsync(true);
+        await OpenVoucherPeriod(run);
+        var invoice = await PostedInvoiceAsync(run, Request(CompanyA));
+        var byRule = await SeedJournalAsync(run, invoice, Ip17bPurpose, DocumentDate, cari: false,
+            source: Guid.Parse("e0420000-0000-4000-8000-0000000017e1"));
+        await SeedNormalDraftAsync(run, byRule, AccountingPostingAccountMappingKeysV1.Receivable);
+        var byMapping = await SeedJournalAsync(run, invoice, Ip17bPurpose, DocumentDate, cari: true,
+            source: Guid.Parse("e0420000-0000-4000-8000-0000000017e2"));
+        await SeedNormalDraftAsync(run, byMapping, "sentetik-bank");
+        var conflicted = await SeedJournalAsync(run, invoice, Ip17bPurpose, DocumentDate, cari: false,
+            source: Guid.Parse("e0420000-0000-4000-8000-0000000017e3"));
+        await SeedNormalDraftAsync(run, conflicted, AccountingPostingAccountMappingKeysV1.Receivable);
+        await run.ExecuteAsync($"""
+            INSERT INTO accounting.NormalJournalDraftLines (CompanyId, DraftId, LineNumber, MappingKey, Side, AccountId, Amount)
+            SELECT CompanyId, DraftId, 3, N'{AccountingPostingAccountMappingKeysV1.Payable}', Side, AccountId, Amount
+            FROM accounting.NormalJournalDraftLines WHERE CompanyId = '{CompanyA:D}' AND DraftId = '{conflicted:D}' AND LineNumber = 2;
+            """);
+        // BİLİNEN SINIR (README, K1c "Açık kalanlar"; Sinan karar S27: no code change, the approved mapping holds every
+        // 120/320 sub-account by process): the invoice's receivable account, recorded before any approved mapping
+        // version was activated and named by no receivable/payable key in its rule, is only "an account" to the export.
+        var unnamed = await SeedJournalAsync(run, invoice, Ip17bPurpose, DocumentDate, cari: true,
+            source: Guid.Parse("e0420000-0000-4000-8000-0000000017e4"));
+        await run.ExecuteAsync($"""
+            UPDATE accounting.Journals SET RecordedAtUtc = DATEADD(day, -1, (SELECT MIN(ActivatedAtUtc)
+                FROM accounting.PostingAccountMappingVersions WHERE CompanyId = '{CompanyA:D}' AND ActivatedAtUtc IS NOT NULL))
+            WHERE CompanyId = '{CompanyA:D}' AND Id = '{unnamed:D}';
+            """);
+        await SeedNormalDraftAsync(run, unnamed, "sentetik-bank");
+
+        await using var export = MikroExportScope.WithKinds(run,
+            _ => GoymenERP.Modules.Accounting.Application.NormalJournalSourceKindsV1.RecordedExpensePayment);
+        await export.Service.SetOwnerAsync(new(Ip17bPurpose, "Erp", new(2026, 1, 1), "0", "SENTETIK sahip"), Key("k1c-named-owner"));
+        await export.Service.PrepareAsync(null, Key("k1c-named-prepare"));
+
+        foreach (var journal in new[] { byRule, byMapping, conflicted })
+            Assert.Equal((5, AccountingMikroExportQueueReasonsV1.CounterpartyUnresolved), (await StatusAsync(run, journal), await ReasonAsync(run, journal)));
+        var refused = await export.Service.CreateBatchAsync(new(Guid.NewGuid(), [new(byRule, "1")]), Key("k1c-named-batch-refused"));
+        Assert.Equal(AccountingMikroExportCodesV1.StateConflict, refused.Code);
+        Assert.Equal((1, "-"), (await StatusAsync(run, unnamed), await ReasonAsync(run, unnamed)));
+        var batch = await export.Service.CreateBatchAsync(new(Guid.NewGuid(), [new(unnamed, "1")]), Key("k1c-named-batch"));
+        Assert.All(Assert.Single(batch.Resource!.Document.Entries).Lines, line => Assert.Null(line.CounterpartyMikroCode));
+    }
+
     private const string EmptyJson = "{}";
 
     // Ready export rows for SENTETIK filler journals dated before the K1c journals (their own rows, written next to the invoice).

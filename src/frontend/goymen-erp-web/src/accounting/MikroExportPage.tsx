@@ -8,10 +8,12 @@
  *    completes it. "Eksik bilgiyi tamamla" is a link ONLY where the shell publishes the target for this viewer (today the
  *    Cari card's Mikro code control); otherwise the action is not shown and the reason is.
  *  - Going to the source first writes `?sekme=kuyruk&fis=<journal>&sirket=<company>` into this screen's URL, so coming back
- *    lands on the same company and the same journal (any position, by id). On the way back the server re-evaluates that one
- *    row with its current version (`…/reevaluation`); a different active company is refused here without a request.
+ *    lands on the same company and the same journal (any position, by id). On the way back the journal is only READ; the
+ *    re-evaluation (`…/reevaluation`, with the version read) is the user's click, never automatic on opening the link
+ *    (#K1c review A P3-5). A link naming no company or another active company is refused here without a request.
  *  - Hazır: the user selects and creates the package. A refusal (a row lost its eligibility after the selection) is never a
- *    partial package: the dropped row is shown with its new status and a NEW selection is required.
+ *    partial package: the dropped row is shown with its new status, a way to its tab and its re-evaluation, and a NEW
+ *    selection is required. A selected journal this list does not show stays counted apart and can be unselected.
  *  - Commands carry one Idempotency-Key; an unknown outcome keeps it (pending store) until the same request is re-sent.
  *  - Görme ve yazma ayrı: writes need the `accounting.mikro-export.manage` control; reading needs only the route.
  */
@@ -150,6 +152,8 @@ function MikroExport({ namespace }: { readonly namespace: string | null }) {
   // The selection is the user's, not a page's: journal → the version it was selected at (#1499 K1c review B P2-1).
   const [selected, setSelected] = useState<ReadonlyMap<string, Selected>>(new Map())
   const [dropped, setDropped] = useState<readonly MikroRowDetail[]>([])
+  // The refusal named no row and not every selected journal could be read back: the dropped list may be incomplete.
+  const [droppedIncomplete, setDroppedIncomplete] = useState<{ readonly read: number; readonly total: number } | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
   const [busy, setBusy] = useState(false)
   const [prepareCursor, setPrepareCursor] = useState<string | null>(null)
@@ -217,16 +221,19 @@ function MikroExport({ namespace }: { readonly namespace: string | null }) {
 
   // The rows of a refused selection that are no longer selectable as selected: each selected journal is read by its id (not
   // from a loaded page); one that left Ready or changed its version is shown (review B P3-4).
-  const droppedFrom = async (selection: MikroBatchSelection, index: number | null): Promise<MikroRowDetail[]> => {
+  // At most MIKRO_DROPPED_READ_LIMIT journals are read; a larger selection or a failed read is said, never hidden (review A P3-3).
+  const droppedFrom = async (selection: MikroBatchSelection, index: number | null) => {
     const candidates = index !== null && selection.rows[index] !== undefined ? [selection.rows[index]] : selection.rows
-    const out: MikroRowDetail[] = []
+    const rows: MikroRowDetail[] = []
+    let read = 0
     for (const candidate of candidates.slice(0, MIKRO_DROPPED_READ_LIMIT)) {
-      const read = await fetchMikroRow(companyId, candidate.journalId, lifetime())
-      if (lifetime().aborted) return out
-      if (read.type !== 'ok-single') continue
-      if (index !== null || read.data.row.status !== 'Ready' || read.data.row.version !== candidate.expectedVersion) out.push(read.data)
+      const answer = await fetchMikroRow(companyId, candidate.journalId, lifetime())
+      if (lifetime().aborted) break
+      if (answer.type !== 'ok-single') continue
+      read++
+      if (index !== null || answer.data.row.status !== 'Ready' || answer.data.row.version !== candidate.expectedVersion) rows.push(answer.data)
     }
-    return out
+    return { rows, incomplete: read < candidates.length ? { read, total: candidates.length } : null }
   }
 
   const runBatch = async (key: string, selection: MikroBatchSelection) => {
@@ -244,6 +251,7 @@ function MikroExport({ namespace }: { readonly namespace: string | null }) {
     setSelected(new Map())
     if (outcome.type === 'applied') {
       setDropped([])
+      setDroppedIncomplete(null)
       setNotice({ tone: 'ok', text: `${T.batchCreated(outcome.value.entryCount)}${outcome.replayed ? ` ${T.replayed}` : ''}` })
       await refresh()
       return
@@ -251,7 +259,10 @@ function MikroExport({ namespace }: { readonly namespace: string | null }) {
     // No partial package: show the dropped row(s) with their new status and ask for a new selection.
     const index = outcome.failure.kind === 'conflict' ? refusedRowIndex(outcome.failure.field) : null
     await refresh()
-    setDropped(outcome.failure.kind === 'conflict' ? await droppedFrom(selection, index) : [])
+    const found = outcome.failure.kind === 'conflict' ? await droppedFrom(selection, index) : { rows: [], incomplete: null }
+    if (lifetime().aborted) return
+    setDropped(found.rows)
+    setDroppedIncomplete(found.incomplete)
     setNotice({ tone: 'warn', text: outcome.failure.kind === 'conflict' ? T.batchRefused : failureText(outcome) })
   }
 
@@ -382,6 +393,8 @@ function MikroExport({ namespace }: { readonly namespace: string | null }) {
     batchId: '',
     rows: [...selected.entries()].map(([journalId, item]) => ({ journalId, expectedVersion: item.expectedVersion })),
   }
+  // #K1c review B P3-1: selected journals this list does not show stay counted and can be taken out of the selection here.
+  const hiddenSelection = [...selected.entries()].filter(([journalId]) => !rows.some(item => item.row.journalId === journalId))
 
   return (
     <Frame>
@@ -393,24 +406,66 @@ function MikroExport({ namespace }: { readonly namespace: string | null }) {
         <ul className={styles.noticeWarn} aria-label={T.droppedRow}>
           {dropped.map(item => (
             <li key={item.row.journalId} data-dropped={item.row.journalId}>
-              {T.droppedRow}: {item.source.documentNo ?? item.row.journalId} — {T.droppedNow(MIKRO_STATUS_LABEL[item.row.status])}
+              {T.droppedRow}: {journalLabel(item)} — {T.droppedNow(MIKRO_STATUS_LABEL[item.row.status])}
               {item.row.queueReason !== null ? ` (${MIKRO_REASON_LABEL[item.row.queueReason]})` : null}
+              {' '}
+              {item.row.status !== status ? (
+                <Button type="button" variant="ghost" size="sm" aria-label={T.droppedGoToRow(journalLabel(item), MIKRO_STATUS_LABEL[item.row.status])}
+                  onClick={() => switchTab(item.row.status)}>
+                  {T.droppedGoTo(MIKRO_STATUS_LABEL[item.row.status])}
+                </Button>
+              ) : null}
+              {canManage && (item.row.status === 'Ready' || item.row.status === 'Queued') ? (
+                <Button type="button" variant="ghost" size="sm" disabled={frozen} aria-label={T.droppedReevaluateRow(journalLabel(item))}
+                  onClick={() => {
+                    setDropped(current => current.filter(other => other.row.journalId !== item.row.journalId))
+                    void runReevaluate(item)
+                  }}>
+                  {T.reevaluate}
+                </Button>
+              ) : null}
             </li>
           ))}
         </ul>
       ) : null}
+      {droppedIncomplete !== null ? (
+        <p role="alert" data-dropped-incomplete={droppedIncomplete.total}>
+          {T.droppedIncomplete(droppedIncomplete.read, droppedIncomplete.total)}
+        </p>
+      ) : null}
       {status === 'Ready' && canManage ? (
         <div className={styles.actions}>
           <span data-selection-count={selection.rows.length}>{T.selectionCount(selection.rows.length)}</span>
+          {hiddenSelection.length > 0 ? (
+            <span data-hidden-selection-count={hiddenSelection.length}>{T.hiddenSelectionCount(hiddenSelection.length)}</span>
+          ) : null}
           <Button type="button" variant="primary" disabled={frozen || selection.rows.length === 0}
             onClick={() => {
               setDropped([])
+              setDroppedIncomplete(null)
               setNotice(null)
               void runBatch(newId(), { batchId: newId(), rows: selection.rows })
             }}>
             {T.createBatch}
           </Button>
         </div>
+      ) : null}
+      {status === 'Ready' && canManage && hiddenSelection.length > 0 ? (
+        <ul className={styles.noticeWarn} aria-label={T.hiddenSelection}>
+          {hiddenSelection.map(([journalId, item]) => (
+            <li key={journalId} data-hidden-selected={journalId}>
+              {T.hiddenSelectedRow(item.label)}{' '}
+              <Button type="button" variant="ghost" size="sm" aria-label={T.unselectRow(item.label)} disabled={frozen}
+                onClick={() => setSelected(current => {
+                  const next = new Map(current)
+                  next.delete(journalId)
+                  return next
+                })}>
+                {T.unselect}
+              </Button>
+            </li>
+          ))}
+        </ul>
       ) : null}
       {rows.length === 0 ? (
         <StateBlock state={{ kind: 'empty-no-data' }} subject={T.subject} />
@@ -614,7 +669,7 @@ function ReturnPanel(props: ReturnProps) {
     const outcome = await reevaluateMikroRow(companyId, journalId, version, key, lifetime())
     if (lifetime().aborted) return
     if (outcome.type === 'unknown') {
-      setState({ phase: 'command-failed', text: T.unknown, retry: true })
+      setState({ phase: 'command-failed', text: T.returnUnknown, retry: true })
       return
     }
     releaseMikroPending(slot, key)
@@ -636,7 +691,7 @@ function ReturnPanel(props: ReturnProps) {
     body = (
       <>
         <p role="alert">{state.text}</p>
-        {state.retry ? <Button type="button" variant="primary" onClick={() => void read(null)}>{T.resend}</Button> : null}
+        {state.retry ? <Button type="button" variant="primary" onClick={() => void read(null)}>{T.returnReread}</Button> : null}
       </>
     )
   } else {

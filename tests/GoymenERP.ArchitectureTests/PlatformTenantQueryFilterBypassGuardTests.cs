@@ -308,8 +308,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // (e9d7c6b7… -> 323288cb…).
                 // İP-17 K1c: +2 facts (missing Cari code → re-evaluated Ready → selected package; another company's same number)
                 // (323288cb… -> db3dff2d…); Sinan karar 2: +1 fact (role undetermined waits, the package names the kind → Ready)
-                // (db3dff2d… -> 81e8b8ae…).
-                "81e8b8aea7528f5bf75c17214a40c1146607abed022b7cf3117cb0927280b83b",
+                // (db3dff2d… -> 81e8b8ae…); koordinatör 18.16: +1 fact (a named expense payment's rule/mapping receivable line
+                // waits unresolved; the known limit goes Ready) (81e8b8ae… -> 92a76c6c…).
+                "92a76c6c54511d61bbd1660d0570a1ccf179d413c5ea088b49ba6f04e2d5c725",
 
             // counterparty
             // AT-009: +2 real-SQL fresh-authority interleavings (duplicate read and same-key winner replay).
