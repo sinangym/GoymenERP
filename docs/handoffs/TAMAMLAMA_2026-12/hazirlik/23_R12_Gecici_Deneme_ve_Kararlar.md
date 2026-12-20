@@ -198,3 +198,8 @@ iptalinde fiziksel tahsis varken ret kodu. Bu turda hiçbir aday yazma izni alma
 Çit, kural doğrulamasından sonra ve kayıttan hemen önce uygulanıyor (ShipmentRequests ve ContractCommitments); "onay 409 alır"
 metni düzeltildi; senaryo dosyasına R12 bölümü. Yeni birim testi yok; kanıt gerçek SQL S5'e bırakıldı. Derleme/test koşulmadı;
 düzeltme incelenmedi. Madde 3 ve 6 için kod yok.
+
+**UX — AG-179/AG-181 uzlaştırma (00.48 UTC, UX'in bildirimi):** birleşik dal `claude/ux-menu-20261208-ag179-181`, merge commit
+`1483e060b338fe3ed9691efab62466fac070fe6e` (ebeveynler 6a8af55d ve 169e0e3b). Çakışma yok; ortak test dosyalarında iki
+tarafın eklemeleri bağımsız. Derleme/test/CI yok; kanıt düzeyi yazılmış test. Sıradaki: Finans ekranı devri (bekliyor) ve
+#1478 entegrasyon satırları.
