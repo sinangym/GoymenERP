@@ -48,6 +48,7 @@ public sealed partial class FinancePaymentAllocationSqlServerRelationalAcceptanc
         var offered = Assert.Single(before.AssignableItems, x => x.OpenItemId == item);
         Assert.Equal(("600.00", "1"), (offered.OutstandingAmount, offered.Version));
         Assert.Empty(before.SettlementCandidates);
+        Assert.Empty(before.UsingAssignmentIds);
         Assert.False(before.CandidatesTruncated);
         var unauthorised = (await run.DbsAsync(DbsReader, (service, context) => service.LineAsync(context, open.LineId,
             CancellationToken.None))).Resource!;
@@ -74,6 +75,7 @@ public sealed partial class FinancePaymentAllocationSqlServerRelationalAcceptanc
         Assert.Equal(CommandOutcome.Succeeded, (await run.CreateAsync("dbs-bank-paid", allocation)).Outcome);
         var due = (await run.DbsAsync(Actor, (service, context) => service.LineAsync(context, open.LineId, CancellationToken.None))).Resource!;
         Assert.DoesNotContain(due.AssignableItems, x => x.OpenItemId == item);
+        Assert.Equal([assigned.Assignment!.Id], due.UsingAssignmentIds);
         var candidate = Assert.Single(due.SettlementCandidates);
         Assert.Equal((assigned.Assignment!.Id, allocation.AllocationId, "600.00"), (candidate.AssignmentId, candidate.AllocationId, candidate.Amount));
         var settled = await run.DbsAsync(Actor, (service, context) => service.SettleAsync(context, new CommandMetadata("dbs-settle"),
