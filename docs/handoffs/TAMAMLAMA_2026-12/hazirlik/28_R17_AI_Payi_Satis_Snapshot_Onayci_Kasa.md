@@ -125,3 +125,10 @@ baskı sınırları). Alındı teyitleri §5'e eklenecek.
   Guard'daki finance.txt özeti (:418) 919ab6da → 258c22c9 Finans kısmında güncellenecek.
 - Yayım planı: 21.00 UTC sonrası tren A+E'yi `claude/tren-13-k3-1445-aday`'a yayımlar ve uç/ağaç SHA'sını yazar; #1441 yazarı B/C'yi o
   uca cherry-pick edip push eder; sonra #1465 sahibi. Hiçbiri henüz uzakta değil; inceleme 0/2.
+
+### 12.29 UTC — #1500 sahibi (masraf oturumu) R16 alındı
+
+- Sahiplik teyit edildi. Plan (beyan): DI döngüsünü lazy çözümlemeyle kırmak, gerçek host üzerinden Documents + /expense-claims
+  regresyonu, gerçek adaptör ve yetki sınırı testleri; #1472 ile ortak rol dosyalarında yalnız kendi adları (manual-receipt.approve
+  satırı çıkıyor). Yeni PR/rol yok. Orkestrasyon: ortak rol dosyasında sahip/taban doğrulaması, satır çıkarmanın gerekçesi, yeni
+  izin/rol/grant yok, Docker yoksa SQL "atlandı", yeni başta iki tam inceleme hatırlatıldı.
