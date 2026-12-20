@@ -69,6 +69,11 @@ public static class FinanceExpenseClaimCodesV1
     public const string AmountScaleInvalid = "finance_expense_claim_amount_scale_invalid";
     public const string ReceiptRequired = "finance_expense_claim_receipt_required";
     public const string ReceiptInvalid = "finance_expense_claim_receipt_invalid";
+    /// <summary>
+    /// The same receipt content (SHA-256) is already on another line, of this claim or of any other claim of the company
+    /// (Sinan, #1189 via the coordinator: a receipt is never used twice, even re-uploaded under another document id).
+    /// </summary>
+    public const string ReceiptReused = "finance_expense_claim_receipt_reused";
     public const string StatusInvalid = "finance_expense_claim_status_invalid";
     public const string NotFound = "finance_expense_claim_not_found";
     /// <summary>The decider is the claim's employee, its enterer, a reviser, its submitter or the first approver.</summary>

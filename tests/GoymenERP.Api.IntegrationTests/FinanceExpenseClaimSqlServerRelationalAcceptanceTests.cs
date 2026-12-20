@@ -180,12 +180,88 @@ public sealed partial class FinanceExpenseClaimSqlServerRelationalAcceptanceTest
         Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.ExpenseClaimCommands"));
     }
 
+    [SqlServerFact]
+    public async Task A_receipt_content_backs_one_claim_line_only_even_re_uploaded_under_another_document()
+    {
+        await using var run = await Run.StartAsync();
+        var first = Guid.NewGuid();
+        SaveFinanceExpenseClaimDraftV1 With(Guid claimId, string? expected, params string[] hashes) =>
+            Draft(claimId, expected) with
+            {
+                Lines = hashes.Select(hash => new FinanceExpenseClaimLineInputV1(Item, Line, new DateOnly(2026, 12, 1), "1",
+                    "SENTETIK satır", new FinanceExpenseClaimReceiptV1(Guid.NewGuid(), 1, hash))).ToArray(),
+            };
+        await using (var clerk = run.Open(ClerkUser, Own))
+        {
+            Assert.Equal(CommandOutcome.Succeeded, (await clerk.Service.SaveDraftAsync(clerk.Context, new("SENTETIK-r1"), With(first, null, Hash), default)).Outcome);
+            // The same claim keeps its receipt across a revision (lower-case hash, another document id: same content).
+            Assert.Equal(CommandOutcome.Succeeded, (await clerk.Service.SaveDraftAsync(clerk.Context, new("SENTETIK-r2"), With(first, "1", Hash.ToLowerInvariant()), default)).Outcome);
+            var twice = await clerk.Service.SaveDraftAsync(clerk.Context, new("SENTETIK-r3"), With(Guid.NewGuid(), null, Fresh(), Hash), default);
+            Assert.Equal((CommandOutcome.ValidationFailed, FinanceExpenseClaimCodesV1.ReceiptReused), (twice.Outcome, twice.Code));
+            var sameLine = Fresh();
+            var inOneClaim = await clerk.Service.SaveDraftAsync(clerk.Context, new("SENTETIK-r4"), With(Guid.NewGuid(), null, sameLine, sameLine), default);
+            Assert.Equal((CommandOutcome.ValidationFailed, FinanceExpenseClaimCodesV1.ReceiptReused), (inOneClaim.Outcome, inOneClaim.Code));
+            Assert.Equal(CommandOutcome.Succeeded, (await clerk.Service.WithdrawAsync(clerk.Context, new("SENTETIK-r5"), new(first, "2", "SENTETIK"), default)).Outcome);
+        }
+        await using (var finance = run.Open(FinanceUser, Manage))
+        {
+            // A withdrawn claim keeps its receipt: another claim (another employee too) cannot use the content again.
+            var reused = await finance.Service.SaveDraftAsync(finance.Context, new("SENTETIK-r6"), With(Guid.NewGuid(), null, Hash) with { EmployeeId = Colleague }, default);
+            Assert.Equal((CommandOutcome.ValidationFailed, FinanceExpenseClaimCodesV1.ReceiptReused), (reused.Outcome, reused.Code));
+        }
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.ExpenseClaims"));
+        Assert.Equal(3, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.ExpenseClaimCommands"));
+    }
+
+    [SqlServerFact]
+    public async Task Losing_manage_after_the_first_measurement_refuses_the_save_and_the_read_and_stores_nothing()
+    {
+        await using var run = await Run.StartAsync();
+        var colleagueClaim = Guid.NewGuid();
+        await using (var finance = run.Open(FinanceUser, Manage))
+            Assert.Equal(CommandOutcome.Succeeded, (await finance.Service.SaveDraftAsync(finance.Context, new("SENTETIK-m1"),
+                Draft(colleagueClaim, null) with { EmployeeId = Colleague }, default)).Outcome);
+        // Two checks (own, manage) answer with both names; from the late fence on only SubmitOwn is left.
+        await using (var revoked = run.Open(ClerkUser, [Own, Manage], [Own], 2))
+        {
+            var save = await revoked.Service.SaveDraftAsync(revoked.Context, new("SENTETIK-m2"), Draft(Guid.NewGuid(), null) with { EmployeeId = Colleague }, default);
+            Assert.Equal(CommandOutcome.Denied, save.Outcome);
+        }
+        await using (var revoked = run.Open(ClerkUser, [Own, Manage], [Own], 2))
+            Assert.Equal(ReadOutcome.Denied, (await revoked.Service.GetAsync(revoked.Context, colleagueClaim, default)).Outcome);
+        await using (var revoked = run.Open(ClerkUser, [Own, Manage], [Own], 2))
+            Assert.Equal(ReadOutcome.Denied, (await revoked.Service.ListAsync(revoked.Context, default)).Outcome);
+        await using (var revoked = run.Open(ClerkUser, [Own, Manage], [Own], 2))
+            Assert.Equal(CommandOutcome.Denied, (await revoked.Service.WithdrawAsync(revoked.Context, new("SENTETIK-m3"), new(colleagueClaim, "1", "SENTETIK"), default)).Outcome);
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.ExpenseClaims"));
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.ExpenseClaimCommands"));
+    }
+
+    [SqlServerFact]
+    public async Task Stale_submit_and_withdraw_and_an_overflowing_total_are_refused_and_not_stored()
+    {
+        await using var run = await Run.StartAsync();
+        var claimId = Guid.NewGuid();
+        await using var clerk = run.Open(ClerkUser, Own);
+        Assert.Equal(CommandOutcome.Succeeded, (await clerk.Service.SaveDraftAsync(clerk.Context, new("SENTETIK-s1"), Draft(claimId, null, receipt: true), default)).Outcome);
+        Assert.Equal(CommandOutcome.VersionConflict, (await clerk.Service.SubmitAsync(clerk.Context, new("SENTETIK-s2"), new(claimId, "2", "SENTETIK"), default)).Outcome);
+        Assert.Equal(CommandOutcome.VersionConflict, (await clerk.Service.WithdrawAsync(clerk.Context, new("SENTETIK-s3"), new(claimId, "2", "SENTETIK"), default)).Outcome);
+        var huge = "50000000000000000000000000000";
+        var overflow = await clerk.Service.SaveDraftAsync(clerk.Context, new("SENTETIK-s4"), Draft(Guid.NewGuid(), null, amounts: [huge, huge]), default);
+        Assert.Equal((CommandOutcome.ValidationFailed, FinanceExpenseClaimCodesV1.RequestInvalid), (overflow.Outcome, overflow.Code));
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.ExpenseClaims"));
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.ExpenseClaimCommands"));
+    }
+
     private static SaveFinanceExpenseClaimDraftV1 Draft(Guid claimId, string? expected, Guid? costCenter = null, Guid? item = null,
         bool receipt = false, string[]? amounts = null, ReadOutcome receiptOutcome = ReadOutcome.Found) =>
         new(claimId, expected, null, Currency, "SENTETIK masraf", (amounts ?? ["12.5"]).Select(amount =>
             new FinanceExpenseClaimLineInputV1(item ?? Item, costCenter ?? Line, new DateOnly(2026, 12, 1), amount, "SENTETIK satır",
-                receipt ? new FinanceExpenseClaimReceiptV1(Guid.NewGuid(), 1, receiptOutcome == ReadOutcome.Found ? Hash : new string('b', 64)) : null))
+                receipt ? new FinanceExpenseClaimReceiptV1(Guid.NewGuid(), 1, receiptOutcome == ReadOutcome.Found ? Fresh() : new string('b', 64)) : null))
             .ToArray());
+
+    /// <summary>A receipt hash never used before (one receipt content backs at most one claim line in the company).</summary>
+    private static string Fresh() => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Guid.NewGuid().ToByteArray()));
 
     private sealed class Run(string baseConnection, SqlServerRelationalApiFactory factory) : IAsyncDisposable
     {
@@ -204,9 +280,16 @@ public sealed partial class FinanceExpenseClaimSqlServerRelationalAcceptanceTest
         public SettingsFinanceApprovalPolicyReadV1 Matrix { get; set; } = NotConfigured;
 
         public Scope Open(Guid actor, string? permission = null, Guid? companyId = null) =>
-            Open(actor, permission is null ? [] : [permission], ["SENTETIK"], companyId);
+            Open(actor, permission is null ? [] : [permission], ["SENTETIK"], null, 0, companyId);
 
-        public Scope Open(Guid actor, string[] granted, string[] roles, Guid? companyId = null)
+        public Scope Open(Guid actor, string[] granted, string[] roles, Guid? companyId = null) =>
+            Open(actor, granted, roles, null, 0, companyId);
+
+        /// <summary><paramref name="after"/>: the names still granted once <paramref name="afterChecks"/> checks were answered.</summary>
+        public Scope Open(Guid actor, string[] granted, string[]? after, int afterChecks, Guid? companyId = null) =>
+            Open(actor, granted, ["SENTETIK"], after, afterChecks, companyId);
+
+        private Scope Open(Guid actor, string[] granted, string[] roles, string[]? after, int afterChecks, Guid? companyId)
         {
             var company = new CompanyContext(); company.Set(companyId ?? Company);
             var collector = new AuditEventCollector(); var user = new User(actor.ToString("D"), company.CompanyId);
@@ -214,7 +297,7 @@ public sealed partial class FinanceExpenseClaimSqlServerRelationalAcceptanceTest
                 sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", FinanceDbContext.Schema))
                 .AddInterceptors(new AuditSaveChangesInterceptor(collector, company)).Options;
             var db = new FinanceDbContext(options, company);
-            var permissions = new FinancePermissionPort(new Authority(granted, roles), company, user);
+            var permissions = new FinancePermissionPort(new Authority(granted, roles, after, afterChecks), company, user);
             var context = new FinanceContext(company.CompanyId, user.UserId, "SENTETIK-expense-claim", null);
             var service = new FinanceExpenseClaimServiceV1(db, company, user, permissions, new Employees(), new Receipts(this),
                 new Catalog(), new CostCenters(), new Profiles(company.CompanyId), new Policies(this), new CurrencyList(), collector,
@@ -270,12 +353,17 @@ public sealed partial class FinanceExpenseClaimSqlServerRelationalAcceptanceTest
         }
     }
 
-    private sealed class Authority(string[] granted, string[] roles) : IErpAuthorityRevalidationService
+    private sealed class Authority(string[] granted, string[] roles, string[]? after, int afterChecks) : IErpAuthorityRevalidationService
     {
-        public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken token = default) =>
-            Task.FromResult(granted.Contains(permission)
+        private int checks;
+
+        public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken token = default)
+        {
+            var names = after is not null && checks++ >= afterChecks ? after : granted;
+            return Task.FromResult(names.Contains(permission)
                 ? new PermissionScope(true, true, new HashSet<string>(roles), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>())
                 : PermissionScope.Denied);
+        }
     }
 
     private sealed class Employees : IFinanceExpenseClaimEmployeePortV1

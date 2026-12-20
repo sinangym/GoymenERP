@@ -148,10 +148,17 @@ public sealed class OrganizationEmployeeSqlServerRelationalAcceptanceTests
             Assert.Equal(OrganizationEmployeeLookupOutcomeV1.NotFound, (await port.Value.FindByUserAsync(CompanyA, Guid.NewGuid())).Outcome);
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => port.Value.GetAsync(CompanyB, linked));
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => port.Value.FindByUserAsync(CompanyB, member));
+            // İP-15 review (#1500): the list Finance offers holds the active employees only, by code; another company is refused.
+            var active = Assert.Single((await port.Value.ListActiveAsync(CompanyA))!);
+            Assert.Equal((linked, "MUH-01", (Guid?)member), (active.Id, active.Code, active.UserId));
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => port.Value.ListActiveAsync(CompanyB));
         }
 
         await using (var port = run.Reader(CompanyB))
+        {
             Assert.Equal(OrganizationEmployeeLookupOutcomeV1.NotFound, (await port.Value.GetAsync(CompanyB, linked)).Outcome);
+            Assert.Empty((await port.Value.ListActiveAsync(CompanyB))!);
+        }
 
         // A second active link to the same user written around the service: the reader refuses to pick one.
         var duplicate = Guid.NewGuid();

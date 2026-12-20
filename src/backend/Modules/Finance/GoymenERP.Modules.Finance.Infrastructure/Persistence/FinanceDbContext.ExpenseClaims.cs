@@ -89,6 +89,9 @@ public sealed partial class FinanceDbContext
                 + "AND [ReceiptVersionNo] IS NOT NULL AND [ReceiptVersionNo] >= 1 AND [ReceiptSha256] IS NOT NULL AND LEN([ReceiptSha256]) = 64)");
         });
         line.HasKey(x => new { x.CompanyId, x.ClaimId, x.Revision, x.LineNo });
+        // Sinan (#1189, via the coordinator): one receipt content (hash) backs at most one claim line in the company; the
+        // save checks it under SERIALIZABLE and this index gives the range lock.
+        line.HasIndex(x => new { x.CompanyId, x.ReceiptSha256 });
         line.Property(x => x.AmountText).HasMaxLength(64).IsUnicode(false).IsRequired();
         line.Property(x => x.Description).HasMaxLength(500).IsRequired();
         line.Property(x => x.SpentOn).HasColumnType("date");

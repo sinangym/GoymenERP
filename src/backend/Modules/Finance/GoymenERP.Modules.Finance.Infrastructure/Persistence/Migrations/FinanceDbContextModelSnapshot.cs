@@ -3115,6 +3115,8 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
 
                     b.HasKey("CompanyId", "ClaimId", "Revision", "LineNo");
 
+                    b.HasIndex("CompanyId", "ReceiptSha256");
+
                     b.ToTable("ExpenseClaimLines", "finance", t =>
                         {
                             t.HasCheckConstraint("CK_ExpenseClaimLines_Identity", "[CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [ClaimId] <> '00000000-0000-0000-0000-000000000000' AND [ExpenseItemId] <> '00000000-0000-0000-0000-000000000000' AND [CostCenterId] <> '00000000-0000-0000-0000-000000000000' AND [Revision] >= 1 AND [LineNo] >= 1");

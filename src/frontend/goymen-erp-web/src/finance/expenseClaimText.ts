@@ -110,6 +110,8 @@ export function expenseClaimRefusalText(status: number, code: string | null): st
       return 'Göndermek için her satırda fiş veya fatura bulunmalıdır.'
     case EXPENSE_CLAIM_PROBLEM.receiptInvalid:
       return 'Bağlanan fiş bu beyana ait temiz bir belge sürümü değil. Fişi yeniden seçin.'
+    case EXPENSE_CLAIM_PROBLEM.receiptReused:
+      return 'Bu fiş zaten başka bir beyan satırında kullanılmış. Aynı fiş ikinci kez kullanılamaz; farklı bir fiş bağlayın.'
     case EXPENSE_CLAIM_PROBLEM.statusInvalid:
       return 'Beyanın durumu bu işleme izin vermiyor. Ekran yenilendi.'
     case EXPENSE_CLAIM_PROBLEM.notFound:
