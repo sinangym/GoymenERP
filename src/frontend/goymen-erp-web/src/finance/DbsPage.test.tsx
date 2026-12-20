@@ -38,7 +38,8 @@ const detail = (patch: Record<string, unknown> = {}) => ({ line: line(), assignm
   assignableItems: [{ openItemId: 'db20cccc-cccc-4ccc-8ccc-cccccccccccc', partyId: Customer, companyAccountId: CustomerAccount,
     outstandingAmount: '300', dueOn: '2027-01-01', economicDate: '2026-12-01', version: '4' }],
   settlementCandidates: [{ assignmentId: Assignment, allocationId: Allocation, amount: '1200', allocatedAtUtc: '2026-12-19T12:00:00Z' }],
-  candidatesTruncated: false, partyDisplays: [{ partyId: Bank, code: 'B-001', legalName: 'SENTETIK Banka A.Ş.', tradeName: null }], ...patch })
+  candidatesTruncated: false, partyDisplays: [{ partyId: Bank, code: 'B-001', legalName: 'SENTETIK Banka A.Ş.', tradeName: null }],
+  usingAssignmentIds: [Assignment], ...patch })
 const result = (patch: Record<string, unknown> = {}) => ({ outcome: 'Succeeded', code: null, proposal: null, line: null, assignment: null,
   replayed: false, originalCorrelationId: 'SENTETIK-correlation', ...patch })
 
@@ -176,6 +177,18 @@ describe('DBS line detail', () => {
     fireEvent.click(screen.getByRole('button', { name: T.cancel }))
     expect(await screen.findByText(T.unknown)).toBeTruthy()
   })
+  it('lets a settled assignment whose allocation was released be cancelled and says it still uses the limit', async () => {
+    // #1494 review B P2-1: no new bank allocation yet, so no settlement candidate; the server still counts it as used.
+    const stale = assignment({ status: 'Settled', settlementAllocationId: Allocation, closedAtUtc: '2026-12-19T13:00:00Z', version: '2' })
+    route(url => url.includes('/lines/') ? json(detail({ assignments: [stale], settlementCandidates: [] }))
+      : json(workspace({ pendingProposals: [] })))
+    mount(); fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^${T.select}:`) }))
+    const table = await screen.findByRole('table', { name: T.assignments })
+    expect(within(table).getByText(T.releasedSettlement, { exact: false })).toBeTruthy()
+    expect(within(table).getByRole('button', { name: T.cancel })).toBeTruthy()
+    expect(decodeDbsLineDetail(detail({ usingAssignmentIds: [Proposal] }), Company, Line)).toBeNull()
+  })
+
   it('reports a missing line as not found', async () => {
     route(url => url.includes('/lines/') ? json(null, 404) : json(workspace({ pendingProposals: [] })))
     mount(); fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^${T.select}:`) }))

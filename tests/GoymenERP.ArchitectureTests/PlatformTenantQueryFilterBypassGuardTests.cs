@@ -2760,7 +2760,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // the item is not assigned twice meanwhile; SqlClient count unchanged (9dfd392a -> 4387a77c).
                         // DBS-2: the workspace adds the candidate currencies and the line detail its assign/settle candidates
                         // (read-only LINQ, same rules as the commands); SqlClient count unchanged (4387a77c -> 2a43c884).
-                        "2a43c884103637266bfb376154788714584cc5a10da7003b18d82dc49199420e",
+                        // #1494 review B P2-1 / A P3: the line detail names the assignments using the limit; truncation only when a
+                        // matching candidate is left out; SqlClient count unchanged (2a43c884 -> 62410d05).
+                        "62410d054a2d2addece0f891c945b3e6bc804887eadd6d28614ebd5113e84d2b",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1

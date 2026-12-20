@@ -53,6 +53,7 @@ export const DBS_TEXT = {
   dueDate: 'Banka vadesi',
   reference: 'Banka referansı',
   assignmentStatuses: { Open: 'Açık', Settled: 'Kapandı', Cancelled: 'İptal' },
+  releasedSettlement: 'Kapanış dağıtımı geri alındı; limiti kullanıyor',
   assign: 'Açık kalem yansıt',
   assignable: 'Yansıtılabilir açık kalemler',
   noAssignable: 'Bu hatta yansıtılabilecek açık kalem yok.',
