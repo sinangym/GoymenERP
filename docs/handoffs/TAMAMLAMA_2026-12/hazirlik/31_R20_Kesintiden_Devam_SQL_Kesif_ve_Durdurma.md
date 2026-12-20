@@ -459,3 +459,10 @@ Sinan'ın kararı: işi kalmayan oturumlar kapatılsın; Orchestration ana koord
   - Finance: EmployeeAdvances kaydı; S28.1, S28.2 ve S28.4 uygulanıyor.
   - Ödeme mevcut hazine kaydına referansla bağlanıyor; yeni hareket yok.
 - 20.08 [İ] Tasarım onaylandı. Uygulama tercihi (a): yeni izin adı settings.employee-advance-policy.manage yalnız kayıt edilecek; grant yok, rol taslağında YOK satırı olacak. THROW kodu seçilmeden önce bildirilecek.
+- 20.07 [Ç] Masraf iki dalı onaylı ileri push ile gönderdi:
+  - #1503 claude/ip15-masraf-onay: 4c167ae0 → f198a8b5.
+  - Fiş okuma claude/ip15-masraf-fis-okuma: 5e45c5a, yeni dal, PR yok.
+  - #1503 PR gövdesi güncellendi; PR yorumu yazılmadı.
+- 20.12 [İ] Dört bağımsız salt-okur K3 incelemesi başlatıldı:
+  - #1503 delta ×2, aralık 4c167ae0..f198a8b5. Önceki A-CHANGES/B-APPROVE bulgularının kapandığı kontrol ediliyor; S19 da kapsamda.
+  - Fiş okuma dilimi tam ×2, aralık f198a8b5..5e45c5a.
