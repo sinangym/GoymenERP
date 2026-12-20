@@ -211,7 +211,7 @@ public sealed class FinanceExpenseClaimSqlServerRelationalAcceptanceTests
             var permissions = new FinancePermissionPort(new Authority(permission), company, user);
             var context = new FinanceContext(company.CompanyId, user.UserId, "SENTETIK-expense-claim", null);
             var service = new FinanceExpenseClaimServiceV1(db, company, user, permissions, new Employees(), new Receipts(this),
-                new Catalog(), new CostCenters(), new Profiles(company.CompanyId), [new(Currency, "TRY", "SENTETIK")], collector,
+                new Catalog(), new CostCenters(), new Profiles(company.CompanyId), new CurrencyList(), collector,
                 Correlation(), TimeProvider.System);
             return new(db, context, service);
         }
@@ -276,6 +276,11 @@ public sealed class FinanceExpenseClaimSqlServerRelationalAcceptanceTests
 
         public Task<IReadOnlyList<FinanceExpenseClaimEmployeeV1>?> ListActiveAsync(Guid companyId, CancellationToken token) =>
             Task.FromResult<IReadOnlyList<FinanceExpenseClaimEmployeeV1>?>(companyId == Company ? All : []);
+    }
+
+    private sealed class CurrencyList : IFinanceExpenseClaimCurrencyPortV1
+    {
+        public IReadOnlyList<FinanceExpenseClaimChoiceV1> Currencies { get; } = [new(Currency, "TRY", "SENTETIK")];
     }
 
     private sealed class Receipts(Run run) : IFinanceExpenseClaimReceiptPortV1

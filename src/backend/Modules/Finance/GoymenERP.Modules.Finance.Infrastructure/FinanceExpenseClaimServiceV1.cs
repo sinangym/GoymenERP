@@ -43,7 +43,7 @@ public sealed class FinanceExpenseClaimServiceV1(
     IFinanceExpenseItemCatalog expenseItems,
     ISettingsCostCenterReaderV1 costCenters,
     ISettingsPrerequisiteProvider settings,
-    IReadOnlyList<FinanceExpenseClaimChoiceV1> currencies,
+    IFinanceExpenseClaimCurrencyPortV1 currencies,
     IAuditEventCollector audit,
     ICorrelationContext correlation,
     TimeProvider clock,
@@ -139,7 +139,7 @@ public sealed class FinanceExpenseClaimServiceV1(
         return new(ReadOutcome.Found, new FinanceExpenseClaimChoicesV1(authority.CanManage, people,
             catalog.Items.Select(item => new FinanceExpenseClaimChoiceV1(item.Id, item.Code, item.DisplayName ?? item.Code)).ToArray(),
             lines.Select(line => new FinanceExpenseClaimChoiceV1(line.Id, line.Code, line.Name)).ToArray(),
-            currencies));
+            currencies.Currencies));
     }
 
     // ---------------------------------------------------------------- commands

@@ -220,6 +220,12 @@ public interface IFinanceExpenseClaimEmployeePortV1
     Task<IReadOnlyList<FinanceExpenseClaimEmployeeV1>?> ListActiveAsync(Guid companyId, CancellationToken cancellationToken);
 }
 
+/// <summary>The currencies a claim may be entered in (the host adapts the Settings money currencies).</summary>
+public interface IFinanceExpenseClaimCurrencyPortV1
+{
+    IReadOnlyList<FinanceExpenseClaimChoiceV1> Currencies { get; }
+}
+
 /// <summary>
 /// The consumer port Finance asks whether a receipt is a downloadable document version of THIS claim's vault owner
 /// (<c>finance.expense-claim</c>) in the company, with the exact hash (the host adapts the Document Vault).

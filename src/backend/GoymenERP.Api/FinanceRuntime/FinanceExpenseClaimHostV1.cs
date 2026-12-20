@@ -1,15 +1,11 @@
 using System.Globalization;
 using GoymenERP.BuildingBlocks.Multitenancy;
-using GoymenERP.BuildingBlocks.Observability;
 using GoymenERP.BuildingBlocks.Security;
-using GoymenERP.Modules.Audit.Application.Contracts;
 using GoymenERP.Modules.Documents.Application.Contracts;
 using GoymenERP.Modules.Finance.Contracts;
 using GoymenERP.Modules.Finance.Infrastructure;
-using GoymenERP.Modules.Finance.Infrastructure.Persistence;
 using GoymenERP.Modules.Organization.Application.Contracts;
 using GoymenERP.Modules.Settings.Application;
-using GoymenERP.Modules.Settings.Application.Contracts.V1;
 
 namespace GoymenERP.Api.FinanceRuntime;
 
@@ -23,22 +19,16 @@ public static class FinanceExpenseClaimHostV1
     {
         services.AddScoped<IFinanceExpenseClaimEmployeePortV1, OrganizationFinanceExpenseClaimEmployeePortV1>();
         services.AddScoped<IFinanceExpenseClaimReceiptPortV1, DocumentsFinanceExpenseClaimReceiptPortV1>();
-        services.AddScoped<IFinanceExpenseClaimServiceV1>(provider => new FinanceExpenseClaimServiceV1(
-            provider.GetRequiredService<FinanceDbContext>(), provider.GetRequiredService<ICompanyContext>(),
-            provider.GetRequiredService<ICurrentUser>(), provider.GetRequiredService<FinancePermissionPort>(),
-            provider.GetRequiredService<IFinanceExpenseClaimEmployeePortV1>(),
-            provider.GetRequiredService<IFinanceExpenseClaimReceiptPortV1>(),
-            provider.GetRequiredService<IFinanceExpenseItemCatalog>(),
-            provider.GetRequiredService<ISettingsCostCenterReaderV1>(),
-            provider.GetRequiredService<ISettingsPrerequisiteProvider>(),
-            Currencies, provider.GetRequiredService<IAuditEventCollector>(),
-            provider.GetRequiredService<ICorrelationContext>(), provider.GetRequiredService<TimeProvider>(),
-            provider.GetService<IAuditTransactionWriterV1>()));
+        services.AddScoped<IFinanceExpenseClaimCurrencyPortV1, SettingsFinanceExpenseClaimCurrencyPortV1>();
+        services.AddScoped<IFinanceExpenseClaimServiceV1, FinanceExpenseClaimServiceV1>();
         return services;
     }
+}
 
-    /// <summary>The Settings money currencies (a profile is still required per currency, operation and date).</summary>
-    public static IReadOnlyList<FinanceExpenseClaimChoiceV1> Currencies { get; } = MoneyProfileAuthoringCatalogV1.Currencies
+/// <summary>The Settings money currencies (a profile is still required per currency, operation and date).</summary>
+public sealed class SettingsFinanceExpenseClaimCurrencyPortV1 : IFinanceExpenseClaimCurrencyPortV1
+{
+    public IReadOnlyList<FinanceExpenseClaimChoiceV1> Currencies { get; } = MoneyProfileAuthoringCatalogV1.Currencies
         .Select(currency => new FinanceExpenseClaimChoiceV1(currency.CurrencyId, currency.Code, currency.DisplayLabel)).ToArray();
 }
 

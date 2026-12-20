@@ -169,7 +169,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
         // (355a9c75 -> 05e22871).
         // İP-15 (FNS-D146): maps the Organization fixed asset endpoints; no generation, network or hosted-service change (05e22871 -> e0c41c06).
         // İP-15 (FNS-D142): maps the Organization employee endpoints; no generation, network or hosted-service change (e0c41c06 -> 5868cf6b).
-        "5868cf6ba7b737e88eab8cd6f7e15bf9ba72cfd296a79230f655f8525aad2562";
+        // İP-15 expense claim (3a-1): +1 endpoint map call MapFinanceExpenseClaimsV1 (5868cf6b -> fefb4620).
+        "fefb4620875573f9321a1e56baf8213a84757a5557e7e441a67f969c73afbea0";
     private const string ReviewedOpenApiGenerationModeFingerprint =
         "74ff9d4e8033732b06b8b6639699ce97781a967b3a3f658da4c8571d7573da50";
     private const string ReviewedProductManufacturingTechnicalRegistrationPath =
@@ -419,7 +420,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // E-35 #1414 review: +2 cash receipt SQL facts (late-fence rollback, dated cash balance guard), ordinal-sorted
                 // (2a6e595e -> 48f499e4); with the cash receipt facts re-measured on the tren-12 combined tree (c57a5091 -> 45c4b688).
                 // FNS-D214 review: +1 cash receipt SQL fact (day covered, latest balance short), ordinal-sorted (45c4b688 -> 919ab6da).
-                "919ab6da42e4e8e0ceeb129334876b968402c7ae55607985c2afb199cb9433f0",
+                // İP-15 expense claim (3a-1): +4 SQL facts (lifecycle + Down guard 52614, own/manage, refusals, idempotency),
+                // ordinal-sorted; actual SQL run locally (919ab6da -> dec07581).
+                "dec075813adfbc4bf5b6286e68391e70ff608f0445fa9fc71c2a9405f4b2a7a3",
 
             // identity
             // SY-01/SY-02: +2 IdentityAccessViewSqlServerRelationalAcceptanceTests facts (b159330c… -> a521143a…).
@@ -1213,7 +1216,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
             // E-35: TreasuryKind checks on the five money tables, the cash receipt approval check and pending-approval index,
             // and the recorded cash receipt's approve/reject transition in the immutability guard (a564a6f5 -> 8dedab6b).
             // E-35 #1414 review: comment-only (the rejection's row holds the rejecter and reason) (ddbe0b6e -> f2c95a6f).
-            "f2c95a6fd92f3885711516e9618597cccc66fbbfce332e3349eb3aa93996f5b2",
+            // İP-15 expense claim (3a-1): ConfigureExpenseClaims call, GuardExpenseClaims call and the claim's allowed fields in
+            // the immutability guard (f2c95a6f -> 65d9f46a).
+            "65d9f46a82d8a21f8793fd57800326b0461631ea346ac864ae4ba6dc91f4356d",
             // ACC-3 (#298): company-scoped like Organization; every tenant row and AuditEvent
             // carries the CompanyId filter. A standard entry, not an exception.
             // Re-measured for ACC-V0a: the ADR-011 command log (Commands) is mapped here, company-scoped with the
@@ -1469,6 +1474,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceSalesInvoiceSettlementReaderV1.cs"] = ("FinanceDbContext", 9),
                 // Native owner result DTO constructions, not new DbContext; exact sites and source fingerprint, K3 pending.
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinancePartyBalanceTransferServiceV1.cs"] = ("FinanceDbContext", 1),
+                // İP-15 expense claim: native owner result/DTO target-typed constructions, not new DbContext; exact sites and source fingerprint.
+                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceExpenseClaimServiceV1.cs"] = ("FinanceDbContext", 17),
                 // Native owner result DTO constructions, not new DbContext; exact sites and source fingerprint, K3 pending.
                 ["src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/WorkInbox/AccountingPeriodReopeningWorkInboxSourceV1.cs"] = ("AccountingDbContext", 2),
                 // Native owner result DTO constructions, not new DbContext; exact sites and source fingerprint, K3 pending.
@@ -1837,6 +1844,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
                 // tren-8 combined tree (FinanceSales closure source): re-fingerprinted on the train head (13532be0 -> b3e2565f).
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinancePartyBalanceTransferServiceV1.cs"] = new("b3e2565f13a9056a4fdc8a443473b267cdf262c08833e28c845ed06172a4d242", new Dictionary<string, int>(StringComparer.Ordinal)),
+                // İP-15 expense claim: native owner target-typed DTO sites only; no executable direct database API.
+                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceExpenseClaimServiceV1.cs"] = new("71cb39bd4b4927d23e42c171acd547080ed4b386de07e1f86f08676b803c74a7", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
                 ["src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/WorkInbox/AccountingPeriodReopeningWorkInboxSourceV1.cs"] = new("aabfa1f71cb325b3f669c3754b0cdf2022a8d5aa172dbfc05ff6b60e7e21f1a3", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
@@ -7403,6 +7412,10 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // instrument exists, then restores the previous check text (forward fix). One SQL call, no data rewrite.
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261214113014_AddReopenedReceivableInstrumentSettlement.cs"] =
                     new("e5e2726135e9e4bda9d7a962f46abfb688fb5de0d59b8229878fefba860b29c5", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
+                // İP-15 (Sinan #1189 7874130749): expense claims, lines and command receipts; the Down refuses (52614, used by no
+                // other migration) while a claim or a command receipt exists (forward fix). Up is pure DDL.
+                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261220093237_AddExpenseClaims.cs"] =
+                    new("f6205e31da4d12eff95b01720b8456293c3e5e12c34bb600fd88f093cd2795c1", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // FX-F (FNS-D157): party offsets and their receipts; the Down refuses (52584, used by no other migration) while an
                 // offset or a receipt exists (forward fix). Up is pure DDL.
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261209235741_AddPartyOffsets.cs"] =
