@@ -100,6 +100,26 @@ public sealed class FinanceExpenseClaimHostPortTests
         Assert.Equal(DocumentOwnerLinkKindsV1.FinanceExpenseClaim, port.Kind);
     }
 
+    [Theory]
+    [InlineData(ReadOutcome.Found, ReadOutcome.Denied, DocumentOwnerAccessV1.Readable, DocumentOwnerAccessV1.Readable, 0)]
+    [InlineData(ReadOutcome.Denied, ReadOutcome.Found, DocumentOwnerAccessV1.Readable, DocumentOwnerAccessV1.Denied, 1)]
+    [InlineData(ReadOutcome.NotFound, ReadOutcome.Found, DocumentOwnerAccessV1.Readable, DocumentOwnerAccessV1.NotFound, 1)]
+    [InlineData(ReadOutcome.Denied, ReadOutcome.NotFound, DocumentOwnerAccessV1.NotFound, DocumentOwnerAccessV1.Denied, 1)]
+    [InlineData(ReadOutcome.Denied, ReadOutcome.Unavailable, DocumentOwnerAccessV1.Unavailable, DocumentOwnerAccessV1.Denied, 1)]
+    [InlineData(ReadOutcome.Unavailable, ReadOutcome.Found, DocumentOwnerAccessV1.Unavailable, DocumentOwnerAccessV1.Unavailable, 0)]
+    public async Task The_approver_view_opens_reading_the_receipts_but_never_adding_to_them(ReadOutcome claim, ReadOutcome decision,
+        DocumentOwnerAccessV1 readable, DocumentOwnerAccessV1 writable, int decisionCalls)
+    {
+        var claims = new Claims(claim, decision);
+        var services = new ServiceCollection().AddSingleton<IFinanceExpenseClaimServiceV1>(claims).BuildServiceProvider();
+        var correlation = new CorrelationContext(); correlation.Set("SENTETIK-owner", null, "Web", null, null);
+        var port = new FinanceExpenseClaimDocumentOwnerLinkPort(CompanyOf(Company), new User(Company), correlation, services);
+        Assert.Equal(readable, await port.CheckReadableAsync(Claim));
+        Assert.Equal(decisionCalls, claims.DecisionCalls);
+        Assert.Equal(writable, await port.CheckWritableAsync(Claim));
+        Assert.Equal(decisionCalls, claims.DecisionCalls); // adding documents never asks the decision view
+    }
+
     private static CompanyContext CompanyOf(Guid id) { var company = new CompanyContext(); company.Set(id); return company; }
 
     private sealed class User(Guid company, string actor = Actor) : ICurrentUser
@@ -109,9 +129,23 @@ public sealed class FinanceExpenseClaimHostPortTests
         public bool CanAccessCompany(Guid value) => value == company;
     }
 
-    private sealed class Claims(ReadOutcome outcome) : IFinanceExpenseClaimServiceV1
+    private sealed class Claims(ReadOutcome outcome, ReadOutcome decision = ReadOutcome.Denied) : IFinanceExpenseClaimServiceV1
     {
         public int Calls { get; private set; }
+        public int DecisionCalls { get; private set; }
+
+        public Task<FinanceExpenseClaimReadResultV1<FinanceExpenseClaimDecisionViewV1>> GetForDecisionAsync(FinanceContext context,
+            Guid claimId, CancellationToken cancellationToken)
+        {
+            DecisionCalls++;
+            Assert.Equal((Company, Actor, Claim), (context.CompanyId, context.ActorId, claimId));
+            return Task.FromResult(new FinanceExpenseClaimReadResultV1<FinanceExpenseClaimDecisionViewV1>(decision,
+                decision == ReadOutcome.Found
+                    ? new FinanceExpenseClaimDecisionViewV1(new FinanceExpenseClaimViewV1(Claim, Guid.NewGuid(), "SENTETIK-1",
+                        "SENTETIK", Guid.NewGuid(), "SENTETIK", FinanceExpenseClaimStatusV1.Submitted, "1", "2", Actor,
+                        DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, []), [], [])
+                    : null));
+        }
 
         public Task<FinanceExpenseClaimReadResultV1<FinanceExpenseClaimViewV1>> GetAsync(FinanceContext context, Guid claimId,
             CancellationToken cancellationToken)
@@ -129,7 +163,6 @@ public sealed class FinanceExpenseClaimHostPortTests
         public Task<FinanceExpenseClaimCommandResultV1> SaveDraftAsync(FinanceContext context, CommandMetadata metadata, SaveFinanceExpenseClaimDraftV1 request, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<FinanceExpenseClaimCommandResultV1> SubmitAsync(FinanceContext context, CommandMetadata metadata, ChangeFinanceExpenseClaimStateV1 request, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<FinanceExpenseClaimCommandResultV1> WithdrawAsync(FinanceContext context, CommandMetadata metadata, ChangeFinanceExpenseClaimStateV1 request, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<FinanceExpenseClaimReadResultV1<FinanceExpenseClaimDecisionViewV1>> GetForDecisionAsync(FinanceContext context, Guid claimId, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<FinanceExpenseClaimCommandResultV1> ReturnToDraftAsync(FinanceContext context, CommandMetadata metadata, ChangeFinanceExpenseClaimStateV1 request, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<FinanceExpenseClaimCommandResultV1> DecideAsync(FinanceContext context, CommandMetadata metadata, DecideFinanceExpenseClaimV1 request, CancellationToken cancellationToken) => throw new NotSupportedException();
     }

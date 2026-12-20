@@ -126,6 +126,69 @@ public sealed class FinanceExpenseClaimHttpSqlServerRelationalAcceptanceTests
         Assert.False(document.RootElement.TryGetProperty("code", out var code), code.ToString());
     }
 
+    [SqlServerFact]
+    public async Task The_approver_reads_a_waiting_claims_documents_in_the_real_host_and_cannot_add_to_them()
+    {
+        // İP-15 (20 December 15.15): the approver sees the receipts read-only; the vault asks the claim's owner port to read
+        // (approver decision view) and to write (claim read only) separately.
+        await using var run = await HostRun.StartAsync();
+        var financeSubject = await run.GrantAsync(TestUsers.CompanyA, OrganizationEmployeePermissionManifestV1.Manage,
+            FinanceExpenseClaimPermissionsV1.Manage, ErpPermissions.DocumentsFilesRead, ErpPermissions.DocumentsFilesUpload);
+        using var finance = run.Client(financeSubject);
+        using (var created = await finance.SendAsync(Json("/api/v1/organization/employees", "employee-ro",
+                   new CreateOrganizationEmployeeRequestV1("SENT-2", "SENTETIK Şoför", null, "SENTETIK"))))
+            Assert.Equal(HttpStatusCode.NoContent, created.StatusCode);
+        var employee = (await finance.GetFromJsonAsync<OrganizationEmployeeListViewV1>("/api/v1/organization/employees", JsonSerializerOptions.Web))!
+            .Employees.Single().Id;
+        var waiting = Guid.NewGuid();
+        var draft = Guid.NewGuid();
+        await run.ExecuteAsync($"""
+            INSERT INTO [finance].[ExpenseClaims] ([Id], [CompanyId], [Version], [LinesRevision], [EmployeeId], [EmployeeUserId], [CurrencyId],
+                [Description], [Status], [TotalText], [PreparedBy], [PreparedAtUtc], [LastSavedBy], [LastSavedAtUtc], [SubmittedBy], [SubmittedAtUtc])
+            VALUES ('{waiting:D}', '{CompanyA:D}', 2, 1, '{employee:D}', NULL, NEWID(), N'SENTETIK', 1, '1', N'SENTETIK-maker', SYSDATETIMEOFFSET(),
+                N'SENTETIK-maker', SYSDATETIMEOFFSET(), N'SENTETIK-maker', SYSDATETIMEOFFSET()),
+                   ('{draft:D}', '{CompanyA:D}', 1, 1, '{employee:D}', NULL, NEWID(), N'SENTETIK', 0, '1', N'SENTETIK-maker', SYSDATETIMEOFFSET(),
+                N'SENTETIK-maker', SYSDATETIMEOFFSET(), NULL, NULL);
+            """);
+
+        var approverSubject = await run.GrantAsync(TestUsers.CompanyAViewer, FinanceExpenseClaimPermissionsV1.Approve,
+            ErpPermissions.DocumentsFilesRead, ErpPermissions.DocumentsFilesUpload);
+        using var approver = run.Client(approverSubject);
+        using (var view = await approver.GetAsync($"{Root}/{waiting:D}/decision-view"))
+            Assert.Equal(HttpStatusCode.OK, view.StatusCode);
+        using (var plain = await approver.GetAsync($"{Root}/{waiting:D}"))
+            Assert.Equal(HttpStatusCode.Forbidden, plain.StatusCode);
+        var documents = $"/api/v1/documents?ownerKind=finance.expense-claim&ownerId={waiting:D}";
+        using (var list = await approver.GetAsync(documents))
+        {
+            Assert.Equal(HttpStatusCode.OK, list.StatusCode);
+            using var body = JsonDocument.Parse(await list.Content.ReadAsStringAsync());
+            Assert.False(body.RootElement.GetProperty("canUpload").GetBoolean());
+        }
+        using (var ownList = await finance.GetAsync(documents))
+        {
+            using var body = JsonDocument.Parse(await ownList.Content.ReadAsStringAsync());
+            Assert.True(body.RootElement.GetProperty("canUpload").GetBoolean());
+        }
+
+        // The approver's upload onto the waiting claim is refused before any scan or store; a draft is not readable either.
+        var upload = new HttpRequestMessage(HttpMethod.Post, "/api/v1/documents")
+        {
+            Content = new MultipartFormDataContent
+            {
+                { new StringContent("finance.expense-claim"), "ownerKind" },
+                { new StringContent(waiting.ToString("D")), "ownerId" },
+                { new ByteArrayContent("%PDF-1.4 SENTETIK"u8.ToArray()) { Headers = { ContentType = new("application/pdf") } }, "file", "fis.pdf" },
+            },
+            Headers = { { "Idempotency-Key", "approver-upload" } },
+        };
+        using (var refused = await approver.SendAsync(upload))
+            Assert.Equal(HttpStatusCode.NotFound, refused.StatusCode);
+        using (var draftList = await approver.GetAsync($"/api/v1/documents?ownerKind=finance.expense-claim&ownerId={draft:D}"))
+            Assert.Equal(HttpStatusCode.NotFound, draftList.StatusCode);
+        Assert.Equal(0, await run.CountAsync("SELECT COUNT(*) FROM [documents].[Documents]"));
+    }
+
     private static HttpRequestMessage Json(string path, string? key, object body)
     {
         var request = new HttpRequestMessage(HttpMethod.Post, path)

@@ -29,7 +29,13 @@ public abstract class FinanceRecordDocumentOwnerLinkPort(
 
     public bool AcceptsExistingDocumentLinks => true;
 
-    public async Task<DocumentOwnerAccessV1> CheckReadableAsync(Guid ownerId, CancellationToken cancellationToken = default)
+    public Task<DocumentOwnerAccessV1> CheckReadableAsync(Guid ownerId, CancellationToken cancellationToken = default) =>
+        CheckAsync(ownerId, write: false, cancellationToken);
+
+    public Task<DocumentOwnerAccessV1> CheckWritableAsync(Guid ownerId, CancellationToken cancellationToken = default) =>
+        CheckAsync(ownerId, write: true, cancellationToken);
+
+    private async Task<DocumentOwnerAccessV1> CheckAsync(Guid ownerId, bool write, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (ownerId == Guid.Empty || !IsCurrent())
@@ -41,9 +47,10 @@ public abstract class FinanceRecordDocumentOwnerLinkPort(
         var actorId = currentUser.UserId!;
         try
         {
-            var read = await ReadAsync(
-                new FinanceContext(companyId, actorId, correlation.CorrelationId, correlation.CausationId), ownerId,
-                cancellationToken);
+            var context = new FinanceContext(companyId, actorId, correlation.CorrelationId, correlation.CausationId);
+            var read = write
+                ? await ReadForWriteAsync(context, ownerId, cancellationToken)
+                : await ReadAsync(context, ownerId, cancellationToken);
             if (!IsCurrent() || companyContext.CompanyId != companyId
                 || !string.Equals(currentUser.UserId, actorId, StringComparison.Ordinal))
             {
@@ -70,6 +77,10 @@ public abstract class FinanceRecordDocumentOwnerLinkPort(
 
     /// <summary>The Finance authorized detail read of one record, with the context it is given.</summary>
     protected abstract Task<FinanceOwnerReadV1> ReadAsync(FinanceContext context, Guid ownerId, CancellationToken cancellationToken);
+
+    /// <summary>The read that authorizes adding documents to the record; the detail read itself unless an owner narrows it.</summary>
+    protected virtual Task<FinanceOwnerReadV1> ReadForWriteAsync(FinanceContext context, Guid ownerId,
+        CancellationToken cancellationToken) => ReadAsync(context, ownerId, cancellationToken);
 
     private bool IsCurrent() =>
         currentUser.IsAuthenticated && !string.IsNullOrWhiteSpace(currentUser.UserId) && companyContext.IsResolved
@@ -208,6 +219,21 @@ public sealed class FinanceExpenseClaimDocumentOwnerLinkPort(
     public override string Kind => DocumentOwnerLinkKindsV1.FinanceExpenseClaim;
 
     protected override async Task<FinanceOwnerReadV1> ReadAsync(FinanceContext context, Guid ownerId,
+        CancellationToken cancellationToken)
+    {
+        // Sinan, 20 December 15.15: the approver also reads the receipts of a claim waiting for their decision (the owner's
+        // decision view: approve name, waiting claim, closed to excluded people). Adding documents stays with the claim read.
+        var claims = services.GetRequiredService<IFinanceExpenseClaimServiceV1>();
+        var result = await claims.GetAsync(context, ownerId, cancellationToken);
+        if (result.Value is { } claim) return new FinanceOwnerReadV1(result.Outcome, claim.Id, context.CompanyId);
+        if (result.Outcome is not (ReadOutcome.Denied or ReadOutcome.NotFound)) return FinanceOwnerReadV1.Of(result.Outcome);
+        var decision = await claims.GetForDecisionAsync(context, ownerId, cancellationToken);
+        if (decision.Value is { } view) return new FinanceOwnerReadV1(decision.Outcome, view.Claim.Id, context.CompanyId);
+        return FinanceOwnerReadV1.Of(decision.Outcome == ReadOutcome.Unavailable ? ReadOutcome.Unavailable
+            : result.Outcome == ReadOutcome.Denied && decision.Outcome == ReadOutcome.Denied ? ReadOutcome.Denied : ReadOutcome.NotFound);
+    }
+
+    protected override async Task<FinanceOwnerReadV1> ReadForWriteAsync(FinanceContext context, Guid ownerId,
         CancellationToken cancellationToken)
     {
         var claims = services.GetRequiredService<IFinanceExpenseClaimServiceV1>();

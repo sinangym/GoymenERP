@@ -435,7 +435,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // İP-15 3a-2 K3 P2: +1 SQL fact (late rule role), ordinal-sorted; actual SQL run locally (526ff4d9 -> 2deee375).
                 // İP-15 return-to-draft K3 reviews and the approver view: +5 SQL facts, ordinal-sorted; actual SQL run locally
                 // (2deee375 -> 7a9dd0c3).
-                "7a9dd0c3a491a3a0cda25916d432ea9704b684dd3d6df85ae0f8f236a24b1d70",
+                // İP-15 receipt read-only: +1 real-host HTTP SQL fact, ordinal-sorted; actual SQL run locally (7a9dd0c3 -> 63c8c730).
+                "63c8c7306cda6042a0feaf521caa88f77f35d3b56b280527933707ee4a8f2ff4",
 
             // identity
             // SY-01/SY-02: +2 IdentityAccessViewSqlServerRelationalAcceptanceTests facts (b159330c… -> a521143a…).

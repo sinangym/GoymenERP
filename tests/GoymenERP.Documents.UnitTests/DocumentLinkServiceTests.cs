@@ -244,6 +244,36 @@ public sealed class DocumentLinkServiceTests
         Assert.Equal(404, (await Refused(service.Service.ListVersionsAsync(document.Id, null, null))).Status);
     }
 
+    [Fact]
+    public async Task A_record_readable_but_not_writable_shows_and_downloads_its_documents_and_refuses_every_addition()
+    {
+        // İP-15 (20 December 15.15): the approver reads a claim's receipts; the owner answers its records read-only.
+        var world = World();
+        var document = await UploadAsync(Clean(world).Grant(Upload, Read, Link));
+        var reader = Clean(world).Grant(Upload, Read, Link);
+        reader.Owner.ReadOnly.Add((CompanyA, Party));
+        reader.LinkTarget.ReadOnly.Add((CompanyA, Order));
+
+        var list = await reader.Service.ListAsync(DocumentOwnerLinkKindsV1.CounterpartyParty, Party);
+        Assert.Equal(document.Id, Assert.Single(list.Items).Id);
+        Assert.False(list.CanUpload);
+        Assert.Equal(V1, (await reader.Service.GetContentAsync(document.Id)).Content);
+        Assert.Equal(V1, (await reader.Service.GetVersionContentAsync(document.Id, 1)).Content);
+        Assert.Single((await reader.Service.ListVersionsAsync(document.Id, null, null)).Versions);
+        var orderList = await reader.Service.ListAsync(OrderKind, Order);
+        Assert.False(orderList.CanUpload || orderList.CanLink);
+
+        Assert.Equal(404, (await Refused(reader.Service.UploadAsync(Harness.Upload(Party, V2), reader.Metadata("ro-upload")))).Status);
+        Assert.Equal(404, (await Refused(reader.Service.AppendVersionAsync(document.Id,
+            new AppendDocumentVersionRequest(1, "Sözleşme-v2.pdf", "application/pdf", V2), reader.Metadata("ro-version")))).Status);
+        Assert.Equal(404, (await Refused(reader.Service.LinkAsync(document.Id, new LinkDocumentRequest(OrderKind, Order, 1),
+            reader.Metadata("ro-link")))).Status);
+        Assert.Equal(404, (await Refused(reader.Service.ListLinkCandidatesAsync(OrderKind, Order, document.Sha256))).Status);
+        Assert.True(reader.Owner.WritableCalls > 0);
+        Assert.Single(world.Documents);
+        Assert.Single(world.Versions);
+    }
+
     private static Harness Clean(Harness.SharedWorld world) =>
         new(CompanyA, new FixedScanner(DocumentScanVerdictV1.Clean), world: world);
 

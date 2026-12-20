@@ -1,3 +1,4 @@
+# İP-15 receipt read-only (20 December 15.15): +1 real-host HTTP SQL fact (approver reads, never adds); actual SQL run locally.
 # İP-15 approver read-only view (20 December 15.15): +1 SQL fact; actual SQL run locally.
 # İP-15 return to draft K3 reviews: +4 SQL facts (history exclusion, receipt bound across revisions, waiting-only return and raised amount, return/approve race); actual SQL run locally.
 # İP-15 3a-2 K3 P2: +1 SQL fact (the second step rule role re-matched on the late measurement); actual SQL run locally.
@@ -307,6 +308,7 @@ GoymenERP.Api.IntegrationTests.FinanceDraftSqlServerRelationalAcceptanceTests.Co
 GoymenERP.Api.IntegrationTests.FinanceDraftSqlServerRelationalAcceptanceTests.Drafts_are_listed_newest_first_across_pages_with_a_company_bound_cursor
 GoymenERP.Api.IntegrationTests.FinanceDraftSqlServerRelationalAcceptanceTests.The_real_unavailable_owners_refuse_every_save_and_store_nothing
 GoymenERP.Api.IntegrationTests.FinanceExpenseClaimHttpSqlServerRelationalAcceptanceTests.Claim_commands_keep_the_key_the_body_the_route_the_version_and_the_replay_headers
+GoymenERP.Api.IntegrationTests.FinanceExpenseClaimHttpSqlServerRelationalAcceptanceTests.The_approver_reads_a_waiting_claims_documents_in_the_real_host_and_cannot_add_to_them
 GoymenERP.Api.IntegrationTests.FinanceExpenseClaimHttpSqlServerRelationalAcceptanceTests.The_vault_and_the_claim_routes_resolve_together_in_the_real_host_and_refuse_without_a_claim_code
 GoymenERP.Api.IntegrationTests.FinanceExpenseClaimSqlServerRelationalAcceptanceTests.A_receipt_content_backs_one_claim_line_only_even_re_uploaded_under_another_document
 GoymenERP.Api.IntegrationTests.FinanceExpenseClaimSqlServerRelationalAcceptanceTests.A_receipt_dropped_by_a_later_revision_stays_bound_to_its_claim

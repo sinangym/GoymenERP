@@ -88,7 +88,8 @@ export const EXPENSE_CLAIM_TEXT = {
   waitingHeading: 'Bekleyen beyan',
   decisionLinesHeading: 'Beyan satırları (salt okunur)',
   decisionViewSubject: 'beyan satırları',
-  decisionReceiptNote: 'Fiş her satıra sabitlenmiş sürümüyle bağlıdır; dosyayı Belgeler ekranından açma yetkisi ayrıca değerlendirilir.',
+  decisionReceiptNote: 'Fiş her satıra sabitlenmiş sürümüyle bağlıdır. Fişleri aşağıda salt okunur açabilirsiniz; bu ekrandan belge eklenmez.',
+  decisionReceiptsHeading: 'Fişler (salt okunur)',
   returnToDraftReasonLabel: 'Taslağa döndürme gerekçesi',
   returnToDraft: 'Beyanı taslağa döndür',
   returnToDraftNote:

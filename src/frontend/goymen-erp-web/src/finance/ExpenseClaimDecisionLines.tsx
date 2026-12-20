@@ -3,7 +3,11 @@
  * Onaylarım. The owner answers only under the approve name, only for a claim waiting for a decision and never to a person
  * who may not decide it; nothing here writes.
  */
+import { DocumentsPanel } from '../documents/DocumentsPanel'
+import { OWNER_KIND } from '../documents/contract'
 import { StateBlock } from '../shell/StateBlock'
+import { useShellState } from '../shell/shellContext'
+import { contextKey, contextKeyString } from '../shell/shellState'
 import { stateOf, useBoundaryRead } from '../settings/SalesPolicyParts'
 import styles from '../settings/settings.module.css'
 import { fetchExpenseClaimDecisionView } from './expenseClaimApi'
@@ -17,6 +21,9 @@ export function ExpenseClaimDecisionLines({ companyId, claimId }: { readonly com
   const read = useBoundaryRead(['finance-expense-claim-decision-view', companyId, claimId], true, (signal) =>
     fetchExpenseClaimDecisionView(companyId, claimId, signal),
   )
+  const shell = useShellState()
+  const key = contextKey(shell)
+  const namespace = key === null ? null : contextKeyString(key)
   const state = stateOf<ExpenseClaimDecisionView>(read.isPending, read.data)
   if (state.kind !== 'ready') return <StateBlock state={state} subject={T.decisionViewSubject} onRetry={() => void read.refetch()} />
   const { claim, expenseItems, costCenters } = state.data
@@ -50,6 +57,16 @@ export function ExpenseClaimDecisionLines({ companyId, claimId }: { readonly com
         </tbody>
       </table>
       <p className={styles.muted}>{T.decisionReceiptNote}</p>
+      {namespace === null ? null : (
+        <DocumentsPanel
+          ownerKind={OWNER_KIND.financeExpenseClaim}
+          ownerId={claim.id}
+          companyId={companyId}
+          namespace={namespace}
+          entryGeneration={shell.routeEntryGeneration}
+          heading={T.decisionReceiptsHeading}
+        />
+      )}
     </section>
   )
 }

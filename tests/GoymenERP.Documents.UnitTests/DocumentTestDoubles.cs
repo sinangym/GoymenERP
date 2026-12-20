@@ -75,6 +75,19 @@ internal sealed class FixedOwnerPort(
 
     public IReadOnlyCollection<string> GeneratedDocumentProducerPermissions => producerPermissions ?? [];
 
+    /// <summary>Records readable but not writable (İP-15: the approver reads the receipts, never adds to them).</summary>
+    public HashSet<(Guid Company, Guid Party)> ReadOnly { get; } = [];
+
+    public int WritableCalls { get; private set; }
+
+    public async Task<DocumentOwnerAccessV1> CheckWritableAsync(Guid ownerId, CancellationToken cancellationToken = default)
+    {
+        WritableCalls++;
+        var read = await CheckReadableAsync(ownerId, cancellationToken);
+        return read == DocumentOwnerAccessV1.Readable && companyContext.IsResolved
+            && ReadOnly.Contains((companyContext.CompanyId, ownerId)) ? DocumentOwnerAccessV1.Denied : read;
+    }
+
     public Task<DocumentOwnerAccessV1> CheckReadableAsync(Guid ownerId, CancellationToken cancellationToken = default)
     {
         Calls++;

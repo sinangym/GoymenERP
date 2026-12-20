@@ -107,6 +107,15 @@ public interface IDocumentOwnerLinkPortV1
     IReadOnlyCollection<DocumentFileKind> AcceptedFileKinds => DocumentContentPolicy.StandardKinds;
 
     Task<DocumentOwnerAccessV1> CheckReadableAsync(Guid ownerId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Whether the actor may add to the record's documents: upload, a new version, a link or a link-candidate probe onto it.
+    /// Equal to <see cref="CheckReadableAsync"/> by default; an owner whose reading is wider than writing (İP-15: the
+    /// approver reads the receipts of the expense claim they will decide, Sinan's 20 December decision) answers it
+    /// narrower. Never wider than the read answer.
+    /// </summary>
+    Task<DocumentOwnerAccessV1> CheckWritableAsync(Guid ownerId, CancellationToken cancellationToken = default) =>
+        CheckReadableAsync(ownerId, cancellationToken);
 }
 
 public enum DocumentOwnerAccessV1

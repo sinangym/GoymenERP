@@ -114,7 +114,7 @@ public sealed partial class DocumentService(
         }
 
         if (!IsReadableOwner(await GuardedAsync(scope, Permission,
-                () => CheckOwnerAsync(owner.Kind, owner.OwnerId, cancellationToken), cancellationToken)))
+                () => CheckOwnerAsync(owner.Kind, owner.OwnerId, cancellationToken, write: true), cancellationToken)))
         {
             throw new DocumentServiceException(404, "not_found");
         }
@@ -122,7 +122,7 @@ public sealed partial class DocumentService(
         var verdict = await ScanAsync(content, kind.Kind, cancellationToken);
         // The scanner is an awaited external boundary. Re-measure the captured actor/company/permission and the
         // requested owner before interpreting its result or producing any external effect.
-        await RequireOwnerStillReadableAsync(scope, Permission, owner, cancellationToken);
+        await RequireWritableOwnerStillAsync(scope, Permission, owner, cancellationToken);
         if (verdict == DocumentScanVerdictV1.Infected)
         {
             // Nothing is stored: not the object, not a version, not an attempt. The same key may be retried with other bytes.
@@ -238,7 +238,7 @@ public sealed partial class DocumentService(
 
         // B-26: a new version changes the file on EVERY linked record, so every linked record must be readable now.
         var linked = OwnerLinksOf(current);
-        await RequireEveryLinkReadableAsync(scope, Permission, linked, cancellationToken);
+        await RequireEveryLinkWritableAsync(scope, Permission, linked, cancellationToken);
         // FNS-D52: the new version is shown on every linked record, so every linked record must accept its kind.
         if (!linked.All(link => link.Kind == DocumentBrandingContractV1.CompanyOwnerKind
                 ? DocumentContentPolicy.StandardKinds.Contains(kind.Kind) : Accepts(link.Kind, kind.Kind)))
@@ -255,7 +255,7 @@ public sealed partial class DocumentService(
         var verdict = await ScanAsync(content, kind.Kind, cancellationToken);
         // The scanner is an awaited external boundary. Re-measure the captured actor/company/permission and the
         // document owners before interpreting its result or producing any external effect.
-        await RequireEveryLinkReadableAsync(scope, Permission, linked, cancellationToken);
+        await RequireEveryLinkWritableAsync(scope, Permission, linked, cancellationToken);
         if (verdict == DocumentScanVerdictV1.Infected)
         {
             throw new DocumentServiceException(422, DocumentProblemCodesV1.ContentRejected,
@@ -280,7 +280,7 @@ public sealed partial class DocumentService(
         {
             var version = new NewDocumentVersion(documentId, fileName, kind, content.LongLength, sha256, objectKey, scanState,
                 scanState == DocumentScanState.Clean ? scanner!.ScannerId : null, timeProvider.GetUtcNow());
-            Task Fence(CancellationToken token) => RequireEveryLinkReadableAsync(scope, Permission, linked, token);
+            Task Fence(CancellationToken token) => RequireEveryLinkWritableAsync(scope, Permission, linked, token);
             var brandingLinks = linked.Where(x => x.Kind == DocumentBrandingContractV1.CompanyOwnerKind).ToArray();
             Task Admission(CancellationToken token)
             {
@@ -418,6 +418,14 @@ public sealed partial class DocumentService(
 
         await RequireStillAsync(scope, Permission, cancellationToken);
         await RequireOwnerStillReadableAsync(scope, Permission, owner, cancellationToken);
+        if ((canUpload || canLink) && !IsReadableOwner(await GuardedAsync(scope, Permission,
+                () => CheckOwnerAsync(owner.Kind, owner.OwnerId, cancellationToken, write: true), cancellationToken)))
+        {
+            // The record is readable but not writable for this actor (İP-15 approver view): nothing is offered to add.
+            canUpload = false;
+            canLink = false;
+        }
+
         // B-26: a document linked to several records is listed under the record asked for, never under the others.
         return new DocumentListResponse([.. documents.Select(document => View(document, scope.CompanyId, owner))], canUpload,
             Limits(owner.Kind), canLink);
@@ -497,7 +505,7 @@ public sealed partial class DocumentService(
                 throw new DocumentServiceException(404, "not_found");
             }
 
-            await RequireOwnerStillReadableAsync(scope, Permission, target, cancellationToken);
+            await RequireWritableOwnerStillAsync(scope, Permission, target, cancellationToken);
             return new DocumentLinkWriteResponse(View(replay.Document, scope.CompanyId, target), true, replay.OriginalCorrelationId);
         }
 
@@ -518,7 +526,7 @@ public sealed partial class DocumentService(
 
         // The actor must see the document through one of its records AND the record it is linked to now.
         var source = await RequireReadableLinkAsync(current, scope, Permission, cancellationToken);
-        await RequireOwnerStillReadableAsync(scope, Permission, target, cancellationToken);
+        await RequireWritableOwnerStillAsync(scope, Permission, target, cancellationToken);
         // FNS-D52: a record takes an existing document only of a kind it accepts (a statement file never lands on a
         // record whose type list did not grow), checked once both records are known to be readable (non-disclosure).
         if (!Accepts(target.Kind, current.Kind))
@@ -548,7 +556,7 @@ public sealed partial class DocumentService(
                 async token =>
                 {
                     await RequireOwnerStillReadableAsync(scope, Permission, source, token);
-                    await RequireOwnerStillReadableAsync(scope, Permission, target, token);
+                    await RequireWritableOwnerStillAsync(scope, Permission, target, token);
                 },
                 cancellationToken);
             return new DocumentLinkWriteResponse(View(result.Document, scope.CompanyId, target), result.IsReplay,
@@ -582,7 +590,7 @@ public sealed partial class DocumentService(
 
         // KLN-D49 (3): the target record must be readable; otherwise it does not exist for this actor (non-disclosure).
         if (!IsReadableOwner(await GuardedAsync(scope, Permission,
-                () => CheckOwnerAsync(target.Kind, target.OwnerId, cancellationToken), cancellationToken)))
+                () => CheckOwnerAsync(target.Kind, target.OwnerId, cancellationToken, write: true), cancellationToken)))
         {
             throw new DocumentServiceException(404, "not_found");
         }
@@ -640,7 +648,7 @@ public sealed partial class DocumentService(
         }
 
         await RequireStillAsync(scope, Permission, cancellationToken);
-        await RequireOwnerStillReadableAsync(scope, Permission, target, cancellationToken);
+        await RequireWritableOwnerStillAsync(scope, Permission, target, cancellationToken);
         return new DocumentLinkCandidatesResponse(target.Kind, target.OwnerId, sha256!, candidates);
     }
 
@@ -704,12 +712,13 @@ public sealed partial class DocumentService(
         throw undecided ?? new DocumentServiceException(404, "not_found");
     }
 
-    private async Task RequireEveryLinkReadableAsync(Scope scope, string permission, IReadOnlyList<DocumentOwnerLink> links,
+    /// <summary>A new version changes the document on every record it is linked to: each record must be writable.</summary>
+    private async Task RequireEveryLinkWritableAsync(Scope scope, string permission, IReadOnlyList<DocumentOwnerLink> links,
         CancellationToken cancellationToken)
     {
         foreach (var owner in links)
         {
-            await RequireOwnerStillReadableAsync(scope, permission, owner, cancellationToken);
+            await RequireWritableOwnerStillAsync(scope, permission, owner, cancellationToken);
         }
     }
 
@@ -757,7 +766,7 @@ public sealed partial class DocumentService(
         var document = result.Document;
         if (requireReplayFence && (document.CompanyId != scope.CompanyId
             || !IsReadableOwner(await GuardedAsync(scope, permission,
-                () => CheckOwnerAsync(document.OwnerKind, document.OwnerId, cancellationToken), cancellationToken))))
+                () => CheckOwnerAsync(document.OwnerKind, document.OwnerId, cancellationToken, write: true), cancellationToken))))
         {
             throw new DocumentServiceException(404, "not_found");
         }
@@ -808,7 +817,7 @@ public sealed partial class DocumentService(
         if (requireReplayFence)
         {
             if (!IsReadableOwner(await GuardedAsync(scope, permission,
-                    () => CheckOwnerAsync(document.OwnerKind, document.OwnerId, cancellationToken), cancellationToken)))
+                    () => CheckOwnerAsync(document.OwnerKind, document.OwnerId, cancellationToken, write: true), cancellationToken)))
             {
                 throw new DocumentServiceException(404, "not_found");
             }
@@ -869,7 +878,13 @@ public sealed partial class DocumentService(
         return link;
     }
 
-    private async Task<DocumentOwnerAccessV1> CheckOwnerAsync(string kind, Guid ownerId, CancellationToken cancellationToken)
+    /// <summary>
+    /// The owner's answer for one record. <paramref name="write"/>: an upload, a new version, a link or a link-candidate probe
+    /// onto the record asks <see cref="IDocumentOwnerLinkPortV1.CheckWritableAsync"/> (equal to the read answer unless the
+    /// owner opens reading wider than writing, İP-15 approver view); every read keeps <see cref="IDocumentOwnerLinkPortV1.CheckReadableAsync"/>.
+    /// </summary>
+    private async Task<DocumentOwnerAccessV1> CheckOwnerAsync(string kind, Guid ownerId, CancellationToken cancellationToken,
+        bool write = false)
     {
         if (!owners.TryGetValue(kind, out var port))
         {
@@ -879,7 +894,9 @@ public sealed partial class DocumentService(
 
         try
         {
-            return await port.CheckReadableAsync(ownerId, cancellationToken);
+            return write
+                ? await port.CheckWritableAsync(ownerId, cancellationToken)
+                : await port.CheckReadableAsync(ownerId, cancellationToken);
         }
         catch (OperationCanceledException)
         {
@@ -1023,13 +1040,13 @@ public sealed partial class DocumentService(
 
     private async Task RequireWritableOwnerStillAsync(Scope scope, string permission, DocumentOwnerLink owner,
         CancellationToken cancellationToken) =>
-        await RequireOwnerStillReadableAsync(scope, permission, owner, cancellationToken);
+        await RequireOwnerStillReadableAsync(scope, permission, owner, cancellationToken, write: true);
 
     private async Task RequireOwnerStillReadableAsync(Scope scope, string permission, DocumentOwnerLink owner,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, bool write = false)
     {
         if (!IsReadableOwner(await GuardedAsync(scope, permission,
-                () => CheckOwnerAsync(owner.Kind, owner.OwnerId, cancellationToken), cancellationToken)))
+                () => CheckOwnerAsync(owner.Kind, owner.OwnerId, cancellationToken, write), cancellationToken)))
         {
             throw new DocumentServiceException(404, "not_found");
         }

@@ -39,5 +39,6 @@ turda düzelten, gönderen veya taslağa döndüren kişi ile ikinci adımda ilk
   korunur. Fiş beyana bağlı kalır: yeni bir revizyon fişi çıkarsa bile o fiş başka beyanda kullanılamaz.
 
 Onaylayan, karar vereceği beyanın satırlarını Onaylarım'da salt okunur görür; görünüm yalnız karar bekleyen beyan için ve
-karar veremeyecek kişiye kapalı açılır. Fiş dosyasını açma ayrıca değerlendirilir. Onaylanan beyan "Ödemeye hazır" olur;
+karar veremeyecek kişiye kapalı açılır. Fişleri de salt okunur açar; bu yoldan belge eklenemez (belge okuma
+izni rolde yoksa verilmesi insan kararıdır). Onaylanan beyan "Ödemeye hazır" olur;
 bu bir ödeme hareketi değildir. Kararlar 20 Aralık (#1189) kararlarına dayanır.
