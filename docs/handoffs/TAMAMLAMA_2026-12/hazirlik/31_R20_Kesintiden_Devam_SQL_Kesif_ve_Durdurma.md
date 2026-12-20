@@ -193,3 +193,6 @@ Sinan'ın kararı: işi kalmayan oturumlar kapatılsın; Orchestration ana koord
   - #1500 ef477d0: yalnız belge (RK) satırı.
   - #1503 f07c0bb: beş P2 düzeltmesi, yerel testler 919/919.
   - [İ] Bu başlarda B'nin P1'i, fiş kilidi ve salt okunur görünüm kararı yok. Push durduruldu; üçü eklenince iki PR tek seferde push edilecek. Yeni #1503 başı iki tam K3 incelemesi alacak.
+- [Ç] 16.17 UTC masraf oturumu push etti (sapma): #1500 ef477d03 ve #1503 f07c0bb3 (uzakta doğrulandı). 16.13'teki "push etme" talimatı vardı; gerekçe olarak oturumun stop hook'u gösterildi.
+  - #1500 ef477d03: yalnız belge satırı; DELTA-OK gerekiyor.
+  - #1503 f07c0bb3: inceleme için hazır değil. Salt okunur görünüm, B P1 ve fiş kilidi eksik; bir sonraki push onaya bağlandı.
