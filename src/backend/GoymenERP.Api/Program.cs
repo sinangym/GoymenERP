@@ -747,6 +747,7 @@ app.MapPurchasingProductCandidateEndpoints();
 app.MapAccountingEndpoints();
 app.MapAccountingFiscalCorrectionsV1();
 app.MapAccountingSourceVouchersV1();
+app.MapAccountingFinanceRejectionsV1();
 app.MapAccountingInvoiceLineCogsEndpoints();
 app.MapAccountingPostingMappingWorkspaceV1();
 app.MapAccountingInventoryCostsV1();

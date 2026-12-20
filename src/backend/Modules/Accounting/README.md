@@ -735,10 +735,19 @@ expense payment. The consumer `accounting.finance-rejection-reversal` keeps it o
   and no environment has stored rejection events before this consumer is registered. If one does, its rejections must
   be replayed once before use (`NEEDS-SINAN` only if that situation actually exists).
 
+### S9a-2: the accountant's open-period proposal (FNS-D235)
+
+- `GET /api/v1/accounting/finance-rejections` (`accounting.journals.read`) lists the company's rejections, waiting ones
+  first.
+- `POST /api/v1/accounting/finance-rejections/{eventId}/reversal-proposals` (`accounting.journal.reverse.propose`,
+  `Idempotency-Key`, 201) turns a `WaitingPeriod` rejection into a reversal proposal on an open period and a date inside
+  it chosen by the accountant. The accountant is the proposer, so the existing approval refuses them as well as the
+  Finance rejecter and recorder. Refusals: `finance_rejection_not_found` (404), `finance_rejection_not_waiting_for_period`,
+  `finance_rejection_original_unavailable` (409), `finance_rejection_period_not_open` (422). No new permission name.
+
 ### Not in this slice
 
-- The accountant's command that turns a `WaitingPeriod` rejection into a proposal on a chosen open period and date
-  (the accountant is then also excluded as approver, FNS-D235), its list/read endpoint and the screen: S9a-2.
+- The screen for the list and the S9a-2 command (frontend lane).
 - The GM approval step above the company amount limit (FNS-D238): waits for the limit key and behaviour (N1).
 - The ERP voucher number (FNS-D239 / S9 numbering): separate slice S9n.
 - Virman and exchange rejections (S9b).

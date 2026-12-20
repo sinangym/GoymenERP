@@ -107,6 +107,52 @@ public sealed partial class AccountingJournalReversalStoreFollowUpV1Tests
     }
 
     [Fact]
+    public async Task An_accountant_turns_a_period_waiting_rejection_into_a_proposal_in_a_chosen_open_period_and_none_of_three_people_approve_it()
+    {
+        var book = await Book.CreateAsync();
+        var source = await book.PostSourceAsync("SENTETIK-rejection-accountant");
+        var payment = Guid.NewGuid();
+        await book.SeedDraftAsync(payment, postedJournalId: source.Id);
+        await book.ClosePeriodAsync(book.September);
+        var rejection = Rejection(payment);
+        Assert.Equal(AccountingFinanceRejectionReversalStatusV1.WaitingPeriod, await book.AcceptRejectionAsync(rejection));
+        var october = Guid.NewGuid();
+        await book.ProposePeriodAsync(october, new DateOnly(2026, 10, 1), new DateOnly(2026, 10, 31));
+        await book.ApprovePeriodAsync(october);
+        var accountant = Maker;
+
+        // The closed period and a date outside the chosen period are refused; nothing is staged.
+        foreach (var (period, day) in new[] { (book.September, new DateOnly(2026, 9, 28)), (october, new DateOnly(2026, 11, 2)) })
+        {
+            var refused = await Assert.ThrowsAsync<AccountingStoreException>(() => book.ProposeRejectionAsync(accountant,
+                rejection.EventId, new(Guid.NewGuid(), period, day, day, null, "SENTETIK açık dönem")));
+            Assert.Equal(AccountingFinanceRejectionCodesV1.PeriodNotOpen, refused.Code);
+        }
+        Assert.Equal(0, await book.ProposalCountAsync());
+
+        var proposalId = Guid.NewGuid();
+        var day2 = new DateOnly(2026, 10, 2);
+        var view = await book.ProposeRejectionAsync(accountant, rejection.EventId,
+            new(proposalId, october, day2, day2, null, "SENTETIK açık dönem"));
+        Assert.Equal(("Proposed", proposalId), (view.Status, view.ProposalId!.Value));
+        var proposal = await book.ProposalRowAsync(proposalId);
+        Assert.Equal((source.Id, accountant, day2, october), (proposal.SourceJournalId, proposal.ProposedByUserId, proposal.AccountingDate, proposal.PeriodId));
+
+        var again = await Assert.ThrowsAsync<AccountingStoreException>(() => book.ProposeRejectionAsync(accountant, rejection.EventId,
+            new(Guid.NewGuid(), october, day2, day2, null, "SENTETIK açık dönem")));
+        Assert.Equal(AccountingFinanceRejectionCodesV1.NotWaitingForPeriod, again.Code);
+
+        foreach (var excluded in new[] { accountant, Rejecter, Recorder })
+        {
+            Assert.Equal(AccountingApiStatus.Denied, (await book.ApproveAsync(excluded, proposalId, 1, $"accountant-excluded-{excluded:N}")).Status);
+            await book.AssertUndecidedAsync(proposalId);
+        }
+        Assert.Equal(AccountingApiStatus.Ok, (await book.ApproveAsync(Checker, proposalId, 1, "accountant-approve")).Status);
+        Assert.Equal(new DateOnly(2026, 10, 2), await book.ReversalDateAsync(source.Id));
+        await book.AssertSourceAccountsNetAsync(0m);
+    }
+
+    [Fact]
     public async Task A_finance_rejection_of_a_journal_with_a_standing_proposal_joins_it_instead_of_reversing_twice()
     {
         var book = await Book.CreateAsync();
@@ -205,6 +251,17 @@ public sealed partial class AccountingJournalReversalStoreFollowUpV1Tests
             await scope.Db.SaveChangesAsync();
             return id;
         }
+
+        public async Task<AccountingFinanceRejectionViewV1> ProposeRejectionAsync(Guid actor, Guid eventId,
+            ProposeAccountingFinanceRejectionReversalV1 request)
+        {
+            await using var scope = Open(actor);
+            return await scope.Store.ProposeFinanceRejectionReversalAsync(eventId, request, actor, static _ => Task.CompletedTask,
+                Metadata() with { ActorId = actor.ToString("D") });
+        }
+
+        internal Task<DateOnly> ReversalDateAsync(Guid journalId) => ReadAsync(dbContext => dbContext.Journals
+            .Where(row => row.LinkedJournalId == journalId).Select(row => row.AccountingDate).SingleAsync());
 
         internal Task<AccountingFinanceRejectionReversalRow> RejectionRowAsync(Guid eventId) =>
             ReadAsync(dbContext => dbContext.FinanceRejectionReversals.SingleAsync(row => row.EventId == eventId));

@@ -65,6 +65,9 @@ public static class AccountingModuleExtensions
         services.AddScoped<IAccountingFinanceRejectionReversalStoreV1>(serviceProvider =>
             serviceProvider.GetRequiredService<AccountingStore>());
         services.AddScoped<AccountingFinanceRejectionReversalInboxConsumerV1>();
+        services.AddScoped<IAccountingFinanceRejectionStoreV1>(serviceProvider =>
+            serviceProvider.GetRequiredService<AccountingStore>());
+        services.AddScoped<AccountingFinanceRejectionServiceV1>();
         services.TryAddSingleton<IApprovedAccountingSourcePackageParserV1,
             ApprovedAccountingSourcePackageParserV1>();
         services.AddScoped<ApprovedAccountingSourceCatalogStoreV1>();

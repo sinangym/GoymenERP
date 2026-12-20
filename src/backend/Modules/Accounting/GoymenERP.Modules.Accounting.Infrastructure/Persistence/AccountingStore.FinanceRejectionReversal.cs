@@ -21,7 +21,7 @@ namespace GoymenERP.Modules.Accounting.Infrastructure.Persistence;
 /// The reversal is dated on the rejection day (FNS-D223) only when that day's period is open; the system never opens a
 /// period or picks another date (FNS-D112/D235).
 /// </summary>
-public sealed partial class AccountingStore : IAccountingFinanceRejectionReversalStoreV1
+public sealed partial class AccountingStore : IAccountingFinanceRejectionReversalStoreV1, IAccountingFinanceRejectionStoreV1
 {
     private const string FinanceRejectionEntityType = "Accounting.FinanceRejectionReversal";
     private const string FinanceRejectionPermission = "inbox." + AccountingFinanceRejectionReversalInboxV1.ConsumerName;
@@ -185,6 +185,103 @@ public sealed partial class AccountingStore : IAccountingFinanceRejectionReversa
                 : "Finans reddi ters fiş önerisine bağlandı.");
         }
     }
+
+    public async Task<IReadOnlyList<AccountingFinanceRejectionViewV1>> ListFinanceRejectionsAsync(CancellationToken cancellationToken = default)
+    {
+        var companyId = RequireResolvedCompany();
+        var rows = await dbContext.FinanceRejectionReversals.AsNoTracking()
+            .OrderBy(x => x.Status == (int)AccountingFinanceRejectionReversalStatusV1.Proposed)
+            .ThenByDescending(x => x.ReceivedAtUtc).ThenBy(x => x.EventId)
+            .Take(MaximumPageSize).ToListAsync(cancellationToken);
+        RequireCompany(companyId);
+        return [.. rows.Select(FinanceRejectionView)];
+    }
+
+    /// <summary>
+    /// FNS-D235: an accountant turns a rejection that waits for a period into a proposal on an existing open period and a
+    /// date inside it. The system neither opens the period nor picks the date. Proposal, rejection status, audit and the
+    /// command receipt commit together.
+    /// </summary>
+    public async Task<AccountingFinanceRejectionViewV1> ProposeFinanceRejectionReversalAsync(Guid eventId,
+        ProposeAccountingFinanceRejectionReversalV1 request, Guid actorId, Func<CancellationToken, Task> freshAuthorityFence,
+        AccountingCommandMetadata metadata, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(freshAuthorityFence);
+        RequireMetadata(metadata);
+        var companyId = RequireResolvedCompany();
+        if (actorId == Guid.Empty || !Guid.TryParse(metadata.ActorId, out var auditActor) || auditActor != actorId)
+            throw Refused(AccountingStoreCodes.CompanyContextMismatch, "Öneriyi yapan kullanıcı komut kaydıyla uyuşmuyor.");
+        if (dbContext.ChangeTracker.HasChanges() || dbContext.Database.CurrentTransaction is not null || ownedNormalApproval is not null)
+            throw new InvalidOperationException("Finans ret önerisi başka bir bekleyen yazıyla birleştirilemez.");
+
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        try
+        {
+            var row = await dbContext.FinanceRejectionReversals.SingleOrDefaultAsync(x => x.EventId == eventId, cancellationToken)
+                ?? throw Refused(AccountingFinanceRejectionCodesV1.NotFound, "Bu şirketin böyle bir Finans reddi yok.");
+            if (row.Status != (int)AccountingFinanceRejectionReversalStatusV1.WaitingPeriod)
+                throw Refused(AccountingFinanceRejectionCodesV1.NotWaitingForPeriod, "Bu Finans reddi dönem seçimi beklemiyor.");
+            var drafts = await dbContext.NormalJournalDrafts.AsNoTracking().Where(x => x.SourceId == row.SourceId).ToListAsync(cancellationToken);
+            var posted = drafts.Where(x => x.Status == (int)NormalJournalDraftStatusV1.Approved && x.PostedJournalId is not null).ToList();
+            if (posted.Count != 1 || drafts.Count != 1)
+                throw Refused(AccountingFinanceRejectionCodesV1.OriginalUnavailable, "Reddedilen işlemin tek kesinleşmiş muhasebe fişi yok.");
+            var journalId = posted[0].PostedJournalId!.Value;
+            var standing = await dbContext.JournalReversalProposals.AsNoTracking().AnyAsync(x => x.SourceJournalId == journalId
+                && (x.Status == (int)AccountingJournalReversalProposalStatusV1.Pending
+                    || x.Status == (int)AccountingJournalReversalProposalStatusV1.Approved), cancellationToken)
+                || await dbContext.Journals.AsNoTracking().AnyAsync(x => x.Kind == (int)JournalKind.Reversal && x.LinkedJournalId == journalId,
+                    cancellationToken);
+            if (standing)
+                throw Refused(AccountingFinanceRejectionCodesV1.OriginalUnavailable, "Fişin zaten bir ters kaydı veya bekleyen önerisi var.");
+            var period = await dbContext.Periods.AsNoTracking().SingleOrDefaultAsync(x => x.Id == request.PeriodId, cancellationToken);
+            if (period is null || period.Status != (int)AccountingPeriodStatus.Open
+                || request.AccountingDate < period.StartsOn || request.AccountingDate > period.EndsOn)
+                throw Refused(AccountingFinanceRejectionCodesV1.PeriodNotOpen, "Seçilen dönem açık değil veya tarih dönemin içinde değil.");
+            if (await dbContext.JournalReversalProposals.AsNoTracking().AnyAsync(x => x.Id == request.ProposalId, cancellationToken))
+                throw Refused(AccountingJournalReversalStoreCodesV1.ContentConflict, "Aynı ters kayıt teklif kimliği kullanılmış.");
+            await freshAuthorityFence(cancellationToken);
+            RequireCompany(companyId);
+
+            var proposal = AccountingJournalReversalPolicyV1.Propose(companyId, actorId,
+                new ProposeAccountingJournalReversalV1(request.ProposalId, journalId, request.PeriodId, request.TransactionDate,
+                    request.AccountingDate, request.ValueDate, request.Reason), timeProvider.GetUtcNow());
+            dbContext.JournalReversalProposals.Add(ToReversalProposalRow(proposal));
+            Audit(metadata, companyId, ReversalProposalEntityType, proposal.ProposalId.ToString("D"),
+                "accounting.journal-reversal.proposed.v1", "Propose", null, proposal.Version, "{}", ReversalProposalAudit(proposal),
+                "Finans reddi için muhasebe yetkilisinin seçtiği açık dönemde ters fiş önerildi.",
+                JsonSerializer.Serialize(new { financeRejection = row.EventId, row.RejectedBy, row.RecordedBy, policy = "FNS-D235" }, Json));
+            var before = row.Status;
+            row.Status = (int)AccountingFinanceRejectionReversalStatusV1.Proposed;
+            row.ProposalId = proposal.ProposalId;
+            row.UpdatedAtUtc = timeProvider.GetUtcNow();
+            AuditFinanceRejection(new FinanceRejectionActor(AuditActorTypes.User, metadata.ActorId, metadata.PermissionCode,
+                metadata.RoleCodes, metadata.SourceChannel, metadata.ClientIpAddress, metadata.UserAgent, metadata.CorrelationId,
+                metadata.CausationId, metadata.IdempotencyKey), row, "Propose", before, "Muhasebe yetkilisi açık dönem seçerek ters fiş önerdi.");
+            var view = FinanceRejectionView(row);
+            Complete(metadata, companyId, view);
+            await freshAuthorityFence(cancellationToken);
+            RequireCompany(companyId);
+            await SaveAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return view;
+        }
+        catch (Exception exception) when (exception is DbUpdateException { InnerException: SqlException { Number: 2601 or 2627 } }
+            || IsPeriodTransactionDeadlock(exception))
+        {
+            await RollbackQuietlyAsync(transaction);
+            throw Refused(AccountingStoreCodes.ConcurrentChange, "Finans reddi başka bir yazmayla değişti; hiçbir şey kaydedilmedi.");
+        }
+        catch
+        {
+            await RollbackQuietlyAsync(transaction);
+            throw;
+        }
+    }
+
+    private static AccountingFinanceRejectionViewV1 FinanceRejectionView(AccountingFinanceRejectionReversalRow row) => new(row.EventId,
+        row.CompanyId, row.SourceKind, row.SourceId, row.RejectedBy, row.RecordedBy, row.RejectedAtUtc, row.ReversalOn, row.Reason,
+        ((AccountingFinanceRejectionReversalStatusV1)row.Status).ToString(), row.ProposalId, row.ReceivedAtUtc);
 
     /// <summary>FNS-D237/D235: the rejecter and the recorder of a rejected source never approve its reversal.</summary>
     private async Task<bool> FinanceRejectionExcludedApproverAsync(Guid proposalId, Guid checkerId, CancellationToken cancellationToken) =>
