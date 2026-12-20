@@ -140,6 +140,61 @@ public sealed partial class FinanceExpenseClaimSqlServerRelationalAcceptanceTest
             await run.ScalarAsync<string>($"SELECT RejectionReason FROM finance.ExpenseClaims WHERE Id = '{unavailable}'"));
     }
 
+    [SqlServerFact]
+    public async Task A_second_step_whose_recorded_matrix_ended_or_changed_waits_first_approved_and_the_day_is_the_Istanbul_business_day()
+    {
+        await using var run = await Run.StartAsync();
+        run.Matrix = Matrix(("SENTETIK-MUDUR", 2, "10"));
+        var claimId = await SubmittedOwnClaimAsync(run, "basis");
+        // Submitted at 1 January 2027 00:15 Istanbul = 31 December 2026 21:15 UTC: the matrix is read for 1 January.
+        await run.ExecuteAsync($"UPDATE finance.ExpenseClaims SET SubmittedAtUtc = '2026-12-31T21:15:00+00:00' WHERE Id = '{claimId}'");
+        await using (var first = run.Open(ApproverA, [Approve], ["SENTETIK"]))
+            Assert.Equal(FinanceExpenseClaimStatusV1.FirstApproved, (await first.Service.DecideAsync(first.Context,
+                new("SENTETIK-b1"), new(claimId, "2", true, null), default)).Resource!.Status);
+        Assert.Equal(new DateOnly(2027, 1, 1), Assert.Single(run.AskedDays.Distinct()));
+        const string events = "SELECT COUNT(*) FROM audit.AuditEvents WHERE EventType = N'finance.expense-claim.approved.v1'";
+        const string decided = "SELECT COUNT(*) FROM finance.ExpenseClaimCommands WHERE CommandName = N'finance.expense-claim.decide.v1'";
+        var (eventsBefore, decidedBefore) = (await run.ScalarAsync<int>(events), await run.ScalarAsync<int>(decided));
+
+        // The recorded matrix ended the same day (not configured), was re-versioned, was replaced by another policy or no
+        // longer asks for step 2 by this total: the named role still cannot complete it, nothing is stored or published.
+        var notConfigured = new SettingsFinanceApprovalPolicyReadV1(SettingsFinancePolicyReadOutcomeV1.Unavailable, null, [],
+            SettingsFinancePolicyCodesV1.NotConfigured);
+        var basis = run.Matrix;
+        foreach (var (name, changed) in new[]
+                 {
+                     ("ended", notConfigured), ("version", Matrix(4, null, ("SENTETIK-MUDUR", 2, "10"))),
+                     ("replaced", Matrix(3, Guid.Parse("f3850000-0000-4000-8000-000000000042"), ("SENTETIK-MUDUR", 2, "10"))),
+                     ("threshold", Matrix(("SENTETIK-MUDUR", 2, "100"))),
+                 })
+        {
+            run.Matrix = changed;
+            await using var manager = run.Open(ManagerUser, [Approve], ["SENTETIK-MUDUR"]);
+            var answer = await manager.Service.DecideAsync(manager.Context, new($"SENTETIK-c-{name}"), new(claimId, "3", true, null), default);
+            Assert.Equal((CommandOutcome.ValidationFailed, FinanceExpenseClaimCodesV1.SecondStepUnverifiable), (answer.Outcome, answer.Code));
+        }
+        Assert.Equal((eventsBefore, decidedBefore), (await run.ScalarAsync<int>(events), await run.ScalarAsync<int>(decided)));
+        Assert.Equal(("FirstApproved", 3L, ApproverA.ToString("D"), "f3850000-0000-4000-8000-000000000041", 3L), (
+            await run.ScalarAsync<string>($"SELECT CASE Status WHEN 3 THEN 'FirstApproved' ELSE 'other' END FROM finance.ExpenseClaims WHERE Id = '{claimId}'"),
+            await run.ScalarAsync<long>($"SELECT Version FROM finance.ExpenseClaims WHERE Id = '{claimId}'"),
+            await run.ScalarAsync<string>($"SELECT FirstApprovedBy FROM finance.ExpenseClaims WHERE Id = '{claimId}'"),
+            await run.ScalarAsync<string>($"SELECT LOWER(CONVERT(nvarchar(36), ApprovalPolicyId)) FROM finance.ExpenseClaims WHERE Id = '{claimId}'"),
+            await run.ScalarAsync<long>($"SELECT ApprovalPolicyVersion FROM finance.ExpenseClaims WHERE Id = '{claimId}'")));
+
+        // A rejection needs no matrix; with the recorded matrix back, the named role completes it.
+        run.Matrix = notConfigured;
+        await using (var wrongRole = run.Open(ApproverB, [Approve], ["SENTETIK"]))
+        {
+            var answer = await wrongRole.Service.DecideAsync(wrongRole.Context, new("SENTETIK-c-wrong"), new(claimId, "3", true, null), default);
+            Assert.Equal(FinanceExpenseClaimCodesV1.SecondStepUnverifiable, answer.Code);
+        }
+        run.Matrix = basis;
+        await using (var manager = run.Open(ManagerUser, [Approve], ["SENTETIK-MUDUR"]))
+            Assert.Equal(FinanceExpenseClaimStatusV1.Approved, (await manager.Service.DecideAsync(manager.Context,
+                new("SENTETIK-c-ok"), new(claimId, "3", true, null), default)).Resource!.Status);
+        Assert.Equal(eventsBefore + 1, await run.ScalarAsync<int>(events));
+    }
+
     private static async Task<Guid> SubmittedOwnClaimAsync(Run run, string name)
     {
         var claimId = Guid.NewGuid();
@@ -151,12 +206,15 @@ public sealed partial class FinanceExpenseClaimSqlServerRelationalAcceptanceTest
         return claimId;
     }
 
-    private static SettingsFinanceApprovalPolicyReadV1 Matrix(params (string Role, int Step, string Threshold)[] rules)
+    private static SettingsFinanceApprovalPolicyReadV1 Matrix(params (string Role, int Step, string Threshold)[] rules) =>
+        Matrix(3, null, rules);
+
+    private static SettingsFinanceApprovalPolicyReadV1 Matrix(long version, Guid? id, params (string Role, int Step, string Threshold)[] rules)
     {
-        var policyId = Guid.Parse("f3850000-0000-4000-8000-000000000041");
+        var policyId = id ?? Guid.Parse("f3850000-0000-4000-8000-000000000041");
         var rows = rules.Select((rule, index) => new SettingsFinanceApprovalRuleV1(Guid.NewGuid(), Approve, Currency,
             Guid.Parse($"f3850000-0000-4000-8000-0000000000{50 + index}"), rule.Role, "1", rule.Step, rule.Threshold)).ToArray();
-        var policy = new SettingsFinanceApprovalPolicyV1(Company, policyId, 3, 1, SettingsFinancePolicyStateV1.Published,
+        var policy = new SettingsFinanceApprovalPolicyV1(Company, policyId, version, 1, SettingsFinancePolicyStateV1.Published,
             new(2026, 1, 1), null, null, "SENTETIK", DateTimeOffset.UnixEpoch, "SENTETIK", DateTimeOffset.UnixEpoch, "SENTETIK", rows);
         return new(SettingsFinancePolicyReadOutcomeV1.Available, policy, rows, null);
     }

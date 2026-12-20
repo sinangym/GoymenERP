@@ -80,6 +80,12 @@ public static class FinanceExpenseClaimCodesV1
     public const string DeciderExcluded = "finance_expense_claim_decider_excluded";
     /// <summary>The Settings approval matrix names other roles for this step than the decider's approval grant carries.</summary>
     public const string ApproverRoleMismatch = "finance_expense_claim_approver_role_mismatch";
+    /// <summary>
+    /// A first-approved claim whose second step can no longer be verified: the Settings matrix of its submission day is no
+    /// longer the one the first approval recorded (ended, replaced or re-versioned), or no longer asks for the second step.
+    /// The claim waits first-approved; nothing is guessed (no fallback to one step or to another matrix).
+    /// </summary>
+    public const string SecondStepUnverifiable = "finance_expense_claim_second_step_unverifiable";
     public const string Unavailable = "finance_expense_claim_unavailable";
 }
 

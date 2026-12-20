@@ -16,11 +16,17 @@ namespace GoymenERP.Modules.Finance.Infrastructure;
 /// <item><b>Maker ≠ checker</b>: the decider is never the claim employee's linked ERP user, its enterer, anyone whose draft
 /// save succeeded (a reviser), its submitter or, at the second step, the first approver.</item>
 /// <item><b>Steps</b>: the Settings approval matrix of the operation <c>finance.expense-claims.approve</c> for the claim
-/// currency, read on the submission day. A rule applies when the claim total reaches its threshold (inclusive, GOV-D16).
+/// currency, read on the submission's business day (Europe/Istanbul, <see cref="FinanceBusinessDay"/>; never the UTC date). A
+/// rule applies when the claim total reaches its threshold (inclusive, GOV-D16).
 /// An applicable step-2 rule asks for a second approval; an applicable rule of a step limits that step to the roles it
 /// names (ASSUMPTION-IP15-EC-2: the rule's role is matched against the decider's approval grant). No configured matrix
 /// (<c>settings_finance_policy_not_configured</c>) means one step by any holder; any other unavailable answer refuses
 /// (503) rather than guessing.</item>
+/// <item><b>Second step</b> (Sinan #1189: only the rule's role approves it): it completes only while the matrix read for the
+/// submission day is still the very policy and version the first approval recorded and still asks for step 2 by that
+/// total. Otherwise the claim waits first-approved with <c>finance_expense_claim_second_step_unverifiable</c>, its first
+/// basis (approver, policy id and version) untouched and no event written; which matrix should then apply is not decided
+/// here. A rejection needs no matrix.</item>
 /// <item><b>Result</b>: <c>Approved</c> is "ready for payment"; <c>Rejected</c> carries a reason and is terminal.</item>
 /// </list>
 /// </summary>
@@ -91,6 +97,9 @@ public sealed partial class FinanceExpenseClaimServiceV1
         {
             var matrix = await MatrixAsync(context.CompanyId, row, cancellationToken);
             if (matrix is null) return Refused(CommandOutcome.Unavailable, FinanceExpenseClaimCodesV1.Unavailable);
+            if (step == 2 && (matrix.PolicyId is null || matrix.PolicyId != row.ApprovalPolicyId
+                    || matrix.PolicyVersion != row.ApprovalPolicyVersion || matrix.Applicable(2).Count == 0))
+                return Refused(CommandOutcome.ValidationFailed, FinanceExpenseClaimCodesV1.SecondStepUnverifiable);
             var stepRules = matrix.Applicable(step);
             if (stepRules.Count > 0)
             {
@@ -194,19 +203,20 @@ public sealed partial class FinanceExpenseClaimServiceV1
     }
 
     /// <summary>
-    /// The Settings matrix for this claim: rules of the approve operation in the claim currency on the submission day. Null
-    /// when the owner cannot answer (other than "not configured") or a stored threshold is not a plain decimal.
+    /// The Settings matrix for this claim: rules of the approve operation in the claim currency on the submission's business
+    /// day. Null when the zone or the owner cannot answer (other than "not configured") or a stored threshold is not a plain
+    /// decimal.
     /// </summary>
     internal async Task<ApprovalMatrix?> MatrixAsync(Guid companyId, FinanceExpenseClaimRow row, CancellationToken cancellationToken)
     {
-        if (row.SubmittedAtUtc is not { } submittedAt
+        if (row.SubmittedAtUtc is not { } submittedAt || !FinanceBusinessDay.TryDateOf(submittedAt, out var submissionDay)
             || !decimal.TryParse(row.TotalText, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var total))
             return null;
         SettingsFinanceApprovalPolicyReadV1 read;
         try
         {
             read = await approvals.GetAsync(companyId, FinanceExpenseClaimPermissionsV1.Approve, row.CurrencyId,
-                DateOnly.FromDateTime(submittedAt.UtcDateTime), cancellationToken);
+                submissionDay, cancellationToken);
         }
         catch (SettingsPrerequisiteException)
         {

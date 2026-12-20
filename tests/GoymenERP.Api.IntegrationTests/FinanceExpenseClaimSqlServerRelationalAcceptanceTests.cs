@@ -278,6 +278,7 @@ public sealed partial class FinanceExpenseClaimSqlServerRelationalAcceptanceTest
 
         /// <summary>The Settings approval matrix answer the decision reads (default: not configured, one step).</summary>
         public SettingsFinanceApprovalPolicyReadV1 Matrix { get; set; } = NotConfigured;
+        public List<DateOnly> AskedDays { get; } = [];
 
         public Scope Open(Guid actor, string? permission = null, Guid? companyId = null) =>
             Open(actor, permission is null ? [] : [permission], ["SENTETIK"], null, 0, companyId);
@@ -349,6 +350,7 @@ public sealed partial class FinanceExpenseClaimSqlServerRelationalAcceptanceTest
             DateOnly businessDate, CancellationToken token = default)
         {
             Assert.Equal((FinanceExpenseClaimPermissionsV1.Approve, Currency), (operationPermission, currencyId));
+            run.AskedDays.Add(businessDate);
             return Task.FromResult(run.Matrix);
         }
     }

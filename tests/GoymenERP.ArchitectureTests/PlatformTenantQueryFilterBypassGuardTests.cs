@@ -425,7 +425,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // İP-15 #1500 review: +3 SQL facts and +2 real-host HTTP facts, ordinal-sorted; actual SQL run locally (dec07581 -> 14ee3a75).
                 // İP-15 expense claim decision (3a-2): +2 SQL facts (maker≠checker + Down guard 52615, matrix steps), ordinal-sorted;
                 // actual SQL run locally (14ee3a75 -> a747ba82).
-                "a747ba82553b91682ebb03e35a11ca4d7961fb72e844bcb52ddab3e45ad76378",
+                // İP-15 3a-2 review: +1 SQL fact (second step waits when its recorded matrix ended or changed), ordinal-sorted;
+                // actual SQL run locally (a747ba82 -> f9192542).
+                "f9192542eebd38089af72973761a1e42ac98eb04b3cd63cf1d653246c8979c70",
 
             // identity
             // SY-01/SY-02: +2 IdentityAccessViewSqlServerRelationalAcceptanceTests facts (b159330c… -> a521143a…).

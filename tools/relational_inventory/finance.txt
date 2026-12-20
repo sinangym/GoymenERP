@@ -1,3 +1,4 @@
+# İP-15 3a-2 review: +1 SQL fact (second step waits when the recorded matrix ended or changed; Istanbul submission day); actual SQL run locally.
 # İP-15 expense claim decision (3a-2): +2 SQL source facts (maker≠checker + Down guard 52615, matrix second step / not configured / unavailable); actual SQL run locally.
 # İP-15 #1500 review: +3 SQL facts (receipt reuse, authority loss, stale/overflow) and +2 real-host HTTP facts (vault + claim composition, HTTP contract); actual SQL run locally.
 # İP-15 expense claim (3a-1): +4 SQL source facts (lifecycle + Down guard 52614, own/manage, refusals, idempotency); actual SQL run locally.
@@ -304,6 +305,7 @@ GoymenERP.Api.IntegrationTests.FinanceExpenseClaimHttpAcceptanceTests.Claim_comm
 GoymenERP.Api.IntegrationTests.FinanceExpenseClaimHttpAcceptanceTests.The_vault_and_the_claim_routes_resolve_together_in_the_real_host_and_refuse_without_a_claim_code
 GoymenERP.Api.IntegrationTests.FinanceExpenseClaimSqlServerRelationalAcceptanceTests.A_receipt_content_backs_one_claim_line_only_even_re_uploaded_under_another_document
 GoymenERP.Api.IntegrationTests.FinanceExpenseClaimSqlServerRelationalAcceptanceTests.A_reused_key_with_another_body_or_by_another_actor_is_an_idempotency_conflict
+GoymenERP.Api.IntegrationTests.FinanceExpenseClaimSqlServerRelationalAcceptanceTests.A_second_step_whose_recorded_matrix_ended_or_changed_waits_first_approved_and_the_day_is_the_Istanbul_business_day
 GoymenERP.Api.IntegrationTests.FinanceExpenseClaimSqlServerRelationalAcceptanceTests.Department_cost_center_unknown_item_unauthored_profile_scale_and_foreign_receipt_are_refused_and_not_stored
 GoymenERP.Api.IntegrationTests.FinanceExpenseClaimSqlServerRelationalAcceptanceTests.Losing_manage_after_the_first_measurement_refuses_the_save_and_the_read_and_stores_nothing
 GoymenERP.Api.IntegrationTests.FinanceExpenseClaimSqlServerRelationalAcceptanceTests.Own_claim_is_saved_revised_submitted_replayed_and_withdrawn_once_and_survives_reopen

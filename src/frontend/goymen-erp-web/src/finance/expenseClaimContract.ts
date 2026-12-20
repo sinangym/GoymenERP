@@ -42,6 +42,7 @@ export const EXPENSE_CLAIM_PROBLEM = {
   notFound: 'finance_expense_claim_not_found',
   deciderExcluded: 'finance_expense_claim_decider_excluded',
   approverRoleMismatch: 'finance_expense_claim_approver_role_mismatch',
+  secondStepUnverifiable: 'finance_expense_claim_second_step_unverifiable',
   unavailable: 'finance_expense_claim_unavailable',
 } as const
 
