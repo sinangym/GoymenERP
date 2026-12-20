@@ -1,4 +1,4 @@
-# GöymenERP — Sinan'a açık sorular, 2. dosya (20 Aralık 2026, ~18.05 UTC; S26 ~18.20 UTC'de eklendi)
+# GöymenERP — Sinan'a açık sorular, 2. dosya (20 Aralık 2026, ~18.05 UTC; S26 ~18.20, S27 ~18.45 UTC'de eklendi)
 
 Hazırlayan: Orchestration. Her sorunun "Cevap:" satırına seçenek harfini yaz. Boş bırakılan soru cevaplanmamış sayılır ve bugünkü davranış sürer.
 
@@ -31,6 +31,14 @@ Hazırlayan: Orchestration. Her sorunun "Cevap:" satırına seçenek harfini yaz
   - **c)** Başka bir ölçü (not olarak yaz).
   - **Cevap:**
 - Ters fiş (S9a) ve Mikro fiş limiti (K2) aynı ayarı ve aynı kuralı kullanacak. GM izninin hangi role verileceği ayrıca insan kapısıdır.
+
+## S27 — Mikro aktarımında hiçbir eşlemede olmayan 120/320 satırı (K1c)
+
+- **Bugün:** Fişteki bir 120/320 satırı fişin kuralında ya da onaylı hesap eşlemesinde varsa sistem onu cari satırı sayar; cari çözülemezse fiş gerekçesiyle bekler. Satır ne kuralda ne eşlemede ise sistem onun alacak/borç hesabı olduğunu bilemez, çünkü hesap planında sınıf bilgisi yoktur ve koddan tahmin yasaktır. Bu durumda fiş cari kodu olmadan "Hazır" olabilir. Ekranda ve belgede açıkça yazılı.
+- **a) (Önerilen)** 4 Ocak için böyle kalır. Muhasebe, hesap eşlemesini onaylarken 120/320 alt hesaplarının hepsini eşlemeye koyar. Süreçle kapanır, 14.50'deki "ekran yok, süreçte" kararıyla uyumludur.
+- **b)** Onaylı hesap planı paketine alacak/borç bayrağı eklenir. Bayraklı ama eşlemesiz satır fişi bekletir. Bu yeni bir sözleşme ve ayrı K3 dilimidir; canlıya geçişten sonra yapılır.
+- **c)** a) şimdi, b) canlıya geçişten sonra.
+- **Cevap:**
 
 ## Bilgi (cevap gerekmiyor)
 
