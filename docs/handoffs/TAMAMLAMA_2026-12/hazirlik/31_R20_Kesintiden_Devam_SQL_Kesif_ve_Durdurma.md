@@ -289,3 +289,6 @@ Sinan'ın kararı: işi kalmayan oturumlar kapatılsın; Orchestration ana koord
   - **#1501:** e62f96a6 için tek ileri push onaylandı. Şart: uzak dal cc4df497'de olmalı.
   - **S7:** Dar backend eklemesi (`sourceKind`) onaylandı. Ayrı commit olarak gelecek ve iki tam K3 incelemesi alacak.
   - **#1441 oturumu:** S9, S11 ve S12 planları onaylandı. Sıra S11 → S9 → S12. Hedef tren-14. S12'deki migration için forward-fix ve gerçek SQL şartı var.
+- 17.55 [Ç] #1501'e tek ileri push yapıldı: cc4df497 → e62f96a6. Head uzakta doğrulandı, PR taslak.
+  - Run'lar: CI 50659583994, C-01 50659584173, C006 50659584017, UI catalog 50659584704.
+  - İnceleme kanıtı: zincirin iki tam incelemesi ve DELTA-OK e62f96a6.
