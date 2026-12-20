@@ -195,7 +195,7 @@ public sealed class AccountingPersistenceModelTests
         Assert.Contains(context.Database.GetMigrations(), migration => migration.EndsWith("_AddDeliveryRequestHash", StringComparison.Ordinal));
         Assert.Contains(context.Database.GetMigrations(), migration => migration.EndsWith("_AddPeriodApproval", StringComparison.Ordinal));
         Assert.Contains(context.Database.GetMigrations(), migration => migration.EndsWith("_AddNormalJournalDrafts", StringComparison.Ordinal));
-        Assert.Equal(["20261117005516_AddCreditMovementProposals",
+        Assert.Equal([
                 "20261117095844_AddInvoiceLineCogsCorrections", "20261117102540_AddFinanceJournalSources",
                 "20261117123611_AddSourceVoucherLifecycle", "20261117154311_AddPeriodClosureCarryAndReopening",
                 "20261117171929_WidenPostingMappingsToCogs", "20261117175214_AddInventoryCostProposals",
@@ -204,7 +204,7 @@ public sealed class AccountingPersistenceModelTests
                 "20261117223234_AddInventoryCostComponentCancellations", "20261117232712_AddInvoiceCogsClaimSuccessions",
                 "20261126223339_AddStaleCostProposalClosure", "20261128190952_AddAccountingFiscalClassificationRevisions",
                 "20261129111600_AddAccountingFiscalCorrections", "20261219174745_AddMikroExport",
-                "20261220094535_ApplyMikroExportDecisions"],
+                "20261220094535_ApplyMikroExportDecisions", "20261220145539_QueueMikroExportRoleUndetermined"],
             context.Database.GetMigrations().TakeLast(18));
         Assert.False(context.Database.HasPendingModelChanges());
     }
@@ -259,6 +259,15 @@ public sealed class AccountingPersistenceModelTests
         Assert.Contains("THROW 52673", downGuard.Sql, StringComparison.Ordinal);
         Assert.Contains("THROW 52674", downGuard.Sql, StringComparison.Ordinal);
         Assert.Single(decisions.DownOperations, x => x is SqlOperation);
+
+        // İP-17 K1c (Sinan karar 2): the state check accepts counterparty_role_undetermined; Up is DDL only and the Down
+        // refuses (52675) while a row waits with it.
+        Assert.Contains("N'counterparty_role_undetermined'", AccountingDbContext.MikroExportRowStateCheck, StringComparison.Ordinal);
+        var roleUndetermined = new GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations.QueueMikroExportRoleUndetermined();
+        Assert.DoesNotContain(roleUndetermined.UpOperations, x => x is SqlOperation);
+        var roleGuard = Assert.IsType<SqlOperation>(roleUndetermined.DownOperations[0]);
+        Assert.Contains("THROW 52675", roleGuard.Sql, StringComparison.Ordinal);
+        Assert.Single(roleUndetermined.DownOperations, x => x is SqlOperation);
     }
 
     [Fact]

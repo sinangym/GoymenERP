@@ -196,6 +196,15 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
                 services.GetRequiredService<GoymenERP.Modules.Finance.Contracts.IManualReceiptService>(), company, new User(), correlation),
             null);
 
+        /// <summary>
+        /// İP-17 K1c (Sinan karar 2): the real Finance source Cari reader with a SENTETIK kind catalog the test changes (it stands
+        /// for the active approved package naming, or not naming, the source kind).
+        /// </summary>
+        public static MikroExportScope WithKinds(Run run, Func<Guid, string?> kind) => new(run, (services, company, correlation) =>
+            new GoymenERP.Modules.Accounting.Infrastructure.FinanceMikroSourcePartyReaderV1(new FuncKinds(kind),
+                services.GetRequiredService<GoymenERP.Modules.Finance.Contracts.IManualReceiptService>(), company, new User(), correlation),
+            null);
+
         private MikroExportScope(Run run,
             Func<IServiceProvider, ICompanyContext, ICorrelationContext, IAccountingMikroSourcePartyReaderV1?> sourceReader,
             Func<Guid, string?>? salesCode)
@@ -221,6 +230,12 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         {
             await db.DisposeAsync();
             scope.Dispose();
+        }
+
+        private sealed class FuncKinds(Func<Guid, string?> kind) : IApprovedNormalJournalSourceKindCatalogV1
+        {
+            public Task<string?> ResolveKindAsync(Guid companyId, Guid sourceId, CancellationToken cancellationToken = default) =>
+                Task.FromResult(kind(sourceId));
         }
 
         private sealed class ReceiptKinds : IApprovedNormalJournalSourceKindCatalogV1

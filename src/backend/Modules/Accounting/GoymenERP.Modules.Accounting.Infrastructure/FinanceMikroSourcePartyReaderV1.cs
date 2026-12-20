@@ -33,7 +33,7 @@ public sealed class FinanceMikroSourcePartyReaderV1(
         {
             if (sourceId == Guid.Empty)
             {
-                items.Add(new(sourceId, null));
+                items.Add(new(sourceId, null, KindNamed: false));
                 continue;
             }
 
@@ -41,7 +41,8 @@ public sealed class FinanceMikroSourcePartyReaderV1(
             if (!Same(companyId, actor)) return new(AccountingMikroPartyCodeOutcomeV1.Denied, []);
             if (kind != NormalJournalSourceKindsV1.RecordedManualReceipt)
             {
-                items.Add(new(sourceId, null));
+                // A named kind without a party contract (expense payment, transfer…) or an unnamed one (K1c: kind not named).
+                items.Add(new(sourceId, null, KindNamed: kind is not null));
                 continue;
             }
 

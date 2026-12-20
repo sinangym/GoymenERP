@@ -38,6 +38,8 @@ public sealed class FinanceMikroSourcePartyReaderTests
         {
             var answer = await Reader(finance, kind).ReadAsync(Company, [Source]);
             Assert.Equal((AccountingMikroPartyCodeOutcomeV1.Found, (Guid?)null), (answer.Outcome, Assert.Single(answer.Items).PartyId));
+            // İP-17 K1c (Sinan karar 2): only an unnamed kind says so; a named kind without a party contract is named.
+            Assert.Equal(kind is not null, Assert.Single(answer.Items).KindNamed);
         }
 
         Assert.Equal(0, finance.Calls);
@@ -47,7 +49,8 @@ public sealed class FinanceMikroSourcePartyReaderTests
     public async Task A_missing_receipt_has_no_party()
     {
         var answer = await Reader(new Receipts { Answer = _ => new(ReadOutcome.NotFound, null) }).ReadAsync(Company, [Source]);
-        Assert.Equal((AccountingMikroPartyCodeOutcomeV1.Found, (Guid?)null), (answer.Outcome, Assert.Single(answer.Items).PartyId));
+        Assert.Equal((AccountingMikroPartyCodeOutcomeV1.Found, (Guid?)null, true),
+            (answer.Outcome, Assert.Single(answer.Items).PartyId, answer.Items[0].KindNamed));
     }
 
     [Fact]

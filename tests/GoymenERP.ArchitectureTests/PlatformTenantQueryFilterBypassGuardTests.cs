@@ -307,8 +307,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // reader 403) (cbbb406e… -> e9d7c6b7…); +1 fact (a later-activated mapping version keeps an earlier journal)
                 // (e9d7c6b7… -> 323288cb…).
                 // İP-17 K1c: +2 facts (missing Cari code → re-evaluated Ready → selected package; another company's same number)
-                // (323288cb… -> db3dff2d…).
-                "db3dff2d9f62b47a25aa9d0e27aaeeb0a6773bb0893fea8c570de34db134a81a",
+                // (323288cb… -> db3dff2d…); Sinan karar 2: +1 fact (role undetermined waits, the package names the kind → Ready)
+                // (db3dff2d… -> 81e8b8ae…).
+                "81e8b8aea7528f5bf75c17214a40c1146607abed022b7cf3117cb0927280b83b",
 
             // counterparty
             // AT-009: +2 real-SQL fresh-authority interleavings (duplicate read and same-key winner replay).
@@ -1742,8 +1743,10 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // holder read; the K1b construction sites are explicitly typed (the target-typed count stays 9). The mapping net is
                 // the approved version in force when the original journal was recorded (a81cf59e -> ece6e8ab).
                 // İP-17 K1c: the missing-data detail read (no Cari code read, tolerant source read) and the single-row re-evaluation
-                // command in the same Run skeleton; no new SqlClient use (ece6e8ab -> e4198019).
-                ["src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/AccountingMikroExportStoreV1.cs"] = new("e4198019e8eaa553db951bb6001278c5d9b6c7fdbd820623b39e992dcea21467",
+                // command in the same Run skeleton; no new SqlClient use (ece6e8ab -> e4198019). Sinan karar 2: the source read
+                // carries whether the package names the kind; the K1c sites are explicitly typed, the target-typed count stays 9
+                // (e4198019 -> 3a880a5e).
+                ["src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/AccountingMikroExportStoreV1.cs"] = new("3a880a5e49ecc08f5edc0647a36fb106909e8bcb914691856220b0cafdda2142",
                     new Dictionary<string, int>(StringComparer.Ordinal) { ["Microsoft.Data.SqlClient"] = 1 }),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
                 ["src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Persistence/WorkApprovalInboxMeasurementStoreV1.cs"] = new("5b104cbbcb7eb25a47cefacbf47ca672b80d064d2ab172cd7996e47414ef3aff", new Dictionary<string, int>(StringComparer.Ordinal)),
@@ -7363,6 +7366,10 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // migration) while a Mikro number is used in two years, a K1b queue reason or an earlier owner version exists.
                 ["src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/Migrations/20261220094535_ApplyMikroExportDecisions.cs"] =
                     new("4dd919cc7ff61691313905ad03c67f8f4be010f78267a205a774a7183b8d394b", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 3 }),
+                // İP-17 K1c (Sinan karar 2): the state check accepts counterparty_role_undetermined; Up is pure DDL. Down refuses
+                // (52675, used by no other migration) while a row waits with it; forward fix. One SQL call, no data rewrite.
+                ["src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/Migrations/20261220145539_QueueMikroExportRoleUndetermined.cs"] =
+                    new("39ad15828d82d99be449d977e52032c910915e93da87808d0ef4079ec298c2e1", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // FX-F (FNS-D157): party offsets and their receipts; the Down refuses (52584, used by no other migration) while an
                 // offset or a receipt exists (forward fix). Up is pure DDL.
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261209235741_AddPartyOffsets.cs"] =

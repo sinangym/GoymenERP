@@ -720,7 +720,7 @@ bağlı amaç (`amaç:satır:sürüm`) amacıyla, diğerleri `PostingPurpose` il
 `MikroExportRows` her kesinleşmiş fiş için bir satırdır: Hazır(1) → Dosyada(2) → Mikro'da(3), Dosyada → Reddedildi(4)
 (gerekçeli) → yeniden hazırla; Kuyruk(5) tipli gerekçeyle (`source_kind_unclassified`, `owner_undefined`,
 `owner_is_mikro`, `owner_not_effective`, `account_plan_missing`, `account_unmapped`, `counterparty_code_missing`;
-K1b ile `counterparty_unresolved`, `original_not_in_mikro`).
+K1b ile `counterparty_unresolved`, `original_not_in_mikro`; K1c ile `counterparty_role_undetermined`).
 Ters ve düzeltme fişi kendi satırıdır; satır silinmez. Mikro fiş numarası şirkette yıl bazında tekildir (filtreli tekil indeks, K1b);
 yanlış numara gerekçeli düzeltme komutuyla değişir ve denetimde kalır. `MikroExportBatches` partinin kanonik belgesini
 (`accounting-mikro-export-canonical.v1`) ve SHA-256'sını dondurur. Hesap kodu etkin onaylı Mikro planından, Cari kodu
@@ -776,8 +776,8 @@ satırlarında görülen kaynak türlerini (`observedSourceKinds`) listeler; sah
   `SourceSummary.PartyId`). Tür, Accounting'in **o anki etkin** onaylı paketinden (`ResolveKindAsync`) adlanır: paket
   değişir ve eski tahsilatın bağlaması yeni pakette yoksa kaynağın carisi okunmaz (taraf `null`). Fişte cari satırı
   (kuralda ya da kayıt anındaki onaylı eşlemede) **varsa** o fiş `counterparty_unresolved` ile bekler (fail-closed);
-  **yoksa** fiş cari kodu olmadan Hazır olur (#1499 review A P3-1): bu durumu kuyruğa almak yeni bir politika olur,
-  NEEDS-SINAN #1189 7885362903'e bağlıdır; K1c ekranı böyle satırda `counterparty_not_verified` uyarısı gösterir. Eski
+  **yoksa** fiş `counterparty_role_undetermined` ("Cari rolü belirsiz") ile Kuyruk'ta bekler (İP-17 K1c, aşağıdaki karar
+  notu; #1499 review A P3-1'deki "kodsuz Hazır" durumu artık yoktur). Eski
   paketten okumak ileride ayrı bir karar. `ResolveKindAsync` etkin paketin türlerini istek (scoped store) içinde bir kez
   çözer ve etkin satırın kimliği ile sürümü aynı kaldıkça yeniden kullanır; her çağrı kimlik/sürümü yine okur, cevap
   önbelleksizle aynıdır (#1499 review B P3).
@@ -852,10 +852,25 @@ review B P3-5). Numara sahibi okuması yıl koşuluyla yapılır (yeni indeksin 
   geçmişe uygulanmaz. Cari kodu boşsa (`counterparty_code_missing`) kod Cari kartında tamamlanır ve dönüşte fiş Hazır olur.
   Cari satırı ya da kaynağın carisi tanınamıyorsa (`counterparty_unresolved`) veya tür adlanamıyorsa yetkili bir yol yoktur
   (`resolution = none`): fiş gerekçesiyle bekler.
+- **Karar notu: cari rolü belirsiz (Sinan karar 2, seçenek kartı, 20 Aralık 2026 ~14.50 UTC; kayıt
+  `claude/pano-kararlar-20261219` dalında `docs/handoffs/TAMAMLAMA_2026-12/KARARLAR.md`, "Ek — 20 Aralık 2026 ~14.50 UTC
+  (seçenek kartları) — İP-17 K1c Mikro aktarımı").** NEEDS-SINAN #1189 7885362903 bu seçenek kartı kararıyla uygulandı;
+  #1189 kaydı açık (yalnız Sinan kapatır). Kural taslağıyla kaydedilmiş fatura dışı fişte kaynağın türünü etkin onaylı paket
+  adlandıramıyorsa (`IAccountingMikroSourcePartyReaderV1` cevabında `KindNamed = false`) ve ne kuralda ne kayıt anındaki
+  onaylı eşlemede cari rolünde satır yoksa fiş Hazır olmaz: `counterparty_role_undetermined` ile Kuyruk'ta bekler
+  (`resolution = account-plan`). Paket türü adlandırınca (ya da kural/eşleme cari satırını tanımlayınca) yeniden
+  değerlendirme (`…/reevaluation` ya da Hazırla adımı) satırı Hazır'a geçirir. Türü adlanan ama taraf sözleşmesi olmayan
+  kaynak (gider ödemesi, transfer) ve kural taslağı olmayan fiş eskisi gibi değerlendirilir. Ekrandaki "kodsuz Hazır" uyarısı
+  ve satır görünümündeki `warnings` alanı kaldırıldı. **Migration** `20261220145539_QueueMikroExportRoleUndetermined`: Up
+  yalnız durum check'ini genişletir (DDL); Down bu gerekçeyle bekleyen satır varken **THROW 52675** ile reddeder (forward fix).
+- **Karar notu: Hazırla 403 ve hesap kodu (aynı seçenek kartı).** Hazırla adımının pencere bütününde 403 vermesi olduğu
+  gibi kalır (satır bazına çevrilmez). Hesap kodu için ekran yoktur, süreçtedir: Mikro plan kodu muhasebe paket sürecinde
+  (onaylı hesap planı paketi hazırlanır ve başka bir kişi etkinleştirir) tamamlanır; ekran bu satırda bağlantı çizmez,
+  süreci söyler.
 - **Yetkili yol kanıtı.** Ekran "Eksik bilgiyi tamamla"yı yalnız kabuğun bu kullanıcıya yayımladığı hedefte gösterir:
   bugün tek yol Cari kartındaki Mikro kodu kontrolüdür (`cari.accounts.integration-code.update`, C-03 detayının kontrolü,
-  `ImplementationAvailable: true`; izin kayıtlı, kimseye verilmemiş). Hesap kodu (`account-plan`) için onaylı hesap planı
-  paketi hazırlama ekranı yoktur, M-05 Hesap Planı salt okunur ve aşamalıdır, hesap eşleme ekranı
+  `ImplementationAvailable: true`; izin kayıtlı, kimseye verilmemiş). Hesap kodu ve cari rolü belirsiz (`account-plan`):
+  ekran yok, süreçte — muhasebe paket sürecinde tamamlanır; M-05 Hesap Planı salt okunur ve aşamalıdır, hesap eşleme ekranı
   (`accounting.posting-mappings.*`) kabukta aşamalıdır: eylem gösterilmez, nedeni gösterilir. Sahip tablosu ekranı yoktur.
 - Kabuk: `accounting.mikro-export` rotası (`/muhasebe/mikro-aktarim`, `M-MIKRO-EXPORT`, `accounting.mikro-export.read`) ve
   `accounting.mikro-export.manage` kontrolü (read + manage) **aşamalı** (`ImplementationAvailable: false`), sağlayıcı
@@ -867,7 +882,8 @@ review B P3-5). Numara sahibi okuması yıl koşuluyla yapılır (yeni indeksin 
 
 Açık kalanlar:
 - `accounting.mikro-export.*` izinlerinin rol ataması (NEEDS-SINAN, insan kapısı); hiçbir OPEN-* kapanmaz.
-- NEEDS-SINAN #1189 7885362903: fatura dışı fişte cari satırının tanınması. Bu dilimde tanıma fişin kendi onaylı kuralına
-  dayanır; ne kuralda cari rolünde satır ne onaylı eşlemede cari hesabı olan ve kaynağı taraf taşımayan (gider ödemesi,
-  transfer) bir fişin 120/320 satırı cari sayılmaz ve kodsuz gider. Kaynağı taraf taşıyan tahsilat ise kuralda cari rolü
-  yoksa beklemeye alınır. Tedarikçi/gider ödemesi için taraf veren Finance sözleşmesi yoktur.
+- NEEDS-SINAN #1189 7885362903: fatura dışı fişte cari satırının tanınması. Türü adlanamayan kaynak için seçenek kartı
+  kararıyla uygulandı (`counterparty_role_undetermined`, yukarıdaki karar notu); #1189 kaydı açık. Türü adlanan ve taraf
+  taşımayan (gider ödemesi, transfer) bir fişin, ne kuralda ne onaylı eşlemede cari sayılmayan 120/320 satırı cari kodu
+  olmadan gider. Kaynağı taraf taşıyan tahsilat ise kuralda cari rolü yoksa beklemeye alınır. Tedarikçi/gider ödemesi için
+  taraf veren Finance sözleşmesi yoktur.

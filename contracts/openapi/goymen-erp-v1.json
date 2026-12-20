@@ -336527,8 +336527,7 @@
           "partyVisible",
           "party",
           "accountsVisible",
-          "accounts",
-          "warnings"
+          "accounts"
         ],
         "type": "object",
         "properties": {
@@ -336564,12 +336563,6 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/AccountingMikroExportAccountRefV1"
-            }
-          },
-          "warnings": {
-            "type": "array",
-            "items": {
-              "type": "string"
             }
           }
         }

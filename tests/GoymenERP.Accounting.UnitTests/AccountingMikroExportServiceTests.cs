@@ -680,7 +680,6 @@ public sealed class AccountingMikroExportServiceTests
         Assert.Equal([new AccountingMikroExportAccountRefV1(Receivable, "120.01", "SENTETIK alıcılar")], detail.Accounts);
         Assert.Equal((AccountingSourceDocumentPostingPurposesV1.InvoiceSource, AccountingSourceDocumentKindsV1.SalesInvoice, "SENTETIK-INV-K1C-1"),
             (detail.Source.PostingPurpose, detail.Source.DocumentKind, detail.Source.DocumentNo));
-        Assert.Empty(detail.Warnings);
 
         // Still missing: the reevaluation keeps the reason and steps no version (the key is still recorded and replays).
         var unchangedKey = Key("reevaluate-unchanged");
@@ -710,6 +709,14 @@ public sealed class AccountingMikroExportServiceTests
         await run.Service(CompanyA).CreateBatchAsync(new(Guid.NewGuid(), [new(journal, "1")]), Key("batch"));
         var inFile = await run.Service(CompanyA).ReevaluateAsync(journal, new("2"), Key("in-file"));
         Assert.Equal((AccountingApiStatus.Conflict, AccountingMikroExportCodesV1.StateConflict), (inFile.Status, inFile.Code));
+        // #1499 K1c review B P3-6: a Rejected row goes back only by re-prepare; re-evaluation is a recorded 409.
+        Assert.Equal(AccountingApiStatus.Ok, (await run.Service(CompanyA).RejectAsync(journal, new("2", "SENTETIK ret"), Key("reject"))).Status);
+        var rejectedKey = Key("rejected");
+        var rejected = await run.Service(CompanyA).ReevaluateAsync(journal, new("3"), rejectedKey);
+        Assert.Equal((AccountingApiStatus.Conflict, AccountingMikroExportCodesV1.StateConflict, "journalId"),
+            (rejected.Status, rejected.Code, rejected.Field));
+        Assert.True((await run.Service(CompanyA).ReevaluateAsync(journal, new("3"), rejectedKey)).IsReplay);
+        Assert.Equal(("Rejected", "3"), ((await run.RowAsync(CompanyA, journal)).Status, (await run.RowAsync(CompanyA, journal)).Version));
         Assert.Equal(AccountingApiStatus.NotFound, (await run.Service(CompanyB).ReevaluateAsync(journal, new("2"), Key("foreign"))).Status);
         Assert.Equal(AccountingApiStatus.Invalid, (await run.Service(CompanyA).ReevaluateAsync(journal, new("02"), Key("bad"))).Status);
     }
@@ -761,21 +768,55 @@ public sealed class AccountingMikroExportServiceTests
     }
 
     [Fact]
-    public async Task A_non_invoice_journal_without_a_cari_line_stays_ready_with_an_honest_warning()
+    public async Task An_unnamed_source_kind_without_a_cari_role_line_waits_role_undetermined_until_the_package_names_it()
     {
-        // #1499 review A P3-1: a source whose kind cannot be named and a rule/mapping without a Cari line go out codeless.
+        // İP-17 K1c (Sinan karar 2, NEEDS-SINAN 7885362903 seçenek kartıyla uygulandı): a rule-posted journal whose source kind
+        // the active package cannot name and on which no line carries the Cari role waits; it never goes out codeless.
         var run = new Run();
-        var journal = await run.SeedJournalAsync(CompanyA, "finance-receipt", Revenue, Revenue);
+        var unnamed = Guid.Parse("a1710000-0000-4000-8000-0000000005f1");
+        var expense = Guid.Parse("a1710000-0000-4000-8000-0000000005f2");
+        run.UnnamedSources.Add(unnamed);
+        var journal = await run.SeedJournalAsync(CompanyA, "finance-receipt", Revenue, ReceivableSub, source: unnamed);
+        run.SeedNormalDraft(CompanyA, journal, (Revenue, "cash"), (ReceivableSub, "sentetik-customer"));
+        // A named kind without a party contract (an expense payment) and no Cari line still goes Ready.
+        var named = await run.SeedJournalAsync(CompanyA, "finance-receipt", Revenue, ReceivableSub, source: expense);
+        run.SeedNormalDraft(CompanyA, named, (Revenue, "cash"), (ReceivableSub, "sentetik-expense"));
         await run.SetOwnerAsync(CompanyA, "finance-receipt");
         await run.Service(CompanyA).PrepareAsync(null, Key("prepare"));
+
         var detail = (await run.Service(CompanyA).ReadRowDetailAsync(journal)).Resource!;
-        Assert.Equal(("Ready", (string?)null), (detail.Row.Status, detail.Resolution));
-        Assert.Equal([AccountingMikroExportWarningsV1.CounterpartyNotVerified], detail.Warnings);
-        // An invoice with its Cari line carries no such note.
-        var invoice = await run.SeedInvoiceJournalAsync(CompanyA, "SENTETIK-INV-K1C-4");
-        await run.SetOwnerAsync(CompanyA, AccountingMikroExportSourceKindsV1.SalesInvoice);
-        await run.Service(CompanyA).PrepareAsync(null, Key("prepare-invoice"));
-        Assert.Empty((await run.Service(CompanyA).ReadRowDetailAsync(invoice)).Resource!.Warnings);
+        Assert.Equal(("Queued", AccountingMikroExportQueueReasonsV1.CounterpartyRoleUndetermined, AccountingMikroExportResolutionsV1.AccountPlan),
+            (detail.Row.Status, detail.Row.QueueReason, detail.Resolution));
+        Assert.Equal("Ready", (await run.RowAsync(CompanyA, named)).Status);
+        var refused = await run.Service(CompanyA).CreateBatchAsync(new(Guid.NewGuid(), [new(journal, detail.Row.Version)]), Key("batch"));
+        Assert.Equal(AccountingMikroExportCodesV1.StateConflict, refused.Code);
+
+        // The package names the kind (a new approved package binds the source): the re-evaluation makes it Ready.
+        run.UnnamedSources.Remove(unnamed);
+        var ready = await run.Service(CompanyA).ReevaluateAsync(journal, new(detail.Row.Version), Key("reevaluate"));
+        Assert.Equal("Ready", ready.Resource!.Status);
+        // A journal posted without a rule draft is not asked for its kind: it stays as before (Ready without a Cari line).
+        var plain = await run.SeedJournalAsync(CompanyA, "finance-receipt", Revenue, Revenue);
+        await run.Service(CompanyA).PrepareAsync(null, Key("prepare-plain"));
+        Assert.Equal("Ready", (await run.RowAsync(CompanyA, plain)).Status);
+    }
+
+    [Fact]
+    public void The_role_undetermined_rule_applies_only_without_a_cari_line_and_party()
+    {
+        var lines = new[] { new AccountingMikroExportJournalLineV1(1, Revenue, 1, 0, false), new AccountingMikroExportJournalLineV1(2, Receivable, 0, 1, false) };
+        var facts = new AccountingMikroExportJournalFactsV1(CompanyA, Guid.NewGuid(), 1, null, "finance-receipt", Date, Date, Currency, null, null,
+            null, null, null, lines, SourceKindNamed: false);
+        var owner = new AccountingMikroExportOwnerFactV1(AccountingMikroExportOwnerKindV1.Erp, new(2026, 1, 1));
+        string? Code(Guid _) => "100";
+        Assert.Equal(AccountingMikroExportQueueReasonsV1.CounterpartyRoleUndetermined,
+            AccountingMikroExportRulesV1.Evaluate(facts, owner, Code, null).QueueReason);
+        Assert.Equal(AccountingMikroExportRowStatusV1.Ready, AccountingMikroExportRulesV1.Evaluate(facts with { SourceKindNamed = true }, owner, Code, null).Status);
+        Assert.Equal(AccountingMikroExportQueueReasonsV1.CounterpartyUnresolved,
+            AccountingMikroExportRulesV1.Evaluate(facts with { PartyId = Party }, owner, Code, null).QueueReason);
+        var cari = facts with { PartyId = Party, PartyRole = "sales", Lines = [lines[0], lines[1] with { IsCounterpartyLine = true }] };
+        Assert.Equal(AccountingMikroExportRowStatusV1.Ready, AccountingMikroExportRulesV1.Evaluate(cari, owner, Code, "SENTETIK-C").Status);
+        Assert.Contains(AccountingMikroExportQueueReasonsV1.CounterpartyRoleUndetermined, AccountingMikroExportQueueReasonsV1.All);
     }
 
     [Theory]
@@ -830,6 +871,7 @@ public sealed class AccountingMikroExportServiceTests
         public AccountingMikroPartyCodeOutcomeV1 PartySourceOutcome { get; set; } = AccountingMikroPartyCodeOutcomeV1.Found;
         public Dictionary<Guid, Guid> SourceParties { get; } = [];
         public List<Guid> SourceReads { get; } = [];
+        public HashSet<Guid> UnnamedSources { get; } = [];
         public IAccountingMikroSourcePartyReaderV1? SourceReader { get; set; }
         public AccountingMikroPartyCodeOutcomeV1 SourceOutcome { get; set; } = AccountingMikroPartyCodeOutcomeV1.Found;
         public List<AuditEventDraft> Audits { get; } = [];
@@ -1056,7 +1098,7 @@ public sealed class AccountingMikroExportServiceTests
                 return Task.FromResult(new AccountingMikroSourcePartyAnswerV1(run.SourceOutcome,
                     run.SourceOutcome == AccountingMikroPartyCodeOutcomeV1.Found
                         ? [.. sourceIds.Select(id => new AccountingMikroSourcePartyV1(id,
-                            run.SourceParties.TryGetValue(id, out var party) ? party : null))]
+                            run.SourceParties.TryGetValue(id, out var party) ? party : null, !run.UnnamedSources.Contains(id)))]
                         : []));
             }
         }

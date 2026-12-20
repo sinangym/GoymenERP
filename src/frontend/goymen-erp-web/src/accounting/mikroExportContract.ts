@@ -20,14 +20,12 @@ export const MIKRO_QUEUE_REASONS = [
   'counterparty_code_missing',
   'counterparty_unresolved',
   'original_not_in_mikro',
+  'counterparty_role_undetermined',
 ] as const
 export type MikroQueueReason = (typeof MIKRO_QUEUE_REASONS)[number]
 
 export const MIKRO_RESOLUTIONS = ['counterparty-code', 'account-plan', 'owner-table', 'kept-in-mikro', 'wait-original', 'none'] as const
 export type MikroResolution = (typeof MIKRO_RESOLUTIONS)[number]
-
-export const MIKRO_WARNINGS = ['counterparty_not_verified'] as const
-export type MikroWarning = (typeof MIKRO_WARNINGS)[number]
 
 export interface MikroRow {
   readonly journalId: string
@@ -70,7 +68,6 @@ export interface MikroRowDetail {
   readonly party: MikroPartyRef | null
   readonly accountsVisible: boolean
   readonly accounts: readonly MikroAccountRef[]
-  readonly warnings: readonly MikroWarning[]
 }
 
 export interface MikroRowDetailPage {
@@ -117,7 +114,7 @@ export interface MikroBatch {
 
 const ROW_KEYS = ['journalId', 'sourceKind', 'journalKind', 'linkedJournalId', 'accountingDate', 'status', 'queueReason', 'batchId',
   'mikroVoucherNo', 'rejectionReason', 'version', 'updatedAtUtc'] as const
-const DETAIL_KEYS = ['row', 'resolution', 'source', 'partyVisible', 'party', 'accountsVisible', 'accounts', 'warnings'] as const
+const DETAIL_KEYS = ['row', 'resolution', 'source', 'partyVisible', 'party', 'accountsVisible', 'accounts'] as const
 const SOURCE_KEYS = ['postingPurpose', 'sourceId', 'documentKind', 'documentNo'] as const
 const PARTY_KEYS = ['partyId', 'role'] as const
 const ACCOUNT_KEYS = ['accountId', 'code', 'name'] as const
@@ -216,11 +213,8 @@ export function decodeMikroRowDetail(value: unknown): MikroRowDetail | null {
   }
   const accounts = list(detail.accounts, decodeAccount)
   if (accounts === null || (!detail.accountsVisible && accounts.length > 0)) return null
-  const warnings = list(detail.warnings, (item) => (oneOf(MIKRO_WARNINGS, item) ? item : null))
-  if (warnings === null) return null
   return {
     row, resolution: detail.resolution, partyVisible: detail.partyVisible, party, accountsVisible: detail.accountsVisible, accounts,
-    warnings,
     source: { postingPurpose: source.postingPurpose, sourceId: source.sourceId, documentKind: source.documentKind, documentNo: source.documentNo },
   }
 }

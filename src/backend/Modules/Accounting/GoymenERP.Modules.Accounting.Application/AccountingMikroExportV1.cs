@@ -111,9 +111,17 @@ public static class AccountingMikroExportQueueReasonsV1
     /// </summary>
     public const string OriginalNotInMikro = "original_not_in_mikro";
 
+    /// <summary>
+    /// İP-17 K1c (Sinan karar 2, seçenek kartı 20 Aralık 2026, NEEDS-SINAN #1189 7885362903): "Cari rolü belirsiz". A non-invoice
+    /// journal posted from a source whose kind the active approved package cannot name, and on which no line carries the Cari
+    /// role (neither its recorded rule nor the approved mapping in force when it was recorded): it never goes out without a
+    /// Cari code; it waits until the package names its kind (or a Cari line is defined) and a re-evaluation makes it Ready.
+    /// </summary>
+    public const string CounterpartyRoleUndetermined = "counterparty_role_undetermined";
+
     public static IReadOnlyList<string> All { get; } =
         [SourceKindUnclassified, OwnerUndefined, OwnerIsMikro, OwnerNotEffective, AccountPlanMissing, AccountUnmapped,
-            CounterpartyCodeMissing, CounterpartyUnresolved, OriginalNotInMikro];
+            CounterpartyCodeMissing, CounterpartyUnresolved, OriginalNotInMikro, CounterpartyRoleUndetermined];
 }
 
 /// <summary>
@@ -206,7 +214,10 @@ public static class AccountingMikroExportResolutionsV1
     /// <summary>The Cari's Mikro sales/purchase code is completed on the Cari card (Counterparty, company account).</summary>
     public const string CounterpartyCode = "counterparty-code";
 
-    /// <summary>The account gets its code with a new approved Mikro account plan package (prepared and activated by two people).</summary>
+    /// <summary>
+    /// The accounting package process (no screen): a new approved package gives the account its Mikro plan code, or names the
+    /// source kind of the journal's rule (<c>counterparty_role_undetermined</c>); prepared and activated by two people.
+    /// </summary>
     public const string AccountPlan = "account-plan";
 
     /// <summary>The single owner of the source kind is set in the owner table (<c>accounting.mikro-export.owners.manage</c>).</summary>
@@ -229,23 +240,13 @@ public static class AccountingMikroExportResolutionsV1
     {
         null => null,
         AccountingMikroExportQueueReasonsV1.CounterpartyCodeMissing => CounterpartyCode,
-        AccountingMikroExportQueueReasonsV1.AccountUnmapped or AccountingMikroExportQueueReasonsV1.AccountPlanMissing => AccountPlan,
+        AccountingMikroExportQueueReasonsV1.AccountUnmapped or AccountingMikroExportQueueReasonsV1.AccountPlanMissing
+            or AccountingMikroExportQueueReasonsV1.CounterpartyRoleUndetermined => AccountPlan,
         AccountingMikroExportQueueReasonsV1.OwnerUndefined or AccountingMikroExportQueueReasonsV1.OwnerNotEffective => OwnerTable,
         AccountingMikroExportQueueReasonsV1.OwnerIsMikro => KeptInMikro,
         AccountingMikroExportQueueReasonsV1.OriginalNotInMikro => WaitOriginal,
         _ => None,
     };
-}
-
-/// <summary>İP-17 K1c: notes on a row that is not queued but that the screen must say honestly.</summary>
-public static class AccountingMikroExportWarningsV1
-{
-    /// <summary>
-    /// A non-invoice journal goes without any Cari code: none of its lines carries the Cari role (neither its recorded rule nor the
-    /// approved mapping in force when it was recorded names one) and no party was read for its source. Queuing it would be a new
-    /// policy (NEEDS-SINAN #1189 7885362903); the row stays Ready and the screen warns.
-    /// </summary>
-    public const string CounterpartyNotVerified = "counterparty_not_verified";
 }
 
 /// <summary>The source of the journal: its posting purpose (source kind), its source id and, for an invoice, the document.</summary>
@@ -267,7 +268,7 @@ public sealed record AccountingMikroExportAccountRefV1(Guid AccountId, string? C
 /// </summary>
 public sealed record AccountingMikroExportRowDetailV1(AccountingMikroExportRowViewV1 Row, string? Resolution,
     AccountingMikroExportSourceRefV1 Source, bool PartyVisible, AccountingMikroExportPartyRefV1? Party, bool AccountsVisible,
-    IReadOnlyList<AccountingMikroExportAccountRefV1> Accounts, IReadOnlyList<string> Warnings);
+    IReadOnlyList<AccountingMikroExportAccountRefV1> Accounts);
 
 public sealed record AccountingMikroExportRowDetailPageV1(IReadOnlyList<AccountingMikroExportRowDetailV1> Items, int? NextOffset);
 
@@ -338,7 +339,7 @@ public sealed record AccountingMikroExportJournalLineV1(int LineNumber, Guid Acc
 public sealed record AccountingMikroExportJournalFactsV1(Guid CompanyId, Guid JournalId, int JournalKind, Guid? LinkedJournalId,
     string? SourceKind, DateOnly TransactionDate, DateOnly AccountingDate, Guid FunctionalCurrencyId, Guid? DocumentCurrencyId,
     string? ExchangeRate, string? SourceDocumentNo, Guid? PartyId, string? PartyRole,
-    IReadOnlyList<AccountingMikroExportJournalLineV1> Lines, bool LinkedInMikro = true);
+    IReadOnlyList<AccountingMikroExportJournalLineV1> Lines, bool LinkedInMikro = true, bool SourceKindNamed = true);
 
 /// <summary>The owner row as the evaluation reads it.</summary>
 public sealed record AccountingMikroExportOwnerFactV1(AccountingMikroExportOwnerKindV1 Owner, DateOnly EffectiveFrom);
@@ -397,6 +398,11 @@ public static class AccountingMikroExportRulesV1
         {
             // The source has a Cari but no line carries the Cari role (its rule names none): it never goes out codeless.
             return Queued(AccountingMikroExportQueueReasonsV1.CounterpartyUnresolved);
+        }
+        else if (!facts.SourceKindNamed)
+        {
+            // İP-17 K1c (Sinan karar 2): an unnamed source kind and no Cari-role line: the Cari role is undetermined.
+            return Queued(AccountingMikroExportQueueReasonsV1.CounterpartyRoleUndetermined);
         }
 
         if (facts.LinkedJournalId is not null && !facts.LinkedInMikro) return Queued(AccountingMikroExportQueueReasonsV1.OriginalNotInMikro);
@@ -585,19 +591,26 @@ public interface IAccountingMikroSourcePartyReaderV1
         CancellationToken cancellationToken = default);
 }
 
-/// <summary>One source document's party (null: not recognized through a contract).</summary>
-public sealed record AccountingMikroSourcePartyV1(Guid SourceId, Guid? PartyId);
+/// <summary>
+/// One source document's party (null: not recognized through a contract). <paramref name="KindNamed"/> is false when the active
+/// approved package cannot name the source's kind (İP-17 K1c, Sinan karar 2: such a journal without a Cari-role line waits as
+/// <c>counterparty_role_undetermined</c>).
+/// </summary>
+public sealed record AccountingMikroSourcePartyV1(Guid SourceId, Guid? PartyId, bool KindNamed = true);
 
 public sealed record AccountingMikroSourcePartyAnswerV1(AccountingMikroPartyCodeOutcomeV1 Outcome,
     IReadOnlyList<AccountingMikroSourcePartyV1> Items);
 
-/// <summary>A reader that recognizes no source: every Cari line of a non-invoice journal is queued unresolved.</summary>
+/// <summary>
+/// A reader that recognizes no source: every Cari line of a non-invoice journal is queued unresolved, and a rule-posted journal
+/// without a Cari line is queued <c>counterparty_role_undetermined</c> (no kind is named).
+/// </summary>
 public sealed class UnrecognizedAccountingMikroSourcePartyReaderV1 : IAccountingMikroSourcePartyReaderV1
 {
     public Task<AccountingMikroSourcePartyAnswerV1> ReadAsync(Guid companyId, IReadOnlyCollection<Guid> sourceIds,
         CancellationToken cancellationToken = default) =>
         Task.FromResult(new AccountingMikroSourcePartyAnswerV1(AccountingMikroPartyCodeOutcomeV1.Found,
-            [.. sourceIds.Distinct().Select(id => new AccountingMikroSourcePartyV1(id, null))]));
+            [.. sourceIds.Distinct().Select(id => new AccountingMikroSourcePartyV1(id, null, KindNamed: false))]));
 }
 
 /// <summary>The default until a host registers the real source: every read is unavailable (fail-closed).</summary>

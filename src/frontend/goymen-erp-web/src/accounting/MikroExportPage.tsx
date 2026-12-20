@@ -58,10 +58,13 @@ const TABS: readonly { readonly status: MikroRowStatus; readonly param: string }
   { status: 'Rejected', param: 'reddedildi' },
 ]
 
+/** Rows of a refused package read back one by one (a technical bound, not a policy). */
+const MIKRO_DROPPED_READ_LIMIT = 50
+
 const statusOf = (param: string | null): MikroRowStatus => TABS.find(tab => tab.param === param)?.status ?? 'Ready'
 const paramOf = (status: MikroRowStatus): string => TABS.find(tab => tab.status === status)?.param ?? 'hazir'
 
-type Notice = { readonly tone: 'ok' | 'warn' | 'error'; readonly text: string; readonly resend?: () => void }
+type Notice = { readonly tone: 'ok' | 'warn' | 'error'; readonly text: string; readonly resend?: () => void; readonly restored?: boolean }
 
 export function MikroExportPage() {
   const shell = useShellState()
@@ -89,6 +92,12 @@ function failureText(outcome: MikroCommandOutcome<unknown>): string {
       if (outcome.failure.code === 'idempotency_conflict') return T.idempotencyConflict
       return T.stateConflict
   }
+}
+
+/** A selected Ready row: the version it was selected at and its label, kept apart from the loaded pages. */
+interface Selected {
+  readonly expectedVersion: string
+  readonly label: string
 }
 
 function MikroExport({ namespace }: { readonly namespace: string | null }) {
@@ -121,14 +130,18 @@ function MikroExport({ namespace }: { readonly namespace: string | null }) {
   const [more, setMore] = useState<readonly MikroRowDetail[]>([])
   const [nextOffset, setNextOffset] = useState<number | null | undefined>(undefined)
   const [moreFailed, setMoreFailed] = useState(false)
-  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
+  // The selection is the user's, not a page's: journal → the version it was selected at (#1499 K1c review B P2-1).
+  const [selected, setSelected] = useState<ReadonlyMap<string, Selected>>(new Map())
   const [dropped, setDropped] = useState<readonly MikroRowDetail[]>([])
   const [notice, setNotice] = useState<Notice | null>(null)
   const [busy, setBusy] = useState(false)
   const [prepareCursor, setPrepareCursor] = useState<string | null>(null)
   const [openBatch, setOpenBatch] = useState<string | null>(null)
+  // A later page belongs to the tab and list read it was asked for: a switch or a refresh makes it stale (review B P2-2).
+  const pageGeneration = useRef(0)
 
   const refresh = useCallback(async () => {
+    pageGeneration.current++
     setMore([])
     setNextOffset(undefined)
     setMoreFailed(false)
@@ -136,7 +149,7 @@ function MikroExport({ namespace }: { readonly namespace: string | null }) {
   }, [queryClient, namespace, shell.routeEntryGeneration])
 
   const switchTab = (next: MikroRowStatus) => {
-    setSelected(new Set())
+    pageGeneration.current++
     setMore([])
     setNextOffset(undefined)
     setMoreFailed(false)
@@ -183,6 +196,19 @@ function MikroExport({ namespace }: { readonly namespace: string | null }) {
     await refresh()
   }
 
+  // The rows of a refused selection that are no longer selectable as selected: each selected journal is read by its id (not
+  // from a loaded page); one that left Ready or changed its version is shown (review B P3-4).
+  const droppedFrom = async (selection: MikroBatchSelection, index: number | null): Promise<MikroRowDetail[]> => {
+    const candidates = index !== null && selection.rows[index] !== undefined ? [selection.rows[index]] : selection.rows
+    const out: MikroRowDetail[] = []
+    for (const candidate of candidates.slice(0, MIKRO_DROPPED_READ_LIMIT)) {
+      const read = await fetchMikroRow(companyId, candidate.journalId)
+      if (read.type !== 'ok-single') continue
+      if (index !== null || read.data.row.status !== 'Ready' || read.data.row.version !== candidate.expectedVersion) out.push(read.data)
+    }
+    return out
+  }
+
   const runBatch = async (key: string, selection: MikroBatchSelection) => {
     reserveMikroPending(batchKey, { idempotencyKey: key, request: selection })
     setBusy(true)
@@ -193,36 +219,30 @@ function MikroExport({ namespace }: { readonly namespace: string | null }) {
       return
     }
     releaseMikroPending(batchKey, key)
-    setSelected(new Set())
+    // The selection settled either way; the user is told what became of it.
+    setSelected(new Map())
     if (outcome.type === 'applied') {
       setDropped([])
       setNotice({ tone: 'ok', text: `${T.batchCreated(outcome.value.entryCount)}${outcome.replayed ? ` ${T.replayed}` : ''}` })
       await refresh()
       return
     }
-    // No partial package: find the dropped row(s), show their new status and ask for a new selection.
+    // No partial package: show the dropped row(s) with their new status and ask for a new selection.
     const index = outcome.failure.kind === 'conflict' ? refusedRowIndex(outcome.failure.field) : null
     await refresh()
-    const fresh = await fetchMikroRows(companyId, 'Ready', 0)
-    const readyNow = fresh.type === 'ok-single' ? new Map(fresh.data.items.map(item => [item.row.journalId, item.row.version])) : null
-    const lost = index !== null && selection.rows[index] !== undefined
-      ? [selection.rows[index].journalId]
-      : selection.rows.filter(row => readyNow !== null && readyNow.get(row.journalId) !== row.expectedVersion).map(row => row.journalId)
-    const details: MikroRowDetail[] = []
-    for (const journalId of lost.slice(0, 5)) {
-      const detail = await fetchMikroRow(companyId, journalId)
-      if (detail.type === 'ok-single') details.push(detail.data)
-    }
-    setDropped(details)
+    setDropped(outcome.failure.kind === 'conflict' ? await droppedFrom(selection, index) : [])
     setNotice({ tone: 'warn', text: outcome.failure.kind === 'conflict' ? T.batchRefused : failureText(outcome) })
   }
 
   const runReevaluate = async (detail: MikroRowDetail) => {
     const slot = mikroPendingKey('reevaluate', shell.sessionEpoch, actorId, companyId, detail.row.journalId)
-    const key = recallMikroPending<string>(slot)?.idempotencyKey ?? newId()
-    reserveMikroPending(slot, { idempotencyKey: key, request: detail.row.version })
+    // An unknown earlier attempt is re-sent as it was: the same key AND the same frozen version (review B P3-1).
+    const pending = recallMikroPending<string>(slot)
+    const key = pending?.idempotencyKey ?? newId()
+    const version = pending?.request ?? detail.row.version
+    reserveMikroPending(slot, { idempotencyKey: key, request: version })
     setBusy(true)
-    const outcome = await reevaluateMikroRow(companyId, detail.row.journalId, detail.row.version, key)
+    const outcome = await reevaluateMikroRow(companyId, detail.row.journalId, version, key)
     setBusy(false)
     if (outcome.type === 'unknown') {
       setNotice({ tone: 'error', text: T.unknown, resend: () => void runReevaluate(detail) })
@@ -256,16 +276,30 @@ function MikroExport({ namespace }: { readonly namespace: string | null }) {
     RemoteViewState<MikroRowDetailPage>
 
   const loadMore = async (offset: number) => {
+    const generation = pageGeneration.current
+    const asked = status
     setMoreFailed(false)
     const snapshot = boundary.capture()
-    const outcome = await fetchMikroRows(companyId, status, offset)
+    const outcome = await fetchMikroRows(companyId, asked, offset)
+    // A page answered for another tab or an older list is dropped, never written into the current one.
+    if (generation !== pageGeneration.current) return
     if (outcome.type === 'ok-single') {
-      setMore(current => [...current, ...outcome.data.items.filter(item => !current.some(row => row.row.journalId === item.row.journalId))])
+      const items = outcome.data.items.filter(item => item.row.status === asked)
+      setMore(current => [...current, ...items.filter(item => !current.some(row => row.row.journalId === item.row.journalId))])
       setNextOffset(outcome.data.nextOffset)
     } else {
       if (outcome.type === 'http' && (outcome.status === 401 || outcome.status === 403)) boundary.report(outcome.status, snapshot)
       setMoreFailed(true)
     }
+  }
+
+  // A command left unknown before a remount is still pending: its re-send is offered again (review B P3-2).
+  const restored: Notice | null = notice !== null || busy || (pendingBatch === null && pendingPrepare === null) ? null
+    : { tone: 'error', text: T.unknown, restored: true }
+  const shownNotice = notice ?? restored
+  const resendPending = () => {
+    if (pendingBatch !== null) void runBatch(pendingBatch.idempotencyKey, pendingBatch.request)
+    else if (pendingPrepare !== null) void runPrepare(pendingPrepare.idempotencyKey, pendingPrepare.request)
   }
 
   const toolbar = (
@@ -279,12 +313,13 @@ function MikroExport({ namespace }: { readonly namespace: string | null }) {
     </div>
   )
 
-  const noticeBlock = notice === null ? null : (
-    <div role={notice.tone === 'error' ? 'alert' : 'status'}
-      className={notice.tone === 'ok' ? styles.noticeOk : notice.tone === 'warn' ? styles.noticeWarn : styles.noticeError}>
-      <p>{notice.text}</p>
-      {notice.resend !== undefined ? (
-        <Button type="button" variant="primary" disabled={busy} onClick={notice.resend}>{T.resend}</Button>
+  const noticeBlock = shownNotice === null ? null : (
+    <div role={shownNotice.tone === 'error' ? 'alert' : 'status'}
+      className={shownNotice.tone === 'ok' ? styles.noticeOk : shownNotice.tone === 'warn' ? styles.noticeWarn : styles.noticeError}>
+      <p>{shownNotice.text}</p>
+      {shownNotice.resend !== undefined || shownNotice.restored === true ? (
+        <Button type="button" variant="primary" disabled={busy}
+          onClick={() => (shownNotice.resend !== undefined ? shownNotice.resend() : resendPending())}>{T.resend}</Button>
       ) : null}
     </div>
   )
@@ -318,12 +353,12 @@ function MikroExport({ namespace }: { readonly namespace: string | null }) {
     )
   }
 
-  const rows = [...state.data.items, ...more.filter(item => !state.data.items.some(row => row.row.journalId === item.row.journalId))]
+  const rows = [...state.data.items, ...more.filter(item => item.row.status === status
+    && !state.data.items.some(row => row.row.journalId === item.row.journalId))]
   const offset = nextOffset === undefined ? state.data.nextOffset : nextOffset
   const selection: MikroBatchSelection = {
     batchId: '',
-    rows: rows.filter(item => selected.has(item.row.journalId))
-      .map(item => ({ journalId: item.row.journalId, expectedVersion: item.row.version })),
+    rows: [...selected.entries()].map(([journalId, item]) => ({ journalId, expectedVersion: item.expectedVersion })),
   }
 
   return (
@@ -344,7 +379,7 @@ function MikroExport({ namespace }: { readonly namespace: string | null }) {
       ) : null}
       {status === 'Ready' && canManage ? (
         <div className={styles.actions}>
-          <span>{T.selectionCount(selection.rows.length)}</span>
+          <span data-selection-count={selection.rows.length}>{T.selectionCount(selection.rows.length)}</span>
           <Button type="button" variant="primary" disabled={frozen || selection.rows.length === 0}
             onClick={() => {
               setDropped([])
@@ -380,8 +415,9 @@ function MikroExport({ namespace }: { readonly namespace: string | null }) {
                 <Row key={item.row.journalId} item={item} status={status} canManage={canManage} canEditCariCode={canEditCariCode}
                   frozen={frozen} selected={selected.has(item.row.journalId)} highlighted={returnJournal === item.row.journalId}
                   onToggle={(on) => setSelected(current => {
-                    const next = new Set(current)
-                    if (on) next.add(item.row.journalId); else next.delete(item.row.journalId)
+                    const next = new Map(current)
+                    if (on) next.set(item.row.journalId, { expectedVersion: item.row.version, label: journalLabel(item) })
+                    else next.delete(item.row.journalId)
                     return next
                   })}
                   onComplete={(target) => completeAt(item, target)} onReevaluate={() => void runReevaluate(item)}
@@ -436,9 +472,6 @@ function Related({ item }: { readonly item: MikroRowDetail }) {
           </p>
         ))
       ) : <p className={styles.help}>{T.accountsHidden}</p>}
-      {item.warnings.includes('counterparty_not_verified') ? (
-        <p className={styles.noticeWarn} data-warning="counterparty_not_verified">{T.warningUncoded}</p>
-      ) : null}
     </>
   )
 }
@@ -513,42 +546,46 @@ interface ReturnProps {
 
 type ReturnState =
   | { readonly phase: 'reading' }
+  | { readonly phase: 'read'; readonly detail: MikroRowDetail; readonly text: string | null }
   | { readonly phase: 'reevaluating' }
-  | { readonly phase: 'done'; readonly detail: MikroRowDetail; readonly text: string }
   | { readonly phase: 'read-failed'; readonly state: RemoteViewState<MikroRowDetail> }
   | { readonly phase: 'command-failed'; readonly text: string; readonly retry: boolean }
 
-/** The way back from the source: same company, same journal, re-evaluated once with its current version. */
+/**
+ * The way back from the source: the link must name the company and it must be the active one (review B P3-3); the journal
+ * is read, and the re-evaluation is the user's click (never an automatic write on opening a link).
+ */
 function ReturnPanel(props: ReturnProps) {
-  const otherCompany = props.returnCompany !== null && props.returnCompany.toLowerCase() !== props.companyId.toLowerCase()
+  const sameCompany = props.returnCompany !== null && props.returnCompany.toLowerCase() === props.companyId.toLowerCase()
   const [state, setState] = useState<ReturnState>({ phase: 'reading' })
   const started = useRef(false)
   const boundary = useAuthBoundary()
   const { journalId, companyId, canManage, onSettled, actorId, sessionEpoch } = props
 
-  const run = useCallback(async () => {
+  const read = useCallback(async (text: string | null) => {
     setState({ phase: 'reading' })
     const snapshot = boundary.capture()
-    const first = await fetchMikroRow(companyId, journalId)
-    if (first.type !== 'ok-single') {
-      if (first.type === 'http' && (first.status === 401 || first.status === 403)) boundary.report(first.status, snapshot)
-      setState({ phase: 'read-failed', state: classifyOutcome(first) as RemoteViewState<MikroRowDetail> })
+    const answer = await fetchMikroRow(companyId, journalId)
+    if (answer.type !== 'ok-single') {
+      if (answer.type === 'http' && (answer.status === 401 || answer.status === 403)) boundary.report(answer.status, snapshot)
+      setState({ phase: 'read-failed', state: classifyOutcome(answer) as RemoteViewState<MikroRowDetail> })
       return
     }
-    const row = first.data.row
-    if (row.status !== 'Ready' && row.status !== 'Queued') {
-      setState({ phase: 'done', detail: first.data, text: T.returnNotOpen })
-      return
-    }
-    if (!canManage) {
-      setState({ phase: 'done', detail: first.data, text: T.returnNoManage })
-      return
-    }
+    setState({ phase: 'read', detail: answer.data, text })
+  }, [boundary, companyId, journalId])
+
+  useEffect(() => {
+    if (!sameCompany || started.current) return
+    started.current = true
+    void read(null)
+  }, [sameCompany, read])
+
+  const reevaluate = async (detail: MikroRowDetail) => {
     setState({ phase: 'reevaluating' })
     const slot = mikroPendingKey('reevaluate', sessionEpoch, actorId, companyId, journalId)
     const pending = recallMikroPending<string>(slot)
     const key = pending?.idempotencyKey ?? newId()
-    const version = pending?.request ?? row.version
+    const version = pending?.request ?? detail.row.version
     reserveMikroPending(slot, { idempotencyKey: key, request: version })
     const outcome = await reevaluateMikroRow(companyId, journalId, version, key)
     if (outcome.type === 'unknown') {
@@ -556,48 +593,43 @@ function ReturnPanel(props: ReturnProps) {
       return
     }
     releaseMikroPending(slot, key)
+    await onSettled()
     if (outcome.type === 'failed') {
       setState({ phase: 'command-failed', text: failureText(outcome), retry: false })
-      await onSettled()
       return
     }
-    const after = await fetchMikroRow(companyId, journalId)
-    await onSettled()
-    if (after.type !== 'ok-single') {
-      setState({ phase: 'read-failed', state: classifyOutcome(after) as RemoteViewState<MikroRowDetail> })
-      return
-    }
-    setState({ phase: 'done', detail: after.data, text: after.data.row.status === 'Ready' ? T.returnReady : T.returnStillMissing })
-  }, [boundary, companyId, journalId, canManage, onSettled, actorId, sessionEpoch])
-
-  useEffect(() => {
-    if (otherCompany || started.current) return
-    started.current = true
-    void run()
-  }, [otherCompany, run])
+    await read(outcome.value.status === 'Ready' ? T.returnReady : T.returnStillMissing)
+  }
 
   let body: ReactNode
-  if (otherCompany) body = <p role="alert">{T.returnOtherCompany}</p>
+  if (props.returnCompany === null) body = <p role="alert">{T.returnNoCompany}</p>
+  else if (!sameCompany) body = <p role="alert">{T.returnOtherCompany}</p>
   else if (state.phase === 'reading') body = <p role="status">{T.returnReading}</p>
   else if (state.phase === 'reevaluating') body = <p role="status">{T.returnReevaluating}</p>
-  else if (state.phase === 'read-failed') body = <StateBlock state={state.state} subject={T.subject} onRetry={() => void run()} />
+  else if (state.phase === 'read-failed') body = <StateBlock state={state.state} subject={T.subject} onRetry={() => void read(null)} />
   else if (state.phase === 'command-failed') {
     body = (
       <>
         <p role="alert">{state.text}</p>
-        {state.retry ? <Button type="button" variant="primary" onClick={() => void run()}>{T.resend}</Button> : null}
+        {state.retry ? <Button type="button" variant="primary" onClick={() => void read(null)}>{T.resend}</Button> : null}
       </>
     )
   } else {
-    const reason = state.detail.row.queueReason
+    const detail = state.detail
+    const reason = detail.row.queueReason
+    const open = detail.row.status === 'Ready' || detail.row.status === 'Queued'
     body = (
-      <div data-return-status={state.detail.row.status}>
-        <p role="status">{state.text}</p>
+      <div data-return-status={detail.row.status}>
+        {state.text !== null ? <p role="status">{state.text}</p> : null}
         <p>
-          {MIKRO_STATUS_LABEL[state.detail.row.status]}
+          {MIKRO_STATUS_LABEL[detail.row.status]}
           {reason !== null ? ` — ${MIKRO_REASON_LABEL[reason]}` : null}
         </p>
-        {state.detail.resolution !== null ? <p className={styles.help}>{MIKRO_RESOLUTION_TEXT[state.detail.resolution].owner}</p> : null}
+        {detail.resolution !== null ? <p className={styles.help}>{MIKRO_RESOLUTION_TEXT[detail.resolution].owner}</p> : null}
+        {!open ? <p className={styles.help}>{T.returnNotOpen}</p>
+          : canManage ? (
+            <Button type="button" variant="primary" onClick={() => void reevaluate(detail)}>{T.reevaluate}</Button>
+          ) : <p className={styles.help}>{T.returnNoManage}</p>}
       </div>
     )
   }

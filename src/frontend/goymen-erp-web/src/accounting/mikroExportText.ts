@@ -33,8 +33,6 @@ export const MIKRO_TEXT = {
   openParty: 'Cari kartını aç',
   complete: 'Eksik bilgiyi tamamla',
   reevaluate: 'Yeniden değerlendir',
-  warningUncoded:
-    'Uyarı: bu fiş cari kodu olmadan aktarılır. Fişin kayıt kuralında ve kayıt anındaki onaylı eşlemede cari satırı yok; kaynağın carisi de okunmadı. Kuyruğa almak ayrı bir karardır (NEEDS-SINAN).',
   // Hazırla
   prepare: 'Hazırla',
   prepareContinue: 'Hazırlamaya devam et',
@@ -63,6 +61,7 @@ export const MIKRO_TEXT = {
   returnHeading: 'Kaynaktan dönüş',
   returnOtherCompany:
     'Bu fiş başka bir şirketin. Fişe dönmek için üst çubuktan o şirketi seçin; şirket değiştirilmeden işlem yapılmaz.',
+  returnNoCompany: 'Bağlantı şirketi belirtmiyor; fişe dönülmez ve işlem yapılmaz. Fişi listeden açın.',
   returnReading: 'Fiş yeniden okunuyor…',
   returnReevaluating: 'Fiş güncel bilgilerle yeniden değerlendiriliyor…',
   returnReady: 'Fiş artık hazır. Hazır sekmesinden seçip pakete ekleyebilirsiniz.',
@@ -102,6 +101,8 @@ export const MIKRO_REASON_LABEL: Record<MikroQueueReason, string> = {
   counterparty_unresolved:
     'Cari satırı tanınamıyor ya da kaynağın carisi okunamıyor. Yeni eşleme geçmiş fişe uygulanmaz.',
   original_not_in_mikro: "Bağlı asıl fiş henüz Mikro'da değil.",
+  counterparty_role_undetermined:
+    'Cari rolü belirsiz: kaynağın türü onaylı pakette adlandırılamıyor ve ne kuralda ne eşlemede cari satırı yok. Fiş cari kodu olmadan aktarılmaz.',
 }
 
 /** Who completes it and, where no authorized path exists, why the action is not shown. */
@@ -111,9 +112,9 @@ export const MIKRO_RESOLUTION_TEXT: Record<MikroResolution, { readonly owner: st
     noPath: 'Cari kartında kod düzenleme yetkiniz ya da Cari ayrıntısını görme yetkiniz yok; kodu yetkili kişi tamamlar.',
   },
   'account-plan': {
-    owner: 'Sorumlu: muhasebe (yeni onaylı Mikro hesap planı paketi hazırlayan ve başka bir kişinin onayı).',
+    owner: 'Sorumlu: muhasebe paket süreci (onaylı paketi hazırlayan ve başka bir kişinin onayı).',
     noPath:
-      'Hesap planı paketi hazırlama ekranı yok ve hesap eşleme ekranı kabukta kapalı (aşamalı). Yetkili bir yol açılana kadar fiş gerekçesiyle bekler.',
+      'Ekran yok, süreçte: eksik bilgi muhasebe paket sürecinde tamamlanır. Paket güncellenince fiş yeniden değerlendirilir; o zamana kadar gerekçesiyle bekler.',
   },
   'owner-table': {
     owner: 'Sorumlu: Mikro aktarım sahip tablosunu yönetme yetkisi olan kişi.',

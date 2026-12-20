@@ -45,7 +45,6 @@ function detail(journalId: string, status: string, overrides: Record<string, unk
     party: status === 'Queued' ? { partyId: PARTY, role: 'sales' } : null,
     accountsVisible: true,
     accounts: status === 'Queued' ? [{ accountId: ACCOUNT, code: '120.01', name: 'SENTETIK alıcılar' }] : [],
-    warnings: [],
     ...overrides,
   }
 }
@@ -82,13 +81,16 @@ describe('Mikro aktarım decoders', () => {
   it('accepts the exact wire shape and refuses an extra, a missing or a mistyped field', () => {
     expect(decodeMikroRowDetail(detail(QUEUED, 'Queued'))).not.toBeNull()
     expect(decodeMikroRowDetail({ ...detail(QUEUED, 'Queued'), extra: 1 })).toBeNull()
-    const { warnings: _omitted, ...missing } = detail(QUEUED, 'Queued')
+    const { accounts: _omitted, ...missing } = detail(QUEUED, 'Queued')
     expect(decodeMikroRowDetail(missing)).toBeNull()
     expect(decodeMikroRowDetail(detail(QUEUED, 'Queued', {}, { version: '01' }))).toBeNull()
     expect(decodeMikroRowDetail(detail(QUEUED, 'Queued', {}, { queueReason: null }))).toBeNull()
     expect(decodeMikroRowDetail(detail(J1, 'Ready', { resolution: 'none' }))).toBeNull()
     expect(decodeMikroRowDetail(detail(QUEUED, 'Queued', { partyVisible: false }))).toBeNull()
-    expect(decodeMikroRowDetail(detail(J1, 'Ready', { warnings: ['made_up'] }))).toBeNull()
+    expect(decodeMikroRowDetail({ ...detail(J1, 'Ready'), warnings: [] })).toBeNull()
+    expect(decodeMikroRowDetail(detail(QUEUED, 'Queued', { resolution: 'account-plan', party: null },
+      { queueReason: 'counterparty_role_undetermined' }))).not.toBeNull()
+    expect(decodeMikroRowDetail(detail(QUEUED, 'Queued', {}, { queueReason: 'made_up' }))).toBeNull()
     expect(decodeMikroRowDetailPage(page([detail(J1, 'Ready')]), 'Queued')).toBeNull()
   })
 
@@ -141,6 +143,7 @@ describe('Mikro aktarım screen', () => {
 
   it.each([
     ['account_unmapped', 'account-plan'],
+    ['counterparty_role_undetermined', 'account-plan'],
     ['counterparty_unresolved', 'none'],
     ['owner_undefined', 'owner-table'],
   ] as const)('draws no completion link for %s and says why', async (reason, resolution) => {
@@ -186,6 +189,14 @@ describe('Mikro aktarım screen', () => {
     })
     const back = new URLSearchParams(router.state.location.search)
     expect([back.get('sekme'), back.get('fis'), back.get('sirket')]).toEqual(['kuyruk', QUEUED, COMPANY_A])
+    // The return reads the journal; the re-evaluation is the user's click, never automatic (review B P3-3).
+    const panel = await waitFor(() => {
+      const element = document.querySelector('[data-return-status="Queued"]')
+      expect(element).not.toBeNull()
+      return element as HTMLElement
+    })
+    expect(requestsFor(recorded, `/rows/${QUEUED}/reevaluation`, 'POST')).toHaveLength(0)
+    fireEvent.click(within(panel).getByRole('button', { name: MIKRO_TEXT.reevaluate }))
     expect(await screen.findByText(MIKRO_TEXT.returnReady)).toBeTruthy()
     const posts = requestsFor(recorded, `/rows/${QUEUED}/reevaluation`, 'POST')
     expect(posts).toHaveLength(1)
@@ -208,6 +219,14 @@ describe('Mikro aktarım screen', () => {
     // Read only: the row is shown with its last evaluation and no write is sent.
     expect(await screen.findByText(MIKRO_TEXT.returnNoManage)).toBeTruthy()
     expect(requestsFor(recorded, `/rows/${far}`, 'GET')).toHaveLength(1)
+    expect(recorded.filter(request => request.method === 'POST')).toHaveLength(0)
+  })
+
+  it('reads nothing for a return link that names no company (review B P3-3)', async () => {
+    const recorded = installFetch({ capabilities: MANAGE, respond: url => (url.includes('/row-details') ? json(page([])) : undefined) })
+    renderAt(`${ACCOUNTING_ROUTE.mikroExport}?sekme=kuyruk&fis=${QUEUED}`)
+    expect(await screen.findByText(MIKRO_TEXT.returnNoCompany)).toBeTruthy()
+    expect(requestsFor(recorded, `/rows/${QUEUED}`)).toHaveLength(0)
     expect(recorded.filter(request => request.method === 'POST')).toHaveLength(0)
   })
 
@@ -313,12 +332,17 @@ describe('Mikro aktarım screen', () => {
     expect(await screen.findByText(MIKRO_TEXT.prepareForbidden)).toBeTruthy()
   })
 
-  it('warns on a Ready row that goes without a Cari code', async () => {
-    const item = detail(J1, 'Ready', { warnings: ['counterparty_not_verified'], source: { postingPurpose: 'finance-receipt', sourceId: SOURCE,
-      documentKind: null, documentNo: null } }, { sourceKind: 'finance-receipt' })
-    installFetch({ capabilities: READ, respond: url => (url.includes('/row-details') ? json(page([item])) : undefined) })
-    renderAt(ACCOUNTING_ROUTE.mikroExport)
-    expect(await screen.findByText(MIKRO_TEXT.warningUncoded)).toBeTruthy()
+  it('shows a role-undetermined row in the queue with its reason and no completion link (Sinan karar 2)', async () => {
+    const item = detail(QUEUED, 'Queued', { resolution: 'account-plan', party: null, accounts: [],
+      source: { postingPurpose: 'finance-receipt', sourceId: SOURCE, documentKind: null, documentNo: null } },
+    { queueReason: 'counterparty_role_undetermined', sourceKind: 'finance-receipt' })
+    installFetch({ capabilities: MANAGE_AND_CARI, respond: url => (url.includes('/row-details') ? json(page([item])) : undefined) })
+    renderAt(`${ACCOUNTING_ROUTE.mikroExport}?sekme=kuyruk`)
+    const reason = await screen.findByText(MIKRO_REASON_LABEL.counterparty_role_undetermined)
+    expect(reason.closest('td')!.getAttribute('data-reason')).toBe('counterparty_role_undetermined')
+    expect(screen.getByText(MIKRO_RESOLUTION_TEXT['account-plan'].noPath!)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: MIKRO_TEXT.complete })).toBeNull()
+    expect(screen.getByRole('button', { name: MIKRO_TEXT.reevaluate })).toBeTruthy()
   })
 
   it('offers no write control to a reader', async () => {
@@ -350,5 +374,143 @@ describe('Mikro aktarım screen', () => {
     renderAt(`${ACCOUNTING_ROUTE.mikroExport}?sekme=dosyada`)
     fireEvent.click(await screen.findByRole('button', { name: MIKRO_TEXT.viewBatch }))
     expect(await screen.findByText(BATCH_SHA)).toBeTruthy()
+  })
+
+  it('keeps a selection made on a later page when a refresh drops that page and sends it in the package (review B P2-1)', async () => {
+    const far = 'b1000000-0000-4000-8000-000000000051'
+    const recorded = installFetch({
+      capabilities: MANAGE,
+      respond: (url, init) => {
+        if (url.includes('/row-details')) {
+          const offset = new URL(url, 'http://local').searchParams.get('offset')
+          return json(offset === '50' ? page([detail(far, 'Ready')]) : page([detail(J1, 'Ready')], 50))
+        }
+        if (url.includes('/rows/preparation') && init?.method === 'POST') {
+          return json({ created: 0, ready: 0, queued: 0, reevaluated: 0, hasMore: false, nextAfterJournalId: null })
+        }
+        if (url.endsWith('/mikro-export/batches') && init?.method === 'POST') {
+          const body = JSON.parse(init.body as string) as { batchId: string }
+          return json(batch(body.batchId, [J1, far]), 201)
+        }
+        return undefined
+      },
+    })
+    renderAt(ACCOUNTING_ROUTE.mikroExport)
+    fireEvent.click(await screen.findByRole('checkbox', { name: MIKRO_TEXT.selectRow('SENTETIK-001') }))
+    fireEvent.click(screen.getByRole('button', { name: MIKRO_TEXT.more }))
+    fireEvent.click(await screen.findByRole('checkbox', { name: MIKRO_TEXT.selectRow('SENTETIK-051') }))
+    fireEvent.click(screen.getByRole('button', { name: MIKRO_TEXT.prepare }))
+    await screen.findByText(new RegExp(MIKRO_TEXT.prepareDone))
+    // The second page is gone from the list, the selection is not.
+    await waitFor(() => expect(screen.queryByText('SENTETIK-051')).toBeNull())
+    expect(screen.getByText(MIKRO_TEXT.selectionCount(2))).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: MIKRO_TEXT.createBatch }))
+    expect(await screen.findByText(MIKRO_TEXT.batchCreated(2))).toBeTruthy()
+    const [post] = requestsFor(recorded, '/mikro-export/batches', 'POST')
+    expect((post!.body as { rows: unknown[] }).rows).toEqual([{ journalId: J1, expectedVersion: '1' }, { journalId: far, expectedVersion: '1' }])
+  })
+
+  it('drops a later page answered after a tab switch instead of writing it into the new tab (review B P2-2)', async () => {
+    let release: (() => void) | null = null
+    installFetch({
+      capabilities: READ,
+      respond: url => {
+        if (!url.includes('/row-details')) return undefined
+        const query = new URL(url, 'http://local').searchParams
+        if (query.get('status') === 'Ready' && query.get('offset') === '50') {
+          return new Promise<Response>(resolve => { release = () => resolve(json(page([detail(J2, 'Ready')]))) })
+        }
+        return json(query.get('status') === 'Queued' ? page([detail(QUEUED, 'Queued')]) : page([detail(J1, 'Ready')], 50))
+      },
+    })
+    renderAt(ACCOUNTING_ROUTE.mikroExport)
+    fireEvent.click(await screen.findByRole('button', { name: MIKRO_TEXT.more }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Kuyruk (eksik)' }))
+    await screen.findByText(MIKRO_REASON_LABEL.counterparty_code_missing)
+    await waitFor(() => expect(release).not.toBeNull())
+    await act(async () => { release!() })
+    expect(screen.queryByText('SENTETIK-002')).toBeNull()
+    expect(document.querySelector(`[data-journal="${J2}"]`)).toBeNull()
+  })
+
+  it('re-sends an unknown row re-evaluation with the same key and the frozen version (review B P3-1)', async () => {
+    let calls = 0
+    let version = '1'
+    const recorded = installFetch({
+      capabilities: MANAGE,
+      respond: (url, init) => {
+        if (url.includes('/row-details')) return json(page([detail(QUEUED, 'Queued', {}, { version })]))
+        if (url.endsWith(`/rows/${QUEUED}/reevaluation`) && init?.method === 'POST') {
+          calls++
+          if (calls === 1) {
+            version = '2'
+            return problem(503)
+          }
+          return json(row(QUEUED, 'Queued', { version: '2' }))
+        }
+        return undefined
+      },
+    })
+    renderAt(`${ACCOUNTING_ROUTE.mikroExport}?sekme=kuyruk`)
+    fireEvent.click(await screen.findByRole('button', { name: MIKRO_TEXT.reevaluate }))
+    fireEvent.click(await screen.findByRole('button', { name: MIKRO_TEXT.resend }))
+    await screen.findByText(MIKRO_TEXT.returnStillMissing)
+    const posts = requestsFor(recorded, `/rows/${QUEUED}/reevaluation`, 'POST')
+    expect(posts).toHaveLength(2)
+    expect(posts[1]!.headers['Idempotency-Key']).toBe(posts[0]!.headers['Idempotency-Key'])
+    expect(posts.map(post => post.body)).toEqual([{ expectedVersion: '1' }, { expectedVersion: '1' }])
+  })
+
+  it('offers the re-send again after a remount while a package request is unknown (review B P3-2)', async () => {
+    let calls = 0
+    const recorded = installFetch({
+      capabilities: MANAGE,
+      respond: (url, init) => {
+        if (url.includes('/row-details')) return json(page([detail(J1, 'Ready')]))
+        if (url.endsWith('/mikro-export/batches') && init?.method === 'POST') {
+          calls++
+          if (calls === 1) return problem(503)
+          const body = JSON.parse(init.body as string) as { batchId: string }
+          return json(batch(body.batchId, [J1]), 201, { 'Idempotency-Replayed': 'true', 'Idempotency-Original-Correlation-Id': 'c-1' })
+        }
+        return undefined
+      },
+    })
+    const { router } = renderAt(ACCOUNTING_ROUTE.mikroExport)
+    fireEvent.click(await screen.findByRole('checkbox', { name: MIKRO_TEXT.selectRow('SENTETIK-001') }))
+    fireEvent.click(screen.getByRole('button', { name: MIKRO_TEXT.createBatch }))
+    await screen.findByRole('button', { name: MIKRO_TEXT.resend })
+    await act(async () => { await router.navigate('/muhasebe/baska') })
+    await act(async () => { await router.navigate(ACCOUNTING_ROUTE.mikroExport) })
+    fireEvent.click(await screen.findByRole('button', { name: MIKRO_TEXT.resend }))
+    expect(await screen.findByText(new RegExp(MIKRO_TEXT.batchCreated(1)))).toBeTruthy()
+    const posts = requestsFor(recorded, '/mikro-export/batches', 'POST')
+    expect(posts).toHaveLength(2)
+    expect(posts[1]!.headers['Idempotency-Key']).toBe(posts[0]!.headers['Idempotency-Key'])
+    expect(posts[1]!.body).toEqual(posts[0]!.body)
+  })
+
+  it('finds the dropped rows by reading each selected journal when the refusal names no row (review B P3-4)', async () => {
+    const recorded = installFetch({
+      capabilities: MANAGE,
+      respond: (url, init) => {
+        if (url.includes('/row-details')) return json(page([detail(J1, 'Ready'), detail(J2, 'Ready')]))
+        if (url.endsWith('/mikro-export/batches') && init?.method === 'POST') {
+          return problem(409, { code: 'accounting_version_conflict', field: 'expectedVersion', expectedVersion: '1', currentVersion: '2' })
+        }
+        if (url.endsWith(`/rows/${J1}`)) return json(detail(J1, 'Ready'))
+        if (url.endsWith(`/rows/${J2}`)) return json(detail(J2, 'Ready', {}, { version: '3' }))
+        return undefined
+      },
+    })
+    renderAt(ACCOUNTING_ROUTE.mikroExport)
+    fireEvent.click(await screen.findByRole('checkbox', { name: MIKRO_TEXT.selectRow('SENTETIK-001') }))
+    fireEvent.click(screen.getByRole('checkbox', { name: MIKRO_TEXT.selectRow('SENTETIK-002') }))
+    fireEvent.click(screen.getByRole('button', { name: MIKRO_TEXT.createBatch }))
+    await waitFor(() => expect(document.querySelector(`[data-dropped="${J2}"]`)).not.toBeNull())
+    expect(document.querySelector(`[data-dropped="${J1}"]`)).toBeNull()
+    expect(requestsFor(recorded, `/rows/${J1}`, 'GET')).toHaveLength(1)
+    expect(requestsFor(recorded, `/rows/${J2}`, 'GET')).toHaveLength(1)
+    expect(screen.getByText(MIKRO_TEXT.selectionCount(0))).toBeTruthy()
   })
 })

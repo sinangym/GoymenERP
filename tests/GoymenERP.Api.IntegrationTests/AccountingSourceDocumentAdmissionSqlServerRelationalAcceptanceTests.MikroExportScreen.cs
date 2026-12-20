@@ -127,6 +127,40 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
             "SELECT COUNT(DISTINCT CompanyId) FROM accounting.MikroExportRows WHERE AccountingYear=2026 AND MikroVoucherNo=N'SENTETIK-SAME'"));
     }
 
+    [SqlServerFact]
+    public async Task An_unnamed_source_kind_without_a_cari_role_line_waits_role_undetermined_and_goes_ready_once_the_package_names_it()
+    {
+        // İP-17 K1c (Sinan karar 2; NEEDS-SINAN #1189 7885362903 seçenek kartıyla uygulandı, #1189 kaydı açık).
+        await using var run = await Run.StartAsync(true);
+        await OpenVoucherPeriod(run);
+        var invoice = await PostedInvoiceAsync(run, Request(CompanyA));
+        var source = Guid.Parse("e0420000-0000-4000-8000-0000000017a1");
+        var journal = await SeedJournalAsync(run, invoice, Ip17bPurpose, DocumentDate, cari: false, source: source);
+        await SeedNormalDraftAsync(run, journal, "sentetik-expense");
+        string? kind = null;
+        await using var export = MikroExportScope.WithKinds(run, id => id == source ? kind : null);
+        await export.Service.SetOwnerAsync(new(Ip17bPurpose, "Erp", new(2026, 1, 1), "0", "SENTETIK sahip"), Key("k1c-role-owner"));
+        await export.Service.PrepareAsync(null, Key("k1c-role-prepare"));
+
+        // The database check holds the new typed reason; the row waits and the batch refuses it.
+        Assert.Equal((5, AccountingMikroExportQueueReasonsV1.CounterpartyRoleUndetermined), (await StatusAsync(run, journal), await ReasonAsync(run, journal)));
+        var detail = (await export.Service.ReadRowDetailAsync(journal)).Resource!;
+        Assert.Equal(AccountingMikroExportResolutionsV1.AccountPlan, detail.Resolution);
+        var refused = await export.Service.CreateBatchAsync(new(Guid.NewGuid(), [new(journal, detail.Row.Version)]), Key("k1c-role-batch"));
+        Assert.Equal(AccountingMikroExportCodesV1.StateConflict, refused.Code);
+        var guard = Assert.IsType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>(
+            new GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations.QueueMikroExportRoleUndetermined().DownOperations[0]).Sql;
+        var down = await Assert.ThrowsAsync<Microsoft.Data.SqlClient.SqlException>(() => run.ExecuteAsync(guard));
+        Assert.Equal(52675, down.Number);
+
+        // The package names the source kind (an expense payment: no party contract) and the re-evaluation makes it Ready.
+        kind = GoymenERP.Modules.Accounting.Application.NormalJournalSourceKindsV1.RecordedExpensePayment;
+        var ready = await export.Service.ReevaluateAsync(journal, new(detail.Row.Version), Key("k1c-role-reevaluate"));
+        Assert.Equal(("Ready", "2"), (ready.Resource!.Status, ready.Resource.Version));
+        Assert.Equal((1, "-"), (await StatusAsync(run, journal), await ReasonAsync(run, journal)));
+        await run.ExecuteAsync(guard);
+    }
+
     private const string EmptyJson = "{}";
 
     // Ready export rows for SENTETIK filler journals dated before the K1c journals (their own rows, written next to the invoice).

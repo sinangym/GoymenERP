@@ -23,7 +23,7 @@ public sealed partial class AccountingDbContext
         "([Status] = 1 AND [QueueReason] IS NULL AND [BatchId] IS NULL AND [MikroVoucherNo] IS NULL AND [RejectionReason] IS NULL) OR "
         + "([Status] = 5 AND [QueueReason] IN (N'source_kind_unclassified', N'owner_undefined', N'owner_is_mikro', "
         + "N'owner_not_effective', N'account_plan_missing', N'account_unmapped', N'counterparty_code_missing', "
-        + "N'counterparty_unresolved', N'original_not_in_mikro') "
+        + "N'counterparty_unresolved', N'original_not_in_mikro', N'counterparty_role_undetermined') "
         + "AND [BatchId] IS NULL AND [MikroVoucherNo] IS NULL AND [RejectionReason] IS NULL) OR "
         + "([Status] = 2 AND [QueueReason] IS NULL AND [BatchId] IS NOT NULL AND [MikroVoucherNo] IS NULL AND [RejectionReason] IS NULL) OR "
         + "([Status] = 3 AND [QueueReason] IS NULL AND [BatchId] IS NOT NULL AND [MikroVoucherNo] IS NOT NULL AND [RejectionReason] IS NULL) OR "
