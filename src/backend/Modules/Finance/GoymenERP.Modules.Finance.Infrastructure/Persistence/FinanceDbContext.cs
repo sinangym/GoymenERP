@@ -186,6 +186,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         ConfigureOfficialSalesInvoices(modelBuilder);
         ConfigureExpensePayments(modelBuilder);
         ConfigureExpensePaymentRejections(modelBuilder);
+        ConfigureExpenseClaims(modelBuilder);
         ConfigureCashTransfers(modelBuilder);
         ConfigureCashExchangeBookValues(modelBuilder);
         ConfigureRealizedExchangeDifferences(modelBuilder);
@@ -2663,6 +2664,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         GuardBankTransactionClaims();
         GuardGivenInstrumentFacts();
         GuardPartyOffsets();
+        GuardExpenseClaims();
         if (ChangeTracker.Entries<FinancePeriodCarryVoucherRow>().Any(x => x.State is EntityState.Modified or EntityState.Deleted)
             || ChangeTracker.Entries<FinancePeriodCarryReversalRow>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("Dönem devir ve ters devir fişleri değişmez; para hareketi değildir.");
@@ -3152,6 +3154,18 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
                     [
                         nameof(GivenInstrumentRow.Status), nameof(GivenInstrumentRow.StatusChangedOn),
                         nameof(GivenInstrumentRow.UpdatedBy), nameof(GivenInstrumentRow.UpdatedAtUtc),
+                    ],
+                    // İP-15: a claim changes only by its own guarded step (GuardExpenseClaims); lines and commands are
+                    // append-only (no entry here).
+                    FinanceExpenseClaimRow =>
+                    [
+                        nameof(FinanceExpenseClaimRow.Version), nameof(FinanceExpenseClaimRow.LinesRevision),
+                        nameof(FinanceExpenseClaimRow.EmployeeUserId), nameof(FinanceExpenseClaimRow.CurrencyId),
+                        nameof(FinanceExpenseClaimRow.Description), nameof(FinanceExpenseClaimRow.Status),
+                        nameof(FinanceExpenseClaimRow.TotalText), nameof(FinanceExpenseClaimRow.LastSavedBy),
+                        nameof(FinanceExpenseClaimRow.LastSavedAtUtc), nameof(FinanceExpenseClaimRow.SubmittedBy),
+                        nameof(FinanceExpenseClaimRow.SubmittedAtUtc), nameof(FinanceExpenseClaimRow.WithdrawnBy),
+                        nameof(FinanceExpenseClaimRow.WithdrawnAtUtc), nameof(FinanceExpenseClaimRow.WithdrawReason),
                     ],
                     _ => [],
                 };

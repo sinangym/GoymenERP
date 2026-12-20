@@ -3,7 +3,7 @@
  "schema": "contracts/ai/release-knowledge-v1.schema.json",
  "generator": "tools/generate_ai_release_knowledge.py",
  "source_root": "docs/release-knowledge",
- "source_set_sha256": "3d1f04ea2f0c2391b013fdff975d89e9463025b1c3dfa1827d7ca8c70ae9c5ba",
+ "source_set_sha256": "0667a26ce27437bee9830b9c27bf19e33f77ff59d99dbb661bd90bb1b0e61289",
  "sources": [
   {
    "path": "docs/release-knowledge/RK-AI-BELGEDEN-TASLAK-DIS-MODEL.md",
@@ -24,6 +24,10 @@
   {
    "path": "docs/release-knowledge/RK-AYARLAR-MASRAF-MERKEZLERI.md",
    "sha256": "0e851a03ce6b3d1286022714210bd45abc01731d021378f544bfa4a10afe1f61"
+  },
+  {
+   "path": "docs/release-knowledge/RK-FINANS-MASRAF-BEYANI.md",
+   "sha256": "55cf7adb0f894b5bc4868817ca8276d12e34ad400dcd71fd8fb0f9b9eaafac79"
   },
   {
    "path": "docs/release-knowledge/RK-FINANS-MASRAF-ODEMESI-DORT-GOZ.md",
@@ -50,11 +54,11 @@
  "mask_policy": "ai-d36-person-name-mask-at-generation@1",
  "cloud_eligibility_basis": "AI-D78, AI-D93, AI-D94: kişisel veri üretimde maskelenir; maskeli kayıt ve para tutarı içeren kayıt bulut adayıdır, kapalı veri türünün tanınan değeri dış çıkışta maskelenir; yalnız maskelenmemiş kişisel veri sinyali taşıyan kayıt yerel kalır; belge adı kullanılmaz",
  "statistics": {
-  "note_count": 7,
+  "note_count": 8,
   "excluded_count": 3,
   "masked_note_count": 0,
   "cloud_eligibility_counts": {
-   "bulut_uygun_aday": 7,
+   "bulut_uygun_aday": 8,
    "yerel_kalir": 0
   }
  },
@@ -107,6 +111,36 @@
    "source": {
     "path": "docs/release-knowledge/RK-AYARLAR-MASRAF-MERKEZLERI.md",
     "line": 9
+   },
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal"
+  },
+  {
+   "id": "RK-FINANS-MASRAF-BEYANI",
+   "title": "Masraf beyanı: taslak, satırlar, fiş, gönderme ve geri çekme",
+   "text": "Finans > Masraf beyanlarım ekranında çalışan, işletme adına yaptığı harcamayı beyan eder. Beyan bir çalışana bağlıdır ve bir para biriminde girilir. Her satırda masraf kalemi, hat/tesis düzeyindeki masraf merkezi, harcama tarihi, tutar ve açıklama bulunur. Bölüm düzeyindeki masraf merkezi satırda seçilemez; bölüm toplamı hatlardan çıkar.\n\nBeyan önce taslak olarak kaydedilir. Fiş veya fatura, kaydedilmiş taslağın belgeler bölümüne yüklenir ve satıra bağlanır. Taslak gönderilmeden önce her satırda fiş bulunmalıdır; sistem gönderirken her fişi yeniden denetler. Aynı fiş (aynı içerik, başka belge olarak yeniden yüklense bile) şirkette yalnız bir beyan satırında kullanılır (#1189 kararı). Geri çekilen beyanın fişi de kilitli kalır: o fiş başka bir beyanda yeniden kullanılamaz. Gönderilen beyan değiştirilemez; gerekçe yazılarak geri çekilebilir. Taslak da gerekçeyle geri çekilebilir. Beyan silinmez. Her kayıt yeni sürüm olarak tutulur ve denetim kaydına geçer; aynı işlem tekrar gönderilirse ikinci kayıt oluşmaz.\n\nTutarın kaç ondalık basamakla girileceği Ayarlar > Para profilleri ekranındaki \"Masraf beyanı tutarı\" kaydından gelir. Bu kayıt girilmeden tutar kabul edilmez; sistem kendisi bir değer seçmez.\n\n`finance.expense-claims.submit-own` iznine sahip kişi yalnız kendi ERP kullanıcısına bağlı çalışan adına beyan girer ve yalnız kendi beyanlarını görür. `finance.expense-claims.manage` iznine sahip finans sorumlusu, çalışan listesindeki her aktif çalışan adına beyan girer ve bütün beyanları görür. Bu izinler hiçbir role hazır verilmez. Onay adımı ve ödemeye hazır olma ayrı bir sürümde gelir.",
+   "required_permissions": [],
+   "evidence": [
+    {
+     "path": "src/backend/GoymenERP.Api/Endpoints/FinanceEndpoints.ExpenseClaims.cs",
+     "token": "\"/api/v1/finance/expense-claims\""
+    },
+    {
+     "path": "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Contracts/ExpenseClaimV1.cs",
+     "token": "finance.expense-claims.submit-own"
+    },
+    {
+     "path": "src/frontend/goymen-erp-web/src/finance/expenseClaimText.ts",
+     "token": "Masraf beyanlarım"
+    }
+   ],
+   "source": {
+    "path": "docs/release-knowledge/RK-FINANS-MASRAF-BEYANI.md",
+    "line": 10
    },
    "data_class_candidate": "kisisel_veri_isareti_yok",
    "personal_data_signals": [],

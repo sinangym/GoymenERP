@@ -120,6 +120,9 @@ public sealed class FinancePermissionPort(
         FinanceAction.ProposeCredit => ErpPermissions.FinanceCreditsPropose,
         FinanceAction.ApproveCredit => ErpPermissions.FinanceCreditsApprove,
         FinanceAction.RecordPartyBalanceTransfer => FinancePartyBalanceTransferPermissionsV1.Record,
+        // İP-15 / FNS-D142: the expense claim (registered, granted to nobody).
+        FinanceAction.SubmitOwnExpenseClaim => FinanceExpenseClaimPermissionsV1.SubmitOwn,
+        FinanceAction.ManageExpenseClaims => FinanceExpenseClaimPermissionsV1.Manage,
         // FX-F (FNS-D157/D144): the party offset's own names (company-wide; not Critical; no grant).
         FinanceAction.ProposePartyOffset => FinancePartyOffsetPermissionsV1.Propose,
         FinanceAction.ApprovePartyOffset => FinancePartyOffsetPermissionsV1.Approve,

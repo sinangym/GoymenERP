@@ -101,11 +101,15 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Shell;
 /// <para>1.38 (FNS-D208, FNS-D210, FNS-D213, FNS-D215): a record-first expense payment is decided after its record in
 /// Onaylarım at <c>/onaylarim/finance.recorded-expense-payment.v1/:approvalId</c> under the existing
 /// <c>finance.expense-payment.approve</c> (no new name; no role or user receives it here).</para>
+/// <para>1.39 (İP-15; FNS-D142, Sinan #1189 7874130749): the expense claim opens at <c>/finans/masraf-beyanlarim</c> under
+/// <c>finance.expense-claims.submit-own</c> (the caller's own claims) and at <c>/finans/masraf-beyanlari</c> under
+/// <c>finance.expense-claims.manage</c> (finance enters for any active employee). Both names are registered, not granted;
+/// no role or user receives them here.</para>
 /// </summary>
 public sealed class FinanceShellCapabilityProvider : IShellCapabilityProvider
 {
     public const string OwnerId = "CHATGPT-BUSINESS/FINANCE";
-    public const string OwnerContractVersion = "1.38";
+    public const string OwnerContractVersion = "1.39";
     public const string BankStatementCapabilityId = "finance.bank-statements.read";
     public const string BankStatementImportCapabilityId = "finance.bank-statements.import";
     public const string BankStatementMatchCapabilityId = "finance.bank-statements.match";
@@ -116,6 +120,10 @@ public sealed class FinanceShellCapabilityProvider : IShellCapabilityProvider
     public const string ExchangeBookValuePreparePath = "/finans/doviz-defter-degeri-hazirla";
     public const string ExchangeBookValueApprovePath = "/finans/doviz-defter-degeri-onaylari";
     public const string PartyBalanceTransferCapabilityId = "finance.party-balance-transfers.record";
+    public const string OwnExpenseClaimsCapabilityId = "finance.expense-claims.submit-own";
+    public const string OwnExpenseClaimsPath = "/finans/masraf-beyanlarim";
+    public const string ExpenseClaimsCapabilityId = "finance.expense-claims.manage";
+    public const string ExpenseClaimsPath = "/finans/masraf-beyanlari";
     public const string PartyBalanceTransferPath = "/finans/cari-bakiye-devri";
     public const string OfficialInvoiceRecordCapabilityId = "finance.official-sales-invoices.record";
     public const string OfficialInvoiceApproveCapabilityId = "finance.official-sales-invoices.approve";
@@ -323,6 +331,10 @@ public sealed class FinanceShellCapabilityProvider : IShellCapabilityProvider
                 RequiredPermissions = [FinanceBankStatementPermissionsV1.Read, FinanceBankStatementPermissionsV1.Import] },
             bankStatements with { CapabilityId = BankStatementMatchCapabilityId, ParentCapabilityId = BankStatementCapabilityId,
                 RequiredPermissions = [FinanceBankStatementPermissionsV1.Read, FinanceBankStatementPermissionsV1.Match] },
+            Declaration(OwnExpenseClaimsCapabilityId, OwnExpenseClaimsCapabilityId, OwnExpenseClaimsPath,
+                "F-IP15-EXPENSE-CLAIMS-OWN", ShellCapabilityRoutePrecedence.Static, [FinanceExpenseClaimPermissionsV1.SubmitOwn]),
+            Declaration(ExpenseClaimsCapabilityId, ExpenseClaimsCapabilityId, ExpenseClaimsPath,
+                "F-IP15-EXPENSE-CLAIMS", ShellCapabilityRoutePrecedence.Static, [FinanceExpenseClaimPermissionsV1.Manage]),
             Declaration(PartyBalanceTransferCapabilityId, PartyBalanceTransferCapabilityId, PartyBalanceTransferPath,
                 "F-32-PARTY-BALANCE-TRANSFER", ShellCapabilityRoutePrecedence.Static,
                 [FinancePartyBalanceTransferPermissionsV1.Record, FinancePermissionNames.PartyLedgerRead,

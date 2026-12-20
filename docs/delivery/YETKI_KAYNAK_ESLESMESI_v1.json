@@ -2,9 +2,9 @@
   "version": "1.0",
   "source_commit": "01822f12dfb67e8fb80d3763f78ee101a70b8e10",
   "source_path": "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs",
-  "count": 327,
+  "count": 334,
   "critical_count": 17,
-  "company_wide_count": 312,
+  "company_wide_count": 319,
   "role_matrix_rows": 327,
   "original_matrix_rows": 306,
   "added_proposal_rows": [
@@ -16276,6 +16276,237 @@
       "semantic_authorization": "NOT_VERIFIED",
       "sensitive_field_behavior": "OWNER_REVIEW_REQUIRED",
       "notes": "Lexical navigation only: a reference is not proof of an endpoint guard, grant or effective user access. Inventory row added on the tren-8 combined tree; role proposal from Sinan's draft decision (Issue #1189 7657376509 md.8), not a grant."
+    },
+    {
+      "permission": "finance.expense-claims.manage",
+      "constant": "FinanceExpenseClaimsManage",
+      "critical": false,
+      "company_wide_only": true,
+      "role_proposals": {},
+      "proposal_status": "YOK",
+      "evidence": {
+        "backend": {
+          "occurrences": 2,
+          "locations": [
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:837",
+            "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Contracts/ExpenseClaimV1.cs:20"
+          ]
+        },
+        "frontend": {
+          "occurrences": 0,
+          "locations": []
+        },
+        "test": {
+          "occurrences": 0,
+          "locations": []
+        },
+        "capability": {
+          "occurrences": 0,
+          "locations": []
+        }
+      },
+      "semantic_authorization": "NOT_VERIFIED",
+      "sensitive_field_behavior": "OWNER_REVIEW_REQUIRED",
+      "notes": "Lexical navigation only: a reference is not proof of an endpoint guard, grant or effective user access."
+    },
+    {
+      "permission": "finance.expense-claims.submit-own",
+      "constant": "FinanceExpenseClaimsSubmitOwn",
+      "critical": false,
+      "company_wide_only": true,
+      "role_proposals": {},
+      "proposal_status": "YOK",
+      "evidence": {
+        "backend": {
+          "occurrences": 2,
+          "locations": [
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:830",
+            "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Contracts/ExpenseClaimV1.cs:19"
+          ]
+        },
+        "frontend": {
+          "occurrences": 0,
+          "locations": []
+        },
+        "test": {
+          "occurrences": 0,
+          "locations": []
+        },
+        "capability": {
+          "occurrences": 0,
+          "locations": []
+        }
+      },
+      "semantic_authorization": "NOT_VERIFIED",
+      "sensitive_field_behavior": "OWNER_REVIEW_REQUIRED",
+      "notes": "Lexical navigation only: a reference is not proof of an endpoint guard, grant or effective user access."
+    },
+    {
+      "permission": "organization.employees.manage",
+      "constant": "OrganizationEmployeesManage",
+      "critical": false,
+      "company_wide_only": true,
+      "role_proposals": {},
+      "proposal_status": "YOK",
+      "evidence": {
+        "backend": {
+          "occurrences": 2,
+          "locations": [
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:1757",
+            "src/backend/Modules/Organization/GoymenERP.Modules.Organization.Application/Contracts/OrganizationEmployeeContractsV1.cs:11"
+          ]
+        },
+        "frontend": {
+          "occurrences": 5,
+          "locations": [
+            "src/frontend/goymen-erp-web/src/organization/capabilities.ts:157",
+            "src/frontend/goymen-erp-web/src/shell/capabilities.ts:168",
+            "src/frontend/goymen-erp-web/src/shell/navigation.ts:249",
+            "src/frontend/goymen-erp-web/src/shell/navigation.ts:476",
+            "src/frontend/goymen-erp-web/src/shell/navigation.ts:670"
+          ]
+        },
+        "test": {
+          "occurrences": 1,
+          "locations": [
+            "tests/GoymenERP.Api.IntegrationTests/OrganizationEmployeePersistenceModelTests.cs:73"
+          ]
+        },
+        "capability": {
+          "occurrences": 0,
+          "locations": []
+        }
+      },
+      "semantic_authorization": "NOT_VERIFIED",
+      "sensitive_field_behavior": "OWNER_REVIEW_REQUIRED",
+      "notes": "Lexical navigation only: a reference is not proof of an endpoint guard, grant or effective user access."
+    },
+    {
+      "permission": "organization.fixed-assets.manage",
+      "constant": "OrganizationFixedAssetsManage",
+      "critical": false,
+      "company_wide_only": true,
+      "role_proposals": {},
+      "proposal_status": "YOK",
+      "evidence": {
+        "backend": {
+          "occurrences": 2,
+          "locations": [
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:1750",
+            "src/backend/Modules/Organization/GoymenERP.Modules.Organization.Application/Contracts/OrganizationFixedAssetContractsV1.cs:13"
+          ]
+        },
+        "frontend": {
+          "occurrences": 5,
+          "locations": [
+            "src/frontend/goymen-erp-web/src/organization/capabilities.ts:152",
+            "src/frontend/goymen-erp-web/src/shell/capabilities.ts:166",
+            "src/frontend/goymen-erp-web/src/shell/navigation.ts:247",
+            "src/frontend/goymen-erp-web/src/shell/navigation.ts:475",
+            "src/frontend/goymen-erp-web/src/shell/navigation.ts:670"
+          ]
+        },
+        "test": {
+          "occurrences": 1,
+          "locations": [
+            "tests/GoymenERP.Api.IntegrationTests/OrganizationFixedAssetPersistenceModelTests.cs:93"
+          ]
+        },
+        "capability": {
+          "occurrences": 0,
+          "locations": []
+        }
+      },
+      "semantic_authorization": "NOT_VERIFIED",
+      "sensitive_field_behavior": "OWNER_REVIEW_REQUIRED",
+      "notes": "Lexical navigation only: a reference is not proof of an endpoint guard, grant or effective user access."
+    },
+    {
+      "permission": "settings.cost-centers.manage",
+      "constant": "SettingsCostCentersManage",
+      "critical": false,
+      "company_wide_only": true,
+      "role_proposals": {},
+      "proposal_status": "YOK",
+      "evidence": {
+        "backend": {
+          "occurrences": 2,
+          "locations": [
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:1736",
+            "src/backend/Modules/Settings/GoymenERP.Modules.Settings.Application/Contracts/V1/SettingsCostCentersV1.cs:10"
+          ]
+        },
+        "frontend": {
+          "occurrences": 5,
+          "locations": [
+            "src/frontend/goymen-erp-web/src/settings/capabilities.ts:98",
+            "src/frontend/goymen-erp-web/src/shell/capabilities.ts:490",
+            "src/frontend/goymen-erp-web/src/shell/navigation.ts:243",
+            "src/frontend/goymen-erp-web/src/shell/navigation.ts:473",
+            "src/frontend/goymen-erp-web/src/shell/navigation.ts:670"
+          ]
+        },
+        "test": {
+          "occurrences": 5,
+          "locations": [
+            "src/frontend/goymen-erp-web/src/shell/settingsMountDrift.test.ts:239",
+            "tests/GoymenERP.Api.IntegrationTests/SettingsCostCenterPersistenceModelTests.cs:116",
+            "tests/GoymenERP.Api.IntegrationTests/SettingsCostCenterPersistenceModelTests.cs:117",
+            "tests/GoymenERP.Api.IntegrationTests/SettingsSalesDiscountLimitPermissionRegistrationTests.cs:30",
+            "tests/GoymenERP.Api.IntegrationTests/SettingsShellAuthorityTests.cs:298"
+          ]
+        },
+        "capability": {
+          "occurrences": 0,
+          "locations": []
+        }
+      },
+      "semantic_authorization": "NOT_VERIFIED",
+      "sensitive_field_behavior": "OWNER_REVIEW_REQUIRED",
+      "notes": "Lexical navigation only: a reference is not proof of an endpoint guard, grant or effective user access."
+    },
+    {
+      "permission": "settings.fixed-asset-classes.manage",
+      "constant": "SettingsFixedAssetClassesManage",
+      "critical": false,
+      "company_wide_only": true,
+      "role_proposals": {},
+      "proposal_status": "YOK",
+      "evidence": {
+        "backend": {
+          "occurrences": 2,
+          "locations": [
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:1743",
+            "src/backend/Modules/Settings/GoymenERP.Modules.Settings.Application/Contracts/V1/SettingsReferenceListsV1.cs:27"
+          ]
+        },
+        "frontend": {
+          "occurrences": 5,
+          "locations": [
+            "src/frontend/goymen-erp-web/src/settings/capabilities.ts:103",
+            "src/frontend/goymen-erp-web/src/shell/capabilities.ts:495",
+            "src/frontend/goymen-erp-web/src/shell/navigation.ts:245",
+            "src/frontend/goymen-erp-web/src/shell/navigation.ts:474",
+            "src/frontend/goymen-erp-web/src/shell/navigation.ts:670"
+          ]
+        },
+        "test": {
+          "occurrences": 4,
+          "locations": [
+            "src/frontend/goymen-erp-web/src/shell/settingsMountDrift.test.ts:252",
+            "tests/GoymenERP.Api.IntegrationTests/SettingsSalesDiscountLimitPermissionRegistrationTests.cs:38",
+            "tests/GoymenERP.Api.IntegrationTests/SettingsShellAuthorityTests.cs:300",
+            "tests/GoymenERP.Settings.UnitTests/ReferenceListRulesV1Tests.cs:135"
+          ]
+        },
+        "capability": {
+          "occurrences": 0,
+          "locations": []
+        }
+      },
+      "semantic_authorization": "NOT_VERIFIED",
+      "sensitive_field_behavior": "OWNER_REVIEW_REQUIRED",
+      "notes": "Lexical navigation only: a reference is not proof of an endpoint guard, grant or effective user access."
     }
   ],
   "working_source_extension": "ROL-D27/WP3, ROL-D26/ALS-D132 CLASSIFY-MIN and ALS-D130 NOPO-MIN extend the historical lexical map to 314 permissions; proposal only, no grants or runtime acceptance. The tren-8 combined tree adds 8 Finance permissions (P2-f1a, P2-f1b, FX-F1) as inventory rows (327); their role proposals come from Sinan's draft decisions (Issue #1189 7657376509 md.8, 7657448424 md.1), still no grant."

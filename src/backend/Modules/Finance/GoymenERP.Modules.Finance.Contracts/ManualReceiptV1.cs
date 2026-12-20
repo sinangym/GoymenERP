@@ -190,6 +190,9 @@ public enum FinanceAction
     SetBankAccountCode,
     // E-35 / FNS-D210: approving or rejecting a RECORDED receipt (FNS-D207/D211); finance.manual-receipt.approve.
     ApproveRecordedReceipt,
+    // İP-15 / FNS-D142 (Sinan #1189 7874130749): the expense claim. An employee's own claims and finance on behalf of any
+    // employee are separate names (ASSUMPTION-IP15-EC-1); registration grants nothing.
+    SubmitOwnExpenseClaim, ManageExpenseClaims,
 }
 public enum PermissionDecision { Unavailable, Denied, Allowed }
 

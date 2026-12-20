@@ -14,6 +14,9 @@ public static class MoneyProfileAuthoringCatalogV1
     // İP-15 (Sinan #1189 7874116494): the fixed asset card's optional acquisition amount. An empty authoring target: no
     // value is approved here; until a permitted person records the first version, an amount on a card is refused.
     public const string FixedAssetAcquisitionOperation = "organization.fixed-asset-acquisition.v1";
+    // İP-15 (Sinan #1189 7874130749): the expense claim line amount's own profile row. An empty authoring target: until a
+    // permitted person records the first version, a claim line amount is refused (no scale is guessed).
+    public const string ExpenseClaimOperation = "finance.expense-claim.v1";
     public static IReadOnlyList<MoneyCurrencyCandidateV1> Currencies { get; } = Array.AsReadOnly(new[]
     {
         new MoneyCurrencyCandidateV1(SettingsCurrencyIdentitiesV1.TurkishLira, "TRY", "Türk lirası"),
@@ -42,7 +45,7 @@ public static class MoneyProfileAuthoringCatalogV1
         if (operations.Any(operation => operation.StartsWith("finance.", StringComparison.Ordinal)
                 && operation != ExpensePaymentOperation))
             operations = operations.Append(CreditPlanOperation).Append(CashTransferOperation);
-        operations = operations.Append(FixedAssetAcquisitionOperation);
+        operations = operations.Append(FixedAssetAcquisitionOperation).Append(ExpenseClaimOperation);
         return operations.Order(StringComparer.Ordinal).ToArray();
     }
 }

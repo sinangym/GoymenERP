@@ -89,6 +89,49 @@ public sealed class SettingsCostCenterReaderV1 : ISettingsCostCenterReaderV1
             costCenter);
     }
 
+    public async Task<IReadOnlyList<SettingsCostCenterV1>?> ListActiveLinesAsync(Guid companyId,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!_currentUser.IsAuthenticated || string.IsNullOrWhiteSpace(_currentUser.UserId)
+            || !_companyContext.IsResolved || _companyContext.CompanyId == Guid.Empty
+            || companyId != _companyContext.CompanyId
+            || !_currentUser.CanAccessCompany(_companyContext.CompanyId))
+        {
+            throw new SettingsPrerequisiteException(SettingsCostCenterProblemCodesV1.AccessDenied);
+        }
+
+        IReadOnlyList<CostCenterSnapshot> snapshots;
+        try
+        {
+            snapshots = await CostCenterReads.LoadAsync(_database, cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException and not SettingsPrerequisiteException)
+        {
+            return null;
+        }
+
+        var all = new List<SettingsCostCenterV1>(snapshots.Count);
+        foreach (var snapshot in snapshots)
+        {
+            if (ToCostCenter(snapshot, companyId) is not { } costCenter) return null;
+            all.Add(costCenter);
+        }
+
+        var departments = all.Where(x => x.Level == SettingsCostCenterLevelV1.Department).ToDictionary(x => x.Id);
+        var lines = new List<SettingsCostCenterV1>();
+        foreach (var line in all.Where(x => x.Level == SettingsCostCenterLevelV1.Line))
+        {
+            if (line.ParentId is not { } parentId || !departments.TryGetValue(parentId, out var department)) return null;
+            if (line.Active && department.Active) lines.Add(line with { DepartmentKind = department.DepartmentKind });
+        }
+
+        return lines
+            .OrderBy(line => departments[line.ParentId!.Value].Code, StringComparer.Ordinal)
+            .ThenBy(line => line.Code, StringComparer.Ordinal)
+            .ToArray();
+    }
+
     /// <summary>The published shape of a stored cost center, or null when the stored data is malformed.</summary>
     private static SettingsCostCenterV1? ToCostCenter(CostCenterSnapshot snapshot, Guid companyId)
     {

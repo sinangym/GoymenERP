@@ -18,6 +18,10 @@ export const FINANCE_CAPABILITY = {
   bankStatementsImport: 'finance.bank-statements.import',
   bankStatementsMatch: 'finance.bank-statements.match',
   partyBalanceTransfers: 'finance.party-balance-transfers.record',
+  /** İP-15 (FNS-D142): the caller's own expense claims. */
+  expenseClaimsOwn: 'finance.expense-claims.submit-own',
+  /** İP-15 (FNS-D142): finance's view of every claim; enters for any active employee. */
+  expenseClaims: 'finance.expense-claims.manage',
   officialInvoicesRecord: 'finance.official-sales-invoices.record',
   officialInvoicesApprove: 'finance.official-sales-invoices.approve',
   officialInvoicesWithdraw: 'finance.official-sales-invoices.withdraw',
@@ -118,6 +122,8 @@ export type FinanceCapabilityId = (typeof FINANCE_CAPABILITY)[keyof typeof FINAN
 export const FINANCE_ROUTE = {
   bankStatements: '/finans/banka-ekstresi',
   partyBalanceTransfers: '/finans/cari-bakiye-devri',
+  expenseClaimsOwn: '/finans/masraf-beyanlarim',
+  expenseClaims: '/finans/masraf-beyanlari',
   officialInvoicesRecord: '/finans/resmi-satis-faturalari',
   officialInvoicesApprove: '/finans/resmi-satis-faturasi-onaylari',
   creditsWorkspace: '/finans/krediler',

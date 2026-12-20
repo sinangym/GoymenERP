@@ -19,3 +19,10 @@ uc-nokta,GET /api/v1/organization/employees,RK-ORGANIZASYON-CALISANLAR,-
 uc-nokta,GET /api/v1/organization/employees/user-choices,RK-ORGANIZASYON-CALISANLAR,-
 uc-nokta,POST /api/v1/organization/employees,RK-ORGANIZASYON-CALISANLAR,-
 uc-nokta,POST /api/v1/organization/employees/{employeeId}/versions,RK-ORGANIZASYON-CALISANLAR,-
+uc-nokta,GET /api/v1/finance/expense-claims,RK-FINANS-MASRAF-BEYANI,-
+uc-nokta,GET /api/v1/finance/expense-claims/choices,RK-FINANS-MASRAF-BEYANI,-
+uc-nokta,GET /api/v1/finance/expense-claims/{claimId},RK-FINANS-MASRAF-BEYANI,-
+uc-nokta,POST /api/v1/finance/expense-claims/drafts,RK-FINANS-MASRAF-BEYANI,-
+uc-nokta,POST /api/v1/finance/expense-claims/{claimId}/submit,RK-FINANS-MASRAF-BEYANI,-
+uc-nokta,POST /api/v1/finance/expense-claims/{claimId}/withdraw,RK-FINANS-MASRAF-BEYANI,-
+ekran,finance/ExpenseClaimPage.tsx,RK-FINANS-MASRAF-BEYANI,-

@@ -700,6 +700,7 @@ app.MapProductPaintMembershipEndpoints();
 app.MapProductCogsClassificationEndpoints();
 app.MapFinanceEndpoints();
 app.MapFinancePartyBalanceTransfersV1();
+app.MapFinanceExpenseClaimsV1();
 app.MapFinancePartyOffsetsV1();
 app.MapFinanceBankStatementImportsV1();
 app.MapFinanceCashExchangeBookValuesV1();

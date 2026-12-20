@@ -121,6 +121,8 @@ public sealed class SettingsCostCenterSqlServerRelationalAcceptanceTests
             Assert.Equal((SettingsCostCenterLevelV1.Line, (Guid?)dept.Id, 2L, SettingsCostCenterDepartmentKindV1.Production),
                 (lookup.CostCenter!.Level, lookup.CostCenter.ParentId, lookup.CostCenter.Version, lookup.CostCenter.DepartmentKind));
             Assert.Equal(SettingsCostCenterLookupOutcomeV1.NotFound, (await port.Value.GetAsync(CompanyA, Guid.NewGuid())).Outcome);
+            // İP-15 review (#1500): an inactive line is not offered to an expense line.
+            Assert.Empty((await port.Value.ListActiveLinesAsync(CompanyA))!);
         }
 
         Assert.Empty((await run.ReadAsync(other)).CostCenters);
@@ -133,13 +135,35 @@ public sealed class SettingsCostCenterSqlServerRelationalAcceptanceTests
             Assert.Equal(SettingsCostCenterLookupOutcomeV1.NotFound, (await port.Value.GetAsync(CompanyB, dept.Id)).Outcome);
             var refused = await Assert.ThrowsAsync<SettingsPrerequisiteException>(() => port.Value.GetAsync(CompanyA, dept.Id));
             Assert.Equal(SettingsCostCenterProblemCodesV1.AccessDenied, refused.Code);
+            Assert.Empty((await port.Value.ListActiveLinesAsync(CompanyB))!);
+            Assert.Equal(SettingsCostCenterProblemCodesV1.AccessDenied,
+                (await Assert.ThrowsAsync<SettingsPrerequisiteException>(() => port.Value.ListActiveLinesAsync(CompanyA))).Code);
         }
 
         await run.CommandAsync(editor, deptVersions, "dept-on", deactivateDept with { ExpectedVersion = "2", Active = true });
         await run.CommandAsync(editor, lineVersions, "line-on-2", new RecordSettingsCostCenterRequestV1("2", "SENTETIK Hat 1", true, "SENTETIK etkin"));
         await using (var port = run.Port(CompanyA))
+        {
             Assert.Equal(SettingsCostCenterLookupOutcomeV1.Found, (await port.Value.GetAsync(CompanyA, lineView.Id)).Outcome);
+            var offered = Assert.Single((await port.Value.ListActiveLinesAsync(CompanyA))!);
+            Assert.Equal((lineView.Id, SettingsCostCenterDepartmentKindV1.Production), (offered.Id, offered.DepartmentKind));
+        }
         Assert.Equal(6, await run.CountAsync(AuditCount));
+
+        // İP-15 review (#1500): an active line under a department made inactive around the service is not offered, and a
+        // line the reader cannot read whole (no version) makes the whole list unavailable (null), never a partial one.
+        await run.ExecuteAsync($"""
+            INSERT INTO [settings].[CostCenterVersions] ([CompanyId], [EntryId], [Version], [Name], [Active], [RecordedAtUtc], [RecordedBy], [Reason])
+            VALUES ('{CompanyA:D}', '{dept.Id:D}', 4, N'SENTETIK Üretim', 0, SYSDATETIMEOFFSET(), N'SENTETIK', N'SENTETIK');
+            """);
+        await using (var port = run.Port(CompanyA))
+            Assert.Empty((await port.Value.ListActiveLinesAsync(CompanyA))!);
+        await run.ExecuteAsync($"""
+            INSERT INTO [settings].[CostCenters] ([CompanyId], [EntryId], [Level], [DepartmentKind], [ParentEntryId], [Code], [CreatedAtUtc], [CreatedBy])
+            VALUES ('{CompanyA:D}', NEWID(), 'Line', NULL, '{dept.Id:D}', 'HAT-X', SYSDATETIMEOFFSET(), N'SENTETIK');
+            """);
+        await using (var port = run.Port(CompanyA))
+            Assert.Null(await port.Value.ListActiveLinesAsync(CompanyA));
     }
 
     [SqlServerFact]

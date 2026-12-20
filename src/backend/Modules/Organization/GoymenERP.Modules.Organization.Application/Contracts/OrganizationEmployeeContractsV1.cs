@@ -115,6 +115,9 @@ public interface IOrganizationEmployeeReaderV1
     Task<OrganizationEmployeeLookupV1> GetAsync(Guid companyId, Guid employeeId, CancellationToken cancellationToken = default);
 
     Task<OrganizationEmployeeLookupV1> FindByUserAsync(Guid companyId, Guid userId, CancellationToken cancellationToken = default);
+
+    /// <summary>Every active employee ordered by code; <c>null</c> when the store cannot answer (fail closed).</summary>
+    Task<IReadOnlyList<OrganizationEmployeeV1>?> ListActiveAsync(Guid companyId, CancellationToken cancellationToken = default);
 }
 
 /// <summary>

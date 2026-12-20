@@ -41,6 +41,7 @@ import { CustomerInstrumentPortfolioPage } from './CustomerInstrumentPortfolioPa
 import { GivenInstrumentsPage } from './GivenInstrumentsPage'
 import { PartyLedgerWorkspacePage } from './PartyLedgerWorkspacePage'
 import { PartyBalanceTransferPage } from './PartyBalanceTransferPage'
+import { ExpenseClaimPage } from './ExpenseClaimPage'
 import { BankStatementPage } from './BankStatementPage'
 import { WORKSPACE_NEEDS_COMPANY, WORKSPACE_TITLE_ACCOUNTING, WORKSPACE_TITLE_CARI } from './partyLedgerText'
 import { AllocationPage } from './AllocationPages'
@@ -289,6 +290,8 @@ function PartyBalanceTransferRoute() {
 
 export const financeRoutes: RouteObject[] = [
   { path: FINANCE_ROUTE.partyBalanceTransfers.slice(1), element: gate(FINANCE_CAPABILITY.partyBalanceTransfers, <PartyBalanceTransferRoute />) },
+  { path: FINANCE_ROUTE.expenseClaimsOwn.slice(1), element: gate(FINANCE_CAPABILITY.expenseClaimsOwn, <ExpenseClaimPage mode="own" />) },
+  { path: FINANCE_ROUTE.expenseClaims.slice(1), element: gate(FINANCE_CAPABILITY.expenseClaims, <ExpenseClaimPage mode="manage" />) },
   { path: FINANCE_ROUTE.bankStatements.slice(1), element: gate(FINANCE_CAPABILITY.bankStatements, <BankStatementPage />) },
   { path: FINANCE_ROUTE.creditsWorkspace.slice(1), element: gate(FINANCE_CAPABILITY.creditsWorkspace, <CreditAccountsPage />) },
   { path: FINANCE_ROUTE.officialInvoicesRecord.slice(1), element: gate(FINANCE_CAPABILITY.officialInvoicesRecord, <OfficialSalesInvoicesPage />) },
