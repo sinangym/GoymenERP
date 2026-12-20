@@ -29,9 +29,12 @@ public sealed class SettingsCostCenterPersistenceModelTests
         var unique = Assert.Single(entry.GetIndexes(), index => index.IsUnique);
         Assert.Equal(["CompanyId", "Code"], unique.Properties.Select(property => property.Name));
         var checks = Checks(entry);
-        Assert.Equal(5, checks.Count);
+        Assert.Equal(6, checks.Count);
         Assert.Equal(SettingsDbContext.CostCenterLevelCheck, checks["CK_SettingsCostCenters_Level"]);
         Assert.Equal(SettingsDbContext.CostCenterParentCheck, checks["CK_SettingsCostCenters_Parent"]);
+        Assert.Equal(SettingsDbContext.CostCenterDepartmentKindCheck, checks["CK_SettingsCostCenters_DepartmentKind"]);
+        Assert.Equal(["Production", "Warehouse", "Sales", "Purchasing", "FinanceAccounting", "Management", "Maintenance"],
+            SettingsCostCenterDepartmentKindsV1.All);
         Assert.Equal(SettingsDbContext.ReferenceListCodeCheck, checks["CK_SettingsCostCenters_Code"]);
         Assert.Contains("[CompanyId] <>", checks["CK_SettingsCostCenters_Identity"], StringComparison.Ordinal);
         Assert.Equal("[Level] IN ('Department','Line')", SettingsDbContext.CostCenterLevelCheck);

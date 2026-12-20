@@ -3,7 +3,7 @@
  "schema": "contracts/ai/release-knowledge-v1.schema.json",
  "generator": "tools/generate_ai_release_knowledge.py",
  "source_root": "docs/release-knowledge",
- "source_set_sha256": "405da336001340b7cfd8944f51f6bc8c58339a7c182118cc3cc3e97a5186ed13",
+ "source_set_sha256": "077f7d46be8e15ecdd78962bc1367eee3349df585ef19a56487034a97601d221",
  "sources": [
   {
    "path": "docs/release-knowledge/RK-AI-BELGEDEN-TASLAK-DIS-MODEL.md",
@@ -19,7 +19,7 @@
   },
   {
    "path": "docs/release-knowledge/RK-AYARLAR-MASRAF-MERKEZLERI.md",
-   "sha256": "a4c756bc294a4b766c9f4ec310a83a2ac0db235a64354786c0cdfa561cb0548a"
+   "sha256": "0e851a03ce6b3d1286022714210bd45abc01731d021378f544bfa4a10afe1f61"
   },
   {
    "path": "docs/release-knowledge/RK-FINANS-MASRAF-ODEMESI-DORT-GOZ.md",
@@ -50,7 +50,7 @@
   {
    "id": "RK-AYARLAR-MASRAF-MERKEZLERI",
    "title": "Masraf merkezleri: bölüm ve altında hat/tesis",
-   "text": "Ayarlar > Finans > Masraf merkezleri ekranı şirketin masraf merkezlerini iki seviyede tutar: önce bölüm eklenir, sonra etkin bir bölümün altına hat/tesis eklenir. Liste boş başlar; hiçbir bölüm hazır gelmez. Her kaydın şirkette tekil bir kodu vardır; kod, seviye ve bağlı olduğu bölüm sonradan değişmez.\n\nKayıt silinmez. Adı değiştirmek veya kaydı pasif/aktif yapmak yeni bir sürüm olarak, gerekçeyle kaydedilir ve denetim kaydına geçer. Altında etkin hat/tesis olan bölüm pasif yapılamaz; pasif bir bölümün altına hat eklenemez ve hattı yeniden etkinleştirilemez. Pasif masraf merkezi yeni kayıtlarda seçilemez.\n\nEkranı yalnız `settings.cost-centers.manage` iznine sahip kişi açar; bu izin hiçbir role hazır verilmez.",
+   "text": "Ayarlar > Finans > Masraf merkezleri ekranı şirketin masraf merkezlerini iki seviyede tutar: önce bölüm eklenir, sonra etkin bir bölümün altına hat/tesis eklenir. Liste boş başlar; hiçbir bölüm hazır gelmez. Her kaydın şirkette tekil bir kodu vardır; kod, seviye ve bağlı olduğu bölüm sonradan değişmez.\n\nHer bölüm için yedi türden biri seçilir: Üretim, Depo, Satış, Satınalma, Finans/Muhasebe, Yönetim veya Bakım. Tür zorunludur ve sonradan değişmez; gider hesabının ana hesabı bu türden belirlenir. Bölümün kodunu ve adını şirket verir. Hat/tesisin kendi türü yoktur, bağlı olduğu bölümün türünü taşır.\n\nKayıt silinmez. Adı değiştirmek veya kaydı pasif/aktif yapmak yeni bir sürüm olarak, gerekçeyle kaydedilir ve denetim kaydına geçer. Altında etkin hat/tesis olan bölüm pasif yapılamaz; pasif bir bölümün altına hat eklenemez ve hattı yeniden etkinleştirilemez. Bu kurallar aynı anda yapılan işlemlerde de korunur: bölüm pasif yapılırken altına eklenmek istenen hat, işlem bitince yeniden denetlenir. Pasif masraf merkezi yeni kayıtlarda seçilemez.\n\nEkranı yalnız `settings.cost-centers.manage` iznine sahip kişi açar; bu izin hiçbir role hazır verilmez.",
    "required_permissions": [
     "settings.cost-centers.manage"
    ],

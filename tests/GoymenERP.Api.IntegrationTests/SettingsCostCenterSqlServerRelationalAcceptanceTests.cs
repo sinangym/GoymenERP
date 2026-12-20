@@ -40,7 +40,8 @@ public sealed class SettingsCostCenterSqlServerRelationalAcceptanceTests
         using var viewer = run.Client(viewerSubject, CompanyA);
         using var other = run.Client(otherSubject, CompanyB);
 
-        var department = new CreateSettingsCostCenterRequestV1("Department", null, "URETIM", "SENTETIK Üretim", "SENTETIK oluşturma");
+        var department = new CreateSettingsCostCenterRequestV1("Department", null, "URETIM", "SENTETIK Üretim", "SENTETIK oluşturma",
+            "Production");
         using (var denied = await viewer.GetAsync(Root)) Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
         using (var denied = await viewer.SendAsync(Json(Root, "denied", department))) Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
         Assert.Empty((await run.ReadAsync(editor)).CostCenters);
@@ -65,9 +66,19 @@ public sealed class SettingsCostCenterSqlServerRelationalAcceptanceTests
             await ProblemAsync(duplicate, HttpStatusCode.Conflict, SettingsCostCenterProblemCodesV1.CodeConflict);
         using (var shape = await editor.SendAsync(Json(Root, "shape", department with { Level = "Line" })))
             await ProblemAsync(shape, HttpStatusCode.BadRequest, SettingsCostCenterProblemCodesV1.RequestInvalid);
+        // FNS-D145: a department is one of the seven kinds; a line carries none of its own.
+        foreach (var kind in new string?[] { null, "Bakim", "production" })
+        {
+            using var badKind = await editor.SendAsync(Json(Root, "kind-" + kind, department with { Code = "K-1", DepartmentKind = kind }));
+            await ProblemAsync(badKind, HttpStatusCode.BadRequest, SettingsCostCenterProblemCodesV1.RequestInvalid);
+        }
 
         var dept = Assert.Single((await run.ReadAsync(editor)).CostCenters);
-        Assert.Equal(("Department", (Guid?)null, "URETIM", true, "1"), (dept.Level, dept.ParentId, dept.Code, dept.Active, dept.Version));
+        Assert.Equal(("Department", "Production", (Guid?)null, "URETIM", true, "1"),
+            (dept.Level, dept.DepartmentKind, dept.ParentId, dept.Code, dept.Active, dept.Version));
+        using (var lineWithKind = await editor.SendAsync(Json(Root, "line-kind",
+                   new CreateSettingsCostCenterRequestV1("Line", dept.Id, "HAT-K", "SENTETIK hat", "SENTETIK", "Production"))))
+            await ProblemAsync(lineWithKind, HttpStatusCode.BadRequest, SettingsCostCenterProblemCodesV1.RequestInvalid);
         using (var orphan = await editor.SendAsync(Json(Root, "orphan",
                    new CreateSettingsCostCenterRequestV1("Line", Guid.NewGuid(), "HAT-1", "SENTETIK hat", "SENTETIK"))))
             await ProblemAsync(orphan, HttpStatusCode.Conflict, SettingsCostCenterProblemCodesV1.ParentInvalid);
@@ -80,7 +91,7 @@ public sealed class SettingsCostCenterSqlServerRelationalAcceptanceTests
         var listed = (await run.ReadAsync(editor)).CostCenters;
         Assert.Equal(["URETIM", "HAT-1"], listed.Select(row => row.Code));
         var lineView = listed[1];
-        Assert.Equal(("Line", (Guid?)dept.Id), (lineView.Level, lineView.ParentId));
+        Assert.Equal(("Line", (string?)null, (Guid?)dept.Id), (lineView.Level, lineView.DepartmentKind, lineView.ParentId));
 
         var deptVersions = $"{Root}/{dept.Id:D}/versions";
         var lineVersions = $"{Root}/{lineView.Id:D}/versions";
@@ -107,8 +118,8 @@ public sealed class SettingsCostCenterSqlServerRelationalAcceptanceTests
         {
             var lookup = await port.Value.GetAsync(CompanyA, lineView.Id);
             Assert.Equal(SettingsCostCenterLookupOutcomeV1.Inactive, lookup.Outcome);
-            Assert.Equal((SettingsCostCenterLevelV1.Line, (Guid?)dept.Id, 2L),
-                (lookup.CostCenter!.Level, lookup.CostCenter.ParentId, lookup.CostCenter.Version));
+            Assert.Equal((SettingsCostCenterLevelV1.Line, (Guid?)dept.Id, 2L, SettingsCostCenterDepartmentKindV1.Production),
+                (lookup.CostCenter!.Level, lookup.CostCenter.ParentId, lookup.CostCenter.Version, lookup.CostCenter.DepartmentKind));
             Assert.Equal(SettingsCostCenterLookupOutcomeV1.NotFound, (await port.Value.GetAsync(CompanyA, Guid.NewGuid())).Outcome);
         }
 
@@ -140,7 +151,7 @@ public sealed class SettingsCostCenterSqlServerRelationalAcceptanceTests
         var subject = await run.GrantAsync(TestUsers.CompanyA, CompanyA, Manage);
         using var client = run.Client(subject, CompanyA);
         await run.CommandAsync(client, Root, "guard",
-            new CreateSettingsCostCenterRequestV1("Department", null, "SENTETIK", "SENTETIK", "SENTETIK"));
+            new CreateSettingsCostCenterRequestV1("Department", null, "SENTETIK", "SENTETIK", "SENTETIK", "Management"));
         var refused = await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(guard));
         Assert.Equal(52610, refused.Number);
         Assert.Equal(1, await run.CountAsync("SELECT COUNT(*) FROM [settings].[CostCenters]"));
@@ -154,7 +165,7 @@ public sealed class SettingsCostCenterSqlServerRelationalAcceptanceTests
         var subject = await run.GrantAsync(TestUsers.CompanyB, CompanyB, Manage);
         using var client = run.Client(subject, CompanyB);
         await run.CommandAsync(client, Root, "b-dept",
-            new CreateSettingsCostCenterRequestV1("Department", null, "DEPO", "SENTETIK Depo", "SENTETIK"));
+            new CreateSettingsCostCenterRequestV1("Department", null, "DEPO", "SENTETIK Depo", "SENTETIK", "Warehouse"));
         var parent = Assert.Single((await run.ReadAsync(client)).CostCenters).Id;
         var refused = await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync($"""
             INSERT INTO [settings].[CostCenters] ([CompanyId], [EntryId], [Level], [ParentEntryId], [Code], [CreatedAtUtc], [CreatedBy])
@@ -166,6 +177,59 @@ public sealed class SettingsCostCenterSqlServerRelationalAcceptanceTests
             VALUES ('{CompanyB:D}', '{Guid.NewGuid():D}', 'Line', NULL, 'HAT-Y', SYSDATETIMEOFFSET(), N'SENTETIK');
             """));
         Assert.Equal(547, noParent.Number);
+        foreach (var (level, kind, parentSql, code) in new[] { ("Department", "NULL", "NULL", "KX1"),
+                     ("Department", "'Bakim'", "NULL", "KX2"), ("Line", "'Sales'", $"'{parent:D}'", "KX3") })
+        {
+            var kindRefused = await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync($"""
+                INSERT INTO [settings].[CostCenters] ([CompanyId], [EntryId], [Level], [DepartmentKind], [ParentEntryId], [Code], [CreatedAtUtc], [CreatedBy])
+                VALUES ('{CompanyB:D}', '{Guid.NewGuid():D}', '{level}', {kind}, {parentSql}, '{code}', SYSDATETIMEOFFSET(), N'SENTETIK');
+                """));
+            Assert.Equal(547, kindRefused.Number);
+        }
+
+        Assert.Equal(1, await run.CountAsync("SELECT COUNT(*) FROM [settings].[CostCenters]"));
+    }
+
+    /// <summary>
+    /// K3-REVIEW-A P2-1 (#1471): adding a line waits for the department's application lock and decides on the state committed
+    /// while it waited. Another session holds the lock, deactivates the department and commits; the waiting command then sees
+    /// the inactive department and refuses, so no active line ever stands under an inactive department.
+    /// </summary>
+    [SqlServerFact]
+    public async Task A_line_added_while_its_department_is_being_deactivated_waits_for_the_lock_and_is_refused()
+    {
+        await using var run = await HostRun.StartAsync();
+        var subject = await run.GrantAsync(TestUsers.CompanyA, CompanyA, Manage);
+        using var client = run.Client(subject, CompanyA);
+        await run.CommandAsync(client, Root, "dept",
+            new CreateSettingsCostCenterRequestV1("Department", null, "BAKIM", "SENTETIK Bakım", "SENTETIK", "Maintenance"));
+        var department = Assert.Single((await run.ReadAsync(client)).CostCenters).Id;
+
+        await using var holder = new SqlConnection(run.ConnectionString);
+        await holder.OpenAsync();
+        await using var held = (SqlTransaction)await holder.BeginTransactionAsync();
+        await using (var acquire = new SqlCommand(
+                   "DECLARE @r int; EXEC @r = sp_getapplock @Resource = @resource, @LockMode = N'Exclusive', @LockOwner = N'Transaction', @LockTimeout = 5000; SELECT @r;",
+                   holder, held))
+        {
+            acquire.Parameters.AddWithValue("@resource", CostCenterDepartmentLock.ResourceName(CompanyA, department));
+            Assert.True((int)(await acquire.ExecuteScalarAsync())! >= 0);
+        }
+
+        var adding = client.SendAsync(Json(Root, "line-while-locked",
+            new CreateSettingsCostCenterRequestV1("Line", department, "HAT-L", "SENTETIK hat", "SENTETIK")));
+        await Task.Delay(TimeSpan.FromSeconds(2));
+        Assert.False(adding.IsCompleted);
+
+        await using (var deactivate = new SqlCommand($"""
+                   INSERT INTO [settings].[CostCenterVersions] ([CompanyId], [EntryId], [Version], [Name], [Active], [RecordedAtUtc], [RecordedBy], [Reason])
+                   VALUES ('{CompanyA:D}', '{department:D}', 2, N'SENTETIK Bakım', 0, SYSDATETIMEOFFSET(), N'SENTETIK', N'SENTETIK pasif');
+                   """, holder, held))
+            await deactivate.ExecuteNonQueryAsync();
+        await held.CommitAsync();
+
+        using var refused = await adding;
+        await ProblemAsync(refused, HttpStatusCode.Conflict, SettingsCostCenterProblemCodesV1.ParentInactive);
         Assert.Equal(1, await run.CountAsync("SELECT COUNT(*) FROM [settings].[CostCenters]"));
     }
 
@@ -264,6 +328,8 @@ public sealed class SettingsCostCenterSqlServerRelationalAcceptanceTests
             await database.SaveChangesAsync();
             return subject;
         }
+
+        public string ConnectionString => factory.DatabaseConnectionString;
 
         public async Task<int> CountAsync(string sql)
         {

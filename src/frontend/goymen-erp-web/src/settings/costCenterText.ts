@@ -3,7 +3,7 @@
  * composes nothing from a server's localized title or detail and suggests no department or line: the list starts empty.
  */
 
-import { COST_CENTER_INPUT, COST_CENTER_PROBLEM } from './costCenterContract'
+import { COST_CENTER_INPUT, COST_CENTER_PROBLEM, type CostCenterDepartmentKind } from './costCenterContract'
 
 export const COST_CENTER_TEXT = {
   title: 'Masraf merkezleri',
@@ -21,6 +21,11 @@ export const COST_CENTER_TEXT = {
   columnRecorded: 'Kaydeden / zaman',
   columnActions: 'İşlem',
   department: 'Bölüm',
+  departmentOf: (kind: string) => `Bölüm (${kind})`,
+  kindLabel: 'Bölüm türü',
+  kindHelp: 'Zorunlu ve kalıcı (FNS-D145). Gider hesabının ana hesabı bu türden belirlenir; kayıttan sonra değiştirilmez.',
+  kindPlaceholder: 'Bölüm türü seçin',
+  kindError: 'Bölüm türünü seçin.',
   line: 'Hat/tesis',
   lineOf: (department: string) => `Hat/tesis (${department})`,
   active: 'Aktif',
@@ -56,6 +61,17 @@ export const COST_CENTER_TEXT = {
   staleReloaded: 'Kayıt siz açtıktan sonra değişti. Güncel hâli yüklendi; değişikliği yeniden yapın.',
   gone: 'Masraf merkezi bulunamadı. Liste yeniden yüklendi.',
 } as const
+
+/** FNS-D145 department kinds as the screen names them. */
+export const COST_CENTER_DEPARTMENT_KIND_LABEL: Record<CostCenterDepartmentKind, string> = {
+  Production: 'Üretim',
+  Warehouse: 'Depo',
+  Sales: 'Satış',
+  Purchasing: 'Satınalma',
+  FinanceAccounting: 'Finans/Muhasebe',
+  Management: 'Yönetim',
+  Maintenance: 'Bakım',
+}
 
 /** A refusal's text by its stable code (or status when the body is code-less). */
 export function costCenterRefusalText(status: number, code: string | null): string {
