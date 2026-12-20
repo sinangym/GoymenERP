@@ -171,6 +171,89 @@ public sealed class SalesCommitmentRequestSqlServerRelationalAcceptanceTests
         Assert.True((requested, determined) is (18m, 20m) or (0m, 10m));
     }
 
+    [SqlServerFact]
+    public async Task S3_S2_a_request_decided_before_a_quantity_revision_opened_is_refused_and_the_changed_line_takes_no_new_request_on_real_sql()
+    {
+        await using var run = await Run.StartAsync();
+        var approved = await run.ApprovedDraftAsync("s3", Guid.NewGuid(), Guid.NewGuid(), "30");
+        var line = Assert.Single(approved.Lines);
+        var stale = SalesShipmentRequestLine.Of(approved, line.Id)!;
+        Assert.True(stale.IsOpen);
+
+        // S3: the revision opens (30 -> 25 t) before the request decided on the approved version saves.
+        SalesOrderDraft revised;
+        await using (var scope = run.Scope())
+        {
+            revised = (await scope.Store.ReviseDraftQuantityAsync(run.Envelope("s3-revise", Preparer, SalesPermissionManifestV1.OrdersQuantityWrite),
+                Hash("s3-revise"), SalesDraftCommands.ReviseQuantityV1, approved.Id,
+                (draft, now) => draft.ReviseQuantities(approved.Version, [new LineQuantityInput(line.Id, "25", 25m)], Preparer,
+                    "SENTETIK azaltma", now), Audit, (_, _) => Task.CompletedTask))!.Draft;
+        }
+
+        await using (var scope = run.Scope())
+        {
+            var refused = await Assert.ThrowsAsync<SalesDraftStoreException>(() => scope.Store.ChangeShipmentRequestsAsync(
+                run.Envelope("s3-request", Seller, RequestPermission), Hash("s3-request"), SalesShipmentRequestCommands.RequestV1,
+                approved.Id, line.Id, KgUnit, (ledger, now) => ledger.Request(0, Guid.NewGuid(), stale, 28m, Day, null, Seller, now), Audit,
+                new SalesOrderVersionFence(approved.Id, approved.Version), default, new SalesDeterminationFence(line.Id, null)));
+            Assert.Equal(SalesDraftStoreCodes.ConcurrentChange, refused.Code);
+        }
+
+        // S2: decided on the revised version, the changed line is held (AG-110 Option 3) — the domain refuses, nothing is written.
+        var held = SalesShipmentRequestLine.Of(revised, line.Id)!;
+        Assert.Equal(SalesShipmentRequestHold.LineRevisionPending, held.Hold);
+        await using (var scope = run.Scope())
+        {
+            var rule = await Assert.ThrowsAsync<SalesRuleException>(() => scope.Store.ChangeShipmentRequestsAsync(
+                run.Envelope("s2-request", Seller, RequestPermission), Hash("s2-request"), SalesShipmentRequestCommands.RequestV1,
+                approved.Id, line.Id, KgUnit, (ledger, now) => ledger.Request(0, Guid.NewGuid(), held, 5m, Day, null, Seller, now), Audit,
+                new SalesOrderVersionFence(approved.Id, revised.Version), default, new SalesDeterminationFence(line.Id, null)));
+            Assert.Equal(SalesRuleCodes.StateConflict, rule.Code);
+        }
+
+        Assert.Equal(0, await run.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM [sales].[ShipmentRequestLedgers] WHERE [OrderLineId] = @line", ("@line", line.Id)));
+    }
+
+    [SqlServerFact]
+    public async Task S7_an_order_awaiting_customer_acceptance_takes_no_request_and_a_request_decided_before_the_acceptance_is_refused_on_real_sql()
+    {
+        await using var run = await Run.StartAsync();
+        var approved = await run.ApprovedDraftAsync("s7", Guid.NewGuid(), Guid.NewGuid(), "30", customerAcceptanceRequired: true);
+        var line = Assert.Single(approved.Lines);
+        // R11: approved but never accepted by the customer — no revision is in force, the line is not open.
+        Assert.Equal(SalesShipmentRequestHold.NotOpen, SalesShipmentRequestLine.Of(approved, line.Id)!.Hold);
+
+        SalesOrderDraft accepted;
+        await using (var scope = run.Scope())
+        {
+            accepted = (await scope.Store.UpdateDraftStateAsync(run.Envelope("s7-accept", Approver, SalesPermissionManifestV1.OrdersCustomerAcceptanceRecord),
+                Hash("s7-accept"), SalesDraftCommands.RecordCustomerAcceptanceV1, approved.Id,
+                (draft, now) => draft.RecordCustomerAcceptance(approved.Version, Approver, now), Audit))!.Draft;
+        }
+
+        var open = SalesShipmentRequestLine.Of(accepted, line.Id)!;
+        Assert.True(open.IsOpen);
+        await using (var scope = run.Scope())
+        {
+            // Decided on the open line but fenced on the pre-acceptance version: the order moved, nothing is written.
+            var refused = await Assert.ThrowsAsync<SalesDraftStoreException>(() => scope.Store.ChangeShipmentRequestsAsync(
+                run.Envelope("s7-stale", Seller, RequestPermission), Hash("s7-stale"), SalesShipmentRequestCommands.RequestV1,
+                approved.Id, line.Id, KgUnit, (ledger, now) => ledger.Request(0, Guid.NewGuid(), open, 10m, Day, null, Seller, now), Audit,
+                new SalesOrderVersionFence(approved.Id, approved.Version), default, new SalesDeterminationFence(line.Id, null)));
+            Assert.Equal(SalesDraftStoreCodes.ConcurrentChange, refused.Code);
+        }
+
+        await using (var scope = run.Scope())
+        {
+            var recorded = await scope.Store.ChangeShipmentRequestsAsync(run.Envelope("s7-fresh", Seller, RequestPermission), Hash("s7-fresh"),
+                SalesShipmentRequestCommands.RequestV1, approved.Id, line.Id, KgUnit,
+                (ledger, now) => ledger.Request(0, Guid.NewGuid(), open, 10m, Day, null, Seller, now), Audit,
+                new SalesOrderVersionFence(approved.Id, accepted.Version), default, new SalesDeterminationFence(line.Id, null));
+            Assert.Equal(10m, recorded.Ledger.RequestedQuantity);
+        }
+    }
+
     /// <summary>True when the write committed; false when it refused as a concurrent change (anything else fails the fact).</summary>
     private static async Task<bool> Outcome(Func<Task> write)
     {
@@ -190,10 +273,10 @@ public sealed class SalesCommitmentRequestSqlServerRelationalAcceptanceTests
     private static MoneyProfileSnapshot Money() =>
         new(Company, Currency, SalesOrderDraft.MoneyOperation, MoneyProfile, "3", Day, true, From, null, 2);
 
-    private static SalesOrderDraft Draft(string documentNo, Guid party, Guid account, string quantity)
+    private static SalesOrderDraft Draft(string documentNo, Guid party, Guid account, string quantity, bool customerAcceptanceRequired = false)
     {
         var header = new SalesDraftHeader(party, account, Currency, Day, Day.AddDays(10), DueTerms: TestDueTerms.PointDue30);
-        var draft = SalesOrderDraft.Create(Guid.NewGuid(), Company, documentNo, header, Money(), T0);
+        var draft = SalesOrderDraft.Create(Guid.NewGuid(), Company, documentNo, header, Money(), T0, customerAcceptanceRequired);
         var unit = new UnitProfileSnapshot(Company, KgUnit, "kg", "weight", KgProfile, "4", true, 3, 3, true, From, null);
         var binding = new UnitBindingSnapshot(Company, KgUnit, KgProfile, "4");
         var product = new ProductSnapshot(Product, "7", "GDC-S24", "Sentetik bant", Day, binding, binding, binding);
@@ -250,11 +333,12 @@ public sealed class SalesCommitmentRequestSqlServerRelationalAcceptanceTests
             new(actor, permission, ["SENTETIK-SALES"], Correlation, null, key, "Web", "127.0.0.1", "SENTETIK-agent");
 
         /// <summary>A one-line kg order of company A for the given customer, submitted and approved by another person.</summary>
-        public async Task<SalesOrderDraft> ApprovedDraftAsync(string key, Guid party, Guid account, string quantity)
+        public async Task<SalesOrderDraft> ApprovedDraftAsync(string key, Guid party, Guid account, string quantity,
+            bool customerAcceptanceRequired = false)
         {
             await using var scope = Scope();
             var draft = (await scope.Store.StoreDraftAsync(Envelope($"{key}-create", Preparer, SalesPermissionManifestV1.DraftsCreate),
-                Hash($"{key}-create"), documentNo => Draft(documentNo, party, account, quantity))).Draft;
+                Hash($"{key}-create"), documentNo => Draft(documentNo, party, account, quantity, customerAcceptanceRequired))).Draft;
             var submitted = await scope.Store.UpdateDraftStateAsync(Envelope($"{key}-submit", Preparer, SalesPermissionManifestV1.DraftsCreate),
                 Hash($"{key}-submit"), SalesDraftCommands.SubmitV1, draft.Id, (d, now) => d.Submit(draft.Version, Preparer, now), Audit);
             var approved = await scope.Store.UpdateDraftStateAsync(Envelope($"{key}-approve", Approver, SalesPermissionManifestV1.OrdersApprove),
