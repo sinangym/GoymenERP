@@ -162,10 +162,10 @@ public static class OrganizationEmployeeEndpoints
         {
             return Results.Ok(await service.SearchUsersAsync(query, cancellationToken));
         }
-        catch (ArgumentException)
+        catch (ArgumentOutOfRangeException exception) when (exception.ParamName == "query")
         {
             return Problem(StatusCodes.Status400BadRequest, OrganizationEmployeeProblemCodesV1.RequestInvalid,
-                "İstek geçersiz.", "Arama metni en fazla 100 karakter olabilir ve kontrol karakteri içeremez.");
+                "İstek geçersiz.", $"Arama metni en fazla {OrganizationEmployeeInputLimitsV1.UserQueryMaximumLength.ToString(System.Globalization.CultureInfo.InvariantCulture)} karakter olabilir ve kontrol karakteri içeremez.");
         }
         catch (UnauthorizedAccessException)
         {

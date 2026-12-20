@@ -7,6 +7,7 @@ using GoymenERP.Modules.Idempotency.Domain.Executions;
 using GoymenERP.Modules.Organization.Application.Contracts;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Logging;
 
 namespace GoymenERP.Modules.Organization.Infrastructure.Persistence;
@@ -77,7 +78,7 @@ internal sealed class OrganizationEmployeeService(
         var trimmed = string.IsNullOrWhiteSpace(query) ? null : query.Trim();
         if (trimmed is { Length: > OrganizationEmployeeInputLimitsV1.UserQueryMaximumLength } || trimmed?.Any(char.IsControl) == true)
         {
-            throw new ArgumentException("Kullanıcı araması geçersiz.", nameof(query));
+            throw new ArgumentOutOfRangeException(nameof(query), "Kullanıcı araması geçersiz.");
         }
 
         var answer = await users.SearchAsync(companyId, currentUser.UserId!, trimmed, cancellationToken)
@@ -95,7 +96,7 @@ internal sealed class OrganizationEmployeeService(
         var scope = await RequireAsync(Permission, companyId, cancellationToken);
         if (!IsCode(request.Code))
         {
-            return Unstored(Answers.Invalid("Kod zorunludur: en fazla 32 karakter; büyük harf (A-Z), rakam, nokta, alt çizgi veya tire; harf ya da rakamla başlar."), metadata);
+            return Unstored(Answers.Invalid($"Kod zorunludur: en fazla {OrganizationEmployeeInputLimitsV1.CodeMaximumLength.ToString(CultureInfo.InvariantCulture)} karakter; büyük harf (A-Z), rakam, nokta, alt çizgi veya tire; harf ya da rakamla başlar."), metadata);
         }
 
         if (Shape(request.Name, request.UserId, request.Reason, out var name, out var reason) is { } refusal)
@@ -118,34 +119,38 @@ internal sealed class OrganizationEmployeeService(
                 requestHash, metadata, Permission, companyId, cancellationToken));
         }
 
-        if (request.UserId is { } userId
-            && await UserRefusalAsync(companyId, metadata.ActorId, userId, null, cancellationToken) is { } userRefusal)
+        // A linked user is checked and written under the (company, user) lock: at most one active employee per user.
+        return await UnderUserLockAsync(companyId, request.UserId, async () =>
         {
-            return Done("create", metadata, null, await StoreRefusalAsync(CreateCommandName, userRefusal, keyHash, requestHash,
-                metadata, Permission, companyId, cancellationToken));
-        }
+            if (request.UserId is { } userId
+                && await UserRefusalAsync(companyId, metadata.ActorId, userId, null, cancellationToken) is { } userRefusal)
+            {
+                return Done("create", metadata, null, await StoreRefusalAsync(CreateCommandName, userRefusal, keyHash, requestHash,
+                    metadata, Permission, companyId, cancellationToken));
+            }
 
-        var now = timeProvider.GetUtcNow();
-        var row = new EmployeeRow { CompanyId = companyId, Id = Guid.NewGuid(), Code = code, CreatedAtUtc = now, CreatedBy = metadata.ActorId };
-        var version = new EmployeeVersionRow
-        {
-            CompanyId = companyId,
-            EmployeeId = row.Id,
-            Version = 1,
-            Name = name,
-            UserId = request.UserId,
-            Active = true,
-            RecordedAtUtc = now,
-            RecordedBy = metadata.ActorId,
-            Reason = reason,
-        };
-        dbContext.Employees.Add(row);
-        dbContext.EmployeeVersions.Add(version);
-        Audit(CreatedEvent, "Create", companyId, row.Id, null, 1, scope, "{}", Image(row, version), reason,
-            "Çalışan kaydı açıldı; gerekçe kayıt içeriğindedir", metadata);
-        await RequireStillAsync(Permission, companyId, metadata, cancellationToken);
-        return Done("create", metadata, row.Id, await SaveChangeAsync(CreateCommandName, Answers.NoContent(), keyHash,
-            requestHash, metadata, Answers.CodeConflict(), Permission, companyId, cancellationToken));
+            var now = timeProvider.GetUtcNow();
+            var row = new EmployeeRow { CompanyId = companyId, Id = Guid.NewGuid(), Code = code, CreatedAtUtc = now, CreatedBy = metadata.ActorId };
+            var version = new EmployeeVersionRow
+            {
+                CompanyId = companyId,
+                EmployeeId = row.Id,
+                Version = 1,
+                Name = name,
+                UserId = request.UserId,
+                Active = true,
+                RecordedAtUtc = now,
+                RecordedBy = metadata.ActorId,
+                Reason = reason,
+            };
+            dbContext.Employees.Add(row);
+            dbContext.EmployeeVersions.Add(version);
+            Audit(CreatedEvent, "Create", companyId, row.Id, null, 1, scope, "{}", Image(row, version), reason,
+                "Çalışan kaydı açıldı; gerekçe kayıt içeriğindedir", metadata);
+            await RequireStillAsync(Permission, companyId, metadata, cancellationToken);
+            return Done("create", metadata, row.Id, await SaveChangeAsync(CreateCommandName, Answers.NoContent(), keyHash,
+                requestHash, metadata, Answers.CodeConflict(), Permission, companyId, cancellationToken));
+        }, cancellationToken);
     }
 
     public async Task<OrganizationEmployeeCommandResultV1> RecordAsync(Guid employeeId, RecordOrganizationEmployeeRequestV1 request,
@@ -211,34 +216,88 @@ internal sealed class OrganizationEmployeeService(
                 requestHash, metadata, Permission, companyId, cancellationToken));
         }
 
-        // A new link, or an active employee keeping a link while being reactivated, is checked again; an unchanged link on an
-        // employee that stays as it was is kept.
-        if (request.UserId is { } userId && active && (userId != current.UserId || !current.Active)
-            && await UserRefusalAsync(companyId, metadata.ActorId, userId, employeeId, cancellationToken) is { } userRefusal)
+        // A new or reactivated link is checked and written under the (company, user) lock.
+        return await UnderUserLockAsync(companyId, request.UserId is { } linkedUser && active && (linkedUser != current.UserId || !current.Active) ? linkedUser : null, async () =>
         {
-            return Done("record", metadata, employeeId, await StoreRefusalAsync(RecordCommandName, userRefusal, keyHash,
-                requestHash, metadata, Permission, companyId, cancellationToken));
+            // A new link, or an active employee keeping a link while being reactivated, is checked again; an unchanged link on an
+            // employee that stays as it was is kept.
+            if (request.UserId is { } userId && active && (userId != current.UserId || !current.Active)
+                && await UserRefusalAsync(companyId, metadata.ActorId, userId, employeeId, cancellationToken) is { } userRefusal)
+            {
+                return Done("record", metadata, employeeId, await StoreRefusalAsync(RecordCommandName, userRefusal, keyHash,
+                    requestHash, metadata, Permission, companyId, cancellationToken));
+            }
+
+            var next = new EmployeeVersionRow
+            {
+                CompanyId = companyId,
+                EmployeeId = employeeId,
+                Version = checked(current.Version + 1),
+                Name = name,
+                UserId = request.UserId,
+                Active = active,
+                RecordedAtUtc = timeProvider.GetUtcNow(),
+                RecordedBy = metadata.ActorId,
+                Reason = reason,
+            };
+            dbContext.EmployeeVersions.Add(next);
+            Audit(RecordedEvent, "RecordVersion", companyId, employeeId, current.Version, next.Version, scope,
+                JsonSerializer.Serialize(Image(snapshot.Employee, current), Json), Image(snapshot.Employee, next), reason,
+                "Çalışan kaydının yeni sürümü kaydedildi; gerekçe kayıt içeriğindedir", metadata);
+            await RequireStillAsync(Permission, companyId, metadata, cancellationToken);
+            return Done("record", metadata, employeeId, await SaveChangeAsync(RecordCommandName, Answers.NoContent(), keyHash,
+                requestHash, metadata, Answers.VersionConflict(), Permission, companyId, cancellationToken));
+        }, cancellationToken);
+    }
+
+    /// <summary>
+    /// Runs <paramref name="body"/> in one transaction holding the (company, user) application lock (see
+    /// <see cref="EmployeeUserLinkLock"/>); without a user to link it runs as before. Reads after the lock see the last
+    /// committed links; the save and the terminal answer commit together. Any failure rolls back (503).
+    /// </summary>
+    private async Task<OrganizationEmployeeCommandResultV1> UnderUserLockAsync(Guid companyId, Guid? userId,
+        Func<Task<OrganizationEmployeeCommandResultV1>> body, CancellationToken cancellationToken)
+    {
+        if (userId is not { } user)
+        {
+            return await body();
         }
 
-        var next = new EmployeeVersionRow
+        IDbContextTransaction transaction;
+        try
         {
-            CompanyId = companyId,
-            EmployeeId = employeeId,
-            Version = checked(current.Version + 1),
-            Name = name,
-            UserId = request.UserId,
-            Active = active,
-            RecordedAtUtc = timeProvider.GetUtcNow(),
-            RecordedBy = metadata.ActorId,
-            Reason = reason,
-        };
-        dbContext.EmployeeVersions.Add(next);
-        Audit(RecordedEvent, "RecordVersion", companyId, employeeId, current.Version, next.Version, scope,
-            JsonSerializer.Serialize(Image(snapshot.Employee, current), Json), Image(snapshot.Employee, next), reason,
-            "Çalışan kaydının yeni sürümü kaydedildi; gerekçe kayıt içeriğindedir", metadata);
-        await RequireStillAsync(Permission, companyId, metadata, cancellationToken);
-        return Done("record", metadata, employeeId, await SaveChangeAsync(RecordCommandName, Answers.NoContent(), keyHash,
-            requestHash, metadata, Answers.VersionConflict(), Permission, companyId, cancellationToken));
+            transaction = await dbContext.Database.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            throw new OrganizationEmployeeUnavailableException();
+        }
+
+        await using (transaction)
+        {
+            try
+            {
+                await EmployeeUserLinkLock.AcquireAsync(dbContext.Database.GetDbConnection(), transaction.GetDbTransaction(),
+                    companyId, user, cancellationToken);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException and not OrganizationEmployeeUnavailableException)
+            {
+                throw new OrganizationEmployeeUnavailableException();
+            }
+
+            var result = await body();
+            try
+            {
+                await transaction.CommitAsync(cancellationToken);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                dbContext.ChangeTracker.Clear();
+                throw new OrganizationEmployeeUnavailableException();
+            }
+
+            return result;
+        }
     }
 
     private async Task<OrganizationEmployeeCommandAnswerV1?> UserRefusalAsync(Guid companyId, string actorId, Guid userId,
@@ -278,7 +337,7 @@ internal sealed class OrganizationEmployeeService(
         normalizedReason = reason?.Trim() ?? string.Empty;
         if (normalizedName.Length is 0 or > OrganizationEmployeeInputLimitsV1.NameMaximumLength || normalizedName.Any(char.IsControl))
         {
-            return Answers.Invalid("Ad zorunludur: 1-200 karakter, kontrol karakteri içermez.");
+            return Answers.Invalid($"Ad zorunludur: 1-{OrganizationEmployeeInputLimitsV1.NameMaximumLength.ToString(CultureInfo.InvariantCulture)} karakter, kontrol karakteri içermez.");
         }
 
         if (userId == Guid.Empty)
@@ -293,7 +352,7 @@ internal sealed class OrganizationEmployeeService(
         }
 
         return normalizedReason.Length > OrganizationEmployeeInputLimitsV1.ReasonMaximumLength
-            ? Answers.Invalid("Gerekçe en fazla 4000 karakter olabilir.")
+            ? Answers.Invalid($"Gerekçe en fazla {OrganizationEmployeeInputLimitsV1.ReasonMaximumLength.ToString(CultureInfo.InvariantCulture)} karakter olabilir.")
             : null;
     }
 

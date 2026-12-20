@@ -138,9 +138,10 @@ not Critical, registered, granted to no role). The class is checked through `IOr
 - `organization.employees.manage` (company-wide, not Critical, granted to no role). Commands take reason,
   Idempotency-Key and the expected version; one audit per real change; nothing is deleted.
 - A linked user must be an active member of the company (host adapter over Identity's membership port, fail closed) and
-  links to at most one active employee. That last rule is an application check (read, then write), not a database
-  constraint (versions are insert-only): two racing links of the same user can both pass, and then the reader answers
-  `Unavailable` for that user (fail closed) until one of them is unlinked. The user picker (`GET /employees/user-choices?query=`) lists active members by
+  links to at most one active employee. Versions are insert-only, so no filtered unique index can carry that rule;
+  instead every link is checked and written in one transaction under a fixed `sp_getapplock` on (company, user)
+  (`EmployeeUserLinkLock`), so racing links of the same user are serialized. Should two active links still exist
+  (written around the service), the reader answers `Unavailable` for that user (fail closed). The user picker (`GET /employees/user-choices?query=`) lists active members by
   display name only; the list shows the linked user's display name or `null` when the directory cannot answer.
 - `IOrganizationEmployeeReaderV1` is the read port Finance will use (by id, or the active employee linked to a user); it
   applies no Organization permission and refuses another company.

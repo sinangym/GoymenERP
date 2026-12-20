@@ -569,7 +569,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // İP-15 (FNS-D146): +3 Organization fixed asset SQL facts (numbering, versions and company; migration Down guard; store checks), ordinal sorted (24c2a0a3… -> 044dd0e1…).
                 // İP-15 (Sinan #1189 7874116494): +1 fixed asset acquisition-amount SQL fact, ordinal sorted (044dd0e1… -> ece45769…).
                 // İP-15 / FNS-D142: +2 Organization employee SQL facts (code, versions, user link, company, audit; migration Down guard), ordinal sorted (ece45769… -> a4b03d14…).
-                "a4b03d144f75257f6021dd0c3d93f152fd8545b4309499aad24844347ec65a6c",
+                // K3-REVIEW-B P2 (#1490): +2 employee SQL facts (reader port; user-link lock wait), ordinal sorted (a4b03d14… -> de67c5d5…).
+                "de67c5d58667a8a1531b7b37f820e50bbd2d50903d6bad1b4154cb444cc8d03d",
 
             // platform
             // AT-002: +2 GlobalSearchSqlServerRelationalAcceptanceTests facts (5bc60202… -> a5df5046…).
@@ -2411,7 +2412,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 ["src/backend/Modules/Organization/GoymenERP.Modules.Organization.Infrastructure/"
                  + "Persistence/OrganizationEmployeeService.cs"] =
                     new(
-                        "55702ac3cd0cdec68827cfc75155cfd17ea12fcb1f4f0db17e8e96fa68e0e2e4",
+                        // K3-REVIEW-B P2-1 (#1490): user links are checked and written under EmployeeUserLinkLock (fixed sp_getapplock, parameters only); SqlClient use unchanged (55702ac3 -> 96e78754).
+                        "96e78754c1c4e1a82b6ec266ec31efeb39cb411090239fd1dbd33c5715e06b12",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                         ["Microsoft.Data.SqlClient"] = 1

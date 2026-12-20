@@ -114,6 +114,102 @@ public sealed class OrganizationEmployeeSqlServerRelationalAcceptanceTests
         Assert.Equal(1, await run.CountAsync("SELECT COUNT(*) FROM [organization].[EmployeeVersions]"));
     }
 
+    /// <summary>
+    /// K3-REVIEW-B P2-2 (#1490): the read port Finance will use, on real SQL. By id: Found, Inactive, NotFound. By linked user:
+    /// Found or NotFound; another company than the resolved one is refused; two active employees linked to one user (only
+    /// possible by bypassing the service) are Unavailable, never a guess.
+    /// </summary>
+    [SqlServerFact]
+    public async Task The_employee_reader_answers_found_inactive_not_found_refuses_another_company_and_fails_closed_on_a_duplicate_link()
+    {
+        await using var run = await HostRun.StartAsync();
+        var editorSubject = await run.GrantAsync(TestUsers.CompanyA, CompanyA, Manage);
+        var memberSubject = await run.GrantAsync(TestUsers.CompanyAViewer, CompanyA, ErpPermissions.SalesDraftsRead);
+        using var editor = run.Client(editorSubject, CompanyA);
+        var member = await run.UserIdAsync(memberSubject);
+        await run.CommandAsync(editor, Root, "linked", new CreateOrganizationEmployeeRequestV1("MUH-01", "SENTETIK Muhasebe", member, "SENTETIK"));
+        await run.CommandAsync(editor, Root, "plain", new CreateOrganizationEmployeeRequestV1("SOF-01", "SENTETIK Şoför", null, "SENTETIK"));
+        var rows = (await run.ReadAsync(editor)).Employees;
+        var linked = rows.Single(row => row.Code == "MUH-01").Id;
+        var plain = rows.Single(row => row.Code == "SOF-01").Id;
+        await run.CommandAsync(editor, $"{Root}/{plain:D}/versions", "leave",
+            new RecordOrganizationEmployeeRequestV1("1", "SENTETIK Şoför", null, false, "SENTETIK ayrılış"));
+
+        await using (var port = run.Reader(CompanyA))
+        {
+            var found = await port.Value.GetAsync(CompanyA, linked);
+            Assert.Equal((OrganizationEmployeeLookupOutcomeV1.Found, "MUH-01", (Guid?)member, 1L),
+                (found.Outcome, found.Employee!.Code, found.Employee.UserId, found.Employee.Version));
+            var inactive = await port.Value.GetAsync(CompanyA, plain);
+            Assert.Equal((OrganizationEmployeeLookupOutcomeV1.Inactive, false), (inactive.Outcome, inactive.Employee!.Active));
+            Assert.Equal(OrganizationEmployeeLookupOutcomeV1.NotFound, (await port.Value.GetAsync(CompanyA, Guid.NewGuid())).Outcome);
+            var byUser = await port.Value.FindByUserAsync(CompanyA, member);
+            Assert.Equal((OrganizationEmployeeLookupOutcomeV1.Found, linked), (byUser.Outcome, byUser.Employee!.Id));
+            Assert.Equal(OrganizationEmployeeLookupOutcomeV1.NotFound, (await port.Value.FindByUserAsync(CompanyA, Guid.NewGuid())).Outcome);
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => port.Value.GetAsync(CompanyB, linked));
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => port.Value.FindByUserAsync(CompanyB, member));
+        }
+
+        await using (var port = run.Reader(CompanyB))
+            Assert.Equal(OrganizationEmployeeLookupOutcomeV1.NotFound, (await port.Value.GetAsync(CompanyB, linked)).Outcome);
+
+        // A second active link to the same user written around the service: the reader refuses to pick one.
+        var duplicate = Guid.NewGuid();
+        await run.ExecuteAsync($"""
+            INSERT INTO [organization].[Employees] ([CompanyId], [Id], [Code], [CreatedAtUtc], [CreatedBy])
+            VALUES ('{CompanyA:D}', '{duplicate:D}', 'MUH-02', SYSDATETIMEOFFSET(), N'SENTETIK');
+            INSERT INTO [organization].[EmployeeVersions] ([CompanyId], [EmployeeId], [Version], [Name], [UserId], [Active], [RecordedAtUtc], [RecordedBy], [Reason])
+            VALUES ('{CompanyA:D}', '{duplicate:D}', 1, N'SENTETIK ikinci', '{member:D}', 1, SYSDATETIMEOFFSET(), N'SENTETIK', N'SENTETIK');
+            """);
+        await using (var port = run.Reader(CompanyA))
+            Assert.Equal(OrganizationEmployeeLookupOutcomeV1.Unavailable, (await port.Value.FindByUserAsync(CompanyA, member)).Outcome);
+    }
+
+    /// <summary>
+    /// K3-REVIEW-B P2-1 (#1490): linking a user waits for the (company, user) application lock and decides on the links
+    /// committed while it waited. Another session holds the lock, links the same user to another active employee and commits;
+    /// the waiting command then refuses, so a user never ends up on two active employees through the service.
+    /// </summary>
+    [SqlServerFact]
+    public async Task A_user_linked_while_another_link_is_being_committed_waits_for_the_lock_and_is_refused()
+    {
+        await using var run = await HostRun.StartAsync();
+        var editorSubject = await run.GrantAsync(TestUsers.CompanyA, CompanyA, Manage);
+        var memberSubject = await run.GrantAsync(TestUsers.CompanyAViewer, CompanyA, ErpPermissions.SalesDraftsRead);
+        using var editor = run.Client(editorSubject, CompanyA);
+        var member = await run.UserIdAsync(memberSubject);
+
+        await using var holder = new SqlConnection(run.ConnectionString);
+        await holder.OpenAsync();
+        await using var held = (SqlTransaction)await holder.BeginTransactionAsync();
+        await using (var acquire = new SqlCommand(
+                   "DECLARE @r int; EXEC @r = sp_getapplock @Resource = @resource, @LockMode = N'Exclusive', @LockOwner = N'Transaction', @LockTimeout = 5000; SELECT @r;",
+                   holder, held))
+        {
+            acquire.Parameters.AddWithValue("@resource", EmployeeUserLinkLock.ResourceName(CompanyA, member));
+            Assert.True((int)(await acquire.ExecuteScalarAsync())! >= 0);
+        }
+
+        var linking = editor.SendAsync(Json(Root, "link-while-locked",
+            new CreateOrganizationEmployeeRequestV1("MUH-01", "SENTETIK Muhasebe", member, "SENTETIK")));
+        await Task.Delay(TimeSpan.FromSeconds(2));
+        Assert.False(linking.IsCompleted);
+
+        var other = Guid.NewGuid();
+        await using (var write = new SqlCommand($"""
+                   INSERT INTO [organization].[Employees] ([CompanyId], [Id], [Code], [CreatedAtUtc], [CreatedBy])
+                   VALUES ('{CompanyA:D}', '{other:D}', 'MUH-00', SYSDATETIMEOFFSET(), N'SENTETIK');
+                   INSERT INTO [organization].[EmployeeVersions] ([CompanyId], [EmployeeId], [Version], [Name], [UserId], [Active], [RecordedAtUtc], [RecordedBy], [Reason])
+                   VALUES ('{CompanyA:D}', '{other:D}', 1, N'SENTETIK önce', '{member:D}', 1, SYSDATETIMEOFFSET(), N'SENTETIK', N'SENTETIK');
+                   """, holder, held))
+            await write.ExecuteNonQueryAsync();
+        await held.CommitAsync();
+
+        using var refused = await linking;
+        await ProblemAsync(refused, HttpStatusCode.Conflict, OrganizationEmployeeProblemCodesV1.UserAlreadyLinked);
+        Assert.Equal(1, await run.CountAsync("SELECT COUNT(*) FROM [organization].[Employees]"));
+    }
+
     private static HttpRequestMessage Json(string path, string key, object body)
     {
         var request = new HttpRequestMessage(HttpMethod.Post, path)
@@ -129,6 +225,20 @@ public sealed class OrganizationEmployeeSqlServerRelationalAcceptanceTests
     {
         Assert.Equal(status, response.StatusCode);
         Assert.Equal(code, (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+    }
+
+    private sealed class FixedActor(Guid company) : ICurrentUser
+    {
+        public bool IsAuthenticated => true;
+        public string? UserId => "SENTETIK-employee-reader";
+        public IReadOnlySet<Guid> AllowedCompanyIds { get; } = new HashSet<Guid> { company };
+        public bool CanAccessCompany(Guid candidate) => AllowedCompanyIds.Contains(candidate);
+    }
+
+    private sealed class ReaderScope(OrganizationDbContext database, IOrganizationEmployeeReaderV1 value) : IAsyncDisposable
+    {
+        public IOrganizationEmployeeReaderV1 Value { get; } = value;
+        public ValueTask DisposeAsync() => database.DisposeAsync();
     }
 
     private sealed class HostRun(string baseConnectionString, SqlServerRelationalApiFactory factory) : IAsyncDisposable
@@ -194,6 +304,17 @@ public sealed class OrganizationEmployeeSqlServerRelationalAcceptanceTests
             database.RoleAssignments.Add(assignment);
             await database.SaveChangesAsync();
             return subject;
+        }
+
+        public string ConnectionString => factory.DatabaseConnectionString;
+
+        public ReaderScope Reader(Guid company)
+        {
+            var context = new CompanyContext();
+            context.Set(company);
+            var database = new OrganizationDbContext(new DbContextOptionsBuilder<OrganizationDbContext>()
+                .UseSqlServer(factory.DatabaseConnectionString).Options, context, new OrganizationBootstrapWriteScope());
+            return new ReaderScope(database, new OrganizationEmployeeReaderV1(database, context, new FixedActor(company)));
         }
 
         public async Task<int> CountAsync(string sql)
