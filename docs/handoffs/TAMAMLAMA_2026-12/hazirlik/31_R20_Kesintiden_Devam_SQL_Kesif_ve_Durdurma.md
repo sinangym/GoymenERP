@@ -147,3 +147,5 @@ Sinan'ın kararı: işi kalmayan oturumlar kapatılsın; Orchestration ana koord
 - [İ] "Sayfalama ve GPT" oturumu arşivden çıkarıldı; salt okunur git durumu istendi. Uzak dal var; yerel iş korunmuş sayılmadı.
 - [K] 14.20 UTC Sinan: "Taslağa döndür" seçildi (KARARLAR eki); masraf oturumuna iletildi.
 - [B]+[İ] 14.14 UTC "Sayfalama ve GPT": yeni kapsayıcıda yerel değişiklik ve stash yok; uzak dal 42a7b9c5 = #1425 head (15 Ara tren-12'ye merge); ca8e2c6c main'de (doğrulandı). Arşivden önceki kapsayıcıda gönderilmemiş iş vardıysa kayıp; içeriği bilinmiyor. Oturum yeniden arşivlendi.
+- [B] 14.20 UTC Finans AG-058-54 yerel teslim: baş 147dc679, ağaç 7294acc5, ebeveyn 442ece2d; 16 dosya +535/−21. Kapsam: liste `mine` ve `status` süzgeci, sonraki sayfa, kasa hesap adı. Migration/rol/izin yok; karar 13 aynı. Yerel sentetik koşu: Finance unit 3401/3401, SQL 115/115, vitest 5894/5894. Açık kalemler: koruma pinleri yazılmadı; mimari koşuda 4 kırmızı (3 taban + RCSI finance.txt).
+- [K] 14.25 UTC aktarım yolu "yama mesajla" (KARARLAR eki); Finans'a iletildi.

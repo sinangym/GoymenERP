@@ -291,3 +291,7 @@ Ayrıntı `hazirlik/31` §14; merkezi tablo `hazirlik/KOORDINASYON_DURUM.md`.
 ### Ek — 20 Aralık 2026 ~14.20 UTC (seçenek kartı) — takılan masraf beyanının çıkışı (#1503)
 
 - "Taslağa döndür (Önerilen)": beyan sahibi ya da yetkili kişi beyanı taslağa döndürür; güncel matrisle yeniden gönderilir, onay baştan başlar; geçmiş korunur; fiş aynı beyanda kalır, 11.15.18 fiş kilidi gevşemez. Geri çekme kapanış olarak kalır.
+
+### Ek — 20 Aralık 2026 ~14.25 UTC (seçenek kartı) — Finans AG-058-54 incelemeye aktarım
+
+- "Yama mesajla (Önerilen)": push/PR yok; yerel baş 147dc679 (ağaç 7294acc5) iki bağımsız inceleyiciye format-patch ile gider, ağaç eşleşmesi doğrulanır.
