@@ -115,6 +115,11 @@ export const FINANCE_CAPABILITY = {
   dbsWorkspace: 'finance.dbs.workspace',
   dbsPropose: 'finance.dbs.propose',
   dbsApprove: 'finance.dbs.approve',
+  /** KK-2 (FNS-D201): the company card workspace under `finance.company-cards.read`; propose, approve and record are its controls. */
+  companyCardsWorkspace: 'finance.company-cards.workspace',
+  companyCardsPropose: 'finance.company-cards.propose',
+  companyCardsApprove: 'finance.company-cards.approve',
+  companyCardsRecord: 'finance.company-cards.record',
 } as const
 
 export type FinanceCapabilityId = (typeof FINANCE_CAPABILITY)[keyof typeof FINANCE_CAPABILITY]
@@ -154,6 +159,7 @@ export const FINANCE_ROUTE = {
   cashAccountsList: '/finans/kasa-hesaplari',
   treasuryDesk: '/finans/hazine-masasi',
   dbsWorkspace: '/finans/dbs',
+  companyCardsWorkspace: '/finans/sirket-kartlari',
 } as const
 
 export const receiptDetailPath = (sourceId: string) => `/finans/tahsilatlar/${encodeURIComponent(sourceId)}`

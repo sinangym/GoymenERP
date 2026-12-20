@@ -24,6 +24,15 @@ public sealed partial class FinancePaymentAllocationSqlServerRelationalAcceptanc
         var item = invoice.Installments[0].OpenItemId;
         var card = await run.OpenCompanyCardAsync();
 
+        // KK-2: the card read offers the payable (its outstanding text and version) to a recorder who may read party ledger
+        // amounts, and the workspace names the card's payment account and the candidate currency; EF Core on SQL Server.
+        var offered = Assert.Single((await run.CardAsync(Actor, (cards, context) => cards.CardAsync(context, card,
+            CancellationToken.None))).Resource!.PayableItems, x => x.OpenItemId == item);
+        Assert.Equal(("600.00", "1", today.AddDays(-3)), (offered.OutstandingAmount, offered.Version, offered.EconomicDate));
+        var workspace = (await run.CardAsync(Actor, (cards, context) => cards.WorkspaceAsync(context, CancellationToken.None))).Resource!;
+        Assert.Contains(workspace.Currencies, x => x.CurrencyId == Lira);
+        Assert.Contains(workspace.PaymentAccounts, x => x.DisplayName == "SENTETIK kart hesabı");
+
         RecordFinanceCompanyCardPayableSpendV1 Pay(string amount, string version) => new(Guid.NewGuid(), card, today.AddDays(-1), amount,
             "SENTETIK-FATURA", "SENTETIK-harcayan", item, version, null);
         var first = await run.CardAsync(Actor, (cards, context) => cards.RecordPayableSpendAsync(context, new CommandMetadata("kk1b-1"),
@@ -37,6 +46,8 @@ public sealed partial class FinancePaymentAllocationSqlServerRelationalAcceptanc
             ("@id", item)));
         Assert.Equal(0, await run.ScalarAsync<int>(
             "SELECT (SELECT COUNT(*) FROM finance.MoneyEvents) + (SELECT COUNT(*) FROM finance.OutgoingMoneyEvents)"));
+        Assert.DoesNotContain((await run.CardAsync(Actor, (cards, context) => cards.CardAsync(context, card,
+            CancellationToken.None))).Resource!.PayableItems, x => x.OpenItemId == item);
 
         var undone = await run.CardAsync(Actor, (cards, context) => cards.CancelSpendAsync(context, new CommandMetadata("kk1b-undo"),
             second.Spend!.Id, new("1", "SENTETIK yanlış kart"), CancellationToken.None));
@@ -90,8 +101,7 @@ public sealed partial class FinancePaymentAllocationSqlServerRelationalAcceptanc
             return open.CardId;
         }
 
-        public async Task<FinanceCompanyCardCommandResultV1> CardAsync(string actor,
-            Func<FinanceCompanyCardServiceV1, FinanceContext, Task<FinanceCompanyCardCommandResultV1>> call)
+        public async Task<T> CardAsync<T>(string actor, Func<FinanceCompanyCardServiceV1, FinanceContext, Task<T>> call)
         {
             var (companyContext, collector) = Scope(CompanyA);
             await using var dbContext = new FinanceDbContext(Options(companyContext, collector), companyContext);

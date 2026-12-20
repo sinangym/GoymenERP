@@ -224,11 +224,45 @@ public sealed record FinanceCompanyCardCommandResultV1(
     bool Replayed = false,
     string? OriginalCorrelationId = null);
 
+/// <remarks>KK-2: <see cref="Currencies"/> is the bank-credit money candidate list a proposal is checked against;
+/// <see cref="PaymentAccounts"/> names the payment accounts the listed cards and proposals use and, for a caller who may propose,
+/// every approved money-movement-eligible bank account; <see cref="PartyDisplays"/> is the Cari owner's presentation of the
+/// issuing banks (a party Cari does not answer is absent).</remarks>
 public sealed record FinanceCompanyCardWorkspaceV1(IReadOnlyList<FinanceCompanyCardViewV1> Cards,
-    IReadOnlyList<FinanceCompanyCardProposalViewV1> PendingProposals);
+    IReadOnlyList<FinanceCompanyCardProposalViewV1> PendingProposals, IReadOnlyList<FinanceCompanyCardCurrencyV1> Currencies,
+    IReadOnlyList<FinanceCompanyCardPaymentAccountV1> PaymentAccounts, IReadOnlyList<FinanceCompanyCardPartyDisplayV1> PartyDisplays);
 
+/// <remarks>KK-2: the record candidates are filled only for a caller who may record card slips: <see cref="ExpenseItems"/>
+/// (Settings' expense types, the statement payment type marked), <see cref="StatementPayments"/> (recorded, approved bank
+/// expense payments of the statement payment type from the card's payment account, in its currency, not yet linked) and,
+/// when the caller may also read party ledger amounts, <see cref="PayableItems"/> (open native-currency payables in the card
+/// currency the payable spend command would accept). Each list is capped at
+/// <see cref="FinanceCompanyCardDetailLimitsV1.MaximumCandidates"/>; the commands check every rule again.</remarks>
 public sealed record FinanceCompanyCardDetailV1(FinanceCompanyCardViewV1 Card, IReadOnlyList<FinanceCompanyCardSpendViewV1> Spends,
-    IReadOnlyList<FinanceCompanyCardStatementViewV1> Statements, IReadOnlyList<FinanceCompanyCardProposalViewV1> Proposals);
+    IReadOnlyList<FinanceCompanyCardStatementViewV1> Statements, IReadOnlyList<FinanceCompanyCardProposalViewV1> Proposals,
+    IReadOnlyList<FinanceCompanyCardExpenseItemV1> ExpenseItems, IReadOnlyList<FinanceCompanyCardPayableItemV1> PayableItems,
+    IReadOnlyList<FinanceCompanyCardStatementPaymentCandidateV1> StatementPayments, bool CandidatesTruncated,
+    IReadOnlyList<FinanceCompanyCardPartyDisplayV1> PartyDisplays);
+
+public static class FinanceCompanyCardDetailLimitsV1
+{
+    /// <summary>The most candidates of each kind one detail read returns (a screen bound, not a business rule).</summary>
+    public const int MaximumCandidates = 200;
+}
+
+public sealed record FinanceCompanyCardCurrencyV1(Guid CurrencyId, string Code, string DisplayLabel);
+
+public sealed record FinanceCompanyCardPaymentAccountV1(Guid BankAccountId, Guid CurrencyId, string DisplayName);
+
+public sealed record FinanceCompanyCardPartyDisplayV1(Guid PartyId, string Code, string LegalName, string? TradeName);
+
+public sealed record FinanceCompanyCardExpenseItemV1(Guid ExpenseItemId, string Code, string? DisplayName, bool IsCardStatementPayment);
+
+public sealed record FinanceCompanyCardPayableItemV1(Guid OpenItemId, Guid PartyId, Guid CompanyAccountId, string OutstandingAmount,
+    DateOnly EconomicDate, DateOnly? DueOn, string Version);
+
+public sealed record FinanceCompanyCardStatementPaymentCandidateV1(Guid ExpensePaymentId, string Amount, DateOnly OccurredOn,
+    DateTimeOffset RecordedAtUtc, string? Reference);
 
 public interface IFinanceCompanyCardServiceV1
 {

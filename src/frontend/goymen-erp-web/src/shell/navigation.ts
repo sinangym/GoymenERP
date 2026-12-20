@@ -134,6 +134,7 @@ export const NAV_CAPABILITIES: readonly CapabilityId[] = [
   'finance.cash-accounts.list',
   'finance.treasury-desk.view',
   'finance.dbs.workspace',
+  'finance.company-cards.workspace',
   /**
    * Listed together with the routes that serve them (ACC-V0b). Each renders only where the server's
    * snapshot carries the capability — staged until the acc01 acceptance — and the propose screen and
@@ -360,6 +361,7 @@ export const CAPABILITY_NAV_LABEL: Record<CapabilityId, string> = {
   'finance.cash-accounts.list': 'Kasa hesapları',
   'finance.treasury-desk.view': 'Hazine masası',
   'finance.dbs.workspace': 'DBS hatları',
+  'finance.company-cards.workspace': 'Şirket kartları',
   'finance.manual-bank-payment.work-decision': '',
   'finance.cash-receipt.work-decision': '',
   'finance.recorded-expense-payment.work-decision': '',
@@ -861,6 +863,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       'finance.cash-accounts.list',
       'finance.treasury-desk.view',
       'finance.dbs.workspace',
+      'finance.company-cards.workspace',
       'finance.customer-instruments.list',
       'finance.given-instruments.list',
       'finance.open-items.list',

@@ -22,6 +22,33 @@ public sealed class FinanceCompanyCardServiceTests
     private static readonly DateOnly InvoiceDay = new(2026, 12, 1);
 
     [Fact]
+    public async Task The_card_read_offers_record_candidates_only_to_a_recorder_and_payables_only_with_ledger_amounts()
+    {
+        // KK-2: the detail read names what the record commands would accept, gated by their permissions.
+        await using var run = new Run();
+        var card = await run.OpenCardAsync("1000.00");
+        var item = await run.SeedPayableAsync("600.00");
+        var full = (await run.Recorder.CardAsync(run.RecorderContext, card, CancellationToken.None)).Resource!;
+        Assert.Equal(new[] { (run.ExpenseItem, false), (run.StatementItem, true) }.Order(),
+            full.ExpenseItems.Select(x => (x.ExpenseItemId, x.IsCardStatementPayment)).Order());
+        var offered = Assert.Single(full.PayableItems);
+        Assert.Equal((item, "600.00", "1"), (offered.OpenItemId, offered.OutstandingAmount, offered.Version));
+        Assert.Empty(full.StatementPayments);
+        Assert.False(full.CandidatesTruncated);
+
+        var noAmounts = (await run.RecorderWith(FinanceAction.ReadPartyLedgerAmount).CardAsync(run.RecorderContext, card,
+            CancellationToken.None)).Resource!;
+        Assert.Empty(noAmounts.PayableItems);
+        Assert.Equal(2, noAmounts.ExpenseItems.Count);
+        var reader = (await run.RecorderWith(FinanceAction.RecordCompanyCard).CardAsync(run.RecorderContext, card,
+            CancellationToken.None)).Resource!;
+        Assert.Equal((0, 0, 0), (reader.ExpenseItems.Count, reader.PayableItems.Count, reader.StatementPayments.Count));
+        var workspace = (await run.Recorder.WorkspaceAsync(run.RecorderContext, CancellationToken.None)).Resource!;
+        Assert.Equal([run.PaymentAccount], workspace.PaymentAccounts.Select(x => x.BankAccountId));
+        Assert.Equal([run.Lira], workspace.Currencies.Select(x => x.CurrencyId));
+    }
+
+    [Fact]
     public async Task Spends_join_a_statement_whose_linked_bank_payment_brings_the_usage_down_without_a_second_movement()
     {
         await using var run = new Run();

@@ -359208,12 +359208,37 @@
           }
         }
       },
+      "FinanceCompanyCardCurrencyV1": {
+        "required": [
+          "currencyId",
+          "code",
+          "displayLabel"
+        ],
+        "type": "object",
+        "properties": {
+          "currencyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "displayLabel": {
+            "type": "string"
+          }
+        }
+      },
       "FinanceCompanyCardDetailV1": {
         "required": [
           "card",
           "spends",
           "statements",
-          "proposals"
+          "proposals",
+          "expenseItems",
+          "payableItems",
+          "statementPayments",
+          "candidatesTruncated",
+          "partyDisplays"
         ],
         "type": "object",
         "properties": {
@@ -359237,6 +359262,151 @@
             "items": {
               "$ref": "#/components/schemas/FinanceCompanyCardProposalViewV1"
             }
+          },
+          "expenseItems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FinanceCompanyCardExpenseItemV1"
+            }
+          },
+          "payableItems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FinanceCompanyCardPayableItemV1"
+            }
+          },
+          "statementPayments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FinanceCompanyCardStatementPaymentCandidateV1"
+            }
+          },
+          "candidatesTruncated": {
+            "type": "boolean"
+          },
+          "partyDisplays": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FinanceCompanyCardPartyDisplayV1"
+            }
+          }
+        }
+      },
+      "FinanceCompanyCardExpenseItemV1": {
+        "required": [
+          "expenseItemId",
+          "code",
+          "displayName",
+          "isCardStatementPayment"
+        ],
+        "type": "object",
+        "properties": {
+          "expenseItemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "isCardStatementPayment": {
+            "type": "boolean"
+          }
+        }
+      },
+      "FinanceCompanyCardPartyDisplayV1": {
+        "required": [
+          "partyId",
+          "code",
+          "legalName",
+          "tradeName"
+        ],
+        "type": "object",
+        "properties": {
+          "partyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "legalName": {
+            "type": "string"
+          },
+          "tradeName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "FinanceCompanyCardPayableItemV1": {
+        "required": [
+          "openItemId",
+          "partyId",
+          "companyAccountId",
+          "outstandingAmount",
+          "economicDate",
+          "dueOn",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "openItemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "partyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "companyAccountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "outstandingAmount": {
+            "type": "string"
+          },
+          "economicDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "dueOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      },
+      "FinanceCompanyCardPaymentAccountV1": {
+        "required": [
+          "bankAccountId",
+          "currencyId",
+          "displayName"
+        ],
+        "type": "object",
+        "properties": {
+          "bankAccountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "currencyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "displayName": {
+            "type": "string"
           }
         }
       },
@@ -359449,6 +359619,39 @@
           }
         }
       },
+      "FinanceCompanyCardStatementPaymentCandidateV1": {
+        "required": [
+          "expensePaymentId",
+          "amount",
+          "occurredOn",
+          "recordedAtUtc",
+          "reference"
+        ],
+        "type": "object",
+        "properties": {
+          "expensePaymentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amount": {
+            "type": "string"
+          },
+          "occurredOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "recordedAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reference": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "FinanceCompanyCardStatementPaymentViewV1": {
         "required": [
           "expensePaymentId",
@@ -359618,7 +359821,10 @@
       "FinanceCompanyCardWorkspaceV1": {
         "required": [
           "cards",
-          "pendingProposals"
+          "pendingProposals",
+          "currencies",
+          "paymentAccounts",
+          "partyDisplays"
         ],
         "type": "object",
         "properties": {
@@ -359632,6 +359838,24 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/FinanceCompanyCardProposalViewV1"
+            }
+          },
+          "currencies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FinanceCompanyCardCurrencyV1"
+            }
+          },
+          "paymentAccounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FinanceCompanyCardPaymentAccountV1"
+            }
+          },
+          "partyDisplays": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FinanceCompanyCardPartyDisplayV1"
             }
           }
         }

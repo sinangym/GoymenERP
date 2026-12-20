@@ -5,6 +5,7 @@ durum: yayinda
 yetki: finance.company-cards.read
 kanit: src/backend/GoymenERP.Api/Endpoints/FinanceEndpoints.CompanyCards.cs | /proposals/{id:guid}/approval
 kanit: src/backend/GoymenERP.Api/Endpoints/FinanceEndpoints.CompanyCards.cs | /statement-payments
+kanit: src/frontend/goymen-erp-web/src/finance/CompanyCardsPage.tsx | CompanyCardsPage
 ---
 Şirket kredi kartı bir bankanın verdiği karttır. Kart banka, bankadaki şirket hesabı, kart adı, kart numarasının yalnız son
 dört hanesi, para birimi ve limitle açılır. Kart numarasının tamamı saklanmaz.
@@ -33,3 +34,14 @@ bakiye devri bu ekranlardan yapılamaz (kart ödemesi iptal edilmiş olsa da; d�
 tedarikçi borcu şimdilik kartla ödenemez; tedarikçi borcunun devredilmiş ya da DBS'ye yansıtılmış kalemi kartla ödenemez.
 
 Kesim günü, son ödeme günü kuralı ve gecikme uygulaması henüz karara bağlanmadı; ekstre tarihleri her ekstrede elle girilir.
+
+Ekran Finans menüsünde "Şirket kartları" adıyla açılır. Listede kart adı ve son dört hane, banka, ödeme hesabı, para
+birimi, limit, kullanım ve kalan limit görünür; limit aşıldıysa uyarı yazar. Onay bekleyen öneriler ayrı tabloda durur;
+onay yetkisi olan kişi başkasının önerisini onaylar ya da gerekçeyle reddeder. Yeni kart önerisinde para birimi seçilir;
+ödeme hesabı listesinde yalnız o para birimindeki onaylı ve para hareketine açık banka hesapları çıkar.
+
+Kart ayrıntısında harcama fişleri, ekstreler ve bağlı ödemeler listelenir. Kayıt yetkisi olan kişi masraf türü seçerek
+fiş kaydeder ya da "kartla ödenen tedarikçi faturası" seçip listeden faturayı seçer; fatura listesi cari ekstre tutarlarını
+görme yetkisi de ister. Ekstre kesim ve son ödeme günü elle girilerek oluşturulur. Ekstre ödemesi bağlanırken yalnız karta
+tanımlı hesaptan, "kart ekstresi ödemesi" masraf türüyle kaydedilmiş ve onaylanmış ödemeler listelenir. Tutarları sunucu
+hesaplar; ekran hesap yapmaz.

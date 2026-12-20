@@ -21,3 +21,4 @@ uc-nokta,POST /api/v1/finance/company-cards/payable-spends,RK-FINANS-SIRKET-KART
 uc-nokta,POST /api/v1/finance/company-cards/spends/{id}/cancellation,RK-FINANS-SIRKET-KARTI,-
 uc-nokta,POST /api/v1/finance/company-cards/statements,RK-FINANS-SIRKET-KARTI,-
 uc-nokta,POST /api/v1/finance/company-cards/statement-payments,RK-FINANS-SIRKET-KARTI,-
+ekran,finance/CompanyCardsPage.tsx,RK-FINANS-SIRKET-KARTI,-

@@ -30,7 +30,7 @@ public sealed class FinanceShellCapabilityProviderTests
     {
         var declarations = new FinanceShellCapabilityProvider().GetDeclarations();
 
-        Assert.Equal(80, declarations.Count);
+        Assert.Equal(84, declarations.Count);
         Assert.All(declarations, declaration => Assert.Equal(
             !declaration.CapabilityId.StartsWith("finance.credits.", StringComparison.Ordinal)
             && !declaration.CapabilityId.StartsWith("finance.official-sales-invoices.", StringComparison.Ordinal)
@@ -75,7 +75,7 @@ public sealed class FinanceShellCapabilityProviderTests
         var byId = provider.GetDeclarations().ToDictionary(declaration => declaration.CapabilityId, StringComparer.Ordinal);
 
         Assert.Equal("CHATGPT-BUSINESS/FINANCE", provider.Owner);
-        Assert.Equal("1.39", provider.ContractVersion);
+        Assert.Equal("1.40", provider.ContractVersion);
         (string Capability, string Route, string Path, string Screen, ShellCapabilityRoutePrecedence Precedence, string[] Permissions)[] expected =
         [
             ("finance.credit-movement.work-decision", "finance-credit-movement-work-decision", "/onaylarim/finance.credit-movement.v1/:approvalId", "F-CREDIT-MOVEMENT-WORK-DECISION",
@@ -284,6 +284,15 @@ public sealed class FinanceShellCapabilityProviderTests
             ("finance.dbs.approve", "finance.dbs.workspace", "/finans/dbs", "F-41-DBS", ShellCapabilityRoutePrecedence.Static,
                 [ErpPermissions.FinanceDbsRead, FinancePermissionNames.PartyLedgerRead, FinancePermissionNames.PartyLedgerAmountRead,
                     ErpPermissions.FinanceDbsApprove]),
+            // 1.40 (KK-2; FNS-D201): the company card workspace and its propose/approve/record controls under the existing names.
+            ("finance.company-cards.workspace", "finance.company-cards.workspace", "/finans/sirket-kartlari", "F-42-COMPANY-CARDS",
+                ShellCapabilityRoutePrecedence.Static, [FinanceCompanyCardPermissionsV1.Read]),
+            ("finance.company-cards.propose", "finance.company-cards.workspace", "/finans/sirket-kartlari", "F-42-COMPANY-CARDS",
+                ShellCapabilityRoutePrecedence.Static, [FinanceCompanyCardPermissionsV1.Read, FinanceCompanyCardPermissionsV1.Propose]),
+            ("finance.company-cards.approve", "finance.company-cards.workspace", "/finans/sirket-kartlari", "F-42-COMPANY-CARDS",
+                ShellCapabilityRoutePrecedence.Static, [FinanceCompanyCardPermissionsV1.Read, FinanceCompanyCardPermissionsV1.Approve]),
+            ("finance.company-cards.record", "finance.company-cards.workspace", "/finans/sirket-kartlari", "F-42-COMPANY-CARDS",
+                ShellCapabilityRoutePrecedence.Static, [FinanceCompanyCardPermissionsV1.Read, FinanceCompanyCardPermissionsV1.Record]),
         ];
 
         Assert.Equal(expected.Select(item => item.Capability).Order(StringComparer.Ordinal), byId.Keys.Order(StringComparer.Ordinal));
@@ -386,6 +395,10 @@ public sealed class FinanceShellCapabilityProviderTests
                          [FinanceShellCapabilityProvider.OfficialInvoiceWithdrawCapabilityId]),
                      (FinanceShellCapabilityProvider.CollateralListCapabilityId,
                          [FinanceShellCapabilityProvider.CollateralRecordCapabilityId]),
+                     (FinanceShellCapabilityProvider.CompanyCardCapabilityId,
+                         [FinanceShellCapabilityProvider.CompanyCardProposeCapabilityId,
+                             FinanceShellCapabilityProvider.CompanyCardApproveCapabilityId,
+                             FinanceShellCapabilityProvider.CompanyCardRecordCapabilityId]),
                      (FinanceShellCapabilityProvider.DbsCapabilityId,
                          [FinanceShellCapabilityProvider.DbsProposeCapabilityId, FinanceShellCapabilityProvider.DbsApproveCapabilityId]),
                      (FinanceShellCapabilityProvider.OpeningBalanceListCapabilityId,
@@ -406,7 +419,7 @@ public sealed class FinanceShellCapabilityProviderTests
                     control.RequiredPermissions.ToHashSet(StringComparer.Ordinal));
             }
         }
-        Assert.Equal(27, declarations.Count(item => item.ParentCapabilityId is not null));
+        Assert.Equal(30, declarations.Count(item => item.ParentCapabilityId is not null));
     }
 
     [Fact]
@@ -490,7 +503,7 @@ public sealed class FinanceShellCapabilityProviderTests
                 "F-02-PAYMENTS", "F-02-REVERSAL-APPROVAL", "F-03", "F-03-OPEN-ITEM-DETAIL",
                 "F-03-OPEN-ITEMS", "F-04", "F-04-NEW", "F-05-TREASURY-DESK", "F-13-BANK-STATEMENT", "F-18-COLLATERALS", "F-18-CREDIT-LIMITS", "F-23-OPENING-BALANCES",
                 "F-25-EXPENSE-PAYMENTS", "F-30-CASH-ACCOUNTS", "F-32-CASH-TRANSFERS", "F-32-EXCHANGE-BOOK-APPROVE", "F-32-EXCHANGE-BOOK-PREPARE",
-                "F-32-PARTY-BALANCE-TRANSFER", "F-41-DBS", "F-47-CREDITS", "F-BANK-ACCOUNT-IBAN-CHANGE-WORK-DECISION", "F-BANK-ACCOUNT-WORK-DECISION", "F-BANK-CREDIT-LIMIT-WORK-DECISION",
+                "F-32-PARTY-BALANCE-TRANSFER", "F-41-DBS", "F-42-COMPANY-CARDS", "F-47-CREDITS", "F-BANK-ACCOUNT-IBAN-CHANGE-WORK-DECISION", "F-BANK-ACCOUNT-WORK-DECISION", "F-BANK-CREDIT-LIMIT-WORK-DECISION",
                 "F-CASH-EXCHANGE-BOOK-VALUE-WORK-DECISION", "F-CASH-RECEIPT-WORK-DECISION", "F-CREDIT-MOVEMENT-WORK-DECISION", "F-EXPENSE-PAYMENT-WORK-DECISION", "F-MANUAL-BANK-PAYMENT-REVERSAL-WORK-DECISION", "F-MANUAL-BANK-PAYMENT-WORK-DECISION", "F-MANUAL-RECEIPT-REVERSAL-WORK-DECISION",
                 "F-OFFICIAL-INVOICE-IMPORT-WORK-DECISION", "F-OFFICIAL-SALES-INVOICE-WORK-DECISION", "F-OPENING-BALANCE-REVERSAL-WORK-DECISION", "F-OPENING-BALANCE-WORK-DECISION", "F-PARTY-CREDIT-LIMIT-WORK-DECISION", "F-RECORDED-EXPENSE-PAYMENT-WORK-DECISION", "M-03", "W-FIN-CASH-ACCOUNT-01",
                 "W-FIN-CASH-ACCOUNT-PASSIVATION-01", "W-FIN-CASH-ACCOUNT-REACTIVATION-01", "W-FIN-CREDIT-ACCOUNT-01"],

@@ -77,6 +77,7 @@ const ROUTED = [
   [CAPABILITY.financeCashAccountsList, FINANCE_CAPABILITY.cashAccountsList, FINANCE_ROUTE.cashAccountsList],
   [CAPABILITY.financeTreasuryDesk, FINANCE_CAPABILITY.treasuryDesk, FINANCE_ROUTE.treasuryDesk],
   [CAPABILITY.financeDbsWorkspace, FINANCE_CAPABILITY.dbsWorkspace, FINANCE_ROUTE.dbsWorkspace],
+  [CAPABILITY.financeCompanyCardsWorkspace, FINANCE_CAPABILITY.companyCardsWorkspace, FINANCE_ROUTE.companyCardsWorkspace],
 ] as const
 
 /**
@@ -96,6 +97,9 @@ const CONTROLS: readonly string[] = [
   FINANCE_CAPABILITY.creditsPropose,
   FINANCE_CAPABILITY.dbsPropose,
   FINANCE_CAPABILITY.dbsApprove,
+  FINANCE_CAPABILITY.companyCardsPropose,
+  FINANCE_CAPABILITY.companyCardsApprove,
+  FINANCE_CAPABILITY.companyCardsRecord,
   FINANCE_CAPABILITY.creditsApprove,
   FINANCE_CAPABILITY.officialInvoicesWithdraw,
   FINANCE_CAPABILITY.bankAccountsApprove,
@@ -275,6 +279,7 @@ describe('shell ↔ Finance lane capability ids', () => {
       'finance.cash-accounts.list': 'Kasa hesapları',
       'finance.treasury-desk.view': 'Hazine masası',
       'finance.dbs.workspace': 'DBS hatları',
+      'finance.company-cards.workspace': 'Şirket kartları',
     })
   })
 })

@@ -80,8 +80,35 @@ public sealed class FinanceCompanyCardServiceV1(
             if (CardView(card, ledger) is not { } view) return new ReadResult<FinanceCompanyCardWorkspaceV1>(ReadOutcome.Unavailable, null);
             views.Add(view);
         }
+        // KK-2: the proposal form's currency list is the candidate read the proposal is checked against; a caller Settings refuses
+        // gets none, an unavailable Settings makes the workspace unavailable.
+        IReadOnlyList<FinanceCompanyCardCurrencyV1> currencyViews;
+        try
+        {
+            currencyViews = MoneyCurrencyCandidatesV1.EnsureWellFormed(
+                    await currencies.GetMoneyCurrencyCandidatesAsync(CurrencyOperation, cancellationToken))
+                .Select(x => new FinanceCompanyCardCurrencyV1(x.CurrencyId, x.Code, x.DisplayLabel)).ToArray();
+        }
+        catch (SettingsPrerequisiteException exception) when (exception.Code == "settings_access_denied")
+        {
+            currencyViews = [];
+        }
+        catch (SettingsPrerequisiteException)
+        {
+            return new ReadResult<FinanceCompanyCardWorkspaceV1>(ReadOutcome.Unavailable, null);
+        }
+        // The payment accounts the listed cards and proposals name; a proposer also sees every account a proposal may name
+        // (approved and money-movement eligible, the rule PaymentAccountAsync applies).
+        var named = cards.Select(x => x.PaymentBankAccountId).Concat(pending.Select(x => x.PaymentBankAccountId)).Distinct().ToArray();
+        var mayPropose = await permissions.CheckAsync(context, FinanceAction.ProposeCompanyCard, null, cancellationToken)
+            == PermissionDecision.Allowed;
+        var accounts = await database.BankAccounts.AsNoTracking().Where(x => named.Contains(x.Id)
+                || (mayPropose && x.Status == FinanceBankAccountService.Approved && x.MoneyMovementEligible == true))
+            .OrderBy(x => x.DisplayName).ThenBy(x => x.Id).Take(FinanceCompanyCardDetailLimitsV1.MaximumCandidates + named.Length)
+            .Select(x => new FinanceCompanyCardPaymentAccountV1(x.Id, x.CurrencyId, x.DisplayName)).ToListAsync(cancellationToken);
+        if (await ReadFenceAsync(context, cancellationToken) is { } fenced) return new ReadResult<FinanceCompanyCardWorkspaceV1>(fenced, null);
         return new ReadResult<FinanceCompanyCardWorkspaceV1>(ReadOutcome.Found,
-            new FinanceCompanyCardWorkspaceV1(views, pending.Select(x => ProposalView(x, context)).ToArray()));
+            new FinanceCompanyCardWorkspaceV1(views, pending.Select(x => ProposalView(x, context)).ToArray(), currencyViews, accounts, []));
     }
 
     public async Task<ReadResult<FinanceCompanyCardDetailV1>> CardAsync(FinanceContext context, Guid cardId, CancellationToken cancellationToken)
@@ -101,9 +128,72 @@ public sealed class FinanceCompanyCardServiceV1(
                 return new ReadResult<FinanceCompanyCardDetailV1>(ReadOutcome.Unavailable, null);
             statements.Add(statementView);
         }
+        var candidates = await CandidatesAsync(context, card, cancellationToken);
+        if (candidates is null) return new ReadResult<FinanceCompanyCardDetailV1>(ReadOutcome.Unavailable, null);
+        if (await ReadFenceAsync(context, cancellationToken) is { } fenced) return new ReadResult<FinanceCompanyCardDetailV1>(fenced, null);
         return new ReadResult<FinanceCompanyCardDetailV1>(ReadOutcome.Found, new FinanceCompanyCardDetailV1(view,
             ledger.Spends.OrderByDescending(x => x.SpentOn).ThenBy(x => x.Id).Select(SpendView).ToArray(), statements,
-            proposals.Select(x => ProposalView(x, context)).ToArray()));
+            proposals.Select(x => ProposalView(x, context)).ToArray(), candidates.Value.Items, candidates.Value.Payables,
+            candidates.Value.Payments, candidates.Value.Truncated, []));
+    }
+
+    /// <summary>
+    /// KK-2: what the record commands would accept on this card now, for a caller who may record. The commands check every rule
+    /// again; this read only spares the screen from guessing ids. Payables need the party ledger amount read too (they name a
+    /// supplier and its outstanding amount). <c>null</c> when Settings' expense catalog is unavailable to a recorder.
+    /// </summary>
+    private async Task<(IReadOnlyList<FinanceCompanyCardExpenseItemV1> Items, IReadOnlyList<FinanceCompanyCardPayableItemV1> Payables,
+        IReadOnlyList<FinanceCompanyCardStatementPaymentCandidateV1> Payments, bool Truncated)?> CandidatesAsync(FinanceContext context,
+        FinanceCompanyCardRow card, CancellationToken cancellationToken)
+    {
+        async Task<bool> Allowed(FinanceAction action) =>
+            await permissions.CheckAsync(context, action, null, cancellationToken) == PermissionDecision.Allowed;
+        if (!await Allowed(FinanceAction.RecordCompanyCard)) return ([], [], [], false);
+        const int maximum = FinanceCompanyCardDetailLimitsV1.MaximumCandidates;
+        ReadResult<ExpenseItemCatalogView> catalog;
+        try { catalog = await expenseItems.ReadAsync(context, cancellationToken); }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        { catalog = new ReadResult<ExpenseItemCatalogView>(ReadOutcome.Unavailable, null); }
+        if (catalog.Outcome == ReadOutcome.Denied) return ([], [], [], false);
+        if (catalog.Outcome != ReadOutcome.Found || catalog.Resource is null) return null;
+        var items = catalog.Resource.Items.Take(maximum).Select(x => new FinanceCompanyCardExpenseItemV1(x.Id, x.Code, x.DisplayName,
+            x.IsCardStatementPayment)).ToArray();
+        var truncated = catalog.Resource.Items.Count > maximum;
+        var marked = catalog.Resource.Items.Where(x => x.IsCardStatementPayment).Select(x => x.Id).ToArray();
+        var payments = marked.Length != 1 || card.Status != FinanceCompanyCardStates.CardActive ? []
+            : await database.ExpensePayments.AsNoTracking().Where(x => x.ExpenseItemId == marked[0]
+                    && x.Status == ExpensePaymentStatuses.Recorded && x.SourceKind == (int)ExpensePaymentSourceKind.Bank
+                    && x.RecordedAtUtc != null && (x.RecordApproval == null || x.RecordApproval == ExpensePaymentRecordApprovals.Approved)
+                    && x.CurrencyId == card.CurrencyId && x.TreasuryAccountId == card.PaymentBankAccountId
+                    && !database.ExpensePaymentRejections.Any(r => r.PaymentId == x.Id)
+                    && !database.CompanyCardStatementPayments.Any(l => l.ExpensePaymentId == x.Id))
+                .OrderByDescending(x => x.RecordedAtUtc).ThenBy(x => x.Id).Take(maximum + 1).ToListAsync(cancellationToken);
+        truncated |= payments.Count > maximum;
+        var paymentViews = payments.Take(maximum).Select(x => new FinanceCompanyCardStatementPaymentCandidateV1(x.Id, x.AmountText,
+            x.OccurredOn, x.RecordedAtUtc!.Value, x.Reference)).ToArray();
+        var payableViews = new List<FinanceCompanyCardPayableItemV1>();
+        if (card.Status == FinanceCompanyCardStates.CardActive && await Allowed(FinanceAction.ReadPartyLedger)
+            && await Allowed(FinanceAction.ReadPartyLedgerAmount))
+        {
+            // The PayableSpendCoreAsync rules: an open native payable in the card currency with its day, not transferred and with
+            // no live DBS assignment.
+            var rows = await database.OpenItems.AsNoTracking().Where(x => x.Direction == FinanceOpenItemDirectionCodes.Payable
+                    && x.Status == FinanceOpenItemStatuses.Open && x.CurrencyId == card.CurrencyId && x.ExchangeRateText == null
+                    && x.EconomicDate != null
+                    && !database.PartyBalanceAssignments.Any(a => a.Kind == FinanceBalanceAssignmentKinds.OpenItem && a.SourceId == x.Id)
+                    && !database.DbsAssignments.Any(a => a.OpenItemId == x.Id && (a.Status == FinanceDbsStates.AssignmentOpen
+                        || (a.Status == FinanceDbsStates.AssignmentSettled
+                            && !database.Allocations.Any(z => z.Id == a.SettlementAllocationId && z.Status == FinanceAllocationStatuses.Active)
+                            && !database.PaymentAllocations.Any(z => z.Id == a.SettlementAllocationId
+                                && z.Status == FinanceAllocationStatuses.Active)))))
+                .OrderBy(x => x.EconomicDate).ThenBy(x => x.Id).Take(maximum + 1).ToListAsync(cancellationToken);
+            truncated |= rows.Count > maximum;
+            foreach (var row in rows.Take(maximum))
+                if (FinanceExactDecimalText.TryParsePositive(row.OutstandingAmountText, out var outstanding))
+                    payableViews.Add(new FinanceCompanyCardPayableItemV1(row.Id, row.PartyId, row.CompanyAccountId, outstanding.Text,
+                        row.EconomicDate!.Value, row.DueOn, row.Version.ToString(CultureInfo.InvariantCulture)));
+        }
+        return (items, payableViews, paymentViews, truncated);
     }
 
     public async Task<FinanceCompanyCardCommandResultV1> ProposeAsync(FinanceContext context, CommandMetadata metadata,
