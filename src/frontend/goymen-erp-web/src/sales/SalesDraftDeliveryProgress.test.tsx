@@ -268,13 +268,22 @@ describe('decodeDeliveryProgress', () => {
   })
 })
 
-/** H-8 / YOL-D143: the shipment status of the one detail line (SENTETIK): open remainder and allocation as the server answers. */
+/** S17: SENTETIK unit ids of the "hazır" units (the server sends the Settings identity and code). */
+const PIECE = '5e0cbe45-61cc-541a-834a-366355de36e5'
+const METRE = '564b68b4-02a8-5e72-af2a-4f5cb9b91702'
+
+/**
+ * H-8 / YOL-D143: the shipment status of the one detail line (SENTETIK): open remainder and allocation as the server answers.
+ * S17 (Sinan, 20 Dec 2026, KARARLAR.md @ 3fa2db1f): hazır per unit — 1250.5 kg in two allocations and 12 adet in one, apart.
+ */
 function shipment(values: Body = {}, version = '4'): Body {
   return {
     draftVersion: version,
     lines: [{
       lineId: LINE, lineNo: 1, orderUnitId: KG, unitCode: 'kg', remainingState: 'Measured', remaining: '600', unmeasuredReason: null,
-      readyState: 'Allocated', readyKg: '250.5', readyCount: 2, ...values,
+      readyState: 'Allocated',
+      ready: [{ unitId: KG, unitCode: 'kg', quantity: '1250.5', count: 2 }, { unitId: PIECE, unitCode: 'adet', quantity: '12', count: 1 }],
+      ...values,
     }],
   }
 }
@@ -291,13 +300,17 @@ describe('S-04 delivery progress: açık kalan and hazır (H-8, YOL-D143)', () =
     renderSalesApp(`/satis/siparisler/${DRAFT}?sekme=gerceklesme`)
 
     const section = await screen.findByTestId('sales-delivery-progress')
-    await waitFor(() => expect(screen.getByTestId('sales-delivery-progress-line-1-ready').textContent).toBe(T.readyValue('250.5', 2)))
+    // S17: each unit in its own unit, Turkish digits, side by side — never converted or summed.
+    await waitFor(() => expect(screen.getByTestId('sales-delivery-progress-line-1-ready').textContent).toBe('1.250,5 kg · 12 adet'))
     expect(screen.getByTestId('sales-delivery-progress-line-1-open-remaining').textContent).toBe(T.openRemainingValue('600', 'kg'))
     // The existing Kalan column keeps its own figure; the new columns are named apart (a11y: column headers in the table).
     expect(screen.getByTestId('sales-delivery-progress-line-1-remaining').textContent).toBe('600')
     const table = within(section).getByRole('table', { name: T.caption })
     expect(within(table).getByRole('columnheader', { name: T.openRemaining })).toBeTruthy()
     expect(within(table).getByRole('columnheader', { name: T.ready })).toBeTruthy()
+    // S17: the header names no unit (it is no longer a kilogram column).
+    expect(T.ready).toBe('Hazır (tahsis)')
+    expect(T.ready).not.toContain('kg')
     expect(within(table).getByRole('columnheader', { name: T.remaining })).toBeTruthy()
     expect(T.openRemaining).not.toBe(T.remaining)
     expect(within(section).getByTestId('sales-delivery-progress-shipment-note').textContent).toContain('Sevkiyat raporu')
@@ -307,9 +320,10 @@ describe('S-04 delivery progress: açık kalan and hazır (H-8, YOL-D143)', () =
   })
 
   it.each([
-    ['no allocation is a real 0', { readyState: 'None', readyKg: '0', readyCount: 0 }, 'ready', T.readyNone],
-    ['an order the owner cannot answer in kg is unreadable, never 0', { readyState: 'Unreadable', readyKg: null, readyCount: null }, 'ready', T.readyUnreadable],
-    ['an unavailable owner is unreadable, never 0', { readyState: 'Unavailable', readyKg: null, readyCount: null }, 'ready', T.shipmentUnreadable],
+    ['no allocation is a real 0', { readyState: 'None', ready: [] }, 'ready', T.readyNone],
+    ['an order whose allocations cannot be stated per unit is unreadable, never 0', { readyState: 'Unreadable', ready: null }, 'ready', T.readyUnreadable],
+    ['an unavailable owner is unreadable, never 0', { readyState: 'Unavailable', ready: null }, 'ready', T.shipmentUnreadable],
+    ['a metre-only allocation in metres', { ready: [{ unitId: METRE, unitCode: 'm', quantity: '7.25', count: 1 }] }, 'ready', '7,25 m'],
     ['an unmeasured line names why, never a number', { remainingState: 'Unmeasured', remaining: null, unmeasuredReason: 'TolerancePolicyUnavailable' },
       'open-remaining', T.unmeasured.TolerancePolicyUnavailable],
     ['an order outside the open-order report shows a dash', { remainingState: 'NotOpen', remaining: null }, 'open-remaining', T.notOpen],
@@ -322,7 +336,7 @@ describe('S-04 delivery progress: açık kalan and hazır (H-8, YOL-D143)', () =
   it.each([
     ['not found (404)', () => json({ status: 404 }, 404)],
     ['unavailable (503)', () => json({ status: 503 }, 503)],
-    ['malformed', () => json(shipment({ readyKg: 250.5 }))],
+    ['malformed', () => json(shipment({ readyKg: '250.5' }))],
     ['for another version', () => json(shipment({}, '3'))],
   ] as const)('keeps the rest of the table when the shipment status read is %s and shows the two cells as unreadable, never 0', async (_, answer) => {
     installFetch({
@@ -346,14 +360,17 @@ describe('decodeShipmentStatus', () => {
   it('keeps decimal text verbatim and each state with exactly its own figures', () => {
     expect(decodeShipmentStatus(shipment(), draftDetail)?.lines[0]).toEqual({
       lineId: LINE, lineNo: 1, orderUnitId: KG, unitCode: 'kg', remainingState: 'Measured', remaining: '600', unmeasuredReason: null,
-      readyState: 'Allocated', readyKg: '250.5', readyCount: 2,
+      readyState: 'Allocated',
+      ready: [{ unitId: KG, unitCode: 'kg', quantity: '1250.5', count: 2 }, { unitId: PIECE, unitCode: 'adet', quantity: '12', count: 1 }],
     })
-    expect(decodeShipmentStatus(shipment({ readyState: 'None', readyKg: '0', readyCount: 0 }), draftDetail)?.lines[0].readyKg).toBe('0')
+    expect(decodeShipmentStatus(shipment({ readyState: 'None', ready: [] }), draftDetail)?.lines[0].ready).toEqual([])
+    expect(decodeShipmentStatus(shipment({ readyState: 'Unreadable', ready: null }), draftDetail)?.lines[0].ready).toBeNull()
   })
 
   it.each([
     ['an unknown member', (body: Body) => { body.lines[0].extra = 1 }],
-    ['a missing member', (body: Body) => { delete body.lines[0].readyCount }],
+    ['a missing member', (body: Body) => { delete body.lines[0].ready }],
+    ['the old kilogram members', (body: Body) => { delete body.lines[0].ready; body.lines[0].readyKg = '250.5'; body.lines[0].readyCount = 2 }],
     ['another line', (body: Body) => { body.lines[0].lineId = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb' }],
     ['another unit', (body: Body) => { body.lines[0].orderUnitId = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb' }],
     ['another version', (body: Body) => { body.draftVersion = '5' }],
@@ -369,11 +386,18 @@ describe('decodeShipmentStatus', () => {
     }],
     ['a reason on a measured line', (body: Body) => { body.lines[0].unmeasuredReason = 'PendingReapproval' }],
     ['an unknown ready state', (body: Body) => { body.lines[0].readyState = 'Reserved' }],
-    ['zero kilograms on an allocated line', (body: Body) => { body.lines[0].readyKg = '0' }],
-    ['no count on an allocated line', (body: Body) => { body.lines[0].readyCount = 0 }],
-    ['a figure on a "none" line other than 0', (body: Body) => { body.lines[0].readyState = 'None' }],
-    ['a zero figure on an unreadable line', (body: Body) => {
-      body.lines[0].readyState = 'Unreadable'; body.lines[0].readyKg = '0'; body.lines[0].readyCount = 0
+    ['no unit on an allocated line', (body: Body) => { body.lines[0].ready = [] }],
+    ['no list on an allocated line', (body: Body) => { body.lines[0].ready = null }],
+    ['a zero quantity on an allocated line', (body: Body) => { body.lines[0].ready[0].quantity = '0' }],
+    ['a number for a quantity', (body: Body) => { body.lines[0].ready[0].quantity = 1250.5 }],
+    ['no count on an allocated unit', (body: Body) => { body.lines[0].ready[1].count = 0 }],
+    ['the same unit twice', (body: Body) => { body.lines[0].ready[1].unitId = KG }],
+    ['the same unit code twice', (body: Body) => { body.lines[0].ready[1].unitCode = 'kg' }],
+    ['a blank unit code in the list', (body: Body) => { body.lines[0].ready[1].unitCode = ' ' }],
+    ['an unknown member in a unit', (body: Body) => { body.lines[0].ready[0].kg = '1' }],
+    ['a figure on a "none" line', (body: Body) => { body.lines[0].readyState = 'None' }],
+    ['an empty list on an unreadable line', (body: Body) => {
+      body.lines[0].readyState = 'Unreadable'; body.lines[0].ready = []
     }],
     ['a blank unit code', (body: Body) => { body.lines[0].unitCode = ' ' }],
   ])('refuses %s', (_, mutate) => {

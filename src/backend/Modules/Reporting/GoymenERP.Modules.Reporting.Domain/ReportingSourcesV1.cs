@@ -225,8 +225,10 @@ public interface IReportingShipmentSourceV1
 /// <summary>
 /// One open order line. <paramref name="MeasureState"/> is <c>Measured</c> (the four quantities are Sales' exact texts in the order
 /// unit <paramref name="UnitCode"/>) or the reason Sales could not measure the line (the quantities are then null, never zero).
-/// <paramref name="ReadyState"/>: <c>Allocated</c> (active allocations hold <paramref name="ReadyKg"/> kg), <c>None</c> ("0", no
-/// active allocation) or <c>Unreadable</c> (the allocation owner did not answer for the order: no figure).
+/// <paramref name="ReadyState"/>: <c>Allocated</c> (active physical allocations hold <paramref name="Ready"/>, one entry per unit),
+/// <c>None</c> (an empty list: no active allocation) or <c>Unreadable</c> (the order's allocations could not be stated per unit: no
+/// list). S17 (Sinan, 20 Dec 2026, KARARLAR.md on claude/pano-kararlar-20261219 @ 3fa2db1f): "Hazır miktar tahsisin kendi birimiyle
+/// gösterilir; adet, metre ve kg ayrı kalır, birimler toplanmaz."
 /// <paramref name="OrderDate"/> is null for an unmeasured line (Sales names only the order and the line there).
 /// </summary>
 public sealed record ReportingShipmentSourceLineV1(
@@ -251,8 +253,13 @@ public sealed record ReportingShipmentSourceLineV1(
     string? AwaitingAcceptanceQuantity,
     bool CompletedWithinTolerance,
     string ReadyState,
-    string? ReadyKg,
-    int? ReadyAllocationCount);
+    IReadOnlyList<ReportingShipmentReadyQuantityV1>? Ready);
+
+/// <summary>
+/// S17: one unit of a shipment line's "hazır" — the Settings unit code, whether it is the kilogram, the owner's exact quantity in that
+/// unit (invariant text, never converted) and how many active allocations hold it. Units are never added together.
+/// </summary>
+public sealed record ReportingShipmentReadyQuantityV1(string UnitCode, bool IsKilogram, string Quantity, int Count);
 
 /// <summary><paramref name="TooManyLines"/>: more open lines than one run may read (refused, never a cut list).</summary>
 public sealed record ReportingShipmentSourceV1(

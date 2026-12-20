@@ -9,7 +9,8 @@
  * shipment names nobody (never a partial list), "—" when nothing is shipped yet.
  * AT-055: under it, the Logistics dispatch-note drafts of this order's shipments, linked to their instruction (SalesDraftDispatchNotes).
  * H-8 / YOL-D143 (Sinan, #1189 7873662869): two more columns — "Açık kalan (sevk edilecek)" (API-41's open remainder) and "Hazır
- * (tahsis, kg)" (the active physical allocation) — the same figures as Raporlar → Sevkiyat raporu, from their own read
+ * (tahsis)" (the active physical allocation; S17, Sinan 20 Dec 2026, KARARLAR.md @ 3fa2db1f: in the allocation's own unit, kg,
+ * adet and metre side by side, never converted or summed) — the same figures as Raporlar → Sevkiyat raporu, from their own read
  * (`…/shipment-status`, same draft read). They are joined to the rows by line id (a join, not a formula); while that read is
  * pending, refused, failed or malformed the two cells say so ("Okunamadı", never 0) and the rest of the table stands.
  */
@@ -25,6 +26,7 @@ import { contextKey, contextKeyString, hasCapability } from '../shell/shellState
 import { StateBlock } from '../shell/StateBlock'
 import { classifyOutcome } from '../shell/uiState'
 import { useAuthBoundary } from '../shell/useAuthBoundary'
+import { formatDecimalTextTr } from '../finance/decimalText'
 import styles from './SalesPages.module.css'
 
 const T = ORDER_DETAIL_TEXT.deliveryProgress
@@ -146,11 +148,18 @@ function openRemainingText(lines: ShipmentLines, lineId: string): string {
   return line.remainingState === 'NotOpen' ? T.notOpen : T.shipmentUnreadable
 }
 
-/** H-8: the active allocation kilograms as received; unknown is "Okunamadı", never 0. */
+/**
+ * H-8 / S17: the active allocations in their own units as received, side by side ("250,5 kg · 12 adet") — the digits only regrouped
+ * for Turkish (never rounded, converted or summed); unknown is "Okunamadı", never 0.
+ */
 function readyText(lines: ShipmentLines, lineId: string): string {
   const line = shipmentLine(lines, lineId)
   if (typeof line === 'string') return line
-  if (line.readyState === 'Allocated' && line.readyKg !== null && line.readyCount !== null) return T.readyValue(line.readyKg, line.readyCount)
+  if (line.readyState === 'Allocated' && line.ready !== null && line.ready.length > 0) {
+    return line.ready
+      .map((entry) => T.readyQuantity(formatDecimalTextTr(entry.quantity) ?? entry.quantity, entry.unitCode))
+      .join(T.readySeparator)
+  }
   if (line.readyState === 'None') return T.readyNone
   return line.readyState === 'Unreadable' ? T.readyUnreadable : T.shipmentUnreadable
 }

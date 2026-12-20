@@ -383,24 +383,24 @@ describe('report centre', () => {
     expect(screen.queryByRole('table')).toBeNull()
   })
 
-  it('YOL-D143: the shipment report shows ordered, shipped, remaining and the allocated kg apart, links each order and names unmeasured lines', async () => {
+  it('YOL-D143 / S17: the shipment report shows ordered, shipped, remaining and the allocated stock in its own units apart, links each order and names unmeasured lines', async () => {
     const ORDER_A = '57000000-0000-4000-8000-000000000501'
     const ORDER_B = '57000000-0000-4000-8000-000000000502'
     const PARTY = '57000000-0000-4000-8000-000000000101'
     const ACCOUNT = '57000000-0000-4000-8000-000000000201'
     const PRODUCT = '57000000-0000-4000-8000-000000000301'
     const ids = ['orderNumber', 'orderId', 'orderDate', 'requestedDeliveryDate', 'partyCode', 'partyName', 'partyId', 'companyAccountId', 'lineNumber',
-      'salesOrderLineId', 'productCode', 'productName', 'productId', 'unitCode', 'orderedQuantity', 'shippedQuantity', 'remainingQuantity', 'readyKg',
+      'salesOrderLineId', 'productCode', 'productName', 'productId', 'unitCode', 'orderedQuantity', 'shippedQuantity', 'remainingQuantity', 'readyQuantities',
       'readyAllocationCount', 'readyState', 'awaitingAcceptanceQuantity', 'completedWithinTolerance', 'measureState']
     const kinds: Record<string, string> = { orderNumber: 'text', orderId: 'identifier', orderDate: 'date', requestedDeliveryDate: 'date', partyCode: 'text',
       partyName: 'text', partyId: 'identifier', companyAccountId: 'identifier', salesOrderLineId: 'identifier', productCode: 'text', productName: 'text',
-      productId: 'identifier', unitCode: 'text', readyState: 'text', completedWithinTolerance: 'flag', measureState: 'text' }
+      productId: 'identifier', unitCode: 'text', readyQuantities: 'text', readyState: 'text', completedWithinTolerance: 'flag', measureState: 'text' }
     const definition = { id: 'shipments', ownerModule: 'sales', canExport: true, parameters: [], columns: ids.map((id) => ({ id, kind: kinds[id] ?? 'number' })) }
     const shipmentTable = {
       companyId: COMPANY_A, reportId: 'shipments', parameters: {}, columns: ids,
       rows: [
         ['SENTETIK-SS-1', ORDER_A, '2026-12-01', '2026-12-10', 'CAR-SYN', 'SENTETIK Cari A.Ş.', PARTY, ACCOUNT, '1', '57000000-0000-4000-8000-000000000601',
-          'SYN-PRD', 'SENTETIK profil', PRODUCT, 'adet', '40', '10', '30', '125.5', '2', 'Allocated', '0', 'false', 'Measured'],
+          'SYN-PRD', 'SENTETIK profil', PRODUCT, 'adet', '40', '10', '30', '125.5 kg · 12 adet', '3', 'Allocated', '0', 'false', 'Measured'],
         ['SENTETIK-SS-2', ORDER_B, null, null, 'CAR-SYN', 'SENTETIK Cari A.Ş.', PARTY, ACCOUNT, '1', '57000000-0000-4000-8000-000000000602',
           'SYN-PRD', 'SENTETIK profil', PRODUCT, 'kg', null, null, null, null, null, 'Unreadable', null, 'false', 'TolerancePolicyUnavailable'],
       ],
@@ -424,14 +424,16 @@ describe('report centre', () => {
     await user.click(screen.getByRole('button', { name: T.run }))
     await screen.findByText('SENTETIK-SS-1')
 
-    // Headers say what each figure is; the allocated stock is its own kg column (never in the order unit).
-    for (const id of ['orderedQuantity', 'shippedQuantity', 'remainingQuantity', 'readyKg', 'readyState']) {
+    // Headers say what each figure is; S17 (Sinan, 20 Dec 2026, KARARLAR.md @ 3fa2db1f): the allocated stock is one column in its
+    // own units — the header names no unit, and the cell lists kg and adet apart exactly as the server (and the export) writes it.
+    for (const id of ['orderedQuantity', 'shippedQuantity', 'remainingQuantity', 'readyQuantities', 'readyState']) {
       expect(screen.getByRole('columnheader', { name: T.columnLabels[id] })).toBeTruthy()
     }
-    expect(T.columnLabels.readyKg).toBe('Hazır (tahsisli) kg')
+    expect(T.columnLabels.readyQuantities).toBe('Hazır (tahsis)')
+    expect(T.columnLabels.readyKg).toBeUndefined()
     const rows = screen.getAllByRole('row').slice(1)
     expect(rows[0].textContent).toContain('adet')
-    expect(rows[0].textContent).toContain('125.5')
+    expect(screen.getByText('125.5 kg · 12 adet')).toBeTruthy()
     expect(rows[0].textContent).toContain(T.cellValueLabels.shipments.readyState.Allocated)
     // An unmeasured line names its reason; its figures are an em dash, never 0 and never "bilinmiyor".
     expect(rows[1].textContent).toContain(T.cellValueLabels.shipments.measureState.TolerancePolicyUnavailable)

@@ -4,13 +4,17 @@ using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Counterparty.Application.Contracts;
 using GoymenERP.Modules.Reporting.Domain;
 using GoymenERP.Modules.Sales.Application.Contracts;
+using GoymenERP.Modules.Settings.Application;
+using GoymenERP.Modules.Settings.Application.Contracts.V1;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace GoymenERP.Api.IntegrationTests;
 
 /// <summary>
 /// SENTETIK. YOL-D143 / S-22 (H-8, E-31): the host adapter of the "Sevkiyat raporu" — Sales' open-order lines joined by order and
-/// line with the allocation owner's active kilograms ("hazır") and Counterparty's customer names.
+/// line with the allocation owner's active physical allocations ("hazır") and Counterparty's customer names. S17 (Sinan, 20 Dec 2026,
+/// KARARLAR.md on claude/pano-kararlar-20261219 @ 3fa2db1f): "Hazır miktar tahsisin kendi birimiyle gösterilir; adet, metre ve kg
+/// ayrı kalır, birimler toplanmaz." — each unit apart, named by Settings, never converted or summed.
 /// </summary>
 public sealed class ReportingShipmentSourceTests
 {
@@ -28,10 +32,14 @@ public sealed class ReportingShipmentSourceTests
     private static readonly DateOnly Day = new(2026, 12, 1);
 
     [Fact]
-    public async Task Open_lines_are_joined_with_their_active_allocation_kilograms_and_the_customer_name_for_the_context_company()
+    public async Task Open_lines_are_joined_with_their_active_allocations_in_their_own_units_and_the_customer_name_for_the_context_company()
     {
         var sales = new FakeSales(Found());
-        var allocations = new FakeAllocations(order => new(Company, order, order == OrderA ? [new(LineA1, 2, 4.500m)] : []));
+        // Line A1 holds 4.5 kg in two allocations and 12 pieces and 7.25 metres in one each: three units side by side, never summed.
+        var allocations = new FakeAllocations(order => new(Company, order, order == OrderA
+            ? [new(LineA1, SettingsUnitIdentitiesV1.Piece, 1, 12m), new(LineA1, SettingsUnitIdentitiesV1.Kilogram, 2, 4.500m),
+                new(LineA1, SettingsUnitIdentitiesV1.Metre, 1, 7.25m)]
+            : []));
         var parties = new FakeParties();
         var answer = await Source(sales, allocations, parties).ReadAsync(Company);
 
@@ -39,27 +47,37 @@ public sealed class ReportingShipmentSourceTests
         Assert.Equal(new[] { Company }, sales.Asked.ToArray());
         Assert.Equal(new[] { OrderA, OrderB }, allocations.Asked.ToArray());
         Assert.Equal(new[] { (Company, "SENTETIK-user", Party) }, parties.Asked.ToArray());
-        // The measured line with stock allocated: Sales' figures unchanged (order unit), the kilograms apart (never converted).
+        // The measured line with stock allocated: Sales' figures unchanged (order unit), the allocations apart per unit (never converted).
         Assert.Equal(new ReportingShipmentSourceLineV1(OrderA, "SS-1", Day, Day.AddDays(9), Party, Account, "CAR-SYN", "SENTETIK Cari A.Ş.", LineA1, 1,
-            Product, "SYN-PRD", "SENTETIK ürün", "adet", "Measured", "40", "10", "30", "0", false, "Allocated", "4.5", 2), answer.Lines[0]);
-        // A line of the same order with no active allocation: "0", never empty.
-        Assert.Equal(("None", "0", (int?)0), (answer.Lines[1].ReadyState, answer.Lines[1].ReadyKg, answer.Lines[1].ReadyAllocationCount));
+            Product, "SYN-PRD", "SENTETIK ürün", "adet", "Measured", "40", "10", "30", "0", false, "Allocated", null), answer.Lines[0] with { Ready = null });
+        Assert.Equal([new("kg", true, "4.5", 2), new("adet", false, "12", 1), new("m", false, "7.25", 1)], answer.Lines[0].Ready!);
+        // A line of the same order with no active allocation: an empty list, never unknown.
+        Assert.Equal(("None", 0), (answer.Lines[1].ReadyState, answer.Lines[1].Ready!.Count));
         // An unmeasured line: Sales' reason, no quantity and no order date.
         Assert.Equal((LineB1, "TolerancePolicyUnavailable", (string?)null, (DateOnly?)null, "None"), (answer.Lines[2].LineId,
             answer.Lines[2].MeasureState, answer.Lines[2].OrderedQuantity, answer.Lines[2].OrderDate, answer.Lines[2].ReadyState));
     }
 
     [Fact]
-    public async Task An_order_the_allocation_owner_cannot_represent_is_unreadable_for_its_own_lines_only_never_zero()
+    public async Task An_order_the_allocation_owner_refuses_or_whose_unit_settings_does_not_know_is_unreadable_for_its_own_lines_only_never_zero()
     {
         var allocations = new FakeAllocations(order => order == OrderA
-            ? throw new InvalidOperationException("SENTETIK active base-unit allocation")
-            : new(Company, order, [new(LineB1, 1, 1m)]));
+            ? throw new InvalidOperationException("SENTETIK allocation the owner cannot state per line and unit")
+            : new(Company, order, [new(LineB1, SettingsUnitIdentitiesV1.Kilogram, 1, 1m)]));
         var answer = await Source(new FakeSales(Found()), allocations, new FakeParties()).ReadAsync(Company);
 
         Assert.Equal(ReportingSourceOutcomeV1.Found, answer.Outcome);
-        Assert.Equal(new[] { ("Unreadable", (string?)null, (int?)null), ("Unreadable", null, null), ("Allocated", "1", 1) },
-            answer.Lines.Select(line => (line.ReadyState, line.ReadyKg, line.ReadyAllocationCount)).ToArray());
+        Assert.Equal(new[] { ("Unreadable", true), ("Unreadable", true), ("Allocated", false) },
+            answer.Lines.Select(line => (line.ReadyState, line.Ready is null)).ToArray());
+        Assert.Equal([new("kg", true, "1", 1)], answer.Lines[2].Ready!);
+
+        // A unit Settings does not know: that order's lines are unknown (never a guessed code), the other order stands.
+        var unknownUnit = new FakeAllocations(order => order == OrderA
+            ? new(Company, order, [new(LineA1, Guid.NewGuid(), 1, 3m)])
+            : new(Company, order, [new(LineB1, SettingsUnitIdentitiesV1.Piece, 1, 2m)]));
+        var unknown = await Source(new FakeSales(Found()), unknownUnit, new FakeParties()).ReadAsync(Company);
+        Assert.Equal(new[] { "Unreadable", "Unreadable", "Allocated" }, unknown.Lines.Select(line => line.ReadyState).ToArray());
+        Assert.Equal([new("adet", false, "2", 1)], unknown.Lines[2].Ready!);
     }
 
     [Fact]
@@ -98,10 +116,20 @@ public sealed class ReportingShipmentSourceTests
         Assert.Equal(ReportingSourceOutcomeV1.Unavailable, await Outcome(Found() with { CompanyId = Other }));
         Assert.Equal(ReportingSourceOutcomeV1.Unavailable, await Outcome(new(SalesShipmentReportOutcomeV1.Unavailable, Company, [])));
         Assert.Equal(ReportingSourceOutcomeV1.Denied, await Outcome(new(SalesShipmentReportOutcomeV1.Denied, Company, [])));
-        // The allocation owner answering for another company or another order, or a held line without kilograms.
+        // The allocation owner answering for another company or another order, a held line without quantity, without a unit, or one
+        // (line, unit) twice.
         Assert.Equal(ReportingSourceOutcomeV1.Unavailable, await Outcome(Found(), new FakeAllocations(order => new(Other, order, []))));
         Assert.Equal(ReportingSourceOutcomeV1.Unavailable, await Outcome(Found(), new FakeAllocations(_ => new(Company, Guid.NewGuid(), []))));
-        Assert.Equal(ReportingSourceOutcomeV1.Unavailable, await Outcome(Found(), new FakeAllocations(order => new(Company, order, [new(LineA1, 1, 0m)]))));
+        Assert.Equal(ReportingSourceOutcomeV1.Unavailable, await Outcome(Found(), new FakeAllocations(order =>
+            new(Company, order, [new(LineA1, SettingsUnitIdentitiesV1.Kilogram, 1, 0m)]))));
+        Assert.Equal(ReportingSourceOutcomeV1.Unavailable, await Outcome(Found(), new FakeAllocations(order =>
+            new(Company, order, [new(LineA1, Guid.Empty, 1, 1m)]))));
+        Assert.Equal(ReportingSourceOutcomeV1.Unavailable, await Outcome(Found(), new FakeAllocations(order => new(Company, order,
+            [new(LineA1, SettingsUnitIdentitiesV1.Metre, 1, 1m), new(LineA1, SettingsUnitIdentitiesV1.Metre, 1, 2m)]))));
+        // The Settings unit names failing: never a guessed code.
+        Assert.Equal(ReportingSourceOutcomeV1.Unavailable, (await Source(new FakeSales(Found()), new FakeAllocations(order =>
+                new(Company, order, [new(LineA1, SettingsUnitIdentitiesV1.Piece, 1, 1m)])), new FakeParties(), units: new FailingUnits())
+            .ReadAsync(Company)).Outcome);
         // Counterparty refusing, failing, or naming another party.
         Assert.Equal(ReportingSourceOutcomeV1.Denied, await Outcome(Found(), parties: new FakeParties { Outcome = CounterpartyPartyDisplayBatchReadOutcomeV1.Denied }));
         Assert.Equal(ReportingSourceOutcomeV1.Unavailable, await Outcome(Found(), parties: new FakeParties { Outcome = CounterpartyPartyDisplayBatchReadOutcomeV1.Unavailable }));
@@ -115,6 +143,11 @@ public sealed class ReportingShipmentSourceTests
 
         var unwired = new ReportingSalesShipmentSourceV1(new ServiceCollection().BuildServiceProvider(), Context(), new User());
         Assert.Equal(ReportingSourceOutcomeV1.NotConnected, (await unwired.ReadAsync(Company)).Outcome);
+        // The allocation owner without the Settings unit names is not a connected source either.
+        var withoutUnits = new ReportingSalesShipmentSourceV1(new ServiceCollection().AddSingleton<ISalesShipmentReportReadPortV1>(new FakeSales(Found()))
+            .AddSingleton<ISalesOrderAllocationReadPortV3>(Empty()).AddSingleton<ICounterpartyPartyDisplayBatchReadServiceV1>(new FakeParties())
+            .BuildServiceProvider(), Context(), new User());
+        Assert.Equal(ReportingSourceOutcomeV1.NotConnected, (await withoutUnits.ReadAsync(Company)).Outcome);
     }
 
     private static SalesShipmentReportAnswerV1 Found() => new(SalesShipmentReportOutcomeV1.Found, Company,
@@ -131,10 +164,20 @@ public sealed class ReportingShipmentSourceTests
 
     private static MutableContext Context() => new() { CompanyId = Company };
 
-    private static ReportingSalesShipmentSourceV1 Source(ISalesShipmentReportReadPortV1 sales, ISalesOrderAllocationReadPortV1 allocations,
-        ICounterpartyPartyDisplayBatchReadServiceV1 parties, MutableContext? context = null) =>
-        new(new ServiceCollection().AddSingleton(sales).AddSingleton(allocations).AddSingleton(parties).BuildServiceProvider(),
+    private static ReportingSalesShipmentSourceV1 Source(ISalesShipmentReportReadPortV1 sales, ISalesOrderAllocationReadPortV3 allocations,
+        ICounterpartyPartyDisplayBatchReadServiceV1 parties, MutableContext? context = null, ISettingsUnitIdentityCatalogV1? units = null) =>
+        new(new ServiceCollection().AddSingleton(sales).AddSingleton(allocations).AddSingleton(parties)
+                .AddSingleton(units ?? new ApprovedSettingsUnitIdentityCatalog()).BuildServiceProvider(),
             context ?? Context(), new User());
+
+    private sealed class FailingUnits : ISettingsUnitIdentityCatalogV1
+    {
+        public Task<UnitIdentityV1?> ReadAsync(Guid unitId, CancellationToken cancellationToken = default) =>
+            throw new SettingsPrerequisiteException("settings_profile_invalid");
+
+        public Task<IReadOnlyList<UnitIdentityV1>> ListAsync(CancellationToken cancellationToken = default) =>
+            throw new SettingsPrerequisiteException("settings_profile_invalid");
+    }
 
     private sealed class MutableContext : ICompanyContext
     {
@@ -164,11 +207,11 @@ public sealed class ReportingShipmentSourceTests
         }
     }
 
-    private sealed class FakeAllocations(Func<Guid, SalesOrderAllocationReadAnswerV1> answer) : ISalesOrderAllocationReadPortV1
+    private sealed class FakeAllocations(Func<Guid, SalesOrderAllocationReadAnswerV3> answer) : ISalesOrderAllocationReadPortV3
     {
         public List<Guid> Asked { get; } = [];
 
-        public Task<SalesOrderAllocationReadAnswerV1> ReadOrderAllocationsAsync(Guid orderId, CancellationToken cancellationToken = default)
+        public Task<SalesOrderAllocationReadAnswerV3> ReadOrderAllocationsAsync(Guid orderId, CancellationToken cancellationToken = default)
         {
             Asked.Add(orderId);
             return Task.FromResult(answer(orderId));

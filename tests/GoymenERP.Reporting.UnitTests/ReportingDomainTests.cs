@@ -157,16 +157,19 @@ public sealed class ReportingDomainTests
             ("lineNumber", ReportingColumnKindV1.Number), ("salesOrderLineId", ReportingColumnKindV1.Identifier),
             ("productCode", ReportingColumnKindV1.Text), ("productName", ReportingColumnKindV1.Text), ("productId", ReportingColumnKindV1.Identifier),
             ("unitCode", ReportingColumnKindV1.Text), ("orderedQuantity", ReportingColumnKindV1.Number), ("shippedQuantity", ReportingColumnKindV1.Number),
-            ("remainingQuantity", ReportingColumnKindV1.Number), ("readyKg", ReportingColumnKindV1.Number),
+            ("remainingQuantity", ReportingColumnKindV1.Number), ("readyQuantities", ReportingColumnKindV1.Text),
             ("readyAllocationCount", ReportingColumnKindV1.Number), ("readyState", ReportingColumnKindV1.Text),
             ("awaitingAcceptanceQuantity", ReportingColumnKindV1.Number), ("completedWithinTolerance", ReportingColumnKindV1.Flag),
             ("measureState", ReportingColumnKindV1.Text),
         }, report.Columns.Select(column => (column.Id, column.Kind)).ToArray());
         Assert.Equal(["orderId", "salesOrderLineId"], ReportingCatalogV1.RequiredColumns(ReportingCatalogV1.Shipments));
         Assert.All(report.Columns, column => Assert.NotEqual(column.Id, ReportingTextsTrV1.Header(column.Id)));
-        Assert.Equal(("Sipariş miktarı", "Sevk miktarı", "Kalan miktar", "Hazır (tahsisli) kg"),
+        // S17: the "hazır" column is no longer a kilogram column — it lists each unit apart.
+        Assert.Equal(("Sipariş miktarı", "Sevk miktarı", "Kalan miktar", "Hazır (tahsis)"),
             (ReportingTextsTrV1.Header("orderedQuantity"), ReportingTextsTrV1.Header("shippedQuantity"), ReportingTextsTrV1.Header("remainingQuantity"),
-                ReportingTextsTrV1.Header("readyKg")));
+                ReportingTextsTrV1.Header("readyQuantities")));
+        Assert.Equal("250.5 kg · 12 adet", string.Join(ReportingTextsTrV1.ReadyQuantitySeparator,
+            ReportingTextsTrV1.ReadyQuantity("250.5", "kg"), ReportingTextsTrV1.ReadyQuantity("12", "adet")));
         Assert.Equal(("Tahsisli stok var", "Tahsisli stok yok", "Ölçüldü"), (ReportingTextsTrV1.CellValue(report.Id, "readyState", "Allocated"),
             ReportingTextsTrV1.CellValue(report.Id, "readyState", "None"), ReportingTextsTrV1.CellValue(report.Id, "measureState", "Measured")));
     }

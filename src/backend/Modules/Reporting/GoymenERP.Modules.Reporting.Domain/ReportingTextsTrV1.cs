@@ -107,7 +107,7 @@ public static class ReportingTextsTrV1
         ["productCode"] = "Ürün kodu",
         ["productName"] = "Ürün adı",
         ["remainingQuantity"] = "Kalan miktar",
-        ["readyKg"] = "Hazır (tahsisli) kg",
+        ["readyQuantities"] = "Hazır (tahsis)",
         ["readyAllocationCount"] = "Tahsis sayısı",
         ["readyState"] = "Hazır bilgisi",
         ["awaitingAcceptanceQuantity"] = "Müşteri onayı bekleyen miktar",
@@ -214,6 +214,17 @@ public static class ReportingTextsTrV1
 
     public const string FlagTrue = "Evet";
     public const string FlagFalse = "Hayır";
+
+    /// <summary>
+    /// S17 (Sinan, 20 Dec 2026, KARARLAR.md on claude/pano-kararlar-20261219 @ 3fa2db1f): "Hazır miktar tahsisin kendi birimiyle
+    /// gösterilir; adet, metre ve kg ayrı kalır, birimler toplanmaz." The shipment report's "hazır" cell: each unit's quantity with
+    /// its unit code, the units side by side (e.g. "250.5 kg · 12 adet") — listed, never added. The report screen shows this cell
+    /// as the server sends it, so the export and the screen read the same text.
+    /// </summary>
+    public const string ReadyQuantitySeparator = " · ";
+
+    /// <summary>One unit of the shipment report's "hazır" cell: the quantity text and the unit code.</summary>
+    public static string ReadyQuantity(string quantity, string unitCode) => quantity + " " + unitCode;
 
     public static string Header(string columnId) => ColumnHeaders.TryGetValue(columnId, out var text) ? text : columnId;
 

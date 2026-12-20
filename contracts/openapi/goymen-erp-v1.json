@@ -403202,6 +403202,35 @@
           }
         }
       },
+      "SalesDraftLineReadyQuantityV1": {
+        "required": [
+          "unitId",
+          "unitCode",
+          "quantity",
+          "count"
+        ],
+        "type": "object",
+        "properties": {
+          "unitId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "unitCode": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "string"
+          },
+          "count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
       "SalesDraftLineRealizationV1": {
         "required": [
           "lineId",
@@ -403414,8 +403443,7 @@
           "remaining",
           "unmeasuredReason",
           "readyState",
-          "readyKg",
-          "readyCount"
+          "ready"
         ],
         "type": "object",
         "properties": {
@@ -403456,20 +403484,14 @@
           "readyState": {
             "type": "string"
           },
-          "readyKg": {
+          "ready": {
             "type": [
               "null",
-              "string"
-            ]
-          },
-          "readyCount": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "null",
-              "integer",
-              "string"
+              "array"
             ],
-            "format": "int32"
+            "items": {
+              "$ref": "#/components/schemas/SalesDraftLineReadyQuantityV1"
+            }
           }
         }
       },

@@ -1758,8 +1758,17 @@ public sealed partial class SalesDraftServiceTests
                 InvoiceRecords, PostedShares,
                 NoFutureAllocations ? null : FutureAllocations ?? (Allocations is null ? null : new NoFutureSupplyAllocations()),
                 FutureAllocationRelease, NoPlannedQuantities ? null : PlannedQuantities ?? new ApprovedLessShippedPlan(this), FutureDemandReduction, MarginCosts,
-                InvoicedQuantities, KilogramsPerUnit);
+                InvoicedQuantities, KilogramsPerUnit, readyAllocations: ReadyAllocations, unitIdentities: UnitIdentities);
         }
+
+        /// <summary>
+        /// S17 (Sinan, 20 Dec 2026, KARARLAR.md on claude/pano-kararlar-20261219 @ 3fa2db1f): the allocation owner's per-unit physical read
+        /// for the order's "hazır" (Inventory); null = not composed (the figure is Unavailable).
+        /// </summary>
+        public ISalesOrderAllocationReadPortV3? ReadyAllocations { get; set; }
+        /// <summary>S17: the Settings unit names of the "hazır" units (the approved catalogue by default); null = not composed.</summary>
+        public GoymenERP.Modules.Settings.Application.Contracts.V1.ISettingsUnitIdentityCatalogV1? UnitIdentities { get; set; } =
+            new GoymenERP.Modules.Settings.Application.ApprovedSettingsUnitIdentityCatalog();
 
         /// <summary>
         /// SAT-D406: the Logistics shipment-plan owner's read for the risk remainder; null = the default SYNTHETIC plan, which plans

@@ -72,7 +72,7 @@ export const REPORTING_TEXT = {
     'receivable-aging-summary': 'Açık müşteri alacakları her para birimi için ayrı toplanır; para birimleri birbirine çevrilmez ve toplanmaz.',
     'party-balances': 'Salt okunur: şirketin tüm cari hesapları (hareketi olmayanlar dahil) listelenir; tüm kayıtlı hareketlerin toplam borcu, toplam alacağı ve bakiyesi her para birimi için ayrı satırdadır. Para birimleri birbirine çevrilmez ve toplanmaz. TL karşılığı yalnız bilgi amaçlıdır: kur tarihindeki TCMB döviz satış kuruyla hesaplanır, kur yoksa boş kalır.',
     'ready-stock': 'Salt okunur: stoğu olan tüm etiketler stok pozisyon ekranının aynı kuralıyla listelenir (biten etiketler listelenmez). Her etiketin altında etkin tahsisleri ayrı satırdadır; tahsisli satırlar vurgulanır ve siparişe bağlantı verir. Adet yalnız adedi kayıtlı etiketlerde gösterilir; kilogramdan adede çevrilmez.',
-    shipments: 'Salt okunur: açık satış siparişlerinin her satırı için sipariş (onaylı) miktarı, sevk edilen ve kalan miktar açık sipariş raporunun aynı kuralıyla gösterilir; tamamen sevk edilen satırlar listelenmez. Hazır, siparişe ayrılan (tahsisli) stoktur ve kilogram olarak ayrı sütundadır; sipariş birimine çevrilmez.',
+    shipments: 'Salt okunur: açık satış siparişlerinin her satırı için sipariş (onaylı) miktarı, sevk edilen ve kalan miktar açık sipariş raporunun aynı kuralıyla gösterilir; tamamen sevk edilen satırlar listelenmez. Hazır, siparişe ayrılan (tahsisli) stoktur ve tahsisin kendi biriminde gösterilir; kg, adet ve metre yan yana ayrı yazılır, birbirine ve sipariş birimine çevrilmez, toplanmaz.',
   } as Record<string, string>,
   parameterLabels: {
     asOf: 'Ölçüm tarihi', productId: 'Ürün kimliği',
@@ -102,7 +102,7 @@ export const REPORTING_TEXT = {
     pieceState: 'Adet bilgisi', physicalPieces: 'Fiziksel adet', allocatedPieces: 'Tahsisli adet', availablePieces: 'Kullanılabilir adet',
     blockedPieces: 'Bloklu adet', demandKind: 'Tahsis türü', salesOrderId: 'Sipariş', salesOrderLineId: 'Sipariş satırı', allocationId: 'Tahsis kimliği',
     orderDate: 'Sipariş tarihi', requestedDeliveryDate: 'İstenen teslim tarihi', productCode: 'Ürün kodu', productName: 'Ürün adı',
-    remainingQuantity: 'Kalan miktar', readyKg: 'Hazır (tahsisli) kg', readyAllocationCount: 'Tahsis sayısı', readyState: 'Hazır bilgisi',
+    remainingQuantity: 'Kalan miktar', readyQuantities: 'Hazır (tahsis)', readyAllocationCount: 'Tahsis sayısı', readyState: 'Hazır bilgisi',
     awaitingAcceptanceQuantity: 'Müşteri onayı bekleyen miktar', completedWithinTolerance: 'Tolerans içinde tamamlandı', measureState: 'Ölçüm durumu',
   } as Record<string, string>,
   /** Display texts of a report's wire enum cells (report id → column id → wire value → text); unknown values show as sent. */

@@ -15,10 +15,13 @@ namespace GoymenERP.Modules.Sales.Application;
 /// the Logistics owner's batch read <see cref="ShipmentsAsync"/>, the SAT-D130 tolerance read once per business date) — the
 /// remainder the open-order report and the shipment report answer for the line. A line API-41 leaves out of the report has
 /// nothing open ("0"); a line it cannot measure carries its reason; an order outside the report's open scope has no figure.</item>
-/// <item><b>Hazır</b>: the allocation owner's active physical allocation kilograms of the line
-/// (<see cref="ISalesOrderAllocationReadPortV1"/>, validated and stated by <see cref="SalesOrderReadyAllocationV1"/> exactly as the
-/// shipment report). An order the owner cannot answer in kilograms is Unreadable; an owner that is not composed, fails or answers
-/// malformed (another company or order included) is Unavailable — never zero. The remainder stands either way.</item>
+/// <item><b>Hazır</b>: the allocation owner's active physical allocations of the line in their own unit
+/// (<see cref="ISalesOrderAllocationReadPortV3"/>, validated, named by Settings and stated by <see cref="SalesOrderReadyAllocationV1"/>
+/// exactly as the shipment report). S17 (Sinan, 20 Dec 2026, KARARLAR.md on claude/pano-kararlar-20261219 @ 3fa2db1f): "Hazır miktar
+/// tahsisin kendi birimiyle gösterilir; adet, metre ve kg ayrı kalır, birimler toplanmaz." — one entry per unit, never converted,
+/// never summed. An order the owner refuses, or whose unit Settings does not know, is Unreadable; an owner or unit catalogue that
+/// is not composed, fails or answers malformed (another company or order included) is Unavailable — never zero. The remainder
+/// stands either way.</item>
 /// <item><b>Company</b>: the order is read under the tenant filter (another company's is 404) and the owners are asked only for it;
 /// every owner read is fenced before and after (the draft read name, the same actor and company).</item>
 /// </list>
@@ -66,11 +69,13 @@ public sealed partial class SalesDraftService
                 var (remainingState, open, reason) = remaining is null
                     ? (SalesDraftShipmentRemainingStatesV1.NotOpen, null, null)
                     : remaining[line.Id];
-                var (readyState, kg, count) = readyAvailable
+                var (readyState, quantities) = readyAvailable
                     ? SalesOrderReadyAllocationV1.Line(ready, line.Id)
-                    : (SalesOrderReadyAllocationV1.Unavailable, null, null);
+                    : (SalesOrderReadyAllocationV1.Unavailable, null);
                 return new SalesDraftLineShipmentStatusV1(line.Id, line.LineNo, line.OrderUnit.UnitId, line.OrderUnit.UnitCode,
-                    remainingState, open, reason, readyState, kg, count);
+                    remainingState, open, reason, readyState,
+                    quantities?.Select(quantity => new SalesDraftLineReadyQuantityV1(quantity.UnitId, quantity.UnitCode, quantity.Quantity,
+                        quantity.Count)).ToArray());
             })]);
     }
 
@@ -119,28 +124,29 @@ public sealed partial class SalesDraftService
     }
 
     /// <summary>
-    /// The allocation owner's answer for this order under the draft read's fence: (lines, true) when read — a null line map is an
-    /// order the owner cannot answer in kilograms (Unreadable); (null, false) when the owner is not composed, fails or answers
-    /// malformed (Unavailable). Never an assumed zero.
+    /// The allocation owner's answer for this order under the draft read's fence, named by Settings: (lines, true) when read — a
+    /// null line map is an order that cannot be stated per unit (the owner refuses it, or Settings does not know one of its units:
+    /// Unreadable); (null, false) when the owner or the unit catalogue is not composed, fails or the owner answers malformed
+    /// (Unavailable). Never an assumed zero.
     /// </summary>
-    private async Task<(IReadOnlyDictionary<Guid, SalesOrderLineAllocationV1>? Lines, bool Available)> ReadyAllocationsAsync(Scope scope,
-        string? permission, SalesOrderDraft draft, CancellationToken cancellationToken)
+    private async Task<(IReadOnlyDictionary<Guid, IReadOnlyList<SalesOrderReadyQuantityV1>>? Lines, bool Available)> ReadyAllocationsAsync(
+        Scope scope, string? permission, SalesOrderDraft draft, CancellationToken cancellationToken)
     {
-        if (allocations is null)
+        if (readyAllocations is null || unitIdentities is null)
         {
             return (null, false);
         }
 
-        SalesOrderAllocationReadAnswerV1? answer;
+        SalesOrderAllocationReadAnswerV3? answer;
         try
         {
-            answer = await GuardedAsync(scope, permission, () => allocations.ReadOrderAllocationsAsync(draft.Id, cancellationToken),
+            answer = await GuardedAsync(scope, permission, () => readyAllocations.ReadOrderAllocationsAsync(draft.Id, cancellationToken),
                 cancellationToken);
         }
         catch (InvalidOperationException)
         {
-            // The owner cannot represent this order's allocations in kilograms (an active base-unit allocation): unknown, not zero.
-            // The fence already ran again after the failed read (GuardedAsync).
+            // The owner cannot state this order's allocations per line and unit: unknown, not zero. The fence already ran again
+            // after the failed read (GuardedAsync).
             return (null, true);
         }
         catch (Exception exception) when (exception is not (OperationCanceledException or SalesDraftServiceException))
@@ -148,6 +154,19 @@ public sealed partial class SalesDraftService
             return (null, false);
         }
 
-        return SalesOrderReadyAllocationV1.Lines(answer, scope.CompanyId, draft.Id) is { } lines ? (lines, true) : (null, false);
+        if (SalesOrderReadyAllocationV1.Validate(answer, scope.CompanyId, draft.Id) is not { } held)
+        {
+            return (null, false);
+        }
+
+        try
+        {
+            // The unit codes are Settings' (company-independent identities); an unknown unit leaves the order Unreadable.
+            return (await SalesOrderReadyAllocationV1.NameAsync(held, unitIdentities, cancellationToken), true);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            return (null, false);
+        }
     }
 }

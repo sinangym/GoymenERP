@@ -39,25 +39,25 @@ public sealed partial class SalesReportSqlServerRelationalAcceptanceTests
         Assert.Equal(before, await run.EffectsAsync());
         Assert.Equal(order.Version.ToString(System.Globalization.CultureInfo.InvariantCulture), status.GetProperty("draftVersion").GetString());
         var lines = status.GetProperty("lines").EnumerateArray().ToArray();
-        Assert.Equal([(1, "Measured", "2", "None", "0", 0), (2, "Measured", "3", "None", "0", 0)],
+        // S17: "hazır" is a list per unit; a line without an active allocation answers an empty list (the report's "0", none counted).
+        Assert.Equal([(1, "Measured", "2", "None", 0), (2, "Measured", "3", "None", 0)],
             lines.Select(line => (line.GetProperty("lineNo").GetInt32(), line.GetProperty("remainingState").GetString(),
-                line.GetProperty("remaining").GetString(), line.GetProperty("readyState").GetString(), line.GetProperty("readyKg").GetString(),
-                line.GetProperty("readyCount").GetInt32())));
+                line.GetProperty("remaining").GetString(), line.GetProperty("readyState").GetString(),
+                line.GetProperty("ready").GetArrayLength())));
         Assert.All(lines, line => Assert.Equal("kg", line.GetProperty("unitCode").GetString()));
 
-        // The report centre's Sevkiyat raporu rows of the same order: the same remainder and the same ready state, kg and count.
+        // The report centre's Sevkiyat raporu rows of the same order: the same remainder and the same ready state, "0" and no allocation.
         var columns = table.GetProperty("columns").EnumerateArray().Select(column => column.GetString()!).ToList();
         string? Cell(JsonElement row, string column) =>
             row[columns.IndexOf(column)] is { ValueKind: not JsonValueKind.Null } cell ? cell.GetString() : null;
         var reported = table.GetProperty("rows").EnumerateArray()
             .Where(row => Cell(row, "orderId") == order.Id.ToString("D"))
-            .Select(row => (Cell(row, "salesOrderLineId"), Cell(row, "remainingQuantity"), Cell(row, "readyState"), Cell(row, "readyKg"),
+            .Select(row => (Cell(row, "salesOrderLineId"), Cell(row, "remainingQuantity"), Cell(row, "readyState"), Cell(row, "readyQuantities"),
                 Cell(row, "readyAllocationCount")))
             .OrderBy(row => row.Item1, StringComparer.Ordinal).ToArray();
         Assert.Equal(2, reported.Length);
         Assert.Equal(reported, lines.Select(line => (line.GetProperty("lineId").GetString(), line.GetProperty("remaining").GetString(),
-                line.GetProperty("readyState").GetString(), line.GetProperty("readyKg").GetString(),
-                (string?)line.GetProperty("readyCount").GetInt32().ToString(System.Globalization.CultureInfo.InvariantCulture)))
+                line.GetProperty("readyState").GetString(), (string?)"0", (string?)"0"))
             .OrderBy(row => row.Item1, StringComparer.Ordinal).ToArray());
 
         // Company A's read-only user holds no Sales permission: 403 before anything is read.

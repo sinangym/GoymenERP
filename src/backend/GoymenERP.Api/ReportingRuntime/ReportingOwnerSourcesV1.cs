@@ -8,6 +8,7 @@ using GoymenERP.Modules.Inventory.Application;
 using GoymenERP.Modules.Reporting.Domain;
 using GoymenERP.Modules.Reporting.Infrastructure;
 using GoymenERP.Modules.Sales.Application.Contracts;
+using GoymenERP.Modules.Settings.Application.Contracts.V1;
 
 namespace GoymenERP.Api.ReportingRuntime;
 
@@ -510,13 +511,17 @@ internal sealed class ReportingInventoryReadyStockSourceV1(IServiceProvider serv
 /// <summary>
 /// YOL-D143 / S-22 (H-8, E-31): "Sevkiyat raporu". Sales answers every open order line with its own API-41 open-order computation
 /// (ordered = accepted, shipped, remaining; unmeasured lines with their reason); the allocation owner (Inventory, through the
-/// Sales-declared <see cref="ISalesOrderAllocationReadPortV1"/> — the figure the order's own source plan shows) answers the active
-/// allocation kilograms of each order line ("hazır" = siparişe ayrılan stok, #1189 7871425141 md.2); Counterparty names the customers
-/// (its authorized display read, under the actor's party read). Neither owner reads the other's tables; the join is here, by order
-/// and line. The company is checked before and after every owner call (a change is Denied). An order the allocation owner cannot
-/// answer (it refuses an order with an active base-unit allocation, which its kilogram contract cannot represent) leaves only that
-/// order's lines "Unreadable" — never zero. Any other malformed answer, or an answer for another company or order, is Unavailable;
-/// more lines than Sales reads in one run is TooManyLines (refused, never cut). A host without an owner port answers NotConnected.
+/// Sales-declared <see cref="ISalesOrderAllocationReadPortV3"/>) answers the active physical allocations of each order line in their
+/// own unit ("hazır" = siparişe ayrılan stok, #1189 7871425141 md.2), each unit named by Settings
+/// (<see cref="ISettingsUnitIdentityCatalogV1"/>); Counterparty names the customers (its authorized display read, under the actor's
+/// party read). Neither owner reads the other's tables; the join is here, by order and line. The company is checked before and after
+/// every owner call (a change is Denied). S17 (Sinan, 20 Dec 2026, KARARLAR.md on claude/pano-kararlar-20261219 @ 3fa2db1f): "Hazır
+/// miktar tahsisin kendi birimiyle gösterilir; adet, metre ve kg ayrı kalır, birimler toplanmaz." — an order with piece or metre
+/// allocations is answered in those units beside its kilograms, never converted or added. An order the allocation owner refuses, or
+/// whose unit Settings does not know, leaves only that order's lines "Unreadable" — never zero. Any other malformed answer, an
+/// answer for another company or order, or a failing unit catalogue is Unavailable; more lines than Sales reads in one run is
+/// TooManyLines (refused, never cut). A host without an owner port or the unit catalogue answers NotConnected. The shared rules are
+/// <see cref="SalesOrderReadyAllocationV1"/>, which the order's own shipment status uses too.
 /// </summary>
 internal sealed class ReportingSalesShipmentSourceV1(IServiceProvider services, ICompanyContext company, ICurrentUser user)
     : IReportingShipmentSourceV1
@@ -528,7 +533,8 @@ internal sealed class ReportingSalesShipmentSourceV1(IServiceProvider services, 
     {
         if (!Current(companyId)) return Empty(ReportingSourceOutcomeV1.Denied, companyId);
         if (services.GetService(typeof(ISalesShipmentReportReadPortV1)) is not ISalesShipmentReportReadPortV1 sales
-            || services.GetService(typeof(ISalesOrderAllocationReadPortV1)) is not ISalesOrderAllocationReadPortV1 allocations
+            || services.GetService(typeof(ISalesOrderAllocationReadPortV3)) is not ISalesOrderAllocationReadPortV3 allocations
+            || services.GetService(typeof(ISettingsUnitIdentityCatalogV1)) is not ISettingsUnitIdentityCatalogV1 units
             || services.GetService(typeof(ICounterpartyPartyDisplayBatchReadServiceV1)) is not ICounterpartyPartyDisplayBatchReadServiceV1 parties)
             return Empty(ReportingSourceOutcomeV1.NotConnected, companyId);
         var actor = user.UserId;
@@ -565,20 +571,21 @@ internal sealed class ReportingSalesShipmentSourceV1(IServiceProvider services, 
                 return Empty(ReportingSourceOutcomeV1.Unavailable, companyId);
         }
 
-        // The active allocation kilograms of each listed order, per line (one owner read per order, as the order screen reads it).
+        // The active physical allocations of each listed order, per line and unit (one owner read per order, as the order screen
+        // reads it), each unit named by Settings.
         var listed = answer.Groups.SelectMany(group => group.Lines.Select(line => (line.OrderId, line.LineId))
             .Concat(group.Unmeasured.Select(line => (line.OrderId, line.LineId)))).ToArray();
-        var ready = new Dictionary<Guid, IReadOnlyDictionary<Guid, SalesOrderLineAllocationV1>?>();
+        var ready = new Dictionary<Guid, IReadOnlyDictionary<Guid, IReadOnlyList<SalesOrderReadyQuantityV1>>?>();
         foreach (var orderId in listed.Select(line => line.OrderId).Distinct())
         {
-            SalesOrderAllocationReadAnswerV1 held;
+            SalesOrderAllocationReadAnswerV3 held;
             try
             {
                 held = await allocations.ReadOrderAllocationsAsync(orderId, cancellationToken);
             }
             catch (InvalidOperationException)
             {
-                // The owner cannot represent this order's allocations in kilograms (an active base-unit allocation): unknown, not zero.
+                // The owner cannot state this order's allocations per line and unit: unknown, not zero.
                 if (!Current(companyId)) return Empty(ReportingSourceOutcomeV1.Denied, companyId);
                 ready[orderId] = null;
                 continue;
@@ -586,9 +593,17 @@ internal sealed class ReportingSalesShipmentSourceV1(IServiceProvider services, 
 
             if (!Current(companyId)) return Empty(ReportingSourceOutcomeV1.Denied, companyId);
             // The order screen's shipment status validates the same answer with the same shared rule (H-8, #1189 7873662869).
-            if (SalesOrderReadyAllocationV1.Lines(held, companyId, orderId) is not { } lines)
+            if (SalesOrderReadyAllocationV1.Validate(held, companyId, orderId) is not { } lines)
                 return Empty(ReportingSourceOutcomeV1.Unavailable, companyId);
-            ready[orderId] = lines;
+            try
+            {
+                // Null: Settings does not know one of the units — that order's lines are Unreadable (never a guessed code).
+                ready[orderId] = await SalesOrderReadyAllocationV1.NameAsync(lines, units, cancellationToken);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                return Empty(ReportingSourceOutcomeV1.Unavailable, companyId);
+            }
         }
 
         var rows = new List<ReportingShipmentSourceLineV1>(listed.Length);
@@ -597,19 +612,19 @@ internal sealed class ReportingSalesShipmentSourceV1(IServiceProvider services, 
             var customer = names[group.PartyId];
             foreach (var line in group.Lines)
             {
-                var (state, kg, count) = Ready(ready[line.OrderId], line.LineId);
+                var (state, quantities) = Ready(ready[line.OrderId], line.LineId);
                 rows.Add(new(line.OrderId, line.DocumentNo, line.BusinessDate, line.RequestedDeliveryDate, group.PartyId, group.CompanyAccountId,
                     customer.Code, customer.LegalName, line.LineId, line.LineNo, group.ProductId, group.ProductCode, group.ProductName,
                     group.UnitCode, Measured, line.ApprovedQuantity, line.ShippedQuantity, line.RemainingQuantity, line.AwaitingAcceptanceQuantity,
-                    line.CompletedWithinTolerance, state, kg, count));
+                    line.CompletedWithinTolerance, state, quantities));
             }
 
             foreach (var line in group.Unmeasured)
             {
-                var (state, kg, count) = Ready(ready[line.OrderId], line.LineId);
+                var (state, quantities) = Ready(ready[line.OrderId], line.LineId);
                 rows.Add(new(line.OrderId, line.DocumentNo, null, null, group.PartyId, group.CompanyAccountId, customer.Code,
                     customer.LegalName, line.LineId, line.LineNo, group.ProductId, group.ProductCode, group.ProductName, group.UnitCode,
-                    line.Reason.ToString(), null, null, null, null, false, state, kg, count));
+                    line.Reason.ToString(), null, null, null, null, false, state, quantities));
             }
         }
 
@@ -618,8 +633,13 @@ internal sealed class ReportingSalesShipmentSourceV1(IServiceProvider services, 
 
     private const string Measured = "Measured";
 
-    private static (string State, string? Kg, int? Count) Ready(IReadOnlyDictionary<Guid, SalesOrderLineAllocationV1>? order, Guid lineId) =>
-        SalesOrderReadyAllocationV1.Line(order, lineId);
+    private static (string State, IReadOnlyList<ReportingShipmentReadyQuantityV1>? Ready) Ready(
+        IReadOnlyDictionary<Guid, IReadOnlyList<SalesOrderReadyQuantityV1>>? order, Guid lineId)
+    {
+        var (state, quantities) = SalesOrderReadyAllocationV1.Line(order, lineId);
+        return (state, quantities?.Select(quantity => new ReportingShipmentReadyQuantityV1(quantity.UnitCode, quantity.IsKilogram,
+            quantity.Quantity, quantity.Count)).ToArray());
+    }
 
     private bool Current(Guid companyId) => company.IsResolved && company.CompanyId == companyId;
 

@@ -478,7 +478,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Re-fingerprinted for B5a: +1 stock opening v2 SQL fact, ordinal-sorted (2ba504b4… -> 28a7a4ab…).
                 // B5 review fixes: +1 supplier-owned opening SQL fact, ordinal-sorted (28a7a4ab… -> 7d3cf981…).
                 // YOL-D144: +1 ready-stock SQL fact, ordinal-sorted (7d3cf981… -> 4171eab4…).
-                "4171eab4b4f94db9605e988aaac29d1bfd2126a9b17394a458ce719a295807cb",
+                // S17 (Sinan 20 Dec 2026, KARARLAR.md @ 3fa2db1f): +1 per-unit sales allocation read SQL fact, ordinal-sorted (4171eab4… -> 7d35ac48…).
+                "7d35ac4868dde7ef3bd460ace9b3a5cfcafc97413a7bed5f9fee3a2abc000c1e",
 
             // logistics
             // AT-053: +4 weighbridge SQL facts (81c1ff0b… -> 264898d7…).
@@ -1857,7 +1858,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // YOL-D143 (party-balances: PartyBalancesAsync + row shape check): re-fingerprinted 4b7aa9b2 -> 0217552c; .Find stays 8, ReportingDbContext result sites stay 27 (the summary items are explicit ReportingSummaryItemV1 constructions); the added code only reads through the new IReportingPartyBalanceSourceV1 port (no SaveChanges, no raw SQL).
                 // YOL-D144 (ready-stock: ReadyStockAsync + row/piece shape check): re-fingerprinted 0217552c -> 4f9f633b; .Find stays 8, ReportingDbContext result sites stay 27 (explicit ReportingSummaryItemV1 constructions); no database call added.
                 // YOL-D143 (shipments: ShipmentsAsync + line shape check): re-fingerprinted 4f9f633b -> ba5ecaf3; .Find stays 8, ReportingDbContext result sites stay 27 (explicit ReportingSummaryItemV1 constructions); the added code only reads through the new IReportingShipmentSourceV1 port (no SaveChanges, no raw SQL).
-                ["src/backend/Modules/Reporting/GoymenERP.Modules.Reporting.Infrastructure/ReportingServiceV1.cs"] = new("ba5ecaf301d072b4c151e17fbca2dfe86bf38c416b7c674ab945893b98864e7d", new Dictionary<string, int>(StringComparer.Ordinal) { [".Find"] = 8 }),
+                // S17 (Sinan 20 Dec 2026, KARARLAR.md @ 3fa2db1f: hazır per unit): the shipment "hazır" cell lists each unit apart and the line shape check reads the per-unit list; re-fingerprinted ba5ecaf3 -> aa42d871; .Find stays 8, ReportingDbContext result sites stay 27; no database call added.
+                ["src/backend/Modules/Reporting/GoymenERP.Modules.Reporting.Infrastructure/ReportingServiceV1.cs"] = new("aa42d87111f460aa0808efaba494171d1dee7828d48c59a3b2987494791083b4", new Dictionary<string, int>(StringComparer.Ordinal) { [".Find"] = 8 }),
                 // Native owner target-typed result constructions only; empty direct API set, no raw SQL/owned connection; K3 pending.
                 // Two packaged-catalog Find calls and DbException fail-closed mapping, no generic database read; K3 pending.
                 // A11: fresh authority after SaveChanges, before native commit; same two Find calls and DbCommon import.
@@ -2424,7 +2426,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Source candidate cf039b3eb: measured 134b730d -> b0f58691; semantic K3 acceptance remains pending.
                 // P2-b (YOL-D51): registers the opening batch service and forwards the opening command interface; value from guard_fingerprint.py (b0f58691 -> 408ea0d9).
                 // P2-b review fix: forwards the new opening batch service interface for the routes (408ea0d9 -> 962a9016).
-                        "962a90166c8aa48ef56c75e197008112f6382f7b55793eda1f07052630f18e40",
+                // S17 (Sinan 20 Dec 2026, KARARLAR.md @ 3fa2db1f): one scoped registration of the Sales-declared per-unit allocation read V3; provider tokens unchanged (962a9016 -> e283465e).
+                        "e283465edfd4e7ae6ca3762446fcb46df86b813e1d734d1e1b6645420ab60d6c",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["EnsureCreatedAsync"] = 1,
@@ -4046,7 +4049,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Source candidate cf039b3eb: measured ff79e120 -> 898c6efd; semantic K3 acceptance remains pending.
                         // Re-fingerprinted for KLN-D126: the customer return report read port is a DI-only registration; reviewed tokens unchanged (898c6efd… -> 8d37730c…).
                         // Re-fingerprinted for YOL-D143: the shipment report read port (the draft service) is a DI-only registration; reviewed tokens unchanged (8d37730c… -> c7d2f70e…).
-                        "c7d2f70e61df603dfb7f6e13c6be331ccf8dbbe49232828cd68fd8ff2ba4eea7",
+                        // Re-fingerprinted for S17 (Sinan 20 Dec 2026, KARARLAR.md @ 3fa2db1f): the draft service also receives the optional per-unit allocation read V3 and the Settings unit catalogue (DI-only); reviewed tokens unchanged (c7d2f70e… -> e18ce1fe…).
+                        "e18ce1feb3cc0dae27a7c0341be9136840511bb0c16af19eba5f13cda97f5ae8",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["EnsureCreatedAsync"] = 1,

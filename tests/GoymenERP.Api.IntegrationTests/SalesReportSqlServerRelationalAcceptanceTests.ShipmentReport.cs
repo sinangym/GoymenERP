@@ -80,7 +80,7 @@ public sealed partial class SalesReportSqlServerRelationalAcceptanceTests
             string? Cell(string?[] row, string column) => row[columns.IndexOf(column)];
             Assert.Equal(3, rows.Length);
             Assert.All(rows, row => Assert.Equal((customer.Code, customer.LegalName, "None", "0", "Measured"),
-                (Cell(row, "partyCode"), Cell(row, "partyName"), Cell(row, "readyState"), Cell(row, "readyKg"), Cell(row, "measureState"))));
+                (Cell(row, "partyCode"), Cell(row, "partyName"), Cell(row, "readyState"), Cell(row, "readyQuantities"), Cell(row, "measureState"))));
             // Under the signed-in reader the tolerance is readable: the same lines and figures as the HTTP open-order report for the
             // same data (one computation), in the order unit.
             var viaHttp = Assert.Single(openOrders.GetProperty("groups").EnumerateArray()).GetProperty("lines").EnumerateArray()

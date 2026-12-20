@@ -220,8 +220,10 @@ public static class ReportingCatalogV1
         // YOL-D143 / S-22 (H-8, E-31): "Sevkiyat raporu" — per open sales order line the ordered (accepted) quantity, the shipped
         // quantity and the remainder (Sales' own API-41 open-order computation, run over the whole company), and the stock
         // allocated to the line ("hazır" = siparişe ayrılan stok, #1189 7871425141 md.2; Inventory's active allocation kilograms
-        // through the Sales-declared allocation port). Order quantities stay in the order line's unit; the allocation is in kg
-        // (a separate column, never converted). Gated as the open-order report (its report read) plus the party read (the customer
+        // through the Sales-declared allocation port). Order quantities stay in the order line's unit; S17 (Sinan, 20 Dec 2026,
+        // KARARLAR.md on claude/pano-kararlar-20261219 @ 3fa2db1f: "Hazır miktar tahsisin kendi birimiyle gösterilir; adet, metre ve
+        // kg ayrı kalır, birimler toplanmaz."): the allocation is shown in its own unit(s) in one text column, each unit apart,
+        // never converted or added. Gated as the open-order report (its report read) plus the party read (the customer
         // code and name come from Counterparty). No parameter: every open line. No new permission.
         new(Shipments, "sales", [ErpPermissions.SalesReportsRead, ErpPermissions.CounterpartyPartiesRead],
         [],
@@ -234,7 +236,7 @@ public static class ReportingCatalogV1
             Col("productCode", ReportingColumnKindV1.Text), Col("productName", ReportingColumnKindV1.Text),
             Col("productId", ReportingColumnKindV1.Identifier), Col("unitCode", ReportingColumnKindV1.Text),
             Col("orderedQuantity", ReportingColumnKindV1.Number), Col("shippedQuantity", ReportingColumnKindV1.Number),
-            Col("remainingQuantity", ReportingColumnKindV1.Number), Col("readyKg", ReportingColumnKindV1.Number),
+            Col("remainingQuantity", ReportingColumnKindV1.Number), Col("readyQuantities", ReportingColumnKindV1.Text),
             Col("readyAllocationCount", ReportingColumnKindV1.Number), Col("readyState", ReportingColumnKindV1.Text),
             Col("awaitingAcceptanceQuantity", ReportingColumnKindV1.Number),
             Col("completedWithinTolerance", ReportingColumnKindV1.Flag), Col("measureState", ReportingColumnKindV1.Text),

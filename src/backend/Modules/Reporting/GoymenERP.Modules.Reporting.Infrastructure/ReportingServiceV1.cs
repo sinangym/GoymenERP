@@ -483,8 +483,10 @@ public sealed class ReportingServiceV1(
     /// remaining quantities (the API-41 open-order computation) and the stock allocated to it ("hazır", #1189 7871425141 md.2), exactly
     /// as the owners answer them. Each line's figures are checked, never recomputed: a measured line carries four non-negative
     /// invariant numbers in its order unit whose remainder is either zero or ordered − shipped (API-41's rule); an unmeasured line
-    /// carries none (its reason is shown, never zero); the allocation state agrees with its kilograms and count. Order quantities and
-    /// the allocated kilograms are never added together or converted (different units are different columns). Any malformed owner
+    /// carries none (its reason is shown, never zero); the allocation state agrees with its per-unit list. Order quantities and the
+    /// allocated quantities are never added together or converted (S17, Sinan 20 Dec 2026, KARARLAR.md on claude/pano-kararlar-20261219
+    /// @ 3fa2db1f: "Hazır miktar tahsisin kendi birimiyle gösterilir; adet, metre ve kg ayrı kalır, birimler toplanmaz." — each unit
+    /// is listed apart in the "hazır" cell and only kilograms enter the kilogram total). Any malformed owner
     /// row fails the whole report (503); more lines than one run may read is refused (never a cut list). Rows are ordered by order
     /// number, line number and line; a page is a slice of that whole list; the summary is the whole report's.
     /// </summary>
@@ -513,7 +515,8 @@ public sealed class ReportingServiceV1(
             if (line.ReadyState == ShipmentReadyAllocated)
             {
                 allocatedLines++;
-                readyKg += OwnerNumber(line.ReadyKg!);
+                // S17: the kilogram total adds kilograms only; another unit is never added to it (nor converted).
+                readyKg += line.Ready!.Where(quantity => quantity.IsKilogram).Sum(quantity => OwnerNumber(quantity.Quantity));
             }
         }
 
@@ -528,8 +531,8 @@ public sealed class ReportingServiceV1(
                 line.RequestedDeliveryDate is { } requested ? DateText(requested) : null, line.PartyCode, line.PartyName,
                 line.PartyId.ToString("D"), line.CompanyAccountId.ToString("D"), line.LineNumber.ToString(CultureInfo.InvariantCulture),
                 line.LineId.ToString("D"), line.ProductCode, line.ProductName, line.ProductId.ToString("D"), line.UnitCode,
-                Quantity(line.OrderedQuantity), Quantity(line.ShippedQuantity), Quantity(line.RemainingQuantity), Quantity(line.ReadyKg),
-                line.ReadyAllocationCount?.ToString(CultureInfo.InvariantCulture), line.ReadyState, Quantity(line.AwaitingAcceptanceQuantity),
+                Quantity(line.OrderedQuantity), Quantity(line.ShippedQuantity), Quantity(line.RemainingQuantity), ReadyText(line.Ready),
+                line.Ready?.Sum(quantity => quantity.Count).ToString(CultureInfo.InvariantCulture), line.ReadyState, Quantity(line.AwaitingAcceptanceQuantity),
                 Flag(line.CompletedWithinTolerance), line.MeasureState,
             ]).ToArray();
         var skip = (long)(page - 1) * pageSize;
@@ -544,6 +547,14 @@ public sealed class ReportingServiceV1(
 
         static string? Quantity(string? value) => value is null ? null : Number(OwnerNumber(value));
         static string Count(int value) => value.ToString(CultureInfo.InvariantCulture);
+        // S17: each unit apart ("250.5 kg · 12 adet"), in the owner's order (kilograms first); None is "0", Unreadable no figure.
+        static string? ReadyText(IReadOnlyList<ReportingShipmentReadyQuantityV1>? ready) => ready switch
+        {
+            null => null,
+            [] => "0",
+            _ => string.Join(ReportingTextsTrV1.ReadyQuantitySeparator,
+                ready.Select(quantity => ReportingTextsTrV1.ReadyQuantity(Number(OwnerNumber(quantity.Quantity)), quantity.UnitCode))),
+        };
     }
 
     private const string ShipmentMeasured = "Measured";
@@ -556,7 +567,8 @@ public sealed class ReportingServiceV1(
     /// The owners' line shape. Measured: ordered, shipped, remaining and awaiting are non-negative invariant numbers and the remainder
     /// is zero or exactly ordered − shipped (API-41: nothing open when shipped in full or completed within the tolerance); "completed
     /// within the tolerance" only with nothing remaining. Unmeasured (a known reason): no quantity and no completion. Allocated: more
-    /// than zero kilograms in at least one allocation; None: "0" in none; Unreadable: no figure.
+    /// than zero in each listed unit, held by at least one allocation (S17: per unit, never summed); None: an empty list; Unreadable: no
+    /// list.
     /// </summary>
     private static bool ShipmentLineIsWellFormed(ReportingShipmentSourceLineV1 line)
     {
@@ -581,11 +593,25 @@ public sealed class ReportingServiceV1(
 
         return measureOk && line.ReadyState switch
         {
-            ShipmentReadyAllocated => line.ReadyKg is { } kg && OwnerNumber(kg) > 0 && line.ReadyAllocationCount > 0,
-            ShipmentReadyNone => line.ReadyKg is { } kg && OwnerNumber(kg) == 0 && line.ReadyAllocationCount == 0,
-            ShipmentReadyUnreadable => line.ReadyKg is null && line.ReadyAllocationCount is null,
+            ShipmentReadyAllocated => line.Ready is { Count: > 0 } ready && ReadyIsWellFormed(ready),
+            ShipmentReadyNone => line.Ready is { Count: 0 },
+            ShipmentReadyUnreadable => line.Ready is null,
             _ => false,
         };
+    }
+
+    /// <summary>
+    /// S17: an allocated line's units — each a non-blank code listed once (one kilogram entry at most, under no other code's name),
+    /// more than zero in the unit and held by at least one allocation. Never converted or summed across units.
+    /// </summary>
+    private static bool ReadyIsWellFormed(IReadOnlyList<ReportingShipmentReadyQuantityV1> ready)
+    {
+        if (ready.Any(quantity => quantity is null || string.IsNullOrWhiteSpace(quantity.UnitCode) || quantity.UnitCode.Trim() != quantity.UnitCode
+                || quantity.Count < 1 || quantity.Quantity is null)
+            || ready.Select(quantity => quantity.UnitCode).Distinct(StringComparer.Ordinal).Count() != ready.Count
+            || ready.Count(quantity => quantity.IsKilogram) > 1)
+            return false;
+        return ready.All(quantity => OwnerNumber(quantity.Quantity) > 0);
     }
 
     private const string ReadyStockLabelRow = "Label";

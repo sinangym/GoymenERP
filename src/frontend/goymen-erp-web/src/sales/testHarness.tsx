@@ -558,7 +558,7 @@ function nothingAllocated(detail: unknown): Response {
     lines: body.lines.map((line) => ({
       lineId: line.lineId, lineNo: line.lineNo, orderUnitId: line.orderUnitId, unitCode: line.orderUnitCode ?? 'kg',
       remainingState: 'Measured', remaining: line.quantity, unmeasuredReason: null,
-      readyState: 'None', readyKg: '0', readyCount: 0,
+      readyState: 'None', ready: [],
     })),
   })
 }

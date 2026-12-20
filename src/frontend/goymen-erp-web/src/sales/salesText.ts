@@ -866,9 +866,11 @@ export const ORDER_DETAIL_TEXT = {
     shipmentNote:
       'Açık kalan ve Hazır sütunları Raporlar → Sevkiyat raporu ile aynı rakamlardır ve sunucuda hesaplanır. Açık kalan (sevk edilecek): ' +
       'açık sipariş raporunun satır için verdiği, sipariş biriminde sevk edilecek miktar; raporda açık görünmeyen satırda 0. ' +
-      'Hazır (tahsis, kg): siparişe ayrılan aktif fiziksel stok tahsisi, kilogram. Soldaki Kalan sütunu ise sipariş − net teslim edilendir.',
+      'Hazır (tahsis): siparişe ayrılan aktif fiziksel stok tahsisi, tahsisin kendi biriminde; kg, adet ve metre ayrı gösterilir, ' +
+      'birbirine çevrilmez ve toplanmaz. Soldaki Kalan sütunu ise sipariş − net teslim edilendir.',
     openRemaining: 'Açık kalan (sevk edilecek)',
-    ready: 'Hazır (tahsis, kg)',
+    /** S17 (Sinan, 20 Dec 2026, KARARLAR.md @ 3fa2db1f): hazır is shown in the allocation's own unit — the header names no unit. */
+    ready: 'Hazır (tahsis)',
     /** A measured open remainder with the line's order unit (never converted). */
     openRemainingValue: (quantity: string, unitCode: string) => `${quantity} ${unitCode}`,
     /** API-41 could not measure the line: no number, never 0. */
@@ -879,11 +881,16 @@ export const ORDER_DETAIL_TEXT = {
     },
     /** The order is outside the open-order report (not open, or never approved): nothing to ship. */
     notOpen: '—',
-    /** The active allocation kilograms and how many allocations hold them. */
-    readyValue: (kg: string, count: number) => `${kg} (${count} tahsis)`,
+    /**
+     * S17 (Sinan, 20 Dec 2026, KARARLAR.md on claude/pano-kararlar-20261219 @ 3fa2db1f): "Hazır miktar tahsisin kendi birimiyle
+     * gösterilir; adet, metre ve kg ayrı kalır, birimler toplanmaz." One unit's quantity (already in Turkish digits) with its code;
+     * the units stand side by side with the separator ("250,5 kg · 12 adet") — listed, never added.
+     */
+    readyQuantity: (quantity: string, unitCode: string) => `${quantity} ${unitCode}`,
+    readySeparator: ' · ',
     readyNone: '0',
-    /** The allocation owner cannot answer this order in kilograms (a base-unit allocation): unknown, never 0. */
-    readyUnreadable: 'Okunamadı (kg dışı tahsis)',
+    /** The allocation owner could not state this order's allocations per unit (or a unit is unknown): unknown, never 0. */
+    readyUnreadable: 'Okunamadı (tahsis birimi okunamadı)',
     /** The shipment status read failed, was refused, or its answer was malformed: unknown, never 0. */
     shipmentUnreadable: 'Okunamadı',
     shipmentLoading: 'Okunuyor…',

@@ -280,10 +280,22 @@ export const SHIPMENT_READY_STATES = ['Allocated', 'None', 'Unreadable', 'Unavai
 export type ShipmentReadyState = (typeof SHIPMENT_READY_STATES)[number]
 
 /**
+ * S17 (Sinan, 20 Dec 2026, KARARLAR.md on claude/pano-kararlar-20261219 @ 3fa2db1f): "Hazır miktar tahsisin kendi birimiyle
+ * gösterilir; adet, metre ve kg ayrı kalır, birimler toplanmaz." One unit of a line's "hazır" (`SalesDraftLineReadyQuantityV1`):
+ * the Settings unit id and code, the exact quantity in that unit (decimal text, never converted) and how many allocations hold it.
+ */
+export interface ShipmentReadyQuantity {
+  readonly unitId: string
+  readonly unitCode: string
+  readonly quantity: string
+  readonly count: number
+}
+
+/**
  * H-8 / YOL-D143 (#1189 7873662869): one line's "açık kalan" (API-41's open remainder, decimal text in the line's order unit)
- * and "hazır" (the allocation owner's active physical allocation, kg) — the same figures as Raporlar → Sevkiyat raporu.
- * `remaining` only with `Measured`; `unmeasuredReason` only with `Unmeasured`; `readyKg`/`readyCount` only with `Allocated`
- * (positive) or `None` ("0", 0).
+ * and "hazır" (the allocation owner's active physical allocations, each in its own unit) — the same figures as Raporlar → Sevkiyat
+ * raporu. `remaining` only with `Measured`; `unmeasuredReason` only with `Unmeasured`; `ready` lists one entry per unit with
+ * `Allocated` (S17: never summed across units), is empty with `None` and null otherwise.
  */
 export interface ShipmentStatusLine {
   readonly lineId: string
@@ -294,8 +306,7 @@ export interface ShipmentStatusLine {
   readonly remaining: string | null
   readonly unmeasuredReason: ShipmentUnmeasuredReason | null
   readonly readyState: ShipmentReadyState
-  readonly readyKg: string | null
-  readonly readyCount: number | null
+  readonly ready: readonly ShipmentReadyQuantity[] | null
 }
 
 export interface ShipmentStatus {
@@ -1626,7 +1637,27 @@ export function decodeDeliveryProgress(value: unknown, detail: DraftDetail): Del
 }
 
 const SHIPMENT_STATUS_LINE_KEYS = ['lineId', 'lineNo', 'orderUnitId', 'unitCode', 'remainingState', 'remaining', 'unmeasuredReason',
-  'readyState', 'readyKg', 'readyCount'] as const
+  'readyState', 'ready'] as const
+const SHIPMENT_READY_QUANTITY_KEYS = ['unitId', 'unitCode', 'quantity', 'count'] as const
+
+/**
+ * S17: an Allocated line's units, read exactly — at least one, each a unit id and a trimmed code listed once, a positive decimal
+ * text and a positive count. Null when anything else (a unit twice, zero, a number instead of text) is sent.
+ */
+function decodeReadyQuantities(value: unknown): ShipmentReadyQuantity[] | null {
+  if (!Array.isArray(value) || value.length === 0) return null
+  const ready: ShipmentReadyQuantity[] = []
+  for (const entry of value) {
+    const o = exact(entry, SHIPMENT_READY_QUANTITY_KEYS)
+    if (
+      o === null || !isRevisionId(o.unitId) || typeof o.unitCode !== 'string' || o.unitCode.trim() === '' ||
+      o.unitCode.trim() !== o.unitCode || !isRevisionDecimal(o.quantity, true) || !isCountOfLines(o.count) || o.count < 1 ||
+      ready.some((seen) => seen.unitId.toLowerCase() === (o.unitId as string).toLowerCase() || seen.unitCode === o.unitCode)
+    ) return null
+    ready.push({ unitId: o.unitId, unitCode: o.unitCode, quantity: o.quantity as string, count: o.count })
+  }
+  return ready
+}
 
 /**
  * H-8: `SalesOrderDraftShipmentStatusResponse`, read exactly — and only as the status OF `detail`: the same version, every line of
@@ -1655,16 +1686,19 @@ export function decodeShipmentStatus(value: unknown, detail: DraftDetail): Shipm
       (measured ? !isRevisionDecimal(o.remaining, false) : o.remaining !== null) ||
       (unmeasured ? !isOneOf(o.unmeasuredReason, SHIPMENT_UNMEASURED_REASONS) : o.unmeasuredReason !== null)
     ) return null
+    let ready: ShipmentReadyQuantity[] | null = null
     if (o.readyState === 'Allocated') {
-      if (!isRevisionDecimal(o.readyKg, true) || !isCountOfLines(o.readyCount) || o.readyCount < 1) return null
+      ready = decodeReadyQuantities(o.ready)
+      if (ready === null) return null
     } else if (o.readyState === 'None') {
-      if (o.readyKg !== '0' || o.readyCount !== 0) return null
-    } else if (o.readyKg !== null || o.readyCount !== null) return null
+      if (!Array.isArray(o.ready) || o.ready.length !== 0) return null
+      ready = []
+    } else if (o.ready !== null) return null
     lines.push({
       lineId: o.lineId, lineNo: o.lineNo, orderUnitId: o.orderUnitId, unitCode: o.unitCode,
       remainingState: o.remainingState, remaining: measured ? o.remaining as string : null,
       unmeasuredReason: unmeasured ? o.unmeasuredReason as ShipmentUnmeasuredReason : null,
-      readyState: o.readyState, readyKg: o.readyKg as string | null, readyCount: o.readyCount as number | null,
+      readyState: o.readyState, ready,
     })
   }
   return { draftVersion: response.draftVersion, lines }

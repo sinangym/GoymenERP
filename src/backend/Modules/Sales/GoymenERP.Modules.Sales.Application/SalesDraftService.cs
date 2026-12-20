@@ -83,7 +83,9 @@ public sealed partial class SalesDraftService(
     ISalesMarginCostReadPortV1? marginCosts = null,
     ISalesOrderInvoicedQuantityReadPortV1? invoicedQuantities = null,
     IProductTheoreticalKilogramsPerUnitReadPortV1? kilogramsPerUnitSource = null,
-    ISalesPartyRiskReadPortV2? partyRiskV2 = null) : ISalesDraftService, ISalesRequestService, ISalesQuoteService, ISalesReportService,
+    ISalesPartyRiskReadPortV2? partyRiskV2 = null,
+    ISalesOrderAllocationReadPortV3? readyAllocations = null,
+    ISettingsUnitIdentityCatalogV1? unitIdentities = null) : ISalesDraftService, ISalesRequestService, ISalesQuoteService, ISalesReportService,
     ISalesOrderCustomerAcceptanceWithSignedApprovalV1
 {
     private const int DefaultPageSize = 50;

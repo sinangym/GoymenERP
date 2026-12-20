@@ -402,7 +402,12 @@ public static class SalesModuleExtensions
         // SAT-D437 (AK-4): the Product owner's theoretical kg/unit read, pinned on piece lines at the internal approval. Absent, a
         // piece line's approval is refused (fail-closed); kilogram lines never read it.
         kilogramsPerUnitSource: serviceProvider.GetService<GoymenERP.Modules.Product.Application.Contracts.IProductTheoreticalKilogramsPerUnitReadPortV1>(),
-        partyRiskV2: serviceProvider.GetService<ISalesPartyRiskReadPortV2>());
+        partyRiskV2: serviceProvider.GetService<ISalesPartyRiskReadPortV2>(),
+        // S17 (Sinan, 20 Dec 2026, KARARLAR.md on claude/pano-kararlar-20261219 @ 3fa2db1f): "Hazır miktar tahsisin kendi birimiyle
+        // gösterilir; adet, metre ve kg ayrı kalır, birimler toplanmaz." The allocation owner's per-unit physical read (Inventory)
+        // and the Settings unit codes for the order's "hazır"; until both are composed it is "Unavailable", never zero.
+        readyAllocations: serviceProvider.GetService<ISalesOrderAllocationReadPortV3>(),
+        unitIdentities: serviceProvider.GetService<ISettingsUnitIdentityCatalogV1>());
 
     /// <summary>Applies Sales's migrations. Its foreign keys need Organization's tables first.</summary>
     public static async Task InitializeSalesModuleAsync(
