@@ -151,3 +151,9 @@ Sinan'ın kararı: işi kalmayan oturumlar kapatılsın; Orchestration ana koord
 - [K] 14.25 UTC aktarım yolu "yama mesajla" (KARARLAR eki); Finans'a iletildi.
 - [B] 14.26 UTC Finans: yama (51 KB) iki inceleme oturumuna (#1470 inceleme A ve B) gönderildi; yerel dal upstream'siz. Finans'ın "ağaç tutmazsa diff'ten statik inceleme" yedeği kaldırıldı [İ]: ağaç eşleşmeden inceleme sayılmaz. Bu kural Finans'a ve iki inceleyiciye iletildi; patch sha256 değeri istendi.
 - [B] 14.26 UTC Finans: yama sha256 9b90b644830f66115e89918363628dcaacabca9ca3d8d039c3527885af76c49e (51 168 bayt, tek parça); ağaç eşleşmezse inceleme yok kuralı inceleyicilere yazıldı.
+- [Ç]/[B] 14.28 UTC #1502 R20 ölçümü (izole sentetik SQL; taban 8b8a4e64 ve M3 e75510a2, iki ağaçta build ve test exit 0; push yok):
+  - (1) 503 hatası M3'ten veya Onaylarım'dan gelmiyor. Fark −1 olunca test verisindeki maliyetsiz giriş yüzünden bilinçli ret dönüyor (`inventory_stock_count_cost_not_calculated`). Tabanda da aynı sonuç çıkıyor.
+  - Fark +1'de iki yol da kabul ediyor, aynı anahtarla tekrar ek kayıt üretmiyor. Stok kapalıyken 423 dönüyor ve kayıt oluşmuyor.
+  - (2) 3(A) doğrulandı: Banka, Kasa veya Cari kapalıyken ters kayıt reddi doğrudan uçta geçiyor, Onaylarım'da 423 alıyor. İki yol tutarsız.
+  - (3) 3(B) çok gruplu yollar ve `party-ledger.read` için 403/423 farkı, NEEDS-SINAN 7885736810 madde 4'ün bilinen sonucu.
+  - [İ] Plan uygun bulundu. 3(A) hizalamasının yönü mevcut karar ya da README dayanağıyla kanıtlanacak; dayanak yoksa Sinan'a gelecek. 3(B) bu turda değişmeyecek.
