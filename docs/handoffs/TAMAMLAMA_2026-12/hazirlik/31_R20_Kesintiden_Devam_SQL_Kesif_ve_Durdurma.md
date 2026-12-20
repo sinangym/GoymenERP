@@ -145,3 +145,4 @@ Sinan'ın kararı: işi kalmayan oturumlar kapatılsın; Orchestration ana koord
   - Fiş kilidi (`ReceiptReusedAsync` 441–453): geri çekilen beyan fişini tutar, yeni beyanda aynı fiş reddedilir.
   - Sonuç: ikinci adımda kapalı-başarısız kalan beyanın masrafı yeniden beyan edilemez; çıkmaz. Seçenekler Sinan'a soruldu; cevap gelene dek masraf oturumu davranışı değiştirmez.
 - [İ] "Sayfalama ve GPT" oturumu arşivden çıkarıldı; salt okunur git durumu istendi. Uzak dal var; yerel iş korunmuş sayılmadı.
+- [K] 14.20 UTC Sinan: "Taslağa döndür" seçildi (KARARLAR eki); masraf oturumuna iletildi.

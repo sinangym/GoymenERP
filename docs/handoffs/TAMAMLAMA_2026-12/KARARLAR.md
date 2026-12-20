@@ -287,3 +287,7 @@ Soru koordinatör oturumundan geldi (K3-A 6430486905). Ayrıntı `hazirlik/31` �
 - #1500 CI kökü çözülür, #1503 yeniden doğrulanır; yerel yeşil tren kabulü değildir. #1439 tek işlem onayı sürer; İP-27 yedi PR tekil; O-5 başlamaz.
 - "ERP'de AI sipariş formu" oturumuna koordinatör bildirimi: AI işini yeniden başlatma izni değildir; CC-005 ve #1466'ya yeni işlem yok.
 Ayrıntı `hazirlik/31` §14; merkezi tablo `hazirlik/KOORDINASYON_DURUM.md`.
+
+### Ek — 20 Aralık 2026 ~14.20 UTC (seçenek kartı) — takılan masraf beyanının çıkışı (#1503)
+
+- "Taslağa döndür (Önerilen)": beyan sahibi ya da yetkili kişi beyanı taslağa döndürür; güncel matrisle yeniden gönderilir, onay baştan başlar; geçmiş korunur; fiş aynı beyanda kalır, 11.15.18 fiş kilidi gevşemez. Geri çekme kapanış olarak kalır.
