@@ -193,3 +193,20 @@ Kaynak: Sinan'ın R11 talimatı (doğrudan). R10'un beş kararı sürer; karar 5
 
 - `hazirlik/21` §10'daki üç soru bu kararlarla cevaplandı.
 - İşlem yok: R10/R11 kapsamında kullanılan onay 0. Bu metin hiçbir PR'a peşin onay vermez.
+
+## Onuncu karar seti (R12, 20 Aralık 2026)
+
+Kaynak: Sinan'ın R12 talimatı (doğrudan). R10 ve R11 kararları sürer. Ayrıntı: `hazirlik/23_R12_Gecici_Deneme_ve_Kararlar.md`.
+
+1. **Geçici deneme (b):** Önce #1441'in sahibi yalnız iki mimari denetim kaydını taşıyan küçük bir K3 PR açar. İki bağımsız
+   inceleme tamamlanınca tren oturumu tek bir geçici aday ve tek bir taslak PR açar ("GEÇİCİ DOĞRULAMA — BİRLEŞTİRİLMEYECEK").
+   Yalnız iki PR'ın ilk otomatik kontrolleri; tekrar yok. En erken 20 Ara 21.00 UTC. #1488, #1441'in tamamı, ücretli kaynak
+   ve birleştirme izin dışı. Geçici başarı tren veya main'e aktarılmaz.
+2. **Dilme onay kontrolü:** Gerçek süreç Slitting ve bant tanımı yoksa H sunucuda ilk onayı ve yeniden onayı durdurur.
+   Taslak kaydı ve eski kayıtların görüntülenmesi korunur. H'nin ek izni bu kontrol ve doğrudan test metinleriyle sınırlı.
+3. **İade gösterimi:** Onaylı fiziksel müşteri iadesinden sonra brüt sevk, iade, net teslim ve net açık miktar ayrı gösterilir
+   (100 sevk, 20 iade, kapatılmamış ve tolerans dışı → brüt 100, iade 20, net teslim 80, net açık 20 kg). Yeniden sevk ayrı
+   kararla başlar; iade kendiliğinden sevk talebi, talimat, tahsis veya sevk yetkisi üretmez.
+
+- `hazirlik/22` §3.3, §9.1 ve §9.5'teki deneme önerileri bu kararla cevaplandı.
+- İşlem yok: R10–R12 kapsamında kullanılan tren/main işlem onayı 0.

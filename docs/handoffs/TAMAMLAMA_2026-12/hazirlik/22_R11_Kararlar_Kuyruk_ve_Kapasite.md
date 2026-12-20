@@ -4,6 +4,8 @@ Kaynak: Sinan'ın R11 talimatı (bu oturuma 19 Ara 23.48 UTC civarı, doğrudan)
 bfe8b9c5, c8cb2b6b ve 237875ea aynı kaydın gelişimidir). Bu dosya tek R11 kaydıdır; R11 tekrar gelirse bu dosya güncellenir,
 kart, hatırlatma, onay veya uygulama tekrarı üretilmez.
 
+> **Düzeltme (20 Ara, R12):** §3.3, §9.1 ve §9.5'teki geçici deneme önerileri aynı talebin aşamalarıdır; Sinan R12'de seçenek (b)'yi onayladı (iki PR, en erken 20 Ara 21.00 UTC). Güncel kayıt `hazirlik/23`. AG-179'daki sunucu bulgusunun sahibi H oldu (R12 karar 2).
+
 Okuma anı: 19 Ara 23.50 UTC (20 Ara 02.50 TR).
 
 | Uç | Tam SHA | Not |

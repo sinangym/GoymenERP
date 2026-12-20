@@ -1,0 +1,159 @@
+# R12 — geçici deneme (b), dilme onay kontrolü, iade gösterimi (20 Aralık 2026)
+
+Kaynak: Sinan'ın R12 talimatı (doğrudan; 20 Ara ~00.37 UTC). Önceki kayıtlar `hazirlik/21` (R10), `hazirlik/22` (R11).
+`hazirlik/22` §3.3, §9.1 ve §9.5'teki deneme önerileri aynı talebin aşamalarıdır; bu kayıtla karara bağlandı. Bu dosya tek
+R12 kaydıdır; R12 tekrar gelirse yeni onay, PR, koşu, kart veya hatırlatma üretilmez.
+
+Okuma anı 20 Ara 00.41 UTC (03.41 TR):
+
+| Uç | SHA |
+|---|---|
+| main | `e0917ca4db55dbd1796c0c48115b00602cb51dc6` |
+| claude/tren-13 | `7040b66cf6d22e2faa124efeea4e60d0d8696d9d` |
+| A | `3a979c01671f88ba4f335eaa04eb07d486ee73e4` |
+| B | `4fcfa7263eddc30565e7b012856fe223e252f650` |
+| AG-179 (UX) | `6a8af55d9910…` |
+| AG-181 (UX) | `169e0e3b8bfba33d6e529c9d37711ea5241b4e6b` |
+
+## 1. Sinan'ın üç doğrudan kararı (R12)
+
+1. **Geçici deneme (b) onaylandı.** Önce #1441'in sahibi yalnız iki mimari denetim kaydı için küçük bir K3 PR açar. İki
+   bağımsız inceleme tamamlanınca tren oturumu bir geçici aday hazırlar ve tek bir taslak PR açar. Yalnız iki PR'ın ilk
+   otomatik kontrollerine izin var; tekrar yok. En erken 20 Ara 21.00 UTC (21 Ara 00.00 TR). #1488, #1441'in tamamı,
+   ücretli kaynak ve birleştirme izin dışında.
+2. **Dilme planında bant tanımı yoksa** H sunucuda ilk onayı ve yeniden onayı durdurur. Taslak kaydı ve eski kayıtların
+   görüntülenmesi korunur. H'nin ek izni bu kontrol ve doğrudan test metinleriyle sınırlı.
+3. **Onaylı fiziksel müşteri iadesinden sonra** brüt sevk, iade, net teslim ve net açık miktar ayrı gösterilir. Örnek: 100 kg
+   sipariş, 100 kg sevk, 20 kg iade; satır ayrıca kapatılmamış ve tolerans dışında → brüt 100, iade 20, net teslim 80,
+   net açık 20 kg. Yeniden sevk ayrı kararla başlar. İade kendiliğinden sevk talebi, talimat, yeni tahsis veya sevk
+   yetkisi üretmez.
+
+## 2. Geçici deneme — yetki kaydı ve durum
+
+**Durum (00.41 UTC): başlamadı.** Dondurma 20 Ara 21.00 UTC'ye kadar sürüyor. Hiçbir PR açılmadı, hiçbir dal yayımlanmadı,
+hiçbir CI tetiklenmedi.
+
+Doğrulanan girdiler (tren 7040b66c, salt okuma):
+- #1445 migration `20261215110653_AddExpensePaymentRecordApproval` trende var (migration ve Designer dosyası).
+- Beş SQL test adının her biri `FinanceExpensePaymentSqlServerRelationalAcceptanceTests.RecordFirst.cs` içinde 1 kez var,
+  `tools/relational_inventory/finance.txt` içinde 0 kez.
+
+| Adım | Yürütücü | Kapsam | Koşul | Durum |
+|---|---|---|---|---|
+| PR-1 (K3) | #1441 yazarı ("Birleşik prompt" oturumu; tek yazar) | Temiz tren tabanından dal; yalnız `PlatformTenantQueryFilterBypassGuardTests.cs` içinde iki kayıt: (1) `20261215110653_AddExpensePaymentRecordApproval` için ReviewedMigrationMutationSources `migrationBuilder.Sql`; (2) `ExpensePaymentService` FinanceDbContext sayacı 5 → 9 açıklaması. `20261215111433_AddCashTransferApprovals` taşınmaz. | ≥ 21.00 UTC; PR öncesi dal tamam, tam SHA kayıtlı | Bildirildi (00.41 UTC); başlamadı |
+| İnceleme | İki bağımsız oturum (yazar değil) | Aynı head, iki kayıt, gerçek #1445 kaynağı | Tam K3; COMMENTED/APPROVED/bağımsız kanıt ayrı | — |
+| PR-2 (taslak, geçici) | Tren oturumu (tek yürütücü) | Aynı taban + PR-1'in incelenen commit'i (ağaç/yama eşitliği) + finance.txt'e beş ad + zorunlu üretilen pinler. Açıklama "GEÇİCİ DOĞRULAMA — BİRLEŞTİRİLMEYECEK". | PR-1'in iki bağımsız incelemesi tamam; beklenen ölçüler 3126 → 3131, 2140 → 2145, 460 → 461; bilinmeyen farkta dur | Bildirildi; başlamadı |
+| Tetikleme | — | İki PR açılışının ilk doğal iş akışları (`ci.yml` pull_request; taslak istisnası yok) | Yeni push, eşitleme, yeniden açma, elle tetikleme, yeniden koşturma, üçüncü PR yok | — |
+| Kapanış | Tren | PR-2 kanıt korununca birleştirilmeden kapatılır; dal silme izni yok. PR-1'in esas işleme alınması ayrı değerlendirilir. | — | — |
+
+Makbuz alanları (her PR): açılış öncesi/sonrası tam kaynak ve hedef SHA, ağaç, kapsam, yazar, inceleyenler, UTC/TR, PR
+bağlantısı, workflow kimliği, deneme numarası, test edilen head/merge SHA, adım sonucu. PR'ın açılması, CI'nın başlaması
+ve başarıyla bitmesi ayrı olaylardır. İlk hata bağımlı atlamalardan ayrılır (sql-regression, recovery, release ayrı işler).
+
+**Geçici kanıtın çözmediği:** Başarılı olsa bile trenin kalıcı farkı eksik kalır (iki kayıt, beş ad, üretilen dosyalar).
+Bunların trene alınması ayrı R10-op önerisi olarak gelir. Geçici başarı #1488, #1441, tren, main veya üretim hatlarına
+aktarılmaz. #1488'in içerik testlerinin doğrulama yolu tren oturumundan istendi.
+
+## 3. Gerçek tren/main işlemleri
+
+**Yok.** Kullanılan işlem onayı 0. #1473 korunuyor, op-1 kapalı.
+
+main CI 50543386778: 00.41 UTC okumasında hâlâ `in_progress`; 26 iş başarılı, 3 sürüyor, başarısız yok. Run'ın
+`updated_at` değeri 22.50.40 UTC'de duruyor; iş sayıları ise ilerliyor (18/11 → 25/4 → 26/3). Takılma kanıtı yok.
+Main sonrası kontrol tamamlanmış sayılmaz.
+
+Sıradaki ilk gerçek engel: tren tabanının pin/kayıt borcu (#1445). Bu borç kapanmadan hiçbir backend PR'ının CI'sı içerik
+testlerine ulaşamıyor. Kalıcı farkın sahibi: iki guard kaydı için #1441 yazarı (K3, iki inceleme), beş ad ve pinler için
+tren oturumu (GOV-D9 tren head üretimi).
+
+Kuyruk notları (değişen):
+- #1493 `b381efb9…`: yeni uca ait iki incelemenin metninde APPROVE, GitHub durumu COMMENTED. Eski B itirazının karşılanması
+  ve bağımsızlık ayrıca doğrulanacak. Yazar sırası #1477 → #1476 → #1493, gerçek taban ve uygulama bağımlılığından ayrı
+  değerlendirilecek. `TrainCompletionHostComposition.cs` ve Inventory dosyalarının sahipleri görünmeden ilerlemez.
+- Diğer bağımlılıklar `hazirlik/22` §3.4'teki gibi; #1466/#1467 O-7, #1450–1455 F ve O-4.
+
+## 4. Dört hat ve tek Finans ekranı
+
+### 4.1 DİLME — sunucu kontrolü (Sinan kararı 2)
+
+- Yazar: **H** (sunucu tanımsız dilme onay kontrolü). AG-179'un ön yüz yazarı UX/menü kalır. Aynı dosyadaki boy kesme
+  kontrolüyle (AG-180) çakışmayı aynı yazar yönetir. İki davranış ayrı kabul örneği ve ayrı incelenebilir fark taşır. Ek
+  görev mevcut AG-179 kartına bağlandı; yeni kart yok (78 zorunlu görev).
+- Kaynak izi (R12 metni; bu oturum SlittingApproval.cs 102–105'i daha önce doğruladı): `ProductionPlan.cs` 138–143 tanımsız
+  eski planı destekliyor; `SlittingApproval.cs` 99–105 Spec yokken dönüyor; `ProductionPlan.Approve` / `Reapprove` 541 / 712;
+  `ManufacturingApiV1.cs` 636–644 ve 850–856.
+- Kural: yalnız gerçek süreç Slitting ve bant tanımı yoksa ilk veya yeniden onay reddedilir. Taslak kaydı, eski planları
+  okuma, eski onay ve geçmiş kayıt korunur. Eski tanımsız kayıt yeniden onaya gelirse aynı kontrol geçerli. Diğer süreçler
+  boş Spec ile çalışmaya devam eder. Reddedilen planda tahsis veya onay etkisi yok.
+- Sınır: yalnız bu onay yollarındaki dar denetim ve doğrudan test metinleri, H'nin dalında. Revizyonda net en değiştirme,
+  eski planı doldurma, şema, migration, yeni uç, başka süreç yok. Aynı yardımcı yöntem kayıt/önizlemede de kullanılıyorsa
+  onay taslak kaydından ayrılır. Eski taslağın tamamlanma yolu gösterilir, yoksa açık kalır.
+- Örnekler: tanım yok; tanım var net en yok; geçersiz net en; geçerli tanım; başka süreç. Brüt 1.250 / net 1.230 mm'de
+  4 × 310 ret, 3 × 410 tam sınır, 1.220 mm ikinci rulo ret. Net en yokken brüt en ikame edilmez.
+
+### 4.2 H kapasitesi (22 Aralık açılır; daha erken değil)
+
+| Gün | İş |
+|---|---|
+| 22 Ara | MRK-181 (tahsisli, kimliksiz, sayım) |
+| 23 Ara | AG-180 boy kesme + aynı onay dosyalarında dar dilme kontrolü (karar 2) |
+| 24 Ara | AG-182 TUB-004 (ayrılmış süre korunur) |
+| 25 Ara | AG-041 kalanı (PlanDetailPage.tsx, httpPort.ts) — **sığmama riski yüksek** |
+
+Dar dilme kontrolü 23 Aralık'ı aşarsa ilk kayıp AG-041 kalanıdır (plan–sipariş bağı ekranı, 4 Ocak'ta ekrandan bağ
+kurulamaz). AG-182 kaydırılmaz; yetişmezse BORU/PROFİL 4 Ocak'ta tamamen kapalı (R11 karar 2).
+
+### 4.3 Hat tablosu (25 Aralık tahmini)
+
+| Hat | Yazar | 25 Ara tahmini | Eksik kanıt | 4 Ocak'ta kapalı |
+|---|---|---|---|---|
+| DİLME | UX (ön yüz yazıldı) + H (sunucu onay kontrolü) | 23 Ara | Geçmiş test; operatör kabulü | Revizyonda net en değiştirme |
+| BOY KESME | H | 23 Ara | Geçmiş test; operatör kabulü | AG-180 yetişmezse hat |
+| BORU/PROFİL | H | 24 Ara | Geçmiş test; paket/AG-020; operatör kabulü | TUB-004 yetişmezse hattın tamamı |
+| BOYAMA | UX (form yazıldı) | Tamam (yazılmış test) | Geçmiş test; operatör kabulü | MRK-400 kısmi sonuç, fiilî fark, boyama dışı sarf, maliyet |
+
+Formun bitmesi hattın işletme kabulü değildir. Hiçbir hat iki başarılı prova, ilgili P0/P1 kapanışı ve operatör kabulü
+olmadan açılmaz.
+
+### 4.4 Tek Finans ekranı
+
+AG-181 koşulu karşılandı. Eksik: Finans'ın gönderim görev kabulü, dosya sınırı ve DBS-2/KK-2 ölçümü (20 Ara 00.41 UTC'de
+yeniden istendi). Geçici seçim DBS-2. UX'e #1478 sonrası iki Satış entegrasyon satırı için ayrıca süre ayrılır.
+#1441 → #1470 → #1479 → #1485 → #1492 bağımlılığı ve `PartyLedgerService.cs` kuralı (#1469 önce) sürer. #1492 okunan
+head `51d366a5…`.
+
+## 5. A ve O-5 R11 bulguları
+
+### 5.1 A — kalan yarış soruları
+
+A'ya iletildi (salt okuma): SalesDraftService.cs 1047 ilk okuma, SalesStore.cs 2181 AsNoTracking, SalesStore.cs 390
+izlenen okuma; ShipmentRequests 336–345 çit; FreshDecisionFence 1103–1108; 20 → 10 t / 12 t ve 30 t / 20 t → 10 t / 18 t
+zamanlamaları; terminal 409/422 ve tekrarda gereksiz RowVersion değişimi. Kabul ölçüsü: uyumsuz iki etkin sonuç birlikte
+oluşmaz, çakışan komut güncel veriyle yeniden değerlendirilir, tekrarda ikinci hareket olmaz. İki bağlantılı gerçek SQL ve
+iki bağımsız K3 inceleme sonraki aday için planlanır. Bu sorular doğrulanmış kusur değildir. ApprovedPlanExcess işletme
+kararı açık.
+
+### 5.2 O-5 R11 eşlemesi (kaynak 507943f1)
+
+Bu turda bulgu bazında kaynak doğrulaması **yapılmadı**; inceleme sahiplere salt okuma olarak iletildi ya da açılınca
+iletilecek. Kod izni yok (H'nin karar 2 izni hariç).
+
+| Kimlik | Sınıf | Tek sahip adayı | Durum |
+|---|---|---|---|
+| AG-058-48 | Yeni P1 | E (21 Ara açılır; `oturumlar/E.md` eki) | 501. sevk payı; Released ile fatura hakkı ayrımı; 499/500/501/1.001 örnekleri; HasMore'un ölçülemez yaptığı iki sonuç |
+| AG-058-49 | Yeni P2 | Kural Sinan karar 3; uygulama: UX (#1478/#1484 metinleri) | Brüt/iade/net teslim/net açık ayrı adlar; "kalan" etiketi birleştirilmez |
+| AG-058-50 | Yeni P2 | G (Satın alma, 22 Ara açılır) | Approved 4 → kayıp yanıt → Rejected 5 → aynı anahtarla tekrar; tekrar tanınmalı, güncel ret korunmalı |
+| AG-058-41 | P1 | A (salt okuma iletildi) | 100/40/60 → 80: 20 bırak; iptal: 60; karma 10 + 50 → 10 + 30 |
+| AG-058-44 | P1 | E | P pasif / Q halef; yeni P işlemi reddedilir, Q gösterilir, otomatik aktarım yok |
+| AG-059-02 | — | Finans (salt okuma iletildi) | 1.000 − 400 − 100 = 500; tam iade tersinde 600 |
+| AG-058-13 | — | Platform/sözleşme | 34 + 30 + 17 anahtar çakışmıyor: 48 GET + 33 POST = 81; çalışma zamanı hatası kanıtlanmış sayılmaz |
+
+Sayımlar ayrı: sicil 19 P1 + 32 P2 + 6 öneri = 57; sözleşme 1.107 işlem; eşlenebilir 722 (551 + 113 + 58); geçmiş dâhil
+722–887, kalan 220–385 (devralınan aralık; O-5 kesin sonuç vermeden değişmez). R11'in 22 tekrarı ve 19 sınırlı kontrolü
+eklenmedi. O-5'e görev yok.
+
+## 6. Sınırlar
+
+§2'deki dar istisna dışında yeni çalıştırma izni yok: yerel derleme, tsc, lint, test, elle CI, SQL, migration, ücretli iş,
+fiilî yazıcı, rol atama, silme, haricî bildirim, canlı işletim yok. O-8 eksikleri (sabit aday, ayrılmış DB, yürütücü,
+bağımsız onaylayan, yedek/geri yükleme) değişmedi. MRK-246/257/043/399, mali müşavir kararı ve gerçek veri kısıtı sürer.
