@@ -4,7 +4,7 @@ namespace GoymenERP.Modules.Organization.Infrastructure.Persistence;
 
 /// <summary>
 /// The module default of <see cref="IOrganizationFixedAssetMoneySourceV1"/>: no money profile source is wired, so every
-/// amount is unavailable (503, fail closed, nothing stored). The host replaces it with the Settings money profile adapter.
+/// amount is unavailable (fail closed: the 409 money-profile refusal, not stored under the key). The host replaces it with the Settings money profile adapter.
 /// </summary>
 internal sealed class UnavailableOrganizationFixedAssetMoneySourceV1 : IOrganizationFixedAssetMoneySourceV1
 {

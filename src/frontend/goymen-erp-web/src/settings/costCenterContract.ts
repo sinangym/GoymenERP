@@ -23,6 +23,22 @@ export function costCenterVersionsPath(costCenterId: string): string {
 export const COST_CENTER_LEVEL = { department: 'Department', line: 'Line' } as const
 export type CostCenterLevel = (typeof COST_CENTER_LEVEL)[keyof typeof COST_CENTER_LEVEL]
 
+/** FNS-D145: the seven department kinds (`SettingsCostCenterDepartmentKindsV1.All`); a line carries none of its own. */
+export const COST_CENTER_DEPARTMENT_KINDS = [
+  'Production',
+  'Warehouse',
+  'Sales',
+  'Purchasing',
+  'FinanceAccounting',
+  'Management',
+  'Maintenance',
+] as const
+export type CostCenterDepartmentKind = (typeof COST_CENTER_DEPARTMENT_KINDS)[number]
+
+export function isCostCenterDepartmentKind(value: unknown): value is CostCenterDepartmentKind {
+  return typeof value === 'string' && (COST_CENTER_DEPARTMENT_KINDS as readonly string[]).includes(value)
+}
+
 /** The stable problem codes the screen distinguishes (`SettingsCostCenterProblemCodesV1`); others are a generic refusal. */
 export const COST_CENTER_PROBLEM = {
   requestInvalid: 'settings_cost_center_request_invalid',
@@ -50,6 +66,8 @@ export const COST_CENTER_INPUT = REFERENCE_LIST_INPUT
 export interface CostCenter {
   readonly id: string
   readonly level: CostCenterLevel
+  /** One of the seven kinds for a department; null for a line. */
+  readonly departmentKind: CostCenterDepartmentKind | null
   /** Null for a department; the department's id for a line. */
   readonly parentId: string | null
   readonly code: string
@@ -67,6 +85,7 @@ export interface CostCenterListView {
 
 export interface CreateCostCenterBody {
   readonly level: CostCenterLevel
+  readonly departmentKind: CostCenterDepartmentKind | null
   readonly parentId: string | null
   readonly code: string
   readonly name: string
@@ -84,7 +103,7 @@ const POSITIVE_VERSION = /^[1-9][0-9]*$/
 const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/
 const INSTANT_MAXIMUM_LENGTH = 64
 
-const ROW_FIELDS = ['id', 'level', 'parentId', 'code', 'name', 'active', 'version', 'recordedBy', 'recordedAtUtc'] as const
+const ROW_FIELDS = ['id', 'level', 'departmentKind', 'parentId', 'code', 'name', 'active', 'version', 'recordedBy', 'recordedAtUtc'] as const
 const VIEW_FIELDS = ['costCenters'] as const
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -108,16 +127,18 @@ function isInstant(value: unknown): value is string {
 
 function decodeRow(raw: unknown): CostCenter | null {
   if (!isRecord(raw) || !hasExactKeys(raw, ROW_FIELDS)) return null
-  const { id, level, parentId, code, name, active, version, recordedBy, recordedAtUtc } = raw
+  const { id, level, departmentKind, parentId, code, name, active, version, recordedBy, recordedAtUtc } = raw
   if (!isGuid(id) || !isReferenceListCode(code)) return null
   if (level !== COST_CENTER_LEVEL.department && level !== COST_CENTER_LEVEL.line) return null
   if (level === COST_CENTER_LEVEL.department ? parentId !== null : !isGuid(parentId)) return null
+  if (level === COST_CENTER_LEVEL.department ? !isCostCenterDepartmentKind(departmentKind) : departmentKind !== null) return null
   if (typeof name !== 'string' || normalizeReferenceListName(name) !== name) return null
   if (typeof active !== 'boolean' || typeof version !== 'string' || !POSITIVE_VERSION.test(version)) return null
   if (typeof recordedBy !== 'string' || recordedBy.trim().length === 0 || !isInstant(recordedAtUtc)) return null
   return {
     id: id.toLowerCase(),
     level,
+    departmentKind: isCostCenterDepartmentKind(departmentKind) ? departmentKind : null,
     parentId: typeof parentId === 'string' ? parentId.toLowerCase() : null,
     code,
     name,

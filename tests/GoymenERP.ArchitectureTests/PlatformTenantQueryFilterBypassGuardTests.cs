@@ -617,7 +617,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // E-35 (FNS-D209): +1 cash receipt/cash voucher series SQL fact, ordinal-sorted (24f67b28 -> 762dbdbd).
                 // İP-15 (FNS-D145): +3 Settings cost center SQL facts (two levels and lifecycle; migration Down guard; cross-company parent FK), ordinal sorted (762dbdbd… -> 56818ef3…).
                 // İP-15 (FNS-D152): +1 Settings fixed asset class SQL fact (own permission; migration Down guard), ordinal sorted (56818ef3… -> 2bbe9b36…).
-                "2bbe9b367e08e08a7922b9c4fffdd59fa6f23a82ea2ad3c2511f9bdba771f65c",
+                // K3-REVIEW-A P2-1 (#1471): +1 cost center lock-wait SQL fact, merged from claude/ip15-masraf-merkezi, ordinal sorted (2bbe9b36… -> b004326e…).
+                "b004326eb82e0ff6613629962318bb9c8fbacfc3f707eb4967e6de69eca1cf5e",
 
             // product
             // DEC-CAR-003: +4 ProductDeactivationSqlServerRelationalAcceptanceTests facts (d7dbec7f… -> ddeead62…).
@@ -3332,7 +3333,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 ["src/backend/Modules/Settings/GoymenERP.Modules.Settings.Infrastructure/"
                  + "Persistence/SettingsCostCenterAdministration.cs"] =
                     new(
-                        "9eedcd50257e18cdd3342dc04e57cbcd7457b2bc4a5e6ca420688b5822eed76e",
+                        // K3-REVIEW-A P2-1 (#1471): the department-state commands run in one transaction under CostCenterDepartmentLock
+                        // (fixed sp_getapplock, parameters only); FNS-D145 department kind; SqlClient use unchanged (9eedcd50 -> abdb2705).
+                        "abdb2705cb8532e6acdff4dadff4ed499ce3d220506e3a30c07df24d7db6b9b1",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                         ["Microsoft.Data.SqlClient"] = 1
@@ -7634,7 +7637,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // İP-15 (FNS-D145): pure DDL Up (two cost center tables); the Down refuses (52610, used by no other migration)
                 // while any cost center exists (forward fix). One SQL call.
                 ["src/backend/Modules/Settings/GoymenERP.Modules.Settings.Infrastructure/Persistence/Migrations/20261219172444_AddCostCenters.cs"] =
-                    new("c1964a9fe7168a76d250788b90ae62ca790cb851adb214e2916bd8db78ded666", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
+                    new("6aa62a76ab6a12b0114f6009c5f6f5ea178f70ce404e4d08426c568bdc26e6a0", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // İP-15 (FNS-D152): widens the reference list kind check with FixedAssetClass; the Down refuses (52611, used by no
                 // other migration) while a fixed asset class entry exists (forward fix). One SQL call.
                 ["src/backend/Modules/Settings/GoymenERP.Modules.Settings.Infrastructure/Persistence/Migrations/20261219182434_AddFixedAssetClassReferenceList.cs"] =

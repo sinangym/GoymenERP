@@ -18,6 +18,15 @@ public sealed partial class SettingsDbContext
         "([Level] = '" + SettingsCostCenterLevelsV1.DepartmentCode + "' AND [ParentEntryId] IS NULL) OR ([Level] = '"
         + SettingsCostCenterLevelsV1.LineCode + "' AND [ParentEntryId] IS NOT NULL AND [ParentEntryId] <> [EntryId])";
 
+    /// <summary>
+    /// A department carries one of the seven FNS-D145 kinds; a line carries none (it is its department's). The explicit
+    /// <c>IS NOT NULL</c> matters: a CHECK passes when its predicate is UNKNOWN, and <c>NULL IN (…)</c> is UNKNOWN.
+    /// </summary>
+    internal static readonly string CostCenterDepartmentKindCheck =
+        "([Level] = '" + SettingsCostCenterLevelsV1.DepartmentCode + "' AND [DepartmentKind] IS NOT NULL AND [DepartmentKind] IN ("
+        + string.Join(",", SettingsCostCenterDepartmentKindsV1.All.Select(kind => "'" + kind + "'")) + ")) OR ([Level] = '"
+        + SettingsCostCenterLevelsV1.LineCode + "' AND [DepartmentKind] IS NULL)";
+
     internal DbSet<CostCenterRow> CostCenters => Set<CostCenterRow>();
 
     internal DbSet<CostCenterVersionRow> CostCenterVersions => Set<CostCenterVersionRow>();
@@ -34,6 +43,7 @@ public sealed partial class SettingsDbContext
                 $"[CompanyId] <> {emptyGuid} AND [EntryId] <> {emptyGuid}");
             table.HasCheckConstraint("CK_SettingsCostCenters_Level", CostCenterLevelCheck);
             table.HasCheckConstraint("CK_SettingsCostCenters_Parent", CostCenterParentCheck);
+            table.HasCheckConstraint("CK_SettingsCostCenters_DepartmentKind", CostCenterDepartmentKindCheck);
             table.HasCheckConstraint("CK_SettingsCostCenters_Code", ReferenceListCodeCheck);
             table.HasCheckConstraint("CK_SettingsCostCenters_Created", "LEN(LTRIM(RTRIM([CreatedBy]))) > 0");
         });
@@ -41,6 +51,7 @@ public sealed partial class SettingsDbContext
         entry.HasIndex(x => new { x.CompanyId, x.Code }).IsUnique();
         entry.HasIndex(x => new { x.CompanyId, x.ParentEntryId });
         entry.Property(x => x.Level).HasMaxLength(16).IsUnicode(false).UseCollation(binaryCollation);
+        entry.Property(x => x.DepartmentKind).HasMaxLength(32).IsUnicode(false).UseCollation(binaryCollation);
         entry.Property(x => x.Code).HasMaxLength(SettingsReferenceListInputLimitsV1.CodeMaximumLength).IsUnicode(false)
             .UseCollation(binaryCollation);
         entry.Property(x => x.CreatedBy).HasMaxLength(128);
