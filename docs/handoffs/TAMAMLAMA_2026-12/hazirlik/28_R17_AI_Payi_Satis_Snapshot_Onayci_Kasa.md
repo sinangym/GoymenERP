@@ -111,3 +111,17 @@ baskı sınırları). Alındı teyitleri §5'e eklenecek.
   (SubmittedBy saklanmıyor). Bugünkü tüm yollar domain'den geçiyor; açık veri korumasında. Öneri: kısıtı eşdeğerliğe çevirmek
   (Delta>0 ⇒ iki kanıt dolu ve onaylayan ≠ RecordedBy; Delta<0 ⇒ ikisi NULL) — henüz uygulanmamış aynı migration'ın gövdesinde;
   isteğe bağlı CoveredBySubmitter sütunu yeni şema kararı. **Sinan'a soruldu.**
+
+### 12.25 UTC — tren yerel kanıtı (karar 3; çalışılan SHA `3b057dd98fdb089e7dd7bd6ecf1122dd4ef34de7` = 7040b66c + A + E)
+
+1. `python3 -I -S -B tools/generate_recovery_surface_inventory.py --repository-root . --source-commit 3b057dd9…` → exit 0.
+2. `print_recovery_actuals.py` → tüm satırlar ok, DRIFT yok: riskli 2.145 / ada5539b, DbContext 21, migration 461 / 6497982c, audit 50.
+3. `run_unittest_shards.py --start-dir tests/recovery_surface_inventory --shards 4` → exit 0, 51 test.
+4. `run_unittest_shards.py --start-dir tests/release_manifest --shards 4` → exit 0, 16 test.
+5. `verify_rcsi_relational_acceptance.py` yüklemesi → BROAD_INVENTORY_ERROR=None, BROAD_DISCOVERY_COUNT=3.131.
+
+- #1441 yazarı B/C'yi aynı tabanda yalnız yerel hazırladı: uç `d730abb3aa95e40625675afe24b1b036668c0a42`, ağaç
+  `6f8233d0fe5f61792e4e0d96ecd51e7a4659068b` (70de79aa → b6823d18 → d730abb3). ArchitectureTests 421/424; kalan 3 yalnız AI (D payı).
+  Guard'daki finance.txt özeti (:418) 919ab6da → 258c22c9 Finans kısmında güncellenecek.
+- Yayım planı: 21.00 UTC sonrası tren A+E'yi `claude/tren-13-k3-1445-aday`'a yayımlar ve uç/ağaç SHA'sını yazar; #1441 yazarı B/C'yi o
+  uca cherry-pick edip push eder; sonra #1465 sahibi. Hiçbiri henüz uzakta değil; inceleme 0/2.
