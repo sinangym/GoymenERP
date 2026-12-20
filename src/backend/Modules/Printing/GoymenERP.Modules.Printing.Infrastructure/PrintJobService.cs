@@ -351,6 +351,7 @@ public sealed class PrintJobService(
             || !Text(request.CorrelationId, MaximumCorrelationLength) || request.CausationId is { Length: > MaximumCorrelationLength })
             throw new InvalidOperationException("Baskı durdurma isteği geçersiz veya şirket bağlamı dışında.");
         var companyId = request.CompanyId;
+        DropStaleTracking();
         var rows = await database.Jobs.Where(job => job.SourceKind == request.SourceKind && job.SourceId == request.SourceId
             && job.Origin == (int)PrintJobOrigin.Automatic && job.Status == (int)PrintJobStatus.Queued).ToListAsync(cancellationToken);
         Fence(companyId);
@@ -502,6 +503,7 @@ public sealed class PrintJobService(
         var companyId = companyContext.CompanyId;
 
         // 1. Claim: only a queued, unclaimed job; the expected version makes a second dispatcher lose here.
+        DropStaleTracking();
         var row = await database.Jobs.SingleOrDefaultAsync(job => job.Id == jobId, cancellationToken);
         Fence(companyId);
         if (row is null || row.Status != (int)PrintJobStatus.Queued || row.DispatchClaimedAtUtc is not null)
@@ -780,6 +782,16 @@ public sealed class PrintJobService(
     {
         if (!companyContext.IsResolved || companyId == Guid.Empty || companyContext.CompanyId != companyId)
             throw new InvalidOperationException("Baskı kaydının şirket bağlamı değişti.");
+    }
+
+    /// <summary>
+    /// Claim and cancel decisions must read the job as stored NOW. A tracked row from an earlier step of the same scope
+    /// (e.g. the intake's insert) would answer from memory and miss another dispatcher's claim. With nothing pending,
+    /// the tracker is cleared so the next query reads fresh; pending work of the caller is never discarded.
+    /// </summary>
+    private void DropStaleTracking()
+    {
+        if (!database.ChangeTracker.HasChanges()) database.ChangeTracker.Clear();
     }
 
     private void Reset()

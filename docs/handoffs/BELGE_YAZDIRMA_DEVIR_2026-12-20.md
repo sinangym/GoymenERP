@@ -215,5 +215,21 @@ Her satırın tek yazarı vardır; satırlar bu sırayla uygulanır (öncekinin 
 - ADR-PRT-002: Finance yazarı "Finans (FX/DBS/kart) oturumu — atandı, kabul ve yazma onayı bekliyor"; R9 bölümü.
 - Derlenmedi/çalıştırılmadı; `Metadata` importu dahil sonraki tek çalıştırma talebine (tüm Printing birim testleri) girer.
 
+## Yerel derleme ve test kaydı (R16, karar 3; 20 Aralık) — izole konteyner, sentetik veri
+Araç: .NET SDK 10.0.300 (`dotnet-install --jsonfile global.json`, `$HOME/.dotnet`); ön yüz `npm ci`. Gerçek SQL: **atlandı** —
+Printing için gerçek SQL olgusu henüz yazılmadı; izole DB kullanılmadı.
+
+| # | SHA | Kapsam | Komut | Exit | Geçen / kalan / atlanan |
+|---|---|---|---|---|---|
+| 1 | `4fcfa726` | Printing birim (tamamı) | `dotnet test tests/GoymenERP.Printing.UnitTests/GoymenERP.Printing.UnitTests.csproj` | 1 | 89 / 2 / 0 |
+| 2 (düzeltilmiş tekrar) | çalışma ağacı = `4fcfa726` + `PrintJobService.DropStaleTracking` | aynı | aynı | 0 | 91 / 0 / 0 |
+| 3 | `4fcfa726` | `FinanceReceiptDocumentOutboxV1Tests` | `dotnet test tests/GoymenERP.Finance.UnitTests/GoymenERP.Finance.UnitTests.csproj --filter "FullyQualifiedName~FinanceReceiptDocumentOutboxV1Tests"` | 0 | 10 / 0 / 0 |
+| 4 | `4fcfa726` | print Vitest | `npm ci` (exit 0); `npx vitest run src/print` | 0 | 19 / 0 / 0 (2 dosya) |
+
+Koşu 1'deki iki hata (`A_claimed_dispatch_is_not_stopped_its_trace_stays`, `Guarantee_4_…`): aynı DbContext kapsamında
+izlenen eski satır, başka bağlamın sahiplenmesini görmüyordu; iptal sahiplenilmiş işi iptal edilebilir sanıp kaydetmede
+eşzamanlılık hatası aldı. Düzeltme (kod; test beklentisi değişmedi): iptal ve gönderim sahiplenmesi, bekleyen değişiklik
+yoksa okumadan önce izleyiciyi boşaltıp taze okur (`DropStaleTracking`). Bu commit'in SHA'sı koordinatöre bildirilir.
+
 ## NEEDS-SINAN
 - Yok (R6, R7, R8 cevaplandı). Açık: Finans (FX/DBS/kart) oturumunun kabulü ve yazma onayı (koordinatör), OPEN-PRINT-01/02/04/06 (ADR-PRT-001).
