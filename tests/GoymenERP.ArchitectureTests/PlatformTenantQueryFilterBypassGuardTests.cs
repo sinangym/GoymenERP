@@ -422,7 +422,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // FNS-D214 review: +1 cash receipt SQL fact (day covered, latest balance short), ordinal-sorted (45c4b688 -> 919ab6da).
                 // İP-15 expense claim (3a-1): +4 SQL facts (lifecycle + Down guard 52614, own/manage, refusals, idempotency),
                 // ordinal-sorted; actual SQL run locally (919ab6da -> dec07581).
-                "dec075813adfbc4bf5b6286e68391e70ff608f0445fa9fc71c2a9405f4b2a7a3",
+                // İP-15 expense claim decision (3a-2): +2 SQL facts (maker≠checker + Down guard 52615, matrix steps), ordinal-sorted;
+                // actual SQL run locally (dec07581 -> cf17f1ce).
+                "cf17f1ce2ae12dc8c3fac6257a353ca6ca96d1603411eea16e7a2de16ee67070",
 
             // identity
             // SY-01/SY-02: +2 IdentityAccessViewSqlServerRelationalAcceptanceTests facts (b159330c… -> a521143a…).
@@ -1218,7 +1220,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
             // E-35 #1414 review: comment-only (the rejection's row holds the rejecter and reason) (ddbe0b6e -> f2c95a6f).
             // İP-15 expense claim (3a-1): ConfigureExpenseClaims call, GuardExpenseClaims call and the claim's allowed fields in
             // the immutability guard (f2c95a6f -> 65d9f46a).
-            "65d9f46a82d8a21f8793fd57800326b0461631ea346ac864ae4ba6dc91f4356d",
+            // İP-15 3a-2: the claim's decision fields in the immutability guard's allowed list (65d9f46a -> 85a9d789).
+            "85a9d789727248884f59e9ff67427639824fa223f9ca7c75c306ada13ec1a2fb",
             // ACC-3 (#298): company-scoped like Organization; every tenant row and AuditEvent
             // carries the CompanyId filter. A standard entry, not an exception.
             // Re-measured for ACC-V0a: the ADR-011 command log (Commands) is mapped here, company-scoped with the
@@ -1845,7 +1848,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // tren-8 combined tree (FinanceSales closure source): re-fingerprinted on the train head (13532be0 -> b3e2565f).
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinancePartyBalanceTransferServiceV1.cs"] = new("b3e2565f13a9056a4fdc8a443473b267cdf262c08833e28c845ed06172a4d242", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // İP-15 expense claim: native owner target-typed DTO sites only; no executable direct database API.
-                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceExpenseClaimServiceV1.cs"] = new("71cb39bd4b4927d23e42c171acd547080ed4b386de07e1f86f08676b803c74a7", new Dictionary<string, int>(StringComparer.Ordinal)),
+                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceExpenseClaimServiceV1.cs"] = new("5d6a92b1128e83d584d99db094f7f2dc315a55bf63302a8e3e92b55e7ce4f815", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
                 ["src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/WorkInbox/AccountingPeriodReopeningWorkInboxSourceV1.cs"] = new("aabfa1f71cb325b3f669c3754b0cdf2022a8d5aa172dbfc05ff6b60e7e21f1a3", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
@@ -7412,6 +7415,10 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // instrument exists, then restores the previous check text (forward fix). One SQL call, no data rewrite.
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261214113014_AddReopenedReceivableInstrumentSettlement.cs"] =
                     new("e5e2726135e9e4bda9d7a962f46abfb688fb5de0d59b8229878fefba860b29c5", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
+                // İP-15 3a-2: the claim decision columns and checks; the Down refuses (52615, used by no other migration) while a
+                // decision exists (forward fix). Up is pure DDL.
+                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261220111830_AddExpenseClaimApproval.cs"] =
+                    new("c24d7dfb556ed779ef596fffb1c512851767ad36ee5d05fb66bc137a9d7e9ff4", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // İP-15 (Sinan #1189 7874130749): expense claims, lines and command receipts; the Down refuses (52614, used by no
                 // other migration) while a claim or a command receipt exists (forward fix). Up is pure DDL.
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261220093237_AddExpenseClaims.cs"] =

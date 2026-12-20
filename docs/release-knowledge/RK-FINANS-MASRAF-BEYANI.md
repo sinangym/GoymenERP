@@ -22,5 +22,11 @@ Bu kayıt girilmeden tutar kabul edilmez; sistem kendisi bir değer seçmez.
 
 `finance.expense-claims.submit-own` iznine sahip kişi yalnız kendi ERP kullanıcısına bağlı çalışan adına beyan girer
 ve yalnız kendi beyanlarını görür. `finance.expense-claims.manage` iznine sahip finans sorumlusu, çalışan listesindeki
-her aktif çalışan adına beyan girer ve bütün beyanları görür. Bu izinler hiçbir role hazır verilmez. Onay adımı ve
-ödemeye hazır olma ayrı bir sürümde gelir.
+her aktif çalışan adına beyan girer ve bütün beyanları görür. Bu izinler hiçbir role hazır verilmez.
+
+Gönderilen beyan Onaylarım'da `finance.expense-claims.approve` iznine sahip bir kişi tarafından onaylanır veya
+gerekçeyle reddedilir. Beyanın çalışanının ERP kullanıcısı, beyanı giren, taslağı düzelten, gönderen ve ikinci adımda
+ilk onaylayan onaylayamaz. İkinci onay gerekip gerekmediği Ayarlar > Finans politikaları onay matrisindeki "Masraf beyanı
+onayı" kurallarından gelir: beyan toplamı bir adım kuralının eşiğine ulaşırsa (eşik dahil) o adım kuralın rolüyle
+onaylanır. Matris girilmemişse tek onay yeterlidir; matris okunamazsa onay verilmez. Onaylanan beyan "Ödemeye hazır"
+olur. İlk onaydan sonra ikinci onay beklenirken beyan geri çekilebilir; ödemeye hazır beyan geri çekilmez.

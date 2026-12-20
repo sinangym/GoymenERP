@@ -3,7 +3,7 @@
  "schema": "contracts/ai/release-knowledge-v1.schema.json",
  "generator": "tools/generate_ai_release_knowledge.py",
  "source_root": "docs/release-knowledge",
- "source_set_sha256": "ec94c34455a267551a797e276ee17c5173e73bb996888b1c56a1e63bba66ab3d",
+ "source_set_sha256": "b55322a41adbfd0e5adfa8178208bfb7b06d658b60ef2943cf94e4b2a7010a43",
  "sources": [
   {
    "path": "docs/release-knowledge/RK-AI-BELGEDEN-TASLAK-DIS-MODEL.md",
@@ -27,7 +27,7 @@
   },
   {
    "path": "docs/release-knowledge/RK-FINANS-MASRAF-BEYANI.md",
-   "sha256": "0cfaa81b1f099dfd0a009ca71e0227dad9bfb1757159f6cc216438b382b295ff"
+   "sha256": "51434beb6126f68d34a1a036185b352488d8cf7c90aeffa6e519bc482c561719"
   },
   {
    "path": "docs/release-knowledge/RK-FINANS-MASRAF-ODEMESI-DORT-GOZ.md",
@@ -122,7 +122,7 @@
   {
    "id": "RK-FINANS-MASRAF-BEYANI",
    "title": "Masraf beyanı: taslak, satırlar, fiş, gönderme ve geri çekme",
-   "text": "Finans > Masraf beyanlarım ekranında çalışan, işletme adına yaptığı harcamayı beyan eder. Beyan bir çalışana bağlıdır ve bir para biriminde girilir. Her satırda masraf kalemi, hat/tesis düzeyindeki masraf merkezi, harcama tarihi, tutar ve açıklama bulunur. Bölüm düzeyindeki masraf merkezi satırda seçilemez; bölüm toplamı hatlardan çıkar.\n\nBeyan önce taslak olarak kaydedilir. Fiş veya fatura, kaydedilmiş taslağın belgeler bölümüne yüklenir ve satıra bağlanır. Taslak gönderilmeden önce her satırda fiş bulunmalıdır; sistem gönderirken her fişi yeniden denetler. Gönderilen beyan değiştirilemez; gerekçe yazılarak geri çekilebilir. Taslak da gerekçeyle geri çekilebilir. Beyan silinmez. Her kayıt yeni sürüm olarak tutulur ve denetim kaydına geçer; aynı işlem tekrar gönderilirse ikinci kayıt oluşmaz.\n\nTutarın kaç ondalık basamakla girileceği Ayarlar > Para profilleri ekranındaki \"Masraf beyanı tutarı\" kaydından gelir. Bu kayıt girilmeden tutar kabul edilmez; sistem kendisi bir değer seçmez.\n\n`finance.expense-claims.submit-own` iznine sahip kişi yalnız kendi ERP kullanıcısına bağlı çalışan adına beyan girer ve yalnız kendi beyanlarını görür. `finance.expense-claims.manage` iznine sahip finans sorumlusu, çalışan listesindeki her aktif çalışan adına beyan girer ve bütün beyanları görür. Bu izinler hiçbir role hazır verilmez. Onay adımı ve ödemeye hazır olma ayrı bir sürümde gelir.",
+   "text": "Finans > Masraf beyanlarım ekranında çalışan, işletme adına yaptığı harcamayı beyan eder. Beyan bir çalışana bağlıdır ve bir para biriminde girilir. Her satırda masraf kalemi, hat/tesis düzeyindeki masraf merkezi, harcama tarihi, tutar ve açıklama bulunur. Bölüm düzeyindeki masraf merkezi satırda seçilemez; bölüm toplamı hatlardan çıkar.\n\nBeyan önce taslak olarak kaydedilir. Fiş veya fatura, kaydedilmiş taslağın belgeler bölümüne yüklenir ve satıra bağlanır. Taslak gönderilmeden önce her satırda fiş bulunmalıdır; sistem gönderirken her fişi yeniden denetler. Gönderilen beyan değiştirilemez; gerekçe yazılarak geri çekilebilir. Taslak da gerekçeyle geri çekilebilir. Beyan silinmez. Her kayıt yeni sürüm olarak tutulur ve denetim kaydına geçer; aynı işlem tekrar gönderilirse ikinci kayıt oluşmaz.\n\nTutarın kaç ondalık basamakla girileceği Ayarlar > Para profilleri ekranındaki \"Masraf beyanı tutarı\" kaydından gelir. Bu kayıt girilmeden tutar kabul edilmez; sistem kendisi bir değer seçmez.\n\n`finance.expense-claims.submit-own` iznine sahip kişi yalnız kendi ERP kullanıcısına bağlı çalışan adına beyan girer ve yalnız kendi beyanlarını görür. `finance.expense-claims.manage` iznine sahip finans sorumlusu, çalışan listesindeki her aktif çalışan adına beyan girer ve bütün beyanları görür. Bu izinler hiçbir role hazır verilmez.\n\nGönderilen beyan Onaylarım'da `finance.expense-claims.approve` iznine sahip bir kişi tarafından onaylanır veya gerekçeyle reddedilir. Beyanın çalışanının ERP kullanıcısı, beyanı giren, taslağı düzelten, gönderen ve ikinci adımda ilk onaylayan onaylayamaz. İkinci onay gerekip gerekmediği Ayarlar > Finans politikaları onay matrisindeki \"Masraf beyanı onayı\" kurallarından gelir: beyan toplamı bir adım kuralının eşiğine ulaşırsa (eşik dahil) o adım kuralın rolüyle onaylanır. Matris girilmemişse tek onay yeterlidir; matris okunamazsa onay verilmez. Onaylanan beyan \"Ödemeye hazır\" olur. İlk onaydan sonra ikinci onay beklenirken beyan geri çekilebilir; ödemeye hazır beyan geri çekilmez.",
    "required_permissions": [],
    "evidence": [
     {

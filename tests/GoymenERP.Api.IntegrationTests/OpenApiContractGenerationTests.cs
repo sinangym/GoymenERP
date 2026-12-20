@@ -11581,7 +11581,7 @@ public sealed partial class OpenApiContractGenerationTests
                 ("documentId", "type:string;format:uuid"),
                 ("sha256", "type:string"),
                 ("versionNo", "type:integer|string;format:int32")),
-            ["FinanceExpenseClaimStatusV1"] = ScalarSchema("enum:Draft|Submitted|Withdrawn"),
+            ["FinanceExpenseClaimStatusV1"] = ScalarSchema("enum:Draft|Submitted|Withdrawn|FirstApproved|Approved|Rejected"),
             ["FinanceExpenseClaimSummaryV1"] = ObjectSchema(["id", "employeeId", "employeeCode", "employeeName", "currencyId", "status", "total", "version", "preparedAtUtc"],
                 ("currencyId", "type:string;format:uuid"),
                 ("employeeCode", "type:string"),

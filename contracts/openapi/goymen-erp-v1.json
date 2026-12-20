@@ -359937,7 +359937,10 @@
         "enum": [
           "Draft",
           "Submitted",
-          "Withdrawn"
+          "Withdrawn",
+          "FirstApproved",
+          "Approved",
+          "Rejected"
         ]
       },
       "FinanceExpenseClaimSummaryV1": {
