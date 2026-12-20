@@ -144,3 +144,20 @@ birleşimde yeniden üretilir.
   silindi. Komut `dotnet test tests/GoymenERP.Api.IntegrationTests -m:1 -p:OpenApiGenerateDocumentsOnBuild=false --filter "FinanceBankAccount…|FinanceDraft…|FinanceExpensePayment…SqlServerRelationalAcceptanceTests"`
   → exit 0, 110/0/0 (12.24.56–12.55.47 UTC); 88 tablolu iki liste gerçek şemayla eşleşti. Plan: 21.01 UTC'de tren-13 7040b66c doğrulanır,
   A+E (3b057dd9) aday dala push edilir; PR açılmaz.
+
+### 13.04 UTC — Finans karar 13 teslimi (yalnız yerel; push/PR/CI yok; #1501 8790547a taslak)
+
+- Yerel baş `442ece2d4` (üstü 8790547a4, claude/fns-manual-bank-submit, uzakta değil). 9 dosya: Submission.cs hazırlayan değilse
+  `payment_submitter_not_preparer` (422, terminal; durum/sürüm/Onaylarım değişmez; banka ve kasa); Pages.tsx gönder düğmesi yalnız
+  hazırlayana + sunucu reddi metni + türe göre teyit metni, kutu boş başlar, sürüm değişince sıfırlanır, belirsiz denemenin gövdesi/anahtarı
+  korunur; metin dosyası; Tests.Submission ortak banka/kasa teorisi (A hazırlar, B düzenler; B ve başka yetkili gönderemez; başka şirket
+  Denied; A gönderir; A ve B onaylayamaz, C onaylar; önceki-gönderen senaryosu korunur); ManualBankSubmission SQL fact'i (yetkisiz 403,
+  başka yetkili 422, satır 0/v1, Onaylarım'da yok); Pages.test; README, RK notu, release-knowledge-v1.json yeniden üretildi. Migration,
+  OpenAPI, pin, rol değişmedi.
+- Yerel koşu (izole sentetik SQL kapsayıcısı): Finance unit exit 0 — 3.399/3.399. **SQL ilk toplu koşu 104/114** — ilk hata "SQL Server not
+  accessible" (kapsayıcı düştü; ortam). **Tekrar** aynı filtre exit 0 — 114/114 (doğrudan onay, Work kararı, delegation lease, kasa HTTP/kayıt,
+  onay güvenliği, deadlock). Vitest src/finance + src/work 5.340/5.340; tsc temiz; oxlint hatasız.
+- Doğrulanmamış: yeni yarış testi yok; E2E koşulmadı. Submission.cs için guard'da ayrı özet yok (R17'deki "pin" ifadesi düzeltildi); İnceleme
+  A P3'ünün önerdiği guard girdisi eklenmedi — kalıcı aday trene girdikten sonra ayrı pin adımı. release-knowledge-v1.json birleşimde yeniden
+  üretilir.
+- **Açık:** iki bağımsız K3 incelemesi yerel başı göremez; PR'sız ayrı bir inceleme dalına push izni Sinan'a soruldu.
