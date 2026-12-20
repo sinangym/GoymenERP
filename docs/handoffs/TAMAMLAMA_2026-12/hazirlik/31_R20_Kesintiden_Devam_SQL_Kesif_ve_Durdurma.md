@@ -480,3 +480,11 @@ Sinan'ın kararı: işi kalmayan oturumlar kapatılsın; Orchestration ana koord
   - S16: 3bd885a1 (377aea2a dahil).
   - P3-2 uygulanmadı (onaylanan SHA'yı değiştirmemek için); yeni oturumun brief'ine eklendi. A'nın oturumunda iş bitti.
 - 20.11 [İ] S32=a: yeni satış oturumu açıldı. Başlık '20 Aralık A2 — Satış bağlantı/sevk talebi kesim düzeltmeleri', dal pay-talep-kilit 3bd885a1, brief hazirlik/38. Aktif oturum sayısı 12.
+- 20.11 [B] Sinan: devam eden görevler bitince bütün oturumlar duraklasın; durum değerlendirmesinden sonra 'devam' denince devam edilecek.
+- 20.12 [İ] Duraklama talimatı aktif oturumlara gönderildi: A2, UX, #1441, Mikro, Masraf, Tren, A, SQL kapanışı, İP-27, Finans, koordinatör, B, AI arka uç. Her biri elindeki işi bitirip durum özeti gönderecek.
+- 20.12 [KA] S15 4440dea1: iki delta incelemesi APPROVE verdi (delta2-a, delta2-b); P0–P2 yok, 2 P3 var. S15, tren-14 için incelemeleri tamamlanmış durumda; S16 ile birleşmesi A2'de.
+- 20.13 [KA] #1503 f198a8b5, delta incelemesi A: CHANGES.
+  - Önceki A-P1 ve P2 bulguları kapandı. S19 doğru bulundu.
+  - Yeni P2-1: Work inbox sayfalamasında gerileme var. 51 ve üzeri bekleyen beyanda kaynak Unavailable dönüyor.
+  - Yeni P2-2: Onaylarım'da aynı anahtarla tekrar 404 dönüyor (replay sözleşmesi bozuk).
+  - Bulgular duraklama nedeniyle Masraf'a henüz iletilmedi; B incelemesi bekleniyor.
