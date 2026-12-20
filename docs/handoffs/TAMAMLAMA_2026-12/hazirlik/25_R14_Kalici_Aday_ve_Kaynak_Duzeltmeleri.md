@@ -176,3 +176,13 @@ F/O-4, O-7, O-8, AI kapalı. Hiçbir hat P0/P1 kapanışı, iki prova ve operat�
     Down THROW 52673–52679. Orkestrasyon bu kararı doğrudan teyit almadı; K1b'nin trene girişi karar dayanağının doğrudan
     teyidine, hangi yılın esas alındığının (belge/fiş yılı) açıklanmasına ve K3 iki bağımsız incelemeye bağlı. Şema
     prova veya test veritabanına uygulanmaz.
+- **Tren — aday bildirimi (10.59 UTC; onay talebi değil):** #1498 (İP-08 M1c, head 8d9951e4): geç kabul notu ve çek
+  hesaplarının cari grubunda gösterimi; dayanak #1189/7884027915 md. 5–6 (aktarılan kart); bildirilen iki K3 incelemesi
+  6429722129 ve 6429782526 (bağımsızlık orkestrasyonca doğrulanmadı); yazar beyanı: migration ve yeni izin yok. Yazarın
+  önerdiği zincir #1477 → #1476 → #1493 → #1498; #1476 ve #1477 ayrı ayrı trene hedefli, aralarındaki sıra gerçek bağımlılık
+  değil yazar tercihi. Ek: #1499 (İP-17 K1b, 2bede305, #1477 üstü; §11'deki üç şart), #1497 (M2 ekranı, M1c ile
+  birleştiriliyor), M3 sürüyor.
+  - Statik risk notu: `accounting/reconciliationContract.ts` tren, #1476, #1493 ve #1498'de yok; yalnız #1497 ile geliyor.
+    Yani #1498 trene #1497'den önce girerse mevcut bir ekranı bozmaz; risk yalnız #1497'nin decoder'ında.
+  - Değerlendirme yok: tren taban borcu kapanmadan (öneri 1) bu adayların CI'ı içerik testlerine ulaşmaz; R10 işlemi
+    21.00 UTC öncesi başlamaz ve ayrıca karar ister. Bildirilen dayanak kartları doğrudan teyit bekliyor.
