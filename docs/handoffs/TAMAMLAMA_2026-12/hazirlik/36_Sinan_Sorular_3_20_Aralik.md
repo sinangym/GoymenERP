@@ -1,4 +1,4 @@
-# GöymenERP — Sinan'a açık sorular, 3. dosya (20 Aralık 2026, ~19.35 UTC)
+# GöymenERP — Sinan'a açık sorular, 3. dosya (20 Aralık 2026, ~19.35 UTC; S26.3 ~19.40'ta eklendi)
 
 Hazırlayan: Orchestration. Soruyu getiren: masraf/avans oturumu (3b, FNS-D142). Her sorunun "Cevap:" satırına seçenek harfini yaz. Boş bırakılan soru cevaplanmamış sayılır. Cevap gelene kadar avans onayı ve mahsup etkinleşmez; yalnız kayıt ve okuma çalışır.
 
@@ -25,4 +25,12 @@ Hazırlayan: Orchestration. Soruyu getiren: masraf/avans oturumu (3b, FNS-D142).
 ### S28.4 — Süre aşılırsa
 - **a) (Önerilen)** Yalnız uyarı verilir. Aşım listede görünür, işlem durmaz.
 - **b)** Süresi geçmiş açık avansı olan çalışana yeni avans onaylanamaz.
+- **Cevap:**
+
+## S26.3 — Yabancı para birimli muhasebe fişinde GM limiti
+
+- **Bugün:** Muhasebe fişi tek para biriminde tutulur. Fiş satırlarında TL karşılığı ya da kur kayıtlı değildir. Bu yüzden TRY fişte toplam borç doğrudan TL'dir (S26.2 uygulanır). USD/EUR fişte ise TL karşılığı fişte yoktur.
+- **a) (Önerilen)** TRY dışı fişte TL karşılığı bilinemediği için limitten bağımsız olarak GM onayı istenir. Yeni kur okuması yapılmaz. S26.1 ile aynı güvenli yöndür.
+- **b)** Kaynak belgedeki kayıtlı kurla TL karşılığı hesaplanır ve limitle karşılaştırılır. Ek iş çıkar; kaynakta kur yoksa yine GM istenir.
+- **c)** Fiş tarihindeki onaylı kur (Ayarlar → döviz kurları) ile TL karşılığı hesaplanır. Ek iş çıkar.
 - **Cevap:**

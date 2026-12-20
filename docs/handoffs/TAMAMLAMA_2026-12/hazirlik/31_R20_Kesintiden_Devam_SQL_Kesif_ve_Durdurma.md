@@ -373,3 +373,5 @@ Sinan'ın kararı: işi kalmayan oturumlar kapatılsın; Orchestration ana koord
   - Kalan değişikliği bulgusu kod hatası olarak düzeltilecek. Dayanak: C5 ve S16 = b. Bu, Orchestration'ın uygulama yorumu, karar değil. SAT-D314'teki tahsis reddi geri gelmeyecek.
   - OpenAPI ve pin listesi tren-14 başı için tren oturumuna bildirildi.
   - HTTP kabul testlerine isteğe bağlı devam onayı verildi.
+- 19.36 [B] #1441: S25 commit'leri ae3c14de ve 05cc86d0 yerelde; gerçek SQL koşusu sürüyor. S26/5: fiş satırlarında TL karşılığı kayıtlı değil.
+- 19.40 [İ] S26.3 (yabancı para birimli fiş) Sinan'a soruldu (hazirlik/36). Cevaba kadar yalnız TRY fiş için kural etkin.
