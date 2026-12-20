@@ -182,7 +182,7 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         private readonly IServiceScope scope;
         private readonly AccountingDbContext db;
 
-        public MikroExportScope(Run run)
+        public MikroExportScope(Run run, IAccountingMikroSourcePartyReaderV1? sources = null, Func<Guid, string?>? salesCode = null)
         {
             scope = run.Factory.Services.CreateScope();
             var services = scope.ServiceProvider;
@@ -193,7 +193,7 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
                 .UseSqlServer(run.Factory.DatabaseConnectionString)
                 .AddInterceptors(new AuditSaveChangesInterceptor(collector, company)).Options, company);
             var store = new AccountingMikroExportStoreV1(db, company, services.GetRequiredService<IActiveAccountPlanReaderV1>(),
-                new PartyCodes(), collector, TimeProvider.System);
+                new PartyCodes(salesCode), collector, TimeProvider.System, sources);
             var correlation = new CorrelationContext();
             correlation.Set("SENTETIK-ip17-" + Guid.NewGuid().ToString("N"), null, SourceChannels.Web, null, null);
             Service = new AccountingMikroExportServiceV1(store, new Authority(), company, new User(), correlation);
@@ -207,11 +207,12 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
             scope.Dispose();
         }
 
-        private sealed class PartyCodes : IAccountingMikroPartyCodeSourceV1
+        private sealed class PartyCodes(Func<Guid, string?>? salesCode) : IAccountingMikroPartyCodeSourceV1
         {
             public Task<AccountingMikroPartyCodeAnswerV1> ReadAsync(Guid companyId, IReadOnlyCollection<Guid> partyIds,
                 CancellationToken cancellationToken = default) => Task.FromResult(new AccountingMikroPartyCodeAnswerV1(
-                AccountingMikroPartyCodeOutcomeV1.Found, [.. partyIds.Select(id => new AccountingMikroPartyCodeV1(id, "SENTETIK-C-IP17", null))]));
+                AccountingMikroPartyCodeOutcomeV1.Found, [.. partyIds.Select(id => new AccountingMikroPartyCodeV1(id,
+                    salesCode is null ? "SENTETIK-C-IP17" : salesCode(id), null))]));
         }
 
         private sealed class Authority : IErpAuthorityRevalidationService

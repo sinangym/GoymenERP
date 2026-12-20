@@ -719,8 +719,9 @@ bağlı amaç (`amaç:satır:sürüm`) amacıyla, diğerleri `PostingPurpose` il
 
 `MikroExportRows` her kesinleşmiş fiş için bir satırdır: Hazır(1) → Dosyada(2) → Mikro'da(3), Dosyada → Reddedildi(4)
 (gerekçeli) → yeniden hazırla; Kuyruk(5) tipli gerekçeyle (`source_kind_unclassified`, `owner_undefined`,
-`owner_is_mikro`, `owner_not_effective`, `account_plan_missing`, `account_unmapped`, `counterparty_code_missing`).
-Ters ve düzeltme fişi kendi satırıdır; satır silinmez. Mikro fiş numarası şirkette tekildir (filtreli tekil indeks);
+`owner_is_mikro`, `owner_not_effective`, `account_plan_missing`, `account_unmapped`, `counterparty_code_missing`;
+K1b ile `counterparty_unresolved`, `original_not_in_mikro`).
+Ters ve düzeltme fişi kendi satırıdır; satır silinmez. Mikro fiş numarası şirkette yıl bazında tekildir (filtreli tekil indeks, K1b);
 yanlış numara gerekçeli düzeltme komutuyla değişir ve denetimde kalır. `MikroExportBatches` partinin kanonik belgesini
 (`accounting-mikro-export-canonical.v1`) ve SHA-256'sını dondurur. Hesap kodu etkin onaylı Mikro planından, Cari kodu
 Counterparty sahibinin okumasından (`counterparty.parties.read` ölçülür; satışta satış, alışta alış kodu) gelir.
@@ -749,12 +750,42 @@ fişe kadar yürür ve asıl fişin dondurulmuş belgesinden sınıflanır; kır
 cevabını replay olarak alır; değilse 409 `concurrent_change`. `GET …/owners` sahip satırlarının yanında aktarım
 satırlarında görülen kaynak türlerini (`observedSourceKinds`) listeler; sahip tablosundaki yazım hatası görünür olur.
 
-**Bugünkü davranış — karar bekleyenler (NEEDS-SINAN adayları, kod politika seçmez):**
+**İP-17 K1b — Sinan kararları (#1189 7884027915, İP-17 maddeleri 1–4; önceki "karar bekleyenler" listesinin yerine):**
 
-- Sahip tablosu geçmiş tutmaz. Bir kaynak türünün sahibi `Erp`'ten `Mikro`'ya çevrilirse, henüz aktarılmamış (Hazır/
-  Kuyruk) eski tarihli fişleri de bir sonraki hazırlamada `owner_is_mikro` olur ve aktarılmaz; `Mikro` satırındaki
-  `effectiveFrom` değerlendirmede kullanılmaz. Çift kayıt doğmaz, eksik kayıt riski vardır.
-- Ters ya da düzeltme fişi, bağlı olduğu asıl fiş Dosyada/Mikro'da olmadan partiye girebilir (asıl fiş reddedilmiş ya
-  da kuyrukta olabilir); sıra kontrolü yoktur.
-- Fatura dışı fişlerde (tahsilat/ödeme, kontrol hesabı istisna fişi) Cari bilinmez; 120/320 satırı Cari kodu olmadan
-  Hazır olabilir ve kanonik belgede `counterpartyMikroCode` boş gider. Format dilimi ve sahip kararı bunu ele alır.
+- **Sahip değişimi (madde 1, seçenek b).** `MikroExportOwnerHistory` her sahip sürümünü ekleme-yalnız tutar
+  (`CompanyId, SourceKind, Version`); `MikroExportOwners` güncel sürümdür (API uyumlu). Bir fiş, muhasebe tarihinde
+  yürürlükte olan sahibe göre değerlendirilir: `effectiveFrom` ≤ fiş tarihi olan en yüksek sürüm. Böylece `Erp` → `Mikro`
+  değişiminde değişim tarihinden önceki, henüz aktarılmamış fişler ERP'den gitmeye devam eder; sonrası `owner_is_mikro`.
+  `effectiveFrom` iki sahip için de uygulanır: hiçbir sürümün yürürlükte olmadığı eski tarihli fiş `owner_not_effective`.
+  `GET …/owners` cevabı `history` listesini de verir. Migration mevcut sahip satırlarını ilk geçmiş sürümü olarak taşır.
+- **Ters/düzeltme sırası (madde 2, seçenek b).** Ters ya da düzeltme fişi, bağlı olduğu fiş InMikro olmadan Hazır olmaz:
+  `original_not_in_mikro` ile kuyrukta bekler; bağlı fiş Mikro'ya ulaşınca sonraki hazırla adımında Hazır olur. Zincir
+  halka halka ilerler (her halka bir öncekini bekler, kök InMikro olmadan hiçbiri gitmez). Parti oluşturma aynı kuralı
+  yeniden değerlendirir (`mikro_export_row_not_ready`).
+- **Fatura dışı fişte cari (madde 3, seçenek a).** Fatura dışı fişte 120/320 cari satırı, şirketin herhangi bir kayıt hesap
+  eşleme sürümünde `receivable` (satış kodu) veya `payable` (alış kodu) anahtarına bağlı hesaptaki satırdır (hesap kodu
+  önekinden tahmin yok). Cari, fişin (ters/düzeltmede zincir kökünün) kaynak belgesinden `IAccountingMikroSourcePartyReaderV1`
+  ile okunur; Finance tablosuna doğrudan erişilmez. Kapsanan kaynak türü: `finance.manual-receipt.recorded.v1` (tahsilat;
+  `IManualReceiptService.DetailAuthorizedAsync` → `SourceSummary.PartyId`, tür onaylı etkin paketten adlanır). Gider
+  ödemesi, nakit transferi, döviz bozdurma ve kredi hareketi sözleşmelerinde taraf yoktur; bu türlerde (ve kaynağı
+  bulunamayan, ya da hesabı hem alacak hem borç eşlenmiş satırda) cari satırı `counterparty_unresolved` ile bekler, tahmin
+  edilmez. Carinin Mikro kodu boşsa `counterparty_code_missing`. Finance okuması reddedilirse/erişilemezse adım 403/503.
+- **Mikro fiş numarası (madde 4).** Tekillik yıl bazındadır: `UX_MikroExportRows_Year_MikroVoucherNo`
+  (`CompanyId, AccountingYear, MikroVoucherNo`, filtreli). **Yıl = ERP fişinin muhasebe tarihinin (`AccountingDate`)
+  takvim yılı**; belge tarihi (`TransactionDate`) ya da ayrı bir mali yıl değildir. Gerekçe: (1) kod tabanında mali yıl
+  kavramı yoktur (muhasebe dönemleri serbest tarih aralığıdır, yıl başlangıcı tanımlanmaz); (2) Mikro fişi muhasebe
+  tarihiyle kaydedilir ve fiş seri numarası o tarihin yılında başlar, belge tarihi başka yılda olabilir (ör. 31 Aralık
+  faturası 2 Ocak'ta muhasebeleşir); (3) muhasebe tarihi fiş değişmez kaydıdır, aktarım satırında da aynı değer tutulur.
+  `AccountingYear = DATEPART(year, AccountingDate)` check ile bağlıdır, elle başka yıl yazılamaz. Örnekler:
+  - *Düzeltme:* `…/mikro-number-correction` yalnız düzeltilen satırın kendi yılında tekilliğe bakar. 2027 fişi "2"
+    numarasını taşırken 2026 fişi "2"ye düzeltilebilir; 2026'da "2" başka fişteyse `mikro_export_number_taken`.
+  - *Toplu geri yazma:* `…/mikro-numbers` isteğinde 31.12.2026 ve 02.01.2027 tarihli fişlere aynı "1" yazılabilir (her
+    yıl kendi içinde tekil). İstek içi tekrar kontrolü de yıl bazlıdır: aynı istekte 2026 tarihli iki fişe "1" →
+    ikinci kalem `items[1].mikroVoucherNo` ile `mikro_export_number_taken` (409, hiçbiri yazılmaz); aynı yılda daha önce
+    yazılmış numara da aynı kodla reddedilir.
+
+**Migration** `20261220094535_ApplyMikroExportDecisions` (AddMikroExport değişmez): Up yılı ve sahip geçmişini doldurur,
+tekil indeksi yıl bazına çevirir, durum check'ine iki yeni gerekçeyi ekler. Down forward fix: aynı numara iki yılda
+kullanılmışsa **THROW 52673**, K1b gerekçeli satır ya da güncel olmayan sahip sürümü varsa **THROW 52674** ile reddeder.
+
+Açık kalan: `accounting.mikro-export.*` izinlerinin rol ataması (NEEDS-SINAN, insan kapısı); hiçbir OPEN-* kapanmaz.

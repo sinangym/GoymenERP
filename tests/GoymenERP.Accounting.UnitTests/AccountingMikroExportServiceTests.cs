@@ -519,6 +519,7 @@ public sealed class AccountingMikroExportServiceTests
         var sameYear = await run.Service(CompanyA).RecordNumbersAsync(new([new(december, "2", "1"), new(decemberTwo, "2", "1")]), Key("same"));
         Assert.Equal((AccountingApiStatus.Conflict, AccountingMikroExportCodesV1.NumberTaken, "items[1].mikroVoucherNo"),
             (sameYear.Status, sameYear.Code, sameYear.Field));
+        Assert.Equal(("InFile", "InFile"), ((await run.RowAsync(CompanyA, december)).Status, (await run.RowAsync(CompanyA, decemberTwo)).Status));
         var twoYears = await run.Service(CompanyA).RecordNumbersAsync(new([new(december, "2", "1"), new(january, "2", "1")]), Key("years"));
         Assert.Equal(AccountingApiStatus.Ok, twoYears.Status);
         var taken = await run.Service(CompanyA).RecordNumbersAsync(new([new(decemberTwo, "2", "1")]), Key("taken"));
@@ -530,6 +531,26 @@ public sealed class AccountingMikroExportServiceTests
             (await run.Service(CompanyA).CorrectNumberAsync(december, new("3", "2", "SENTETIK başka yıl"), Key("fix-dec"))).Status);
         Assert.Equal(AccountingMikroExportCodesV1.NumberTaken,
             (await run.Service(CompanyA).RecordNumbersAsync(new([new(decemberTwo, "2", "2")]), Key("taken-2"))).Code);
+    }
+
+    [Fact]
+    public async Task The_number_year_is_the_accounting_dates_year_not_the_document_date()
+    {
+        var run = new Run();
+        // Document (transaction) date 31 Dec 2026, accounting date 2 Jan 2027: the number belongs to 2027.
+        var lateBooked = await run.SeedInvoiceJournalAsync(CompanyA, "SENTETIK-INV-27", date: new(2027, 1, 2), transactionDate: new(2026, 12, 31));
+        var january = await run.SeedInvoiceJournalAsync(CompanyA, "SENTETIK-INV-28", date: new(2027, 1, 5));
+        var december = await run.SeedInvoiceJournalAsync(CompanyA, "SENTETIK-INV-29", date: new(2026, 12, 31));
+        await run.SetOwnerAsync(CompanyA, AccountingMikroExportSourceKindsV1.SalesInvoice);
+        await run.Service(CompanyA).PrepareAsync(null, Key("prepare"));
+        await run.Service(CompanyA).CreateBatchAsync(new(Guid.NewGuid(), [new(lateBooked, "1"), new(january, "1"), new(december, "1")]),
+            Key("batch"));
+        Assert.Equal(AccountingApiStatus.Ok,
+            (await run.Service(CompanyA).RecordNumbersAsync(new([new(lateBooked, "2", "7"), new(december, "2", "7")]), Key("ok"))).Status);
+        var taken = await run.Service(CompanyA).RecordNumbersAsync(new([new(january, "2", "7")]), Key("taken"));
+        Assert.Equal(AccountingMikroExportCodesV1.NumberTaken, taken.Code);
+        Assert.Equal(2027, await run.CountAsync(CompanyA, db => db.MikroExportRows.Where(x => x.JournalId == lateBooked)
+            .Select(x => x.AccountingYear).SingleAsync()));
     }
 
     private static string Key(string purpose) => $"SENTETIK-ip17-{purpose}-{Guid.NewGuid():N}";
@@ -622,11 +643,12 @@ public sealed class AccountingMikroExportServiceTests
             context.SaveChanges();
         }
 
-        public async Task<Guid> SeedInvoiceJournalAsync(Guid company, string invoiceNo, Guid? party = null, DateOnly? date = null)
+        public async Task<Guid> SeedInvoiceJournalAsync(Guid company, string invoiceNo, Guid? party = null, DateOnly? date = null,
+            DateOnly? transactionDate = null)
         {
             var journal = Guid.NewGuid();
             await SeedAsync(company, AccountingSourceDocumentPostingPurposesV1.InvoiceSource, Receivable, Revenue, null, journal,
-                date: date);
+                date: date, transactionDate: transactionDate);
             var companyContext = new CompanyContext();
             companyContext.Set(company);
             await using var context = Context(companyContext);
@@ -655,7 +677,7 @@ public sealed class AccountingMikroExportServiceTests
             : SeedAsync(company, AccountingSourceDocumentPostingPurposesV1.InvoiceSource, Receivable, Revenue, linked, null, kind);
 
         private async Task<Guid> SeedAsync(Guid company, string purpose, Guid debit, Guid credit, Guid? linked, Guid? id,
-            JournalKind? kind = null, DateOnly? date = null, Guid? source = null)
+            JournalKind? kind = null, DateOnly? date = null, Guid? source = null, DateOnly? transactionDate = null)
         {
             var companyContext = new CompanyContext();
             companyContext.Set(company);
@@ -666,7 +688,7 @@ public sealed class AccountingMikroExportServiceTests
                 Id = journal, CompanyId = company,
                 Kind = (int)(kind ?? (linked is null ? JournalKind.Original : JournalKind.Reversal)),
                 SourceId = source ?? Guid.NewGuid(), PostingPurpose = purpose, PostingRuleVersion = "SENTETIK-rule", CurrencyId = Currency,
-                TransactionDate = date ?? Date, AccountingDate = date ?? Date, RecordedAtUtc = DateTimeOffset.UtcNow, LinkedJournalId = linked,
+                TransactionDate = transactionDate ?? date ?? Date, AccountingDate = date ?? Date, RecordedAtUtc = DateTimeOffset.UtcNow, LinkedJournalId = linked,
                 PeriodId = Guid.NewGuid(), StoredAtUtc = DateTimeOffset.UtcNow, StoredBy = "SENTETIK", CorrelationId = "SENTETIK",
             });
             context.JournalLines.AddRange(

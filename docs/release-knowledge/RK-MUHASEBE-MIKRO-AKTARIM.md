@@ -9,6 +9,13 @@ Onaylı her muhasebe fişi için bir aktarım satırı tutulur. Satır Hazır, D
 (Mikro fiş numarası yazıldı) veya Reddedildi (gerekçeli) durumundadır. Kaynak türünün kayıt sahibi tanımsızsa, Mikro'da
 tutuluyorsa, hesabın Mikro planında kodu yoksa ya da Cari'nin Mikro kodu boşsa satır gerekçesiyle kuyruğa düşer.
 
-Aynı Mikro fiş numarası şirkette ikinci bir fişe yazılamaz; yanlış numara gerekçeyle düzeltilir ve denetim kaydında
-kalır. Ters fiş ve düzeltme fişi kendi satırıyla gider, asıl satır silinmez. Dosya biçimi sonraki dilimdedir; ekran ve
+Aynı Mikro fiş numarası aynı yıl içinde ikinci bir fişe yazılamaz; başka yılda yeniden kullanılabilir. Yıl, ERP
+fişinin muhasebe tarihinin yılıdır (belge tarihi değil; ayrı bir mali yıl tanımı yoktur). Örneğin 31 Aralık 2026 ve
+2 Ocak 2027 tarihli iki fişe aynı numara tek seferde yazılabilir, ama 2026 tarihli iki fişe aynı numara yazılamaz.
+Yanlış numara gerekçeyle düzeltilir ve denetim kaydında kalır; düzeltmede de yalnız o fişin kendi yılına bakılır. Ters fiş ve düzeltme fişi kendi satırıyla gider, asıl satır silinmez;
+bağlı olduğu fiş Mikro'ya ulaşmadan partiye giremez ve kuyrukta bekler.
+
+Kayıt sahibi ERP'den Mikro'ya geçerse, geçiş tarihinden önceki henüz aktarılmamış fişler ERP'den gitmeye devam eder;
+sahip geçmişi listede görünür. Fatura dışı fişte (tahsilat) cari kodu kaynak belgenin carisinden alınır; cari
+tanınamazsa ya da Mikro kodu boşsa fiş gerekçesiyle kuyrukta kalır. Dosya biçimi sonraki dilimdedir; ekran ve
 yetki ataması henüz yoktur, bu yüzden not pakete girmez.
