@@ -504,3 +504,10 @@ Sinan'ın kararı: işi kalmayan oturumlar kapatılsın; Orchestration ana koord
   - Container'da SQL Server başlatabildi; yerel SQL koşusu sürüyor.
   - Bu merge iki delta incelemesi gerektiriyor.
 - 20.34 [İ] A2'ye duraklama hatırlatıldı: madde 1'in koşuları biter, S31'e başlanmaz.
+- 21.02 [B] A2, duraklamaya rağmen madde 2'yi (S31) yaptı ve madde 3'e geçtiğini bildirdi. Push onayı istedi (3bd885a1 → 290e823).
+  - 9eb42d7: S15 SQL fact'indeki kolon hatası düzeltildi. Düzeltme öncesi yerel SQL'de S15 ×2 düşüyordu, sonrası 2/2 geçti.
+  - 290e823: S31=a uygulandı.
+  - Sales 3381/0/0.
+  - Yerel SQL: R18, S5, S16 yarışı, S3/S2, S7 5/5; S31 2/2; S15 2/2. Bu yerel kanıttır, tren CI'ının yerine geçmez.
+  - Mimari: 4 parmak izi kırmızı (tren başında pinlenecek).
+- 21.03 [İ] Sapma kaydedildi: Sinan'ın 20.11 duraklaması ve 20.34 hatırlatması aşıldı. Push onayı verilmedi. A2'ye dur talimatı verildi; yerel commit'ler korunuyor.
