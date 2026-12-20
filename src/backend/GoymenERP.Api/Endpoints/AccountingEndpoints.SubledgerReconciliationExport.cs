@@ -209,8 +209,8 @@ public static class AccountingSubledgerReconciliationExportTexts
     public const string StockExact = "Stok tam değer";
     public const string StockRounded = "Stok karşılaştırılan değer";
     public const string Parallel = "Paralel değerleme (bilgi)";
-    public const string LateCount = "Geç kabul edilen fatura sayısı";
-    public const string LateAmount = "Geç kabul edilen fatura tutarı";
+    public const string LateCount = "Geç kabul edilen açık kalem sayısı";
+    public const string LateAmount = "Geç kabul edilen açık kalem tutarı";
     public const string AsOfLabel = "Mutabakat tarihi";
     public const string EqualLabel = "Eşit satır";
     public const string DifferenceLabel = "Farklı satır";
@@ -223,7 +223,7 @@ public static class AccountingSubledgerReconciliationExportTexts
         "Stok satırı stoğun güncel değeriyle (okunma anı) karşılaştırılır; seçilen tarihteki değer değildir.";
     public const string CurrencyNote = "Para birimleri çevrilmez ve birbirine eklenmez; tolerans yoktur.";
     public const string LateNote =
-        "Geç kabul: mutabakat tarihinden sonra kabul edilen eski tarihli faturalar; cari farkı bu tutardan kaynaklanabilir, fark düzeltilmez.";
+        "Geç kabul: mutabakat tarihinden sonra kabul edilen eski tarihli faturaların açık kalemleri (her taksit ayrı sayılır); cari farkı bu tutardan kaynaklanabilir, fark düzeltilmez.";
 
     public static string KindLabel(string kind) => kind switch
     {

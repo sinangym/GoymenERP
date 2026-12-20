@@ -353,7 +353,7 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
     private const string ReconciliationCsvHeader =
         "Alt defter türü,Banka/kasa hesabı,Para birimi,Kontrol hesapları,Mizan,Alt defter,Fark,Durum,Neden,Değerleme dayanağı,"
         + "Alt defter okunma anı (UTC),Stok elde,Stok dışarıda,Stok yolda,Stok tam değer,Stok karşılaştırılan değer,"
-        + "Paralel değerleme (bilgi),Geç kabul edilen fatura sayısı,Geç kabul edilen fatura tutarı,Kontrol hesabı kimlikleri";
+        + "Paralel değerleme (bilgi),Geç kabul edilen açık kalem sayısı,Geç kabul edilen açık kalem tutarı,Kontrol hesabı kimlikleri";
 
     private static async Task MigrateFinanceAsync(Run run, Guid bankCurrency)
     {

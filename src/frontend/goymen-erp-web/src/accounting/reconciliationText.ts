@@ -34,7 +34,7 @@ export const RECONCILIATION_TEXT = {
   serverAsOf: 'Rapor anı (sunucu)',
   currencyNote: 'Para birimleri çevrilmez ve birbirine eklenmez; tolerans yoktur.',
   lateAcceptance: (asOf: string, count: number, amount: string) =>
-    `${asOf} tarihinden sonra kabul edilen ${count} eski tarihli fatura: ${amount}. Cari farkı bu tutardan kaynaklanabilir; fark düzeltilmez.`,
+    `${asOf} tarihinden sonra kabul edilen eski tarihli faturaların ${count} açık kalemi (fatura taksiti): ${amount}. Cari farkı bu tutardan kaynaklanabilir; fark düzeltilmez.`,
   currentWarning: (readAt: string) =>
     `Stok satırı seçilen tarihteki değil, stoğun güncel değeriyle karşılaştırıldı (okunma anı: ${readAt}). Tarihli stok değeri henüz yok.`,
   currentWithoutRead: 'Stok satırı güncel değer dayanağıyla okunmak istendi; stok değeri okunamadığı için okunma anı yok.',

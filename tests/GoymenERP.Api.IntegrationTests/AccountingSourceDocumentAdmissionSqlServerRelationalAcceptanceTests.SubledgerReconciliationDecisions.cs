@@ -71,14 +71,15 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         {
             using var csv = await reader.GetAsync($"{ReconciliationPath}/export?asOf=2026-11-30&format=csv");
             var lines = ReconciliationExportFileReader.CsvLines(await csv.Content.ReadAsByteArrayAsync());
-            Assert.Contains("Not,\"Geç kabul: mutabakat tarihinden sonra kabul edilen eski tarihli faturalar; cari farkı bu tutardan "
-                + "kaynaklanabilir, fark düzeltilmez.\"", lines);
+            Assert.Contains("Not,\"Geç kabul: mutabakat tarihinden sonra kabul edilen eski tarihli faturaların açık kalemleri (her "
+                + "taksit ayrı sayılır); cari farkı bu tutardan kaynaklanabilir, fark düzeltilmez.\"", lines);
             using var xlsx = await reader.GetAsync($"{ReconciliationPath}/export?asOf=2026-11-30&format=xlsx");
             var cells = ReconciliationExportFileReader.XlsxCells(await xlsx.Content.ReadAsByteArrayAsync());
             Assert.Equal(("Cari", "1440", "0", "1440", "Fark var", "1", "1440"),
                 (cells["A2"], cells["E2"], cells["F2"], cells["G2"], cells["H2"], cells["R2"], cells["S2"]));
-            Assert.Contains("Geç kabul: mutabakat tarihinden sonra kabul edilen eski tarihli faturalar; cari farkı bu tutardan "
-                + "kaynaklanabilir, fark düzeltilmez.", ReconciliationExportFileReader.LabelValues(cells, "Not"));
+            Assert.Contains("Geç kabul: mutabakat tarihinden sonra kabul edilen eski tarihli faturaların açık kalemleri (her taksit "
+                + "ayrı sayılır); cari farkı bu tutardan kaynaklanabilir, fark düzeltilmez.", ReconciliationExportFileReader.LabelValues(cells, "Not"));
+            Assert.Equal(("Geç kabul edilen açık kalem sayısı", "Geç kabul edilen açık kalem tutarı"), (cells["R1"], cells["S1"]));
         }
 
         // Today's report: both sides have the invoice; Equal and nothing to explain.

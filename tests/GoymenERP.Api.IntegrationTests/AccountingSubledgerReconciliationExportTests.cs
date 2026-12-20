@@ -78,7 +78,7 @@ public sealed class AccountingSubledgerReconciliationExportTests
             (file.MediaType, file.FileName));
         var cells = ReconciliationExportFileReader.XlsxCells(file.Content);
         // Header row, by hand: the late-acceptance columns are R and S.
-        Assert.Equal(("Alt defter türü", "Mizan", "Fark", "Geç kabul edilen fatura sayısı", "Geç kabul edilen fatura tutarı"),
+        Assert.Equal(("Alt defter türü", "Mizan", "Fark", "Geç kabul edilen açık kalem sayısı", "Geç kabul edilen açık kalem tutarı"),
             (cells["A1"], cells["E1"], cells["G1"], cells["R1"], cells["S1"]));
         // Row 2 (bank): equal, no note cells at all.
         Assert.Equal(("Banka", "'=102.01", "-30.5", "0", "Eşit"), (cells["A2"], cells["D2"], cells["E2"], cells["G2"], cells["H2"]));
