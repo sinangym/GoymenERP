@@ -112,6 +112,8 @@ export function expenseClaimRefusalText(status: number, code: string | null): st
       return 'Masraf kalemi artık seçilemiyor. Listeyi yenileyip başka kalem seçin.'
     case EXPENSE_CLAIM_PROBLEM.costCenterInvalid:
       return 'Masraf merkezi geçersiz: yalnız aktif hat/tesis düzeyindeki masraf merkezi seçilebilir.'
+    case EXPENSE_CLAIM_PROBLEM.spentOnFuture:
+      return 'Harcama tarihi bugünden (İstanbul iş günü) sonra olamaz.'
     case EXPENSE_CLAIM_PROBLEM.moneyProfileUnavailable:
       return 'Bu para birimi ve tarih için "Masraf beyanı tutarı" para profili yok. Ayarlar > Para profillerinden girilmelidir.'
     case EXPENSE_CLAIM_PROBLEM.amountScaleInvalid:

@@ -281,6 +281,8 @@ public sealed partial class FinanceExpenseClaimSqlServerRelationalAcceptanceTest
         /// <summary>The Settings approval matrix answer the decision reads (default: not configured, one step).</summary>
         public SettingsFinanceApprovalPolicyReadV1 Matrix { get; set; } = NotConfigured;
         public List<DateOnly> AskedDays { get; } = [];
+        /// <summary>The server clock the service reads (null: the system clock).</summary>
+        public DateTimeOffset? Now { get; set; }
         /// <summary>The Organization user link of the SENTETIK driver employee now (null: not linked).</summary>
         public Guid? DriverUser { get; set; }
         /// <summary>False: the Organization owner cannot answer an employee read.</summary>
@@ -314,7 +316,7 @@ public sealed partial class FinanceExpenseClaimSqlServerRelationalAcceptanceTest
             var context = new FinanceContext(company.CompanyId, user.UserId, "SENTETIK-expense-claim", null);
             var service = new FinanceExpenseClaimServiceV1(db, company, user, permissions, new Employees(this), new Receipts(this),
                 new Catalog(), new CostCenters(), new Profiles(company.CompanyId), new Policies(this), new CurrencyList(), collector,
-                Correlation(), TimeProvider.System);
+                Correlation(), new RunClock(this));
             return new(db, context, service,
                 new FinanceExpenseClaimWorkInboxSourceV1(db, new FinanceWorkInboxFence(company, user, authority), new Employees(this),
                     new Policies(this), authority));
@@ -358,6 +360,11 @@ public sealed partial class FinanceExpenseClaimSqlServerRelationalAcceptanceTest
 
     private static readonly SettingsFinanceApprovalPolicyReadV1 NotConfigured =
         new(SettingsFinancePolicyReadOutcomeV1.Unavailable, null, [], SettingsFinancePolicyCodesV1.NotConfigured);
+
+    private sealed class RunClock(Run run) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => run.Now ?? System.GetUtcNow();
+    }
 
     private sealed class Policies(Run run) : ISettingsFinanceApprovalPolicyProviderV1
     {

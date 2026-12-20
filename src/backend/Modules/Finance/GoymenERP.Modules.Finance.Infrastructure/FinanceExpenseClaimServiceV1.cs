@@ -391,6 +391,12 @@ public sealed partial class FinanceExpenseClaimServiceV1(
     private async Task<FinanceExpenseClaimCommandResultV1?> LinesRefusalAsync(FinanceContext context, Guid claimId,
         Guid currencyId, LineShape[] lines, CancellationToken cancellationToken)
     {
+        // S19 (Sinan kararı, 20 Aralık 2026, KARARLAR.md eki ~17.47 UTC): a spending date is today or earlier, today being the
+        // company business day (Europe/Istanbul) of the server clock; when the zone cannot be resolved nothing is guessed.
+        if (!FinanceBusinessDay.TryToday(clock, out var today))
+            return Refused(CommandOutcome.Unavailable, FinanceExpenseClaimCodesV1.Unavailable);
+        if (lines.Any(line => line.SpentOn > today))
+            return Refused(CommandOutcome.ValidationFailed, FinanceExpenseClaimCodesV1.SpentOnFuture);
         var items = await expenseItems.ReadAsync(context, cancellationToken);
         if (items.Outcome != ReadOutcome.Found || items.Resource is not { } catalog)
             return Refused(CommandOutcome.Unavailable, FinanceExpenseClaimCodesV1.Unavailable);

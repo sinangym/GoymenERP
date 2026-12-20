@@ -66,6 +66,11 @@ public static class FinanceExpenseClaimCodesV1
     public const string ExpenseItemInvalid = "finance_expense_claim_expense_item_invalid";
     public const string CostCenterInvalid = "finance_expense_claim_cost_center_invalid";
     public const string MoneyProfileUnavailable = "finance_expense_claim_money_profile_unavailable";
+    /// <summary>
+    /// A line's spending date is after today's company business day (Europe/Istanbul); Sinan kararı, 20 Aralık 2026,
+    /// KARARLAR.md eki ~17.47 UTC (S19 = a).
+    /// </summary>
+    public const string SpentOnFuture = "finance_expense_claim_spent_on_future";
     public const string AmountScaleInvalid = "finance_expense_claim_amount_scale_invalid";
     public const string ReceiptRequired = "finance_expense_claim_receipt_required";
     public const string ReceiptInvalid = "finance_expense_claim_receipt_invalid";

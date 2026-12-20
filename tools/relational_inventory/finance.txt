@@ -1,4 +1,5 @@
-# İP-15 receipt read-only (20 December 15.15): +1 real-host HTTP SQL fact (approver reads, never adds); actual SQL run locally.
+# İP-15 S19 (spending date today or earlier, Istanbul business day): +1 SQL fact; actual SQL run locally.
+# İP-15 3a-2 4c167ae reviews: +2 SQL facts (step-2 view and inbox for the rule role only, decision key reused by another actor); actual SQL run locally.
 # İP-15 approver read-only view (20 December 15.15): +1 SQL fact; actual SQL run locally.
 # İP-15 return to draft K3 reviews: +4 SQL facts (history exclusion, receipt bound across revisions, waiting-only return and raised amount, return/approve race); actual SQL run locally.
 # İP-15 3a-2 K3 P2: +1 SQL fact (the second step rule role re-matched on the late measurement); actual SQL run locally.
@@ -41,7 +42,7 @@
 # WP8 payment/receipt reversal owner proof and human read: +6 SQL source facts; actual SQL NOT_RUN, train pin deferred.
 # WP8 private immutable IBAN receipt: +1 SQL source fact, compiled; actual SQL NOT_RUN.
 # is written `<name>  x<n>  # <reason>`. Read by tools/verify_rcsi_relational_acceptance.py.
-# İP-15 3a-2 4c167ae reviews: +2 SQL facts (step-2 view and inbox for the rule role only, decision key reused by another actor); actual SQL run locally.
+# İP-15 receipt read-only (20 December 15.15): +1 real-host HTTP SQL fact (approver reads, never adds); actual SQL run locally.
 GoymenERP.Api.IntegrationTests.FinanceAllocationReadSqlServerRelationalAcceptanceTests.Read_permission_lists_reopens_and_fences_real_company_rows_without_writes
 GoymenERP.Api.IntegrationTests.FinanceBankAccountSqlServerRelationalAcceptanceTests.A_Sales_only_TRY_profile_does_not_open_a_GSP_or_GIN_bank_account
 GoymenERP.Api.IntegrationTests.FinanceBankAccountSqlServerRelationalAcceptanceTests.A_bank_account_code_is_stored_normalised_and_unique_per_company_in_the_service_and_the_index
@@ -318,6 +319,7 @@ GoymenERP.Api.IntegrationTests.FinanceExpenseClaimSqlServerRelationalAcceptanceT
 GoymenERP.Api.IntegrationTests.FinanceExpenseClaimSqlServerRelationalAcceptanceTests.A_return_racing_an_approval_stores_exactly_one_of_them
 GoymenERP.Api.IntegrationTests.FinanceExpenseClaimSqlServerRelationalAcceptanceTests.A_reused_key_with_another_body_or_by_another_actor_is_an_idempotency_conflict
 GoymenERP.Api.IntegrationTests.FinanceExpenseClaimSqlServerRelationalAcceptanceTests.A_second_step_whose_recorded_matrix_ended_or_changed_waits_first_approved_and_the_day_is_the_Istanbul_business_day
+GoymenERP.Api.IntegrationTests.FinanceExpenseClaimSqlServerRelationalAcceptanceTests.A_spending_date_after_the_istanbul_business_day_is_refused_and_stores_nothing
 GoymenERP.Api.IntegrationTests.FinanceExpenseClaimSqlServerRelationalAcceptanceTests.A_submitter_of_an_earlier_round_stays_excluded_after_a_return_to_draft_in_the_command_and_the_inbox
 GoymenERP.Api.IntegrationTests.FinanceExpenseClaimSqlServerRelationalAcceptanceTests.A_user_linked_to_the_employee_after_the_draft_cannot_decide_and_the_inbox_excludes_or_fails_closed
 GoymenERP.Api.IntegrationTests.FinanceExpenseClaimSqlServerRelationalAcceptanceTests.A_waiting_claim_returns_to_draft_starts_the_approval_over_and_keeps_its_history_and_receipts
