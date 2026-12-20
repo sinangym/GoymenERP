@@ -2,9 +2,9 @@
   "version": "1.0",
   "source_commit": "01822f12dfb67e8fb80d3763f78ee101a70b8e10",
   "source_path": "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs",
-  "count": 334,
+  "count": 335,
   "critical_count": 17,
-  "company_wide_count": 319,
+  "company_wide_count": 320,
   "role_matrix_rows": 327,
   "original_matrix_rows": 306,
   "added_proposal_rows": [
@@ -16535,6 +16535,41 @@
             "tests/GoymenERP.Api.IntegrationTests/SettingsSalesDiscountLimitPermissionRegistrationTests.cs:38",
             "tests/GoymenERP.Api.IntegrationTests/SettingsShellAuthorityTests.cs:300",
             "tests/GoymenERP.Settings.UnitTests/ReferenceListRulesV1Tests.cs:135"
+          ]
+        },
+        "capability": {
+          "occurrences": 0,
+          "locations": []
+        }
+      },
+      "semantic_authorization": "NOT_VERIFIED",
+      "sensitive_field_behavior": "OWNER_REVIEW_REQUIRED",
+      "notes": "Lexical navigation only: a reference is not proof of an endpoint guard, grant or effective user access."
+    },
+    {
+      "permission": "finance.expense-claims.approve",
+      "constant": "FinanceExpenseClaimsApprove",
+      "critical": false,
+      "company_wide_only": true,
+      "role_proposals": {},
+      "proposal_status": "YOK",
+      "evidence": {
+        "backend": {
+          "occurrences": 2,
+          "locations": [
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:844",
+            "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Contracts/ExpenseClaimV1.cs:21"
+          ]
+        },
+        "frontend": {
+          "occurrences": 0,
+          "locations": []
+        },
+        "test": {
+          "occurrences": 2,
+          "locations": [
+            "tests/GoymenERP.Identity.UnitTests/FinanceExpenseClaimPermissionRegistrationTests.cs:11",
+            "tests/GoymenERP.Identity.UnitTests/FinanceExpenseClaimPermissionRegistrationTests.cs:30"
           ]
         },
         "capability": {

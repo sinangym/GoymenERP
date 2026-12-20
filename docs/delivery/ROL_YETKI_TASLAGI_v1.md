@@ -709,10 +709,10 @@ Kayıtlı izinlerin eşlik tablosuna eklenmesidir. v1.4.6'da sekiz satırın rol
 | `finance.party-offsets.propose` | · | · | · | · | · | · | · | · | · | · | · | + | · | · | · | · | KARARLI | ROL-D51 (SINAN-CEVAP 7657376509 md.8 (Issue #1189, 12 Aralık 2026; FX-F1/FX-F3): Finans personeli önerir; hazırlayan ile onaylayan aynı kişi olamaz (servis zorlar). Rol taslağı kararıdır; grant insan kapısıdır ve Sinan'ın ilk atama paketine ayrıca açık onayını ister.) |
 | `finance.party-offsets.approve` | K | · | · | · | · | · | · | · | · | · | · | · | K | · | · | · | KARARLI | ROL-D51 (SINAN-CEVAP 7657376509 md.8 (Issue #1189, 12 Aralık 2026; FX-F1/FX-F3): Finans Müdürü onaylar, GM onaylarda üst yedektir (ROL-D35); hazırlayan onaylayamaz (servis zorlar). Rol taslağı kararıdır; grant insan kapısıdır ve Sinan'ın ilk atama paketine ayrıca açık onayını ister.) |
 
-### İP-15 ve E-35 envanter kayıtları (7 izin)
+### İP-15 ve E-35 envanter kayıtları (8 izin)
 
 Kayıtlı izinlerin eşlik tablosuna eklenmesidir (#1472 dersi). Hiçbir role öneri yazılmadı: hangi role verileceği insan
-kararıdır ve grant insan kapısıdır. Kayıtlı izin sayısı 334, Critical 17.
+kararıdır ve grant insan kapısıdır. Kayıtlı izin sayısı 335, Critical 17.
 
 | İzin | GM | SAT | SATM | ALM | ALMM | OPM | DEPO | KNT | UPL | UOP | KAL | FIN | FINM | MUH | MUHM | SYS | Durum | Gerekçe |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -723,6 +723,7 @@ kararıdır ve grant insan kapısıdır. Kayıtlı izin sayısı 334, Critical 1
 | `organization.fixed-assets.manage` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | YOK | İP-15 / FNS-D146: basit demirbaş kartı. Kayıtlıdır, kimseye grant edilmez; hangi role önerileceği insan kararıdır (NEEDS-SINAN). |
 | `settings.cost-centers.manage` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | YOK | İP-15 / FNS-D145: masraf merkezi (bölüm ve hat). Kayıtlıdır, kimseye grant edilmez; hangi role önerileceği insan kararıdır (NEEDS-SINAN). |
 | `settings.fixed-asset-classes.manage` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | YOK | İP-15 / FNS-D146: demirbaş sınıfı listesi (kod = Mikro grup kodu). Kayıtlıdır, kimseye grant edilmez; hangi role önerileceği insan kararıdır (NEEDS-SINAN). |
+| `finance.expense-claims.approve` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | YOK | İP-15 / FNS-D142 (Sinan #1189 7874130749, ad karardaki gibi): masraf beyanı onayı; ikinci adım ve adım rolleri Ayarlar onay matrisinden. Kayıtlıdır, kimseye grant edilmez; hangi role önerileceği insan kararıdır (NEEDS-SINAN). |
 
 ### 2.4 v1.4 eklemeleri (ROL-D24, ROL-D25; öneri, atama insan kapısı)
 

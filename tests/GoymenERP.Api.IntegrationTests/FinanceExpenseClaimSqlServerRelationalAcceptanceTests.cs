@@ -18,7 +18,7 @@ namespace GoymenERP.Api.IntegrationTests;
 /// İP-15 (Sinan #1189 7874130749) expense claim on real SQL. Permissions, employees, receipts, cost centers and the money
 /// profile are SENTETIK test inputs (no grant, no real person).
 /// </summary>
-public sealed class FinanceExpenseClaimSqlServerRelationalAcceptanceTests
+public sealed partial class FinanceExpenseClaimSqlServerRelationalAcceptanceTests
 {
     private static readonly Guid Company = TestCompanyIds.CompanyA;
     private static readonly Guid OtherCompany = TestCompanyIds.CompanyB;
@@ -200,7 +200,13 @@ public sealed class FinanceExpenseClaimSqlServerRelationalAcceptanceTests
             await using var scope = run.Open(ClerkUser); await scope.Db.Database.MigrateAsync(); return run;
         }
 
-        public Scope Open(Guid actor, string? permission = null, Guid? companyId = null)
+        /// <summary>The Settings approval matrix answer the decision reads (default: not configured, one step).</summary>
+        public SettingsFinanceApprovalPolicyReadV1 Matrix { get; set; } = NotConfigured;
+
+        public Scope Open(Guid actor, string? permission = null, Guid? companyId = null) =>
+            Open(actor, permission is null ? [] : [permission], ["SENTETIK"], companyId);
+
+        public Scope Open(Guid actor, string[] granted, string[] roles, Guid? companyId = null)
         {
             var company = new CompanyContext(); company.Set(companyId ?? Company);
             var collector = new AuditEventCollector(); var user = new User(actor.ToString("D"), company.CompanyId);
@@ -208,10 +214,10 @@ public sealed class FinanceExpenseClaimSqlServerRelationalAcceptanceTests
                 sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", FinanceDbContext.Schema))
                 .AddInterceptors(new AuditSaveChangesInterceptor(collector, company)).Options;
             var db = new FinanceDbContext(options, company);
-            var permissions = new FinancePermissionPort(new Authority(permission), company, user);
+            var permissions = new FinancePermissionPort(new Authority(granted, roles), company, user);
             var context = new FinanceContext(company.CompanyId, user.UserId, "SENTETIK-expense-claim", null);
             var service = new FinanceExpenseClaimServiceV1(db, company, user, permissions, new Employees(), new Receipts(this),
-                new Catalog(), new CostCenters(), new Profiles(company.CompanyId), new CurrencyList(), collector,
+                new Catalog(), new CostCenters(), new Profiles(company.CompanyId), new Policies(this), new CurrencyList(), collector,
                 Correlation(), TimeProvider.System);
             return new(db, context, service);
         }
@@ -251,11 +257,24 @@ public sealed class FinanceExpenseClaimSqlServerRelationalAcceptanceTests
         public bool CanAccessCompany(Guid value) => value == company;
     }
 
-    private sealed class Authority(string? granted) : IErpAuthorityRevalidationService
+    private static readonly SettingsFinanceApprovalPolicyReadV1 NotConfigured =
+        new(SettingsFinancePolicyReadOutcomeV1.Unavailable, null, [], SettingsFinancePolicyCodesV1.NotConfigured);
+
+    private sealed class Policies(Run run) : ISettingsFinanceApprovalPolicyProviderV1
+    {
+        public Task<SettingsFinanceApprovalPolicyReadV1> GetAsync(Guid companyId, string operationPermission, Guid currencyId,
+            DateOnly businessDate, CancellationToken token = default)
+        {
+            Assert.Equal((FinanceExpenseClaimPermissionsV1.Approve, Currency), (operationPermission, currencyId));
+            return Task.FromResult(run.Matrix);
+        }
+    }
+
+    private sealed class Authority(string[] granted, string[] roles) : IErpAuthorityRevalidationService
     {
         public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken token = default) =>
-            Task.FromResult(permission == granted
-                ? new PermissionScope(true, true, new HashSet<string> { "SENTETIK" }, new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>())
+            Task.FromResult(granted.Contains(permission)
+                ? new PermissionScope(true, true, new HashSet<string>(roles), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>())
                 : PermissionScope.Denied);
     }
 

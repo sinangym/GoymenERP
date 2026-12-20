@@ -8,6 +8,7 @@ public sealed class FinanceExpenseClaimPermissionRegistrationTests
     [Theory]
     [InlineData("finance.expense-claims.submit-own")]
     [InlineData("finance.expense-claims.manage")]
+    [InlineData("finance.expense-claims.approve")]
     public void Expense_claim_names_are_registered_company_wide_not_critical_and_not_seeded(string permission)
     {
         Assert.True(ErpPermissions.IsKnown(permission));
@@ -26,5 +27,6 @@ public sealed class FinanceExpenseClaimPermissionRegistrationTests
     {
         Assert.Equal("finance.expense-claims.submit-own", ErpPermissions.FinanceExpenseClaimsSubmitOwn);
         Assert.Equal("finance.expense-claims.manage", ErpPermissions.FinanceExpenseClaimsManage);
+        Assert.Equal("finance.expense-claims.approve", ErpPermissions.FinanceExpenseClaimsApprove);
     }
 }
