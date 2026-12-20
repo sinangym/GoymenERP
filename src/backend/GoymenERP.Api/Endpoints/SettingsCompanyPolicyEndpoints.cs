@@ -203,6 +203,7 @@ public static partial class SettingsCompanyPolicyEndpoints
         MapAiGatewayPolicy(group);
         MapLegalDeadlineCalendar(group);
         MapDocumentNumberPolicies(group);
+        MapTransitionControl(group);
         return endpoints;
     }
 

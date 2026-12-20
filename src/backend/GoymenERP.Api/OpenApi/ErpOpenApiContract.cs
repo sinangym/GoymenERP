@@ -1051,6 +1051,25 @@ public static partial class ErpOpenApiContract
                 });
             }
         }
+        // İP-08 / M3: a stopped reconciliation group refuses its commands before the handler (TransitionWriteStopMiddleware).
+        if (GoymenERP.Api.SettingsRuntime.TransitionGroupWriteMapV1.Commands.ContainsKey(operation.OperationId ?? string.Empty)
+            || operation.OperationId == GoymenERP.Api.SettingsRuntime.TransitionGroupWriteMapV1.WorkDecisionOperation)
+        {
+            operation.Responses["423"] = new OpenApiResponse
+            {
+                Description = "A reconciliation group of this command is stopped for the selected company; nothing was recorded.",
+                Content = new Dictionary<string, OpenApiMediaType>
+                {
+                    ["application/problem+json"] = new OpenApiMediaType
+                    {
+                        Schema = new OpenApiSchemaReference(nameof(ErpProblemDetailsContract), context.Document, externalResource: null),
+                    },
+                },
+            };
+            problemCodesByStatus[StatusCodes.Status423Locked] =
+                [GoymenERP.Modules.Settings.Application.Contracts.V1.TransitionProblemCodesV1.GroupStopped];
+        }
+
         foreach (var (statusCode, response) in operation.Responses)
         {
             if (response is not OpenApiResponse concreteResponse)

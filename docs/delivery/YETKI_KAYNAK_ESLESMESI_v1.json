@@ -2,9 +2,9 @@
   "version": "1.0",
   "source_commit": "01822f12dfb67e8fb80d3763f78ee101a70b8e10",
   "source_path": "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs",
-  "count": 330,
+  "count": 331,
   "critical_count": 17,
-  "company_wide_count": 315,
+  "company_wide_count": 316,
   "role_matrix_rows": 327,
   "original_matrix_rows": 306,
   "added_proposal_rows": [
@@ -13647,6 +13647,40 @@
             "tests/GoymenERP.Work.UnitTests/WorkApprovalRuleServiceTests.cs:24",
             "tests/GoymenERP.Work.UnitTests/WorkApprovalRuleServiceTests.cs:63",
             "tests/GoymenERP.Work.UnitTests/WorkApprovalRuleServiceTests.cs:71"
+          ]
+        },
+        "capability": {
+          "occurrences": 0,
+          "locations": []
+        }
+      },
+      "semantic_authorization": "NOT_VERIFIED",
+      "sensitive_field_behavior": "OWNER_REVIEW_REQUIRED",
+      "notes": "Lexical navigation only: a reference is not proof of an endpoint guard, grant or effective user access."
+    },
+    {
+      "permission": "settings.transition-stop.manage",
+      "constant": "SettingsTransitionStopManage",
+      "critical": false,
+      "company_wide_only": true,
+      "role_proposals": {},
+      "proposal_status": "YOK",
+      "evidence": {
+        "backend": {
+          "occurrences": 2,
+          "locations": [
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs",
+            "src/backend/Modules/Settings/GoymenERP.Modules.Settings.Application/Contracts/V1/SettingsTransitionControlV1.cs"
+          ]
+        },
+        "frontend": {
+          "occurrences": 0,
+          "locations": []
+        },
+        "test": {
+          "occurrences": 1,
+          "locations": [
+            "tests/GoymenERP.Api.IntegrationTests/SettingsSalesDiscountLimitPermissionRegistrationTests.cs"
           ]
         },
         "capability": {

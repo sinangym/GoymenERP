@@ -29,12 +29,15 @@ public sealed partial class SettingsDbContext
                 "[PolicyKey] IN ('finance.opening-period', 'manufacturing.due-date-buffer', "
                 + "'sales.subcontract-tax-default', 'purchasing.subcontract-tax-default', 'sales.contract-discount-limit', 'manufacturing.include-scrap-cost', 'work.notification-active-days', "
                 + "'work.approval-duration-hours', 'work.approval-duration-business-days', "
-                + "'work.digest-time-morning', 'work.digest-time-midday', 'work.digest-time-evening')");
+                + "'work.digest-time-morning', 'work.digest-time-midday', 'work.digest-time-evening', "
+                + "'transition.group-active.party', 'transition.group-active.bank', 'transition.group-active.cash', 'transition.group-active.stock', "
+                + "'transition.auto-stop-on-difference')");
             // Each key fills only its own columns: a boolean (opening period), whole working days ≥ 0 (due-date buffer), or
             // the SAT-D381 tax default shape (VAT above 0 up to 100 without an exemption code, or no VAT and no withholding;
             // withholding above 0 up to 100 with an optional code, or neither).
             table.HasCheckConstraint("CK_SettingsCompanyPolicyVersions_Value",
-                "([PolicyKey] IN ('finance.opening-period', 'manufacturing.include-scrap-cost') AND [PercentValue] IS NULL AND [BooleanValue] IS NOT NULL AND [WholeNumberValue] IS NULL AND "
+                "([PolicyKey] IN ('finance.opening-period', 'manufacturing.include-scrap-cost', "
+                + "'transition.group-active.party', 'transition.group-active.bank', 'transition.group-active.cash', 'transition.group-active.stock', 'transition.auto-stop-on-difference') AND [PercentValue] IS NULL AND [BooleanValue] IS NOT NULL AND [WholeNumberValue] IS NULL AND "
                 + noTax + ") "
                 + "OR ([PolicyKey] IN ('manufacturing.due-date-buffer', 'work.notification-active-days') AND [PercentValue] IS NULL AND [BooleanValue] IS NULL "
                 + "AND [WholeNumberValue] IS NOT NULL AND [WholeNumberValue] >= 0 AND " + noTax + ") "

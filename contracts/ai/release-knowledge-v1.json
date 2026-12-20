@@ -3,7 +3,7 @@
  "schema": "contracts/ai/release-knowledge-v1.schema.json",
  "generator": "tools/generate_ai_release_knowledge.py",
  "source_root": "docs/release-knowledge",
- "source_set_sha256": "9bbe10ad7646357d62b023fb75af7d2c6301ceb0a0b6a9156aad0a381e5b4986",
+ "source_set_sha256": "977a90fa52d8d5a8221d9646d181958a381b00b3718af329a4a1bffc13f0ada2",
  "sources": [
   {
    "path": "docs/release-knowledge/RK-AI-BELGEDEN-TASLAK-DIS-MODEL.md",
@@ -18,12 +18,16 @@
    "sha256": "cdba698619e22a314ee62042f06092178f1bcbc23f7cde6333d0ce31ac98bb18"
   },
   {
+   "path": "docs/release-knowledge/RK-AYARLAR-ERP-CALISMA-DURDURMA.md",
+   "sha256": "7a2f325846b7de7183e73695a6f4e89d598cc05d0c2e2610367b81351eeb95ee"
+  },
+  {
    "path": "docs/release-knowledge/RK-FINANS-MASRAF-ODEMESI-DORT-GOZ.md",
    "sha256": "a7613de622a0fb2e7d75c1d4fe4ad9d49078da2928747711d52dc5686027bec3"
   },
   {
    "path": "docs/release-knowledge/RK-MUHASEBE-MIZAN-ALT-DEFTER-MUTABAKATI.md",
-   "sha256": "89461d07badaaba8a0e91b80449bd8db05e12444a626e9cd0d3469234458c1d2"
+   "sha256": "a533e860018b937a6c08299e61aa1986204b7a78a9985d3b1238af27b3eb1de5"
   },
   {
    "path": "docs/release-knowledge/RK-WORK-IS-KUTUSU.md",
@@ -38,15 +42,47 @@
  "mask_policy": "ai-d36-person-name-mask-at-generation@1",
  "cloud_eligibility_basis": "AI-D78, AI-D93, AI-D94: kişisel veri üretimde maskelenir; maskeli kayıt ve para tutarı içeren kayıt bulut adayıdır, kapalı veri türünün tanınan değeri dış çıkışta maskelenir; yalnız maskelenmemiş kişisel veri sinyali taşıyan kayıt yerel kalır; belge adı kullanılmaz",
  "statistics": {
-  "note_count": 4,
+  "note_count": 5,
   "excluded_count": 3,
   "masked_note_count": 0,
   "cloud_eligibility_counts": {
-   "bulut_uygun_aday": 4,
+   "bulut_uygun_aday": 5,
    "yerel_kalir": 0
   }
  },
  "notes": [
+  {
+   "id": "RK-AYARLAR-ERP-CALISMA-DURDURMA",
+   "title": "Mutabakat grubunda kayıt girişini durdurma ve yeniden başlatma",
+   "text": "Mizan ile alt defter mutabakatı dört grubu ayrı karşılaştırır: cari, banka, kasa ve stok. Bir grupta açıklanamayan fark çıkarsa yetkili kişi yalnız o grubun ERP'deki kayıt girişini durdurabilir; o grubun kayıtları Mikro'da sürer. Diğer gruplar, muhasebe fişleri, siparişler ve faturalar açık kalır. Örneğin bankada fark varsa yalnız banka hareketi (banka ödemesi, tahsilat, virman, kredi hareketi) girişi durur; stok girişi ve fatura kesimi sürer.\n\nHer grup ayrı ayrı durdurulur ve yeniden başlatılır. Her seferinde gerekçe yazılır ve kim, ne zaman, neden bilgisiyle sürüm olarak saklanır. Hiç kayıt yoksa grup açıktır (önceki davranış sürer). Durdurma şirket bazındadır; başka şirketin kayıtlarını etkilemez.\n\nİki grubu birden etkileyen bir işlem (örneğin bankaya gelen müşteri tahsilatı hem banka hem cari) iki gruptan biri durdurulmuşsa reddedilir. Hesabın banka mı kasa mı olduğu seçilen işlemler (tahsilat, elle ödeme, masraf ödemesi, açılış bakiyesi) ikisinden biri durdurulmuşken de reddedilir. Aynı kural \"Onaylarım\" ekranından verilen onay ve retlerde de geçerlidir (örneğin stok durmuşken sayım onayı da durur). Reddedilen işlem \"mutabakat grubu durduruldu\" uyarısıyla döner, uyarı hangi grubun durduğunu söyler ve hiçbir şey yazılmaz. Durdurulmuşken daha önce başarılı olmuş bir işlemin aynı istekle tekrar gönderilmesi de reddedilir; grup yeniden başlatılınca aynı istek ilk cevabını yeniden alır. Grupların durumu okunamazsa bu işlemler güvenli tarafta kalır ve \"hizmet kullanılamıyor\" cevabı döner. Raporlar ve listeler her zaman açıktır. Durdurma yalnız ekrandan ve API'den gelen kayıtları keser; arka planda çalışan işler ve sistemler arası aktarımlar durdurmadan etkilenmez.\n\nOtomatik durdurma ayrı bir ayardır ve kapalı başlar. Açılırsa, bugünün tarihli mutabakat raporunu durdurma yetkisi olan biri açtığında fark çıkan grubu sistem kendisi durdurur (yalnız farklı grubu); gerekçede raporun tarihi, grup ve rapor kanıtı yazar. Geçmiş ya da ileri tarihli rapor hiçbir şeyi durdurmaz. Otomatik durdurma açıkken elle yeniden başlatılan grup, fark sürdükçe bir sonraki raporda yeniden durur. Kapalıyken fark yalnız raporda görünür, hiçbir şey durmaz.\n\nHangi kişinin durduracağı henüz belirlenmedi; yetki hiçbir role verilmedi. Ekran sonraki sürümde gelecektir.",
+   "required_permissions": [
+    "settings.transition-stop.manage"
+   ],
+   "evidence": [
+    {
+     "path": "src/backend/GoymenERP.Api/Endpoints/SettingsCompanyPolicyEndpoints.Transition.cs",
+     "token": "\"/transition-control/groups/{transitionGroup}/versions\""
+    },
+    {
+     "path": "src/backend/GoymenERP.Api/Endpoints/SettingsCompanyPolicyEndpoints.Transition.cs",
+     "token": "\"/transition-control/auto-stop/versions\""
+    },
+    {
+     "path": "src/backend/Modules/Settings/GoymenERP.Modules.Settings.Application/Contracts/V1/SettingsTransitionControlV1.cs",
+     "token": "\"transition_group_stopped\""
+    }
+   ],
+   "source": {
+    "path": "docs/release-knowledge/RK-AYARLAR-ERP-CALISMA-DURDURMA.md",
+    "line": 10
+   },
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal"
+  },
   {
    "id": "RK-FINANS-MASRAF-ODEMESI-DORT-GOZ",
    "title": "Masraf ödemesi: önce kayıt, sonra başka kişinin onayı",
@@ -78,7 +114,7 @@
   {
    "id": "RK-MUHASEBE-MIZAN-ALT-DEFTER-MUTABAKATI",
    "title": "Mizan ile alt defter mutabakatı (kontrol hesapları)",
-   "text": "Mutabakat raporu, seçilen tarihe kadar kesinleşmiş fişlerden gelen mizan bakiyesini (borç eksi alacak) alt defterle karşılaştırır. Yalnız kontrol hesabı olarak eşlenmiş, onaylanmış ve etkin hesaplar rapora girer; eşlenmemiş ya da henüz onaylanmamış hesap gösterilmez. Alt defter türleri: cari, banka, kasa ve stok.\n\nCari hesaplar (alıcılar, satıcılar, verilen ve alınan avanslar gibi eşlenmiş bütün cari kontrol hesapları) tek bir \"cari\" grubu olarak karşılaştırılır: bu hesapların mizandaki toplamı, cari defterdeki bütün carilerin o tarihe kadarki net bakiyelerinin toplamıyla karşılaştırılır. Tahsil edilip fişi kesilmiş ama faturaya henüz dağıtılmamış bir tahsilat fark yaratmaz; fişi kesilmemiş bir tahsilat ise tutarı kadar fark gösterir. Fark çıkarsa hangi hesapta olduğu ayrıca incelenir. Cari defter, açık kalemi sisteme kabul edildiği güne yazar. Banka ve kasa satırı tek bir banka ya da kasa hesabının o tarihe kadarki hareket bakiyesini gösterir.\n\nHer satır bir para birimidir; farklı para birimleri toplanmaz ve çevrilmez. Bir hesap belirli bir para birimiyle sınırlı olsa bile başka para birimindeki bakiyesi kaybolmaz, o para biriminin satırında hesabıyla birlikte görünür. Fark sıfırsa satır \"Eşit\", sıfır değilse \"Fark\" olur; tolerans yoktur. Alt defter okunamıyorsa (yetki yoksa ya da kaynak bağlı değilse) satır \"Okunamadı\" olur ve tahmini bir tutar gösterilmez. Stok değeri için bu sürümde okuma yoktur; stok satırı her zaman \"Okunamadı\" görünür (prova-2 güncel değerle, tarihli değer Ocak'ta).\n\nRaporu okuma yetkisi, eşlenen kontrol hesaplarının mizan tutarlarını da gösterir (mizan okuma yetkisi ayrıca aranmaz).\n\nKontrol hesabı satırını yetkili kişi hazırlar; satır, başka bir yetkili kişi (örneğin mali müşavir) onaylayınca etkin olur. Pasife alma ve yeniden etkinleştirme de onayla geçerli olur; onay bekleyen isteği hazırlayan geri çekebilir. Hazırlayan kendi isteğini onaylayamaz. Hesap, etkin onaylı hesap planında olmalıdır. Bir hesabın tek etkin satırı olur ve bir defter hesabı tek bir banka ya da kasa hesabına bağlanabilir. Rapor kayıt yazmaz ve hiçbir işlemi durdurmaz. Ekran sonraki sürümde gelecektir.",
+   "text": "Mutabakat raporu, seçilen tarihe kadar kesinleşmiş fişlerden gelen mizan bakiyesini (borç eksi alacak) alt defterle karşılaştırır. Yalnız kontrol hesabı olarak eşlenmiş, onaylanmış ve etkin hesaplar rapora girer; eşlenmemiş ya da henüz onaylanmamış hesap gösterilmez. Alt defter türleri: cari, banka, kasa ve stok.\n\nCari hesaplar (alıcılar, satıcılar, verilen ve alınan avanslar gibi eşlenmiş bütün cari kontrol hesapları) tek bir \"cari\" grubu olarak karşılaştırılır: bu hesapların mizandaki toplamı, cari defterdeki bütün carilerin o tarihe kadarki net bakiyelerinin toplamıyla karşılaştırılır. Tahsil edilip fişi kesilmiş ama faturaya henüz dağıtılmamış bir tahsilat fark yaratmaz; fişi kesilmemiş bir tahsilat ise tutarı kadar fark gösterir. Fark çıkarsa hangi hesapta olduğu ayrıca incelenir. Cari defter, açık kalemi sisteme kabul edildiği güne yazar. Banka ve kasa satırı tek bir banka ya da kasa hesabının o tarihe kadarki hareket bakiyesini gösterir.\n\nHer satır bir para birimidir; farklı para birimleri toplanmaz ve çevrilmez. Bir hesap belirli bir para birimiyle sınırlı olsa bile başka para birimindeki bakiyesi kaybolmaz, o para biriminin satırında hesabıyla birlikte görünür. Fark sıfırsa satır \"Eşit\", sıfır değilse \"Fark\" olur; tolerans yoktur. Alt defter okunamıyorsa (yetki yoksa ya da kaynak bağlı değilse) satır \"Okunamadı\" olur ve tahmini bir tutar gösterilmez. Stok değeri için bu sürümde okuma yoktur; stok satırı her zaman \"Okunamadı\" görünür (prova-2 güncel değerle, tarihli değer Ocak'ta).\n\nRaporu okuma yetkisi, eşlenen kontrol hesaplarının mizan tutarlarını da gösterir (mizan okuma yetkisi ayrıca aranmaz).\n\nKontrol hesabı satırını yetkili kişi hazırlar; satır, başka bir yetkili kişi (örneğin mali müşavir) onaylayınca etkin olur. Pasife alma ve yeniden etkinleştirme de onayla geçerli olur; onay bekleyen isteği hazırlayan geri çekebilir. Hazırlayan kendi isteğini onaylayamaz. Hesap, etkin onaylı hesap planında olmalıdır. Bir hesabın tek etkin satırı olur ve bir defter hesabı tek bir banka ya da kasa hesabına bağlanabilir. Rapor kayıt yazmaz. Fark çıkan rapor, şirket otomatik durdurmayı açtıysa yalnız fark çıkan grubun kayıt girişini durdurur (ayar kapalı başlar; RK-AYARLAR-ERP-CALISMA-DURDURMA). Ekran sonraki sürümde gelecektir.",
    "required_permissions": [
     "accounting.subledger-reconciliation.read"
    ],

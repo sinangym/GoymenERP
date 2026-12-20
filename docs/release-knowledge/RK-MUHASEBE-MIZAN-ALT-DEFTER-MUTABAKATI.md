@@ -29,5 +29,6 @@ Raporu okuma yetkisi, eşlenen kontrol hesaplarının mizan tutarlarını da gö
 Kontrol hesabı satırını yetkili kişi hazırlar; satır, başka bir yetkili kişi (örneğin mali müşavir) onaylayınca etkin olur.
 Pasife alma ve yeniden etkinleştirme de onayla geçerli olur; onay bekleyen isteği hazırlayan geri çekebilir. Hazırlayan
 kendi isteğini onaylayamaz. Hesap, etkin onaylı hesap planında olmalıdır. Bir hesabın tek etkin satırı olur ve bir
-defter hesabı tek bir banka ya da kasa hesabına bağlanabilir. Rapor kayıt yazmaz ve hiçbir işlemi durdurmaz. Ekran
+defter hesabı tek bir banka ya da kasa hesabına bağlanabilir. Rapor kayıt yazmaz. Fark çıkan rapor, şirket
+otomatik durdurmayı açtıysa yalnız fark çıkan grubun kayıt girişini durdurur (ayar kapalı başlar; RK-AYARLAR-ERP-CALISMA-DURDURMA). Ekran
 sonraki sürümde gelecektir.

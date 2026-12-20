@@ -1,0 +1,366 @@
+using System.Collections.Concurrent;
+using System.Net;
+using System.Text.Json;
+using GoymenERP.Api.SettingsRuntime;
+using GoymenERP.BuildingBlocks.Multitenancy;
+using GoymenERP.Modules.Settings.Application;
+using GoymenERP.Modules.Settings.Application.Contracts.V1;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace GoymenERP.Api.IntegrationTests;
+
+/// <summary>
+/// İP-08 / M3 (#1189 7884088731): the single write guard on a minimal host whose endpoints carry real operation names —
+/// a stopped group refuses only its own commands (423 naming the group); other groups, invoices and the ledger stay open; a
+/// command of two groups is refused while either is stopped; another company is untouched; an unreadable switch refuses only
+/// a mapped write (code-less 503); the same Idempotency-Key is refused while stopped without reaching the handler and
+/// reaches it unchanged after the restart. A real-host fact checks the one table against the application's endpoints.
+/// </summary>
+public sealed class TransitionWriteStopMiddlewareTests
+{
+    private const string BankOnly = "DecideFinanceCreditMovementV1";
+    private const string BankAndParty = "RecordFinanceManualBankPaymentV1";
+    private const string CashAndParty = "ApproveFinanceCashReceiptV1";
+    private const string PartyOnly = "ApproveFinancePartyOffsetV1";
+    private const string StockReceipt = "RecordPurchaseGoodsReceiptV1";
+    private const string SalesInvoice = "FinalizeSalesInvoiceV1";
+    private const string LedgerVoucher = "ApproveAccountingNormalJournalDraftV1";
+    private static readonly string[] Operations = [BankOnly, BankAndParty, CashAndParty, PartyOnly, StockReceipt, SalesInvoice, LedgerVoucher];
+    private static readonly Dictionary<string, string> Segments = new(StringComparer.Ordinal)
+    {
+        [BankOnly] = "finance", [BankAndParty] = "finance", [CashAndParty] = "finance", [PartyOnly] = "finance",
+        [StockReceipt] = "purchasing", [SalesInvoice] = "sales", [LedgerVoucher] = "accounting",
+    };
+    private const string Unauthorized = "SENTETIK-no-module-right";
+    private static readonly Guid CompanyA = Guid.Parse("7a000000-0000-4000-8000-0000000000a1");
+    private static readonly Guid CompanyB = Guid.Parse("7a000000-0000-4000-8000-0000000000b2");
+    private static readonly Guid Unavailable = Guid.Parse("7a000000-0000-4000-8000-0000000000d4");
+    private static readonly Guid Invalid = Guid.Parse("7a000000-0000-4000-8000-0000000000e5");
+    private static readonly Guid Denied = Guid.Parse("7a000000-0000-4000-8000-0000000000f6");
+
+    [Fact]
+    public async Task A_stopped_bank_refuses_only_bank_commands_and_keeps_stock_invoices_and_the_ledger_open()
+    {
+        await using var host = await StartAsync();
+        host.Switches.Stop(CompanyA, TransitionGroupsV1.Bank);
+
+        await AssertStoppedAsync(await host.SendAsync(BankOnly, CompanyA), [TransitionGroupsV1.Bank]);
+        await AssertStoppedAsync(await host.SendAsync(BankAndParty, CompanyA), [TransitionGroupsV1.Bank]);
+        foreach (var open in new[] { CashAndParty, PartyOnly, StockReceipt, SalesInvoice, LedgerVoucher })
+            await AssertWroteAsync(await host.SendAsync(open, CompanyA), open);
+        foreach (var operation in Operations)
+            await AssertReadAsync(await host.SendAsync(operation, CompanyA, HttpMethod.Get));
+        await AssertWroteAsync(await host.SendAsync(BankOnly, CompanyB), "company B");
+        Assert.DoesNotContain(host.Handled, handled => handled.StartsWith(BankOnly + "|" + CompanyA, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_stopped_stock_refuses_stock_receipts_and_keeps_bank_open_and_both_stopped_refuse_both()
+    {
+        await using var host = await StartAsync();
+        host.Switches.Stop(CompanyA, TransitionGroupsV1.Stock);
+        await AssertStoppedAsync(await host.SendAsync(StockReceipt, CompanyA), [TransitionGroupsV1.Stock]);
+        await AssertWroteAsync(await host.SendAsync(BankOnly, CompanyA), "bank while stock stopped");
+        await AssertWroteAsync(await host.SendAsync(SalesInvoice, CompanyA), "invoice while stock stopped");
+
+        host.Switches.Stop(CompanyA, TransitionGroupsV1.Bank);
+        host.Switches.Stop(CompanyA, TransitionGroupsV1.Party);
+        await AssertStoppedAsync(await host.SendAsync(StockReceipt, CompanyA), [TransitionGroupsV1.Stock]);
+        await AssertStoppedAsync(await host.SendAsync(BankAndParty, CompanyA), [TransitionGroupsV1.Party, TransitionGroupsV1.Bank]);
+        await AssertWroteAsync(await host.SendAsync(LedgerVoucher, CompanyA), "ledger");
+
+        host.Switches.Start(CompanyA, TransitionGroupsV1.Bank);
+        host.Switches.Start(CompanyA, TransitionGroupsV1.Stock);
+        await AssertWroteAsync(await host.SendAsync(StockReceipt, CompanyA), "stock after restart");
+        await AssertWroteAsync(await host.SendAsync(BankOnly, CompanyA), "bank after restart");
+        // A command of two groups stays refused while either is stopped.
+        await AssertStoppedAsync(await host.SendAsync(BankAndParty, CompanyA), [TransitionGroupsV1.Party]);
+        await AssertStoppedAsync(await host.SendAsync(CashAndParty, CompanyA), [TransitionGroupsV1.Party]);
+    }
+
+    [Fact]
+    public async Task The_same_key_is_refused_while_stopped_without_reaching_the_module_and_reaches_it_unchanged_after_restart()
+    {
+        await using var host = await StartAsync();
+        const string key = "SENTETIK-transition-replay";
+        await AssertWroteAsync(await host.SendAsync(StockReceipt, CompanyA, key: key), "first");
+        host.Switches.Stop(CompanyA, TransitionGroupsV1.Stock);
+        await AssertStoppedAsync(await host.SendAsync(StockReceipt, CompanyA, key: key), [TransitionGroupsV1.Stock]);
+        host.Switches.Start(CompanyA, TransitionGroupsV1.Stock);
+        await AssertWroteAsync(await host.SendAsync(StockReceipt, CompanyA, key: key), "after restart");
+        Assert.Equal(2, host.Handled.Count(handled => handled == $"{StockReceipt}|{CompanyA}|{key}"));
+    }
+
+    [Fact]
+    public async Task The_Onaylarim_decision_follows_its_kind_approve_and_reject_alike_and_a_ledgerless_kind_stays_open()
+    {
+        await using var host = await StartAsync();
+        host.Switches.Stop(CompanyA, TransitionGroupsV1.Stock);
+        foreach (var decision in new[] { "approve", "reject" })
+        {
+            await AssertStoppedAsync(await host.DecideAsync("inventory.stock-count.v1", CompanyA, decision), [TransitionGroupsV1.Stock]);
+            await AssertStoppedAsync(await host.DecideAsync("purchasing.goods-receipt-batch.v1", CompanyA, decision), [TransitionGroupsV1.Stock]);
+            await AssertWroteAsync(await host.DecideAsync("finance.credit-movement.v1", CompanyA, decision), "bank kind while stock stopped");
+            await AssertWroteAsync(await host.DecideAsync("sales.order-draft.v1", CompanyA, decision), "commercial kind");
+            await AssertWroteAsync(await host.DecideAsync("unknown.kind.v1", CompanyA, decision), "unknown kind reaches the owner refusal");
+        }
+
+        host.Switches.Stop(CompanyA, TransitionGroupsV1.Cash);
+        await AssertStoppedAsync(await host.DecideAsync("finance.cash-receipt.v1", CompanyA, "reject"), [TransitionGroupsV1.Cash]);
+        await AssertStoppedAsync(await host.DecideAsync("finance.manual-bank-payment.v1", CompanyA, "approve"), [TransitionGroupsV1.Cash]);
+        await AssertWroteAsync(await host.DecideAsync("inventory.stock-count.v1", CompanyB, "approve"), "company B");
+    }
+
+    [Fact]
+    public async Task A_caller_without_any_right_in_the_owning_module_gets_403_before_learning_a_group_is_stopped()
+    {
+        await using var host = await StartAsync();
+        host.Switches.Stop(CompanyA, TransitionGroupsV1.Bank);
+        using (var forbidden = await host.SendAsync(BankOnly, CompanyA, user: Unauthorized))
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+            var body = await forbidden.Content.ReadAsStringAsync();
+            Assert.DoesNotContain(TransitionProblemCodesV1.GroupStopped, body, StringComparison.Ordinal);
+            Assert.DoesNotContain("Bank", body, StringComparison.Ordinal);
+        }
+
+        // An open group never asks: the owner's own fence answers.
+        await AssertWroteAsync(await host.SendAsync(StockReceipt, CompanyA, user: Unauthorized), "open group");
+        Assert.DoesNotContain(host.Handled, handled => handled.StartsWith(BankOnly + "|", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task An_unreadable_or_refused_switch_read_fails_closed_for_grouped_writes_only_and_a_missing_company_passes()
+    {
+        await using var host = await StartAsync();
+        foreach (var company in new[] { Unavailable, Invalid, Denied })
+        {
+            using var refused = await host.SendAsync(BankOnly, company);
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, refused.StatusCode);
+            using (var body = JsonDocument.Parse(await refused.Content.ReadAsStringAsync()))
+                Assert.False(body.RootElement.TryGetProperty("code", out _));
+            await AssertWroteAsync(await host.SendAsync(SalesInvoice, company), "unmapped");
+            await AssertReadAsync(await host.SendAsync(BankOnly, company, HttpMethod.Get));
+        }
+
+        await AssertWroteAsync(await host.SendAsync(BankOnly, null), "no company");
+    }
+
+    [Fact]
+    public async Task Every_write_of_the_host_and_every_decision_kind_is_grouped_or_listed_as_not_stopped_with_a_reason()
+    {
+        var map = TransitionGroupWriteMapV1.Commands;
+        Assert.All(map.Concat(TransitionGroupWriteMapV1.WorkDecisionKinds), entry =>
+        {
+            Assert.NotEmpty(entry.Value);
+            Assert.All(entry.Value, group => Assert.Contains(group, TransitionGroupsV1.All));
+            Assert.Equal(entry.Value.Count, entry.Value.Distinct(StringComparer.Ordinal).Count());
+        });
+        Assert.All(TransitionGroupsV1.All, group =>
+        {
+            Assert.Contains(map, entry => entry.Value.Contains(group));
+            Assert.Contains(TransitionGroupWriteMapV1.WorkDecisionKinds, entry => entry.Value.Contains(group));
+        });
+        Assert.Empty(map.Keys.Intersect(TransitionGroupWriteMapV1.NotStopped.Keys));
+        Assert.Empty(TransitionGroupWriteMapV1.WorkDecisionKinds.Keys.Intersect(TransitionGroupWriteMapV1.NotStoppedWorkDecisionKinds.Keys));
+        Assert.All(TransitionGroupWriteMapV1.NotStopped.Values.Concat(TransitionGroupWriteMapV1.NotStoppedWorkDecisionKinds.Values)
+            .Concat(TransitionGroupWriteMapV1.NotStoppedModules.Values), reason => Assert.False(string.IsNullOrWhiteSpace(reason)));
+
+        // Every decision kind of the host is classified exactly once (a new kind is red until it is placed).
+        Assert.Equal(
+            GoymenERP.Api.WorkRuntime.WorkDecisionHostV1.Kinds.Order(StringComparer.Ordinal),
+            TransitionGroupWriteMapV1.WorkDecisionKinds.Keys.Concat(TransitionGroupWriteMapV1.NotStoppedWorkDecisionKinds.Keys)
+                .Order(StringComparer.Ordinal));
+
+        await using var factory = new GoymenErpApiFactory();
+        _ = factory.Server;
+        var writes = factory.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
+            .Where(endpoint => endpoint.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods is { } methods
+                && methods.Any(method => !HttpMethods.IsGet(method) && !HttpMethods.IsHead(method) && !HttpMethods.IsOptions(method)))
+            .ToArray();
+        var unclassified = new List<string>();
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var endpoint in writes)
+        {
+            var route = "/" + endpoint.RoutePattern.RawText!.TrimStart('/');
+            var name = endpoint.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName;
+            if (name is not null) names.Add(name);
+            var segments = route.Split('/', StringSplitOptions.RemoveEmptyEntries);
+            var module = segments.Length >= 3 && segments[0] == "api" ? segments[2] : segments.FirstOrDefault() ?? string.Empty;
+            var classified = name == TransitionGroupWriteMapV1.WorkDecisionOperation
+                || name is not null && (map.ContainsKey(name) || TransitionGroupWriteMapV1.NotStopped.ContainsKey(name))
+                || name != TransitionGroupWriteMapV1.WorkDecisionOperation && TransitionGroupWriteMapV1.NotStoppedModules.ContainsKey(module)
+                || segments[0] != "api";
+            if (!classified) unclassified.Add($"{name ?? "(no name)"} {route}");
+        }
+
+        Assert.True(unclassified.Count == 0, "Unclassified writes (group them or list them as not stopped with a reason): "
+            + string.Join("; ", unclassified));
+        // The two tables name only real writes, and a V2 of a grouped V1 is grouped too.
+        Assert.All(map.Keys.Concat(TransitionGroupWriteMapV1.NotStopped.Keys), name => Assert.Contains(name, names));
+        Assert.All(names.Where(name => name.EndsWith("V2", StringComparison.Ordinal) && map.ContainsKey(name[..^2] + "V1")),
+            name => Assert.True(map.ContainsKey(name), name));
+        foreach (var open in new[]
+                 {
+                     "CreateSalesInvoiceV1", "FinalizeSalesInvoiceV1", "FinalizePurchaseIncomingInvoiceV1", "CreatePurchaseOrderV1",
+                     "ApproveAccountingNormalJournalDraftV1", "CreateAccountingSubledgerControlAccountV1",
+                     "RecordSettingsTransitionGroupV1", "RecordSettingsTransitionAutoStopV1",
+                 })
+        {
+            Assert.Empty(TransitionGroupWriteMapV1.GroupsOf(open));
+        }
+    }
+
+    private static async Task AssertStoppedAsync(HttpResponseMessage response, string[] groups)
+    {
+        using (response)
+        {
+            Assert.Equal(HttpStatusCode.Locked, response.StatusCode);
+            Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+            Assert.True(response.Headers.CacheControl?.NoStore);
+            using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            Assert.Equal(TransitionProblemCodesV1.GroupStopped, body.RootElement.GetProperty("code").GetString());
+            Assert.Equal(groups, body.RootElement.GetProperty("groups").EnumerateArray().Select(group => group.GetString()).ToArray());
+        }
+    }
+
+    private static async Task AssertWroteAsync(HttpResponseMessage response, string because)
+    {
+        using (response)
+        {
+            Assert.True(response.StatusCode == HttpStatusCode.OK, because);
+            Assert.Equal("wrote", await response.Content.ReadAsStringAsync());
+        }
+    }
+
+    private static async Task AssertReadAsync(HttpResponseMessage response)
+    {
+        using (response)
+        {
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Equal("read", await response.Content.ReadAsStringAsync());
+        }
+    }
+
+    private static async Task<Host> StartAsync()
+    {
+        var switches = new FakeSwitches();
+        var handled = new ConcurrentQueue<string>();
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseTestServer();
+        builder.Services.AddRouting();
+        builder.Services.AddProblemDetails();
+        builder.Services.AddScoped<CompanyContext>();
+        builder.Services.AddScoped<ICompanyContext>(provider => provider.GetRequiredService<CompanyContext>());
+        builder.Services.AddSingleton<ISettingsTransitionGroupProviderV1>(switches);
+        builder.Services.AddHttpContextAccessor();
+        builder.Services.AddScoped<GoymenERP.BuildingBlocks.Security.IErpAuthorizationService, FakeAuthorization>();
+        var app = builder.Build();
+        app.Use(async (context, next) =>
+        {
+            if (context.Request.Headers.TryGetValue("X-Company-Id", out var company))
+                context.RequestServices.GetRequiredService<CompanyContext>().Set(Guid.Parse(company.ToString()));
+            await next(context);
+        });
+        app.UseRouting();
+        app.UseMiddleware<TransitionWriteStopMiddleware>();
+        foreach (var operation in Operations)
+        {
+            var path = $"/api/v1/{Segments[operation]}/{operation}";
+            app.MapPost(path, (HttpContext context) =>
+            {
+                handled.Enqueue($"{operation}|{context.Request.Headers["X-Company-Id"]}|{context.Request.Headers["Idempotency-Key"]}");
+                return Results.Text("wrote");
+            }).WithName(operation);
+            app.MapGet(path, () => Results.Text("read")).WithName(operation + "Read");
+        }
+
+        app.MapPost("/api/v1/work/decisions/{kind}/{id:guid}", (string kind) =>
+        {
+            handled.Enqueue("decision|" + kind);
+            return Results.Text("wrote");
+        }).WithName(TransitionGroupWriteMapV1.WorkDecisionOperation);
+
+        await app.StartAsync();
+        return new Host(app, switches, handled);
+    }
+
+    private sealed class Host(WebApplication app, FakeSwitches switches, ConcurrentQueue<string> handled) : IAsyncDisposable
+    {
+        public FakeSwitches Switches => switches;
+        public IReadOnlyCollection<string> Handled => handled;
+
+        public Task<HttpResponseMessage> SendAsync(string operation, Guid? company, HttpMethod? method = null, string? key = null,
+            string? user = null)
+        {
+            var request = new HttpRequestMessage(method ?? HttpMethod.Post, $"/api/v1/{Segments[operation]}/{operation}");
+            return SendAsync(request, company, key, user);
+        }
+
+        public Task<HttpResponseMessage> DecideAsync(string kind, Guid company, string decision) =>
+            SendAsync(new HttpRequestMessage(HttpMethod.Post, $"/api/v1/work/decisions/{kind}/{Guid.NewGuid():D}")
+            {
+                Content = new StringContent("{\"decision\":\"" + decision + "\"}", System.Text.Encoding.UTF8, "application/json"),
+            }, company, null, null);
+
+        private Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, Guid? company, string? key, string? user)
+        {
+            request.Headers.Add("Idempotency-Key", key ?? "SENTETIK-transition-" + Guid.NewGuid().ToString("N"));
+            if (company is { } id) request.Headers.Add("X-Company-Id", id.ToString("D"));
+            if (user is not null) request.Headers.Add("X-Test-User", user);
+            return app.GetTestClient().SendAsync(request);
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            await app.StopAsync();
+            await app.DisposeAsync();
+        }
+    }
+
+    /// <summary>Grants every asked name except to the SENTETIK caller without any module right.</summary>
+    private sealed class FakeAuthorization(IHttpContextAccessor accessor) : GoymenERP.BuildingBlocks.Security.IErpAuthorizationService
+    {
+        public Task<GoymenERP.BuildingBlocks.Security.AuthorizationSnapshot> GetAuthorizationSnapshotAsync(Guid companyId,
+            IReadOnlyCollection<string> permissions, CancellationToken cancellationToken = default)
+        {
+            var granted = accessor.HttpContext?.Request.Headers["X-Test-User"].ToString() != Unauthorized;
+            return Task.FromResult(new GoymenERP.BuildingBlocks.Security.AuthorizationSnapshot("SENTETIK", new HashSet<Guid> { companyId },
+                permissions.ToDictionary(name => name, _ => granted
+                    ? new GoymenERP.BuildingBlocks.Security.PermissionScope(true, true, new HashSet<string>(["SENTETIK"]),
+                        new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>())
+                    : GoymenERP.BuildingBlocks.Security.PermissionScope.Denied)));
+        }
+
+        public Task<bool> HasPermissionAsync(string permission, Guid companyId, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<GoymenERP.BuildingBlocks.Security.PermissionScope> GetPermissionScopeAsync(string permission, Guid companyId,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    }
+
+    private sealed class FakeSwitches : ISettingsTransitionGroupProviderV1
+    {
+        private readonly ConcurrentDictionary<(Guid, string), bool> stopped = new();
+
+        public void Stop(Guid company, string group) => stopped[(company, group)] = true;
+
+        public void Start(Guid company, string group) => stopped[(company, group)] = false;
+
+        public Task<SettingsTransitionGroupsV1> GetGroupsAsync(Guid companyId, CancellationToken cancellationToken = default)
+        {
+            if (companyId == Unavailable) throw new SettingsPrerequisiteException(CompanyPolicyProblemCodesV1.ProviderUnavailable);
+            if (companyId == Invalid) throw new SettingsPrerequisiteException(CompanyPolicyProblemCodesV1.ProfileInvalid);
+            if (companyId == Denied) throw new SettingsPrerequisiteException(CompanyPolicyProblemCodesV1.AccessDenied);
+            return Task.FromResult(new SettingsTransitionGroupsV1(companyId, TransitionGroupsV1.All.Select(group =>
+                stopped.TryGetValue((companyId, group), out var value)
+                    ? new SettingsTransitionGroupStateV1(group, value ? TransitionGroupStateV1.Stopped : TransitionGroupStateV1.Active, 1)
+                    : new SettingsTransitionGroupStateV1(group, TransitionGroupStateV1.NotRecorded, 0)).ToArray()));
+        }
+    }
+}

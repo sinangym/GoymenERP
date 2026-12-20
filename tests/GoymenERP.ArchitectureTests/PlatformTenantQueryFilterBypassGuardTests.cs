@@ -167,7 +167,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
         // network or hosted-service change (b9023a46 -> 355a9c75).
         // İP-08/M1 (#1476): maps the reconciliation endpoints (DI/route only); no generation, network or hosted-service
         // change (355a9c75 -> 979bdc85).
-        "979bdc85b5f7b47738ac60f24b300da98a3f88dc8daa62d943a2c11ec6601c04";
+        // İP-08/M3: adds the transition write-guard middleware after authorization (request pipeline only); no generation,
+        // network or hosted-service change (979bdc85 -> b50c90c5).
+        "b50c90c5807e017a5fee3a694d1fe99b07c8ca1a30aa9fc2608eb83f97566575";
     private const string ReviewedOpenApiGenerationModeFingerprint =
         "74ff9d4e8033732b06b8b6639699ce97781a967b3a3f658da4c8571d7573da50";
     private const string ReviewedProductManufacturingTechnicalRegistrationPath =
@@ -300,7 +302,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
             ["tools/relational_inventory/accounting.txt"] =
                 // Source candidate cf039b3eb: measured 745e8991 -> 317dab3a; semantic K3 acceptance remains pending.
                 // İP-08/M1 (#1476): +3 sub-ledger reconciliation SQL facts (party group, Down, HTTP writes) (70863c0d… -> b8134742…).
-                "b81347427cc77e0bda9273e5b7da7faa0a4d84b66f5b7f42f37f6d6c2ee7d457",
+                // İP-08/M3: +1 automatic-stop SQL fact (a party difference stops nothing while off, only the party group when on) (b8134742… -> 81d7edff…).
+                "81d7edff83275da1c3d2d231e1147d5f11656acc4a236099932d5eb50f3fd00d",
 
             // counterparty
             // AT-009: +2 real-SQL fresh-authority interleavings (duplicate read and same-key winner replay).
@@ -479,7 +482,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // YOL-D55: +1 pending-lines/exclusion fact, ordinal-sorted (4b528996 -> d75634eb).
                 // Re-fingerprinted for B5a: +1 stock opening v2 SQL fact, ordinal-sorted (2ba504b4… -> 28a7a4ab…).
                 // B5 review fixes: +1 supplier-owned opening SQL fact, ordinal-sorted (28a7a4ab… -> 7d3cf981…).
-                "7d3cf9813910c14a5fc6b66de5b371ee06e0642e924fa176794f18245ca086be",
+                // İP-08/M3 #1502 review: +1 stopped-Stock count decision SQL fact (own endpoint and Onaylarım), ordinal-sorted (7d3cf981… -> 11438bd5…).
+                "11438bd5fbcc0f79fbab224de198714cc16413f6797c66dfd704b1ceee613e8c",
 
             // logistics
             // AT-053: +4 weighbridge SQL facts (81c1ff0b… -> 264898d7…).
@@ -611,7 +615,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Setup file role catalogue: +1 initial-reference roles SQL fact, ordinal-sorted (a4078787 -> 1ba0df3e).
                 // AiKnowledge terminal-refusal race: +1 deterministic same-key/other-key SQL fact, ordinal-sorted (1ba0df3e -> 24f67b28).
                 // E-35 (FNS-D209): +1 cash receipt/cash voucher series SQL fact, ordinal-sorted (24f67b28 -> 762dbdbd).
-                "762dbdbd39448a2c71973595a72cf78d442c09ca5c0441f836be9bcc93b2cc1e",
+                // İP-08/M3: +1 Settings group switch SQL fact (K3 records, per-group guarded writes per company, forward fix) (762dbdbd -> 8f1cfc4f).
+                "8f1cfc4f6418902e0a20b4ceed4b3f13c1d920645115c731eadd76a072078e96",
 
             // product
             // DEC-CAR-003: +4 ProductDeactivationSqlServerRelationalAcceptanceTests facts (d7dbec7f… -> ddeead62…).
@@ -4192,7 +4197,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // Re-fingerprinted for tren-1 W6: KIM-S13: register tenant-bound money profile administration and lookup; reviewed API counts unchanged (f985bf2f... -> d9a03cdf...).
                         // Re-fingerprinted for tren-1 W7: in-process owner registrations; activation flags unchanged; K3 review pending.
                 // Source candidate cf039b3eb: measured 2c761031 -> ef2ce54f; semantic K3 acceptance remains pending.
-                        "b7c7ba24222ff1bf744d02d96989374a1c7602b64a6d683aeb584e232bda885e",
+                        // Re-fingerprinted for İP-08/M3: the reconciliation group switch administration, automatic stop and write-guard read port (DI-only); counts unchanged (b7c7ba24… -> 90c7c3f9…).
+                        "90c7c3f96f681f42dbc06cef6f7b94136a89a47ad6a642b223e87cffc93f2b29",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["EnsureCreatedAsync"] = 1,
@@ -7596,6 +7602,11 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // the Down refuses (52588, used by no other migration) while a cash series row exists (forward fix). One SQL call.
                 ["src/backend/Modules/Settings/GoymenERP.Modules.Settings.Infrastructure/Persistence/Migrations/20261214203948_AddCashDocumentNumberSeries.cs"] =
                     new("5264411843474552148a664690e4b473f94ee61a72480d832b11b65385422944", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
+                // İP-08/M3 (YOL-D64, #1189 7884088731); K3 review pending. Down refuses (52680, used by no other migration) while
+                // transition.* group switch or automatic-stop versions exist (dropping them would silently reopen a stopped
+                // reconciliation group); forward fix. 1 lexical Sql call.
+                ["src/backend/Modules/Settings/GoymenERP.Modules.Settings.Infrastructure/Persistence/Migrations/20261220094236_AddTransitionGroupSwitches.cs"] =
+                    new("f2a4730fe4cd43a6ab388c6915d31a07a14f1231177acf0e97810e9d4b603bca", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // Tren-1 W8; K3 review pending. Deployment-time Down refuses recorded owner history loss; Financial policy or bank source history exists; AddFinancePolicyFamilies is not rolled back (forward fix). 1 lexical Sql call(s).
                 ["src/backend/Modules/Settings/GoymenERP.Modules.Settings.Infrastructure/Persistence/Migrations/20261117220044_AddFinancePolicyFamilies.cs"] =
                     new("3d7264a234b9c41fa1738da1f9870b7a2327a55e8ccbf0a79d1e3dbc439f8381", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),

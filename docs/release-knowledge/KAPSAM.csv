@@ -2,8 +2,11 @@ tur,anahtar,not_kimligi,arac
 uc-nokta,GET /api/v1/accounting/reconciliation,RK-MUHASEBE-MIZAN-ALT-DEFTER-MUTABAKATI,-
 uc-nokta,GET /api/v1/accounting/subledger-control-accounts,RK-MUHASEBE-MIZAN-ALT-DEFTER-MUTABAKATI,-
 uc-nokta,GET /api/v1/ai/agents,RK-AI-DIJITAL-EKIP,-
+uc-nokta,GET /api/v1/settings/company-policies/transition-control,RK-AYARLAR-ERP-CALISMA-DURDURMA,-
 uc-nokta,POST /api/v1/accounting/subledger-control-accounts,RK-MUHASEBE-MIZAN-ALT-DEFTER-MUTABAKATI,-
 uc-nokta,POST /api/v1/accounting/subledger-control-accounts/{id}/approval,RK-MUHASEBE-MIZAN-ALT-DEFTER-MUTABAKATI,-
 uc-nokta,POST /api/v1/accounting/subledger-control-accounts/{id}/state,RK-MUHASEBE-MIZAN-ALT-DEFTER-MUTABAKATI,-
 uc-nokta,POST /api/v1/finance/expense-payments/{paymentId}/recorded-approval,RK-FINANS-MASRAF-ODEMESI-DORT-GOZ,-
 uc-nokta,POST /api/v1/finance/expense-payments/{paymentId}/recorded-rejection,RK-FINANS-MASRAF-ODEMESI-DORT-GOZ,-
+uc-nokta,POST /api/v1/settings/company-policies/transition-control/auto-stop/versions,RK-AYARLAR-ERP-CALISMA-DURDURMA,-
+uc-nokta,POST /api/v1/settings/company-policies/transition-control/groups/{transitionGroup}/versions,RK-AYARLAR-ERP-CALISMA-DURDURMA,-
