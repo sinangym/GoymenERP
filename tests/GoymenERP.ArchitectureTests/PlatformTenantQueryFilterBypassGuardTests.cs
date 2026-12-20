@@ -616,7 +616,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // AiKnowledge terminal-refusal race: +1 deterministic same-key/other-key SQL fact, ordinal-sorted (1ba0df3e -> 24f67b28).
                 // E-35 (FNS-D209): +1 cash receipt/cash voucher series SQL fact, ordinal-sorted (24f67b28 -> 762dbdbd).
                 // İP-08/M3: +1 Settings group switch SQL fact (K3 records, per-group guarded writes per company, forward fix) (762dbdbd -> 8f1cfc4f).
-                "8f1cfc4f6418902e0a20b4ceed4b3f13c1d920645115c731eadd76a072078e96",
+                // İP-08/M3 seçenek kartı (#1189 7885736810 M1–M3): +1 SQL fact (Party stops the invoice finalisation, Stock the
+                // cost recognition, each reaches its owner when open) (8f1cfc4f -> 6463615a).
+                "6463615a74031289ee207a2f23c03d40d3cc77a175ef3a5427a53fd5eb578c86",
 
             // product
             // DEC-CAR-003: +4 ProductDeactivationSqlServerRelationalAcceptanceTests facts (d7dbec7f… -> ddeead62…).

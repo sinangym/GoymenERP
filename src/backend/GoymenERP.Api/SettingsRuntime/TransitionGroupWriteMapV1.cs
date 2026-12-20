@@ -7,7 +7,10 @@ namespace GoymenERP.Api.SettingsRuntime;
 /// İP-08 / M3 (YOL-D64; SINAN-CEVAP #1189 7884088731): the ONE table of which write commands belong to which reconciliation
 /// group, and of every other write that a stop never refuses. A stop covers only its group: e.g. a stopped Bank closes the
 /// bank movement commands below and nothing else; the other groups, the ledger (accounting) and the commercial documents
-/// (orders, invoices) stay open.
+/// (orders, invoice drafts and approvals) stay open. NEEDS-SINAN #1189 7885736810 items M1–M3 (option-card decision,
+/// 20 December 2026 ~15.15 UTC; M4 open) added the invoice finalisations that admit the party open item, the value and cost
+/// writers, each verified in its owner's code; where the code contradicts the decision the endpoint stays
+/// <see cref="Pending"/>.
 /// <list type="bullet">
 /// <item><see cref="Commands"/>: endpoint name → groups. A command that moves two groups' balances is listed under both and
 /// is refused while EITHER is stopped (a bank collection from a customer is Bank and Party). Where the account kind (bank or
@@ -37,8 +40,8 @@ public static class TransitionGroupWriteMapV1
 
     public const string Ledger = "Muhasebe defteri ve fişleri: kararla açık (#1189 7884088731).";
     public const string Commercial = "Ticari belge veya plan (sipariş, teklif, talep, sözleşme, fatura, yükleme talimatı, üretim planı): kararla açık; mutabakat bakiyesini kendisi yazmaz.";
-    public const string NoBalance = "Mutabakat bakiyesi yazmaz: taslak, öneri, ret, önizleme, ana veri, limit, teminat, ayırma, eşleme hazırlığı.";
-    public const string Pending = "Karar bekliyor (NEEDS-SINAN #1189 7885736810): durdurulmaz.";
+    public const string NoBalance = "Mutabakat bakiyesi yazmaz: taslak, öneri, ret, önizleme, ana veri, limit, teminat, ayırma, eşleme hazırlığı, belge, tartım, yükleme.";
+    public const string Pending = "Karar kodla çelişiyor (NEEDS-SINAN #1189 7885736810 seçenek kartı, 20 Aralık 2026): uç bakiye/değer yazmıyor ya da kararın grubunu yazmıyor; durdurulmaz.";
 
     /// <summary>endpoint name → the groups whose stop refuses it.</summary>
     public static IReadOnlyDictionary<string, IReadOnlyList<string>> Commands { get; } =
@@ -77,6 +80,16 @@ public static class TransitionGroupWriteMapV1
             ["RetrySalesOfficialInvoiceCancellationFinanceV1"] = [P],
             ["ResendFinanceSalesSubcontractServiceInvoiceV1"] = [P],
             ["RetryPurchaseIncomingInvoiceFinanceAdmissionV1"] = [P],
+            // Seçenek kartı kararı (NEEDS-SINAN #1189 7885736810, 20 Aralık 2026 ~15.15 UTC), M1 "Cari kapalıyken dursun": the
+            // invoice commands that admit the party open item in the same request (M2: the realized exchange difference of party
+            // open items).
+            ["FinalizeSalesInvoiceV1"] = [P],
+            ["FinalizePurchaseIncomingInvoiceV1"] = [P],
+            ["FinalizeSalesSubcontractServiceInvoiceV1"] = [P],
+            ["ApplyFinanceOfficialInvoiceImportV1"] = [P],
+            ["CompleteFinanceRealizedExchangeDifferencesV1"] = [P],
+            // M2 "Değer yazan dursun": the approved TL book value of a currency exchange.
+            ["DecideFinanceCashExchangeBookValueV1"] = [C],
             ["RecordInventoryLabelTransformationV1"] = [S],
             ["DecideInventoryOpeningBatchV1"] = [S],
             ["DecideInventoryOpeningCostV1"] = [S],
@@ -108,6 +121,13 @@ public static class TransitionGroupWriteMapV1
             ["AcceptInventoryTransferLineV2"] = [S],
             ["ReverseInventoryTransferV2"] = [S],
             ["DecideInventoryStockScrapV2"] = [S],
+            // M3 "Değer değiştiren dursun" (option a): the stock exit of an approved supplier return cost exception and the
+            // production cost (declared process loss, close, cost recognition, reopening's reversal).
+            ["ApprovePurchaseSupplierReturnCostExceptionV1"] = [S],
+            ["RecognizeManufacturingOrderCostV1"] = [S],
+            ["DeclareManufacturingProcessLossV1"] = [S],
+            ["CloseManufacturingOrderV1"] = [S],
+            ["ReopenManufacturingOrderV1"] = [S],
         };
 
     /// <summary>
@@ -133,6 +153,8 @@ public static class TransitionGroupWriteMapV1
             [WorkDecisionHostV1.OpeningCost] = [S],
             [WorkDecisionHostV1.LogisticsCustomerReturn] = [S],
             [WorkDecisionHostV1.PurchaseGoodsReceiptBatch] = [S],
+            [WorkDecisionHostV1.CashExchangeBookValue] = [C],
+            [WorkDecisionHostV1.SupplierReturnCostException] = [S],
         };
 
     /// <summary>
@@ -161,18 +183,18 @@ public static class TransitionGroupWriteMapV1
             [WorkDecisionHostV1.OpeningCost] = "DecideInventoryOpeningCostV1",
             [WorkDecisionHostV1.LogisticsCustomerReturn] = "RejectLogisticsCustomerReturnV1",
             [WorkDecisionHostV1.PurchaseGoodsReceiptBatch] = "RejectPurchaseGoodsReceiptBatchV1",
+            [WorkDecisionHostV1.CashExchangeBookValue] = "DecideFinanceCashExchangeBookValueV1",
+            [WorkDecisionHostV1.SupplierReturnCostException] = "RejectPurchaseSupplierReturnCostExceptionV1",
         };
 
     /// <summary>Decision kinds a stop never refuses, with the reason.</summary>
     public static IReadOnlyDictionary<string, string> NotStoppedWorkDecisionKinds { get; } =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            [WorkDecisionHostV1.CashExchangeBookValue] = Pending,
             [WorkDecisionHostV1.OfficialSalesInvoice] = Pending,
             [WorkDecisionHostV1.OfficialInvoiceImport] = Pending,
-            [WorkDecisionHostV1.LogisticsDispatchNote] = Pending,
-            [WorkDecisionHostV1.SupplierReturnCostException] = Pending,
-            [WorkDecisionHostV1.LogisticsWeighingDifference] = Pending,
+            [WorkDecisionHostV1.LogisticsDispatchNote] = NoBalance,
+            [WorkDecisionHostV1.LogisticsWeighingDifference] = NoBalance,
             [WorkDecisionHostV1.BankCreditLimit] = NoBalance,
             [WorkDecisionHostV1.PartyCreditLimit] = NoBalance,
             [WorkDecisionHostV1.BankAccount] = NoBalance,
@@ -224,53 +246,16 @@ public static class TransitionGroupWriteMapV1
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["AcceptPurchaseServiceV1"] = Pending,
-            ["ApplyFinanceOfficialInvoiceImportV1"] = Pending,
             ["ApproveFinanceOfficialInvoiceImportBatchV1"] = Pending,
             ["ApproveFinanceOfficialSalesInvoiceV1"] = Pending,
-            ["ApproveLoadingInstructionDispatchNoteV1"] = Pending,
-            ["ApproveLogisticsWeighingDifferenceV1"] = Pending,
-            ["ApprovePurchaseSupplierReturnCostExceptionV1"] = Pending,
-            ["ChangeInventoryPhysicalAllocationV1"] = Pending,
-            ["ChangeInventoryPhysicalAllocationV2"] = Pending,
-            ["ClassifyInventoryLabelV1"] = Pending,
-            ["CloseManufacturingOrderV1"] = Pending,
-            ["CompleteFinanceRealizedExchangeDifferencesV1"] = Pending,
-            ["ConfirmFinanceBankStatementMatchV1"] = Pending,
-            ["CorrectLogisticsSubcontractWeighingV1"] = Pending,
-            ["CreateInventoryPhysicalAllocationV1"] = Pending,
-            ["CreateInventoryPhysicalAllocationV2"] = Pending,
-            ["DecideFinanceCashExchangeBookValueV1"] = Pending,
-            ["DeclareManufacturingProcessLossV1"] = Pending,
-            ["FinalizeInventoryTransferReceiptDocumentV1"] = Pending,
-            ["FinalizeInventoryTransferReceiptDocumentV2"] = Pending,
-            ["FinalizeLogisticsTransferOutgoingDocumentV1"] = Pending,
-            ["FinalizePurchaseIncomingInvoiceV1"] = Pending,
             ["FinalizeSalesCustomerReturnV1"] = Pending,
-            ["FinalizeSalesInvoiceV1"] = Pending,
-            ["FinalizeSalesSubcontractServiceInvoiceV1"] = Pending,
-            ["LoadLogisticsSubcontractDeliveryV1"] = Pending,
-            ["RecognizeManufacturingOrderCostV1"] = Pending,
             ["RecordFinanceOfficialSalesInvoiceV1"] = Pending,
-            ["RecordInventoryStockCountV1"] = Pending,
-            ["RecordInventoryStockScrapV1"] = Pending,
-            ["RecordInventoryStockScrapV2"] = Pending,
-            ["RecordLoadingInstructionLoadV1"] = Pending,
-            ["RecordLoadingInstructionUnloadWeighingV1"] = Pending,
-            ["RecordLoadingInstructionWeighingV1"] = Pending,
-            ["RecordLogisticsCustomerReturnWeighingV1"] = Pending,
-            ["RecordLogisticsTransferDepartureV1"] = Pending,
-            ["RecordLogisticsWeighingDifferenceV1"] = Pending,
             ["RecordManufacturingOrderNonKgInputV1"] = Pending,
             ["RecordManufacturingWorkInProgressV1"] = Pending,
             ["RecordPurchaseAdditionalCostV1"] = Pending,
             ["RecordPurchaseUnorderedAcceptanceV2"] = Pending,
             ["RecordSalesInvoiceOfficialCancellationV1"] = Pending,
             ["RecordSalesSubcontractInvoiceOfficialCancellationV1"] = Pending,
-            ["ReleaseInventoryPhysicalAllocationV1"] = Pending,
-            ["ReleaseInventoryPhysicalAllocationV2"] = Pending,
-            ["ReleaseUnusedInventorySubcontractAllocationV1"] = Pending,
-            ["ReopenManufacturingOrderV1"] = Pending,
-            ["ReverseFinanceBankStatementMatchV1"] = Pending,
             ["ActivateAccountingApprovedSourceCatalogV1"] = Ledger,
             ["ActivateAccountingPostingAccountMappingV1"] = Ledger,
             ["ApproveAccountingInventoryCostComponentCancellationV1"] = Ledger,
@@ -449,11 +434,20 @@ public static class TransitionGroupWriteMapV1
             ["ApproveFinanceCashAccountV1"] = NoBalance,
             ["ApproveFinanceCreditAccountV1"] = NoBalance,
             ["ApproveFinancePartyCreditLimitV1"] = NoBalance,
+            ["ApproveLoadingInstructionDispatchNoteV1"] = NoBalance,
+            ["ApproveLogisticsWeighingDifferenceV1"] = NoBalance,
             ["ChangeFinancePartyCollateralV1"] = NoBalance,
+            ["ChangeInventoryPhysicalAllocationV1"] = NoBalance,
+            ["ChangeInventoryPhysicalAllocationV2"] = NoBalance,
+            ["ClassifyInventoryLabelV1"] = NoBalance,
+            ["ConfirmFinanceBankStatementMatchV1"] = NoBalance,
+            ["CorrectLogisticsSubcontractWeighingV1"] = NoBalance,
             ["CreateFinanceAllocationV1"] = NoBalance,
             ["CreateFinanceCustomerInstrumentAllocationV1"] = NoBalance,
             ["CreateFinancePaymentAllocationV1"] = NoBalance,
             ["CreateInventoryFutureAllocationV1"] = NoBalance,
+            ["CreateInventoryPhysicalAllocationV1"] = NoBalance,
+            ["CreateInventoryPhysicalAllocationV2"] = NoBalance,
             ["CreateInventoryTransferReceiptDocumentV1"] = NoBalance,
             ["CreateInventoryTransferReceiptDocumentV2"] = NoBalance,
             ["DecideFinanceBankCreditLimitV1"] = NoBalance,
@@ -462,7 +456,11 @@ public static class TransitionGroupWriteMapV1
             ["ExcludeFinanceInstrumentOpeningLinesV1"] = NoBalance,
             ["ExcludeFinanceOpenItemOpeningLinesV1"] = NoBalance,
             ["ExcludeInventoryOpeningBatchLinesV1"] = NoBalance,
+            ["FinalizeInventoryTransferReceiptDocumentV1"] = NoBalance,
+            ["FinalizeInventoryTransferReceiptDocumentV2"] = NoBalance,
+            ["FinalizeLogisticsTransferOutgoingDocumentV1"] = NoBalance,
             ["GenerateInventoryLabelPdfV1"] = NoBalance,
+            ["LoadLogisticsSubcontractDeliveryV1"] = NoBalance,
             ["ParseFinanceBankStatementImportV1"] = NoBalance,
             ["PlanInventoryTransferV1"] = NoBalance,
             ["PlanInventoryTransferV2"] = NoBalance,
@@ -489,6 +487,15 @@ public static class TransitionGroupWriteMapV1
             ["ProposeFinancePartyOffsetReversalV1"] = NoBalance,
             ["ProposeFinancePartyOffsetV1"] = NoBalance,
             ["RecordFinancePartyCollateralV1"] = NoBalance,
+            ["RecordInventoryStockCountV1"] = NoBalance,
+            ["RecordInventoryStockScrapV1"] = NoBalance,
+            ["RecordInventoryStockScrapV2"] = NoBalance,
+            ["RecordLoadingInstructionLoadV1"] = NoBalance,
+            ["RecordLoadingInstructionUnloadWeighingV1"] = NoBalance,
+            ["RecordLoadingInstructionWeighingV1"] = NoBalance,
+            ["RecordLogisticsCustomerReturnWeighingV1"] = NoBalance,
+            ["RecordLogisticsTransferDepartureV1"] = NoBalance,
+            ["RecordLogisticsWeighingDifferenceV1"] = NoBalance,
             ["RejectFinanceCashAccountPassivationV1"] = NoBalance,
             ["RejectFinanceCashAccountReactivationV1"] = NoBalance,
             ["RejectFinanceCashAccountV1"] = NoBalance,
@@ -506,11 +513,15 @@ public static class TransitionGroupWriteMapV1
             ["ReleaseFinancePartyCollateralV1"] = NoBalance,
             ["ReleaseFinancePaymentAllocationV1"] = NoBalance,
             ["ReleaseInventoryFutureAllocationV1"] = NoBalance,
+            ["ReleaseInventoryPhysicalAllocationV1"] = NoBalance,
+            ["ReleaseInventoryPhysicalAllocationV2"] = NoBalance,
+            ["ReleaseUnusedInventorySubcontractAllocationV1"] = NoBalance,
             ["RemoveFinancePartyCreditLimitV1"] = NoBalance,
             ["RenewInventoryTransferOverageV1"] = NoBalance,
             ["RequestInventoryTransferLossV1"] = NoBalance,
             ["ReserveFinanceBankStatementImportV1"] = NoBalance,
             ["ReserveFinanceOfficialSalesInvoiceV1"] = NoBalance,
+            ["ReverseFinanceBankStatementMatchV1"] = NoBalance,
             ["SaveFinanceExpensePaymentDraftV1"] = NoBalance,
             ["SaveFinanceManualBankPaymentDraftV1"] = NoBalance,
             ["SaveFinanceManualReceiptDraftV1"] = NoBalance,

@@ -9,8 +9,19 @@ kanit: src/backend/Modules/Settings/GoymenERP.Modules.Settings.Application/Contr
 ---
 Mizan ile alt defter mutabakatı dört grubu ayrı karşılaştırır: cari, banka, kasa ve stok. Bir grupta açıklanamayan fark
 çıkarsa yetkili kişi yalnız o grubun ERP'deki kayıt girişini durdurabilir; o grubun kayıtları Mikro'da sürer. Diğer
-gruplar, muhasebe fişleri, siparişler ve faturalar açık kalır. Örneğin bankada fark varsa yalnız banka hareketi
+gruplar, muhasebe fişleri ve siparişler açık kalır. Örneğin bankada fark varsa yalnız banka hareketi
 (banka ödemesi, tahsilat, virman, kredi hareketi) girişi durur; stok girişi ve fatura kesimi sürer.
+
+20 Aralık 2026 kararıyla şu işlemler de kendi gruplarına bağlandı. Cari durunca satış, alış ve fason hizmet faturasının
+kesinleştirilmesi (açık kalemi aynı işlemde cariye yazdığı için), resmî fatura dosyasının uygulanması ve gerçekleşen kur
+farkının tamamlanması durur. Kasa durunca döviz bozdurmanın defter değeri kararı ("Onaylarım"daki onay ve reddi dahil)
+durur. Stok durunca tedarikçi iadesi maliyet istisnasının onayı (reddi açık), üretim emrinin kapatılması, yeniden
+açılması, maliyetinin tanınması ve proses firesi bildirimi durur. Sayım ve hurda kaydı, ayırma, etiket sınıfı, transfer
+belgesi, irsaliye onayı, yükleme ve tartım adımları stok değeri yazmadığı için açık kalır. Banka ekstresi eşleştirmesi de
+açıktır. Kararla kodun uyuşmadığı birkaç işlem (resmî fatura iptali kaydı, resmî satış faturası kaydı ve onayı, resmî
+fatura dosyasının onayı, ek maliyet, hizmet kabulü, siparişsiz kabul, kg dışı sarf, yarı mamul ölçümü, müşteri iade
+faturası) yeniden karar bekler ve şimdilik açıktır. Banka ile kasanın seçilen hesaba göre ayrılması da henüz karara
+bağlanmadı.
 
 Her grup ayrı ayrı durdurulur ve yeniden başlatılır. Her seferinde gerekçe yazılır ve kim, ne zaman, neden bilgisiyle
 sürüm olarak saklanır. Hiç kayıt yoksa grup açıktır (önceki davranış sürer). Durdurma şirket bazındadır; başka şirketin
