@@ -107,6 +107,6 @@ bağımsızlığı ayrıca kanıtlamadı; iki incelemeci oturumu Finans'ın daha
 
 Sinan seçenek kartında "Kesimden önce düzelt (Önerilen)" seçti; seçenek açıklaması: Finans aynı inceleme dalında sonraki sayfa,
 "taslağa dönen / benim hazırladıklarım" süzgeci, kasa satırı adı; yerel test + iki bağımsız inceleme; "Push/PR yine yok".
-Finans'a iletilen uygulama: yerel commit; **not:** iletide inceleme dalına tek ek push'a izin yazıldı — kartın "Push/PR yine yok"
-ifadesiyle çelişir; düzeltme iletisi gönderildi (push yok, yeni baş yerelde paylaşılır). Karar 13, Onaylarım ve onay/kayıt yolu
+Finans'a iletilen uygulama (13.58 UTC, teslim edildi): yalnız yerel commit; uzağa push, PR, etiket, CI yok; inceleme dalı uzakta
+442ece2d'de kalır. (Önce hazırlanan, ek push izni içeren ileti kartla çeliştiği için gönderilmedi — otomatik denetim engelledi.) Karar 13, Onaylarım ve onay/kayıt yolu
 değişmez; yeni rol/izin/migration/sütun yok.
