@@ -95,3 +95,39 @@ O-5 beklemede (R15 bitti; 1.107 / 130 / 62; AG-058-56 aday). 13 oturum sınırı
 - **Sonuç:** SQL regresyon kırmızısı tren adayının A payının (finance.txt beş ad) düzelttiği aynı açık; dal kendi kodunda değil, tabandaki eksik
   envanterden. Recovery/release kırmızısı GOV-D8 gereği iş PR'ında pin üretilmemesinden (2.140 tabanı; #1500 +29, #1503 +34 riskli kaynak).
   Bu sayılar o dalların kendi ağaçlarına aittir; tren adayına veya gelecekteki birleşime sabit olarak taşınmaz.
+
+### 12.55 UTC — alındı teyitleri, kart doğrulaması, A ve #1499
+
+**Karar 4 uygulaması — koordinatör kartları.** Koordinatör dört kartın kaydını iletti; orkestrasyon her birini koordinatör oturumunun
+olay kaydından (get_event, olay kimliğiyle) ayrıca okudu. Dördünde soru, seçenekler ve açıklamaları, seçilen yanıt, zaman ve kullanıcı
+izin kaynağı görünüyor; ek metin yok. Ölçüt sağlandı; her yanıt yalnız sorulan kapsamda geçerli:
+
+| Kart (UTC) | Soru (kısa) | Seçilen | Kapsam / not |
+|---|---|---|---|
+| 09.49.47 | Banka ödemesinde "onaya gönder" için yeni durum canlıdan önce? | "Evet, şimdi yapılsın (Önerilen)" | Yeni durum canlı öncesi. Seçenek açıklamasındaki "eski taslaklar doğrudan onaylanabilir" kısmı R16 karar 2 ile değişti (eski taslaklar da gönderim ister). |
+| 09.51.57 | Yazılım oturumlarında yerel derleme/test? | "Yerel test serbest (Önerilen)" | R16 karar 3 daha dar ve sonradır; onun sınırları geçerli. |
+| 11.15.18 | Aynı fiş/fatura görüntüsü iki kez kullanılabilsin mi? | "Hayır, engellensin (Önerilen)" | Masraf beyanı: içeriği birebir aynı fiş şirkette yalnız bir beyan satırına bağlanır. #1189/7885648616 bu kapsamda teyitli. |
+| 12.29.36 | İkinci masraf onayını kim verebilir? | "Yalnız kuraldaki rol (Önerilen)" | Yalnız ikinci onay adımı; ilk onaylayan ve beyan sahibi veremez. İlk adım, ret, rol ataması, matris için onay değil. #1189/7886712243 bu kapsamda teyitli. |
+
+**Mutabakat/Mikro:** R18 alındı. Karar 6: #1499 zaten takvim yılı; inceleme kontrol listesi verildi. Karar 7: #1499'a dokunmadan
+yeni dilim K1c `claude/ip17-k1c-eksik-fis-ekrani` (#1499 üstüne; uzakta henüz yok) — eksik fiş ekranı, kaynağa geçiş/dönüş, sunucuda
+yeniden değerlendirme, kullanıcı seçimi, `rows[i]` ile uygunluk kaybı, sessiz dışlama yok; eşleme ekranı kapalıysa eylem yerine neden.
+**#1499 6e0e1487: iki tam K3** 6430232413 (A) ve 6430245302 (B), GitHub COMMENTED; B'nin üç P2'si kapandı (beyan); yıl testleri yeşil;
+başka şirkette aynı numara testi eksik (K1c'ye). Trene giriş istendi → orkestrasyon: şimdi yok (dondurma 21.00 UTC; taban #1477
+a0bd4214 taslak ve önce girmeli; R10 21.05 değerlendirmesi; grant insan kapısı). Tren de aynı adayı "kayıt için" bildirdi; önerilen sıra
+#1477 → #1499 ve #1476 → #1493 → #1498 (→ #1497); her ikinci giren Accounting snapshot'ını modelden yeniden üretir; recovery sabitleri
+birleşimde yeniden üretilir.
+
+**A (karar 12) — `ac84098f0623f3a4695d059f0550759aa45f84d4`** (önceki f505e735):
+- Önkoşul doğrulandı (beyan + dayanak): migration yalnız bu dalda (ilk commit 0d47a1284, 19 Ara); main ve tren-13 ağaçlarında 0; daldan PR 0,
+  Actions koşusu 0, GitHub deployments 0 (Environments API 403 — tek başına kanıt sayılmadı); kod aramasında ad 0; kurulum rehberi E2'ye
+  göre şema yalnız açık operatör komutu ve pakete bağlı uygulanır, dal hiçbir pakete girmedi.
+- Değişiklik: yalnız ContractAllocationRevisionFactsConstraint onay kolu — pozitif farkta iki alan IS NOT NULL, revizyon ≥ 0, LEN(onaylayan)>0,
+  onaylayan ≠ RecordedBy (BIN2); negatif farkta ikisi NULL. Diğer parçalar aynen; yeni sütun yok. Migration gövdeleri değişmedi (sabit
+  referansı); iki Designer ve snapshot karar 9'un iki aşamasıyla yeniden üretildi, her birinde yalnız HasCheckConstraint satırı değişti.
+- Testler: yeni SalesContractAllocationFactsConstraintTests (4: metin pin'i; migration/model/betik eşliği + HasPendingModelChanges; domain
+  zinciri; 100 t/20 t → 22 t senaryosu, tekrar, azaltma). Yeni sentetik SQL betiği Scenarios/R18_ContractAllocationRevisionFacts.sql
+  (tempdb; 6 kabul, 11 ret) — **koşulmadı (Docker daemon yok)**; C# relational fact eklenmedi (tools/relational_inventory/** yasak yol).
+  S5 testi yazılmadı.
+- Koşum (yeni uç; ilk deneme CS0246 derleme hatası, düzeltildi; ara koşum 195/196): derleme exit 0; filtre exit 0 — 196/196; tam Satış
+  exit 0 — 3.358/3.358; Api derleme 0/0. İki bağımsız tam K3 incelemesi gerekli (üç değerli mantık, iki aşamalı Designer, betik↔sabit eşliği).
