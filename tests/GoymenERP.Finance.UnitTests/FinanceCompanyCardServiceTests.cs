@@ -150,6 +150,19 @@ public sealed class FinanceCompanyCardServiceTests
     }
 
     [Fact]
+    public async Task A_slip_never_uses_the_card_statement_payment_type_even_through_the_api()
+    {
+        // #1495 review B P2-1 (SINAN-CEVAP 7874145060 option A): the marked type closes card debt; it is not a slip's expense.
+        await using var run = new Run();
+        var card = await run.OpenCardAsync("1000.00");
+        var refused = await run.Recorder.RecordSpendAsync(run.RecorderContext, new("marked"),
+            run.Spend(card, "100.00") with { ExpenseItemId = run.StatementItem }, default);
+        Assert.Equal((CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.ExpenseItemIsStatementPayment), (refused.Outcome, refused.Code));
+        run.Db.ChangeTracker.Clear();
+        Assert.Empty(await run.Db.CompanyCardSpends.ToArrayAsync());
+    }
+
+    [Fact]
     public async Task Above_the_limit_a_spend_is_recorded_with_a_warning()
     {
         await using var run = new Run();

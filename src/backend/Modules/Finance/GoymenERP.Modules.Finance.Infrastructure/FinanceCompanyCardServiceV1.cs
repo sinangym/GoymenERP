@@ -102,10 +102,16 @@ public sealed class FinanceCompanyCardServiceV1(
         var named = cards.Select(x => x.PaymentBankAccountId).Concat(pending.Select(x => x.PaymentBankAccountId)).Distinct().ToArray();
         var mayPropose = await permissions.CheckAsync(context, FinanceAction.ProposeCompanyCard, null, cancellationToken)
             == PermissionDecision.Allowed;
-        var accounts = await database.BankAccounts.AsNoTracking().Where(x => named.Contains(x.Id)
-                || (mayPropose && x.Status == FinanceBankAccountService.Approved && x.MoneyMovementEligible == true))
-            .OrderBy(x => x.DisplayName).ThenBy(x => x.Id).Take(FinanceCompanyCardDetailLimitsV1.MaximumCandidates + named.Length)
+        // #1495 review A/B P3: the accounts the listed cards and proposals name are always read (never cut by name order); the
+        // eligible accounts a proposer may choose are read separately and capped.
+        var accounts = await database.BankAccounts.AsNoTracking().Where(x => named.Contains(x.Id))
             .Select(x => new FinanceCompanyCardPaymentAccountV1(x.Id, x.CurrencyId, x.DisplayName)).ToListAsync(cancellationToken);
+        if (mayPropose)
+            accounts.AddRange(await database.BankAccounts.AsNoTracking().Where(x => !named.Contains(x.Id)
+                    && x.Status == FinanceBankAccountService.Approved && x.MoneyMovementEligible == true)
+                .OrderBy(x => x.DisplayName).ThenBy(x => x.Id).Take(FinanceCompanyCardDetailLimitsV1.MaximumCandidates)
+                .Select(x => new FinanceCompanyCardPaymentAccountV1(x.Id, x.CurrencyId, x.DisplayName)).ToListAsync(cancellationToken));
+        accounts = [.. accounts.OrderBy(x => x.DisplayName, StringComparer.Ordinal).ThenBy(x => x.BankAccountId)];
         if (await ReadFenceAsync(context, cancellationToken) is { } fenced) return new ReadResult<FinanceCompanyCardWorkspaceV1>(fenced, null);
         return new ReadResult<FinanceCompanyCardWorkspaceV1>(ReadOutcome.Found,
             new FinanceCompanyCardWorkspaceV1(views, pending.Select(x => ProposalView(x, context)).ToArray(), currencyViews, accounts, []));
@@ -442,6 +448,11 @@ public sealed class FinanceCompanyCardServiceV1(
         if (card.Status != FinanceCompanyCardStates.CardActive)
             return Refused(context, CommandOutcome.ValidationFailed, FinanceCompanyCardCodesV1.CardNotActive);
         if (await ExpenseItemAsync(context, request.ExpenseItemId, cancellationToken) is { } item) return item;
+        // #1495 review B P2-1 (SINAN-CEVAP Issue #1189 7874145060 option A): the expense stays on the slips; the type Settings
+        // marks as the card statement payment closes card debt and is never a slip's expense, whatever the screen offers.
+        if (await CatalogAsync(context, x => x.Id == request.ExpenseItemId && !x.IsCardStatementPayment,
+                FinanceCompanyCardCodesV1.ExpenseItemIsStatementPayment, cancellationToken) is { } marked)
+            return marked;
         var now = clock.GetUtcNow();
         // #1479 review B P3-3: a slip is never dated in the future (UTC business day). An earlier date than the card's
         // opening here is allowed: a card used at the bank before it is entered here still brings its open slips.

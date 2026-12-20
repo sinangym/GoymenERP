@@ -107,6 +107,7 @@ export const CARD_TEXT = {
     finance_approver_is_proposer: 'Kendi önerinizi onaylayamazsınız.',
     finance_company_card_has_open_balance: 'Açık bakiyesi olan kart kapatılamaz.',
     finance_company_card_expense_item_invalid: 'Masraf türü kullanılamıyor.',
+    finance_company_card_expense_item_is_statement_payment: 'Kart ekstresi ödemesi türü harcama fişinde kullanılamaz.',
     finance_company_card_spend_not_found: 'Harcama fişi bulunamadı.',
     finance_company_card_spend_not_recorded: 'Harcama fişi artık kayıtlı değil.',
     finance_company_card_spend_on_statement: 'Ekstreye girmiş harcama iptal edilemez.',

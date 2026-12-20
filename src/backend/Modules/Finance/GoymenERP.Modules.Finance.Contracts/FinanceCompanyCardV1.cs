@@ -60,6 +60,8 @@ public static class FinanceCompanyCardCodesV1
     public const string ApproverIsProposer = "finance_approver_is_proposer";
     public const string CardHasOpenBalance = "finance_company_card_has_open_balance";
     public const string ExpenseItemInvalid = "finance_company_card_expense_item_invalid";
+    /// <summary>#1495 review B P2-1: the card statement payment type is the closing of the card debt, never a slip's expense.</summary>
+    public const string ExpenseItemIsStatementPayment = "finance_company_card_expense_item_is_statement_payment";
     public const string SpendNotFound = "finance_company_card_spend_not_found";
     public const string SpendNotRecorded = "finance_company_card_spend_not_recorded";
     public const string SpendOnStatement = "finance_company_card_spend_on_statement";

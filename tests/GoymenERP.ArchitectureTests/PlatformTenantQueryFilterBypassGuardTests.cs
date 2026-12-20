@@ -2776,7 +2776,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // KK-1b: a supplier invoice paid by card closes the payable in the same save; SqlClient count unchanged (0fabe83a -> 13bb3c4a; #1492 B P3-2 foreign payable refused, A P3 stale DBS assignment).
                         // KK-2: the workspace adds the candidate currencies and payment accounts, the card detail its record
                         // candidates (read-only LINQ, same rules as the commands); SqlClient count unchanged (13bb3c4a -> 7206e6c7).
-                        "7206e6c71a8f3f185ead0a9f6f7379d9468f80f42e08aec772f71dbb210a179a",
+                        // #1495 review B P2-1: a slip refuses the card statement payment type; A/B P3: the named payment accounts
+                        // are read apart from the capped eligible list; SqlClient count unchanged (7206e6c7 -> 742f3f30).
+                        "742f3f30a51f028905692b7b3192d41d14f8dacbf4af69702f60d355eb5ecd8b",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1
