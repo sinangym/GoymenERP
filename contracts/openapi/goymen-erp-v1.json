@@ -334854,6 +334854,139 @@
           }
         }
       },
+      "AccountingStockValuationV1": {
+        "required": [
+          "currencyId",
+          "status",
+          "exactTotal",
+          "unavailableCode",
+          "unavailableLocationId",
+          "unavailableProductId",
+          "parts"
+        ],
+        "type": "object",
+        "properties": {
+          "currencyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string"
+          },
+          "exactTotal": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "unavailableCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "unavailableLocationId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "unavailableProductId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountingStockValuePartV1"
+            }
+          }
+        }
+      },
+      "AccountingStockValueDetailV1": {
+        "required": [
+          "compared",
+          "roundedTotal",
+          "scale",
+          "parallelValuations"
+        ],
+        "type": "object",
+        "properties": {
+          "compared": {
+            "$ref": "#/components/schemas/AccountingStockValuationV1"
+          },
+          "roundedTotal": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "scale": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "parallelValuations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountingStockValuationV1"
+            }
+          }
+        }
+      },
+      "AccountingStockValuePartV1": {
+        "required": [
+          "part",
+          "status",
+          "amount",
+          "unavailableCode",
+          "unavailableLocationId",
+          "unavailableProductId"
+        ],
+        "type": "object",
+        "properties": {
+          "part": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "amount": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "unavailableCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "unavailableLocationId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "unavailableProductId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
       "AccountingSubledgerControlAccountListV1": {
         "required": [
           "items"
@@ -334995,7 +335128,10 @@
           "subledger",
           "difference",
           "status",
-          "unavailableReason"
+          "unavailableReason",
+          "valuationBasis",
+          "subledgerReadAtUtc",
+          "stockDetail"
         ],
         "type": "object",
         "properties": {
@@ -335054,6 +335190,26 @@
             "type": [
               "null",
               "string"
+            ]
+          },
+          "valuationBasis": {
+            "type": "string"
+          },
+          "subledgerReadAtUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "stockDetail": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AccountingStockValueDetailV1"
+              }
             ]
           }
         }

@@ -300,7 +300,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
             ["tools/relational_inventory/accounting.txt"] =
                 // Source candidate cf039b3eb: measured 745e8991 -> 317dab3a; semantic K3 acceptance remains pending.
                 // İP-08/M1 (#1476): +3 sub-ledger reconciliation SQL facts (party group, Down, HTTP writes) (70863c0d… -> b8134742…).
-                "b81347427cc77e0bda9273e5b7da7faa0a4d84b66f5b7f42f37f6d6c2ee7d457",
+                // İP-08/M1b: +1 stock-row reconciliation SQL fact (current Inventory value, rounding, in transit) (b8134742… -> 2a52696a…).
+                "2a52696a5952caee00c669bda1560016ceeb8ce0a61dd979db9d33840a80276f",
 
             // counterparty
             // AT-009: +2 real-SQL fresh-authority interleavings (duplicate read and same-key winner replay).
@@ -479,7 +480,11 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // YOL-D55: +1 pending-lines/exclusion fact, ordinal-sorted (4b528996 -> d75634eb).
                 // Re-fingerprinted for B5a: +1 stock opening v2 SQL fact, ordinal-sorted (2ba504b4… -> 28a7a4ab…).
                 // B5 review fixes: +1 supplier-owned opening SQL fact, ordinal-sorted (28a7a4ab… -> 7d3cf981…).
-                "7d3cf9813910c14a5fc6b66de5b371ee06e0642e924fa176794f18245ca086be",
+                // İP-08/M1b: +1 company stock value SQL fact (on hand, held elsewhere, in transit), ordinal-sorted
+                // (7d3cf981… -> f19776db…).
+                // İP-08/M1b review (#1493): +2 facts (partial acceptance/transit loss/company B transfers; commit during
+                // read), ordinal-sorted (f19776db… -> cdc358ea…).
+                "cdc358eadfb496140eeac84b97152be6ec7758838ca5ea8b0d8a949362c3bebb",
 
             // logistics
             // AT-053: +4 weighbridge SQL facts (81c1ff0b… -> 264898d7…).

@@ -55,6 +55,9 @@ public static class TrainCompletionHostComposition
         services.AddAccountingInvoiceLineCogsRuntime();
         services.AddScoped<IAccountingCogsAccountResolverV1, AccountingCogsAccountResolverV1>();
         services.AddScoped<IAccountingInventoryCostSourceReaderV1, AccountingInventoryCostSourceReaderV1>();
+        // İP-08 / M1b: the reconciliation's stock row reads Inventory's current stock value through its owner contract.
+        services.AddInventoryCompanyStockValueRead();
+        services.AddScoped<IAccountingStockValueReadPortV1, InventoryAccountingStockValueReadPortV1>();
         services.AddScoped<IManufacturingAttributionLineageReaderV1, ManufacturingAttributionLineageReaderV1>();
         services.AddScoped<IPurchaseFirstCostLineageReaderV1, PurchaseFirstCostLineageReaderV1>();
         services.AddScoped<IPostedPurchaseShipmentCostReaderV1, PurchasePostedCostAttributionStoreV1>();

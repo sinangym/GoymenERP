@@ -21,8 +21,24 @@ kadarki hareket bakiyesini gösterir.
 Her satır bir para birimidir; farklı para birimleri toplanmaz ve çevrilmez. Bir hesap belirli bir para birimiyle sınırlı
 olsa bile başka para birimindeki bakiyesi kaybolmaz, o para biriminin satırında hesabıyla birlikte görünür. Fark sıfırsa
 satır "Eşit", sıfır değilse "Fark" olur; tolerans yoktur. Alt defter okunamıyorsa (yetki yoksa ya da kaynak bağlı değilse)
-satır "Okunamadı" olur ve tahmini bir tutar gösterilmez. Stok değeri için bu sürümde okuma yoktur; stok satırı her zaman
-"Okunamadı" görünür (prova-2 güncel değerle, tarihli değer Ocak'ta).
+satır "Okunamadı" olur ve tahmini bir tutar gösterilmez.
+
+Stok satırı, mizandaki stok hesabını stoğun **güncel** değeriyle karşılaştırır (prova-2 kararı; tarihli stok değeri
+Ocak'ta gelecek). Seçilen tarih bugünden farklı olsa da satır yine karşılaştırılır, ama değerleme dayanağı "Güncel"
+(`valuationBasis = Current`) olarak ve stok değerinin okunduğu an (`subledgerReadAtUtc`) ile gösterilir; diğer satırlar
+"Tarihli" (`AsOf`) kalır.
+
+Stok değeri üç parçanın toplamıdır ve parçalar satırda ayrı görünür: **elde** (şirketin kendi deposundaki mal, mevcut
+ortalama maliyetle), **dışarıda** (fasoncuda ya da konsinyede duran şirket malı, oraya gönderildiği transferdeki kayıtlı
+maliyetle) ve **yolda** (gönderilmiş ama teslim alınmamış transfer, gönderimdeki maliyetle). Yeni bir değerleme formülü
+yoktur. Yalnız TL karşılaştırılır: TL toplamı karşılaştırmadan önce bir kez kuruşa (muhasebe fiş tutarının ayarlardaki
+ondalık sayısına) yuvarlanır ve tolerans yoktur; kuruşun altındaki fark bu yüzden "Fark" sayılmaz, 1 kuruş ve üstü
+görünür. Yuvarlanmamış tam değer de satırda gösterilir. USD değerlemesi bilgi olarak görünür, karşılaştırmaya girmez.
+Bir parçanın maliyeti bilinmiyorsa (örneğin maliyeti olmayan stok ya da gönderim maliyeti kaydı olmayan transfer) stok
+satırı "Okunamadı" olur ve eksik toplam gösterilmez; bilinen parçalar ve sorunun bulunduğu depo ile ürün yine görünür.
+Stok değeri okunurken stokta bir hareket kaydedilirse satır o okumada "Okunamadı" görünür; rapor yeniden okunduğunda
+güncel değer gelir. Stok tarafını görmek için ayrıca
+stok maliyetini görme izni (`inventory.average-cost.read`) gerekir; yoksa satır "Okunamadı" (yetki) görünür.
 
 Raporu okuma yetkisi, eşlenen kontrol hesaplarının mizan tutarlarını da gösterir (mizan okuma yetkisi ayrıca aranmaz).
 

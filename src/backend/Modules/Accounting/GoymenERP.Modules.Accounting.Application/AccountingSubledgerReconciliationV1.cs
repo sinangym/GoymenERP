@@ -22,15 +22,24 @@ public sealed record AccountingSubledgerBalanceV1(Guid CurrencyId, decimal Amoun
 
 /// <summary>
 /// The owner answer. <see cref="Balances"/> is empty unless <see cref="Outcome"/> is Found; an unreadable owner is
-/// Denied or Unavailable with a <see cref="Reason"/>, never a zero.
+/// Denied or Unavailable with a <see cref="Reason"/>, never a zero. <see cref="ReadAtUtc"/> is the owner's read moment of a
+/// CURRENT figure (stock, İP-08 / M1b); a dated owner leaves it null.
 /// </summary>
 public sealed record AccountingSubledgerReadAnswerV1(
     AccountingSubledgerReadOutcomeV1 Outcome,
     IReadOnlyList<AccountingSubledgerBalanceV1> Balances,
-    string? Reason)
+    string? Reason,
+    DateTimeOffset? ReadAtUtc = null,
+    AccountingStockValueDetailV1? StockDetail = null)
 {
-    public static AccountingSubledgerReadAnswerV1 Found(IReadOnlyList<AccountingSubledgerBalanceV1> balances) =>
-        new(AccountingSubledgerReadOutcomeV1.Found, balances, null);
+    public static AccountingSubledgerReadAnswerV1 Found(IReadOnlyList<AccountingSubledgerBalanceV1> balances,
+        DateTimeOffset? readAtUtc = null, AccountingStockValueDetailV1? stockDetail = null) =>
+        new(AccountingSubledgerReadOutcomeV1.Found, balances, null, readAtUtc, stockDetail);
+
+    /// <summary>An unreadable stock value that still shows the owner's parts it could tell (information only).</summary>
+    public static AccountingSubledgerReadAnswerV1 UnavailableStock(string reason, DateTimeOffset readAtUtc,
+        AccountingStockValueDetailV1? stockDetail) =>
+        new(AccountingSubledgerReadOutcomeV1.Unavailable, [], reason, readAtUtc, stockDetail);
 
     public static AccountingSubledgerReadAnswerV1 Denied() =>
         new(AccountingSubledgerReadOutcomeV1.Denied, [], AccountingSubledgerUnavailableReasonsV1.Denied);
@@ -54,10 +63,95 @@ public static class AccountingSubledgerUnavailableReasonsV1
     public const string ScopeNotFound = "subledger_scope_not_found";
 
     /// <summary>
-    /// Inventory has no owner read of the total stock value (only per-product average cost). Prova-2 uses the current
-    /// value and the dated value is January (#1189 7871442056); no valuation formula is written here.
+    /// No stock value read is connected in this host (<see cref="IAccountingStockValueReadPortV1"/> is not registered).
+    /// Prova-2 uses the current value and the dated value is January (#1189 7871442056); no valuation formula is written
+    /// in Accounting.
     /// </summary>
     public const string StockValueReadMissing = "stock_value_read_unavailable";
+
+    /// <summary>
+    /// The stock value could not be rounded for the comparison: the Settings money profile of the ledger currency
+    /// (<see cref="AccountingMoneyOperations.JournalAmountV1"/>) was not readable on the read date. Nothing is rounded to a
+    /// guessed scale.
+    /// </summary>
+    public const string StockValueScaleUnavailable = "stock_value_scale_unavailable";
+
+    /// <summary>
+    /// Inventory's stock or cost state moved while the stock value was being read (twice): no figure is given, never a
+    /// total mixed from two moments. Reading the report again answers.
+    /// </summary>
+    public const string StockValueConcurrentChange = "stock_value_concurrent_change";
+}
+
+/// <summary>The parts of the stock value (#1189 7874504093): total = on hand + held elsewhere + in transit.</summary>
+public static class AccountingStockValuePartsV1
+{
+    /// <summary>"Elde": own goods the company holds.</summary>
+    public const string OnHand = "OnHand";
+
+    /// <summary>"Dışarıda": own goods a subcontractor or consignee holds, at their recorded cost.</summary>
+    public const string HeldElsewhere = "HeldElsewhere";
+
+    /// <summary>"Yolda": own goods of a dispatched transfer, at the dispatch cost.</summary>
+    public const string InTransit = "InTransit";
+}
+
+/// <summary>
+/// One part's exact value as the owner told it (<c>Value</c>), or <c>Unavailable</c> with the owner's code and the first
+/// location and product where the owner found it (review A P3-5; both null when the owner named none).
+/// </summary>
+public sealed record AccountingStockValuePartV1(
+    string Part,
+    string Status,
+    string? Amount,
+    string? UnavailableCode,
+    Guid? UnavailableLocationId,
+    Guid? UnavailableProductId);
+
+/// <summary>One cost currency's exact stock value (never rounded) and its parts, as the owner told them.</summary>
+public sealed record AccountingStockValuationV1(
+    Guid CurrencyId,
+    string Status,
+    string? ExactTotal,
+    string? UnavailableCode,
+    Guid? UnavailableLocationId,
+    Guid? UnavailableProductId,
+    IReadOnlyList<AccountingStockValuePartV1> Parts);
+
+/// <summary>
+/// İP-08 / M1b (#1189 7874504093): what the stock line compares and shows. <see cref="Compared"/> is the company base
+/// currency (TL) valuation; its exact total is rounded ONCE to the ledger currency's Settings journal-amount scale
+/// (<see cref="Scale"/>, the shared money rounding) into <see cref="RoundedTotal"/>, the figure compared with tolerance 0.
+/// <see cref="ParallelValuations"/> (USD) are shown for information and never compared, added or converted.
+/// </summary>
+public sealed record AccountingStockValueDetailV1(
+    AccountingStockValuationV1 Compared,
+    string? RoundedTotal,
+    int? Scale,
+    IReadOnlyList<AccountingStockValuationV1> ParallelValuations);
+
+/// <summary>
+/// On which basis the sub-ledger figure of a line was read. <see cref="AsOf"/>: the owner's dated figure through the
+/// report's <c>asOf</c> (Finance). <see cref="Current"/>: the owner's value at the read moment, whatever <c>asOf</c> was
+/// asked (stock in prova-2, #1189 7871442056; the dated stock value is January).
+/// </summary>
+public static class AccountingSubledgerValuationBasesV1
+{
+    public const string AsOf = "AsOf";
+    public const string Current = "Current";
+
+    public static string Of(string subledgerKind) =>
+        subledgerKind == AccountingSubledgerKindsV1.Stock ? Current : AsOf;
+}
+
+/// <summary>
+/// İP-08 / M1b: consumer-declared (Accounting) read of the CURRENT value of the company's own stock, answered by the host
+/// over Inventory's owner contract. Inventory measures its own cost-disclosure permission for the server's actor; the
+/// answer is Found with <see cref="AccountingSubledgerReadAnswerV1.ReadAtUtc"/>, Denied or Unavailable, never a guessed zero.
+/// </summary>
+public interface IAccountingStockValueReadPortV1
+{
+    Task<AccountingSubledgerReadAnswerV1> ReadCurrentAsync(Guid companyId, CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -94,7 +188,9 @@ public static class AccountingSubledgerReconciliationStatusesV1
 /// One compared figure: the control accounts of one (kind, scope) in one currency. Amounts are exact decimal text in
 /// the trial balance's sign (debit minus credit); <see cref="Difference"/> = <see cref="TrialBalance"/> −
 /// <see cref="Subledger"/>. An Unavailable line carries no sub-ledger figure and no difference; its currency is null
-/// only when neither the ledger nor the row names one.
+/// only when neither the ledger nor the row names one. <see cref="ValuationBasis"/> says how the sub-ledger side was read
+/// (<see cref="AccountingSubledgerValuationBasesV1"/>); a <c>Current</c> line compares the ledger through <c>asOf</c>
+/// with the owner's value at <see cref="SubledgerReadAtUtc"/> (null when the owner gave no figure).
 /// </summary>
 public sealed record AccountingSubledgerReconciliationLineV1(
     string SubledgerKind,
@@ -106,7 +202,10 @@ public sealed record AccountingSubledgerReconciliationLineV1(
     string? Subledger,
     string? Difference,
     string Status,
-    string? UnavailableReason);
+    string? UnavailableReason,
+    string ValuationBasis,
+    DateTimeOffset? SubledgerReadAtUtc,
+    AccountingStockValueDetailV1? StockDetail);
 
 public sealed record AccountingSubledgerReconciliationSummaryV1(int EqualCount, int DifferenceCount, int UnavailableCount);
 
@@ -130,8 +229,8 @@ public sealed record AccountingSubledgerReconciliationReportV1(
 /// <summary>
 /// İP-08 / M1: compares, for every ACTIVE control-account row of the company, the posted ledger through
 /// <c>asOf</c> (the existing trial-balance aggregate, all accounting dates up to and including it) with the sub-ledger
-/// owner's dated figure. A figure is Equal only when the difference is exactly zero (YOL-D64, YOL-D92: tolerance 0; no
-/// tolerance value exists here). Currencies are never converted or netted. An unmapped account is not reported. An
+/// owner's dated figure (stock: the owner's CURRENT value, M1b, line basis <c>Current</c>). A figure is Equal only when
+/// the difference is exactly zero (YOL-D64, YOL-D92: tolerance 0; no tolerance value exists here). Currencies are never converted or netted. An unmapped account is not reported. An
 /// owner that cannot answer makes its lines Unavailable; nothing is guessed. It writes nothing and stops nothing
 /// (an automatic stop is M3's scope).
 /// </summary>
@@ -203,7 +302,9 @@ public sealed class AccountingSubledgerReconciliationServiceV1(
         {
             var answer = await subledgers.ReadAsync(company, group.Key.SubledgerKind, group.Key.ScopeId, asOf, cancellationToken);
             if (answer is null || answer.Outcome == AccountingSubledgerReadOutcomeV1.Found
-                && answer.Balances.Any(balance => balance.CurrencyId == Guid.Empty))
+                && (answer.Balances.Any(balance => balance.CurrencyId == Guid.Empty)
+                    || (group.Key.SubledgerKind == AccountingSubledgerKindsV1.Stock) != answer.ReadAtUtc.HasValue)
+                || answer.StockDetail is not null && group.Key.SubledgerKind != AccountingSubledgerKindsV1.Stock)
             {
                 answer = AccountingSubledgerReadAnswerV1.Unavailable(AccountingSubledgerUnavailableReasonsV1.OwnerUnavailable);
             }
@@ -246,6 +347,7 @@ public sealed class AccountingSubledgerReconciliationServiceV1(
         AccountingSubledgerReadAnswerV1 answer)
     {
         var byAccount = accounts.ToDictionary(account => account.AccountId);
+        var basis = AccountingSubledgerValuationBasesV1.Of(kind);
         var mizan = new SortedDictionary<Guid, decimal>();
         var posted = new Dictionary<Guid, HashSet<Guid>>();
         foreach (var row in ledger)
@@ -279,10 +381,11 @@ public sealed class AccountingSubledgerReconciliationServiceV1(
             {
                 var filters = accounts.Select(account => account.CurrencyId).Distinct().ToArray();
                 Guid? currency = filters.Length == 1 ? filters[0] : null;
-                return [Unavailable(kind, scopeId, currency, Applying(currency), null, reason)];
+                return [Unavailable(kind, scopeId, currency, Applying(currency), null, reason, basis, answer)];
             }
 
-            return [.. mizan.Select(pair => Unavailable(kind, scopeId, pair.Key, Applying(pair.Key), Text(pair.Value), reason))];
+            return [.. mizan.Select(pair => Unavailable(kind, scopeId, pair.Key, Applying(pair.Key), Text(pair.Value), reason,
+                basis, answer))];
         }
 
         var subledger = new SortedDictionary<Guid, decimal>();
@@ -300,7 +403,8 @@ public sealed class AccountingSubledgerReconciliationServiceV1(
             var applying = Applying(currency);
             return [new AccountingSubledgerReconciliationLineV1(kind, scopeId, currency,
                 [.. applying.Select(account => account.AccountId)], [.. applying.Select(account => account.AccountCode)],
-                Text(0m), Text(0m), Text(0m), AccountingSubledgerReconciliationStatusesV1.Equal, null)];
+                Text(0m), Text(0m), Text(0m), AccountingSubledgerReconciliationStatusesV1.Equal, null, basis, answer.ReadAtUtc,
+                answer.StockDetail)];
         }
 
         foreach (var currency in mizan.Keys.Union(subledger.Keys).Order())
@@ -313,17 +417,19 @@ public sealed class AccountingSubledgerReconciliationServiceV1(
                 [.. applying.Select(account => account.AccountId)], [.. applying.Select(account => account.AccountCode)],
                 Text(ledgerAmount), Text(subledgerAmount), Text(difference),
                 difference == 0m ? AccountingSubledgerReconciliationStatusesV1.Equal : AccountingSubledgerReconciliationStatusesV1.Difference,
-                null));
+                null, basis, answer.ReadAtUtc, answer.StockDetail));
         }
 
         return lines;
     }
 
     private static AccountingSubledgerReconciliationLineV1 Unavailable(string kind, Guid? scopeId, Guid? currency,
-        IReadOnlyList<AccountingSubledgerControlAccountRecordV1> applying, string? trialBalanceText, string reason) =>
+        IReadOnlyList<AccountingSubledgerControlAccountRecordV1> applying, string? trialBalanceText, string reason,
+        string basis, AccountingSubledgerReadAnswerV1 answer) =>
         new(kind, scopeId, currency, [.. applying.Select(account => account.AccountId)],
             [.. applying.Select(account => account.AccountCode)], trialBalanceText, null, null,
-            AccountingSubledgerReconciliationStatusesV1.Unavailable, reason);
+            AccountingSubledgerReconciliationStatusesV1.Unavailable, reason, basis,
+            answer.StockDetail is null ? null : answer.ReadAtUtc, answer.StockDetail);
 
     private static int KindOrder(string kind)
     {
@@ -368,7 +474,9 @@ public sealed class AccountingSubledgerReconciliationServiceV1(
         foreach (var (kind, scope, answer) in answers)
         {
             canonical.Append("sl|").Append(kind).Append('|').Append(scope?.ToString("D") ?? "*").Append('|')
-                .Append(answer.Outcome.ToString()).Append('|').Append(answer.Reason ?? "-");
+                .Append(answer.Outcome.ToString()).Append('|').Append(answer.Reason ?? "-").Append('|')
+                .Append(answer.ReadAtUtc?.UtcDateTime.ToString("O", CultureInfo.InvariantCulture) ?? "-").Append('|')
+                .Append(Detail(answer.StockDetail));
             foreach (var balance in answer.Balances.OrderBy(balance => balance.CurrencyId))
             {
                 canonical.Append('|').Append(balance.CurrencyId.ToString("D")).Append(':').Append(Text(balance.Amount));
@@ -384,6 +492,9 @@ public sealed class AccountingSubledgerReconciliationServiceV1(
                 .Append(string.Join(',', line.AccountIds.Select(id => id.ToString("D")))).Append('|')
                 .Append(line.TrialBalance ?? "-").Append('|').Append(line.Subledger ?? "-").Append('|')
                 .Append(line.Difference ?? "-").Append('|').Append(line.Status).Append('|').Append(line.UnavailableReason ?? "-")
+                .Append('|').Append(line.ValuationBasis).Append('|')
+                .Append(line.SubledgerReadAtUtc?.UtcDateTime.ToString("O", CultureInfo.InvariantCulture) ?? "-").Append('|')
+                .Append(Detail(line.StockDetail))
                 .Append('\n');
         }
 
@@ -416,6 +527,30 @@ public sealed class AccountingSubledgerReconciliationServiceV1(
         && string.Equals(currentUser.UserId, actor, StringComparison.Ordinal) && currentUser.CanAccessCompany(company);
 
     private static string Text(decimal value) => AccountingApiService.Text(value);
+
+    /// <summary>The reconciliation's exact decimal text (the trial balance's), for an owner adapter's detail figures.</summary>
+    public static string AmountText(decimal value) => Text(value);
+
+    private static string Detail(AccountingStockValueDetailV1? detail)
+    {
+        if (detail is null)
+        {
+            return "-";
+        }
+
+        static string Valuation(AccountingStockValuationV1 valuation) =>
+            valuation.CurrencyId.ToString("D") + ":" + valuation.Status + ":" + (valuation.ExactTotal ?? "-") + ":"
+            + (valuation.UnavailableCode ?? "-") + ":" + Where(valuation.UnavailableLocationId, valuation.UnavailableProductId) + "["
+            + string.Join(';', valuation.Parts.Select(part => part.Part + "=" + part.Status + "/" + (part.Amount ?? "-") + "/"
+                + (part.UnavailableCode ?? "-") + "/" + Where(part.UnavailableLocationId, part.UnavailableProductId))) + "]";
+
+        static string Where(Guid? location, Guid? product) =>
+            (location?.ToString("D") ?? "-") + "@" + (product?.ToString("D") ?? "-");
+
+        return "stock{" + Valuation(detail.Compared) + "|rounded:" + (detail.RoundedTotal ?? "-") + "|scale:"
+               + (detail.Scale?.ToString(CultureInfo.InvariantCulture) ?? "-") + "|parallel:"
+               + string.Join(',', detail.ParallelValuations.Select(Valuation)) + "}";
+    }
 
     private static AccountingApiResult<AccountingSubledgerReconciliationReportV1> Denied() =>
         new(AccountingApiStatus.Denied, null, false, AccountingApiCodes.AuthorityDenied);

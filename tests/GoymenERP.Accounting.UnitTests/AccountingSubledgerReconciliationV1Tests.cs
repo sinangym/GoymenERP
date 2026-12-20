@@ -11,7 +11,7 @@ namespace GoymenERP.Accounting.UnitTests;
 /// İP-08 / M1: the ledger ↔ sub-ledger reconciliation and its control-account rows. Every account, amount, currency and
 /// grant here is SENTETIK; no real mapping value is chosen (NEEDS-SINAN).
 /// </summary>
-public sealed class AccountingSubledgerReconciliationV1Tests
+public sealed partial class AccountingSubledgerReconciliationV1Tests
 {
     private static readonly Guid Company = Guid.Parse("5e0c1a8f-1111-4c2b-9a10-000000000001");
     private static readonly Guid OtherCompany = Guid.Parse("5e0c1a8f-2222-4c2b-9a10-000000000002");

@@ -750,8 +750,30 @@ CORRECTION-MIN: `20261129111600_AddAccountingFiscalCorrections` adds company-sco
 - **Okuma yetkisi mizan tutarını açar:** rapor, eşlenen kontrol hesaplarının mizan bakiyesini (`accounting.journals.read`
   olmadan) gösterir; Finance reddettiğinde `Unavailable` satırında da mizan tutarı vardır. Grant paketinde (ROL-D30) bu
   adın mizan tutarı açtığı bilinmelidir.
-- **Stok:** güncel değer; tarihli değer Ocak (#1189 7871442056). Bu dilimde stok satırı her zaman `Unavailable`
-  (`stock_value_read_unavailable`); değerleme formülü yazılmadı (ayrı M1b dilimi).
+- **Stok (M1b):** güncel değer; tarihli değer Ocak (#1189 7871442056). Stok satırı host adaptörü
+  (`InventoryAccountingStockValueReadPortV1`, `IAccountingStockValueReadPortV1`) üzerinden Inventory'nin
+  `IInventoryCompanyStockValueReadPortV1` sözleşmesini okur; Accounting değerleme yapmaz. Inventory kendi
+  `inventory.average-cost.read` (şirket geneli) iznini ölçer; yoksa satır `Unavailable` (`subledger_read_denied`).
+  #1189 7874504093 kararları:
+  - Toplam = **elde** (kendi elindeki stok, mevcut maliyet havuzu: miktar × kayıtlı ortalama) + **dışarıda**
+    (karşı tarafta duran şirket malı: oraya götüren transferin gönderim damgasındaki birim maliyet × mevcut miktar) +
+    **yolda** (bekleyen transfer miktarı × gönderim damgası). Kırılım satırın `stockDetail.compared.parts` alanında.
+  - Yalnız TL (şirket ana para birimi) karşılaştırılır; USD paralel değerleme `stockDetail.parallelValuations` içinde
+    bilgi olarak görünür, satır üretmez.
+  - TL tam toplamı karşılaştırmadan önce bir kez yuvarlanır: BuildingBlocks `Money.Round` (SAT-D11, half away from
+    zero), ölçek = defter para biriminin Settings `accounting.journal-amount.v1` profili (`AccountingAmountScaleVerifier`).
+    Tolerans 0 yuvarlanmış değere uygulanır. Tam değer `stockDetail.compared.exactTotal`, yuvarlanmış değer
+    `stockDetail.roundedTotal`. Profil okunamazsa `stock_value_scale_unavailable`.
+  - Bilinmeyen parça (maliyetsiz stok, gönderim damgası olmayan dışarıdaki/yoldaki mal) satırı `Unavailable`
+    (`subledger_read_unavailable`) yapar, asla eksik toplam; bilinen parçalar ve sahibin bulduğu ilk yer/ürün
+    (`unavailableLocationId`/`unavailableProductId`) yine gösterilir.
+  - Tutarlılık (#1493 review B P2-2): Inventory parçaları birkaç sorguyla okur; okumanın başında ve sonunda şirketin
+    mevcut sayaçlarından bir işaret alır (hareket sayısı, havuz/defter/damga/transfer satır sayısı ve sürüm toplamı).
+    İşaret değiştiyse okuma bir kez tekrarlanır; yine değişirse satır `Unavailable`
+    (`stock_value_concurrent_change`), asla iki andan karışık toplam. Kilit alınmaz.
+  Satırda `valuationBasis = Current` ve `subledgerReadAtUtc` (okunma anı) bulunur; `asOf` bugünden farklı olsa da satır
+  karşılaştırılır ve dayanak "güncel" görünür. Diğer türlerde `valuationBasis = AsOf`. Stok portu bağlı değilse
+  `stock_value_read_unavailable` kalır.
 - Rapor yazmaz ve hiçbir yazma yolunu durdurmaz (otomatik durdurma M3'ün işi). Ekran M2'de.
 - **Migration** `20261219173625_AddSubledgerControlAccounts`: Up saf DDL. Down, herhangi bir satır varken her drop'tan
   önce **THROW 52671** ile reddeder (forward fix); boş tablo geri alınabilir (gerçek SQL testi Down'ı migrator ile çalıştırır).

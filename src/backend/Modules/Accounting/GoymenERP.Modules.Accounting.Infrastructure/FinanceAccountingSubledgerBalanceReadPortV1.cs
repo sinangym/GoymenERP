@@ -14,15 +14,17 @@ namespace GoymenERP.Modules.Accounting.Infrastructure;
 /// the party ledger's own closing balance of every party account, SINAN-CEVAP #1189 7873792060 item 1; never the
 /// open-item remainder, which is not a balance) and the treasury ledger balance through the date
 /// (<c>IFinanceTreasuryBalanceReadV1</c>). Finance measures its own read and amount permissions for the server's actor;
-/// a redacted amount is Denied and an unreadable one Unavailable. Stock has no owner value read yet and is always
-/// Unavailable (no valuation is computed).
+/// a redacted amount is Denied and an unreadable one Unavailable. Stock (İP-08 / M1b) is answered by
+/// <see cref="IAccountingStockValueReadPortV1"/>, the host's adapter over Inventory's owner contract (the CURRENT value,
+/// #1189 7871442056); without it the stock row stays Unavailable. No valuation is computed here.
 /// </summary>
 public sealed partial class FinanceAccountingSubledgerBalanceReadPortV1(
     ICompanyContext company,
     ICurrentUser user,
     ICorrelationContext correlation,
     IFinancePartyBalanceAsOfReadV1? parties = null,
-    IFinanceTreasuryBalanceReadV1? treasury = null) : IAccountingSubledgerBalanceReadPortV1
+    IFinanceTreasuryBalanceReadV1? treasury = null,
+    IAccountingStockValueReadPortV1? stock = null) : IAccountingSubledgerBalanceReadPortV1
 {
     public async Task<AccountingSubledgerReadAnswerV1> ReadAsync(
         Guid companyId,
@@ -48,8 +50,9 @@ public sealed partial class FinanceAccountingSubledgerBalanceReadPortV1(
                 await TreasuryAsync(context, FinanceTreasuryAccountKindV1.Bank, bank, asOf, cancellationToken),
             AccountingSubledgerKindsV1.Cash when scopeId is { } cash =>
                 await TreasuryAsync(context, FinanceTreasuryAccountKindV1.Cash, cash, asOf, cancellationToken),
-            AccountingSubledgerKindsV1.Stock =>
-                AccountingSubledgerReadAnswerV1.Unavailable(AccountingSubledgerUnavailableReasonsV1.StockValueReadMissing),
+            AccountingSubledgerKindsV1.Stock when scopeId is null => stock is null
+                ? AccountingSubledgerReadAnswerV1.Unavailable(AccountingSubledgerUnavailableReasonsV1.StockValueReadMissing)
+                : await stock.ReadCurrentAsync(companyId, cancellationToken),
             _ => AccountingSubledgerReadAnswerV1.Unavailable(AccountingSubledgerUnavailableReasonsV1.OwnerUnavailable),
         };
     }
