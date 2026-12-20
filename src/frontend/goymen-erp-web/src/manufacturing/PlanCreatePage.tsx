@@ -343,7 +343,8 @@ function PlanCreate({ namespace, preselect }: {
     ...(paintSpec?.paintSelection === undefined ? [PAINT_SELECTION_TEXT.required] : []),
     ...(paintQuantitiesValid ? [] : [PAINT_SELECTION_TEXT.invalidQuantities]),
   ]
-  const previewInput = paintLine ? paintReasons.length > 0
+  // A null spec always carries the "required" reason above; the explicit check keeps the ready branch typed non-null.
+  const previewInput = paintLine ? paintSpec === null || paintReasons.length > 0
     ? { type: 'incomplete' as const, reasons: paintReasons }
     : basePreviewInput.type === 'ready' ? { type: 'ready' as const, request: { ...basePreviewInput.request, processSpec: paintSpec } } : basePreviewInput
     : basePreviewInput

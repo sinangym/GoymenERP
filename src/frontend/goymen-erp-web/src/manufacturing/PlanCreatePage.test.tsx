@@ -563,7 +563,10 @@ describe('AG-181: paint quantities on create', () => {
 
     await user.clear(box(PAINT_SELECTION_TEXT.packageCount))
     await user.type(box(PAINT_SELECTION_TEXT.packageCount), '10')
-    await waitFor(() => expect(screen.queryAllByText(PAINT_SELECTION_TEXT.invalidQuantities)).toHaveLength(0))
+    // Valid again: the preview resumes with the full spec (the earlier save refusal stays until the next save attempt,
+    // like every other refusal on this form).
+    await waitFor(() => expect((requestsFor(recorded, '/manufacturing/plans/preview', 'POST').at(-1)?.body as { processSpec?: unknown })?.processSpec)
+      .toMatchObject({ packageCount: 10, piecesPerPackage: 50, pieceLengthMm: '6000', perimeterMm: '200' }))
     await user.click(screen.getByRole('button', { name: 'Taslak planı kaydet' }))
     await screen.findByText('Taslak plan kaydedildi')
     const [saved] = saveRequests(recorded)
