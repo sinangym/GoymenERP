@@ -216,3 +216,20 @@ içindeki sonuç DTO'su kuruluşları (869–874). Bağlantı sayısı değil.
   (FinanceDbContext.cs), reviewed typed-call (bir dosya). Dar PR-1'in mimari işi doğal koşuda kırmızı çıkacak.
 - Uygulama: R12 kapsamı aynen (seçenek a). Mimari kırmızısı "beklenen, kapsam dışı" olarak ilk hatalardan ayrı raporlanır.
   Kapsam genişletme yalnız Sinan kararıyla.
+
+**Finans yanıtı (01.10 UTC; yeniden başlatma nedeniyle gecikti):**
+- **Ekran devri gereksiz:** iki ekranı Finans kendisi yazdı. DBS-2 = #1494 (taslak, head `7346a6085868`, taban
+  `claude/fns-d201-card-payable`). GitHub'da dört inceleme var, hepsi COMMENTED (ikisi 79a7bd35'te, ikisi 7346a608'de);
+  bağımsızlık kanıtlanmadı. Açık bir P2 var (eski yansıtmada iptal yolu). KK-2 = dal `claude/fns-d201-card-screen` @ `63d310982105`;
+  PR yok. UX'e ayrılan Finans süresi boşaldı.
+- **#1189 yorumu 7876968218 (19 Ara 23.50 UTC):** SINAN-CEVAP olarak yazılmış, Finans oturumundaki kart yanıtının aktarımı.
+  Orkestrasyon bunu ayrıca doğrulamadı. İçerik: kartla fatura kapatmada `finance.company-cards.approve` ayrıca aranır (B);
+  dövizli faturada aynı dövizli kartla ödemeye kur farkıyla izin (A). Yeni izin yok, grant yok, OPEN kapanmaz. Finans bunu
+  backend K3 dilimi olarak gönderimden önce sıraladı.
+- **Gönderim işi:** koşullu kabul; 25 Ara hedefi garanti değil, durum 23 Ara sabahı. Dosya sınırı önerisi: kod
+  `ManualBankPaymentService.ApprovalSafety.cs` içindeki `GuardedManualBankPaymentService`'e komut yolu (gerekirse
+  `ManualBankPaymentService.Submission.cs` partial'ı) ve `FinanceEndpoints` altında ayrı partial; test metinleri
+  `ManualBankPaymentServiceTests.Submission.cs` ve `FinanceCommandApiSqlServerRelationalAcceptanceTests.ManualBankSubmission.cs`.
+  Şema, migration, rol, yeni izin, ortak kayıt, B'nin outbox/olay dosyaları ve başka modül yok. Mevcut izinler kullanılır.
+- **Risk:** gönderim, 25 Aralık hedefinde kur farkı diliminin arkasında kalıyor. Yetişmezse dekont/banka ödemesi 4 Ocak'ta
+  onaya gönderilemez; bu, R11 karar 3'ün "dener" hedefinin dışında bir karar gerektirmez.
