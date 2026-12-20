@@ -949,6 +949,19 @@ permissive value. Nothing is seeded.
 | Commands | Each command takes an Idempotency-Key, an expected version ("0" for the first) and a reason (≤ 4000). One save with the execution row and one audit event. Terminal refusals (409, 422) are stored and replay. |
 | Evidence | Unit: `CompanyPolicyRulesV1Tests`. Model: `SettingsCompanyPolicyPersistenceModelTests`. Names: `SettingsCompanyPolicyPermissionRegistrationTests`. Adapter: `SettingsFinanceOpeningPeriodReaderTests`. No real-SQL acceptance test yet. |
 
+### Accounting journal General Manager approval limit (FNS-D136, S26.1=a, S26.2=a, S26.3=a; slice S26a)
+
+| Part | What |
+|---|---|
+| Key | `accounting.journal-gm-approval-limit` (`CompanyPolicyKeysV1.AccountingJournalGmApprovalLimit`) in `CompanyPolicyVersions`. The new nullable column `AmountValue` (`decimal(19,2)`, TL) is filled only by this key (≥ 0); `CK_SettingsCompanyPolicyVersions_Value` keeps it NULL for every other key, and the provider answers `settings_profile_invalid` if another key ever carries it. |
+| Seed | **No value is seeded or defaulted.** The limit is entered by people in Settings; code, seed data and tests never carry a real limit (tests use synthetic values). A missing row is `LimitTl` null / version 0, never zero or unlimited. |
+| Rule | `SettingsAccountingJournalGmApprovalRuleV1.RequiresGeneralManager(limitTl, journalIsTurkishLira, totalDebit)`: a non-TRY journal → always required (S26.3; no exchange rate read, the caller resolves TRY from the Settings currency identities); no limit → required (S26.1); otherwise required only when the total debit is strictly greater than the limit (S26.2; equal or below → not required). Negative inputs throw. |
+| Migration | `20261220194437_AddAccountingJournalGmApprovalLimit` (dotnet ef, pure DDL Up: the column and the two re-created CHECKs). `Down` first refuses with `THROW 52611` (under `UPDLOCK, HOLDLOCK`) while any version of the key exists (forward fix); an empty store rolls back freely. |
+| Routes | `GET /api/v1/settings/company-policies/accounting-journal-gm-approval-limit` and `POST .../versions` (204), the same K3 command shape as the contract discount limit (Idempotency-Key, expected version, reason, one audit event `Settings.AccountingJournalGmApprovalLimit`). `LimitTl` is invariant decimal text with at most 2 decimals (read back with exactly 2). |
+| Names | `settings.accounting-journal-gm-approval-limit.manage` (manage the limit) and `accounting.journal.gm-approve` (the General Manager approval; `AccountingJournalReversalPermissionNamesV1.GeneralManagerApprove`): both registered, company-wide only, not Critical, **granted to no role** (human gate). Shell: Settings 1.23 declares `/ayarlar/muhasebe-fisi-gm-onay-limiti` (`AY-MGL-01`), not yet implemented. |
+| Consumers | Not yet used by any approval flow. Consumers: the S9a journal reversal approval (S26b) and the Mikro transfer (K2), both through `ISettingsAccountingJournalGmApprovalLimitProviderV1` and the rule above. |
+| Evidence | Unit: `AccountingJournalGmApprovalRuleV1Tests`. Model/migration/names: `SettingsAccountingJournalGmApprovalLimitContractTests`. Real SQL: `SettingsSalesContractDiscountLimitSqlServerRelationalAcceptanceTests.The_journal_GM_approval_limit_reads_back_refuses_foreign_shapes_and_its_Down_refuses_while_a_limit_exists_on_real_sql`. |
+
 ## Reference lists — expense type, service type, paint color, scrap kind (API-98, B-14; ALS-D79, BS-10, KIM-D49, KIM-D51)
 
 The company's reference lists are versioned Settings records. The purchasing, stock/logistics, production and finance modules

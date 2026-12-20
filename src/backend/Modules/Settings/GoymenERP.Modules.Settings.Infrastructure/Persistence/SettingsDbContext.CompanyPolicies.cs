@@ -29,12 +29,17 @@ public sealed partial class SettingsDbContext
                 "[PolicyKey] IN ('finance.opening-period', 'manufacturing.due-date-buffer', "
                 + "'sales.subcontract-tax-default', 'purchasing.subcontract-tax-default', 'sales.contract-discount-limit', 'manufacturing.include-scrap-cost', 'work.notification-active-days', "
                 + "'work.approval-duration-hours', 'work.approval-duration-business-days', "
-                + "'work.digest-time-morning', 'work.digest-time-midday', 'work.digest-time-evening')");
+                + "'work.digest-time-morning', 'work.digest-time-midday', 'work.digest-time-evening', "
+                + "'accounting.journal-gm-approval-limit')");
             // Each key fills only its own columns: a boolean (opening period), whole working days ≥ 0 (due-date buffer), or
             // the SAT-D381 tax default shape (VAT above 0 up to 100 without an exemption code, or no VAT and no withholding;
             // withholding above 0 up to 100 with an optional code, or neither).
+            // FNS-D136: only accounting.journal-gm-approval-limit fills AmountValue (a TL amount ≥ 0); every other key leaves it
+            // null.
             table.HasCheckConstraint("CK_SettingsCompanyPolicyVersions_Value",
-                "([PolicyKey] IN ('finance.opening-period', 'manufacturing.include-scrap-cost') AND [PercentValue] IS NULL AND [BooleanValue] IS NOT NULL AND [WholeNumberValue] IS NULL AND "
+                "([PolicyKey] = 'accounting.journal-gm-approval-limit' AND [AmountValue] IS NOT NULL AND [AmountValue] >= 0 "
+                + "AND [PercentValue] IS NULL AND [BooleanValue] IS NULL AND [WholeNumberValue] IS NULL AND " + noTax + ") "
+                + "OR ([AmountValue] IS NULL AND (([PolicyKey] IN ('finance.opening-period', 'manufacturing.include-scrap-cost') AND [PercentValue] IS NULL AND [BooleanValue] IS NOT NULL AND [WholeNumberValue] IS NULL AND "
                 + noTax + ") "
                 + "OR ([PolicyKey] IN ('manufacturing.due-date-buffer', 'work.notification-active-days') AND [PercentValue] IS NULL AND [BooleanValue] IS NULL "
                 + "AND [WholeNumberValue] IS NOT NULL AND [WholeNumberValue] >= 0 AND " + noTax + ") "
@@ -53,7 +58,7 @@ public sealed partial class SettingsDbContext
                 + "AND [WithholdingPercent] <= 100) "
                 + "OR ([WithholdingApplies] = 0 AND [WithholdingPercent] IS NULL AND [WithholdingCode] IS NULL))) "
                 + "OR ([PolicyKey] = 'sales.contract-discount-limit' AND [BooleanValue] IS NULL AND [WholeNumberValue] IS NULL "
-                + "AND [PercentValue] IS NOT NULL AND [PercentValue] >= 0 AND [PercentValue] <= 100 AND " + noTax + ")");
+                + "AND [PercentValue] IS NOT NULL AND [PercentValue] >= 0 AND [PercentValue] <= 100 AND " + noTax + ")))");
             table.HasCheckConstraint("CK_SettingsCompanyPolicyVersions_Codes",
                 "([ExemptionCode] IS NULL OR (LEN([ExemptionCode]) BETWEEN 1 AND 16 AND [ExemptionCode] NOT LIKE '%[^A-Z0-9]%')) "
                 + "AND ([WithholdingCode] IS NULL OR (LEN([WithholdingCode]) BETWEEN 1 AND 16 "
@@ -64,6 +69,7 @@ public sealed partial class SettingsDbContext
         policy.HasKey(x => new { x.CompanyId, x.PolicyKey, x.Version });
         policy.Property(x => x.PolicyKey).HasMaxLength(64).IsUnicode(false).UseCollation(binaryCollation);
         policy.Property(x => x.PercentValue).HasPrecision(7, 4);
+        policy.Property(x => x.AmountValue).HasPrecision(19, 2);
         policy.Property(x => x.VatPercent).HasPrecision(7, 4);
         policy.Property(x => x.WithholdingPercent).HasPrecision(7, 4);
         policy.Property(x => x.ExemptionCode).HasMaxLength(16).IsUnicode(false).UseCollation(binaryCollation);

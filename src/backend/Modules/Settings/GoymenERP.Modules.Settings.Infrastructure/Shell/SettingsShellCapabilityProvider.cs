@@ -50,7 +50,12 @@ public sealed partial class SettingsShellCapabilityProvider : IShellCapabilityPr
     // 1.22 (WP15, 1.16; the tren-2 merge renumbers WP15's own 1.20 after WP-A1 1.20 and WP-A5 1.21): the legal deadline
     // calendar screen (/ayarlar/yasal-sure-takvimi) on settings.legal-deadline-calendar.manage and the upcoming legal
     // deadlines screen (/ayarlar/yasal-sureler) on settings.legal-deadlines.read. Neither is granted to a role.
-    public const string OwnerContractVersion = "1.22";
+    // 1.23 (S26a, FNS-D136): the accounting journal General Manager approval limit screen (/ayarlar/muhasebe-fisi-gm-onay-limiti)
+    // on settings.accounting-journal-gm-approval-limit.manage; declared, not yet implemented (the screen arrives later). The
+    // name is granted to no role here and is not Critical.
+    public const string OwnerContractVersion = "1.23";
+    public const string AccountingJournalGmApprovalLimitRoutePath = "/ayarlar/muhasebe-fisi-gm-onay-limiti";
+    public const string AccountingJournalGmApprovalLimitScreenId = "AY-MGL-01";
     public const string AiGatewayCapabilityId = SettingsAiGatewayPermissionsV1.Manage;
     public const string AiGatewayEventsCapabilityId = "settings.ai-gateway.events.read";
     // Technical screen ids, not additional ERP permissions. Latest ALS-D105 authority decision.
@@ -205,6 +210,11 @@ public sealed partial class SettingsShellCapabilityProvider : IShellCapabilityPr
                 "/ayarlar/sozlesme-iskonto-siniri", "AY-SIS-01", ShellCapabilityRoutePrecedence.Static,
                 ShellCapabilityContextRequirement.SingleCompany, ShellCapabilityScopeRequirement.CompanyWide,
                 [SettingsSalesContractDiscountLimitPermissionsV1.Manage], ImplementationAvailable: true),
+            new ShellCapabilityDeclaration(SettingsAccountingJournalGmApprovalLimitPermissionsV1.Manage,
+                SettingsAccountingJournalGmApprovalLimitPermissionsV1.Manage, AccountingJournalGmApprovalLimitRoutePath,
+                AccountingJournalGmApprovalLimitScreenId, ShellCapabilityRoutePrecedence.Static,
+                ShellCapabilityContextRequirement.SingleCompany, ShellCapabilityScopeRequirement.CompanyWide,
+                [SettingsAccountingJournalGmApprovalLimitPermissionsV1.Manage], ImplementationAvailable: false),
             new ShellCapabilityDeclaration(SettingsCollateralTypePermissionsV1.Manage, SettingsCollateralTypePermissionsV1.Manage,
                 "/ayarlar/teminat-turleri", "AY-TMT-01", ShellCapabilityRoutePrecedence.Static,
                 ShellCapabilityContextRequirement.SingleCompany, ShellCapabilityScopeRequirement.CompanyWide,

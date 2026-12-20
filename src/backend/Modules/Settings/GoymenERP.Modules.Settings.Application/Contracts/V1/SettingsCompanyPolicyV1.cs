@@ -52,6 +52,11 @@ public static class CompanyPolicyKeysV1
     public const string WorkDigestTimeMidday = "work.digest-time-midday";
     /// <inheritdoc cref="WorkDigestTimeMorning"/>
     public const string WorkDigestTimeEvening = "work.digest-time-evening";
+    /// <summary>
+    /// FNS-D136 (S26.1=a, S26.2=a): the TL limit above which an accounting journal also needs the General Manager's approval.
+    /// No record means "no limit": the General Manager is always required. Nothing is seeded or defaulted.
+    /// </summary>
+    public const string AccountingJournalGmApprovalLimit = "accounting.journal-gm-approval-limit";
     public const int MaximumLength = 64;
 
     public static IReadOnlyList<string> All { get; } =
@@ -68,6 +73,7 @@ public static class CompanyPolicyKeysV1
         ManufacturingDueDateBuffer,
         SalesSubcontractTaxDefault,
         PurchasingSubcontractTaxDefault,
+        AccountingJournalGmApprovalLimit,
     ];
 }
 

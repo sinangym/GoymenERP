@@ -34,6 +34,7 @@ public sealed class AccountingPermissionRegistrationTests
         ErpPermissions.AccountingNormalJournalDraftApprove,
         ErpPermissions.AccountingJournalReversePropose,
         ErpPermissions.AccountingJournalReverseApprove,
+        ErpPermissions.AccountingJournalGmApprove,
         ErpPermissions.AccountingAccountPlanRead,
     };
 
@@ -51,6 +52,7 @@ public sealed class AccountingPermissionRegistrationTests
         Assert.Equal("accounting.normal-journal.draft.approve", ErpPermissions.AccountingNormalJournalDraftApprove);
         Assert.Equal("accounting.journal.reverse.propose", ErpPermissions.AccountingJournalReversePropose);
         Assert.Equal("accounting.journal.reverse.approve", ErpPermissions.AccountingJournalReverseApprove);
+        Assert.Equal("accounting.journal.gm-approve", ErpPermissions.AccountingJournalGmApprove);
         Assert.Equal("accounting.account-plan.read", ErpPermissions.AccountingAccountPlanRead);
     }
 

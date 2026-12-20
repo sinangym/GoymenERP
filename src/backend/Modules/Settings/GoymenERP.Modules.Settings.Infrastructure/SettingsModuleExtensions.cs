@@ -117,6 +117,8 @@ public static class SettingsModuleExtensions
         services.AddScoped<SettingsCompanyPolicyAdministration>();
         services.AddScoped<ISettingsCompanyPolicyAdministrationV1>(provider => provider.GetRequiredService<SettingsCompanyPolicyAdministration>());
         services.AddScoped<ISettingsSalesContractDiscountLimitAdministrationV1>(provider => provider.GetRequiredService<SettingsCompanyPolicyAdministration>());
+        // FNS-D136 (S26a): the accounting journal General Manager approval limit; nothing seeded, the manage name granted to no role.
+        services.AddScoped<ISettingsAccountingJournalGmApprovalLimitAdministrationV1>(provider => provider.GetRequiredService<SettingsCompanyPolicyAdministration>());
         services.AddScoped<ISettingsOperationalPolicyAdministrationV1>(provider => provider.GetRequiredService<SettingsCompanyPolicyAdministration>());
         // WP-A1: the versioned AI gateway policy (K3 record path) and the gateway's read port + usage ledger.
         services.AddScoped<ISettingsAiGatewayAdministrationV1>(provider => provider.GetRequiredService<SettingsCompanyPolicyAdministration>());
@@ -146,6 +148,8 @@ public static class SettingsModuleExtensions
         services.AddScoped<ISettingsFinanceCreditAccountMappingProviderV1>(provider =>
             provider.GetRequiredService<SettingsCompanyPolicyProviderV1>());
         services.AddScoped<ISettingsSalesContractDiscountLimitProviderV1>(provider => provider.GetRequiredService<SettingsCompanyPolicyProviderV1>());
+        services.AddScoped<ISettingsAccountingJournalGmApprovalLimitProviderV1>(provider =>
+            provider.GetRequiredService<SettingsCompanyPolicyProviderV1>());
         services.AddScoped<ISettingsBankCsvMappingAdministrationV1, SettingsBankCsvMappingAdministration>();
         services.AddScoped<ISettingsBankCsvMappingProviderV1, SettingsBankCsvMappingProviderV1>();
         // DEC-FIN-010 / SAT-D54/D55/D169…D172: the exchange-rate record, its administration and the rate-day read port. Both

@@ -1521,6 +1521,14 @@ public static class ErpPermissions
     public const string AccountingJournalReverseApprove = "accounting.journal.reverse.approve";
 
     /// <summary>
+    /// FNS-D136 (S26.1=a, S26.2=a): the General Manager approval an accounting journal needs in addition to the Accounting
+    /// Manager's when the company recorded no TL limit, or when the journal's total debit in TL is strictly above the recorded
+    /// limit (<c>settings.accounting-journal-gm-approval-limit</c>). Registered, not granted: no role, seed or user receives it
+    /// here (a human grant gate). Company-wide only (a journal belongs to its company). Not Critical (no user decision).
+    /// </summary>
+    public const string AccountingJournalGmApprove = "accounting.journal.gm-approve";
+
+    /// <summary>
     /// Registers the Accounting owner's approved source-catalog preparation and activation names.
     /// Registration grants neither permission to a role nor approval of any uploaded catalog. Both
     /// are company-wide; the lifecycle performs its own fresh authority fences and immutable audit.
@@ -1666,6 +1674,13 @@ public static class ErpPermissions
     // FNS-D70/FNS-D68/KLN-D109: registration only, human grant gate.
     // SAT-D358/KLN-D109: separate setting, registered only; no persona is hardcoded or granted.
     public const string SettingsSalesContractDiscountLimitManage = "settings.sales-contract-discount-limit.manage";
+
+    /// <summary>
+    /// FNS-D136 (S26a): read the company's accounting journal General Manager approval limit (TL) and record new versions
+    /// (<c>SettingsAccountingJournalGmApprovalLimitPermissionsV1.Manage</c>). Registered, not granted: no role, seed or user
+    /// receives it here (a human grant gate). Company-wide only. Not Critical.
+    /// </summary>
+    public const string SettingsAccountingJournalGmApprovalLimitManage = "settings.accounting-journal-gm-approval-limit.manage";
 
     public const string SettingsCollateralTypesManage = "settings.collateral-types.manage";
 
@@ -2109,6 +2124,7 @@ public static class ErpPermissions
             AccountingNormalJournalDraftApprove,
             AccountingJournalReversePropose,
             AccountingJournalReverseApprove,
+            AccountingJournalGmApprove,
             AccountingApprovedSourceCatalogPrepare,
             AccountingApprovedSourceCatalogActivate,
             AccountingPostingMappingsRead,
@@ -2211,6 +2227,7 @@ public static class ErpPermissions
             SettingsBankCsvMappingsManage,
             SettingsSegregationOfDutiesManage,
             SettingsSalesContractDiscountLimitManage,
+            SettingsAccountingJournalGmApprovalLimitManage,
             SettingsCollateralTypesManage,
             SettingsFinanceOpeningPeriodManage,
             SettingsManufacturingScrapCostManage,
@@ -2453,6 +2470,7 @@ public static class ErpPermissions
             AccountingNormalJournalDraftApprove,
             AccountingJournalReversePropose,
             AccountingJournalReverseApprove,
+            AccountingJournalGmApprove,
             AccountingApprovedSourceCatalogPrepare,
             AccountingApprovedSourceCatalogActivate,
             AccountingPostingMappingsRead,
@@ -2555,6 +2573,7 @@ public static class ErpPermissions
             SettingsBankCsvMappingsManage,
             SettingsSegregationOfDutiesManage,
             SettingsSalesContractDiscountLimitManage,
+            SettingsAccountingJournalGmApprovalLimitManage,
             SettingsCollateralTypesManage,
             SettingsFinanceOpeningPeriodManage,
             SettingsManufacturingScrapCostManage,

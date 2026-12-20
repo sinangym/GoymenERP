@@ -20,6 +20,9 @@ internal sealed class CompanyPolicyVersionRow
     /// <summary>Separate sales.contract-discount-limit percentage; null for every other key.</summary>
     public decimal? PercentValue { get; set; }
 
+    /// <summary>FNS-D136: the accounting.journal-gm-approval-limit TL amount (≥ 0, two decimals); null for every other key.</summary>
+    public decimal? AmountValue { get; set; }
+
     public bool? VatApplies { get; set; }
     public decimal? VatPercent { get; set; }
     public string? ExemptionCode { get; set; }

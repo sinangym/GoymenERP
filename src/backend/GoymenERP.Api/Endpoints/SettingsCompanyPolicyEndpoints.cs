@@ -17,6 +17,8 @@ namespace GoymenERP.Api.Endpoints;
 /// <item><c>/manufacturing-due-date-buffer</c> — URT-D96/URT-D100 company default buffer in working days (start value 0).</item>
 /// <item><c>/sales-subcontract-tax-default</c> — SAT-D381 default subcontract VAT/withholding; codes are checked against the
 /// tax master lists (422 when unlisted). The separate purchasing record uses its own purchase-order approval authority.</item>
+/// <item><c>/accounting-journal-gm-approval-limit</c> — FNS-D136 TL limit above which a journal also needs the General Manager;
+/// no version means "no limit" (always required).</item>
 /// </list>
 /// Commands (<c>POST …/versions</c>, 204): one Idempotency-Key (stored terminal answers replay with
 /// <c>Idempotency-Replayed</c>), the expected version as decimal text, a mandatory reason (≤ 4000).
@@ -40,6 +42,46 @@ public static partial class SettingsCompanyPolicyEndpoints
         var group = endpoints.MapGroup(CompanyPolicyPath)
             .RequireAuthorization()
             .WithTags("Settings");
+
+        // FNS-D136 (S26a): the accounting journal General Manager approval limit (TL). No version means "no limit": every
+        // journal in scope then needs the General Manager. The manage name is granted to no role here.
+        group.MapGet("/accounting-journal-gm-approval-limit", async (
+                HttpContext httpContext,
+                ISettingsAccountingJournalGmApprovalLimitAdministrationV1 service,
+                CancellationToken cancellationToken) =>
+            await ReadAsync(httpContext, () => service.GetAccountingJournalGmApprovalLimitAsync(cancellationToken)))
+            .RequireCompanyContext()
+            .RequireAuthorization(SettingsAccountingJournalGmApprovalLimitPermissionsV1.Manage)
+            .WithName("GetSettingsAccountingJournalGmApprovalLimitV1")
+            .Produces<AccountingJournalGmApprovalLimitViewV1>(StatusCodes.Status200OK)
+            .ProducesErpBadRequest(CompanyPolicyProblemCodesV1.RequestInvalid)
+            .ProducesErpServiceUnavailable(CompanyPolicyProblemCodesV1.ProviderUnavailable)
+            .ProducesErpAuthenticatedProblems();
+
+        group.MapPost("/accounting-journal-gm-approval-limit/versions", async (
+                RecordAccountingJournalGmApprovalLimitRequestV1 request,
+                ISettingsAccountingJournalGmApprovalLimitAdministrationV1 service,
+                ICurrentUser currentUser,
+                ICompanyContext companyContext,
+                ICorrelationContext correlationContext,
+                HttpContext httpContext,
+                CancellationToken cancellationToken) =>
+            await CommandAsync(httpContext, currentUser, companyContext, correlationContext,
+                metadata => service.RecordAccountingJournalGmApprovalLimitAsync(request, metadata, cancellationToken)))
+            .RequireCompanyContext()
+            .RequireAuthorization(SettingsAccountingJournalGmApprovalLimitPermissionsV1.Manage)
+            .WithName("RecordSettingsAccountingJournalGmApprovalLimitV1")
+            .WithIdempotencyContract(StatusCodes.Status204NoContent, StatusCodes.Status409Conflict)
+            .Accepts<RecordAccountingJournalGmApprovalLimitRequestV1>("application/json")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesErpBadRequest(CommandBadRequestCodes)
+            .AllowsCodeLessErpBadRequestBody()
+            .ProducesErpUnsupportedMediaType()
+            .ProducesErpConflict(
+                CompanyPolicyProblemCodesV1.IdempotencyConflict,
+                CompanyPolicyProblemCodesV1.VersionConflict)
+            .ProducesErpServiceUnavailable(CompanyPolicyProblemCodesV1.ProviderUnavailable)
+            .ProducesErpAuthenticatedProblems();
 
         group.MapGet("/sales-contract-discount-limit", async (
                 HttpContext httpContext,

@@ -21,6 +21,7 @@ public sealed class AccountingPermissionRegistrationTests
     [InlineData(NormalJournalPermissionNamesV1.DraftApprove, ErpPermissions.AccountingNormalJournalDraftApprove)]
     [InlineData(AccountingJournalReversalPermissionNamesV1.Propose, ErpPermissions.AccountingJournalReversePropose)]
     [InlineData(AccountingJournalReversalPermissionNamesV1.Approve, ErpPermissions.AccountingJournalReverseApprove)]
+    [InlineData(AccountingJournalReversalPermissionNamesV1.GeneralManagerApprove, ErpPermissions.AccountingJournalGmApprove)]
     [InlineData(ApprovedAccountingSourceCatalogPermissionNamesV1.Prepare, ErpPermissions.AccountingApprovedSourceCatalogPrepare)]
     [InlineData(ApprovedAccountingSourceCatalogPermissionNamesV1.Activate, ErpPermissions.AccountingApprovedSourceCatalogActivate)]
     [InlineData(AccountingPostingAccountMappingPermissionNamesV1.Read, ErpPermissions.AccountingPostingMappingsRead)]
@@ -46,6 +47,7 @@ public sealed class AccountingPermissionRegistrationTests
                     AccountingFiscalClassificationPermissionNamesV1.Manage,
                     AccountingJournalReversalPermissionNamesV1.Propose,
                     AccountingJournalReversalPermissionNamesV1.Approve,
+                    AccountingJournalReversalPermissionNamesV1.GeneralManagerApprove,
                     ApprovedAccountingSourceCatalogPermissionNamesV1.Prepare,
                     ApprovedAccountingSourceCatalogPermissionNamesV1.Activate,
                 ])

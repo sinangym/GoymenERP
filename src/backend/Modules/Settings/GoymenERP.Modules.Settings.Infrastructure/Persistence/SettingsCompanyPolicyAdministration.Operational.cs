@@ -28,7 +28,7 @@ internal sealed partial class SettingsCompanyPolicyAdministration : ISettingsOpe
         or CompanyPolicyKeysV1.ManufacturingIncludeScrapCost or CompanyPolicyKeysV1.NotificationActiveDays
         or CompanyPolicyKeysV1.WorkApprovalDurationHours or CompanyPolicyKeysV1.WorkApprovalDurationBusinessDays
         or CompanyPolicyKeysV1.WorkDigestTimeMorning or CompanyPolicyKeysV1.WorkDigestTimeMidday or CompanyPolicyKeysV1.WorkDigestTimeEvening
-        or WorkHolidayCalendarSpecKey or AiGatewaySpecKey;
+        or CompanyPolicyKeysV1.AccountingJournalGmApprovalLimit or WorkHolidayCalendarSpecKey or AiGatewaySpecKey;
 
     public async Task<ManufacturingScrapCostPolicyViewV1> GetScrapCostAsync(CancellationToken cancellationToken = default)
     {

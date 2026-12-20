@@ -25,7 +25,8 @@ public sealed class SettingsSalesContractDiscountLimitContractTests
                 "20261117200733_AddFinanceDocumentNumberSeries", "20261117220044_AddFinancePolicyFamilies",
                 "20261120101534_HardenWorkCenterSafetyBufferNullPairs", "20261122181548_AddWorkApprovalDurationPolicies",
                 "20261122202227_AddLegalDeadlineCalendars", "20261122202350_AddAiGatewayPolicyAndBudgetLedger",
-                "20261122224127_Wp2WorkDigestTimes", "20261128203148_AddAiScheduledMorningTaskPolicyLimit", "20261214203948_AddCashDocumentNumberSeries"], database.Database.GetMigrations().TakeLast(15));
+                "20261122224127_Wp2WorkDigestTimes", "20261128203148_AddAiScheduledMorningTaskPolicyLimit", "20261214203948_AddCashDocumentNumberSeries",
+                "20261220194437_AddAccountingJournalGmApprovalLimit"], database.Database.GetMigrations().TakeLast(16));
         Assert.False(database.Database.HasPendingModelChanges());
     }
 
@@ -60,8 +61,8 @@ public sealed class SettingsSalesContractDiscountLimitContractTests
         var shape = row.GetCheckConstraints().Single(check => check.Name == "CK_SettingsCompanyPolicyVersions_Value").Sql;
         Assert.Contains("[PercentValue] IS NOT NULL AND [PercentValue] >= 0 AND [PercentValue] <= 100", shape, StringComparison.Ordinal);
         // Every non-percent key family pins the percent column to NULL: boolean, whole days, the W1-A approval durations, the
-        // WP2 digest times (YOL-D25) and the tax defaults.
-        Assert.Equal(5, shape.Split("[PercentValue] IS NULL", StringSplitOptions.None).Length - 1);
+        // WP2 digest times (YOL-D25), the tax defaults and the FNS-D136 journal GM approval limit.
+        Assert.Equal(6, shape.Split("[PercentValue] IS NULL", StringSplitOptions.None).Length - 1);
         Assert.Equal(ErpPermissions.SettingsSalesContractDiscountLimitManage, SettingsSalesContractDiscountLimitPermissionsV1.Manage);
         Assert.True(ErpPermissions.IsKnown(SettingsSalesContractDiscountLimitPermissionsV1.Manage));
         Assert.True(ErpPermissions.RequiresCompanyWideScope(SettingsSalesContractDiscountLimitPermissionsV1.Manage));

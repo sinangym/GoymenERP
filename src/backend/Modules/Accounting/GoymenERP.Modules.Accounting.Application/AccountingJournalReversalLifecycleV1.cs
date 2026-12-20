@@ -10,6 +10,13 @@ public static class AccountingJournalReversalPermissionNamesV1
 {
     public const string Propose = "accounting.journal.reverse.propose";
     public const string Approve = "accounting.journal.reverse.approve";
+
+    /// <summary>
+    /// FNS-D136 (S26a): the General Manager approval a journal needs beside the Accounting Manager's when no TL limit is
+    /// recorded or the total debit in TL is strictly above it. Registered only; granted to no role (human gate). Not yet used
+    /// by an approval flow (S26b).
+    /// </summary>
+    public const string GeneralManagerApprove = "accounting.journal.gm-approve";
 }
 
 public static class AccountingJournalReversalCommandNamesV1

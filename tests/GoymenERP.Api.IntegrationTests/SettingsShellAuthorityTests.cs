@@ -191,8 +191,8 @@ public sealed class SettingsShellAuthorityTests
     public void The_tax_master_screen_stands_on_the_one_tax_master_name_company_wide_in_one_company()
     {
         var declarations = new SettingsShellCapabilityProvider().GetDeclarations();
-        Assert.Equal(52, declarations.Count);
-        Assert.Equal("1.22", new SettingsShellCapabilityProvider().ContractVersion);
+        Assert.Equal(53, declarations.Count);
+        Assert.Equal("1.23", new SettingsShellCapabilityProvider().ContractVersion);
         var declaration = Assert.Single(declarations,
             candidate => candidate.CapabilityId == SettingsShellCapabilityProvider.TaxMasterCapabilityId);
 
@@ -310,5 +310,23 @@ public sealed class SettingsShellAuthorityTests
             Assert.False(ErpPermissions.IsCritical(expected.Permission));
             Assert.True(ErpPermissions.CompanyWideOnly.Contains(expected.Permission));
         }
+    }
+
+    [Fact]
+    public void The_journal_GM_approval_limit_screen_is_declared_on_its_one_name_and_not_yet_implemented()
+    {
+        var declaration = Assert.Single(new SettingsShellCapabilityProvider().GetDeclarations(),
+            candidate => candidate.CapabilityId == SettingsAccountingJournalGmApprovalLimitPermissionsV1.Manage);
+        Assert.Equal(("settings.accounting-journal-gm-approval-limit.manage", "settings.accounting-journal-gm-approval-limit.manage",
+                "/ayarlar/muhasebe-fisi-gm-onay-limiti", "AY-MGL-01"),
+            (declaration.CapabilityId, declaration.RouteId, declaration.RoutePath, declaration.ScreenId));
+        Assert.Equal([SettingsAccountingJournalGmApprovalLimitPermissionsV1.Manage], declaration.RequiredPermissions);
+        Assert.Equal(ShellCapabilityRoutePrecedence.Static, declaration.RoutePrecedence);
+        Assert.Equal(ShellCapabilityContextRequirement.SingleCompany, declaration.ContextRequirement);
+        Assert.Equal(ShellCapabilityScopeRequirement.CompanyWide, declaration.ScopeRequirement);
+        Assert.Null(declaration.ParentCapabilityId);
+        Assert.False(declaration.ImplementationAvailable);
+        Assert.False(ErpPermissions.IsCritical(SettingsAccountingJournalGmApprovalLimitPermissionsV1.Manage));
+        Assert.True(ErpPermissions.CompanyWideOnly.Contains(SettingsAccountingJournalGmApprovalLimitPermissionsV1.Manage));
     }
 }

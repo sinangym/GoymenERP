@@ -23,7 +23,8 @@ public sealed partial class SettingsCompanyPolicyProviderV1 :
     ISettingsManufacturingDueDateBufferProviderV1,
     ISettingsSubcontractTaxDefaultProviderV1,
     ISettingsFinanceCreditAccountMappingProviderV1,
-    ISettingsSalesContractDiscountLimitProviderV1
+    ISettingsSalesContractDiscountLimitProviderV1,
+    ISettingsAccountingJournalGmApprovalLimitProviderV1
 {
     private readonly SettingsDbContext _database;
     private readonly ICompanyContext _companyContext;
@@ -142,6 +143,23 @@ public sealed partial class SettingsCompanyPolicyProviderV1 :
         return new SettingsSalesContractDiscountLimitV1(companyId, rate, row.Version);
     }
 
+    /// <summary>
+    /// FNS-D136: no row is <c>LimitTl</c> null / version 0 ("no limit": the General Manager is always required), never zero
+    /// or unlimited. A stored row of another shape is <c>settings_profile_invalid</c>.
+    /// </summary>
+    public async Task<SettingsAccountingJournalGmApprovalLimitV1> GetJournalGmApprovalLimitAsync(Guid companyId,
+        CancellationToken cancellationToken = default)
+    {
+        var row = await LatestAsync(companyId, CompanyPolicyKeysV1.AccountingJournalGmApprovalLimit, cancellationToken);
+        if (row is null) return new SettingsAccountingJournalGmApprovalLimitV1(companyId, null, 0);
+        if (row.AmountValue is not { } limit || !SettingsAccountingJournalGmApprovalRuleV1.IsValidLimit(limit)
+            || row.PercentValue is not null || row.BooleanValue is not null || row.WholeNumberValue is not null
+            || row.VatApplies is not null || row.VatPercent is not null || row.ExemptionCode is not null
+            || row.WithholdingApplies is not null || row.WithholdingPercent is not null || row.WithholdingCode is not null)
+            throw new SettingsPrerequisiteException(CompanyPolicyProblemCodesV1.ProfileInvalid);
+        return new SettingsAccountingJournalGmApprovalLimitV1(companyId, limit, row.Version);
+    }
+
     private async Task<CompanyPolicyVersionRow?> LatestAsync(Guid companyId, string policyKey,
         CancellationToken cancellationToken)
     {
@@ -158,7 +176,8 @@ public sealed partial class SettingsCompanyPolicyProviderV1 :
 
         if (row is not null && (row.CompanyId != companyId || row.Version <= 0
             || !string.Equals(row.PolicyKey, policyKey, StringComparison.Ordinal)
-            || (policyKey != CompanyPolicyKeysV1.SalesContractDiscountLimit && row.PercentValue is not null)))
+            || (policyKey != CompanyPolicyKeysV1.SalesContractDiscountLimit && row.PercentValue is not null)
+            || (policyKey != CompanyPolicyKeysV1.AccountingJournalGmApprovalLimit && row.AmountValue is not null)))
         {
             throw new SettingsPrerequisiteException(CompanyPolicyProblemCodesV1.ProfileInvalid);
         }
