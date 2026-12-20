@@ -76,6 +76,12 @@ public static class FinanceCompanyCardCodesV1
     public const string PaymentFromOtherAccount = "finance_company_card_payment_from_other_account";
     public const string PaymentAwaitingApproval = "finance_company_card_payment_awaiting_approval";
     public const string PaymentNotStatementItem = "finance_company_card_payment_not_statement_item";
+    public const string PayableNotFound = "finance_company_card_payable_not_found";
+    public const string PayableNotEligible = "finance_company_card_payable_not_eligible";
+    public const string PayableExceedsOutstanding = "finance_company_card_payable_exceeds_outstanding";
+    public const string PayableBusy = "finance_company_card_payable_busy";
+    /// <summary>KK-1b: an invoice cancellation or a balance transfer refuses an item a company card payment ever touched.</summary>
+    public const string OpenItemHasCardPayment = "finance_open_item_has_card_payment";
     public const string SpendDateInvalid = "finance_company_card_spend_date_invalid";
     public const string StatementExists = "finance_company_card_statement_exists";
     public const string VersionConflict = "version_conflict";
@@ -111,6 +117,15 @@ public sealed record DecideFinanceCompanyCardProposalV1(string ExpectedVersion, 
 /// </summary>
 public sealed record RecordFinanceCompanyCardSpendV1(Guid SpendId, Guid CardId, DateOnly SpentOn, string Amount,
     string DocumentReference, string SpenderUserId, Guid ExpenseItemId, string? Description);
+
+/// <summary>
+/// KK-1b (SINAN-CEVAP Issue #1189 7872683579 item 2): a supplier invoice paid by the company card. The supplier's payable open
+/// item (at its expected version, in the card's currency, open, never transferred, without a live DBS assignment and without a
+/// booking exchange rate) closes by the amount
+/// and the amount becomes card debt; no money moves until the bank's statement is paid. The expense stays on the invoice.
+/// </summary>
+public sealed record RecordFinanceCompanyCardPayableSpendV1(Guid SpendId, Guid CardId, DateOnly SpentOn, string Amount,
+    string DocumentReference, string SpenderUserId, Guid PayableOpenItemId, string PayableExpectedVersion, string? Description);
 
 /// <summary>Cancels a spend that is not on a statement yet; the reason is stated.</summary>
 public sealed record CancelFinanceCompanyCardSpendV1(string ExpectedVersion, string Reason);
@@ -174,7 +189,8 @@ public sealed record FinanceCompanyCardSpendViewV1(
     string Amount,
     string DocumentReference,
     string SpenderUserId,
-    Guid ExpenseItemId,
+    Guid? ExpenseItemId,
+    Guid? PayableOpenItemId,
     string? Description,
     Guid? StatementId,
     FinanceCompanyCardSpendStatusV1 Status,
@@ -231,6 +247,9 @@ public interface IFinanceCompanyCardServiceV1
 
     Task<FinanceCompanyCardCommandResultV1> RecordSpendAsync(FinanceContext context, CommandMetadata metadata,
         RecordFinanceCompanyCardSpendV1 request, CancellationToken cancellationToken);
+
+    Task<FinanceCompanyCardCommandResultV1> RecordPayableSpendAsync(FinanceContext context, CommandMetadata metadata,
+        RecordFinanceCompanyCardPayableSpendV1 request, CancellationToken cancellationToken);
 
     Task<FinanceCompanyCardCommandResultV1> CancelSpendAsync(FinanceContext context, CommandMetadata metadata, Guid spendId,
         CancelFinanceCompanyCardSpendV1 request, CancellationToken cancellationToken);

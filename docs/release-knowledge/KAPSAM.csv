@@ -16,6 +16,7 @@ uc-nokta,POST /api/v1/finance/company-cards/proposals,RK-FINANS-SIRKET-KARTI,-
 uc-nokta,POST /api/v1/finance/company-cards/proposals/{id}/approval,RK-FINANS-SIRKET-KARTI,-
 uc-nokta,POST /api/v1/finance/company-cards/proposals/{id}/rejection,RK-FINANS-SIRKET-KARTI,-
 uc-nokta,POST /api/v1/finance/company-cards/spends,RK-FINANS-SIRKET-KARTI,-
+uc-nokta,POST /api/v1/finance/company-cards/payable-spends,RK-FINANS-SIRKET-KARTI,-
 uc-nokta,POST /api/v1/finance/company-cards/spends/{id}/cancellation,RK-FINANS-SIRKET-KARTI,-
 uc-nokta,POST /api/v1/finance/company-cards/statements,RK-FINANS-SIRKET-KARTI,-
 uc-nokta,POST /api/v1/finance/company-cards/statement-payments,RK-FINANS-SIRKET-KARTI,-

@@ -109,6 +109,28 @@ describe('party ledger decoder', () => {
   })
 })
 
+describe('party ledger company card rows (KK-1b)', () => {
+  /** The USD block's receipt (credit) turned into a card payment's cancellation; the payment row itself is a debit. */
+  const card = (kind: string, patch: Record<string, unknown> = {}) => {
+    const body = ledger({ withUsd: true })
+    const usd = currencies(body)[1].entries as Record<string, unknown>[]
+    const spend = usd[0].entryId
+    Object.assign(usd[0], { kind, sourceId: spend, reversesSourceId: kind === 'CompanyCardPaymentCancellation' ? spend : null }, patch)
+    return body
+  }
+
+  it('accepts a card payment cancellation as credit naming the card spend, and refuses it as debit or without the spend', () => {
+    expect(decodePartyLedgerAnswer(card('CompanyCardPaymentCancellation'), COMPANY_A).ok).toBe(true)
+    expect(decodePartyLedgerAnswer(card('CompanyCardPaymentCancellation', { side: 'Debit' }), COMPANY_A).ok).toBe(false)
+    expect(decodePartyLedgerAnswer(card('CompanyCardPaymentCancellation', { reversesSourceId: null }), COMPANY_A).ok).toBe(false)
+    expect(decodePartyLedgerAnswer(card('CompanyCardPaymentCancellation', { documentId: IDS.document }), COMPANY_A).ok).toBe(false)
+  })
+
+  it('refuses a card payment in the credit column (it closes the supplier debt: debit)', () => {
+    expect(decodePartyLedgerAnswer(card('CompanyCardPayment'), COMPANY_A).ok).toBe(false)
+  })
+})
+
 describe('party ledger invoice cancellation rows (F2b)', () => {
   /** The USD block's receipt turned into the reversal of a cancelled invoice's open item. */
   const cancelled = (kind: string, side: 'Debit' | 'Credit') => {

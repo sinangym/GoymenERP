@@ -72,6 +72,8 @@ export const KIND_LABEL: Readonly<Record<PartyLedgerEntryKind, string>> = {
   OpeningInstrumentClosure: 'Açılış çeki/senedi — alacağı kapattı',
   OpeningInstrumentReopened: 'Açılış çeki/senedi karşılıksız / iade (alacak yeniden açıldı)',
   OpeningGivenInstrumentDebt: 'Açılış verilen çeki/senedi — açılış borcu',
+  CompanyCardPayment: 'Şirket kartıyla ödendi (borç karta geçti)',
+  CompanyCardPaymentCancellation: 'Şirket kartı ödemesi iptal edildi (borç geri geldi)',
 }
 
 /** Borçlu / alacaklı from the company's view of the party's account. */
@@ -95,6 +97,7 @@ export const OPEN_REVERSED_PAYMENT = 'Ters kaydedilen ödemeyi aç'
 export const OPEN_ITEM_NO_SCREEN = 'Resmî belge (ayrıntı ekranı yok)'
 /** An opening and its reversal are read on the opening balances screen; the row names the opening by reference. */
 export const OPENING_BALANCE_SOURCE = 'Açılış bakiyesi'
+export const COMPANY_CARD_SPEND_SOURCE = 'Şirket kartı harcaması'
 
 export function reference(id: string): string {
   return `ref. …${id.slice(-8)}`

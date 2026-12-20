@@ -37,6 +37,9 @@ public static partial class FinanceEndpoints
             "RejectFinanceCompanyCardProposalV1", (service, context, metadata, id, body, token) => service.RejectAsync(context, metadata, id, body, token));
         MapCardCommand<RecordFinanceCompanyCardSpendV1>(endpoints, path + "/spends", "RecordFinanceCompanyCardSpendV1",
             (service, context, metadata, _, body, token) => service.RecordSpendAsync(context, metadata, body, token));
+        MapCardCommand<RecordFinanceCompanyCardPayableSpendV1>(endpoints, path + "/payable-spends",
+            "RecordFinanceCompanyCardPayableSpendV1",
+            (service, context, metadata, _, body, token) => service.RecordPayableSpendAsync(context, metadata, body, token));
         MapCardCommand<CancelFinanceCompanyCardSpendV1>(endpoints, path + "/spends/{id:guid}/cancellation",
             "CancelFinanceCompanyCardSpendV1", (service, context, metadata, id, body, token) => service.CancelSpendAsync(context, metadata, id, body, token));
         MapCardCommand<CreateFinanceCompanyCardStatementV1>(endpoints, path + "/statements", "CreateFinanceCompanyCardStatementV1",

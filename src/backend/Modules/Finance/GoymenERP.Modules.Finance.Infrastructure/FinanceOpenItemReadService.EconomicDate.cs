@@ -9,7 +9,13 @@ public sealed partial class FinanceOpenItemReadService
     private sealed record HistoricalRow(FinanceOpenItemRow Row, List<HistoricalCredit> Credits,
         List<HistoricalAllocation> ReceiptAllocations, List<HistoricalAllocation> PaymentAllocations,
         List<HistoricalAllocation> EndorsementAllocations, List<HistoricalCancellation> Cancellations, List<HistoricalTransfer> Transfers,
-        List<HistoricalOffset> Offsets);
+        List<HistoricalOffset> Offsets, List<HistoricalCardCharge> CardCharges);
+    /// <summary>
+    /// KK-1b: a supplier invoice paid by the company card lowered this payable once on its day (one version step); a cancelled
+    /// one restored it from its own cancellation day (one more step).
+    /// </summary>
+    private sealed record HistoricalCardCharge(Guid Id, Guid CompanyId, Guid CurrencyId, string Amount, DateOnly SpentOn, int Status,
+        DateOnly? CancelledOn);
     /// <summary>
     /// FX-F: an approved party offset touching this item (either leg); dated by its own occurred-on day. FX-F3: the
     /// occurred-on day of its approved reversal, if any, which restored the amount from that day.
@@ -122,8 +128,30 @@ public sealed partial class FinanceOpenItemReadService
                 if (reversedOn <= asOf) restoredThroughDate = restoredThroughDate.Add(offsetAmount);
             }
         }
+        // KK-1b: card payments of a payable; like an offset, not replayed together with a cancellation or a balance transfer
+        // (both refuse an item that carries a card payment, and the card payment refuses a transferred item).
+        if (evidence.CardCharges.Count != 0 && (row.Direction != FinanceOpenItemDirectionCodes.Payable || cancellation is not null
+                || evidence.Transfers.Count != 0)) return false;
+        if (evidence.CardCharges.Select(charge => charge.Id).Distinct().Count() != evidence.CardCharges.Count) return false;
+        var cancelledCharges = 0;
+        foreach (var charge in evidence.CardCharges)
+        {
+            if (charge.Id == Guid.Empty || charge.CompanyId != row.CompanyId || charge.CurrencyId != row.CurrencyId
+                || charge.SpentOn == default || charge.SpentOn < row.EconomicDate
+                || !FinanceExactDecimalText.TryParsePositive(charge.Amount, out var chargeAmount)) return false;
+            all = all.Add(chargeAmount);
+            if (charge.SpentOn <= asOf) throughDate = throughDate.Add(chargeAmount);
+            if (charge.Status == FinanceCompanyCardStates.SpendCancelled)
+            {
+                if (charge.CancelledOn is not { } cancelledOn || cancelledOn == default || cancelledOn < charge.SpentOn) return false;
+                cancelledCharges++;
+                restored = restored.Add(chargeAmount);
+                if (cancelledOn <= asOf) restoredThroughDate = restoredThroughDate.Add(chargeAmount);
+            }
+            else if (charge.Status != FinanceCompanyCardStates.SpendRecorded || charge.CancelledOn is not null) return false;
+        }
         if (row.Version != 1L + evidence.Credits.Count + allocations.Length + releasedCount + evidence.Cancellations.Count + transferCount
-            + evidence.Offsets.Count + reversedOffsets
+            + evidence.Offsets.Count + reversedOffsets + evidence.CardCharges.Count + cancelledCharges
             || restored.CompareTo(all) > 0 || restoredThroughDate.CompareTo(throughDate) > 0) return false;
         var effectiveNow = all.Subtract(restored);
         var effectiveThen = throughDate.Subtract(restoredThroughDate);

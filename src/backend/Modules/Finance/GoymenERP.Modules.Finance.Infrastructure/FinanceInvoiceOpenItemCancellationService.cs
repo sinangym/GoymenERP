@@ -116,6 +116,14 @@ public sealed class FinanceInvoiceOpenItemCancellationService(
             return Refused(context, CommandOutcome.ValidationFailed,
                 new ValidationIssue("invoiceId", FinancePartyOffsetCodesV1.OpenItemHasOffset));
         }
+        // KK-1b: an item a company card payment touched (recorded or cancelled) is not cancelled here: its dated read could not
+        // prove both. The card payment stays the supplier debt's closing until the purchase side decides otherwise.
+        if (await dbContext.CompanyCardSpends.AsNoTracking().AnyAsync(row => row.PayableOpenItemId != null
+                && itemIds.Contains(row.PayableOpenItemId.Value), cancellationToken))
+        {
+            return Refused(context, CommandOutcome.ValidationFailed,
+                new ValidationIssue("invoiceId", FinanceCompanyCardCodesV1.OpenItemHasCardPayment));
+        }
         var allocations = await dbContext.Allocations
             .Where(row => itemIds.Contains(row.OpenItemId) && row.Status == FinanceAllocationStatuses.Active)
             .OrderBy(row => row.Id)

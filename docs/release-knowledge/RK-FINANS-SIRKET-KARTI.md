@@ -24,4 +24,12 @@ kart borcunun kapanmasıdır. Masraf türü listesinde bu işaret yalnız bir ka
 biriminde, açık tutarı aşmayan bir banka masraf ödemesi bağlanabilir; bir ödeme yalnız bir kez bağlanır. Bağlanan ödeme
 sonradan reddedilirse ekstrede açık tutar geri gelir. Kayıtlar silinmez.
 
+Tedarikçi faturası şirket kartıyla ödenebilir: fatura taksiti (tedarikçinin açık borcu) seçilir, tutar ve ödeme günü
+girilir. Tedarikçinin borcu o tutar kadar kapanır, borç karta geçer; para hareketi oluşmaz. Banka kart ekstresini
+tahsil ettiğinde ödeme ekstre ödemesiyle kaydedilir. Bu harcama ekstreye fiş gibi girer; gider faturada kaldığı için
+ikinci kez gider sayılmaz. Tedarikçinin cari ekstresinde "Şirket kartıyla ödendi" satırı görünür. Ekstreye girmemiş
+bir kart ödemesi iptal edilirse tedarikçinin borcu iptal günüyle geri gelir. Kartla ödenmiş bir faturanın iptali ve
+bakiye devri bu ekranlardan yapılamaz (kart ödemesi iptal edilmiş olsa da; düzeltme iade faturasıyla yapılır). Dövizli
+tedarikçi borcu şimdilik kartla ödenemez; tedarikçi borcunun devredilmiş ya da DBS'ye yansıtılmış kalemi kartla ödenemez.
+
 Kesim günü, son ödeme günü kuralı ve gecikme uygulaması henüz karara bağlanmadı; ekstre tarihleri her ekstrede elle girilir.

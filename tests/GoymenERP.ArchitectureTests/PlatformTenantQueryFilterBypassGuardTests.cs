@@ -420,7 +420,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // FNS-D214 review: +1 cash receipt SQL fact (day covered, latest balance short), ordinal-sorted (45c4b688 -> 919ab6da).
                 // FNS-D201 (E-41): +1 DBS payment line SQL fact, ordinal-sorted (919ab6da -> b140d25f).
                 // FNS-D201 (E-42): +1 company card statement payment SQL fact, ordinal-sorted (b140d25f -> 1efb2d8d).
-                "1efb2d8d77a158e491fde3b9b07aa065619bb0525e324fc29f20c21353c68e8e",
+                // KK-1b: +1 company card supplier invoice payment SQL fact, ordinal-sorted (1efb2d8d -> 77034dfc).
+                "77034dfce62a153770627180ba35d7e3a8fcc43bb9fc2f5cd971ee148a898c59",
 
             // identity
             // SY-01/SY-02: +2 IdentityAccessViewSqlServerRelationalAcceptanceTests facts (b159330c… -> a521143a…).
@@ -1211,7 +1212,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
             // on the tren-13 tree with guard_fingerprint.py (f2c95a6f -> 157e32c1; the tren-13 base already measured defdb5c9).
             // FNS-D201 (E-42): company cards, proposals, spends, statements, payment links and receipts carry the CompanyId filter,
             // company-leading keys and an append-only/single-step write guard (157e32c1 -> 72723779).
-            "72723779f1502f98cae997d991dbbed6255acf0153e94ca12f49bbf42f5079b1",
+            // KK-1b: a card spend's cancellation day is an allowed field; the spend names its payable (company-leading FK) (72723779 -> 983ca800).
+            "983ca800c5727f39cb3c62c8fd69a4181afe14c698ac3d21cca13afe85e5ec37",
             // ACC-3 (#298): company-scoped like Organization; every tenant row and AuditEvent
             // carries the CompanyId filter. A standard entry, not an exception.
             // Re-measured for ACC-V0a: the ADR-011 command log (Commands) is mapped here, company-scoped with the
@@ -1834,7 +1836,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceSalesInvoiceSettlementReaderV1.cs"] = new("1674936253f13b61b2043675965e6639aeba3b5d185fd93e0df67282c41c2769", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
                 // tren-8 combined tree (FinanceSales closure source): re-fingerprinted on the train head (13532be0 -> b3e2565f).
-                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinancePartyBalanceTransferServiceV1.cs"] = new("b3e2565f13a9056a4fdc8a443473b267cdf262c08833e28c845ed06172a4d242", new Dictionary<string, int>(StringComparer.Ordinal)),
+                // KK-1b: an item a company card payment touched is not transferred; no database API added (b3e2565f -> aa3a88d7).
+                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinancePartyBalanceTransferServiceV1.cs"] = new("aa3a88d7ca4df617d51422d815ea7b71439cd8f34563555351360513e6ee5f02", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
                 ["src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/WorkInbox/AccountingPeriodReopeningWorkInboxSourceV1.cs"] = new("aabfa1f71cb325b3f669c3754b0cdf2022a8d5aa172dbfc05ff6b60e7e21f1a3", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
@@ -2670,7 +2673,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // FNS-D201 (E-41): registers FinanceDbsServiceV1 (Settings currency candidates, the Counterparty party
                         // port); no database API added; measured on the tren-13 tree (566b7e2e -> 859657cd; base 8c810af3).
                         // FNS-D201 (E-42): the company card service registration (expense item catalog port); no database API added (859657cd -> 2bf65870).
-                        "2bf658707618dff8176a7619b94fbca8d568acb883f2370bc097971b6e610682",
+                        // KK-1b: the card service also receives the host's record period rule; no database API added (2bf65870 -> 50d076c4).
+                        "50d076c43c7fdf54d5148f42f21462aa79a2bce9a423f35c6a39d8723672e04b",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["EnsureCreatedAsync"] = 1,
@@ -2765,7 +2769,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                     new(
                         // SINAN-CEVAP Issue #1189 7874145060: only the Settings-marked statement payment expense type links;
                         // SqlClient count unchanged (fecf0e55 -> 0fabe83a).
-                        "0fabe83a30d429fd78ce1f8b5d78d23236ecbc17c0b78aac2c85717ec2aa9f3a",
+                        // KK-1b: a supplier invoice paid by card closes the payable in the same save; SqlClient count unchanged (0fabe83a -> 13bb3c4a; #1492 B P3-2 foreign payable refused, A P3 stale DBS assignment).
+                        "13bb3c4aba8f3f77c9cb39f043e9cc8c722dff3b23b190ffdbdb9729746b1ce5",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1
@@ -3519,7 +3524,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // FX-C: a released allocation's realized exchange difference is reversed in the same save; SqlClient count unchanged (a84800f5 -> aba3763f).
                         // FX-D (FNS-D159): the cancellation restores the open item side's amount of a cross-currency allocation; SqlClient count unchanged (aba3763f -> 7c1f100b).
                         // tren-8 combined tree (FinanceInvoiceOpenItemCancellationService): re-fingerprinted on the train head (7c1f100b -> 63a301d0).
-                        "63a301d01b6fb2e59131ae33feb15ae870bffa89d14f5b9360eb82bb83bbe77f",
+                        // KK-1b: an item a company card payment touched is not cancelled; no database API added (63a301d0 -> 2cf17ccc).
+                        "2cf17ccc23988dab8f7763e08dccd7472ad2ada650d647d516715cf7c1b18291",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1
@@ -3532,7 +3538,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // FX-D (FNS-D159): the dated history reads the open item side (currency, amount) of each allocation (04f052d0 -> fe8d9238).
                         // tren-8 combined tree (FinanceOpenItemReadService): re-fingerprinted on the train head (fe8d9238 -> aa71cde1).
                         // FX-F3: the dated history reads each offset's approved reversal day (company-filtered subquery) (aa71cde1 -> faa40419).
-                        "faa404197733079bfbf89c1f0ba3582fe21210642c2938a9d9ab2d84783f09fe",
+                        // KK-1b: the dated read replays a payable's company card payments and their cancellations (faa40419 -> 77788899).
+                        "777888997cf0b6120282a449ff1785b03aabbe6d250f5c90669a135468621079",
                         new Dictionary<string, int>(StringComparer.Ordinal)),
                 // FS0 (#312): the bank-account master is the module's second writer; the SqlClient
                 // namespace only to recognise a unique-key violation (SqlException 2601/2627) after
@@ -7358,6 +7365,10 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // refuses (52592, used by no other migration) while any of their rows exists (forward fix).
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261219194744_AddCompanyCards.cs"] =
                     new("b6aaf658da427c0703485b5371025912da2bcead0a81fe9e7c1dc06a1f6cf960", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
+                // FNS-D201 KK-1b: a company card spend names the supplier payable it closes (DDL Up); the Down refuses (52594, used
+                // by no other migration) while such a spend exists (forward fix).
+                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261219214918_AddCompanyCardPayableSpends.cs"] =
+                    new("0936ac958fa75f01c1f6d9dccaf0158c642db28144dd4daad34dcb94e84f8651", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // FX-F3: party offset reversals (pure DDL Up); the Down refuses (52586, used by no other migration) while a
                 // reversal exists (forward fix).
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261212131622_AddPartyOffsetReversals.cs"] =

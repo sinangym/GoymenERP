@@ -78,6 +78,8 @@ internal static class PartyLedgerPolicy
         PartyLedgerEntryKind.OpeningInstrumentClosure => PartyLedgerSide.Credit,
         PartyLedgerEntryKind.OpeningInstrumentReopened => PartyLedgerSide.Debit,
         PartyLedgerEntryKind.OpeningGivenInstrumentDebt => PartyLedgerSide.Credit,
+        PartyLedgerEntryKind.CompanyCardPayment => PartyLedgerSide.Debit,
+        PartyLedgerEntryKind.CompanyCardPaymentCancellation => PartyLedgerSide.Credit,
         _ => throw new InvalidOperationException("Cari ekstre satır türü tanınmadı; ekstre hesaplanmaz."),
     };
 
