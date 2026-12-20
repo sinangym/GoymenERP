@@ -157,3 +157,39 @@ eklenmedi. O-5'e görev yok.
 §2'deki dar istisna dışında yeni çalıştırma izni yok: yerel derleme, tsc, lint, test, elle CI, SQL, migration, ücretli iş,
 fiilî yazıcı, rol atama, silme, haricî bildirim, canlı işletim yok. O-8 eksikleri (sabit aday, ayrılmış DB, yürütücü,
 bağımsız onaylayan, yedek/geri yükleme) değişmedi. MRK-246/257/043/399, mali müşavir kararı ve gerçek veri kısıtı sürer.
+
+## 7. Sonraki kanıt (20 Ara 00.42–00.44 UTC; oturum bildirimleri, salt okuma — onay değildir)
+
+**Tren:** R12 sınırını aldı. PR-1 ve iki inceleme bitmeden iş yok; 21.00 UTC sonrası taban ve #1445 yeniden doğrulanacak,
+tam SHA PR'dan önce bildirilecek.
+
+**UX/menü — karar 3 etki analizi (kaynak tren-13):**
+- Sipariş 360 teslimat durumu (`SalesDraftDeliveryProgressV1.cs` 10–18): `shipped` brüt; `remaining` = sipariş − net sevk,
+  yani fiilen net açık, ama "Kalan" etiketiyle. "Net teslim" sütunu yok.
+- #1478 sevkiyat raporu (`SalesDraftService.OpenOrderReport.cs` 408–436, 546–568): kalan = kabul − brüt sevk; iade düşülmez.
+  100/20 örneğinde satır rapordan düşer, net açık 20 gizlenir → karar 3'e aykırı.
+- #1484 "Açık kalan (sevk edilecek)" aynı hesap; aynı tabloda iki "kalan" → karar 3'e aykırı (AG-058-49 doğrulandı).
+- Öneri (karar değil): #1478/#1484 sonrası tek K3 takip PR'ı. Raporda brüt/iade/net teslim/net açık ayrı ve net açık > 0
+  satır düşmez (hesap sunucuda); 360'ta "Kalan" → "Net açık", sunucu değeriyle "Net teslim" (OpenAPI değişir); #1484 sütunu
+  "Sevk edilecek (brüt sevke göre)". "Yeniden sevki kararlaştırılmış miktar" için ayrı kayıt yok; karar 3 yeniden sevki ayrı
+  karara bıraktığından alan gerekmiyor. Sunucu kısmı Satış sahibine (E, AG-058-49) aittir; UX yalnız ön yüz metni ve sütunu.
+
+**A — yarış soruları ve AG-058-41 (dal 3a979c01):**
+1. Onay tarafı: C5 kontrolü AsNoTracking okumada; `SalesStore.cs:390` izlenen yeniden okuma; FreshDecisionFence C5'i
+   yinelemez. C5 ile 390 arasına giren talep onayın yeni RowVersion'ı benimsemesine yol açar; A'nın önceki "onay 409 alır"
+   cümlesi bu pencere için yanlış. Değişen satırlar HoldOf (LineRevisionPending) ve iş sürümüyle korunuyor; pencere değişmeyen
+   satırlarda kalıyor (zararsız olduğu iddiası gerçek SQL ile kanıtlanmalı).
+2. 20 → 10 t / 12 t: HoldOf + iş sürümü engelliyor (kanıt bekler).
+3. 30 t / 20 t → 10 t / 18 t: **kapanmıyor.** `SalesContractCommitment.Revise`/`Withdraw` azaltmada açık talebe bakmıyor;
+   yarış olmadan sırayla bile 18 t talep 10 t payla kalabiliyor. Öneriler (a) domain kuralı, (b) karşı defter sürümü koşulu,
+   (c) satış satırı kilidi (KLN-D65 deseni).
+4. **Gerileme (A'nın kendi dalında):** FenceOrderAsync mutate'ten önce siparişi değiştirilmiş işaretliyor; terminal ret kaydı
+   aynı bağlamda sipariş RowVersion'ını ilerletiyor; sipariş bu arada değiştiyse ret kaydı yazılamıyor.
+5. Sonraki aday planı S1–S7 (iki bağlantılı gerçek SQL, RCSI), K3 iki inceleme.
+6. AG-058-41 **doğrulandı**: `RemainderChange.cs` yolu Stok bırakma portunu çağırmıyor, yalnız fiziksel tahsisi okuyor.
+   100/40/60 → 80'de hiçbir şey bırakılmıyor (beklenen 20); iptalde 60 sahipsiz; karma 10+50 → 80'de 60 kalıyor (beklenen
+   10+30); karma iptalde SAT-D314'e aykırı RemainderBlocked. Olağan revizyon yolu (`ReduceForAcceptedRevisionAsync`) doğru.
+   Öneri: kalan onayı da aynı Plan'ı çağırsın; katılımcının izin listesi genişler → K3, izin değişikliği.
+
+Karar gereken noktalar (Sinan'a soru olarak değil, `NEEDS-SINAN` adayı): ApprovedPlanExcess/below_floor; karma kalan
+iptalinde fiziksel tahsis varken ret kodu. Bu turda hiçbir aday yazma izni almadı; madde 4 A'nın kendi dal kapsamındadır.
