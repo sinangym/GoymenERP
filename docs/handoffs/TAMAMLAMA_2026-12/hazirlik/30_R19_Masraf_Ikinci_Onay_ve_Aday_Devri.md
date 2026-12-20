@@ -160,3 +160,9 @@ push veya merge yapılmadı.
   sayım kararı durdurma yokken 503 dönüyor — doğrulanmadı.
 - [Ö] "Otomatik durdurma yalnız bugünün tarihi ve manage izniyle" ifadesi için R19 sınırı (otomatik
   durdurma etkinleştirilmez) sahibe hatırlatıldı; kodda nasıl durduğu soruldu. Yanıt yok.
+- 13.28 UTC [İ]: e75510a2'de `SettingsCompanyPolicyAdministration.Transition.cs:113`
+  `if (setting?.BooleanValue != true) return stopped;` — `transition.auto-stop-on-difference` kaydı
+  yoksa otomatik durdurma çalışmaz; migration 20261220094236 yalnız CHECK listesini genişletiyor,
+  varsayılan satır eklemiyor. Varsayılan KAPALI; R19 sınırı karşılanıyor. Açma yetkisi
+  7871442056 kararına dayanan `settings.transition-stop.manage` izninde. Sahibin önerdiği kilit/ret
+  değişikliği yapılmadı (yeni politika olurdu); push yok, ayar hiçbir ortamda açılmadı.
