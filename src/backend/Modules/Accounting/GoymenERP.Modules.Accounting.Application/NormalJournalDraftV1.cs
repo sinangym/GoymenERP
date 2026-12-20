@@ -278,7 +278,8 @@ public sealed class NormalJournalPermissionBindingV1
 
 /// <summary>
 /// Read-only eligibility check on a supplied owner snapshot, NOT an approval command or a durable
-/// approval receipt. Normal self-approval is permitted ONLY with the actual narrow approval grant.
+/// approval receipt. The approver needs the actual narrow approval grant and must not be the draft's preparer
+/// (ROL-D14, FNS-D136).
 /// No period/reversal/money operation is accepted or delegated here.
 /// The future handler must load the current draft, enforce its version atomically, validate the open
 /// period and amount scale, revalidate authority after awaited dependencies, and use the existing
@@ -332,7 +333,15 @@ public sealed class NormalJournalDraftApprovalPolicyV1(
             return Denied<TDraft>();
         }
 
-        // Deliberately no preparer != actor rule: Business permits normal self-approval with this grant.
+        // ROL-D14 / FNS-D136 (S25, 20 Dec 2026): whoever prepared the draft may not approve it, whatever grants they
+        // hold. The store refuses the same inside its transaction; this answers it before any write. The one-step party
+        // balance transfer (KLN-D72, EK8 29.3) is a Finance command and never reaches this policy.
+        if (draft.PreparedByUserId == actor)
+        {
+            return new AccountingApiResult<TDraft>(AccountingApiStatus.Denied, null, false,
+                NormalJournalDraftStoreCodesV1.SelfApproval);
+        }
+
         return new AccountingApiResult<TDraft>(AccountingApiStatus.Ok, draft, false, null);
     }
 

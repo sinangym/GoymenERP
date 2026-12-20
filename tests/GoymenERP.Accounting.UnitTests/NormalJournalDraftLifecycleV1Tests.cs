@@ -25,12 +25,27 @@ public sealed partial class NormalJournalDraftLifecycleV1Tests
     }
 
     [Fact]
-    public async Task The_preparer_can_approve_the_normal_draft_only_with_the_narrow_approval_grant()
+    public async Task The_preparer_may_not_approve_the_normal_draft_even_with_the_narrow_approval_grant()
     {
+        // ROL-D14 / FNS-D136 (S25): the grant does not let the preparer approve their own draft.
         var store = new MemoryStore(Record());
         var service = Service(store, new PermissionAuthority(create: Granted(), approve: Granted()));
 
         var result = await service.ApproveAsync(store.Record.Id, 1, Guid.NewGuid(), "key-self-approve");
+
+        Assert.Equal(AccountingApiStatus.Denied, result.Status);
+        Assert.Null(result.Resource);
+        Assert.Equal(0, store.Approvals);
+    }
+
+    [Fact]
+    public async Task Another_user_with_the_narrow_approval_grant_approves_the_normal_draft()
+    {
+        var anotherPreparer = Guid.Parse("a0000000-0000-4000-8000-0000000000b2");
+        var store = new MemoryStore(Record() with { PreparedByUserId = anotherPreparer });
+        var service = Service(store, new PermissionAuthority(create: Granted(), approve: Granted()));
+
+        var result = await service.ApproveAsync(store.Record.Id, 1, Guid.NewGuid(), "key-other-approve");
 
         Assert.Equal(AccountingApiStatus.Ok, result.Status);
         Assert.Equal(Actor, result.Resource!.ApprovedByUserId);
@@ -39,7 +54,7 @@ public sealed partial class NormalJournalDraftLifecycleV1Tests
     }
 
     [Fact]
-    public async Task A_saved_normal_draft_can_be_reopened_and_approved_by_its_preparer_with_the_narrow_grant()
+    public async Task A_saved_normal_draft_can_be_reopened_but_not_approved_by_its_preparer()
     {
         var draft = Draft();
         var store = new MemoryStore(Record());
@@ -64,15 +79,11 @@ public sealed partial class NormalJournalDraftLifecycleV1Tests
         var approved = await Service(store, authority).ApproveAsync(
             reopened.Id, reopened.Version, periodId, "key-reopen-approve");
 
-        Assert.Equal(AccountingApiStatus.Ok, approved.Status);
-        Assert.Equal(2, approved.Resource!.Version);
-        Assert.Equal("Approved", approved.Resource.Status);
-        Assert.Equal(Actor, approved.Resource.ApprovedByUserId);
-        Assert.Equal(periodId, approved.Resource.PeriodId);
-        Assert.Equal(draft.Id, approved.Resource.PostedJournalId);
+        Assert.Equal(AccountingApiStatus.Denied, approved.Status);
+        Assert.Null(approved.Resource);
         Assert.Equal(1, store.Creates);
-        Assert.Equal(1, store.Approvals);
-        Assert.Equal(2, store.Completions);
+        Assert.Equal(0, store.Approvals);
+        Assert.Equal(NormalJournalDraftStatusV1.Draft, (await store.FindNormalDraftAsync(draft.Id))!.Status);
     }
 
     [Fact]

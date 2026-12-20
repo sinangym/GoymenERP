@@ -41,7 +41,9 @@ public sealed partial class NormalJournalDraftLifecycleV1Tests
     [Theory] [InlineData("permission")] [InlineData("actor")] [InlineData("company")] [InlineData("member")] [InlineData("cancel")]
     public async Task Native_original_replay_cannot_release_after_its_command_read_loses_captured_authority(string fault)
     {
-        var store = new MemoryStore(Record()); var company = new ApprovalCompany(Company); var user = new ApprovalUser();
+        // The approver is not the preparer (ROL-D14 / FNS-D136, S25).
+        var store = new MemoryStore(Record() with { PreparedByUserId = Guid.Parse("a0000000-0000-4000-8000-0000000000b2") });
+        var company = new ApprovalCompany(Company); var user = new ApprovalUser();
         var authority = new ApprovalAuthority(); var log = new ApprovalLog(store);
         var service = ApprovalService(store, log, company, user, authority); var period = Guid.NewGuid();
         var original = await service.ApproveAsync(store.Record.Id, 1, period, "original-approval"); Assert.Equal(AccountingApiStatus.Ok, original.Status);

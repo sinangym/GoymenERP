@@ -37,13 +37,25 @@ public sealed class NormalJournalDraftV1Tests
         Assert.Contains(Approve, simulatedCentralRegistration);
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task Actual_narrow_approve_authority_allows_own_or_another_normal_draft(bool own)
+    [Fact]
+    public async Task Actual_narrow_approve_authority_never_lets_the_preparer_approve_their_own_normal_draft()
+    {
+        // ROL-D14 / FNS-D136 (S25): the preparer is refused after the authority re-check, whatever grants they hold.
+        var f = new Fixture();
+        f.User.UserId = Preparer.ToString("D");
+        var draft = f.Prepare().Draft!;
+        var result = await f.Policy.CheckAsync(draft, 7);
+        Assert.Equal(AccountingApiStatus.Denied, result.Status);
+        Assert.Equal(NormalJournalDraftStoreCodesV1.SelfApproval, result.Code);
+        Assert.Null(result.Resource);
+        Assert.Equal(new[] { Approve, Approve }, f.Authority.Requests);
+    }
+
+    [Fact]
+    public async Task Actual_narrow_approve_authority_allows_another_users_normal_draft()
     {
         var f = new Fixture();
-        f.User.UserId = (own ? Preparer : OtherActor).ToString("D");
+        f.User.UserId = OtherActor.ToString("D");
         var draft = f.Prepare().Draft!;
         var result = await f.Policy.CheckAsync(draft, 7);
         Assert.Equal(AccountingApiStatus.Ok, result.Status);
