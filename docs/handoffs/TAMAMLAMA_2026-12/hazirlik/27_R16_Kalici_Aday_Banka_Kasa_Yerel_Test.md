@@ -139,14 +139,42 @@ operatör kabulü olmadan hat açılmaz. Soğuk hadde kapsam dışı.
 
 | Alıcı | Teslim (UTC) | Alındı teyidi |
 |---|---|---|
-| Tren (karar 1 + 3, 21.05'te eski plan yok) | 11.49 | Bekleniyor |
-| #1441 yazarı (karar 1 + 3, 21.02 push'u yapma, B/C payı) | 11.49 | Bekleniyor |
-| Koordinatör (ilk otomatik koşu istisnası, cancel-in-progress, karar 2–3) | 11.49 | Bekleniyor |
-| Finans (karar 2–3, #1501 taslak, açık sorular) | 11.49 | Bekleniyor |
-| Mutabakat/Mikro sahibi (karar 3, 6/7 bekliyor, #1497/#1499/#1502) | 11.49 | Bekleniyor |
+| Tren (karar 1 + 3, 21.05'te eski plan yok) | 11.49 | 11.49 alındı; 21.05 kontrolü kaldırıldı |
+| #1441 yazarı (karar 1 + 3, 21.02 push'u yapma, B/C payı) | 11.49 | 11.49 alındı; push yok, hatırlatma silindi |
+| Koordinatör (ilk otomatik koşu istisnası, cancel-in-progress, karar 2–3) | 11.49 | 11.49 alındı |
+| Finans (karar 2–3, #1501 taslak, açık sorular) | 11.49 | 11.49 alındı |
+| Mutabakat/Mikro sahibi (karar 3, 6/7 bekliyor, #1497/#1499/#1502) | 11.49 | 11.49 alındı |
 | Masraf oturumu (#1500, karar 3) | 11.49 | Bekleniyor |
-| A, B, UX/menü (karar 3) | 11.50 | Bekleniyor |
+| A, B, UX/menü (karar 3) | 11.50 | 11.50 üçü de alındı |
 | #1465 sahibi (AI arka uç) | Gönderilmedi | §2.1 engel |
 
 21.05 UTC zamanlanmış R10 değerlendirmesinin metni R16'ya göre güncellendi (eski plan için işlem yok; önce 21.02/21.05'te
 gerçekleşeni doğrula).
+
+## 9. Tarihli ek — 20 Aralık 11.53 UTC (yanıtlar)
+
+- **#1441 yazarı:** `claude/mimari-koruma-1445-1797800000` uzağa hiç push edilmedi; yalnız yerelde: taban `7040b66cf6d22e2faa124efeea4e60d0d8696d9d`,
+  head `70de79aa3cdecd5762f520e8888d430e741c9c05`, ağaç `4fd21757b0b2fd4890562b5f412380e81c8b5605`. Silinmeyecek; B/C sırasında
+  bir kez değerlendirilir. (#1189'a kayıt önerisi: R12–R16 sınırı gereği #1189 yorumu yazılmadı.)
+- **Tren:** aday dalı `claude/tren-13-k3-1445-aday` (7040b66c'den), sıra A+E → B/C → D; her devirde taban/uç doğrulaması.
+  Orkestrasyon onayladı; D (#1465 sahibi) Sinan kararına kadar başlamaz, D olmadan inceleme ve PR yok.
+- **Koordinatör:** karar 2 kapsamını #1501 oturumuna iletti; kart kayıtları R16 metniyle değiştirilmiş sayılacak.
+- **Mutabakat/Mikro:** #1497 CI 50620741115'i GOV-D8 gereği kendisi iptal etti (pin'ler iş PR'ında üretilmiyor; PR yorumu
+  7886110054); 154abd2b sonrası küçük metin düzeltmesi gelecek, iki tam inceleme o başta. #1499'da B'nin üç P2'si ve A'nın
+  P3-1'i (farklı 120 alt hesabı) düzeltiliyor; yeni başta iki tam inceleme.
+- **Finans (kaynak gözlemi, kod değişikliği yok):**
+  - A hazırlar / B gönderir / A düzenleyip gönderir / B onaylar: kaynakta karar yok. Kod: düzenleme gönderimi temizler; onaydan
+    hazırlayan, düzenleyenler ve yalnız SON gönderen dışlanır; önceki gönderen yalnız audit'te → B onaylayabilir.
+    **NEEDS-SINAN: Önceki gönderen de onaylayamaz mı?**
+  - Kasa kaydında ortak onay kutusu (ManualBankPaymentPages.tsx:545) türe bakmadan "Banka sonucu gerçekleşti" diyor; sunucu
+    BankResultConfirmed=true istiyor (ManualBankPaymentService.cs:400). #1501'den önce de var (E-35). Öneri: kasada "Kasa çıkışı
+    gerçekleşti" — izin verilmedi.
+  - PreparedAtUtc: Work kaynağı ve karar sahibi aynı alanı okuyor; 503 tahmini oluşmuyor (yerel 3 DelegationLease SQL beyanı,
+    izinsiz dönemden; ayrı beyan). Gönderim zamanına göre sıralama ayrı karar konusu.
+  - FNS-D118: hazırlayan tarafına gönderen eklendi. Kasa: FNS-D206 değişmedi, FNS-D209 numara yalnız kayıtta, FNS-D216/217
+    tarih denetimi taslak ve kesin kayıtta; gönderim hareket/numara/tarih üretmez.
+  - R14 zaman kanıtı: 10.31.33 UTC kuyruğa girdi ve teslim edildi, 11.12.33'te okundu; #1501 11.11.32'de açıldı. İhlal kaydı geçerli.
+- **A:** kod yok; fe2cc35b üzerinde derleme/birim ve mümkünse S5 sentetik SQL koşusu istendi.
+- **B:** .NET SDK, SQL Server, node_modules yok. Orkestrasyon yorumu: kendi konteynerine SDK/npm ci kurulumu ve Docker varsa
+  geçici sentetik SQL Server karar 3 kapsamında; yoksa SQL "atlandı". Bu yorum Sinan'a bildirildi.
+- **UX/menü:** ag179-181 @ 1483e060 üzerinde tsc, lint, manufacturing Vitest; sonuç bekleniyor.
