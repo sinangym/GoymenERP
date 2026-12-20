@@ -171,6 +171,16 @@ public sealed record FinanceExpenseClaimListViewV1(IReadOnlyList<FinanceExpenseC
 public sealed record FinanceExpenseClaimChoiceV1(Guid Id, string Code, string Name);
 
 /// <summary>
+/// Sinan, #1189 via the orchestrator (20 December, about 15.15 UTC): the approver sees the lines and receipts of the claim
+/// they will decide, read-only. <c>ExpenseItems</c> and <c>CostCenters</c> name only what the lines carry (an entry the
+/// owner no longer lists is left out; the screen then shows the identity).
+/// </summary>
+public sealed record FinanceExpenseClaimDecisionViewV1(
+    FinanceExpenseClaimViewV1 Claim,
+    IReadOnlyList<FinanceExpenseClaimChoiceV1> ExpenseItems,
+    IReadOnlyList<FinanceExpenseClaimChoiceV1> CostCenters);
+
+/// <summary>
 /// What the entry screen may offer. <c>Employees</c>: every active employee for <see cref="FinanceExpenseClaimPermissionsV1.Manage"/>,
 /// otherwise only the caller's own linked employee (empty when the caller has none). <c>CostCenters</c>: active line/plant
 /// cost centers only. <c>Currencies</c>: the Settings money currencies; a profile is still required per currency and date.
@@ -200,6 +210,14 @@ public interface IFinanceExpenseClaimServiceV1
 {
     Task<FinanceExpenseClaimReadResultV1<FinanceExpenseClaimListViewV1>> ListAsync(FinanceContext context,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The approver's read-only view (Sinan, 20 December 15.15): only under a fresh <see cref="FinanceExpenseClaimPermissionsV1.Approve"/>
+    /// measurement (re-measured before the answer), only for a claim of the caller's company that waits for a decision
+    /// (Submitted or FirstApproved; any other state is NotFound), and never for a person who may not decide it. No write.
+    /// </summary>
+    Task<FinanceExpenseClaimReadResultV1<FinanceExpenseClaimDecisionViewV1>> GetForDecisionAsync(FinanceContext context,
+        Guid claimId, CancellationToken cancellationToken);
 
     Task<FinanceExpenseClaimReadResultV1<FinanceExpenseClaimViewV1>> GetAsync(FinanceContext context, Guid claimId,
         CancellationToken cancellationToken);

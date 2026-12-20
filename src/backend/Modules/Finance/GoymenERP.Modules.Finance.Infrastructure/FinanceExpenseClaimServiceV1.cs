@@ -460,19 +460,18 @@ public sealed partial class FinanceExpenseClaimServiceV1(
     }
 
     /// <summary>
-    /// Whether one of these receipt hashes is on a line of ANOTHER claim's current revision in the company (every state:
-    /// a withdrawn or rejected claim keeps its receipt). Read under the command's SERIALIZABLE transaction over the
-    /// (CompanyId, ReceiptSha256) index, so a concurrent claim with the same receipt waits or deadlocks (Unavailable).
+    /// Whether one of these receipt hashes is on a line of ANOTHER claim in the company, in any of its revisions and every
+    /// state (Sinan, #1189 via the orchestrator, 20 December: a receipt that was once on a claim stays bound to it — a
+    /// withdrawn, rejected or returned claim, or a later revision that dropped the receipt, never frees it for another
+    /// claim). Read under the command's SERIALIZABLE transaction over the (CompanyId, ReceiptSha256) index, so a concurrent
+    /// claim with the same receipt waits or deadlocks (Unavailable).
     /// </summary>
     private Task<bool> ReceiptReusedAsync(Guid claimId, IReadOnlyCollection<string> hashes, CancellationToken cancellationToken) =>
         hashes.Count == 0
             ? Task.FromResult(false)
-            : (from line in database.ExpenseClaimLines
-               join claim in database.ExpenseClaims
-                   on new { line.CompanyId, Id = line.ClaimId, Revision = line.Revision }
-                   equals new { claim.CompanyId, claim.Id, Revision = claim.LinesRevision }
-               where line.ClaimId != claimId && line.ReceiptSha256 != null && hashes.Contains(line.ReceiptSha256)
-               select line.ClaimId).AnyAsync(cancellationToken);
+            : database.ExpenseClaimLines
+                .Where(line => line.ClaimId != claimId && line.ReceiptSha256 != null && hashes.Contains(line.ReceiptSha256))
+                .AnyAsync(cancellationToken);
 
     private async Task<(FinanceExpenseClaimCommandResultV1? Refusal, FinanceExpenseClaimEmployeeV1? Employee)> EmployeeForAsync(
         FinanceContext context, Authority authority, Guid? employeeId, CancellationToken cancellationToken)

@@ -170,6 +170,7 @@ public sealed class WorkExpenseClaimDecisionHostTests
         public Task<FinanceExpenseClaimCommandResultV1> SaveDraftAsync(FinanceContext context, CommandMetadata metadata, SaveFinanceExpenseClaimDraftV1 request, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<FinanceExpenseClaimCommandResultV1> SubmitAsync(FinanceContext context, CommandMetadata metadata, ChangeFinanceExpenseClaimStateV1 request, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<FinanceExpenseClaimCommandResultV1> WithdrawAsync(FinanceContext context, CommandMetadata metadata, ChangeFinanceExpenseClaimStateV1 request, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<FinanceExpenseClaimReadResultV1<FinanceExpenseClaimDecisionViewV1>> GetForDecisionAsync(FinanceContext context, Guid claimId, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<FinanceExpenseClaimCommandResultV1> ReturnToDraftAsync(FinanceContext context, CommandMetadata metadata, ChangeFinanceExpenseClaimStateV1 request, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 

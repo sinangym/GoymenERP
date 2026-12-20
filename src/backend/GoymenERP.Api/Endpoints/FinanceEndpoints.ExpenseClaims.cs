@@ -38,6 +38,16 @@ public static partial class FinanceEndpoints
         }).WithName("GetFinanceExpenseClaimV1").WithTags("Finance").RequireAuthorization().RequireCompanyContext()
             .Produces<FinanceExpenseClaimViewV1>().ProducesErpAuthenticatedProblems().ProducesErpCodeLessNotFound()
             .ProducesErpServiceUnavailable();
+        // Sinan, 20 December 15.15: the approver's read-only view of a claim waiting for their decision (no write).
+        endpoints.MapGet(ExpenseClaimsPath + "/{claimId:guid}/decision-view", async (Guid claimId,
+            IFinanceExpenseClaimServiceV1 service, ICompanyContext company, ICurrentUser user, ICorrelationContext correlation,
+            HttpContext http, CancellationToken token) =>
+        {
+            SetPrivateNoStore(http);
+            return ExpenseClaimRead(await service.GetForDecisionAsync(Context(company, user, correlation), claimId, token));
+        }).WithName("GetFinanceExpenseClaimDecisionViewV1").WithTags("Finance").RequireAuthorization().RequireCompanyContext()
+            .Produces<FinanceExpenseClaimDecisionViewV1>().ProducesErpAuthenticatedProblems().ProducesErpCodeLessNotFound()
+            .ProducesErpServiceUnavailable();
         endpoints.MapPost(ExpenseClaimsPath + "/drafts", async (IFinanceExpenseClaimServiceV1 service, ICompanyContext company,
             ICurrentUser user, ICorrelationContext correlation, HttpContext http, CancellationToken token) =>
         {

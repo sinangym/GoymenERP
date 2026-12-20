@@ -308,6 +308,30 @@ export function decodeExpenseClaimChoices(raw: unknown): ExpenseClaimChoices | n
   return { canManage: raw.canManage, employees, expenseItems, costCenters, currencies }
 }
 
+/**
+ * Sinan, 20 December 15.15: the approver's read-only view of a claim waiting for their decision — the claim and the names
+ * of only the expense items and cost centers its lines carry.
+ */
+export type ExpenseClaimDecisionView = {
+  readonly claim: ExpenseClaim
+  readonly expenseItems: readonly ExpenseClaimChoice[]
+  readonly costCenters: readonly ExpenseClaimChoice[]
+}
+
+export function expenseClaimDecisionViewPath(claimId: string): string {
+  return `${expenseClaimPath(claimId)}/decision-view`
+}
+
+export function decodeExpenseClaimDecisionView(raw: unknown): ExpenseClaimDecisionView | null {
+  if (!isRecord(raw) || !hasExactKeys(raw, ['claim', 'expenseItems', 'costCenters'])) return null
+  const claim = decodeExpenseClaim(raw.claim)
+  const expenseItems = decodeChoiceList(raw.expenseItems)
+  const costCenters = decodeChoiceList(raw.costCenters)
+  if (claim === null || expenseItems === null || costCenters === null) return null
+  if (claim.status !== 'Submitted' && claim.status !== 'FirstApproved') return null
+  return { claim, expenseItems, costCenters }
+}
+
 /** The 200 command answer: the claim as stored (the replay answers the first attempt's claim). */
 export function decodeExpenseClaimCommand(raw: unknown): ExpenseClaim | null {
   if (!isRecord(raw) || raw.outcome !== 'Succeeded') return null

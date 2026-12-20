@@ -37,6 +37,8 @@ public sealed partial class FinanceExpenseClaimServiceV1
 {
     internal const string DecideCommand = "finance.expense-claim.decide.v1";
     internal const string SaveDraftCommandName = SaveCommand;
+    internal const string SubmitCommandName = SubmitCommand;
+    internal const string ReturnCommandName = ReturnCommand;
 
     public async Task<FinanceExpenseClaimCommandResultV1> DecideAsync(FinanceContext context, CommandMetadata metadata,
         DecideFinanceExpenseClaimV1 request, CancellationToken cancellationToken)
@@ -168,6 +170,50 @@ public sealed partial class FinanceExpenseClaimServiceV1
             cancellationToken);
     }
 
+    public async Task<FinanceExpenseClaimReadResultV1<FinanceExpenseClaimDecisionViewV1>> GetForDecisionAsync(FinanceContext context,
+        Guid claimId, CancellationToken cancellationToken)
+    {
+        if (await ApproverAsync(context, cancellationToken) is { } refusal)
+            return new(refusal == CommandOutcome.Unavailable ? ReadOutcome.Unavailable : ReadOutcome.Denied, null);
+        var row = await database.ExpenseClaims.AsNoTracking().SingleOrDefaultAsync(x => x.Id == claimId, cancellationToken);
+        if (row is null || row.Status is not (FinanceExpenseClaimStatuses.Submitted or FinanceExpenseClaimStatuses.FirstApproved))
+            return new(ReadOutcome.NotFound, null);
+        var employee = await employees.GetAsync(context.CompanyId, row.EmployeeId, cancellationToken);
+        if (employee.Employee is null) return new(ReadOutcome.Unavailable, null);
+        var excluded = await ExcludedDecidersAsync(database, row, employee.Employee.UserId, cancellationToken);
+        // Maker ≠ checker: a person who may not decide the claim does not get the decision view either (NotFound).
+        if (excluded.Any(actor => WorkInboxRulesV1.SameUser(actor, context.ActorId))) return new(ReadOutcome.NotFound, null);
+        var view = await ViewAsync(context, row, cancellationToken);
+        if (view is null) return new(ReadOutcome.Unavailable, null);
+
+        var items = await expenseItems.ReadAsync(context, cancellationToken);
+        if (items.Outcome != ReadOutcome.Found || items.Resource is not { } catalog) return new(ReadOutcome.Unavailable, null);
+        var itemIds = view.Lines.Select(line => line.ExpenseItemId).ToHashSet();
+        var itemNames = catalog.Items.Where(item => itemIds.Contains(item.Id))
+            .Select(item => new FinanceExpenseClaimChoiceV1(item.Id, item.Code, item.DisplayName ?? item.Code)).ToArray();
+        var centers = new List<FinanceExpenseClaimChoiceV1>();
+        foreach (var centerId in view.Lines.Select(line => line.CostCenterId).Distinct())
+        {
+            SettingsCostCenterLookupV1 lookup;
+            try
+            {
+                lookup = await costCenters.GetAsync(context.CompanyId, centerId, cancellationToken);
+            }
+            catch (SettingsPrerequisiteException)
+            {
+                return new(ReadOutcome.Unavailable, null);
+            }
+
+            if (lookup.Outcome == SettingsCostCenterLookupOutcomeV1.Unavailable) return new(ReadOutcome.Unavailable, null);
+            if (lookup.CostCenter is { } center && center.Id == centerId)
+                centers.Add(new FinanceExpenseClaimChoiceV1(center.Id, center.Code, center.Name));
+        }
+
+        if (await ApproverAsync(context, cancellationToken) is { } late)
+            return new(late == CommandOutcome.Unavailable ? ReadOutcome.Unavailable : ReadOutcome.Denied, null);
+        return new(ReadOutcome.Found, new FinanceExpenseClaimDecisionViewV1(view, itemNames, centers));
+    }
+
     /// <summary>Whether the last measurement of the approve name carries a role named by one of <paramref name="rules"/>.</summary>
     private bool HoldsRuleRole(IReadOnlyList<SettingsFinanceApprovalRuleV1> rules)
     {
@@ -192,14 +238,16 @@ public sealed partial class FinanceExpenseClaimServiceV1
 
     /// <summary>
     /// The people who may not decide this claim: the employee's linked user (stored with the draft and
-    /// <paramref name="currentEmployeeUser"/>, the link the Organization owner answers now), the enterer, every successful
-    /// draft saver, the submitter and (once given) the first approver. Ordinal and distinct.
+    /// <paramref name="currentEmployeeUser"/>, the link the Organization owner answers now), the enterer, and, from the
+    /// claim's whole history (so a return to draft never clears them), every successful draft saver, submitter and
+    /// returner, plus the current submitter and (once given) the first approver of this round. Ordinal and distinct.
     /// </summary>
     internal static async Task<IReadOnlyList<string>> ExcludedDecidersAsync(FinanceDbContext db, FinanceExpenseClaimRow row,
         Guid? currentEmployeeUser, CancellationToken cancellationToken)
     {
         var revisers = await db.ExpenseClaimCommands.AsNoTracking()
-            .Where(x => x.CompanyId == row.CompanyId && x.ClaimId == row.Id && x.CommandName == SaveCommand)
+            .Where(x => x.CompanyId == row.CompanyId && x.ClaimId == row.Id
+                && (x.CommandName == SaveCommand || x.CommandName == SubmitCommandName || x.CommandName == ReturnCommandName))
             .Select(x => x.ActorId)
             .ToListAsync(cancellationToken);
         return new[]

@@ -86,6 +86,9 @@ export const EXPENSE_CLAIM_TEXT = {
   withdraw: 'Beyanı geri çek',
   withdrawn: 'Beyan geri çekildi.',
   waitingHeading: 'Bekleyen beyan',
+  decisionLinesHeading: 'Beyan satırları (salt okunur)',
+  decisionViewSubject: 'beyan satırları',
+  decisionReceiptNote: 'Fiş her satıra sabitlenmiş sürümüyle bağlıdır; dosyayı Belgeler ekranından açma yetkisi ayrıca değerlendirilir.',
   returnToDraftReasonLabel: 'Taslağa döndürme gerekçesi',
   returnToDraft: 'Beyanı taslağa döndür',
   returnToDraftNote:

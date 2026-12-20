@@ -322,6 +322,53 @@ public sealed partial class FinanceExpenseClaimSqlServerRelationalAcceptanceTest
     }
 
     [SqlServerFact]
+    public async Task The_approver_reads_the_lines_of_a_waiting_claim_only_and_writes_nothing()
+    {
+        await using var run = await Run.StartAsync();
+        var claimId = await SubmittedOwnClaimAsync(run, "view");
+        const string commands = "SELECT COUNT(*) FROM finance.ExpenseClaimCommands";
+        var before = await run.ScalarAsync<int>(commands);
+        await using (var approver = run.Open(ApproverA, [Approve], ["SENTETIK"]))
+        {
+            var view = await approver.Service.GetForDecisionAsync(approver.Context, claimId, default);
+            Assert.Equal(ReadOutcome.Found, view.Outcome);
+            var line = Assert.Single(view.Value!.Claim.Lines);
+            Assert.Equal(("12.5", FinanceExpenseClaimStatusV1.Submitted), (view.Value.Claim.Total, view.Value.Claim.Status));
+            Assert.NotNull(line.Receipt);
+            Assert.Equal(line.ExpenseItemId, Assert.Single(view.Value.ExpenseItems).Id);
+            Assert.Equal(line.CostCenterId, Assert.Single(view.Value.CostCenters).Id);
+            // The approver's ordinary claim read stays closed (no own/manage name).
+            Assert.Equal(ReadOutcome.Denied, (await approver.Service.GetAsync(approver.Context, claimId, default)).Outcome);
+        }
+
+        // No approve name → Denied; the claim's own employee user (excluded) → NotFound; another company → NotFound.
+        await using (var noName = run.Open(ApproverB, Manage))
+            Assert.Equal(ReadOutcome.Denied, (await noName.Service.GetForDecisionAsync(noName.Context, claimId, default)).Outcome);
+        await using (var maker = run.Open(ClerkUser, [Own, Approve], ["SENTETIK"]))
+            Assert.Equal(ReadOutcome.NotFound, (await maker.Service.GetForDecisionAsync(maker.Context, claimId, default)).Outcome);
+        await using (var foreign = run.Open(ApproverA, [Approve], ["SENTETIK"], OtherCompany))
+            Assert.Equal(ReadOutcome.NotFound, (await foreign.Service.GetForDecisionAsync(foreign.Context, claimId, default)).Outcome);
+        // Losing the approve name before the answer → Denied.
+        await using (var losing = run.Open(ApproverA, [Approve], [], 1))
+            Assert.Equal(ReadOutcome.Denied, (await losing.Service.GetForDecisionAsync(losing.Context, claimId, default)).Outcome);
+
+        // A draft or a decided claim is not a decision view.
+        var draftId = Guid.NewGuid();
+        await using (var clerk = run.Open(ClerkUser, Own))
+            Assert.Equal(CommandOutcome.Succeeded, (await clerk.Service.SaveDraftAsync(clerk.Context, new("SENTETIK-v-1"),
+                Draft(draftId, null, receipt: true), default)).Outcome);
+        await using (var approver = run.Open(ApproverA, [Approve], ["SENTETIK"]))
+        {
+            Assert.Equal(ReadOutcome.NotFound, (await approver.Service.GetForDecisionAsync(approver.Context, draftId, default)).Outcome);
+            Assert.Equal(FinanceExpenseClaimStatusV1.Approved, (await approver.Service.DecideAsync(approver.Context,
+                new("SENTETIK-v-2"), new(claimId, "2", true, null), default)).Resource!.Status);
+        }
+        await using (var other = run.Open(ApproverB, [Approve], ["SENTETIK"]))
+            Assert.Equal(ReadOutcome.NotFound, (await other.Service.GetForDecisionAsync(other.Context, claimId, default)).Outcome);
+        Assert.Equal(before + 2, await run.ScalarAsync<int>(commands)); // the draft save and the decision only
+    }
+
+    [SqlServerFact]
     public async Task Two_concurrent_approvals_of_the_same_claim_store_one_decision()
     {
         await using var run = await Run.StartAsync();
