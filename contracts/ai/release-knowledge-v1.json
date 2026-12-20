@@ -3,7 +3,7 @@
  "schema": "contracts/ai/release-knowledge-v1.schema.json",
  "generator": "tools/generate_ai_release_knowledge.py",
  "source_root": "docs/release-knowledge",
- "source_set_sha256": "dc82fbbb2c98a8324fa8d24fde674d81de2d612c4d122217297f465c65a531f1",
+ "source_set_sha256": "a905c1ba38bf809a13fdd8ab4fdf7cc70b7730e392a5aab002ada7c5c75fc6c4",
  "sources": [
   {
    "path": "docs/release-knowledge/RK-AI-BELGEDEN-TASLAK-DIS-MODEL.md",
@@ -22,6 +22,10 @@
    "sha256": "a7613de622a0fb2e7d75c1d4fe4ad9d49078da2928747711d52dc5686027bec3"
   },
   {
+   "path": "docs/release-knowledge/RK-MUHASEBE-FINANS-REDDI-TERS-FIS.md",
+   "sha256": "b2918216ba5cc78ac4df783139ca78a26b38f4f9b713ded62fd3fa0b0ffaf353"
+  },
+  {
    "path": "docs/release-knowledge/RK-WORK-IS-KUTUSU.md",
    "sha256": "4c4596146da08538ebaf1e6db6aea4ddaac8c62742e7ba7b5dc17f10494875c5"
   },
@@ -34,11 +38,11 @@
  "mask_policy": "ai-d36-person-name-mask-at-generation@1",
  "cloud_eligibility_basis": "AI-D78, AI-D93, AI-D94: kişisel veri üretimde maskelenir; maskeli kayıt ve para tutarı içeren kayıt bulut adayıdır, kapalı veri türünün tanınan değeri dış çıkışta maskelenir; yalnız maskelenmemiş kişisel veri sinyali taşıyan kayıt yerel kalır; belge adı kullanılmaz",
  "statistics": {
-  "note_count": 3,
+  "note_count": 4,
   "excluded_count": 3,
   "masked_note_count": 0,
   "cloud_eligibility_counts": {
-   "bulut_uygun_aday": 3,
+   "bulut_uygun_aday": 4,
    "yerel_kalir": 0
   }
  },
@@ -62,6 +66,34 @@
    ],
    "source": {
     "path": "docs/release-knowledge/RK-FINANS-MASRAF-ODEMESI-DORT-GOZ.md",
+    "line": 9
+   },
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal"
+  },
+  {
+   "id": "RK-MUHASEBE-FINANS-REDDI-TERS-FIS",
+   "title": "Finansın reddettiği masraf ödemesi muhasebede ters fiş önerisine döner",
+   "text": "Finans kaydedilmiş bir masraf ödemesini reddettiğinde muhasebe bu reddi bir kez alır. Ödemenin muhasebe fişi kesinleşmişse ret gününe tarihli bir ters fiş önerisi hazırlanır; öneriyi hazırlayan reddeden kişidir. Ters fişi reddeden, ödemeyi kaydeden ve öneriyi hazırlayan kişi onaylayamaz; başka bir muhasebeci onaylar.\n\nAsıl fiş henüz kesinleşmemişse ret bekler; taslak iptal edilmez ve değiştirilmez. Fiş kesinleşince öneri kendiliğinden hazırlanır. Ret gününün dönemi kapalıysa ya da yoksa öneri kendiliğinden hazırlanmaz: muhasebeci finans retleri listesinden reddi seçer, açık bir dönem ve o dönem içinde bir tarih belirleyerek öneriyi hazırlar. Bu durumda öneriyi hazırlayan muhasebeci de onaylayamaz.",
+   "required_permissions": [
+    "accounting.journals.read"
+   ],
+   "evidence": [
+    {
+     "path": "src/backend/GoymenERP.Api/Endpoints/AccountingEndpoints.FinanceRejections.cs",
+     "token": "\"/finance-rejections\""
+    },
+    {
+     "path": "src/backend/GoymenERP.Api/Endpoints/AccountingEndpoints.FinanceRejections.cs",
+     "token": "\"/finance-rejections/{eventId:guid}/reversal-proposals\""
+    }
+   ],
+   "source": {
+    "path": "docs/release-knowledge/RK-MUHASEBE-FINANS-REDDI-TERS-FIS.md",
     "line": 9
    },
    "data_class_candidate": "kisisel_veri_isareti_yok",
