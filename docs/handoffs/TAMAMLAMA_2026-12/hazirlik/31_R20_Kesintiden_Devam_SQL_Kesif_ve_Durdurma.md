@@ -488,3 +488,8 @@ Sinan'ın kararı: işi kalmayan oturumlar kapatılsın; Orchestration ana koord
   - Yeni P2-1: Work inbox sayfalamasında gerileme var. 51 ve üzeri bekleyen beyanda kaynak Unavailable dönüyor.
   - Yeni P2-2: Onaylarım'da aynı anahtarla tekrar 404 dönüyor (replay sözleşmesi bozuk).
   - Bulgular duraklama nedeniyle Masraf'a henüz iletilmedi; B incelemesi bekleniyor.
+- 20.15 [KA] #1503 f198a8b5, delta incelemesi B: CHANGES. A ile aynı iki P2 bulundu: Work'te tekrarlanan isteğe 404 dönüyor; inbox sayfalamasında kaynak Unavailable dönüyor. S19 doğru; önceki bulgular gerçekten kapanmış.
+- 20.15 [KA] Fiş okuma dilimi 5e45c5a: inceleme A APPROVE (7 P3), inceleme B CHANGES (1 P2).
+  - Tartışmalı nokta: onaylayan, okuyabildiği fişi kendi yazabildiği başka bir kayda bağlayabiliyor (DocumentService.cs:528/558/636).
+  - A bunu P3 sayıyor, B ise 15.15 'salt okunur' kararını aştığı için P2 sayıyor. Karar gerektiriyor; Sinan'a S33 olarak sorulacak (hazirlik/39).
+- 20.16 [İ] Orchestration'ın başlattığı bütün incelemeler bitti. Duraklama sürüyor; oturum özetleri bekleniyor.
