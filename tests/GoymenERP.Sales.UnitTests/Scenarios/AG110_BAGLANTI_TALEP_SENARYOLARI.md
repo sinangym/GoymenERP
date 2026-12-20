@@ -243,3 +243,29 @@ Kayıt dışı, yazma izni yok (yeni K3 adayları):
 - R12 madde 3 (a/b/c): azaltmada açık talep kuralı, karşı defter sürümü, satır kilidi.
 - R12 madde 6: kalan onayının `ReduceForAcceptedRevisionAsync`'e bağlanması ve katılımcı izin listesi.
 - S1–S7 iki bağlantılı senaryolar.
+
+## R18 — CK_ContractAllocationRevisions_Facts onay kanıtı (Sinan kararı 12)
+
+Önkoşul: `20261220090000_AddContractCommitments` hiçbir veritabanına uygulanmamıştır. Dayanaklar:
+- Migration yalnız bu dalda vardır (ilk commit `0d47a1284`); `origin/main` (e0917ca4d) ve `claude/tren-13` (7040b66cf) ağaçlarında yoktur.
+- Daldan PR açılmadı, Actions koşusu yok.
+- Depoda GitHub deployment kaydı yok.
+- `docs/` altında bu adı geçen ortam kaydı yok.
+- Production başlangıcı migration çalıştırmaz (CANLI_ORTAM_KURULUM_REHBERI_v1 E2); şema açık operatör komutuyla uygulanır.
+
+Kural:
+
+| Revizyon | Kanıt | Koşul |
+|---|---|---|
+| Pozitif (ilk bağ, artış, yeniden bağlama) | `CoveredByOrderRevision` ve `CoveredByApprover` | Her biri AYRI AYRI `IS NOT NULL`; revizyon ≥ 0; onaylayan boş değil ve işlemi yapandan farklı |
+| Negatif (azaltma, geri çekme, serbest bırakma) | Yok | İkisi de NULL |
+
+- Yalnız birinin dolu olması da reddedilir.
+- Yeni sütun yok.
+- Gönderici ≠ onaylayan kuralı ve onayın yeni toplamı kapsaması domain'de kalır; DB bunları doğrulamaz.
+
+Kanıt:
+- Birim testi: `SalesContractAllocationFactsConstraintTests`.
+- Gerçek SQL: `Scenarios/R18_ContractAllocationRevisionFacts.sql`. Yalnız tempdb ve sentetik veri kullanır; 6 kabul, 11 ret durumu içerir.
+  - Betikteki CHECK metni C# sabitiyle birebir aynıdır; bunu birim testi sabitler.
+  - Koşulmadı: Docker daemon yok. Açık kalır.

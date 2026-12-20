@@ -104,17 +104,23 @@ public sealed partial class SalesDbContext
 
     /// <summary>
     /// CK_ContractAllocationRevisions_Facts: a revision's total is not negative and its delta is not zero; the first revision is the
-    /// bind (positive, delta = quantity); Withdrawn (3) leaves 0; a reason is non-blank when given.
+    /// bind (positive, delta = quantity); Withdrawn (3) leaves 0; a reason is non-blank when given; a positive revision carries both
+    /// approval facts and a negative one neither (R18).
     /// </summary>
     internal const string ContractAllocationRevisionFactsConstraint =
         "[Revision] >= 1 AND [Sequence] >= 1 AND [Quantity] >= 0 AND [Delta] <> 0 AND [Change] IN (1, 2, 3, 4) "
         + "AND (([Revision] = 1 AND [Change] = 1 AND [Quantity] > 0 AND [Delta] = [Quantity]) OR ([Revision] > 1 AND [Change] <> 1)) "
         + "AND ([Change] <> 3 OR [Quantity] = 0) "
         + "AND ([Reason] IS NULL OR LEN([Reason]) > 0) AND LEN([RecordedBy]) > 0 AND LEN([CorrelationId]) > 0 "
-        // R8: an increase names the covering order revision and its approver (never the actor); nothing else names one.
-        + "AND (([CoveredByOrderRevision] IS NULL AND [CoveredByApprover] IS NULL) "
-        + "OR ([Delta] > 0 AND [CoveredByOrderRevision] >= 0 AND LEN([CoveredByApprover]) > 0 "
-        + "AND [CoveredByApprover] COLLATE Latin1_General_100_BIN2 <> [RecordedBy] COLLATE Latin1_General_100_BIN2))";
+        // R8 / R18 (Sinan decision 12): EVERY positive revision (the first bind, an increase, a re-bind by revision) names the
+        // covering order revision AND its approver, each explicitly NOT NULL (revision 0 is the first approved one; never
+        // negative), the approver non-blank and never the actor; every negative revision (decrease, withdrawal, release) names
+        // neither. One of the two alone is refused. The submitter ≠ approver rule and the approval covering the new total stay in
+        // the domain (no column carries them; the database does not claim to check them).
+        + "AND (([Delta] > 0 AND [CoveredByOrderRevision] IS NOT NULL AND [CoveredByOrderRevision] >= 0 "
+        + "AND [CoveredByApprover] IS NOT NULL AND LEN([CoveredByApprover]) > 0 "
+        + "AND [CoveredByApprover] COLLATE Latin1_General_100_BIN2 <> [RecordedBy] COLLATE Latin1_General_100_BIN2) "
+        + "OR ([Delta] < 0 AND [CoveredByOrderRevision] IS NULL AND [CoveredByApprover] IS NULL))";
 
     /// <summary>CK_ContractCommitmentAttempts_Command: only the commitment's own versioned commands record here.</summary>
     internal const string ContractCommitmentAttemptCommandConstraint =
