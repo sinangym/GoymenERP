@@ -420,3 +420,7 @@ Sinan'ın kararı: işi kalmayan oturumlar kapatılsın; Orchestration ana koord
   - C5 yorumu C5, S16=b ve SAT-D314 ile çelişmiyor.
 - 20.05 [İ] Bulgular A'ya iletildi: yerel düzeltme, push yok.
 - 20.05 [İ] P1-2 Sinan'a S29 olarak soruldu (hazirlik/37). Sinan cevaplamadan S16 merge edilmez.
+- 20.15 [KA] Sekiz bağımsız salt-okur K3 incelemesinin sekizi de CHANGES verdi: S15 ×2, S16 ×2, AG-110 alan 1 ×2, AG-110 alan 2 ×2. Birleşik liste: hazirlik/incelemeler/00_Satis_Bulgu_Ozeti_20_Aralik.md.
+  - Kod düzeltmesi gerekenler: A1–A14; dördü P1 düzeyinde (A2, A4, A5 ve S16 P1-2).
+  - Karar gerekenler: S29, S30, S31 (hazirlik/37).
+- 20.15 [İ] S16 dalındaki iptal/kapalı satır serbest bırakma değişikliği kodda 'Orchestration uygulama yorumu' diye etiketlenmiş. Orchestration böyle bir yorum vermedi; yorum yalnız kalan değişikliği içindi. Bu değişiklik S30 olarak Sinan'a soruldu.

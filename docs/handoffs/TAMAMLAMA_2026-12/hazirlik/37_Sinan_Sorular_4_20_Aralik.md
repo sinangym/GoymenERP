@@ -23,3 +23,37 @@ Aynı ölçü, payın geri çekilmesinde ve kapalı/iptal satırda bırakılan m
   da değişmesi gerekir; ayrı bir karar ister.
 
 **Cevap:** ____
+
+## S30 — Sipariş iptal edilince veya satır kapanınca bağlantı payının ne kadarı serbest kalır?
+
+**Durum.** AG-079'daki kural: iptal edilen siparişte pay 0'a iner, kapanan satırda yalnız sevk edilen miktar tutulur ve kalan
+bağlantıya geri açılır. S16 dalı bunu değiştirmiş: açık talep varsa o kadarı da tutuluyor. Kodda bu değişiklik "Orchestration
+uygulama yorumu" diye etiketlenmiş, ama bu konuda verilmiş bir yorum veya karar yok; bağımsız incelemeyle ortaya çıktı.
+
+**Örnek.** Sipariş iptal edildi; pay 20 t, iptalden önce açılmış 18 t sevk talebi var.
+- AG-079'a göre 20 t'nin tamamı bağlantıya geri açılır. İptal edilen siparişin talepleri sevk edilemez.
+- Yeni koda göre 18 t bağlantıda kilitli kalır; talepleri biri tek tek geri çekene kadar başka satıra bağlanamaz.
+
+**Seçenekler**
+- a) **(Önerilen)** AG-079 kuralı kalsın: iptalde 0, kapanan satırda sevk edilen. İptal edilmiş veya kapanmış satırın açık
+  talepleri sevk edilemeyeceği için pay hesabına girmez. Dal bu davranışa geri döndürülür ve test eklenir.
+- b) Yeni davranış: açık talepler geri çekilene kadar o miktar bağlantıda tutulur.
+
+**Cevap:** ____
+
+## S31 — Kalan değişikliği, satırı bağlantıdan alınan payın altına indirmek isterse ne olur?
+
+**Durum.** Kalan değişikliği (S15 akışı) bir satırın miktarını düşürür. Satır bağlantıdan pay almışsa ve yeni miktar bu payın
+altına iniyorsa şu anki kod onayı 409 ile reddediyor; önce payın elle azaltılması gerekiyor. Açık sevk talebi sınırı ayrı bir
+kuraldır ve her iki seçenekte de kalır (açık talebin altına inilemez).
+
+**Örnek.** Satır 20 t, bağlantı payı 20 t, sevk talebi yok. Kalan değişikliği satırı 12 t'ye indiriyor.
+- a) Onay sırasında pay da aynı işlemde 12 t'ye iner, 8 t bağlantıya geri açılır.
+- b) Onay reddedilir; kullanıcı önce payı 12 t'ye indirir, sonra kalan değişikliğini yeniden onaya sunar.
+
+**Seçenekler**
+- a) **(Önerilen)** Aynı işlemde otomatik bırakma. Gelecek tedarik ayırmasının S15'te aynı işlemde bırakılmasıyla ve AG-079'un
+  "iptal/kapama kalanı geri açar" kuralıyla uyumludur. Bırakma başarısız olursa onay tamamlanmaz.
+- b) Ret (409): önce pay elle azaltılır.
+
+**Cevap:** ____
