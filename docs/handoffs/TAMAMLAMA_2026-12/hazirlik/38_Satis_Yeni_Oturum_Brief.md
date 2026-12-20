@@ -56,7 +56,7 @@ için (377aea2a, 3bd885a1), A14 Withdraw (377aea2a), S30 (3bd885a1).
    tren CI'ında ad ad "passed" ile alınır.
 8. 13–14 uç için HTTP kabul fact'leri, UX bağlama commit'i üstünde (desen:
    tests/GoymenERP.Api.IntegrationTests/SalesRemainderChangeSqlServerRelationalAcceptanceTests.cs:75-110).
-9. A12/A13 ve P3'ler izleme listesinde; zaman kalırsa.
+9. A12/A13 ve P3'ler izleme listesinde; zaman kalırsa. Ek P3: SalesDraftServiceContracts.cs:343 RemainderBlocked sabiti ve "terminal" yorumu ölü; silinmesi tren başındaki OpenAPI üretimiyle birlikte yapılır (OpenApiContractGenerationTests.cs de anıyor).
 
 ## Kesim şartı (S32)
 Son birleşik sürümde dört P1 kapanmış gösterilir: R18 testi geçer; farklı birimdeki sevk doğru sayılır; uç ve servislerde yetki,
