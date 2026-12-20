@@ -7,6 +7,7 @@ Bu pano **78 zorunlu görevi** izler (70 + AG-080 + AG-176, Sinan 19 Aralık; + 
 - Kesime kadar (25 Aralık): 70 (AG-080, AG-176, AG-177, AG-178, AG-179…AG-182 dahil)
 - Kesim sonrası planlı: 8
 
+> 20 Aralık (R13): Kaynakta yeni engeller (SQL-B 87 tablo, altı mimari parmak izi, recovery blob özeti). PR-2 açılmaz (durma kuralı); PR-1 dalı yayımlanıp incelenir ama PR açılmaz (koşusu kendi kaydını ölçemez). Harcanan PR hakkı 0/2. DBS-2 ve KK-2'yi Finans yazdı, UX devri yok. Ayrıntı: `hazirlik/24`.
 > 20 Aralık (R12): Üç Sinan kararı — iki PR'lık geçici deneme (b; en erken 20 Ara 21.00 UTC, birleştirme yok); tanımsız dilme planının sunucu onayını H durdurur (AG-179 kartına bağlı, yeni kart yok); iadede brüt/iade/net teslim/net açık ayrı gösterilir. İşlem yok. Ayrıntı: `hazirlik/23`.
 > 20 Aralık (R11): Üç Sinan kararı — H adet koruması kimliksiz çıkışa genişledi; BORU/PROFİL TUB-004 yetişmezse hattın tamamı kapalı; banka ödemesinde seçenek 1 (boyamadan sonra tek Finans ekranı UX'e). İşlem yok. Kuyruk, kapasite ve O-5 R10: `hazirlik/22`.
 > 20 Aralık (R10): Orkestrasyon tren-13 ve main işlemlerini koşullar sağlanınca tek tek onaylayabilir (Sinan kararı); ilk yürütme en erken 20 Ara 21.00 UTC. R10 kaydında işlem yapılmadı. Kuyruk, işlem kaydı biçimi, dört hat kartları (AG-179…182) ve H tahsisli parça izni: `hazirlik/21`. Ön yüz tek yazarı (AG-179, AG-181): UX/menü oturumu.

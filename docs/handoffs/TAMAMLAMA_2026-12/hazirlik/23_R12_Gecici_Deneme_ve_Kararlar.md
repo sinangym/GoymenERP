@@ -233,3 +233,8 @@ içindeki sonuç DTO'su kuruluşları (869–874). Bağlantı sayısı değil.
   Şema, migration, rol, yeni izin, ortak kayıt, B'nin outbox/olay dosyaları ve başka modül yok. Mevcut izinler kullanılır.
 - **Risk:** gönderim, 25 Aralık hedefinde kur farkı diliminin arkasında kalıyor. Yetişmezse dekont/banka ödemesi 4 Ocak'ta
   onaya gönderilemez; bu, R11 karar 3'ün "dener" hedefinin dışında bir karar gerektirmez.
+
+**Düzeltme (20 Ara 09.40 UTC, R13):** Yukarıdaki "mimari kırmızısı beklenen, kapsam dışı; öbür içerik testleri çalışır"
+varsayımı yanlıştı. CI'da mimari, backend ve ilişkisel işler `sql-regression`'a bağlı; PR-1'de keşif durursa mimari hiç
+başlamaz. PR-2 için de SQL-B beklenen tablo kümesi (87) ve recovery blob özetleri ek engel. Açılış öncesi karar, engeller ve
+tek öneri: `hazirlik/24`.
