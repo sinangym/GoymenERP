@@ -271,3 +271,9 @@ Soru: düzenlenip taslağa dönen eski banka/kasa ödemesinin listede bulunamama
 
 Sinan'ın doğrudan yazısı: "bütün açık oturumlardan kapanması gereken artık işi kalmayanları kapatalım, sen Orchestration olarak ana kordinatörsün, diğer tüm açık veya açılacak oturumlar bunu bilsin senden onay alıp sana sorabilir"
 Uygulama (alıntı dışında): işi biten oturum arşivlendi; açık oturumlara ve C/D/E, G/H açılış görevlerine koordinatör satırı eklendi. Mevcut kapılar (K-03, R10 tekil işlemler, insan kapıları, makbuzlar) değişmez. Ayrıntı `hazirlik/31` §12.
+
+### Ek — 20 Aralık 2026 ~14.02 UTC (seçenek kartı; yeni set açılmadı) — masraf onayı (#1503)
+
+- İkinci onay adımında ret: "Yalnız kuraldaki rol (Önerilen)" — ikinci adımda onay da ret de yalnız kuraldaki rolden.
+- Kural ilk adım için rol belirtse de ilk onay: "Hayır, herkes (Önerilen)" — onay yetkisi olan ve beyan sahibi olmayan herkes; rol kısıtı yalnız ikinci adımda.
+Soru koordinatör oturumundan geldi (K3-A 6430486905). Ayrıntı `hazirlik/31` §13.

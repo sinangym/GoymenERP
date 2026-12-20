@@ -123,3 +123,12 @@ Sinan'ın kararı: işi kalmayan oturumlar kapatılsın; Orchestration ana koord
 - Bildirim: 14 oturuma koordinatör satırı teslim edildi. "ERP'de AI sipariş formu" oturumuna ileti gönderilmedi (AI/CC-005 bekleme sınırı
   nedeniyle; Sinan'a bildirildi). C/D/E ve G/H açılış görevlerine aynı satır eklendi; oturumlar/C,D,E,G,H.md'ye ek yazıldı.
 - Mevcut kapılar değişmez; yeni oturum açılmadı.
+
+## §13 Ek — 14.06 UTC
+
+- [K] Masraf iki karar (yukarı KARARLAR eki) masraf oturumuna ve koordinatöre iletildi. Geri çekilen beyanın fiş kilidi sorulmadı (11.15.18 kartı).
+- [İ] #1503 b5a058d0: K3-B 6430483693 ve K3-A 6430486905 **CHANGES** (COMMENTED); P1: yeniden bağlanan çalışan kullanıcısıyla maker≠checker atlatma [B koordinatör].
+- [İ] #1500 a6256a6f: 6430352546 / 6430358815 "APPROVE" metinli, fff772dc..a6256a6f farkı; CI SQL keşfi kırmızı → tren için hazır sayılmadı; koordinatöre bildirildi.
+- [B] İP-27: #1483→#1486, #1491→#1489, #1450–#1455 R10 değerlendirmesine hazır beyanı; 21.05'te tekil değerlendirilir.
+- [B] B: Printing aboneliği Finans gönderim olayı kesinleşince (son 5255bb60); bekliyor. A: ac84098f, bekliyor.
+- SQL kapanışı oturumu Sinan'a ait politika sorularını yine Sinan'a sorabileceğini yazdı; tek kanal istendi. #1439 main squash'ı R10 tekil onayına bağlandı.
