@@ -203,3 +203,7 @@ açılmaz.
     doğrudan teyidi istendi. Teyit gelirse sınır: tek dar Finance migration (yeni durum + gönderen/zaman), forward-fix
     Down, eski taslaklar işaretlenmez, Work kaynağı yalnız gönderilmiş kayıt, K3 iki bağımsız inceleme; R11 karar 3'teki
     baskı/rol/kanıtsız açılış dışlamaları sürer.
+  - **Yerel test:** koordinatör, Sinan'a kartla sorduğunu ve "yerel test serbest" yanıtını #1189 yorum 7884524977'ye
+    yazdığını bildirdi. Bildirilen kapsam: yalnız container içinde yerel build, unit ve gerçek SQL koşuları; GitHub Actions,
+    main ve tren işlemleri dahil değil. Gönderim migration kaydıyla aynı durumda: aktarılan kart yanıtı, doğrudan teyit
+    bekliyor; KARARLAR'a işlenmedi. Teyit edilirse R12 §8 / R13 §7'deki yerel test yasağı bu kapsamda kalkar.
