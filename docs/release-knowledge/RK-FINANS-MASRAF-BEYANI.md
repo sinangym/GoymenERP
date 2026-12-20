@@ -13,6 +13,8 @@ açıklama bulunur. Bölüm düzeyindeki masraf merkezi satırda seçilemez; bö
 
 Beyan önce taslak olarak kaydedilir. Fiş veya fatura, kaydedilmiş taslağın belgeler bölümüne yüklenir ve satıra
 bağlanır. Taslak gönderilmeden önce her satırda fiş bulunmalıdır; sistem gönderirken her fişi yeniden denetler.
+Aynı fiş (aynı içerik, başka belge olarak yeniden yüklense bile) şirkette yalnız bir beyan satırında kullanılır (Sinan,
+#1189). Geri çekilen beyanın fişi de kilitli kalır: o fiş başka bir beyanda yeniden kullanılamaz.
 Gönderilen beyan değiştirilemez; gerekçe yazılarak geri çekilebilir. Taslak da gerekçeyle geri çekilebilir. Beyan
 silinmez. Her kayıt yeni sürüm olarak tutulur ve denetim kaydına geçer; aynı işlem tekrar gönderilirse ikinci kayıt
 oluşmaz.
