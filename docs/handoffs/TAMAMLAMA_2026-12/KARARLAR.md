@@ -321,3 +321,11 @@ Ayrıntı `hazirlik/31` §14; merkezi tablo `hazirlik/KOORDINASYON_DURUM.md`.
 - Masraf taslağa döndürme yetkisi: "Hayır, sahip ve yönetici (Önerilen)". Onaylayan beyanı taslağa döndüremez, reddeder.
 - Onaylarım'da tam ret nedeni: "Canlıdan sonra (Önerilen)". Kesime kadar genel cümle kalır.
 - O-4: "22 Aralık'ta açılsın (Önerilen)". F, G ve H ile 22 Aralık'ta açılır; yalnız #1450–#1455 dosyaları. Bağımlılık, çakışma ve oturum sınırı kontrolü yapılır.
+
+### Ek — 20 Aralık 2026 ~17.55 UTC (seçenek kartları 1a, 1b, 1c, 2)
+
+- 1a: "Önce aday, sonra main (Önerilen)". K3 adayı iki tam inceleme ve yeşil CI ile tren-13'e girer; sonra tren-13 → main. Main birleşimi bu kararla onaylanmadı; kontrol çıktısıyla ayrı tek işlem kartı gerekir.
+- 1b: "Tren-14'e (Önerilen)". Tren-13 yalnız adayla kapanır. Tren-14 dalı, tren-13 main'e girdikten sonra main'den açılır. İçine alınan her PR R10 onayı ister.
+- 1c: "Liste onayı (Önerilen)". Kapıları tamam olan PR'lar PR, head SHA ve inceleme kimlikleriyle tek listede sunulur ve tek kartla onaylanır. Kapılar değişmez; listede olmayan ya da head'i değişen PR girmez.
+- 2: "Tek push + iki tam inceleme (Önerilen)". Finans cc4df497 #1501 dalına tek ileri push ile gider; force yok; PR taslak kalır. Push ci.yml, C-01, cari C02 ve UI katalog koşularını başlatır. Ardından df739cec → cc4df497 zinciri iki tam K3 incelemeden geçer.
+- 3 (#1428) ve 4 (#1491): cevaplanmadı. Sinan, kalan bütün soruların dosya olarak verilmesini istedi.
