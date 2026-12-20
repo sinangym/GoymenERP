@@ -3324,7 +3324,21 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         "abdb2705cb8532e6acdff4dadff4ed499ce3d220506e3a30c07df24d7db6b9b1",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
-                        ["Microsoft.Data.SqlClient"] = 1
+                        ["Microsoft.Data.SqlClient"] = 1,
+                        ["GetDbConnection"] = 1
+                        }),
+                // K3-REVIEW-A P2-1 (#1471): one fixed parameterized sp_getapplock (Exclusive, Transaction owner) on the caller's
+                // own transaction; company-scoped (company, department) resource, no business write, no session lock, released
+                // with the transaction; a negative answer is refused (fail closed). No other command, no query-filter bypass.
+                ["src/backend/Modules/Settings/GoymenERP.Modules.Settings.Infrastructure/"
+                 + "Persistence/CostCenterDepartmentLock.cs"] =
+                    new(
+                        "be488a67d9817baa51778216c186e6f9787a3fcf2559b0e8a4a2a29df9a1b6ac",
+                        new Dictionary<string, int>(StringComparer.Ordinal)
+                        {
+                            ["System.Data.Common"] = 1,
+                            ["DbConnection"] = 1,
+                            ["CreateCommand"] = 1
                         }),
                 ["src/backend/Modules/Settings/GoymenERP.Modules.Settings.Infrastructure/"
                  + "Persistence/SettingsReferenceListAdministration.cs"] =
