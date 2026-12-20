@@ -61,6 +61,23 @@ const TABS: readonly { readonly status: MikroRowStatus; readonly param: string }
 /** Rows of a refused package read back one by one (a technical bound, not a policy). */
 const MIKRO_DROPPED_READ_LIMIT = 50
 
+/**
+ * The lifetime fence of a mounted screen part (#K1c review A P3-3): one AbortController per mount, aborted on unmount; a
+ * company switch remounts the screen (keyed by the context namespace), so a request of the old company is aborted and a
+ * later one of a closed screen is never sent (the transport checks the signal before it fetches). Read only in handlers.
+ */
+const ENDED = AbortSignal.abort()
+
+function useLifetimeSignal(): () => AbortSignal {
+  const lifetime = useRef<AbortController | null>(null)
+  useEffect(() => {
+    const controller = new AbortController()
+    lifetime.current = controller
+    return () => controller.abort()
+  }, [])
+  return useCallback(() => lifetime.current?.signal ?? ENDED, [])
+}
+
 const statusOf = (param: string | null): MikroRowStatus => TABS.find(tab => tab.param === param)?.status ?? 'Ready'
 const paramOf = (status: MikroRowStatus): string => TABS.find(tab => tab.status === status)?.param ?? 'hazir'
 
@@ -139,6 +156,7 @@ function MikroExport({ namespace }: { readonly namespace: string | null }) {
   const [openBatch, setOpenBatch] = useState<string | null>(null)
   // A later page belongs to the tab and list read it was asked for: a switch or a refresh makes it stale (review B P2-2).
   const pageGeneration = useRef(0)
+  const lifetime = useLifetimeSignal()
 
   const refresh = useCallback(async () => {
     pageGeneration.current++
@@ -176,7 +194,8 @@ function MikroExport({ namespace }: { readonly namespace: string | null }) {
   const runPrepare = async (key: string, cursor: string | null) => {
     reserveMikroPending(prepareKey, { idempotencyKey: key, request: cursor })
     setBusy(true)
-    const outcome = await prepareMikroRows(companyId, cursor, key)
+    const outcome = await prepareMikroRows(companyId, cursor, key, lifetime())
+    if (lifetime().aborted) return
     setBusy(false)
     if (outcome.type === 'unknown') {
       setNotice({ tone: 'error', text: T.unknown, resend: () => void runPrepare(key, cursor) })
@@ -202,7 +221,8 @@ function MikroExport({ namespace }: { readonly namespace: string | null }) {
     const candidates = index !== null && selection.rows[index] !== undefined ? [selection.rows[index]] : selection.rows
     const out: MikroRowDetail[] = []
     for (const candidate of candidates.slice(0, MIKRO_DROPPED_READ_LIMIT)) {
-      const read = await fetchMikroRow(companyId, candidate.journalId)
+      const read = await fetchMikroRow(companyId, candidate.journalId, lifetime())
+      if (lifetime().aborted) return out
       if (read.type !== 'ok-single') continue
       if (index !== null || read.data.row.status !== 'Ready' || read.data.row.version !== candidate.expectedVersion) out.push(read.data)
     }
@@ -212,7 +232,8 @@ function MikroExport({ namespace }: { readonly namespace: string | null }) {
   const runBatch = async (key: string, selection: MikroBatchSelection) => {
     reserveMikroPending(batchKey, { idempotencyKey: key, request: selection })
     setBusy(true)
-    const outcome = await createMikroBatch(companyId, selection, key)
+    const outcome = await createMikroBatch(companyId, selection, key, lifetime())
+    if (lifetime().aborted) return
     setBusy(false)
     if (outcome.type === 'unknown') {
       setNotice({ tone: 'error', text: T.unknown, resend: () => void runBatch(key, selection) })
@@ -242,7 +263,8 @@ function MikroExport({ namespace }: { readonly namespace: string | null }) {
     const version = pending?.request ?? detail.row.version
     reserveMikroPending(slot, { idempotencyKey: key, request: version })
     setBusy(true)
-    const outcome = await reevaluateMikroRow(companyId, detail.row.journalId, version, key)
+    const outcome = await reevaluateMikroRow(companyId, detail.row.journalId, version, key, lifetime())
+    if (lifetime().aborted) return
     setBusy(false)
     if (outcome.type === 'unknown') {
       setNotice({ tone: 'error', text: T.unknown, resend: () => void runReevaluate(detail) })
@@ -280,7 +302,7 @@ function MikroExport({ namespace }: { readonly namespace: string | null }) {
     const asked = status
     setMoreFailed(false)
     const snapshot = boundary.capture()
-    const outcome = await fetchMikroRows(companyId, asked, offset)
+    const outcome = await fetchMikroRows(companyId, asked, offset, lifetime())
     // A page answered for another tab or an older list is dropped, never written into the current one.
     if (generation !== pageGeneration.current) return
     if (outcome.type === 'ok-single') {
@@ -559,13 +581,15 @@ function ReturnPanel(props: ReturnProps) {
   const sameCompany = props.returnCompany !== null && props.returnCompany.toLowerCase() === props.companyId.toLowerCase()
   const [state, setState] = useState<ReturnState>({ phase: 'reading' })
   const started = useRef(false)
+  const lifetime = useLifetimeSignal()
   const boundary = useAuthBoundary()
   const { journalId, companyId, canManage, onSettled, actorId, sessionEpoch } = props
 
   const read = useCallback(async (text: string | null) => {
     setState({ phase: 'reading' })
     const snapshot = boundary.capture()
-    const answer = await fetchMikroRow(companyId, journalId)
+    const answer = await fetchMikroRow(companyId, journalId, lifetime())
+    if (lifetime().aborted) return
     if (answer.type !== 'ok-single') {
       if (answer.type === 'http' && (answer.status === 401 || answer.status === 403)) boundary.report(answer.status, snapshot)
       setState({ phase: 'read-failed', state: classifyOutcome(answer) as RemoteViewState<MikroRowDetail> })
@@ -587,7 +611,8 @@ function ReturnPanel(props: ReturnProps) {
     const key = pending?.idempotencyKey ?? newId()
     const version = pending?.request ?? detail.row.version
     reserveMikroPending(slot, { idempotencyKey: key, request: version })
-    const outcome = await reevaluateMikroRow(companyId, journalId, version, key)
+    const outcome = await reevaluateMikroRow(companyId, journalId, version, key, lifetime())
+    if (lifetime().aborted) return
     if (outcome.type === 'unknown') {
       setState({ phase: 'command-failed', text: T.unknown, retry: true })
       return

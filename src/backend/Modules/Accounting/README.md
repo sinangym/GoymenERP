@@ -861,7 +861,10 @@ review B P3-5). Numara sahibi okuması yıl koşuluyla yapılır (yeni indeksin 
   (`resolution = account-plan`). Paket türü adlandırınca (ya da kural/eşleme cari satırını tanımlayınca) yeniden
   değerlendirme (`…/reevaluation` ya da Hazırla adımı) satırı Hazır'a geçirir. Türü adlanan ama taraf sözleşmesi olmayan
   kaynak (gider ödemesi, transfer) ve kural taslağı olmayan fiş eskisi gibi değerlendirilir. Ekrandaki "kodsuz Hazır" uyarısı
-  ve satır görünümündeki `warnings` alanı kaldırıldı. **Migration** `20261220145539_QueueMikroExportRoleUndetermined`: Up
+  ve satır görünümündeki `warnings` alanı kaldırıldı. Not (#K1c review A P3-6): 6c5e2bde'deki
+  `counterparty_not_verified` uyarısı görüntüleyenin yetkisine bağlıydı: cari okuma (`counterparty.parties.read`) yoksa kaynak
+  okunmadığından taraf boş görünür ve aynı fiş için uyarı kişiden kişiye değişebilirdi. Yeni gerekçe yetkiden bağımsızdır:
+  Hazırla/yeniden değerlendirme komutunda sunucu tarafından yazılır ve herkes aynı Kuyruk satırını görür. **Migration** `20261220145539_QueueMikroExportRoleUndetermined`: Up
   yalnız durum check'ini genişletir (DDL); Down bu gerekçeyle bekleyen satır varken **THROW 52675** ile reddeder (forward fix).
 - **Karar notu: Hazırla 403 ve hesap kodu (aynı seçenek kartı).** Hazırla adımının pencere bütününde 403 vermesi olduğu
   gibi kalır (satır bazına çevrilmez). Hesap kodu için ekran yoktur, süreçtedir: Mikro plan kodu muhasebe paket sürecinde

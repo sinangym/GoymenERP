@@ -755,6 +755,22 @@ public sealed class AccountingMikroExportServiceTests
     }
 
     [Fact]
+    public async Task A_granted_but_not_company_wide_detail_permission_hides_the_cari_and_the_accounts()
+    {
+        // #K1c review A P3-5: the Cari and account plan reads must be company-wide; a narrower grant shows neither.
+        var run = new Run { CariCode = null, DetailCompanyWide = false };
+        await run.SeedInvoiceJournalAsync(CompanyA, "SENTETIK-INV-K1C-6");
+        await run.SetOwnerAsync(CompanyA, AccountingMikroExportSourceKindsV1.SalesInvoice);
+        await run.Service(CompanyA).PrepareAsync(null, Key("prepare"));
+        var detail = Assert.Single((await run.Service(CompanyA).ListRowDetailsAsync("Queued", 0)).Resource!.Items);
+        Assert.Equal((false, (AccountingMikroExportPartyRefV1?)null, false), (detail.PartyVisible, detail.Party, detail.AccountsVisible));
+        Assert.Empty(detail.Accounts);
+        run.DetailCompanyWide = true;
+        var shown = Assert.Single((await run.Service(CompanyA).ListRowDetailsAsync("Queued", 0)).Resource!.Items);
+        Assert.Equal((true, true), (shown.PartyVisible, shown.AccountsVisible));
+    }
+
+    [Fact]
     public async Task An_unmapped_account_is_named_without_a_mikro_code_and_has_no_path_to_guess()
     {
         var run = new Run();
@@ -865,6 +881,7 @@ public sealed class AccountingMikroExportServiceTests
         public bool Granted { get; set; } = true;
         public bool PartyReadGranted { get; set; } = true;
         public bool PlanReadGranted { get; set; } = true;
+        public bool DetailCompanyWide { get; set; } = true;
         public bool CompanyWide { get; set; } = true;
         public int AuthorityCalls { get; set; }
         public int DenyAfterCalls { get; set; } = int.MaxValue;
@@ -1113,7 +1130,7 @@ public sealed class AccountingMikroExportServiceTests
                 {
                     var detail = permission == ErpPermissions.CounterpartyPartiesRead ? run.PartyReadGranted : run.PlanReadGranted;
                     return Task.FromResult(detail
-                        ? new PermissionScope(true, true, new HashSet<string>(["SENTETIK-MUH"]), new HashSet<Guid>(), new HashSet<Guid>(),
+                        ? new PermissionScope(true, run.DetailCompanyWide, new HashSet<string>(["SENTETIK-MUH"]), new HashSet<Guid>(), new HashSet<Guid>(),
                             new HashSet<Guid>())
                         : PermissionScope.Denied);
                 }

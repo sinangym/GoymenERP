@@ -75,6 +75,7 @@ beforeEach(() => clearMikroPending())
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 describe('Mikro aktarım decoders', () => {
@@ -512,5 +513,104 @@ describe('Mikro aktarım screen', () => {
     expect(requestsFor(recorded, `/rows/${J1}`, 'GET')).toHaveLength(1)
     expect(requestsFor(recorded, `/rows/${J2}`, 'GET')).toHaveLength(1)
     expect(screen.getByText(MIKRO_TEXT.selectionCount(0))).toBeTruthy()
+  })
+
+  it('sends nothing more after the screen closes while a package answer is still outstanding (review A P3-3)', async () => {
+    let release: ((response: Response) => void) | null = null
+    const recorded = installFetch({
+      capabilities: MANAGE,
+      respond: (url, init) => {
+        if (url.includes('/row-details')) return json(page([detail(J1, 'Ready')]))
+        if (url.endsWith('/mikro-export/batches') && init?.method === 'POST') {
+          return new Promise<Response>(resolve => { release = resolve })
+        }
+        if (url.includes('/rows/')) return json(detail(J1, 'Queued'))
+        return undefined
+      },
+    })
+    const { router } = renderAt(ACCOUNTING_ROUTE.mikroExport)
+    fireEvent.click(await screen.findByRole('checkbox', { name: MIKRO_TEXT.selectRow('SENTETIK-001') }))
+    fireEvent.click(screen.getByRole('button', { name: MIKRO_TEXT.createBatch }))
+    await waitFor(() => expect(release).not.toBeNull())
+    await act(async () => { await router.navigate('/muhasebe/baska') })
+    const before = recorded.length
+    await act(async () => { release!(problem(409, { code: 'accounting_version_conflict', field: 'expectedVersion' })) })
+    // The closed screen reads no row with its old company header after the answer.
+    expect(recorded.slice(before).filter(request => request.url.includes('/mikro-export/'))).toHaveLength(0)
+  })
+
+  it('reports a 401 read to the auth boundary and shows no rows (review A P3-5)', async () => {
+    installFetch({ capabilities: READ, respond: url => (url.includes('/row-details') ? problem(401) : undefined) })
+    renderAt(ACCOUNTING_ROUTE.mikroExport)
+    expect(await screen.findByText(/Oturum|giriş/i)).toBeTruthy()
+    expect(screen.queryByRole('table')).toBeNull()
+  })
+
+  it('shows the 403 text when a re-evaluation is refused (review A P3-5)', async () => {
+    installFetch({
+      capabilities: MANAGE,
+      respond: (url, init) => {
+        if (url.includes('/row-details')) return json(page([detail(QUEUED, 'Queued')]))
+        if (url.endsWith(`/rows/${QUEUED}/reevaluation`) && init?.method === 'POST') return problem(403)
+        return undefined
+      },
+    })
+    renderAt(`${ACCOUNTING_ROUTE.mikroExport}?sekme=kuyruk`)
+    fireEvent.click(await screen.findByRole('button', { name: MIKRO_TEXT.reevaluate }))
+    expect(await screen.findByText(MIKRO_TEXT.forbidden)).toBeTruthy()
+  })
+
+  it('shows the offline state when the read cannot leave the device (review A P3-5)', async () => {
+    installFetch({ capabilities: READ, respond: url => {
+      if (url.includes('/row-details')) throw new TypeError('offline')
+      return undefined
+    } })
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    renderAt(ACCOUNTING_ROUTE.mikroExport)
+    await waitFor(() => expect(document.querySelector('[data-state="offline"]')).not.toBeNull())
+  })
+
+  it('refuses a package answer that belongs to another company (review A P3-5)', async () => {
+    const batchId = 'b6000000-0000-4000-8000-000000000002'
+    const foreign = batch(batchId, [J1])
+    installFetch({
+      capabilities: READ,
+      respond: url => {
+        if (url.includes('/row-details')) return json(page([detail(J1, 'InFile', {}, { batchId, version: '2' })]))
+        if (url.endsWith(`/batches/${batchId}`)) return json({ ...foreign, document: { ...foreign.document, companyId: COMPANY_B } })
+        return undefined
+      },
+    })
+    renderAt(`${ACCOUNTING_ROUTE.mikroExport}?sekme=dosyada`)
+    fireEvent.click(await screen.findByRole('button', { name: MIKRO_TEXT.viewBatch }))
+    await waitFor(() => expect(document.querySelector('[data-state="malformed-response"]')).not.toBeNull())
+    expect(screen.queryByText(BATCH_SHA)).toBeNull()
+  })
+
+  it('treats a success whose replay headers disagree as unknown and keeps the key (review A P3-5)', async () => {
+    let calls = 0
+    const recorded = installFetch({
+      capabilities: MANAGE,
+      respond: (url, init) => {
+        if (url.includes('/row-details')) return json(page([detail(J1, 'Ready')]))
+        if (url.endsWith('/mikro-export/batches') && init?.method === 'POST') {
+          calls++
+          const body = JSON.parse(init.body as string) as { batchId: string }
+          return calls === 1
+            ? json(batch(body.batchId, [J1]), 201, { 'Idempotency-Replayed': 'true' })
+            : json(batch(body.batchId, [J1]), 201, { 'Idempotency-Replayed': 'true', 'Idempotency-Original-Correlation-Id': 'c-1' })
+        }
+        return undefined
+      },
+    })
+    renderAt(ACCOUNTING_ROUTE.mikroExport)
+    fireEvent.click(await screen.findByRole('checkbox', { name: MIKRO_TEXT.selectRow('SENTETIK-001') }))
+    fireEvent.click(screen.getByRole('button', { name: MIKRO_TEXT.createBatch }))
+    expect(await screen.findByText(MIKRO_TEXT.unknown)).toBeTruthy()
+    expect(screen.queryByText(new RegExp(MIKRO_TEXT.batchCreated(1)))).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: MIKRO_TEXT.resend }))
+    expect(await screen.findByText(new RegExp(MIKRO_TEXT.batchCreated(1)))).toBeTruthy()
+    const posts = requestsFor(recorded, '/mikro-export/batches', 'POST')
+    expect(posts[1]!.headers['Idempotency-Key']).toBe(posts[0]!.headers['Idempotency-Key'])
   })
 })

@@ -28,6 +28,8 @@ import {
 export const MIKRO_EXPORT_BASE = `${ACCOUNTING_BASE}/mikro-export`
 
 async function read<T>(url: string, companyId: string, decode: (body: unknown) => T | null, signal?: AbortSignal): Promise<ViewOutcome<T>> {
+  // A closed screen or a switched company never sends its request (#K1c review A P3-3).
+  if (signal?.aborted) return { type: 'fence-stale' }
   let response: Response
   try {
     response = await fetch(url, { headers: { ...devHeaders(), 'X-Company-Id': companyId }, signal })
@@ -103,6 +105,7 @@ function stringField(body: unknown, name: string): string | null {
 
 async function send<T>(companyId: string, url: string, idempotencyKey: string, body: unknown, success: number,
   decode: (value: unknown) => T | null, signal?: AbortSignal): Promise<MikroCommandOutcome<T>> {
+  if (signal?.aborted) return { type: 'unknown', unknown: { kind: 'aborted' } }
   let response: Response
   try {
     response = await fetch(url, {

@@ -1071,6 +1071,9 @@ public sealed partial class AccountingApprovedSourceCatalogSqlServerRelationalAc
             using (var activated = await ActivateAsync(client, package.Id, 1, activeVersion, Key("movement-activate")))
                 Assert.Equal(HttpStatusCode.OK, activated.StatusCode);
             activeVersion++;
+            // #1499 review B P3 / #K1c review A P3-5: the same store instance answers the newly activated package's kind (its
+            // per-request cache follows the active row's id and version), and answers it again from the cache.
+            Assert.Equal(kind, await catalog.ResolveKindAsync(CompanyA, SourceId));
             Assert.Equal(kind, await catalog.ResolveKindAsync(CompanyA, SourceId));
             Assert.Null(await catalog.ResolveKindAsync(CompanyB, SourceId));
             Assert.Null(await catalog.ResolveKindAsync(CompanyA, Guid.NewGuid()));
