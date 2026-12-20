@@ -4,7 +4,7 @@ Kaynak: oturumların Orchestration'a gönderdiği özetler (oturumun kendi beyan
 
 | Oturum | Durum | Dallar / SHA | Bekleyen (devam sonrası) | Açık sorular / insan kapıları |
 |---|---|---|---|---|
-| Tren | 21:01'de aday yayımı (R16/R17 kapsamında), sonra bekler | aday 3b057dd9, taban 7040b66c | aday → iki tam inceleme + CI → Sinan'a tren-13 kartı; tren-14 hazırlığı | — |
+| Tren | özet geldi (21.22); aday yayımlandı, bekliyor | aday 3b057dd9 (ağaç b33909c1, ebeveyn 8fcf3a8c → 7040b66c, imzalı); yerel: generator exit 0, recovery 51, release 16, manifest exit 0; PR/CI yok | #1441 yazarı B/C ekler → #1465 sahibi D (üç AI kaydı) → son birleşik ağaç kontrolü → iki tam inceleme + tek PR + ilk CI → Sinan'a tren-13 kartı; tren-14 başlanmadı | #1491 rol kime (cevapsız); S29–S32 tren kaydında cevapsız görünüyordu → 20.04'te cevaplandığı bildirildi |
 | Koordinatör | durdu, açık iş yok | — | — | kart ekstresi kesim/son ödeme günü kuralı; Mikro sentetik örnek dosyası (Sinan'dan) |
 | AI arka uç | durdu | ai-t6-belge-butce 3fe1f5e9 (#1467, iki K3 onayı); ai-d87-yetki-takip 009db348; ai-exif-temizleme 27e87672 | R17 AI pin'leri tren devrinden sonra | — |
 | B (belge/yazdırma) | durdu | belge-yazdirma-20261220 5255bb60 | Printing tüketici aboneliği (Finans gönderim olayı kesinleşince) | OPEN-PRINT-01/02/04/06; beş baskı izninin rol ataması; baskı geçmişi saklama süresi |
