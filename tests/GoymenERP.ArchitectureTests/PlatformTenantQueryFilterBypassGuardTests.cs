@@ -2782,7 +2782,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // exchange difference (reversed on cancellation); SqlClient count unchanged (7206e6c7 -> fb4610a6).
                         // #1495 review B P2-1 / A-B P3 merged from KK-2 (slip refuses the statement payment type; named payment
                         // accounts read apart); measured on the merged file; SqlClient count unchanged (fb4610a6 -> a5b06f0c).
-                        "a5b06f0c8f5df028a99e73ba9c08c6545197e686400a751a313298f9ae8430e3",
+                        // #1496 review A P3: the approval permission is measured again before the save; SqlClient count unchanged
+                        // (a5b06f0c -> 80dbd225).
+                        "80dbd225cc14fc7ff670ab16466194feebba840d9c99cbeb8c3423211e0ddff3",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1

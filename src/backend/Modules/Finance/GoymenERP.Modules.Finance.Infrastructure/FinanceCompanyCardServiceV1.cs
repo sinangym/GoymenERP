@@ -561,6 +561,12 @@ public sealed class FinanceCompanyCardServiceV1(
             cardView.ExceedsLimit
                 ? "Tedarikçi faturası kartla ödendi; borç karta geçti, para hareketi yok; kart limiti aşıldı (uyarı)"
                 : "Tedarikçi faturası kartla ödendi; borç karta geçti, para hareketi yok");
+        // #1496 review A P3: the approval permission is measured again right before the save, like the record permission.
+        if (await FenceAsync(context, FinanceAction.ApproveCompanyCard, cancellationToken) is { } revoked)
+        {
+            database.ChangeTracker.Clear();
+            return Refused(context, revoked);
+        }
         return await SaveAsync(context, metadata, PayableSpendCommand, payload, FinanceAction.RecordCompanyCard, result, cancellationToken);
     }
 
