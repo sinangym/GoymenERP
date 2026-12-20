@@ -5,8 +5,9 @@ durum: yayinda
 yetki: -
 kanit: src/backend/GoymenERP.Api/Endpoints/FinanceEndpoints.ExpenseClaims.cs | "/api/v1/finance/expense-claims"
 kanit: src/backend/Modules/Finance/GoymenERP.Modules.Finance.Contracts/ExpenseClaimV1.cs | finance.expense-claims.submit-own
+kanit: src/frontend/goymen-erp-web/src/finance/expenseClaimText.ts | Masraf beyanlarım
 ---
-Finans > Masraf beyanları ekranında çalışan, işletme adına yaptığı harcamayı beyan eder. Beyan bir çalışana bağlıdır ve
+Finans > Masraf beyanlarım ekranında çalışan, işletme adına yaptığı harcamayı beyan eder. Beyan bir çalışana bağlıdır ve
 bir para biriminde girilir. Her satırda masraf kalemi, hat/tesis düzeyindeki masraf merkezi, harcama tarihi, tutar ve
 açıklama bulunur. Bölüm düzeyindeki masraf merkezi satırda seçilemez; bölüm toplamı hatlardan çıkar.
 
