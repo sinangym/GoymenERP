@@ -269,7 +269,8 @@ public sealed class ExpensePaymentPersistenceModelTests
     public void The_record_approval_migration_is_pure_ddl_up_and_its_rollback_refuses_first_while_record_first_rows_exist()
     {
         using var context = Context();
-        Assert.Equal("20261215110653_AddExpensePaymentRecordApproval", context.Database.GetMigrations().Last());
+        // İP-15 AddExpenseClaims follows it; it stays before it.
+        Assert.Equal("20261215110653_AddExpensePaymentRecordApproval", context.Database.GetMigrations().SkipLast(1).Last());
         var migration = new AddExpensePaymentRecordApproval();
 
         Assert.DoesNotContain(migration.UpOperations, operation => operation is SqlOperation);
