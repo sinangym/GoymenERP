@@ -28,7 +28,7 @@ namespace GoymenERP.Accounting.UnitTests;
 /// for a lost race, and asserts one posted journal and one posting's net effect.
 /// </para>
 /// </summary>
-public sealed class NormalJournalDraftApprovalRaceV1Tests
+public sealed partial class NormalJournalDraftApprovalRaceV1Tests
 {
     private static readonly Guid Preparer = Guid.Parse("f1000000-0000-4000-8000-000000000001");
     private static readonly Guid Checker = Guid.Parse("f1000000-0000-4000-8000-000000000002");
@@ -286,7 +286,7 @@ public sealed class NormalJournalDraftApprovalRaceV1Tests
         new HashSet<Guid>());
 
     /// <summary>One company's Accounting database, with an open September period, shared by every request scope.</summary>
-    private sealed class Book
+    private sealed partial class Book
     {
         private readonly InMemoryDatabaseRoot root = new();
         private readonly string database = Guid.NewGuid().ToString("N");
