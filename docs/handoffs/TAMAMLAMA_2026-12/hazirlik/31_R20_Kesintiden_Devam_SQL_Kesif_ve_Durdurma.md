@@ -429,3 +429,4 @@ Sinan'ın kararı: işi kalmayan oturumlar kapatılsın; Orchestration ana koord
 - 19.58 [B] A: S15 P2-1 düzeltildi, yerel commit dfd849c5. Yalnız SalesEndpoints.cs değişti. Api ve IntegrationTests build'leri exit 0; test koşulmadı.
 - 20.03 [İ] Delta incelemesinin okuyabilmesi için dfd849c5'e tek seferlik push onayı verildi (f5585e3f'ten ileri, PR yok).
 - 20.03 [İ] OpenAPI ve OpenApiContractGenerationTests yeniden üretim eki tren oturumuna bildirildi.
+- 20.02 [Ç] Mikro: K1c onaylı ileri push 8a1cb9e9→7525cd88 (PR yok). Orchestration ls-remote ile doğruladı. K1d merge ve P3 turu yerelde başladı.
