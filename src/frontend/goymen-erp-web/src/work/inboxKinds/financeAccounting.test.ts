@@ -37,7 +37,7 @@ describe('WP5 Finance and Accounting inbox kinds', () => {
       if (NO_SCREEN.includes(entry.kind)) expect(entry.capability).toBe(entry.kind.replace('.v1', '.work-decision'))
       else expect(WORK_INBOX_CAPABILITIES).toContain(entry.capability)
     }
-    expect(FINANCE_INBOX_KINDS).toHaveLength(20)
+    expect(FINANCE_INBOX_KINDS).toHaveLength(21)
     expect(ACCOUNTING_INBOX_KINDS).toHaveLength(13)
     expect(inboxModuleText('accounting')).toBe('Muhasebe')
   })

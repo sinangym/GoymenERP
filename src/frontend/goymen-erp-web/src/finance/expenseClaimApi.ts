@@ -12,8 +12,12 @@ import {
   decodeExpenseClaim,
   decodeExpenseClaimChoices,
   decodeExpenseClaimCommand,
+  decodeExpenseClaimDecisionView,
+  expenseClaimDecisionViewPath,
+  type ExpenseClaimDecisionView,
   decodeExpenseClaimList,
   expenseClaimActionPath,
+  type ExpenseClaimAction,
   expenseClaimPath,
   type ChangeExpenseClaimBody,
   type ExpenseClaim,
@@ -34,13 +38,18 @@ export function fetchExpenseClaim(companyId: string, claimId: string, signal?: A
   return readJson(expenseClaimPath(claimId), companyId, decodeExpenseClaim, signal)
 }
 
+/** The approver's read-only view of a waiting claim (no own or manage name needed; approve only). */
+export function fetchExpenseClaimDecisionView(companyId: string, claimId: string, signal?: AbortSignal): Promise<ViewOutcome<ExpenseClaimDecisionView>> {
+  return readJson(expenseClaimDecisionViewPath(claimId), companyId, decodeExpenseClaimDecisionView, signal)
+}
+
 export function saveExpenseClaimDraft(context: CommandContext, body: SaveExpenseClaimBody, signal?: AbortSignal): Promise<CommandOutcome<ExpenseClaim>> {
   return send<ExpenseClaim>('POST', EXPENSE_CLAIM_DRAFTS_PATH, context, body, 200, decodeExpenseClaimCommand, signal)
 }
 
 export function changeExpenseClaim(
   context: CommandContext,
-  action: 'submit' | 'withdraw',
+  action: ExpenseClaimAction,
   body: ChangeExpenseClaimBody,
   signal?: AbortSignal,
 ): Promise<CommandOutcome<ExpenseClaim>> {

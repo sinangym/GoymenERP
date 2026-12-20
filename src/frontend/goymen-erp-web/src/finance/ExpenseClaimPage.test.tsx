@@ -151,7 +151,7 @@ describe('Expense claims — reads', () => {
   it('shows nothing of an off-contract answer', async () => {
     for (const body of [
       { claims: [{ ...summary(), total: '1e3' }] },
-      { claims: [{ ...summary(), status: 'Approved' }] },
+      { claims: [{ ...summary(), status: 'Paid' }] },
       { claims: [summary(), summary()] },
       { claims: [{ ...summary(), extra: 1 }] },
     ]) {
@@ -279,6 +279,26 @@ describe('Expense claims — commands', () => {
     const sent = commands(recorded)
     expect(sent).toHaveLength(2)
     expect(sent[1].headers['Idempotency-Key']).toBe(sent[0].headers['Idempotency-Key'])
+  })
+
+  it('returns a first-approved claim to draft with a reason and the expected version', async () => {
+    const user = userEvent.setup()
+    const recorded = install(FINANCE_CAPABILITY.expenseClaimsOwn, (url, init) => {
+      if (isList(url, init)) return json({ claims: [summary({ status: 'FirstApproved' })] })
+      if (isChoices(url, init)) return json(choices(false))
+      if (isDetail(url, init)) return json(claim({ status: 'FirstApproved', submittedAtUtc: '2026-12-19T10:00:00+00:00' }))
+      if (isAction('return-to-draft')(url, init)) return json(result({ status: 'Draft' }))
+      return undefined
+    })
+    renderAt(FINANCE_ROUTE.expenseClaimsOwn)
+    await user.click(await screen.findByRole('button', { name: `SENT-1: ${T.open}` }))
+    await user.click(await screen.findByRole('radio', { name: T.returnToDraft }))
+    expect(screen.getByText(T.returnToDraftNote)).toBeTruthy()
+    await user.type(screen.getByLabelText(T.returnToDraftReasonLabel), 'SENTETIK matris değişti')
+    await user.click(screen.getByRole('button', { name: T.returnToDraft }))
+    await screen.findByText(T.returnedToDraft)
+    const sent = commands(recorded).find((request) => request.url.endsWith('/return-to-draft'))
+    expect(sent?.body).toEqual({ claimId: CLAIM, expectedVersion: '1', reason: 'SENTETIK matris değişti' })
   })
 
   it('re-reads the claim after a stale refusal', async () => {

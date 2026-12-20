@@ -28,6 +28,16 @@ internal sealed class FinanceExpenseClaimRow : IFinanceTenantRow
     public string? WithdrawnBy { get; set; }
     public DateTimeOffset? WithdrawnAtUtc { get; set; }
     public string? WithdrawReason { get; set; }
+    public string? FirstApprovedBy { get; set; }
+    public DateTimeOffset? FirstApprovedAtUtc { get; set; }
+    public string? ApprovedBy { get; set; }
+    public DateTimeOffset? ApprovedAtUtc { get; set; }
+    public string? RejectedBy { get; set; }
+    public DateTimeOffset? RejectedAtUtc { get; set; }
+    public string? RejectionReason { get; set; }
+    /// <summary>The Settings approval policy the latest decision read (null: none configured, one step).</summary>
+    public Guid? ApprovalPolicyId { get; set; }
+    public long? ApprovalPolicyVersion { get; set; }
 }
 
 /// <summary>One immutable expense line of one claim revision, with the money profile its amount is exact at.</summary>
@@ -69,4 +79,7 @@ internal static class FinanceExpenseClaimStatuses
     public const int Draft = 0;
     public const int Submitted = 1;
     public const int Withdrawn = 2;
+    public const int FirstApproved = 3;
+    public const int Approved = 4;
+    public const int Rejected = 5;
 }

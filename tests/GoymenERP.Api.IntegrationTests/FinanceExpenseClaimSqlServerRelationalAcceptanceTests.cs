@@ -7,6 +7,7 @@ using GoymenERP.Modules.Finance.Contracts;
 using GoymenERP.Modules.Finance.Infrastructure;
 using GoymenERP.Modules.Finance.Infrastructure.Persistence;
 using GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations;
+using GoymenERP.Modules.Finance.Infrastructure.WorkInbox;
 using GoymenERP.Modules.Settings.Application.Contracts.V1;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -18,7 +19,7 @@ namespace GoymenERP.Api.IntegrationTests;
 /// İP-15 (Sinan #1189 7874130749) expense claim on real SQL. Permissions, employees, receipts, cost centers and the money
 /// profile are SENTETIK test inputs (no grant, no real person).
 /// </summary>
-public sealed class FinanceExpenseClaimSqlServerRelationalAcceptanceTests
+public sealed partial class FinanceExpenseClaimSqlServerRelationalAcceptanceTests
 {
     private static readonly Guid Company = TestCompanyIds.CompanyA;
     private static readonly Guid OtherCompany = TestCompanyIds.CompanyB;
@@ -32,6 +33,7 @@ public sealed class FinanceExpenseClaimSqlServerRelationalAcceptanceTests
     private static readonly Guid FinanceUser = Guid.Parse("f3850000-0000-4000-8000-000000000013");
     private static readonly Guid Clerk = Guid.Parse("f3850000-0000-4000-8000-000000000021");
     private static readonly Guid Colleague = Guid.Parse("f3850000-0000-4000-8000-000000000022");
+    private static readonly Guid Driver = Guid.Parse("f3850000-0000-4000-8000-000000000023");
     private static readonly string Own = FinanceExpenseClaimPermissionsV1.SubmitOwn;
     private static readonly string Manage = FinanceExpenseClaimPermissionsV1.Manage;
     private static readonly string Hash = new('a', 64);
@@ -107,7 +109,7 @@ public sealed class FinanceExpenseClaimSqlServerRelationalAcceptanceTests
             Assert.Equal((CommandOutcome.Succeeded, Colleague), (created.Outcome, created.Resource!.EmployeeId));
             Assert.Equal(OtherUser, await run.ScalarAsync<Guid>("SELECT EmployeeUserId FROM finance.ExpenseClaims"));
             var choices = await finance.Service.ChoicesAsync(finance.Context, default);
-            Assert.Equal((ReadOutcome.Found, true, 2, 1), (choices.Outcome, choices.Value!.CanManage, choices.Value.Employees.Count, choices.Value.CostCenters.Count));
+            Assert.Equal((ReadOutcome.Found, true, 3, 1), (choices.Outcome, choices.Value!.CanManage, choices.Value.Employees.Count, choices.Value.CostCenters.Count));
         }
         await using (var clerk = run.Open(ClerkUser, Own))
         {
@@ -276,11 +278,32 @@ public sealed class FinanceExpenseClaimSqlServerRelationalAcceptanceTests
             await using var scope = run.Open(ClerkUser); await scope.Db.Database.MigrateAsync(); return run;
         }
 
+        /// <summary>The Settings approval matrix answer the decision reads (default: not configured, one step).</summary>
+        public SettingsFinanceApprovalPolicyReadV1 Matrix { get; set; } = NotConfigured;
+        public List<DateOnly> AskedDays { get; } = [];
+        /// <summary>The server clock the service reads (null: the system clock).</summary>
+        public DateTimeOffset? Now { get; set; }
+        /// <summary>The Organization user link of the SENTETIK driver employee now (null: not linked).</summary>
+        public Guid? DriverUser { get; set; }
+        /// <summary>False: the Organization owner cannot answer an employee read.</summary>
+        public bool EmployeesAnswer { get; set; } = true;
+
         public Scope Open(Guid actor, string? permission = null, Guid? companyId = null) =>
-            Open(actor, permission is null ? [] : [permission], null, 0, companyId);
+            Open(actor, permission is null ? [] : [permission], ["SENTETIK"], null, 0, companyId);
+
+        public Scope Open(Guid actor, string[] granted, string[] roles, Guid? companyId = null) =>
+            Open(actor, granted, roles, null, 0, companyId);
+
+        /// <summary><paramref name="afterRoles"/>: the roles the grant carries once <paramref name="afterChecks"/> checks were answered.</summary>
+        public Scope OpenWithRolesLater(Guid actor, string[] granted, string[] roles, string[] afterRoles, int afterChecks) =>
+            Open(actor, granted, roles, null, afterChecks, null, afterRoles);
 
         /// <summary><paramref name="after"/>: the names still granted once <paramref name="afterChecks"/> checks were answered.</summary>
-        public Scope Open(Guid actor, string[] granted, string[]? after, int afterChecks, Guid? companyId = null)
+        public Scope Open(Guid actor, string[] granted, string[]? after, int afterChecks, Guid? companyId = null) =>
+            Open(actor, granted, ["SENTETIK"], after, afterChecks, companyId);
+
+        private Scope Open(Guid actor, string[] granted, string[] roles, string[]? after, int afterChecks, Guid? companyId,
+            string[]? afterRoles = null)
         {
             var company = new CompanyContext(); company.Set(companyId ?? Company);
             var collector = new AuditEventCollector(); var user = new User(actor.ToString("D"), company.CompanyId);
@@ -288,12 +311,15 @@ public sealed class FinanceExpenseClaimSqlServerRelationalAcceptanceTests
                 sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", FinanceDbContext.Schema))
                 .AddInterceptors(new AuditSaveChangesInterceptor(collector, company)).Options;
             var db = new FinanceDbContext(options, company);
-            var permissions = new FinancePermissionPort(new Authority(granted, after, afterChecks), company, user);
+            var authority = new Authority(granted, roles, after, afterChecks, afterRoles);
+            var permissions = new FinancePermissionPort(authority, company, user);
             var context = new FinanceContext(company.CompanyId, user.UserId, "SENTETIK-expense-claim", null);
-            var service = new FinanceExpenseClaimServiceV1(db, company, user, permissions, new Employees(), new Receipts(this),
-                new Catalog(), new CostCenters(), new Profiles(company.CompanyId), new CurrencyList(), collector,
-                Correlation(), TimeProvider.System);
-            return new(db, context, service);
+            var service = new FinanceExpenseClaimServiceV1(db, company, user, permissions, new Employees(this), new Receipts(this),
+                new Catalog(), new CostCenters(), new Profiles(company.CompanyId), new Policies(this), new CurrencyList(), collector,
+                Correlation(), new RunClock(this));
+            return new(db, context, service,
+                new FinanceExpenseClaimWorkInboxSourceV1(db, new FinanceWorkInboxFence(company, user, authority), new Employees(this),
+                    new Policies(this), authority));
         }
 
         public async Task<T> ScalarAsync<T>(string sql)
@@ -321,7 +347,8 @@ public sealed class FinanceExpenseClaimSqlServerRelationalAcceptanceTests
         return correlation;
     }
 
-    private sealed record Scope(FinanceDbContext Db, FinanceContext Context, FinanceExpenseClaimServiceV1 Service) : IAsyncDisposable
+    private sealed record Scope(FinanceDbContext Db, FinanceContext Context, FinanceExpenseClaimServiceV1 Service,
+        FinanceExpenseClaimWorkInboxSourceV1 Inbox) : IAsyncDisposable
     { public ValueTask DisposeAsync() => Db.DisposeAsync(); }
 
     private sealed class User(string actor, Guid company) : ICurrentUser
@@ -331,26 +358,52 @@ public sealed class FinanceExpenseClaimSqlServerRelationalAcceptanceTests
         public bool CanAccessCompany(Guid value) => value == company;
     }
 
-    private sealed class Authority(string[] granted, string[]? after, int afterChecks) : IErpAuthorityRevalidationService
+    private static readonly SettingsFinanceApprovalPolicyReadV1 NotConfigured =
+        new(SettingsFinancePolicyReadOutcomeV1.Unavailable, null, [], SettingsFinancePolicyCodesV1.NotConfigured);
+
+    private sealed class RunClock(Run run) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => run.Now ?? System.GetUtcNow();
+    }
+
+    private sealed class Policies(Run run) : ISettingsFinanceApprovalPolicyProviderV1
+    {
+        public Task<SettingsFinanceApprovalPolicyReadV1> GetAsync(Guid companyId, string operationPermission, Guid currencyId,
+            DateOnly businessDate, CancellationToken token = default)
+        {
+            Assert.Equal((FinanceExpenseClaimPermissionsV1.Approve, Currency), (operationPermission, currencyId));
+            run.AskedDays.Add(businessDate);
+            return Task.FromResult(run.Matrix);
+        }
+    }
+
+    private sealed class Authority(string[] granted, string[] roles, string[]? after, int afterChecks, string[]? afterRoles = null)
+        : IErpAuthorityRevalidationService
     {
         private int checks;
 
         public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken token = default)
         {
-            var names = after is not null && checks++ >= afterChecks ? after : granted;
+            var late = (after is not null || afterRoles is not null) && checks++ >= afterChecks;
+            var names = late && after is not null ? after : granted;
+            var held = late && afterRoles is not null ? afterRoles : roles;
             return Task.FromResult(names.Contains(permission)
-                ? new PermissionScope(true, true, new HashSet<string> { "SENTETIK" }, new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>())
+                ? new PermissionScope(true, true, new HashSet<string>(held), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>())
                 : PermissionScope.Denied);
         }
     }
 
-    private sealed class Employees : IFinanceExpenseClaimEmployeePortV1
+    private sealed class Employees(Run run) : IFinanceExpenseClaimEmployeePortV1
     {
-        private static readonly FinanceExpenseClaimEmployeeV1[] All =
-            [new(Clerk, "SENTETIK-1", "SENTETIK Çalışan", ClerkUser, true), new(Colleague, "SENTETIK-2", "SENTETIK İkinci", OtherUser, true)];
+        private FinanceExpenseClaimEmployeeV1[] All =>
+        [
+            new(Clerk, "SENTETIK-1", "SENTETIK Çalışan", ClerkUser, true), new(Colleague, "SENTETIK-2", "SENTETIK İkinci", OtherUser, true),
+            new(Driver, "SENTETIK-3", "SENTETIK Şoför", run.DriverUser, true),
+        ];
 
         public Task<FinanceExpenseClaimEmployeeAnswerV1> GetAsync(Guid companyId, Guid employeeId, CancellationToken token) =>
-            Task.FromResult(companyId == Company && All.SingleOrDefault(x => x.Id == employeeId) is { } found
+            Task.FromResult(!run.EmployeesAnswer ? new FinanceExpenseClaimEmployeeAnswerV1(FinanceExpenseClaimEmployeeOutcomeV1.Unavailable, null)
+                : companyId == Company && All.SingleOrDefault(x => x.Id == employeeId) is { } found
                 ? new FinanceExpenseClaimEmployeeAnswerV1(FinanceExpenseClaimEmployeeOutcomeV1.Found, found)
                 : new FinanceExpenseClaimEmployeeAnswerV1(FinanceExpenseClaimEmployeeOutcomeV1.NotFound, null));
 

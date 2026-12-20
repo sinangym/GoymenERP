@@ -423,9 +423,21 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // İP-15 expense claim (3a-1): +4 SQL facts (lifecycle + Down guard 52614, own/manage, refusals, idempotency),
                 // ordinal-sorted; actual SQL run locally (919ab6da -> dec07581).
                 // İP-15 #1500 review: +3 SQL facts and +2 real-host HTTP facts, ordinal-sorted; actual SQL run locally (dec07581 -> 14ee3a75).
-                // İP-15 #1500 CI: the two HTTP SQL facts' class renamed to FinanceExpenseClaimHttpSqlServerRelationalAcceptanceTests
-                // (the broad discovery's class rule), ordinal-sorted (14ee3a75 -> b561abd0).
-                "b561abd07829d0564721b2432985806c2d01f1d80bf70cf3ec5a3c6f082602db",
+                // İP-15 expense claim decision (3a-2): +2 SQL facts (maker≠checker + Down guard 52615, matrix steps), ordinal-sorted;
+                // actual SQL run locally (14ee3a75 -> a747ba82).
+                // İP-15 3a-2 review: +1 SQL fact (second step waits when its recorded matrix ended or changed), ordinal-sorted;
+                // actual SQL run locally (a747ba82 -> f9192542).
+                // İP-15 #1500 CI: the HTTP SQL facts' class renamed for the broad discovery; 3a-2 K3 reviews: +3 SQL facts
+                // (first step any holder / second-step rejection by rule role / inclusive threshold, relinked employee user
+                // and inbox, concurrent approvals), ordinal-sorted; actual SQL run locally (f9192542 -> 79db7466).
+                // İP-15 return to draft (Sinan, 20 December): +1 SQL fact, ordinal-sorted; actual SQL run locally
+                // (79db7466 -> 526ff4d9).
+                // İP-15 3a-2 K3 P2: +1 SQL fact (late rule role), ordinal-sorted; actual SQL run locally (526ff4d9 -> 2deee375).
+                // İP-15 return-to-draft K3 reviews and the approver view: +5 SQL facts, ordinal-sorted; actual SQL run locally
+                // (2deee375 -> 7a9dd0c3).
+                // İP-15 3a-2 4c167ae reviews: +2 SQL facts, ordinal-sorted; actual SQL run locally (7a9dd0c3 -> 6f8fa430).
+                // İP-15 S19: +1 SQL fact (Istanbul spending day), ordinal-sorted; actual SQL run locally (6f8fa430 -> 3ccb5e9a).
+                "3ccb5e9ab83ba8cdefdd34465ec63933102baf4109371fe6ad85c9ad1493b7d2",
 
             // identity
             // SY-01/SY-02: +2 IdentityAccessViewSqlServerRelationalAcceptanceTests facts (b159330c… -> a521143a…).
@@ -1221,7 +1233,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
             // E-35 #1414 review: comment-only (the rejection's row holds the rejecter and reason) (ddbe0b6e -> f2c95a6f).
             // İP-15 expense claim (3a-1): ConfigureExpenseClaims call, GuardExpenseClaims call and the claim's allowed fields in
             // the immutability guard (f2c95a6f -> 65d9f46a).
-            "65d9f46a82d8a21f8793fd57800326b0461631ea346ac864ae4ba6dc91f4356d",
+            // İP-15 3a-2: the claim's decision fields in the immutability guard's allowed list (65d9f46a -> 85a9d789).
+            "85a9d789727248884f59e9ff67427639824fa223f9ca7c75c306ada13ec1a2fb",
             // ACC-3 (#298): company-scoped like Organization; every tenant row and AuditEvent
             // carries the CompanyId filter. A standard entry, not an exception.
             // Re-measured for ACC-V0a: the ADR-011 command log (Commands) is mapped here, company-scoped with the
@@ -1848,7 +1861,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // tren-8 combined tree (FinanceSales closure source): re-fingerprinted on the train head (13532be0 -> b3e2565f).
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinancePartyBalanceTransferServiceV1.cs"] = new("b3e2565f13a9056a4fdc8a443473b267cdf262c08833e28c845ed06172a4d242", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // İP-15 expense claim: native owner target-typed DTO sites only; no executable direct database API.
-                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceExpenseClaimServiceV1.cs"] = new("7fbeccb172d26f7d42a0095866a9fbd52031a92410e32f0eddd43c63719fd612", new Dictionary<string, int>(StringComparer.Ordinal)),
+                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceExpenseClaimServiceV1.cs"] = new("b97d59fd68e8432cc2dbaefc4ccb1a10c7ee718d79ab6d4f8d42210868e6313d", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
                 ["src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/WorkInbox/AccountingPeriodReopeningWorkInboxSourceV1.cs"] = new("aabfa1f71cb325b3f669c3754b0cdf2022a8d5aa172dbfc05ff6b60e7e21f1a3", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
@@ -2721,7 +2734,10 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // tren-8 combined tree (FinanceModuleExtensions): re-fingerprinted on the train head (dd1a498e -> 0ee08b30).
                         // tren-9 combined tree (FinanceModuleExtensions, #1307/#1317/#1325/#1326/#1333): re-fingerprinted on the train head (0ee08b30 -> 7d2e45ae).
                         // E-35 Onaylarım: registers FinanceCashReceiptWorkInboxSourceV1; no database API added (5f03863d -> 566b7e2e).
-                        "566b7e2ebe072dbd87c3d7ea4f09306384a94b146318dc3ec090051d3efdcc48",
+                        // İP-15: registers the expense claim service, Work inbox source and its ports on top of the base's
+                        // expense payment record-first registrations; no database API added, re-derived with guard_fingerprint.py
+                        // on this tree (566b7e2e -> 5b070e1c).
+                        "5b070e1c3c4397dbdf038fca228ac009e966440d7f2f5ff3836f2fa31debb486",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["EnsureCreatedAsync"] = 1,
@@ -7415,6 +7431,10 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // instrument exists, then restores the previous check text (forward fix). One SQL call, no data rewrite.
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261214113014_AddReopenedReceivableInstrumentSettlement.cs"] =
                     new("e5e2726135e9e4bda9d7a962f46abfb688fb5de0d59b8229878fefba860b29c5", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
+                // İP-15 3a-2: the claim decision columns and checks; the Down refuses (52615, used by no other migration) while a
+                // decision exists (forward fix). Up is pure DDL.
+                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261220111830_AddExpenseClaimApproval.cs"] =
+                    new("c24d7dfb556ed779ef596fffb1c512851767ad36ee5d05fb66bc137a9d7e9ff4", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // İP-15 (Sinan #1189 7874130749): expense claims, lines and command receipts; the Down refuses (52614, used by no
                 // other migration) while a claim or a command receipt exists (forward fix). Up is pure DDL.
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261220093237_AddExpenseClaims.cs"] =

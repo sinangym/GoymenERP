@@ -23,7 +23,10 @@ export function expenseClaimPath(claimId: string): string {
   return `${EXPENSE_CLAIMS_PATH}/${encodeURIComponent(claimId)}`
 }
 
-export function expenseClaimActionPath(claimId: string, action: 'submit' | 'withdraw'): string {
+/** The claim's state commands; `return-to-draft` (Sinan, 20 December) re-opens a waiting claim so it is resubmitted. */
+export type ExpenseClaimAction = 'submit' | 'withdraw' | 'return-to-draft'
+
+export function expenseClaimActionPath(claimId: string, action: ExpenseClaimAction): string {
   return `${expenseClaimPath(claimId)}/${action}`
 }
 
@@ -34,12 +37,16 @@ export const EXPENSE_CLAIM_PROBLEM = {
   expenseItemInvalid: 'finance_expense_claim_expense_item_invalid',
   costCenterInvalid: 'finance_expense_claim_cost_center_invalid',
   moneyProfileUnavailable: 'finance_expense_claim_money_profile_unavailable',
+  spentOnFuture: 'finance_expense_claim_spent_on_future',
   amountScaleInvalid: 'finance_expense_claim_amount_scale_invalid',
   receiptRequired: 'finance_expense_claim_receipt_required',
   receiptInvalid: 'finance_expense_claim_receipt_invalid',
   receiptReused: 'finance_expense_claim_receipt_reused',
   statusInvalid: 'finance_expense_claim_status_invalid',
   notFound: 'finance_expense_claim_not_found',
+  deciderExcluded: 'finance_expense_claim_decider_excluded',
+  approverRoleMismatch: 'finance_expense_claim_approver_role_mismatch',
+  secondStepUnverifiable: 'finance_expense_claim_second_step_unverifiable',
   unavailable: 'finance_expense_claim_unavailable',
 } as const
 
@@ -52,7 +59,7 @@ export const EXPENSE_CLAIM_INPUT = {
   reasonMaximumLength: 1000,
 } as const
 
-export type ExpenseClaimStatus = 'Draft' | 'Submitted' | 'Withdrawn'
+export type ExpenseClaimStatus = 'Draft' | 'Submitted' | 'Withdrawn' | 'FirstApproved' | 'Approved' | 'Rejected'
 
 export interface ExpenseClaimReceipt {
   readonly documentId: string
@@ -136,7 +143,7 @@ export interface ChangeExpenseClaimBody {
   readonly reason: string
 }
 
-const STATUSES: readonly ExpenseClaimStatus[] = ['Draft', 'Submitted', 'Withdrawn']
+const STATUSES: readonly ExpenseClaimStatus[] = ['Draft', 'Submitted', 'Withdrawn', 'FirstApproved', 'Approved', 'Rejected']
 const POSITIVE_VERSION = /^[1-9][0-9]*$/
 const AMOUNT = /^[0-9]+(\.[0-9]+)?$/
 const DATE = /^\d{4}-\d{2}-\d{2}$/
@@ -300,6 +307,30 @@ export function decodeExpenseClaimChoices(raw: unknown): ExpenseClaimChoices | n
   const currencies = decodeChoiceList(raw.currencies)
   if (employees === null || expenseItems === null || costCenters === null || currencies === null) return null
   return { canManage: raw.canManage, employees, expenseItems, costCenters, currencies }
+}
+
+/**
+ * Sinan, 20 December 15.15: the approver's read-only view of a claim waiting for their decision — the claim and the names
+ * of only the expense items and cost centers its lines carry.
+ */
+export type ExpenseClaimDecisionView = {
+  readonly claim: ExpenseClaim
+  readonly expenseItems: readonly ExpenseClaimChoice[]
+  readonly costCenters: readonly ExpenseClaimChoice[]
+}
+
+export function expenseClaimDecisionViewPath(claimId: string): string {
+  return `${expenseClaimPath(claimId)}/decision-view`
+}
+
+export function decodeExpenseClaimDecisionView(raw: unknown): ExpenseClaimDecisionView | null {
+  if (!isRecord(raw) || !hasExactKeys(raw, ['claim', 'expenseItems', 'costCenters'])) return null
+  const claim = decodeExpenseClaim(raw.claim)
+  const expenseItems = decodeChoiceList(raw.expenseItems)
+  const costCenters = decodeChoiceList(raw.costCenters)
+  if (claim === null || expenseItems === null || costCenters === null) return null
+  if (claim.status !== 'Submitted' && claim.status !== 'FirstApproved') return null
+  return { claim, expenseItems, costCenters }
 }
 
 /** The 200 command answer: the claim as stored (the replay answers the first attempt's claim). */

@@ -3132,6 +3132,20 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid?>("ApprovalPolicyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long?>("ApprovalPolicyVersion")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset?>("ApprovedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("ApprovedBy")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
                     b.Property<Guid>("CompanyId")
                         .HasColumnType("uniqueidentifier");
 
@@ -3148,6 +3162,14 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
 
                     b.Property<Guid?>("EmployeeUserId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("FirstApprovedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("FirstApprovedBy")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)")
+                        .UseCollation("Latin1_General_100_BIN2");
 
                     b.Property<DateTimeOffset>("LastSavedAtUtc")
                         .HasColumnType("datetimeoffset");
@@ -3169,6 +3191,18 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                         .HasMaxLength(128)
                         .HasColumnType("nvarchar(128)")
                         .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<DateTimeOffset?>("RejectedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("RejectedBy")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("RejectionReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
 
                     b.Property<int>("Status")
                         .HasColumnType("int");
@@ -3211,11 +3245,19 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
 
                     b.ToTable("ExpenseClaims", "finance", t =>
                         {
+                            t.HasCheckConstraint("CK_ExpenseClaims_ApprovalPolicy", "([ApprovalPolicyId] IS NULL AND [ApprovalPolicyVersion] IS NULL) OR ([ApprovalPolicyId] IS NOT NULL AND [ApprovalPolicyVersion] IS NOT NULL AND [ApprovalPolicyVersion] >= 1)");
+
+                            t.HasCheckConstraint("CK_ExpenseClaims_Approved", "([Status] = 4 AND [ApprovedBy] IS NOT NULL AND [ApprovedAtUtc] IS NOT NULL) OR ([Status] <> 4 AND [ApprovedBy] IS NULL AND [ApprovedAtUtc] IS NULL)");
+
+                            t.HasCheckConstraint("CK_ExpenseClaims_FirstApproved", "([Status] IN (3, 4, 5, 2) AND [FirstApprovedBy] IS NOT NULL AND [FirstApprovedAtUtc] IS NOT NULL) OR ([FirstApprovedBy] IS NULL AND [FirstApprovedAtUtc] IS NULL AND [Status] <> 3)");
+
                             t.HasCheckConstraint("CK_ExpenseClaims_Identity", "[Id] <> '00000000-0000-0000-0000-000000000000' AND [CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [EmployeeId] <> '00000000-0000-0000-0000-000000000000' AND [CurrencyId] <> '00000000-0000-0000-0000-000000000000' AND ([EmployeeUserId] IS NULL OR [EmployeeUserId] <> '00000000-0000-0000-0000-000000000000')");
 
-                            t.HasCheckConstraint("CK_ExpenseClaims_Status", "[Status] IN (0, 1, 2)");
+                            t.HasCheckConstraint("CK_ExpenseClaims_Rejected", "([Status] = 5 AND [RejectedBy] IS NOT NULL AND [RejectedAtUtc] IS NOT NULL AND [RejectionReason] IS NOT NULL AND LEN(LTRIM(RTRIM([RejectionReason]))) > 0) OR ([Status] <> 5 AND [RejectedBy] IS NULL AND [RejectedAtUtc] IS NULL AND [RejectionReason] IS NULL)");
 
-                            t.HasCheckConstraint("CK_ExpenseClaims_Submitted", "([Status] = 0 AND [SubmittedBy] IS NULL AND [SubmittedAtUtc] IS NULL) OR ([Status] = 1 AND [SubmittedBy] IS NOT NULL AND [SubmittedAtUtc] IS NOT NULL) OR [Status] = 2");
+                            t.HasCheckConstraint("CK_ExpenseClaims_Status", "[Status] IN (0, 1, 2, 3, 4, 5)");
+
+                            t.HasCheckConstraint("CK_ExpenseClaims_Submitted", "([Status] = 0 AND [SubmittedBy] IS NULL AND [SubmittedAtUtc] IS NULL) OR ([Status] IN (1, 3, 4, 5) AND [SubmittedBy] IS NOT NULL AND [SubmittedAtUtc] IS NOT NULL) OR [Status] = 2");
 
                             t.HasCheckConstraint("CK_ExpenseClaims_Text", "LEN([TotalText]) > 0 AND LEN([PreparedBy]) > 0 AND LEN([LastSavedBy]) > 0 AND LEN(LTRIM(RTRIM([Description]))) > 0");
 

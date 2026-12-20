@@ -22,7 +22,9 @@ uc-nokta,POST /api/v1/organization/employees/{employeeId}/versions,RK-ORGANIZASY
 uc-nokta,GET /api/v1/finance/expense-claims,RK-FINANS-MASRAF-BEYANI,-
 uc-nokta,GET /api/v1/finance/expense-claims/choices,RK-FINANS-MASRAF-BEYANI,-
 uc-nokta,GET /api/v1/finance/expense-claims/{claimId},RK-FINANS-MASRAF-BEYANI,-
+uc-nokta,GET /api/v1/finance/expense-claims/{claimId}/decision-view,RK-FINANS-MASRAF-BEYANI,-
 uc-nokta,POST /api/v1/finance/expense-claims/drafts,RK-FINANS-MASRAF-BEYANI,-
 uc-nokta,POST /api/v1/finance/expense-claims/{claimId}/submit,RK-FINANS-MASRAF-BEYANI,-
 uc-nokta,POST /api/v1/finance/expense-claims/{claimId}/withdraw,RK-FINANS-MASRAF-BEYANI,-
+uc-nokta,POST /api/v1/finance/expense-claims/{claimId}/return-to-draft,RK-FINANS-MASRAF-BEYANI,-
 ekran,finance/ExpenseClaimPage.tsx,RK-FINANS-MASRAF-BEYANI,-

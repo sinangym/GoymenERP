@@ -41,8 +41,10 @@ public static class FinanceExpenseClaimLimitsV1
 }
 
 /// <summary>
-/// The states of a claim in this slice. A draft is revised freely by its enterer; a submitted claim waits for its decision
-/// and changes no more; a draft or a submitted claim not yet decided can be withdrawn (it is kept, never deleted).
+/// The states of a claim. A draft is revised freely by its enterer; a submitted claim waits for its first decision and
+/// changes no more. <c>FirstApproved</c>: the Settings approval matrix asks for a second step and the first approval is in.
+/// <c>Approved</c>: ready for payment ("ödemeye hazır"). <c>Rejected</c>: refused with a reason (terminal). A draft, a
+/// submitted or a first-approved claim can be withdrawn (it is kept, never deleted).
 /// </summary>
 [JsonConverter(typeof(JsonStringEnumConverter<FinanceExpenseClaimStatusV1>))]
 public enum FinanceExpenseClaimStatusV1
@@ -50,6 +52,9 @@ public enum FinanceExpenseClaimStatusV1
     Draft,
     Submitted,
     Withdrawn,
+    FirstApproved,
+    Approved,
+    Rejected,
 }
 
 /// <summary>Published problem codes of the expense claim routes.</summary>
@@ -61,6 +66,11 @@ public static class FinanceExpenseClaimCodesV1
     public const string ExpenseItemInvalid = "finance_expense_claim_expense_item_invalid";
     public const string CostCenterInvalid = "finance_expense_claim_cost_center_invalid";
     public const string MoneyProfileUnavailable = "finance_expense_claim_money_profile_unavailable";
+    /// <summary>
+    /// A line's spending date is after today's company business day (Europe/Istanbul); Sinan kararı, 20 Aralık 2026,
+    /// KARARLAR.md eki ~17.47 UTC (S19 = a).
+    /// </summary>
+    public const string SpentOnFuture = "finance_expense_claim_spent_on_future";
     public const string AmountScaleInvalid = "finance_expense_claim_amount_scale_invalid";
     public const string ReceiptRequired = "finance_expense_claim_receipt_required";
     public const string ReceiptInvalid = "finance_expense_claim_receipt_invalid";
@@ -71,6 +81,16 @@ public static class FinanceExpenseClaimCodesV1
     public const string ReceiptReused = "finance_expense_claim_receipt_reused";
     public const string StatusInvalid = "finance_expense_claim_status_invalid";
     public const string NotFound = "finance_expense_claim_not_found";
+    /// <summary>The decider is the claim's employee, its enterer, a reviser, its submitter or the first approver.</summary>
+    public const string DeciderExcluded = "finance_expense_claim_decider_excluded";
+    /// <summary>The Settings approval matrix names other roles for this step than the decider's approval grant carries.</summary>
+    public const string ApproverRoleMismatch = "finance_expense_claim_approver_role_mismatch";
+    /// <summary>
+    /// A first-approved claim whose second step can no longer be verified: the Settings matrix of its submission day is no
+    /// longer the one the first approval recorded (ended, replaced or re-versioned), or no longer asks for the second step.
+    /// The claim waits first-approved; nothing is guessed (no fallback to one step or to another matrix).
+    /// </summary>
+    public const string SecondStepUnverifiable = "finance_expense_claim_second_step_unverifiable";
     public const string Unavailable = "finance_expense_claim_unavailable";
 }
 
@@ -106,6 +126,11 @@ public sealed record SaveFinanceExpenseClaimDraftV1(
 
 /// <summary>Submits a draft (every line needs its receipt) or withdraws a draft / undecided claim, against its version.</summary>
 public sealed record ChangeFinanceExpenseClaimStateV1(Guid ClaimId, string ExpectedVersion, string Reason);
+
+/// <summary>
+/// One decision on a submitted or first-approved claim (Onaylarım). An approval carries no reason; a rejection carries one.
+/// </summary>
+public sealed record DecideFinanceExpenseClaimV1(Guid ClaimId, string ExpectedVersion, bool Approve, string? Reason);
 
 public sealed record FinanceExpenseClaimLineViewV1(
     int LineNo,
@@ -151,6 +176,16 @@ public sealed record FinanceExpenseClaimListViewV1(IReadOnlyList<FinanceExpenseC
 public sealed record FinanceExpenseClaimChoiceV1(Guid Id, string Code, string Name);
 
 /// <summary>
+/// Sinan, #1189 via the orchestrator (20 December, about 15.15 UTC): the approver sees the lines and receipts of the claim
+/// they will decide, read-only. <c>ExpenseItems</c> and <c>CostCenters</c> name only what the lines carry (an entry the
+/// owner no longer lists is left out; the screen then shows the identity).
+/// </summary>
+public sealed record FinanceExpenseClaimDecisionViewV1(
+    FinanceExpenseClaimViewV1 Claim,
+    IReadOnlyList<FinanceExpenseClaimChoiceV1> ExpenseItems,
+    IReadOnlyList<FinanceExpenseClaimChoiceV1> CostCenters);
+
+/// <summary>
 /// What the entry screen may offer. <c>Employees</c>: every active employee for <see cref="FinanceExpenseClaimPermissionsV1.Manage"/>,
 /// otherwise only the caller's own linked employee (empty when the caller has none). <c>CostCenters</c>: active line/plant
 /// cost centers only. <c>Currencies</c>: the Settings money currencies; a profile is still required per currency and date.
@@ -181,6 +216,14 @@ public interface IFinanceExpenseClaimServiceV1
     Task<FinanceExpenseClaimReadResultV1<FinanceExpenseClaimListViewV1>> ListAsync(FinanceContext context,
         CancellationToken cancellationToken);
 
+    /// <summary>
+    /// The approver's read-only view (Sinan, 20 December 15.15): only under a fresh <see cref="FinanceExpenseClaimPermissionsV1.Approve"/>
+    /// measurement (re-measured before the answer), only for a claim of the caller's company that waits for a decision
+    /// (Submitted or FirstApproved; any other state is NotFound), and never for a person who may not decide it. No write.
+    /// </summary>
+    Task<FinanceExpenseClaimReadResultV1<FinanceExpenseClaimDecisionViewV1>> GetForDecisionAsync(FinanceContext context,
+        Guid claimId, CancellationToken cancellationToken);
+
     Task<FinanceExpenseClaimReadResultV1<FinanceExpenseClaimViewV1>> GetAsync(FinanceContext context, Guid claimId,
         CancellationToken cancellationToken);
 
@@ -195,6 +238,25 @@ public interface IFinanceExpenseClaimServiceV1
 
     Task<FinanceExpenseClaimCommandResultV1> WithdrawAsync(FinanceContext context, CommandMetadata metadata,
         ChangeFinanceExpenseClaimStateV1 request, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Sinan, #1189 via the orchestrator (20 December, "Taslağa döndür"): the claim's owner or a manager (the same reach as
+    /// withdraw) returns a Submitted or FirstApproved claim to Draft with a reason. Its submission and first approval
+    /// (approver and the recorded matrix) are cleared, so the claim is revised or resubmitted under the matrix of its new
+    /// submission day and the approval starts over; the history (command receipts, audit events, revisers) is kept and its
+    /// receipts stay on the claim (the receipt lock does not loosen). Withdraw remains the closing step.
+    /// </summary>
+    Task<FinanceExpenseClaimCommandResultV1> ReturnToDraftAsync(FinanceContext context, CommandMetadata metadata,
+        ChangeFinanceExpenseClaimStateV1 request, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Approves or rejects a waiting claim under <see cref="FinanceExpenseClaimPermissionsV1.Approve"/> (Sinan 7874130749). The
+    /// decider is never the claim's employee user, its enterer, a reviser, its submitter or (second step) the first
+    /// approver. The second step and the roles of each step come from the Settings approval matrix; an unconfigured matrix
+    /// means one step.
+    /// </summary>
+    Task<FinanceExpenseClaimCommandResultV1> DecideAsync(FinanceContext context, CommandMetadata metadata,
+        DecideFinanceExpenseClaimV1 request, CancellationToken cancellationToken);
 }
 
 /// <summary>One employee as Finance sees it through the Organization owner (minimal data).</summary>

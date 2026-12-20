@@ -79,7 +79,8 @@ internal static class ShellCapabilityRegistryAuthorities
     // İP-15: Settings 1.24 adds the fixed asset class list screen; re-derived in place.
     // İP-15: Organization 1.7 adds the fixed asset card screen; re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // NOTE İP-15 3a-1: Finance 1.39 adds the two expense claim routes; row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
-    internal const string FullNormalHostWithSettingsAndPaintMemberships = "sha256:sIN_WsgkMmzMsjkRWOX48-9Ck6p2TxuL2FIReQhtRZg";
+    // NOTE İP-15 3a-2: Finance 1.40 adds the expense claim Onaylarım purpose; row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+    internal const string FullNormalHostWithSettingsAndPaintMemberships = "sha256:ddm6-3Qvvk7szzVCZPo4xpjq4UXYkdZ1eAn_TbkOGKs";
     // WP9: the actual host adds Work 1.0 (work.tasks.mine route + work.tasks.assign control); produced by
     // ShellCapabilityRegistry.ComputeCandidateRevision over the actual providers.
     // WP2: Work 1.1 adds the work.approvals.follow-up route; re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
@@ -92,7 +93,8 @@ internal static class ShellCapabilityRegistryAuthorities
     // İP-15: Settings 1.24 adds the fixed asset class list screen; re-derived in place.
     // İP-15: Organization 1.7 adds the fixed asset card screen; re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // NOTE İP-15 3a-1: Finance 1.39 adds the two expense claim routes; row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
-    internal const string FullNormalHostWithSettingsPaintMembershipsAndWork = "sha256:sab5P8e8WwhSG8lXc7NNHSxVTRjgvL2BLSLWU5wmldk";
+    // NOTE İP-15 3a-2: Finance 1.40 adds the expense claim Onaylarım purpose; row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+    internal const string FullNormalHostWithSettingsPaintMembershipsAndWork = "sha256:uJG-1A5bmTDpHPuwSwKkj2tKuDoLsxy8FEKGH546trY";
     // Tren-1 wave 7: Settings 1.11 and Inventory 1.9; active authority rows re-derived in place
     // by ShellCapabilityRegistry.ComputeCandidateRevision over actual providers; historical rows preserved.
     // Tren-1 wave 6: Manufacturing 1.11, Inventory 1.8, Identity 1.2 and Settings 1.9; active authority rows
@@ -266,8 +268,9 @@ internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13
     // FNS-D208/D210: Finance 1.38 adds the recorded expense payment Onaylarım purpose (finance.recorded-expense-payment.work-decision, finance.expense-payment.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
 // İP-15: Organization 1.7 adds the fixed asset card screen; re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
 // NOTE İP-15 3a-1: Finance 1.39 adds the two expense claim routes; row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+// NOTE İP-15 3a-2: Finance 1.40 adds the expense claim Onaylarım purpose; row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
 internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13ProductV12PublishedSalesV15AndPublishedFinanceV15 =
-        "sha256:2OCRm2uo_GGW1dR2UKHElS9B5nZ-XiTDhytxwN5Xy00";
+        "sha256:vMxB479D72j-EU11BjkJD3w1FVtSjt830K6Iye2tml4";
 
     // FIN-UI-1c: ... + Manufacturing 1.0 staged: the normal host (C+O+P+S(published)+F(published)+M(staged)).
     // Computed by the ComputeRevision reproduction and, independently, by ORG (DATA ONLY); pinned by test.
@@ -334,8 +337,9 @@ internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13
     // FNS-D208/D210: Finance 1.38 adds the recorded expense payment Onaylarım purpose (finance.recorded-expense-payment.work-decision, finance.expense-payment.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
 // İP-15: Organization 1.7 adds the fixed asset card screen; re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
 // NOTE İP-15 3a-1: Finance 1.39 adds the two expense claim routes; row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+// NOTE İP-15 3a-2: Finance 1.40 adds the expense claim Onaylarım purpose; row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
 internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13ProductV12PublishedSalesV15PublishedFinanceV15AndPublishedManufacturingV15 =
-        "sha256:htyU-Ousi-U-A5XtZLvaLf9hiBrKbapXWZEWnjec10I";
+        "sha256:kDhx0hi8h_TBsOJf0bw0lei5XmXLzcg-oZoTH4fn6Ks";
 
     // LOG-PUBLISH: ... + Logistics 1.1 PUBLISHED (the loading-instruction routes plus shipment/delivery actions,
     // master v3 §27.8): the normal host (C+O+P+S(published)+F(published)+M(published)+L(published)). Computed by
@@ -623,8 +627,9 @@ internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13
     // FNS-D208/D210: Finance 1.38 adds the recorded expense payment Onaylarım purpose (finance.recorded-expense-payment.work-decision, finance.expense-payment.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
 // İP-15: Organization 1.7 adds the fixed asset card screen; re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
 // NOTE İP-15 3a-1: Finance 1.39 adds the two expense claim routes; row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+// NOTE İP-15 3a-2: Finance 1.40 adds the expense claim Onaylarım purpose; row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
 internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13ProductV12PublishedSalesV21PublishedFinanceV15PublishedManufacturingV15AndPublishedLogisticsV13 =
-        "sha256:tn8CrnwCAonxnjua0FNZeB4LbOYR4H0LKfRTHFwkLhE";
+        "sha256:mWFJoYuIwBt-QEnA4ezEyKXd5z8ATdlLCQyAnGbAM5I";
     // API-04 merged over UI-80: Sales 1.12 (the header-revision control of the S-04 detail beside the 1.11 reports screen)
     // re-derived this live row IN PLACE by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:").
     // SAT-D30: Sales 1.14 (the over-delivery approval control of the S-04 detail, beside 1.13 user closure) re-derived this row
@@ -659,8 +664,9 @@ internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13
     // FNS-D208/D210: Finance 1.38 adds the recorded expense payment Onaylarım purpose (finance.recorded-expense-payment.work-decision, finance.expense-payment.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
 // İP-15: Organization 1.7 adds the fixed asset card screen; re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
 // NOTE İP-15 3a-1: Finance 1.39 adds the two expense claim routes; row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+// NOTE İP-15 3a-2: Finance 1.40 adds the expense claim Onaylarım purpose; row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
 internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13ProductV12PublishedSalesV21PublishedFinanceV15PublishedManufacturingV15PublishedLogisticsV13AndPublishedPurchasingV14 =
-        "sha256:-t1FweqQP3DFsvPoO2e1UYt7ycgVyYpJIjFZzD6sG_4";
+        "sha256:otP2JiJKr-my1TsqjFMgSm771XmttJz_Q5PaYOTX04k";
     // API-04 merged over UI-80: Sales 1.12 (the header-revision control of the S-04 detail beside the 1.11 reports screen)
     // re-derived this live row IN PLACE by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:").
     // SAT-D30: Sales 1.14 (the over-delivery approval control of the S-04 detail, beside 1.13 user closure) re-derived this row
@@ -695,8 +701,9 @@ internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13
     // FNS-D208/D210: Finance 1.38 adds the recorded expense payment Onaylarım purpose (finance.recorded-expense-payment.work-decision, finance.expense-payment.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
 // İP-15: Organization 1.7 adds the fixed asset card screen; re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
 // NOTE İP-15 3a-1: Finance 1.39 adds the two expense claim routes; row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+// NOTE İP-15 3a-2: Finance 1.40 adds the expense claim Onaylarım purpose; row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
 internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13ProductV12PublishedSalesV21PublishedFinanceV15PublishedManufacturingV15PublishedLogisticsV13PublishedPurchasingV14AndPublishedAccountingV13 =
-        "sha256:2_fFxnGRJf26A9MItM9Vvt7BPnB2URNUa8H38Q9Qk-o";
+        "sha256:PpMk54VYT30hhuNowXWZwQn3-mys1l8EXz0SkJ5rtXk";
     // API-04 merged over UI-80: Sales 1.12 (the header-revision control of the S-04 detail beside the 1.11 reports screen)
     // re-derived this live row IN PLACE by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:").
     // SAT-D30: Sales 1.14 (the over-delivery approval control of the S-04 detail, beside 1.13 user closure) re-derived this row
@@ -731,8 +738,9 @@ internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13
     // FNS-D208/D210: Finance 1.38 adds the recorded expense payment Onaylarım purpose (finance.recorded-expense-payment.work-decision, finance.expense-payment.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
 // İP-15: Organization 1.7 adds the fixed asset card screen; re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
 // NOTE İP-15 3a-1: Finance 1.39 adds the two expense claim routes; row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+// NOTE İP-15 3a-2: Finance 1.40 adds the expense claim Onaylarım purpose; row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
 internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13ProductV12PublishedSalesV21PublishedFinanceV15PublishedManufacturingV15PublishedLogisticsV13PublishedPurchasingV14PublishedAccountingV13AndPublishedInventoryV17 =
-        "sha256:YO8QRwkMG9PU2GbSoWaREIOihlUuPPV9_UIYkP5BnZM";
+        "sha256:uXQpliYtypbX2nq7FhCNT-ltheqM61HASzjQBG9bDh4";
     // API-04 merged over UI-80: Sales 1.12 (the header-revision control of the S-04 detail beside the 1.11 reports screen)
     // re-derived this live row IN PLACE by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:").
     // SAT-D30: Sales 1.14 (the over-delivery approval control of the S-04 detail, beside 1.13 user closure) re-derived this row
@@ -770,8 +778,9 @@ internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13
     // FNS-D208/D210: Finance 1.38 adds the recorded expense payment Onaylarım purpose (finance.recorded-expense-payment.work-decision, finance.expense-payment.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
 // İP-15: Organization 1.7 adds the fixed asset card screen; re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
 // NOTE İP-15 3a-1: Finance 1.39 adds the two expense claim routes; row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+// NOTE İP-15 3a-2: Finance 1.40 adds the expense claim Onaylarım purpose; row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
 internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13ProductV12PublishedSalesV21PublishedFinanceV15PublishedManufacturingV15PublishedLogisticsV13PublishedPurchasingV14PublishedAccountingV13PublishedInventoryV17AndPublishedIdentityV10 =
-        "sha256:gayLZ20KVoVgmrBKpKmLONryKDfzEUSNgeAvv1ZQmP0";
+        "sha256:ezJQ3dETNyM88a_o4eiz8Ao3xYMUwUpujieNe-e8CwY";
     // API-04 merged over UI-80: Sales 1.12 (the header-revision control of the S-04 detail beside the 1.11 reports screen)
     // re-derived this live row IN PLACE by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:").
     // SAT-D30: Sales 1.14 (the over-delivery approval control of the S-04 detail, beside 1.13 user closure) re-derived this row
@@ -809,8 +818,9 @@ internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13
     // FNS-D208/D210: Finance 1.38 adds the recorded expense payment Onaylarım purpose (finance.recorded-expense-payment.work-decision, finance.expense-payment.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
 // İP-15: Organization 1.7 adds the fixed asset card screen; re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
 // NOTE İP-15 3a-1: Finance 1.39 adds the two expense claim routes; row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+// NOTE İP-15 3a-2: Finance 1.40 adds the expense claim Onaylarım purpose; row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
 internal const string FullNormalHostWithProductPriceListsAndSalesReports =
-        "sha256:_Lvq1thTi-ZcXKnTMlN2AA7uiaYZYQEqzw4ZsWra0Jk";
+        "sha256:eoiwtf9w6Dyxir-BWW17Q8i691_X9tlQ6eTbUWSav9U";
     internal const string FullNormalHostWithProductPriceListsSalesReportsAndSettingsV10 =
         "sha256:CosLQ4Vlzw2OXN6VA89loeIwQJUX0gJR2KITZaVuNMs";
     // Merged over MOD-03 (#866, Settings 1.1): the full normal host with Sales 1.11 and the Settings 1.1 provider, derived by
@@ -863,8 +873,9 @@ internal const string FullNormalHostWithProductPriceListsAndSalesReports =
 // İP-15: Settings 1.24 adds the fixed asset class list screen; re-derived in place.
 // İP-15: Organization 1.7 adds the fixed asset card screen; re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
 // NOTE İP-15 3a-1: Finance 1.39 adds the two expense claim routes; row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+// NOTE İP-15 3a-2: Finance 1.40 adds the expense claim Onaylarım purpose; row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
 internal const string FullNormalHostWithProductPriceListsSalesReportsAndSettingsV11 =
-        "sha256:e1wWGgyX08Z9SFWmqSMpcoS9oyx-MVhc0sOb-fbCytM"; // WP15: Settings 1.22, re-derived in place.
+        "sha256:SnljtOenco8PPUamWPb09QWtUqkyyBh3S591ScKvCwo"; // WP15: Settings 1.22, re-derived in place.
 
     internal const string CounterpartyV15PublishedListCreateAndDetail =
         "sha256:JHrcJa51sixijqN_80MC9HWzUcno2dOVwegxFMuKyvk";

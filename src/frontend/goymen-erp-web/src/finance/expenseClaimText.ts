@@ -33,7 +33,14 @@ export const EXPENSE_CLAIM_TEXT = {
   editHeading: (code: string) => `${code} — taslak`,
   viewHeading: (code: string) => `${code} — beyan`,
   close: 'Kapat',
-  status: { Draft: 'Taslak', Submitted: 'Gönderildi', Withdrawn: 'Geri çekildi' } satisfies Record<ExpenseClaimStatus, string>,
+  status: {
+    Draft: 'Taslak',
+    Submitted: 'Onay bekliyor',
+    Withdrawn: 'Geri çekildi',
+    FirstApproved: 'İkinci onay bekliyor',
+    Approved: 'Ödemeye hazır',
+    Rejected: 'Reddedildi',
+  } satisfies Record<ExpenseClaimStatus, string>,
   employeeLabel: 'Çalışan',
   employeeHelp: 'Beyan bu çalışan adına girilir; kaydedildikten sonra değişmez.',
   employeeChoose: 'Çalışan seçin',
@@ -78,6 +85,15 @@ export const EXPENSE_CLAIM_TEXT = {
   withdrawReasonLabel: 'Geri çekme gerekçesi',
   withdraw: 'Beyanı geri çek',
   withdrawn: 'Beyan geri çekildi.',
+  waitingHeading: 'Bekleyen beyan',
+  decisionLinesHeading: 'Beyan satırları (salt okunur)',
+  decisionViewSubject: 'beyan satırları',
+  decisionReceiptNote: 'Fiş her satıra sabitlenmiş sürümüyle bağlıdır; dosyayı Belgeler ekranından açma yetkisi ayrıca değerlendirilir.',
+  returnToDraftReasonLabel: 'Taslağa döndürme gerekçesi',
+  returnToDraft: 'Beyanı taslağa döndür',
+  returnToDraftNote:
+    'Gönderme ve ilk onay bilgisi temizlenir; beyanı düzeltip yeniden gönderdiğinizde onay o günün matrisiyle baştan başlar. Fişler beyanda kalır.',
+  returnedToDraft: 'Beyan taslağa döndürüldü; düzeltip yeniden gönderebilirsiniz.',
   reasonHelp: `Zorunlu; en çok ${EXPENSE_CLAIM_INPUT.reasonMaximumLength} karakter.`,
   unknownOutcome:
     'Sonuç bilinmiyor: işlem uygulanmış olabilir. Aynı işlemi yeniden deneyin; sistem ikinci bir kayıt oluşturmaz.',
@@ -95,6 +111,8 @@ export function expenseClaimRefusalText(status: number, code: string | null): st
       return 'Masraf kalemi artık seçilemiyor. Listeyi yenileyip başka kalem seçin.'
     case EXPENSE_CLAIM_PROBLEM.costCenterInvalid:
       return 'Masraf merkezi geçersiz: yalnız aktif hat/tesis düzeyindeki masraf merkezi seçilebilir.'
+    case EXPENSE_CLAIM_PROBLEM.spentOnFuture:
+      return 'Harcama tarihi bugünden (İstanbul iş günü) sonra olamaz.'
     case EXPENSE_CLAIM_PROBLEM.moneyProfileUnavailable:
       return 'Bu para birimi ve tarih için "Masraf beyanı tutarı" para profili yok. Ayarlar > Para profillerinden girilmelidir.'
     case EXPENSE_CLAIM_PROBLEM.amountScaleInvalid:

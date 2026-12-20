@@ -33,7 +33,7 @@ namespace GoymenERP.Modules.Finance.Infrastructure;
 /// is withdrawn.</item>
 /// </list>
 /// </summary>
-public sealed class FinanceExpenseClaimServiceV1(
+public sealed partial class FinanceExpenseClaimServiceV1(
     FinanceDbContext database,
     ICompanyContext company,
     ICurrentUser user,
@@ -43,6 +43,7 @@ public sealed class FinanceExpenseClaimServiceV1(
     IFinanceExpenseItemCatalog expenseItems,
     ISettingsCostCenterReaderV1 costCenters,
     ISettingsPrerequisiteProvider settings,
+    ISettingsFinanceApprovalPolicyProviderV1 approvals,
     IFinanceExpenseClaimCurrencyPortV1 currencies,
     IAuditEventCollector audit,
     ICorrelationContext correlation,
@@ -52,6 +53,7 @@ public sealed class FinanceExpenseClaimServiceV1(
     private const string SaveCommand = "finance.expense-claim.save-draft.v1";
     private const string SubmitCommand = "finance.expense-claim.submit.v1";
     private const string WithdrawCommand = "finance.expense-claim.withdraw.v1";
+    private const string ReturnCommand = "finance.expense-claim.return-to-draft.v1";
     private const string EntityType = "Finance.ExpenseClaim";
     private static readonly JsonSerializerOptions Json = FinanceJson.CreateOptions();
 
@@ -176,6 +178,10 @@ public sealed class FinanceExpenseClaimServiceV1(
         ChangeFinanceExpenseClaimStateV1 request, CancellationToken cancellationToken) =>
         ChangeStateAsync(context, metadata, request, WithdrawCommand, cancellationToken);
 
+    public Task<FinanceExpenseClaimCommandResultV1> ReturnToDraftAsync(FinanceContext context, CommandMetadata metadata,
+        ChangeFinanceExpenseClaimStateV1 request, CancellationToken cancellationToken) =>
+        ChangeStateAsync(context, metadata, request, ReturnCommand, cancellationToken);
+
     private async Task<FinanceExpenseClaimCommandResultV1> SaveCoreAsync(FinanceContext context, Authority authority,
         CommandMetadata metadata, SaveFinanceExpenseClaimDraftV1 request, long? expected, LineShape[] lines, string keyHash,
         string payload, CancellationToken cancellationToken)
@@ -247,7 +253,7 @@ public sealed class FinanceExpenseClaimServiceV1(
         }).ToArray();
         database.ExpenseClaimLines.AddRange(lineRows);
         var view = Present(row, lineRows, employee.Employee);
-        return await CompleteAsync(context, authority, metadata, SaveCommand, keyHash, payload, row,
+        return await CompleteAsync(context, AuditPermission(authority), metadata, SaveCommand, keyHash, payload, row,
             existing is null ? "finance.expense-claim.created.v1" : "finance.expense-claim.revised.v1",
             existing is null ? "Create" : "Revise", existing is null ? null : row.Version - 1, before, view,
             existing is null ? "Masraf beyanı taslağı açıldı" : "Masraf beyanı taslağı değiştirildi", cancellationToken);
@@ -279,8 +285,11 @@ public sealed class FinanceExpenseClaimServiceV1(
                 .Where(x => x.ClaimId == row.Id && x.Revision == row.LinesRevision).OrderBy(x => x.LineNo)
                 .ToListAsync(cancellationToken);
             var submitting = command == SubmitCommand;
+            var returning = command == ReturnCommand;
             if (submitting ? row.Status != FinanceExpenseClaimStatuses.Draft
-                    : row.Status is not (FinanceExpenseClaimStatuses.Draft or FinanceExpenseClaimStatuses.Submitted))
+                    : returning ? row.Status is not (FinanceExpenseClaimStatuses.Submitted or FinanceExpenseClaimStatuses.FirstApproved)
+                    : row.Status is not (FinanceExpenseClaimStatuses.Draft or FinanceExpenseClaimStatuses.Submitted
+                        or FinanceExpenseClaimStatuses.FirstApproved))
                 return Refused(CommandOutcome.ValidationFailed, FinanceExpenseClaimCodesV1.StatusInvalid);
             if (submitting)
             {
@@ -310,6 +319,18 @@ public sealed class FinanceExpenseClaimServiceV1(
                 row.SubmittedBy = context.ActorId;
                 row.SubmittedAtUtc = now;
             }
+            else if (returning)
+            {
+                // The approval starts over: the submission, the first approval and its recorded matrix are cleared; the
+                // receipts, revisers, commands and audit stay.
+                row.Status = FinanceExpenseClaimStatuses.Draft;
+                row.SubmittedBy = null;
+                row.SubmittedAtUtc = null;
+                row.FirstApprovedBy = null;
+                row.FirstApprovedAtUtc = null;
+                row.ApprovalPolicyId = null;
+                row.ApprovalPolicyVersion = null;
+            }
             else
             {
                 row.Status = FinanceExpenseClaimStatuses.Withdrawn;
@@ -319,15 +340,22 @@ public sealed class FinanceExpenseClaimServiceV1(
             }
 
             var view = Present(row, lines, employee.Employee);
-            return await CompleteAsync(context, authority, metadata, command, keyHash, payload, row,
-                submitting ? "finance.expense-claim.submitted.v1" : "finance.expense-claim.withdrawn.v1",
-                submitting ? "Submit" : "Withdraw", row.Version - 1, before, view, reason, cancellationToken);
+            return await CompleteAsync(context, AuditPermission(authority), metadata, command, keyHash, payload, row,
+                submitting ? "finance.expense-claim.submitted.v1"
+                    : returning ? "finance.expense-claim.returned-to-draft.v1" : "finance.expense-claim.withdrawn.v1",
+                submitting ? "Submit" : returning ? "ReturnToDraft" : "Withdraw", row.Version - 1, before, view, reason,
+                cancellationToken);
         }, () => Task.FromResult(Refused(CommandOutcome.Unavailable, FinanceExpenseClaimCodesV1.Unavailable)),
             auditOwner, cancellationToken);
     }
 
     /// <summary>Stores the command's answer with the change and its audit event in one save.</summary>
-    private async Task<FinanceExpenseClaimCommandResultV1> CompleteAsync(FinanceContext context, Authority authority,
+    private (string Name, IReadOnlyCollection<string> Roles) AuditPermission(Authority authority) => authority.CanManage
+        ? (FinanceExpenseClaimPermissionsV1.Manage, permissions.RoleCodesOf(FinanceAction.ManageExpenseClaims))
+        : (FinanceExpenseClaimPermissionsV1.SubmitOwn, permissions.RoleCodesOf(FinanceAction.SubmitOwnExpenseClaim));
+
+    private async Task<FinanceExpenseClaimCommandResultV1> CompleteAsync(FinanceContext context,
+        (string Name, IReadOnlyCollection<string> Roles) granted,
         CommandMetadata metadata, string command, string keyHash, string payload, FinanceExpenseClaimRow row, string eventName,
         string action, long? versionBefore, string before, FinanceExpenseClaimViewV1 view, string reason,
         CancellationToken cancellationToken)
@@ -339,11 +367,8 @@ public sealed class FinanceExpenseClaimServiceV1(
             ActorId = context.ActorId, PayloadHash = payload, ClaimId = row.Id, ResultJson = JsonSerializer.Serialize(result, Json),
             CorrelationId = context.CorrelationId, RecordedAtUtc = clock.GetUtcNow(),
         });
-        var granted = authority.CanManage ? FinanceAction.ManageExpenseClaims : FinanceAction.SubmitOwnExpenseClaim;
         audit.Enqueue(new AuditEventDraft(context.CompanyId, eventName, EntityType, row.Id.ToString("D"), action, versionBefore,
-            row.Version, AuditActorTypes.User, context.ActorId,
-            authority.CanManage ? FinanceExpenseClaimPermissionsV1.Manage : FinanceExpenseClaimPermissionsV1.SubmitOwn,
-            permissions.RoleCodesOf(granted), before, JsonSerializer.Serialize(Image(row), Json), reason, null,
+            row.Version, AuditActorTypes.User, context.ActorId, granted.Name, granted.Roles, before, JsonSerializer.Serialize(Image(row), Json), reason, null,
             AuditAiInvolvement.None, null, correlation.SourceChannel, correlation.ClientIpAddress, correlation.UserAgent,
             context.CorrelationId, context.CausationId, metadata.IdempotencyKey));
         try
@@ -366,6 +391,12 @@ public sealed class FinanceExpenseClaimServiceV1(
     private async Task<FinanceExpenseClaimCommandResultV1?> LinesRefusalAsync(FinanceContext context, Guid claimId,
         Guid currencyId, LineShape[] lines, CancellationToken cancellationToken)
     {
+        // S19 (Sinan kararı, 20 Aralık 2026, KARARLAR.md eki ~17.47 UTC): a spending date is today or earlier, today being the
+        // company business day (Europe/Istanbul) of the server clock; when the zone cannot be resolved nothing is guessed.
+        if (!FinanceBusinessDay.TryToday(clock, out var today))
+            return Refused(CommandOutcome.Unavailable, FinanceExpenseClaimCodesV1.Unavailable);
+        if (lines.Any(line => line.SpentOn > today))
+            return Refused(CommandOutcome.ValidationFailed, FinanceExpenseClaimCodesV1.SpentOnFuture);
         var items = await expenseItems.ReadAsync(context, cancellationToken);
         if (items.Outcome != ReadOutcome.Found || items.Resource is not { } catalog)
             return Refused(CommandOutcome.Unavailable, FinanceExpenseClaimCodesV1.Unavailable);
@@ -435,19 +466,18 @@ public sealed class FinanceExpenseClaimServiceV1(
     }
 
     /// <summary>
-    /// Whether one of these receipt hashes is on a line of ANOTHER claim's current revision in the company (every state:
-    /// a withdrawn or rejected claim keeps its receipt). Read under the command's SERIALIZABLE transaction over the
-    /// (CompanyId, ReceiptSha256) index, so a concurrent claim with the same receipt waits or deadlocks (Unavailable).
+    /// Whether one of these receipt hashes is on a line of ANOTHER claim in the company, in any of its revisions and every
+    /// state (Sinan, #1189 via the orchestrator, 20 December: a receipt that was once on a claim stays bound to it — a
+    /// withdrawn, rejected or returned claim, or a later revision that dropped the receipt, never frees it for another
+    /// claim). Read under the command's SERIALIZABLE transaction over the (CompanyId, ReceiptSha256) index, so a concurrent
+    /// claim with the same receipt waits or deadlocks (Unavailable).
     /// </summary>
     private Task<bool> ReceiptReusedAsync(Guid claimId, IReadOnlyCollection<string> hashes, CancellationToken cancellationToken) =>
         hashes.Count == 0
             ? Task.FromResult(false)
-            : (from line in database.ExpenseClaimLines
-               join claim in database.ExpenseClaims
-                   on new { line.CompanyId, Id = line.ClaimId, Revision = line.Revision }
-                   equals new { claim.CompanyId, claim.Id, Revision = claim.LinesRevision }
-               where line.ClaimId != claimId && line.ReceiptSha256 != null && hashes.Contains(line.ReceiptSha256)
-               select line.ClaimId).AnyAsync(cancellationToken);
+            : database.ExpenseClaimLines
+                .Where(line => line.ClaimId != claimId && line.ReceiptSha256 != null && hashes.Contains(line.ReceiptSha256))
+                .AnyAsync(cancellationToken);
 
     private async Task<(FinanceExpenseClaimCommandResultV1? Refusal, FinanceExpenseClaimEmployeeV1? Employee)> EmployeeForAsync(
         FinanceContext context, Authority authority, Guid? employeeId, CancellationToken cancellationToken)
@@ -521,7 +551,7 @@ public sealed class FinanceExpenseClaimServiceV1(
         return Present(row, lines, employee.Employee);
     }
 
-    private static FinanceExpenseClaimViewV1 Present(FinanceExpenseClaimRow row, IEnumerable<FinanceExpenseClaimLineRow> lines,
+    internal static FinanceExpenseClaimViewV1 Present(FinanceExpenseClaimRow row, IEnumerable<FinanceExpenseClaimLineRow> lines,
         FinanceExpenseClaimEmployeeV1 employee) =>
         new(row.Id, row.EmployeeId, employee.Code, employee.Name, row.CurrencyId, row.Description, Status(row.Status),
             row.TotalText, Text(row.Version), row.PreparedBy, row.PreparedAtUtc, row.SubmittedAtUtc,
@@ -533,7 +563,8 @@ public sealed class FinanceExpenseClaimServiceV1(
     private static object Image(FinanceExpenseClaimRow row) => new
     {
         row.Id, row.EmployeeId, row.CurrencyId, row.Description, Status = Status(row.Status).ToString(), row.TotalText,
-        row.Version, row.LinesRevision,
+        row.Version, row.LinesRevision, row.FirstApprovedBy, row.ApprovedBy, row.RejectedBy, row.ApprovalPolicyId,
+        row.ApprovalPolicyVersion,
     };
 
     private async Task<FinanceExpenseClaimCommandResultV1?> ReplayAsync(FinanceContext context, string command, string keyHash,
@@ -702,6 +733,9 @@ public sealed class FinanceExpenseClaimServiceV1(
         FinanceExpenseClaimStatuses.Draft => FinanceExpenseClaimStatusV1.Draft,
         FinanceExpenseClaimStatuses.Submitted => FinanceExpenseClaimStatusV1.Submitted,
         FinanceExpenseClaimStatuses.Withdrawn => FinanceExpenseClaimStatusV1.Withdrawn,
+        FinanceExpenseClaimStatuses.FirstApproved => FinanceExpenseClaimStatusV1.FirstApproved,
+        FinanceExpenseClaimStatuses.Approved => FinanceExpenseClaimStatusV1.Approved,
+        FinanceExpenseClaimStatuses.Rejected => FinanceExpenseClaimStatusV1.Rejected,
         _ => throw new InvalidOperationException("Masraf beyanı durumu tanınmıyor."),
     };
 
@@ -720,6 +754,6 @@ public sealed class FinanceExpenseClaimServiceV1(
         _ => Refused(CommandOutcome.Unavailable, FinanceExpenseClaimCodesV1.Unavailable),
     };
 
-    private static FinanceExpenseClaimCommandResultV1 Refused(CommandOutcome outcome, string? code = null) =>
+    internal static FinanceExpenseClaimCommandResultV1 Refused(CommandOutcome outcome, string? code = null) =>
         new(outcome, null, code);
 }
