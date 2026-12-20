@@ -449,3 +449,7 @@ Sinan'ın kararı: işi kalmayan oturumlar kapatılsın; Orchestration ana koord
   - Arşivlenmemiş 16 oturum. Bunların 11'i aktif (çalışıyor, engelli ya da incelemeye hazır).
   - Yeni satış oturumuyla aktif sayı 12 olur; 13 sınırının altında.
   - Yeni oturum, A'nın devir notu ve S16 dalının push'u geldikten sonra açılacak.
+- 20.06 [B] Masraf: iki head push onayı istedi.
+  - #1503 f198a8b5: S19, A-P1 guard, paylaşılan P2 ve P3'ler. Yerel koşular: Finance 3332/3332, vitest 1546/1546, mimari 421/424 (3 kırmızı tabanda var).
+  - Fiş okuma dilimi 5e45c5a: f198a8b5'in normal merge'ü. Documents 279/279.
+- 20.07 [İ] İki push için tek seferlik onay verildi: ileri push, PR yorumu yok, fiş okuma dilimine PR yok. İnceleme kapsamı Masraf'a soruldu.
