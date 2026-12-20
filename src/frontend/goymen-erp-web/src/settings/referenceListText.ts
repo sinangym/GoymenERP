@@ -22,7 +22,7 @@ export const REFERENCE_LIST_GROUP_TEXT = {
   fixedAssets: {
     title: 'Demirbaş sınıfları',
     intro:
-      'Demirbaş kartında seçilen sınıf listesi. Her sınıf Mikro\'daki sabit kıymet grubuna karşılık gelir; amortisman Mikro\'da ' +
+      'Demirbaş kartında seçilen sınıf listesi. Kodu Mikro\'daki sabit kıymet grup koduyla aynı girin; amortisman Mikro\'da ' +
       'kalır. Liste boş başlar; hiçbir değer hazır gelmez.',
     subject: 'demirbaş sınıfları',
   },

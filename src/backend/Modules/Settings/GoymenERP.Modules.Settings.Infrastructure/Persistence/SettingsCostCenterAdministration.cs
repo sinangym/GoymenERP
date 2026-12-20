@@ -8,6 +8,7 @@ using GoymenERP.Modules.Settings.Application;
 using GoymenERP.Modules.Settings.Application.Contracts.V1;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Logging;
 
 namespace GoymenERP.Modules.Settings.Infrastructure.Persistence;
@@ -57,7 +58,8 @@ internal sealed class SettingsCostCenterAdministration(
         var views = snapshots.Select(snapshot =>
         {
             var latest = Latest(snapshot);
-            return new SettingsCostCenterViewV1(snapshot.Entry.EntryId, snapshot.Entry.Level, snapshot.Entry.ParentEntryId,
+            return new SettingsCostCenterViewV1(snapshot.Entry.EntryId, snapshot.Entry.Level, snapshot.Entry.DepartmentKind,
+                snapshot.Entry.ParentEntryId,
                 snapshot.Entry.Code, latest.Name, latest.Active, Text(latest.Version), latest.RecordedBy,
                 latest.RecordedAtUtc);
         }).ToArray();
@@ -85,6 +87,17 @@ internal sealed class SettingsCostCenterAdministration(
                 "Bölümün üst kaydı olmaz; hat/tesis için bağlı olduğu bölüm (parentId) zorunludur."), metadata);
         }
 
+        var departmentKind = SettingsCostCenterDepartmentKindsV1.FromCode(request.DepartmentKind);
+        var kindShapeValid = level == SettingsCostCenterLevelV1.Department
+            ? departmentKind is not null
+            : request.DepartmentKind is null;
+        if (!kindShapeValid)
+        {
+            return Unstored(Answers.Invalid(
+                "Bölüm türü (departmentKind) bölüm için zorunludur ve şu yediden biridir: Production, Warehouse, Sales, Purchasing, FinanceAccounting, Management, Maintenance (FNS-D145); hat/tesis için gönderilmez."),
+                metadata);
+        }
+
         if (!ReferenceListRulesV1.IsCode(request.Code))
         {
             return Unstored(Answers.Invalid(
@@ -108,6 +121,7 @@ internal sealed class SettingsCostCenterAdministration(
         var requestHash = IdempotencyHash.ComputePayload(new
         {
             Level = levelCode,
+            DepartmentKind = departmentKind is { } kindForHash ? SettingsCostCenterDepartmentKindsV1.CodeOf(kindForHash) : null,
             request.ParentId,
             Code = code,
             Name = name,
@@ -119,58 +133,63 @@ internal sealed class SettingsCostCenterAdministration(
             return Done("create", metadata, null, Replay(existing, requestHash, metadata));
         }
 
-        if (request.ParentId is { } parentId)
+        // A line is added under its department's lock so a concurrent deactivation of the department cannot interleave.
+        return await UnderDepartmentLockAsync(companyId, request.ParentId, async () =>
         {
-            var parentSnapshot = await ReadAsync(() => CostCenterReads.LoadOneAsync(database, parentId, cancellationToken));
-            if (parentSnapshot is null
-                || !string.Equals(parentSnapshot.Entry.Level, SettingsCostCenterLevelsV1.DepartmentCode, StringComparison.Ordinal))
+            if (request.ParentId is { } parentId)
             {
-                return Done("create", metadata, null, await StoreRefusalAsync(CreateCommandName, Answers.ParentInvalid(),
+                var parentSnapshot = await ReadAsync(() => CostCenterReads.LoadOneAsync(database, parentId, cancellationToken));
+                if (parentSnapshot is null
+                    || !string.Equals(parentSnapshot.Entry.Level, SettingsCostCenterLevelsV1.DepartmentCode, StringComparison.Ordinal))
+                {
+                    return Done("create", metadata, null, await StoreRefusalAsync(CreateCommandName, Answers.ParentInvalid(),
+                        keyHash, requestHash, metadata, Permission, companyId, cancellationToken));
+                }
+
+                if (!Latest(parentSnapshot).Active)
+                {
+                    return Done("create", metadata, null, await StoreRefusalAsync(CreateCommandName, Answers.ParentInactive(),
+                        keyHash, requestHash, metadata, Permission, companyId, cancellationToken));
+                }
+            }
+
+            if (await ReadAsync(() => CostCenterReads.CodeExistsAsync(database, code, cancellationToken)))
+            {
+                return Done("create", metadata, null, await StoreRefusalAsync(CreateCommandName, Answers.CodeConflict(),
                     keyHash, requestHash, metadata, Permission, companyId, cancellationToken));
             }
 
-            if (!Latest(parentSnapshot).Active)
+            var now = timeProvider.GetUtcNow();
+            var entry = new CostCenterRow
             {
-                return Done("create", metadata, null, await StoreRefusalAsync(CreateCommandName, Answers.ParentInactive(),
-                    keyHash, requestHash, metadata, Permission, companyId, cancellationToken));
-            }
-        }
-
-        if (await ReadAsync(() => CostCenterReads.CodeExistsAsync(database, code, cancellationToken)))
-        {
-            return Done("create", metadata, null, await StoreRefusalAsync(CreateCommandName, Answers.CodeConflict(),
-                keyHash, requestHash, metadata, Permission, companyId, cancellationToken));
-        }
-
-        var now = timeProvider.GetUtcNow();
-        var entry = new CostCenterRow
-        {
-            CompanyId = companyId,
-            EntryId = Guid.NewGuid(),
-            Level = levelCode,
-            ParentEntryId = request.ParentId,
-            Code = code,
-            CreatedAtUtc = now,
-            CreatedBy = metadata.ActorId,
-        };
-        var version = new CostCenterVersionRow
-        {
-            CompanyId = companyId,
-            EntryId = entry.EntryId,
-            Version = 1,
-            Name = name,
-            Active = true,
-            RecordedAtUtc = now,
-            RecordedBy = metadata.ActorId,
-            Reason = reason,
-        };
-        database.CostCenters.Add(entry);
-        database.CostCenterVersions.Add(version);
-        Audit(CreatedEvent, "Create", companyId, entry.EntryId, null, version.Version, Permission, scope, "{}",
-            Image(entry, version), reason, "Masraf merkezi oluşturuldu; gerekçe kayıt içeriğindedir", metadata);
-        await RequireStillAsync(Permission, companyId, metadata, cancellationToken);
-        return Done("create", metadata, entry.EntryId, await SaveChangeAsync(CreateCommandName,
-            Answers.NoContent(), keyHash, requestHash, metadata, Answers.CodeConflict(), Permission, companyId, cancellationToken));
+                CompanyId = companyId,
+                EntryId = Guid.NewGuid(),
+                Level = levelCode,
+                DepartmentKind = departmentKind is { } kind ? SettingsCostCenterDepartmentKindsV1.CodeOf(kind) : null,
+                ParentEntryId = request.ParentId,
+                Code = code,
+                CreatedAtUtc = now,
+                CreatedBy = metadata.ActorId,
+            };
+            var version = new CostCenterVersionRow
+            {
+                CompanyId = companyId,
+                EntryId = entry.EntryId,
+                Version = 1,
+                Name = name,
+                Active = true,
+                RecordedAtUtc = now,
+                RecordedBy = metadata.ActorId,
+                Reason = reason,
+            };
+            database.CostCenters.Add(entry);
+            database.CostCenterVersions.Add(version);
+            Audit(CreatedEvent, "Create", companyId, entry.EntryId, null, version.Version, Permission, scope, "{}",
+                Image(entry, version), reason, "Masraf merkezi oluşturuldu; gerekçe kayıt içeriğindedir", metadata);
+            await RequireStillAsync(Permission, companyId, metadata, cancellationToken);
+            return Done("create", metadata, entry.EntryId, await SaveChangeAsync(CreateCommandName,
+                Answers.NoContent(), keyHash, requestHash, metadata, Answers.CodeConflict(), Permission, companyId, cancellationToken));
+        }, cancellationToken);
     }
 
     public async Task<SettingsCostCenterCommandResultV1> RecordAsync(Guid costCenterId,
@@ -228,59 +247,119 @@ internal sealed class SettingsCostCenterAdministration(
                 Answers.EntryNotFound(), keyHash, requestHash, metadata, Permission, companyId, cancellationToken));
         }
 
-        var current = Latest(snapshot);
-        if (current.Version != expectedVersion)
+        // Deactivating a department and reactivating a line of it are decided under that department's lock, so the check
+        // "no active line under an inactive department" (ASSUMPTION-IP15-CC-1) also holds under concurrency.
+        var stored = Latest(snapshot);
+        var isDepartment = string.Equals(snapshot.Entry.Level, SettingsCostCenterLevelsV1.DepartmentCode, StringComparison.Ordinal);
+        Guid? lockedDepartment = isDepartment && stored.Active && !active ? costCenterId
+            : !isDepartment && !stored.Active && active ? snapshot.Entry.ParentEntryId
+            : null;
+        return await UnderDepartmentLockAsync(companyId, lockedDepartment, async () =>
         {
-            return Done("record", metadata, costCenterId, await StoreRefusalAsync(RecordCommandName,
-                Answers.VersionConflict(), keyHash, requestHash, metadata, Permission, companyId, cancellationToken));
-        }
-
-        if (current.Active == active && string.Equals(current.Name, name, StringComparison.Ordinal))
-        {
-            return Done("record", metadata, costCenterId, await StoreRefusalAsync(RecordCommandName,
-                Answers.NoContent(), keyHash, requestHash, metadata, Permission, companyId, cancellationToken));
-        }
-
-        if (current.Active && !active
-            && string.Equals(snapshot.Entry.Level, SettingsCostCenterLevelsV1.DepartmentCode, StringComparison.Ordinal))
-        {
-            var lines = await ReadAsync(() => CostCenterReads.LinesOfAsync(database, costCenterId, cancellationToken));
-            if (lines.Any(line => Latest(line).Active))
+            var current = Latest(snapshot);
+            if (current.Version != expectedVersion)
             {
                 return Done("record", metadata, costCenterId, await StoreRefusalAsync(RecordCommandName,
-                    Answers.HasActiveLines(), keyHash, requestHash, metadata, Permission, companyId, cancellationToken));
+                    Answers.VersionConflict(), keyHash, requestHash, metadata, Permission, companyId, cancellationToken));
             }
-        }
 
-        if (!current.Active && active && snapshot.Entry.ParentEntryId is { } parentId)
-        {
-            var parent = await ReadAsync(() => CostCenterReads.LoadOneAsync(database, parentId, cancellationToken))
-                ?? throw new SettingsPrerequisiteException(SettingsCostCenterProblemCodesV1.ProfileInvalid);
-            if (!Latest(parent).Active)
+            if (current.Active == active && string.Equals(current.Name, name, StringComparison.Ordinal))
             {
                 return Done("record", metadata, costCenterId, await StoreRefusalAsync(RecordCommandName,
-                    Answers.ParentInactive(), keyHash, requestHash, metadata, Permission, companyId, cancellationToken));
+                    Answers.NoContent(), keyHash, requestHash, metadata, Permission, companyId, cancellationToken));
             }
+
+            if (current.Active && !active
+                && string.Equals(snapshot.Entry.Level, SettingsCostCenterLevelsV1.DepartmentCode, StringComparison.Ordinal))
+            {
+                var lines = await ReadAsync(() => CostCenterReads.LinesOfAsync(database, costCenterId, cancellationToken));
+                if (lines.Any(line => Latest(line).Active))
+                {
+                    return Done("record", metadata, costCenterId, await StoreRefusalAsync(RecordCommandName,
+                        Answers.HasActiveLines(), keyHash, requestHash, metadata, Permission, companyId, cancellationToken));
+                }
+            }
+
+            if (!current.Active && active && snapshot.Entry.ParentEntryId is { } parentId)
+            {
+                var parent = await ReadAsync(() => CostCenterReads.LoadOneAsync(database, parentId, cancellationToken))
+                    ?? throw new SettingsPrerequisiteException(SettingsCostCenterProblemCodesV1.ProfileInvalid);
+                if (!Latest(parent).Active)
+                {
+                    return Done("record", metadata, costCenterId, await StoreRefusalAsync(RecordCommandName,
+                        Answers.ParentInactive(), keyHash, requestHash, metadata, Permission, companyId, cancellationToken));
+                }
+            }
+
+            var next = new CostCenterVersionRow
+            {
+                CompanyId = companyId,
+                EntryId = costCenterId,
+                Version = checked(current.Version + 1),
+                Name = name,
+                Active = active,
+                RecordedAtUtc = timeProvider.GetUtcNow(),
+                RecordedBy = metadata.ActorId,
+                Reason = reason,
+            };
+            database.CostCenterVersions.Add(next);
+            Audit(RecordedEvent, "RecordVersion", companyId, costCenterId, current.Version, next.Version, Permission, scope,
+                JsonSerializer.Serialize(Image(snapshot.Entry, current), Json), Image(snapshot.Entry, next), reason,
+                "Masraf merkezi sürümü kaydedildi; gerekçe kayıt içeriğindedir", metadata);
+            await RequireStillAsync(Permission, companyId, metadata, cancellationToken);
+            return Done("record", metadata, costCenterId, await SaveChangeAsync(RecordCommandName, Answers.NoContent(),
+                keyHash, requestHash, metadata, Answers.VersionConflict(), Permission, companyId, cancellationToken));
+        }, cancellationToken);
+    }
+
+    /// <summary>
+    /// Runs <paramref name="body"/> in one transaction holding the department's application lock (see
+    /// <see cref="CostCenterDepartmentLock"/>); without a department it runs as before. The body's reads after the lock see the
+    /// last committed state; its single save and the terminal answer commit together. Any failure rolls back (503).
+    /// </summary>
+    private async Task<SettingsCostCenterCommandResultV1> UnderDepartmentLockAsync(Guid companyId, Guid? departmentId,
+        Func<Task<SettingsCostCenterCommandResultV1>> body, CancellationToken cancellationToken)
+    {
+        if (departmentId is not { } department)
+        {
+            return await body();
         }
 
-        var next = new CostCenterVersionRow
+        IDbContextTransaction transaction;
+        try
         {
-            CompanyId = companyId,
-            EntryId = costCenterId,
-            Version = checked(current.Version + 1),
-            Name = name,
-            Active = active,
-            RecordedAtUtc = timeProvider.GetUtcNow(),
-            RecordedBy = metadata.ActorId,
-            Reason = reason,
-        };
-        database.CostCenterVersions.Add(next);
-        Audit(RecordedEvent, "RecordVersion", companyId, costCenterId, current.Version, next.Version, Permission, scope,
-            JsonSerializer.Serialize(Image(snapshot.Entry, current), Json), Image(snapshot.Entry, next), reason,
-            "Masraf merkezi sürümü kaydedildi; gerekçe kayıt içeriğindedir", metadata);
-        await RequireStillAsync(Permission, companyId, metadata, cancellationToken);
-        return Done("record", metadata, costCenterId, await SaveChangeAsync(RecordCommandName, Answers.NoContent(),
-            keyHash, requestHash, metadata, Answers.VersionConflict(), Permission, companyId, cancellationToken));
+            transaction = await database.Database.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            throw new SettingsPrerequisiteException(SettingsCostCenterProblemCodesV1.ProviderUnavailable);
+        }
+
+        await using (transaction)
+        {
+            try
+            {
+                await CostCenterDepartmentLock.AcquireAsync(database.Database.GetDbConnection(), transaction.GetDbTransaction(),
+                    companyId, department, cancellationToken);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException and not SettingsPrerequisiteException)
+            {
+                throw new SettingsPrerequisiteException(SettingsCostCenterProblemCodesV1.ProviderUnavailable);
+            }
+
+            var result = await body();
+            try
+            {
+                await transaction.CommitAsync(cancellationToken);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                database.ChangeTracker.Clear();
+                throw new SettingsPrerequisiteException(SettingsCostCenterProblemCodesV1.ProviderUnavailable);
+            }
+
+            return result;
+        }
     }
 
     /// <summary>Departments by code, each followed by its lines by code (the input is already ordered by code).</summary>
@@ -305,6 +384,7 @@ internal sealed class SettingsCostCenterAdministration(
     {
         entry.EntryId,
         entry.Level,
+        entry.DepartmentKind,
         entry.ParentEntryId,
         entry.Code,
         version.Version,
@@ -316,7 +396,10 @@ internal sealed class SettingsCostCenterAdministration(
     private static CostCenterVersionRow Latest(CostCenterSnapshot snapshot) =>
         snapshot.Latest is { Version: > 0 } latest && ReferenceListRulesV1.IsStoredName(latest.Name)
             && ReferenceListRulesV1.IsCode(snapshot.Entry.Code)
-            && SettingsCostCenterLevelsV1.FromCode(snapshot.Entry.Level) is not null
+            && SettingsCostCenterLevelsV1.FromCode(snapshot.Entry.Level) is { } level
+            && (level == SettingsCostCenterLevelV1.Department
+                ? SettingsCostCenterDepartmentKindsV1.FromCode(snapshot.Entry.DepartmentKind) is not null
+                : snapshot.Entry.DepartmentKind is null)
             ? latest
             : throw new SettingsPrerequisiteException(SettingsCostCenterProblemCodesV1.ProfileInvalid);
 

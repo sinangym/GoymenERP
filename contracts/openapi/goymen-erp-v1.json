@@ -347245,6 +347245,12 @@
               "null",
               "string"
             ]
+          },
+          "departmentKind": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -414892,6 +414898,7 @@
         "required": [
           "id",
           "level",
+          "departmentKind",
           "parentId",
           "code",
           "name",
@@ -414908,6 +414915,12 @@
           },
           "level": {
             "type": "string"
+          },
+          "departmentKind": {
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "parentId": {
             "type": [

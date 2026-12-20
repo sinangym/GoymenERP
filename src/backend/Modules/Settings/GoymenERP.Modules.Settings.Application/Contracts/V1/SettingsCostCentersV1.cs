@@ -41,6 +41,53 @@ public static class SettingsCostCenterLevelsV1
     };
 }
 
+/// <summary>
+/// FNS-D145 names the seven departments ("bölüm"): Üretim, Depo, Satış, Satınalma, Finans/Muhasebe, Yönetim, Bakım. A department
+/// carries exactly one of these kinds, fixed when it is created (FNS-D149 derives the 7/A main account from it); its code and
+/// name are the company's. A line/plant carries no kind of its own: it is its department's.
+/// </summary>
+public enum SettingsCostCenterDepartmentKindV1
+{
+    Production = 1,
+    Warehouse = 2,
+    Sales = 3,
+    Purchasing = 4,
+    FinanceAccounting = 5,
+    Management = 6,
+    Maintenance = 7,
+}
+
+/// <summary>The stored and transported spelling of the seven department kinds.</summary>
+public static class SettingsCostCenterDepartmentKindsV1
+{
+    public static IReadOnlyList<string> All { get; } =
+        ["Production", "Warehouse", "Sales", "Purchasing", "FinanceAccounting", "Management", "Maintenance"];
+
+    public static string CodeOf(SettingsCostCenterDepartmentKindV1 kind) => kind switch
+    {
+        SettingsCostCenterDepartmentKindV1.Production => "Production",
+        SettingsCostCenterDepartmentKindV1.Warehouse => "Warehouse",
+        SettingsCostCenterDepartmentKindV1.Sales => "Sales",
+        SettingsCostCenterDepartmentKindV1.Purchasing => "Purchasing",
+        SettingsCostCenterDepartmentKindV1.FinanceAccounting => "FinanceAccounting",
+        SettingsCostCenterDepartmentKindV1.Management => "Management",
+        SettingsCostCenterDepartmentKindV1.Maintenance => "Maintenance",
+        _ => throw new ArgumentOutOfRangeException(nameof(kind)),
+    };
+
+    public static SettingsCostCenterDepartmentKindV1? FromCode(string? code) => code switch
+    {
+        "Production" => SettingsCostCenterDepartmentKindV1.Production,
+        "Warehouse" => SettingsCostCenterDepartmentKindV1.Warehouse,
+        "Sales" => SettingsCostCenterDepartmentKindV1.Sales,
+        "Purchasing" => SettingsCostCenterDepartmentKindV1.Purchasing,
+        "FinanceAccounting" => SettingsCostCenterDepartmentKindV1.FinanceAccounting,
+        "Management" => SettingsCostCenterDepartmentKindV1.Management,
+        "Maintenance" => SettingsCostCenterDepartmentKindV1.Maintenance,
+        _ => null,
+    };
+}
+
 /// <summary>Published problem codes of the cost center routes.</summary>
 public static class SettingsCostCenterProblemCodesV1
 {
@@ -64,14 +111,16 @@ public static class SettingsCostCenterProblemCodesV1
 /// A new cost center. <c>Level</c>: "Department" or "Line". <c>ParentId</c>: null for a department; for a line the id of an
 /// active department of the company (fixed once created). <c>Code</c>: 1…32 characters of A–Z, 0–9, '.', '_', '-' starting
 /// with a letter or digit, exactly as written, unique within the company and immutable. <c>Name</c>: trimmed, 1…200
-/// characters, no control characters. <c>Reason</c>: mandatory (≤ 4000). The cost center is created active at version 1.
+/// characters, no control characters. <c>Reason</c>: mandatory (≤ 4000). <c>DepartmentKind</c>: for a department one of the
+/// seven FNS-D145 kinds (mandatory, immutable); for a line null. The cost center is created active at version 1.
 /// </summary>
 public sealed record CreateSettingsCostCenterRequestV1(
     string? Level,
     Guid? ParentId,
     string? Code,
     string? Name,
-    string? Reason);
+    string? Reason,
+    string? DepartmentKind = null);
 
 /// <summary>
 /// A new version: rename, deactivate or reactivate (code, level and parent never change). <c>ExpectedVersion</c> is the latest
@@ -84,10 +133,14 @@ public sealed record RecordSettingsCostCenterRequestV1(
     bool? Active,
     string? Reason);
 
-/// <summary>One cost center as the administration shows it (its latest version). <c>Version</c> is decimal text.</summary>
+/// <summary>
+/// One cost center as the administration shows it (its latest version). <c>Version</c> is decimal text.
+/// <c>DepartmentKind</c> is set for a department and null for a line.
+/// </summary>
 public sealed record SettingsCostCenterViewV1(
     Guid Id,
     string Level,
+    string? DepartmentKind,
     Guid? ParentId,
     string Code,
     string Name,
@@ -125,7 +178,10 @@ public interface ISettingsCostCenterAdministrationV1
         SettingsCommandMetadataV1 metadata, CancellationToken cancellationToken = default);
 }
 
-/// <summary>One cost center as a consuming module sees it (its latest version).</summary>
+/// <summary>
+/// One cost center as a consuming module sees it (its latest version). <c>DepartmentKind</c> is the department's kind; for a
+/// line it is its department's (FNS-D149 derives the 7/A main account from it).
+/// </summary>
 public sealed record SettingsCostCenterV1(
     Guid Id,
     SettingsCostCenterLevelV1 Level,
@@ -133,7 +189,8 @@ public sealed record SettingsCostCenterV1(
     string Code,
     string Name,
     bool Active,
-    long Version);
+    long Version,
+    SettingsCostCenterDepartmentKindV1 DepartmentKind);
 
 /// <summary>
 /// The answer of a cost center lookup. <c>Found</c>: exists and active (for a line, its department is active too).

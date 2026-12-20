@@ -13,7 +13,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { COMPANY_A, IDENTITY, commands, installFetch, json, noContent, problem, renderAt } from './testHarness'
 import { SETTINGS_CAPABILITY } from './capabilities'
-import { COST_CENTER_TEXT as T } from './costCenterText'
+import { COST_CENTER_DEPARTMENT_KIND_LABEL, COST_CENTER_TEXT as T } from './costCenterText'
 
 const PATH = '/ayarlar/masraf-merkezleri'
 const DEPT = 'cccccccc-0000-4000-8000-00000000001a'
@@ -34,7 +34,8 @@ const isVersion = (url: string, init: RequestInit | undefined) =>
   init?.method === 'POST' && /\/settings\/cost-centers\/[0-9a-f-]+\/versions$/.test(url)
 
 function row(id: string, level: 'Department' | 'Line', parentId: string | null, code: string, name: string, active = true, version = '1') {
-  return { id, level, parentId, code, name, active, version, recordedBy: IDENTITY.userId, recordedAtUtc: '2026-12-19T09:00:00+00:00' }
+  const departmentKind = level === 'Department' ? (code === 'URETIM' ? 'Production' : 'Management') : null
+  return { id, level, departmentKind, parentId, code, name, active, version, recordedBy: IDENTITY.userId, recordedAtUtc: '2026-12-19T09:00:00+00:00' }
 }
 
 const view = () => ({
@@ -63,7 +64,7 @@ describe('Cost centers — reads', () => {
     expect(await screen.findByRole('heading', { name: T.title })).toBeTruthy()
     const table = await screen.findByRole('table', { name: T.caption })
     const dept = within(table).getByText('URETIM').closest('tr') as HTMLTableRowElement
-    expect(within(dept).getByText(T.department)).toBeTruthy()
+    expect(within(dept).getByText(T.departmentOf(COST_CENTER_DEPARTMENT_KIND_LABEL.Production))).toBeTruthy()
     expect(within(dept).getByText(T.active)).toBeTruthy()
     const line = within(table).getByText('HAT-1').closest('tr') as HTMLTableRowElement
     expect(within(line).getByText(T.lineOf('URETIM'))).toBeTruthy()
@@ -109,6 +110,9 @@ describe('Cost centers — reads', () => {
       { costCenters: [good[0], { ...good[1], code: 'URETIM' }] },
       { costCenters: [good[0], { ...good[1], id: DEPT }] },
       { costCenters: [{ ...good[0], level: 'Division' }] },
+      { costCenters: [{ ...good[0], departmentKind: null }, good[1]] },
+      { costCenters: [{ ...good[0], departmentKind: 'Bakim' }, good[1]] },
+      { costCenters: [good[0], { ...good[1], departmentKind: 'Sales' }] },
       { costCenters: [{ ...good[0], version: 2 }] },
       { costCenters: [{ ...good[0], extra: true }] },
       { costCenters: good, seeded: true },
@@ -147,18 +151,43 @@ describe('Cost centers — commands', () => {
     await user.click(await screen.findByRole('button', { name: T.addDepartment }))
     const code = screen.getByLabelText(T.codeLabel, { exact: false }) as HTMLInputElement
     expect(code.value).toBe('')
+    const kind = screen.getByLabelText(T.kindLabel, { exact: false }) as HTMLSelectElement
+    expect(kind.value).toBe('')
     await user.type(code, 'URETIM')
     await user.type(screen.getByLabelText(T.nameLabel, { exact: false }), '  SENTETIK Üretim  ')
+    await user.selectOptions(kind, 'Production')
     await user.type(screen.getByLabelText(T.reasonLabel, { exact: false }), '  SENTETIK gerekçe  ')
     await user.click(screen.getByRole('button', { name: T.save }))
 
     expect(await screen.findByText(T.saved)).toBeTruthy()
     const [command] = commands(recorded)
     expect(command.url).toMatch(/\/settings\/cost-centers$/)
-    expect(command.body).toEqual({ level: 'Department', parentId: null, code: 'URETIM', name: 'SENTETIK Üretim', reason: 'SENTETIK gerekçe' })
+    expect(command.body).toEqual({
+      level: 'Department',
+      departmentKind: 'Production',
+      parentId: null,
+      code: 'URETIM',
+      name: 'SENTETIK Üretim',
+      reason: 'SENTETIK gerekçe',
+    })
     expect(command.headers['X-Company-Id']).toBe(COMPANY_A)
     expect(command.headers['Idempotency-Key']).toMatch(/.+/)
     await waitFor(() => expect(reads).toBeGreaterThanOrEqual(2))
+  })
+
+  it('holds back a department without a kind and proposes none', async () => {
+    const user = userEvent.setup()
+    const recorded = install((url, init) => (isRead(url, init) ? json({ costCenters: [] }) : undefined))
+    renderAt(PATH)
+    await user.click(await screen.findByRole('button', { name: T.addDepartment }))
+    await user.type(screen.getByLabelText(T.codeLabel, { exact: false }), 'URETIM')
+    await user.type(screen.getByLabelText(T.nameLabel, { exact: false }), 'SENTETIK Üretim')
+    await user.type(screen.getByLabelText(T.reasonLabel, { exact: false }), 'SENTETIK')
+    const form = screen.getByRole('button', { name: T.save }).closest('form') as HTMLFormElement
+    form.noValidate = true
+    await user.click(screen.getByRole('button', { name: T.save }))
+    expect(await screen.findByText(T.kindError)).toBeTruthy()
+    expect(commands(recorded)).toEqual([])
   })
 
   it('adds a line under its department', async () => {
@@ -174,7 +203,14 @@ describe('Cost centers — commands', () => {
     await user.click(screen.getByRole('button', { name: T.save }))
 
     expect(await screen.findByText(T.saved)).toBeTruthy()
-    expect(commands(recorded)[0].body).toEqual({ level: 'Line', parentId: DEPT, code: 'HAT-2', name: 'SENTETIK Hat 2', reason: 'SENTETIK' })
+    expect(commands(recorded)[0].body).toEqual({
+      level: 'Line',
+      departmentKind: null,
+      parentId: DEPT,
+      code: 'HAT-2',
+      name: 'SENTETIK Hat 2',
+      reason: 'SENTETIK',
+    })
   })
 
   it('holds back an invalid code', async () => {
