@@ -146,3 +146,15 @@ bağlantısı yalnız UX'te. E: AG-058-48/-44 önceliği; AG-058-49 rapor satır
 
 #1189 yorumu, dış ileti, rol, grant, silme, ücretli kaynak, canlı işlem, baskı yok. 13 oturum; C/D/E 21, G/H 22 Aralık;
 F/O-4, O-7, O-8, AI kapalı. Hiçbir hat P0/P1 kapanışı, iki prova ve operatör kabulü olmadan açılmaz; soğuk hadde kapsam dışı.
+
+## 11. Sonraki kanıt (20 Ara 10.31 UTC; oturum bildirimleri, onay değildir)
+
+- **#1441 yazarı:** R14 sınırını aldı; 21.02 adımı aynı; kalıcı aday payını teyit gelmeden yazmıyor.
+- **Tren — sabitlerin yerleri (salt okuma, 7040b66c; orkestrasyon yeniden okumadı):**
+  - `generate_recovery_surface_inventory.py`: :49 bağlam 21; :78 migration 460; :92 kalıcı depo 78; :164 riskli kaynak 2140;
+    :168 riskli kaynak özeti; :1973 outbox c0483f75; :2021 ExpensePaymentService d390142e.
+  - `recovery-surface-inventory-v1.schema.json`: :41/:44/:47 const 21/460/78; :53–54, :82–83, :223–224 min/maxItems.
+  - `test_generate_recovery_surface_inventory.py`: :723 sayılar; :2307–2308 21/460; :617/:733/:739 78.
+  - `test_generate_release_manifest.py`: :84 sayılar.
+  - Beklenen değişim yalnız 2140 → 2145 ve 460 → 461 (+ riskli kaynak özeti). 21 ve 78'in sabit kalacağı üretici çıktısıyla
+    teyit edilecek.
