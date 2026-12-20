@@ -16,6 +16,8 @@ Yanlış numara gerekçeyle düzeltilir ve denetim kaydında kalır; düzeltmede
 bağlı olduğu fiş Mikro'ya ulaşmadan partiye giremez ve kuyrukta bekler.
 
 Kayıt sahibi ERP'den Mikro'ya geçerse, geçiş tarihinden önceki henüz aktarılmamış fişler ERP'den gitmeye devam eder;
-sahip geçmişi listede görünür. Fatura dışı fişte (tahsilat) cari kodu kaynak belgenin carisinden alınır; cari
-tanınamazsa ya da Mikro kodu boşsa fiş gerekçesiyle kuyrukta kalır. Dosya biçimi sonraki dilimdedir; ekran ve
+sahip geçmişi listede görünür. Fatura dışı fişte (tahsilat) cari kodu kaynak belgenin carisinden alınır. Cari
+satırı fişin kendi onaylı kayıt kuralından ve onaylı hesap eşlemesinden tanınır; tahsilatın carisi okunamazsa, kuralda cari
+satırı yoksa ya da Mikro kodu boşsa fiş gerekçesiyle kuyrukta kalır. Carisi olmayan kaynak türlerinde (gider ödemesi,
+transfer) kuralın ve eşlemenin cari saymadığı bir satır cari kodu olmadan gidebilir; bu konu karar beklemektedir. Dosya biçimi sonraki dilimdedir; ekran ve
 yetki ataması henüz yoktur, bu yüzden not pakete girmez.

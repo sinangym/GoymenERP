@@ -303,7 +303,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // (70863c0d… -> 9dc91cee…).
                 // İP-17 K1b: +5 Mikro decision SQL facts (owner change, reversal order, source Cari, year-scoped number, Down guard)
                 // (9dc91cee… -> cbbb406e…).
-                "cbbb406e216ad35460e37ae35d7833d15c7462bfe2cd9196eb0f53133c5c5260",
+                // İP-17 K1b review (#1499): +3 facts (Prepared mapping is inert, the receipt rule's Cari account, real Finance
+                // reader 403) (cbbb406e… -> e9d7c6b7…).
+                "e9d7c6b70bae3320b2046dd340a7491a08f500df9219e01d42ac0e738ae169ea",
 
             // counterparty
             // AT-009: +2 real-SQL fresh-authority interleavings (duplicate read and same-key winner replay).
@@ -1733,7 +1735,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // İP-17 / K1 (#1477): SqlException deadlock/unique-violation classification only (1205, 2601, 2627) in the owner's
                 // Serializable EF transaction; no raw command, SQL text or new connection.
                 // İP-17 K1b: owner history, linked-row status, receivable/payable mapping and source Cari reads; same single SqlException use.
-                ["src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/AccountingMikroExportStoreV1.cs"] = new("4510200f0d2e52a6b7375b90c352e2bee1db79ea38792adb27cdee4973633c08",
+                // #1499 review: Cari role from the journal's own approved normal draft and APPROVED mapping versions only, year-scoped
+                // holder read; the K1b construction sites are explicitly typed (the target-typed count stays 9).
+                ["src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/AccountingMikroExportStoreV1.cs"] = new("a81cf59ef5741d0dbf66bf9029b219496d6248a60195e1d6820bcaec4d8a2455",
                     new Dictionary<string, int>(StringComparer.Ordinal) { ["Microsoft.Data.SqlClient"] = 1 }),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
                 ["src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Persistence/WorkApprovalInboxMeasurementStoreV1.cs"] = new("5b104cbbcb7eb25a47cefacbf47ca672b80d064d2ab172cd7996e47414ef3aff", new Dictionary<string, int>(StringComparer.Ordinal)),

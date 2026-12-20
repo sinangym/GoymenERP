@@ -262,7 +262,9 @@ public sealed class AccountingMikroExportStoreV1(
             var numbers = request.Items.Select(x => x.MikroVoucherNo).ToArray();
             var rows = await db.MikroExportRows.Where(x => ids.Contains(x.JournalId)).ToDictionaryAsync(x => x.JournalId, token);
             // İP-17 K1b (item 4): a number is unique per company and accounting-date year; another year may use it again.
-            var holders = await db.MikroExportRows.AsNoTracking().Where(x => x.MikroVoucherNo != null && numbers.Contains(x.MikroVoucherNo))
+            var years = rows.Values.Select(x => x.AccountingYear).Distinct().ToArray();
+            var holders = await db.MikroExportRows.AsNoTracking()
+                .Where(x => x.MikroVoucherNo != null && years.Contains(x.AccountingYear) && numbers.Contains(x.MikroVoucherNo))
                 .Select(x => new { x.JournalId, x.AccountingYear, x.MikroVoucherNo }).ToListAsync(token);
             var claimed = new HashSet<(int Year, string Number)>();
             var result = new List<AccountingMikroExportRowViewV1>(request.Items.Count);
@@ -547,7 +549,7 @@ public sealed class AccountingMikroExportStoreV1(
         Dictionary<Guid, Guid?> sourceParties)
     {
         public Dictionary<Guid, AccountingMikroExportJournalFactsV1> Facts { get; } = facts;
-        public PreRead Read { get; } = new(parties, sourceParties);
+        public PreRead Read { get; } = new PreRead(parties, sourceParties);
         public Func<Guid, string?>? AccountCode { get; } = accountCode;
 
         public string? CounterpartyCode(AccountingMikroExportJournalFactsV1 journal) =>
@@ -584,15 +586,27 @@ public sealed class AccountingMikroExportStoreV1(
             .Where(x => draftIds.Contains(x.DraftId) && partyKeys.Contains(x.MappingKey))
             .Select(x => new { x.DraftId, x.AccountId }).ToListAsync(token);
 
-        // İP-17 K1b (item 3): in a non-invoice journal the Cari (120/320) line is a line on an account the company maps as its
-        // receivable (sales code) or payable (purchase code) account in any posting account mapping version. No account-code
-        // prefix is read.
-        var cariAccounts = await db.PostingAccountMappingRows.AsNoTracking().Where(x => partyKeys.Contains(x.MappingKey))
-            .Select(x => new { x.AccountId, x.MappingKey }).Distinct().ToListAsync(token);
-        var cariRole = cariAccounts.GroupBy(x => x.AccountId).ToDictionary(x => x.Key, x => x.Select(y => y.MappingKey).Distinct().Count() == 1
-            ? x.First().MappingKey == AccountingPostingAccountMappingKeysV1.Receivable
-                ? AccountingMikroExportRulesV1.SalesPartyRole : AccountingMikroExportRulesV1.PurchasePartyRole
-            : null);
+        // İP-17 K1b (item 3): in a non-invoice journal the Cari (120/320) line is told by the journal's own approved posting
+        // rule: the original's normal-journal draft (posted from the source's approved binding) names each line's mapping key,
+        // and the receivable (sales code) / payable (purchase code) keys are the Cari role. As a fail-closed net, a line on an
+        // account an APPROVED invoice posting account mapping version (Active or Superseded: activated by another person;
+        // never a Prepared draft) maps as receivable/payable is a Cari line too. No account-code prefix is read.
+        var approvedMappingVersions = await db.PostingAccountMappingVersions.AsNoTracking()
+            .Where(x => x.Status == (int)AccountingPostingAccountMappingStatusV1.Active
+                || x.Status == (int)AccountingPostingAccountMappingStatusV1.Superseded)
+            .Select(x => x.MappingVersion).ToListAsync(token);
+        var mappingRole = Roles((await db.PostingAccountMappingRows.AsNoTracking()
+            .Where(x => approvedMappingVersions.Contains(x.MappingVersion) && partyKeys.Contains(x.MappingKey))
+            .Select(x => new { x.AccountId, x.MappingKey }).Distinct().ToListAsync(token)).Select(x => (x.AccountId, x.MappingKey)));
+        var normalRoots = journals.Where(x => !IsInvoice(x)).Select(x => chains.Roots.GetValueOrDefault(x.Id)).Where(x => x != Guid.Empty)
+            .Distinct().ToArray();
+        var normalDrafts = await db.NormalJournalDrafts.AsNoTracking()
+            .Where(x => x.PostedJournalId != null && normalRoots.Contains(x.PostedJournalId.Value))
+            .Select(x => new { x.Id, PostedJournalId = x.PostedJournalId!.Value }).ToListAsync(token);
+        var normalDraftIds = normalDrafts.Select(x => x.Id).ToArray();
+        var normalCariLines = await db.NormalJournalDraftLines.AsNoTracking()
+            .Where(x => normalDraftIds.Contains(x.DraftId) && partyKeys.Contains(x.MappingKey))
+            .Select(x => new { x.DraftId, x.AccountId, x.MappingKey }).ToListAsync(token);
 
         // İP-17 K1b (item 2): whether the journal each reversal/correction is linked to is InMikro.
         var linkedIds = journals.Where(x => x.LinkedJournalId is not null).Select(x => x.LinkedJournalId!.Value).Distinct().ToArray();
@@ -608,16 +622,25 @@ public sealed class AccountingMikroExportStoreV1(
             var linkedInMikro = journal.LinkedJournalId is not { } linked || inMikro.Contains(linked);
             if (!IsInvoice(journal))
             {
-                var cari = journalLines.Where(x => cariRole.ContainsKey(x.AccountId)).ToArray();
-                var roles = cari.Select(x => cariRole[x.AccountId]).Distinct().ToArray();
+                var hasRoot = chains.Roots.TryGetValue(journal.Id, out var root);
+                var ruleDrafts = hasRoot ? normalDrafts.Where(x => x.PostedJournalId == root).Select(x => x.Id).ToArray() : [];
+                var ruleRole = ruleDrafts.Length == 1
+                    ? Roles(normalCariLines.Where(x => x.DraftId == ruleDrafts[0]).Select(x => (x.AccountId, x.MappingKey)))
+                    : new Dictionary<Guid, string?>();
+                string? RoleOf(Guid account) => ruleRole.TryGetValue(account, out var byRule) ? byRule : mappingRole.GetValueOrDefault(account);
+                bool IsCari(Guid account) => ruleRole.ContainsKey(account) || mappingRole.ContainsKey(account);
+                var cari = journalLines.Where(x => IsCari(x.AccountId)).ToArray();
+                var roles = cari.Select(x => RoleOf(x.AccountId)).Distinct().ToArray();
                 var role = roles.Length == 1 ? roles[0] : null;
-                if (cari.Length > 0 && chains.Roots.TryGetValue(journal.Id, out var root) && chains.Sources.TryGetValue(root, out var source))
+                // A journal posted from a source's approved rule asks its source for a party even without a Cari line, so a
+                // party-bearing source (a receipt) whose rule names no Cari line waits unresolved instead of going out codeless.
+                if ((cari.Length > 0 || ruleDrafts.Length > 0) && hasRoot && chains.Sources.TryGetValue(root, out var source))
                     sourceWanted[journal.Id] = source;
                 facts[journal.Id] = new AccountingMikroExportJournalFactsV1(companyId, journal.Id, journal.Kind, journal.LinkedJournalId,
                     AccountingMikroExportSourceKindsV1.Classify(journal.PostingPurpose, null),
                     journal.TransactionDate, journal.AccountingDate, journal.CurrencyId, null, null, null, null, role,
                     [.. journalLines.Select(x => new AccountingMikroExportJournalLineV1(x.LineNumber, x.AccountId, x.Debit, x.Credit,
-                        cariRole.ContainsKey(x.AccountId)))], linkedInMikro);
+                        IsCari(x.AccountId)))], linkedInMikro);
                 continue;
             }
 
@@ -718,6 +741,14 @@ public sealed class AccountingMikroExportStoreV1(
         return new EvaluationContext(facts, owners, accountCode, parties, sourceParties);
     }
 
+    // Account → Cari role (sales for receivable, purchase for payable); an account under both keys has no role (unresolved).
+    private static Dictionary<Guid, string?> Roles(IEnumerable<(Guid AccountId, string MappingKey)> rows) => rows
+        .GroupBy(x => x.AccountId)
+        .ToDictionary(x => x.Key, x => x.Select(y => y.MappingKey).Distinct().ToArray() is [var only]
+            ? only == AccountingPostingAccountMappingKeysV1.Receivable ? AccountingMikroExportRulesV1.SalesPartyRole
+                : AccountingMikroExportRulesV1.PurchasePartyRole
+            : null);
+
     private static bool IsInvoice(JournalRow journal) => journal.PostingPurpose == AccountingSourceDocumentPostingPurposesV1.InvoiceSource;
 
     private sealed record Chains(Dictionary<Guid, Guid> Roots, Dictionary<Guid, Guid> Sources);
@@ -762,7 +793,7 @@ public sealed class AccountingMikroExportStoreV1(
             }
         }
 
-        return new(roots, sources);
+        return new Chains(roots, sources);
     }
 
     // ---- views ---------------------------------------------------------------------------------------------------------
@@ -771,7 +802,7 @@ public sealed class AccountingMikroExportStoreV1(
         ((AccountingMikroExportOwnerKindV1)row.Owner).ToString(), row.EffectiveFrom, AccountingMikroExportRulesV1.VersionText(row.Version),
         row.UpdatedBy.ToString("D"), row.UpdatedAtUtc, row.Reason);
 
-    private static AccountingMikroExportOwnerViewV1 HistoryView(AccountingMikroExportOwnerHistoryRow row) => new(row.SourceKind,
+    private static AccountingMikroExportOwnerViewV1 HistoryView(AccountingMikroExportOwnerHistoryRow row) => new AccountingMikroExportOwnerViewV1(row.SourceKind,
         ((AccountingMikroExportOwnerKindV1)row.Owner).ToString(), row.EffectiveFrom, AccountingMikroExportRulesV1.VersionText(row.Version),
         row.UpdatedBy.ToString("D"), row.UpdatedAtUtc, row.Reason);
 

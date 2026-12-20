@@ -762,14 +762,22 @@ satırlarında görülen kaynak türlerini (`observedSourceKinds`) listeler; sah
   `original_not_in_mikro` ile kuyrukta bekler; bağlı fiş Mikro'ya ulaşınca sonraki hazırla adımında Hazır olur. Zincir
   halka halka ilerler (her halka bir öncekini bekler, kök InMikro olmadan hiçbiri gitmez). Parti oluşturma aynı kuralı
   yeniden değerlendirir (`mikro_export_row_not_ready`).
-- **Fatura dışı fişte cari (madde 3, seçenek a).** Fatura dışı fişte 120/320 cari satırı, şirketin herhangi bir kayıt hesap
-  eşleme sürümünde `receivable` (satış kodu) veya `payable` (alış kodu) anahtarına bağlı hesaptaki satırdır (hesap kodu
-  önekinden tahmin yok). Cari, fişin (ters/düzeltmede zincir kökünün) kaynak belgesinden `IAccountingMikroSourcePartyReaderV1`
-  ile okunur; Finance tablosuna doğrudan erişilmez. Kapsanan kaynak türü: `finance.manual-receipt.recorded.v1` (tahsilat;
-  `IManualReceiptService.DetailAuthorizedAsync` → `SourceSummary.PartyId`, tür onaylı etkin paketten adlanır). Gider
-  ödemesi, nakit transferi, döviz bozdurma ve kredi hareketi sözleşmelerinde taraf yoktur; bu türlerde (ve kaynağı
-  bulunamayan, ya da hesabı hem alacak hem borç eşlenmiş satırda) cari satırı `counterparty_unresolved` ile bekler, tahmin
-  edilmez. Carinin Mikro kodu boşsa `counterparty_code_missing`. Finance okuması reddedilirse/erişilemezse adım 403/503.
+- **Fatura dışı fişte cari (madde 3, seçenek a).** Fatura dışı fişte 120/320 cari satırı, fişin **kendi onaylı kayıt
+  kuralından** tanınır: fişin (ters/düzeltmede zincir kökünün) kaydedildiği onaylı normal fiş taslağı her satırın eşleme
+  anahtarını taşır; `receivable` anahtarı satış kodu, `payable` anahtarı alış kodu rolüdür (#1499 review A P3-1). Ek bir
+  fail-closed ağ olarak, **onaylı** fatura kayıt hesap eşleme sürümlerinde (`Active` ya da `Superseded`, yani başka bir
+  kişinin etkinleştirdiği; tek kişinin `Prepared` taslağı asla) `receivable`/`payable` hesabındaki satır da cari satırıdır
+  (#1499 review B P2-1: onaysız taslak para aktarım dosyasını değiştiremez). `Superseded` dahildir, çünkü o sürüm de dört
+  göz onayından geçmiştir ve geçmiş tarihli fişlerin hesapları onda olabilir. Hesap kodu önekinden tahmin yok.
+  Cari, kaynak belgeden `IAccountingMikroSourcePartyReaderV1` ile okunur; Finance tablosuna doğrudan erişilmez. Kapsanan
+  kaynak türü: `finance.manual-receipt.recorded.v1` (tahsilat; `IManualReceiptService.DetailAuthorizedAsync` →
+  `SourceSummary.PartyId`). Tür, Accounting'in **o anki etkin** onaylı paketinden (`ResolveKindAsync`) adlanır: paket
+  değişir ve eski tahsilatın bağlaması yeni pakette yoksa o fiş `counterparty_unresolved` ile bekler (fail-closed; eski
+  paketten okumak ileride ayrı bir karar). Gider ödemesi, nakit transferi, döviz bozdurma ve kredi hareketi sözleşmelerinde
+  taraf yoktur. `counterparty_unresolved`: cari satırı var ama cari okunamıyor (tür sözleşmesiz, kaynak bulunamadı, hesap
+  hem alacak hem borç rolünde) **ya da** kaynağın carisi var ama kuralda cari rolünde satır yok (tahsilat kodsuz Hazır
+  gitmez). Carinin Mikro kodu boşsa `counterparty_code_missing`. Finance okuması reddedilirse 403, erişilemezse 503;
+  ikisinde de hiçbir satır ve komut kaydı yazılmaz.
 - **Mikro fiş numarası (madde 4).** Tekillik yıl bazındadır: `UX_MikroExportRows_Year_MikroVoucherNo`
   (`CompanyId, AccountingYear, MikroVoucherNo`, filtreli). **Yıl = ERP fişinin muhasebe tarihinin (`AccountingDate`)
   takvim yılı**; belge tarihi (`TransactionDate`) ya da ayrı bir mali yıl değildir. Gerekçe: (1) kod tabanında mali yıl
@@ -788,4 +796,25 @@ satırlarında görülen kaynak türlerini (`observedSourceKinds`) listeler; sah
 tekil indeksi yıl bazına çevirir, durum check'ine iki yeni gerekçeyi ekler. Down forward fix: aynı numara iki yılda
 kullanılmışsa **THROW 52673**, K1b gerekçeli satır ya da güncel olmayan sahip sürümü varsa **THROW 52674** ile reddeder.
 
-Açık kalan: `accounting.mikro-export.*` izinlerinin rol ataması (NEEDS-SINAN, insan kapısı); hiçbir OPEN-* kapanmaz.
+**Sahip geçmişini düzeltme yolu (review A P3-3).** Kural "yürürlükteki en yüksek sürüm" olduğundan, başlangıç tarihini
+ileri alan bir düzeltme eski sürümün aradaki aralığını geçersiz kılmaz. Örnek: v2 yanlışlıkla `Mikro` 01.06 girildi, v3
+ile `Mikro` 01.09 yazıldı: Haziran–Ağustos fişleri v2'ye göre hâlâ `owner_is_mikro`. Düzeltmek için önce aralığın doğru
+sahibi (`Erp` 01.06) yeni sürüm olarak, sonra `Mikro` 01.09 yeniden girilir. Her sürüm audit'te ve `history` listesinde
+kalır. Migration yalnız güncel sahip satırını ilk sürüm olarak taşır (öncesi canlı veri yok).
+
+**Ters fişin süresiz beklemesi (review A P3-4, B P3-1).** Bağlı fişin aktarım satırı hiç InMikro olmayacaksa ters ya da
+düzeltme fişi kalıcı olarak `original_not_in_mikro`'da kalır. Örnek: asıl fiş Mikro sahipli dönemde (`owner_is_mikro`,
+Mikro'da elle tutuldu), sahip daha sonra ERP'ye döndü ve ters fiş ERP sahipli tarihe düştü. Bu karar (b)'nin doğrudan
+sonucudur; açma komutu yoktur. Operasyon yolu: ters fiş de Mikro'da elle tutulacaksa ters fişin tarihini kapsayan bir
+`Mikro` sahip sürümü girilir (satır `owner_is_mikro` olur, beklemeden çıkar); aksi hâlde konu Sinan'a sorulur.
+
+**Bilgi notları.** Sahip geçmişinin yalnız eklenebilir olması EF yazma guard'ı (Modified/Deleted reddi) ve sahip satırına
+FK ile korunur; veritabanında UPDATE/DELETE için ayrı bir engel (trigger/izin) yoktur (kod tabanının genel deseni,
+review B P3-5). Numara sahibi okuması yıl koşuluyla yapılır (yeni indeksin baş kolonları üzerinde seek).
+
+Açık kalanlar:
+- `accounting.mikro-export.*` izinlerinin rol ataması (NEEDS-SINAN, insan kapısı); hiçbir OPEN-* kapanmaz.
+- NEEDS-SINAN #1189 7885362903: fatura dışı fişte cari satırının tanınması. Bu dilimde tanıma fişin kendi onaylı kuralına
+  dayanır; ne kuralda cari rolünde satır ne onaylı eşlemede cari hesabı olan ve kaynağı taraf taşımayan (gider ödemesi,
+  transfer) bir fişin 120/320 satırı cari sayılmaz ve kodsuz gider. Kaynağı taraf taşıyan tahsilat ise kuralda cari rolü
+  yoksa beklemeye alınır. Tedarikçi/gider ödemesi için taraf veren Finance sözleşmesi yoktur.

@@ -97,7 +97,8 @@ public static class AccountingMikroExportQueueReasonsV1
     /// <summary>
     /// İP-17 K1b (#1189 7884027915 item 3): the journal has a Cari (receivable/payable) line, but its source document's Cari
     /// cannot be read through an owner contract (a source kind without a party contract, a source that is not found, or a
-    /// line whose account is both a receivable and a payable account). It is never guessed.
+    /// line whose account is both a receivable and a payable account), or the source has a Cari but no line carries the Cari
+    /// role. It is never guessed.
     /// </summary>
     public const string CounterpartyUnresolved = "counterparty_unresolved";
 
@@ -309,6 +310,11 @@ public static class AccountingMikroExportRulesV1
         {
             if (facts.PartyId is null || facts.PartyRole is null) return Queued(AccountingMikroExportQueueReasonsV1.CounterpartyUnresolved);
             if (string.IsNullOrWhiteSpace(counterpartyCode)) return Queued(AccountingMikroExportQueueReasonsV1.CounterpartyCodeMissing);
+        }
+        else if (facts.PartyId is not null)
+        {
+            // The source has a Cari but no line carries the Cari role (its rule names none): it never goes out codeless.
+            return Queued(AccountingMikroExportQueueReasonsV1.CounterpartyUnresolved);
         }
 
         if (facts.LinkedJournalId is not null && !facts.LinkedInMikro) return Queued(AccountingMikroExportQueueReasonsV1.OriginalNotInMikro);

@@ -202,6 +202,118 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
             "SELECT COUNT(*) FROM accounting.MikroExportRows WHERE CompanyId=@c AND QueueReason=N'original_not_in_mikro'", ("@c", CompanyA)));
     }
 
+    [SqlServerFact]
+    public async Task A_prepared_unapproved_mapping_version_cannot_turn_a_cash_line_into_a_mikro_cari_line()
+    {
+        await using var run = await Run.StartAsync(true);
+        await OpenVoucherPeriod(run);
+        var invoice = await PostedInvoiceAsync(run, Request(CompanyA));
+        var journal = await SeedJournalAsync(run, invoice, Ip17bPurpose, DocumentDate, cari: false);
+        var cash = await run.ScalarAsync<Guid>(
+            "SELECT TOP (1) AccountId FROM accounting.JournalLines WHERE CompanyId=@c AND JournalId=@j AND Debit > 0", ("@c", CompanyA), ("@j", journal));
+        // B P2-1: one person prepares (does not activate) a version that maps the "cash" account as receivable.
+        await run.ExecuteAsync($"""
+            DECLARE @v bigint = (SELECT MAX(MappingVersion) + 1 FROM accounting.PostingAccountMappingVersions WHERE CompanyId = '{CompanyA:D}');
+            DECLARE @active bigint = (SELECT MappingVersion FROM accounting.PostingAccountMappingVersions WHERE CompanyId = '{CompanyA:D}' AND Status = 2);
+            INSERT INTO accounting.PostingAccountMappingVersions (CompanyId, MappingVersion, EffectiveFrom, Status, Version,
+                AccountPlanSourceVersion, AccountPlanSourceSha256, PreparedByUserId, PreparedAtUtc, ActivatedByUserId, ActivatedAtUtc,
+                CreatedAtUtc, UpdatedAtUtc)
+            SELECT CompanyId, @v, EffectiveFrom, 1, 1, AccountPlanSourceVersion, AccountPlanSourceSha256, PreparedByUserId, PreparedAtUtc,
+                NULL, NULL, CreatedAtUtc, UpdatedAtUtc
+            FROM accounting.PostingAccountMappingVersions WHERE CompanyId = '{CompanyA:D}' AND MappingVersion = @active;
+            INSERT INTO accounting.PostingAccountMappingRows (CompanyId, MappingVersion, LineNumber, Purpose, MappingKey, ItemType,
+                LinePurpose, IsExport, AccountId, AccountCode, VatRateCode)
+            SELECT CompanyId, @v, LineNumber, Purpose, MappingKey, ItemType, LinePurpose, IsExport, '{cash:D}', N'SENTETIK-KASA', VatRateCode
+            FROM accounting.PostingAccountMappingRows
+            WHERE CompanyId = '{CompanyA:D}' AND MappingVersion = @active AND MappingKey = N'receivable';
+            """);
+        Assert.Equal(1, await run.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM accounting.PostingAccountMappingVersions WHERE CompanyId=@c AND Status=1", ("@c", CompanyA)));
+
+        var sources = new SourceParties(new() { [Guid.Empty] = Guid.Empty });
+        await using var export = new MikroExportScope(run, sources);
+        await export.Service.SetOwnerAsync(new(Ip17bPurpose, "Erp", new(2026, 1, 1), "0", "SENTETIK sahip"), Key("ip17b-owner"));
+        await export.Service.PrepareAsync(null, Key("ip17b-prepare"));
+        Assert.Equal((1, "-"), (await StatusAsync(run, journal), await ReasonAsync(run, journal)));
+        Assert.Equal(0, sources.Reads);
+        var batch = await export.Service.CreateBatchAsync(new(Guid.NewGuid(), [new(journal, "1")]), Key("ip17b-batch"));
+        Assert.All(Assert.Single(batch.Resource!.Document.Entries).Lines, line => Assert.Null(line.CounterpartyMikroCode));
+    }
+
+    [SqlServerFact]
+    public async Task A_receipt_rules_own_cari_account_is_recognized_even_when_the_invoice_mapping_does_not_know_it()
+    {
+        await using var run = await Run.StartAsync(true);
+        await OpenVoucherPeriod(run);
+        var invoice = await PostedInvoiceAsync(run, Request(CompanyA));
+        var source = Guid.Parse("e0420000-0000-4000-8000-0000000017d1");
+        var bare = Guid.Parse("e0420000-0000-4000-8000-0000000017d2");
+        var party = Guid.Parse("e0420000-0000-4000-8000-0000000017d3");
+        // The rule's Cari account here is the invoice's last credit account (391.01), which the invoice mapping does not map
+        // as receivable: only the receipt's own approved rule names it.
+        var receipt = await SeedJournalAsync(run, invoice, Ip17bPurpose, DocumentDate, cari: false, source: source);
+        await SeedNormalDraftAsync(run, receipt, AccountingPostingAccountMappingKeysV1.Receivable);
+        var noRole = await SeedJournalAsync(run, invoice, Ip17bPurpose, DocumentDate, cari: false, source: bare);
+        await SeedNormalDraftAsync(run, noRole, "sentetik-customer");
+
+        var sources = new SourceParties(new() { [source] = party, [bare] = party });
+        await using var export = new MikroExportScope(run, sources, _ => "SENTETIK-C-RULE");
+        await export.Service.SetOwnerAsync(new(Ip17bPurpose, "Erp", new(2026, 1, 1), "0", "SENTETIK sahip"), Key("ip17b-owner"));
+        await export.Service.PrepareAsync(null, Key("ip17b-prepare"));
+        Assert.Equal(1, await StatusAsync(run, receipt));
+        Assert.Equal(AccountingMikroExportQueueReasonsV1.CounterpartyUnresolved, await ReasonAsync(run, noRole));
+        var batch = await export.Service.CreateBatchAsync(new(Guid.NewGuid(), [new(receipt, "1")]), Key("ip17b-batch"));
+        var entry = Assert.Single(batch.Resource!.Document.Entries);
+        Assert.Equal("SENTETIK-C-RULE", entry.Lines.Single(x => x.LineNumber == 2).CounterpartyMikroCode);
+        Assert.Null(entry.Lines.Single(x => x.LineNumber == 1).CounterpartyMikroCode);
+    }
+
+    [SqlServerFact]
+    public async Task The_real_finance_reader_refuses_a_receipt_read_without_finance_authority_with_a_403_and_writes_no_row()
+    {
+        await using var run = await Run.StartAsync(true);
+        await OpenVoucherPeriod(run);
+        var invoice = await PostedInvoiceAsync(run, Request(CompanyA));
+        var journal = await SeedJournalAsync(run, invoice, Ip17bPurpose, DocumentDate, cari: true,
+            source: Guid.Parse("e0420000-0000-4000-8000-0000000017e1"));
+        await using (var owner = new MikroExportScope(run))
+        {
+            await owner.Service.SetOwnerAsync(new(Ip17bPurpose, "Erp", new(2026, 1, 1), "0", "SENTETIK sahip"), Key("ip17b-owner"));
+        }
+
+        // The real reader over the host's real Finance manual receipt service; the SENTETIK actor holds no Finance grant.
+        await using var export = MikroExportScope.WithRealFinanceReader(run);
+        var refused = await export.Service.PrepareAsync(null, Key("ip17b-prepare"));
+        Assert.Equal(AccountingApiStatus.Denied, refused.Status);
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM accounting.MikroExportRows WHERE CompanyId=@c", ("@c", CompanyA)));
+        Assert.Equal(0, await run.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM accounting.Commands WHERE CompanyId=@c AND CommandName=@n", ("@c", CompanyA),
+            ("@n", AccountingMikroExportCommandNamesV1.Prepare)));
+        Assert.NotEqual(Guid.Empty, journal);
+    }
+
+    // The approved normal-journal draft the journal was posted from (PostedJournalId = Id): line 1 is the "cash" key, line 2
+    // (the journal's credit account) carries the given key.
+    private static async Task SeedNormalDraftAsync(Run run, Guid journal, string secondKey)
+    {
+        await run.ExecuteAsync($"""
+            INSERT INTO accounting.NormalJournalDrafts (Id, CompanyId, Status, Version, ContentHash, PreparedByUserId, PreparedAtUtc,
+                ApprovedByUserId, ApprovedAtUtc, PeriodId, PostedJournalId, Consumer, MessageId, SourceId, PostingPurpose, PostingRuleVersion,
+                CurrencyId, TransactionDate, AccountingDate, ValueDate, RecordedAtUtc, AccountPlanSourceVersion, AccountPlanSourceSha256,
+                AccountPlanApprovedByUserId, AccountPlanApprovedAtUtc, PostingRuleApprovedByUserId, PostingRuleApprovedAtUtc, CreatedAtUtc,
+                UpdatedAtUtc)
+            SELECT Id, CompanyId, 2, 2, REPLICATE('a', 64), NEWID(), SYSDATETIMEOFFSET(), NEWID(), SYSDATETIMEOFFSET(), PeriodId, Id,
+                N'SENTETIK-ip17b', CONVERT(nvarchar(36), Id), SourceId, PostingPurpose, PostingRuleVersion, CurrencyId, TransactionDate,
+                AccountingDate, NULL, RecordedAtUtc, N'SENTETIK-plan', REPLICATE('a', 64), NEWID(), SYSDATETIMEOFFSET(), NEWID(),
+                SYSDATETIMEOFFSET(), SYSDATETIMEOFFSET(), SYSDATETIMEOFFSET()
+            FROM accounting.Journals WHERE CompanyId = '{CompanyA:D}' AND Id = '{journal:D}';
+            INSERT INTO accounting.NormalJournalDraftLines (CompanyId, DraftId, LineNumber, MappingKey, Side, AccountId, Amount)
+            SELECT CompanyId, JournalId, LineNumber, CASE LineNumber WHEN 1 THEN N'sentetik-cash' ELSE N'{secondKey}' END,
+                CASE WHEN Debit > 0 THEN 1 ELSE 2 END, AccountId, Debit + Credit
+            FROM accounting.JournalLines WHERE CompanyId = '{CompanyA:D}' AND JournalId = '{journal:D}';
+            """);
+    }
+
     private static Task<int> StatusAsync(Run run, Guid journal) => run.ScalarAsync<int>(
         "SELECT Status FROM accounting.MikroExportRows WHERE CompanyId=@c AND JournalId=@j", ("@c", CompanyA), ("@j", journal));
 
@@ -244,9 +356,14 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
 
     private sealed class SourceParties(Dictionary<Guid, Guid> parties) : IAccountingMikroSourcePartyReaderV1
     {
+        public int Reads { get; private set; }
+
         public Task<AccountingMikroSourcePartyAnswerV1> ReadAsync(Guid companyId, IReadOnlyCollection<Guid> sourceIds,
-            CancellationToken cancellationToken = default) => Task.FromResult(new AccountingMikroSourcePartyAnswerV1(
-            AccountingMikroPartyCodeOutcomeV1.Found,
-            [.. sourceIds.Select(id => new AccountingMikroSourcePartyV1(id, parties.TryGetValue(id, out var party) ? party : null))]));
+            CancellationToken cancellationToken = default)
+        {
+            Reads += sourceIds.Count;
+            return Task.FromResult(new AccountingMikroSourcePartyAnswerV1(AccountingMikroPartyCodeOutcomeV1.Found,
+                [.. sourceIds.Select(id => new AccountingMikroSourcePartyV1(id, parties.TryGetValue(id, out var party) ? party : null))]));
+        }
     }
 }
