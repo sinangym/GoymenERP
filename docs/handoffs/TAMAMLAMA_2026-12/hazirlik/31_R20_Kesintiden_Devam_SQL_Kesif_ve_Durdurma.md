@@ -132,3 +132,4 @@ Sinan'ın kararı: işi kalmayan oturumlar kapatılsın; Orchestration ana koord
 - [B] İP-27: #1483→#1486, #1491→#1489, #1450–#1455 R10 değerlendirmesine hazır beyanı; 21.05'te tekil değerlendirilir.
 - [B] B: Printing aboneliği Finans gönderim olayı kesinleşince (son 5255bb60); bekliyor. A: ac84098f, bekliyor.
 - SQL kapanışı oturumu Sinan'a ait politika sorularını yine Sinan'a sorabileceğini yazdı; tek kanal istendi. #1439 main squash'ı R10 tekil onayına bağlandı.
+- 14.01 UTC [B] SQL kapanışı oturumu: politika soruları yalnız Orchestration üzerinden; #1439 için 21 Ara ~06.00 UTC kontrol çıktısıyla tek işlem onayı isteyecek, onaysız squash yok.
