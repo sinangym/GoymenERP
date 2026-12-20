@@ -213,8 +213,11 @@ Kanca bağlanana kadar kapalıdır.
 döner ve hiçbir şey kaydedilmez. Değişmediyse satırın `UpdatedAtUtc` sütunu değeri değiştirilmeden "değişti" işaretlenir. Böylece
 UPDATE mevcut `Version` ve `RowVersion` token'larını taşır:
 - Okumadan sonra açılan veya onaylanan revizyon, talebi reddeder.
-- Talep kaydı siparişin RowVersion'ını ilerletir. Siparişi talepten önce okumuş onay kendi kaydında 409 alır. Yeniden denemede C5
-  bu talebi sayar.
+- ~~Siparişi talepten önce okumuş onay kendi kaydında 409 alır.~~ **R12 düzeltmesi: bu iddia yanlıştır.** Onay, kendi mağaza
+  çağrısında sipariş satırını izlenen olarak yeniden okur (`UpdateDraftDecisionWithFenceAsync`) ve talebin bıraktığı RowVersion'ı
+  benimser. C5 o işlem içinde yinelenmez. 409 yalnız talep, onayın izlenen okumasından sonra ve kaydından önce girerse oluşur.
+  Değişen satırı HoldOf ve iş Version'ı korur (revizyon açmak Version'ı artırır). Değişmeyen satırda C5 çakışması doğmaz.
+  Onay tarafındaki pencerenin kapatılması ayrı bir K3 adayıdır.
 
 Yeni sütun, migration ya da trigger yoktur. Write guard `UpdatedAtUtc` sütununa zaten izin veriyor.
 
@@ -222,3 +225,21 @@ Yan etki: talep kaydı, siparişi aynı anda okuyan herhangi bir sipariş komutu
 Gerçek-SQL kanıtı (iki bağlantıda yarış) tren üzerinde yazılacaktır.
 
 ApprovedPlanExcess nedeniyle geri çekmenin `below_floor` ile durması işletme kararıdır ve değiştirilmedi.
+
+### R12 — terminal retlerde sipariş satırı (yazıldı, çalıştırılmadı)
+
+Çit artık domain değişikliği kabul ettikten SONRA, kayıttan hemen önce uygulanır (`FenceOrderAsync`; talep ve bağlantı
+mağazaları). Bu nedenle aşağıdaki retlerde sipariş satırı izlenmeye alınmaz. Terminal ret kaydı siparişi UPDATE etmez ve
+RowVersion değişmez:
+- 409 version_conflict
+- 422 exceeds_line
+- 422 above_determination
+- talep beklemede (StateConflict)
+
+Tekrarlı istek çite hiç ulaşmaz. Başarısız kayıt tracker'ı temizler ve işlem geri alınır. Gerçek-SQL kanıtı S5'tir (sonraki
+aday, koşulmadı). Beklenen: ret sonrası siparişin RowVersion'ı aynıdır ve ret attempt satırı yazılmıştır.
+
+Kayıt dışı, yazma izni yok (yeni K3 adayları):
+- R12 madde 3 (a/b/c): azaltmada açık talep kuralı, karşı defter sürümü, satır kilidi.
+- R12 madde 6: kalan onayının `ReduceForAcceptedRevisionAsync`'e bağlanması ve katılımcı izin listesi.
+- S1–S7 iki bağlantılı senaryolar.

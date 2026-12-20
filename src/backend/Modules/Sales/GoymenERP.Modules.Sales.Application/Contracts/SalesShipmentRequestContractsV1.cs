@@ -179,8 +179,8 @@ public interface ISalesShipmentRequestStore
     /// domain's change; a refusal writes nothing.
     /// </summary>
     /// <remarks>R11 (finding 2): <paramref name="orderFence"/> is the order version the hold was read at; the same save carries
-    /// it as the order row's concurrency condition, so a revision opened or approved meanwhile refuses the request (and a
-    /// request saved meanwhile refuses the approval that read the order before it).</remarks>
+    /// it as the order row's concurrency condition, so a revision opened or approved meanwhile refuses the request. (R12: it does
+    /// not by itself refuse an approval that read the order earlier — see <see cref="SalesOrderVersionFence"/>.)</remarks>
     Task<SalesShipmentRequestStoreResult> ChangeShipmentRequestsAsync(SalesDraftWriteEnvelope envelope, string requestHash,
         string commandName, Guid orderId, Guid orderLineId, Guid unitId, Action<SalesShipmentRequestLedger, DateTimeOffset> mutate,
         SalesDraftStateAudit audit, SalesOrderVersionFence orderFence, CancellationToken cancellationToken = default);
@@ -229,6 +229,8 @@ public sealed record SalesShipmentRequestPortItemV1(Guid CompanyId, Guid OrderId
 /// R11 (finding 2, no schema): the version of the order a request or a bağlantı allocation read the line's hold at. The store
 /// re-reads the order row in the same save, refuses when its version moved, and marks the row modified without changing a value,
 /// so the save's UPDATE carries the order's existing <c>Version</c> and <c>RowVersion</c> tokens: a revision opened or approved
-/// after the read refuses the request, and an approval that read the order before the request was saved refuses in turn.
+/// after the read refuses the request. R12 correction: an approval does NOT necessarily refuse in turn — it re-reads the order row
+/// tracked in its own store call and adopts the new RowVersion, and its C5 re-check is not repeated in that transaction. A
+/// changed line is still protected by HoldOf and the business Version; the approval-side window is a separate K3 candidate.
 /// </summary>
 public sealed record SalesOrderVersionFence(Guid OrderId, long ExpectedVersion);

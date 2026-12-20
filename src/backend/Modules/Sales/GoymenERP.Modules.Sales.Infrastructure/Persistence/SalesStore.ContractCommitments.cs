@@ -120,12 +120,6 @@ public sealed partial class SalesStore : ISalesContractCommitmentStore
             return null;
         }
 
-        if (orderFence is not null)
-        {
-            // R11 (finding 2): the target order joins this save as a concurrency condition (SalesStore.ShipmentRequests).
-            await FenceOrderAsync(orderFence, cancellationToken);
-        }
-
         var item = await RestoreCommitmentAsync(row, tracked: true, cancellationToken);
         var before = CommitmentAuditState(item);
         var versionBefore = item.Version;
@@ -141,6 +135,13 @@ public sealed partial class SalesStore : ISalesContractCommitmentStore
             || proposals.Any(proposal => !string.Equals(proposal.DecidedBy ?? proposal.ProposedBy, actorId, StringComparison.Ordinal)))
         {
             throw new InvalidOperationException("Bağlantı değişikliği tam olarak bir sürüm ilerletir, aktörün adına sürüm ekler ve kaydı değiştirmez.");
+        }
+
+        if (orderFence is not null)
+        {
+            // R11 (finding 2) / R12 (4): the target order joins the save only after the domain accepted the change, so a refused
+            // command's terminal record never writes the order row (SalesStore.ShipmentRequests.FenceOrderAsync).
+            await FenceOrderAsync(orderFence, cancellationToken);
         }
 
         row.AllocatedQuantity = item.AllocatedQuantity;

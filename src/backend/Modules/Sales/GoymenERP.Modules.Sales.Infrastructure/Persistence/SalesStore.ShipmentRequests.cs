@@ -62,8 +62,6 @@ public sealed partial class SalesStore : ISalesShipmentRequestStore, ISalesShipm
                 : new SalesShipmentRequestStoreResult(replay.Ledger, SalesDraftWriteOutcome.Replayed, attempt.CorrelationId);
         }
 
-        // R11 (finding 2): after the replay (a replay never meets the fence) and before anything is staged.
-        await FenceOrderAsync(orderFence, cancellationToken);
         var now = timeProvider.GetUtcNow();
         var row = await dbContext.ShipmentRequestLedgers.SingleOrDefaultAsync(candidate => candidate.OrderLineId == orderLineId,
             cancellationToken);
@@ -85,6 +83,10 @@ public sealed partial class SalesStore : ISalesShipmentRequestStore, ISalesShipm
         {
             throw new InvalidOperationException("Sevk talebi değişikliği tam olarak bir sürüm ekler ve bir sürüm ilerletir.");
         }
+
+        // R11 (finding 2) / R12 (4): the order joins the save only AFTER the domain accepted the change — a refused command (409
+        // version conflict, 422 above the line) leaves the order row untouched, so its terminal refusal record never writes it.
+        await FenceOrderAsync(orderFence, cancellationToken);
 
         if (row is null)
         {
@@ -329,9 +331,13 @@ public sealed partial class SalesStore : ISalesShipmentRequestStore, ISalesShipm
     /// R11 (finding 2, no schema): the order row joins this save as a concurrency condition. A version moved since the hold was read
     /// refuses at once (409 concurrent change, nothing recorded: a retry re-reads the order and its hold). Otherwise the row's
     /// <c>UpdatedAtUtc</c> is marked modified WITHOUT a new value, so the UPDATE carries the existing <c>Version</c> and
-    /// <c>RowVersion</c> tokens: an order written after this read fails the save, and the order's RowVersion moves, so an approval
-    /// that read the order before this request fails its own save and re-reads (its C5 re-check then counts this request). No order
-    /// value changes; the write guard allows the column. Nothing of the order's history is appended.
+    /// <c>RowVersion</c> tokens: an order written after this read fails the save. Called only after the domain accepted the change,
+    /// right before the save (R12 (4)). No order value changes; the write guard allows the column; nothing of the order's history
+    /// is appended.
+    /// <para>R12 correction: this does NOT make an approval that read the order before the request fail. The approval re-reads the
+    /// order row tracked inside its own store call (SalesStore.cs, UpdateDraftDecisionWithFenceAsync) and adopts the RowVersion this
+    /// request left; its C5 re-check is not repeated inside that transaction. A changed line is protected by HoldOf plus the
+    /// business Version (a revision opening moves it); closing the approval-side window is a separate K3 candidate.</para>
     /// </summary>
     private async Task FenceOrderAsync(SalesOrderVersionFence orderFence, CancellationToken cancellationToken)
     {
