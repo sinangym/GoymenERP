@@ -37,7 +37,8 @@ public sealed class SalesContractCommitmentService(
     TimeProvider timeProvider,
     ISalesOrderDeliveryReadPortV1? deliveries = null,
     ISalesShipmentRequestStore? shipmentRequests = null,
-    ISalesOrderAllocationReadPortV1? orderAllocations = null) : ISalesContractCommitmentService
+    ISalesOrderAllocationReadPortV1? orderAllocations = null,
+    ISalesShippedQuantityConversionPortV1? shippedConversion = null) : ISalesContractCommitmentService
 {
     private const string WritePermission = SalesPermissionManifestV1.ContractsWrite;
     private const string ReadPermission = SalesPermissionManifestV1.ContractsRead;
@@ -262,14 +263,27 @@ public sealed class SalesContractCommitmentService(
                 throw Unavailable("shippedQuantity");
             }
 
+            // A4 / S29: a shipment in another unit counts only through a verified conversion; unknown or malformed refuses.
+            IReadOnlyDictionary<Guid, decimal?> shippedByLine;
+            try
+            {
+                shippedByLine = await SalesShippedInUnit.SumAsync(scope.CompanyId, answers,
+                    boundAllocations.Select(item => item.OrderLineId).Distinct().ToDictionary(line => line, _ => commitment.UnitId),
+                    shippedConversion, cancellationToken);
+            }
+            catch (SalesShippedAnswerInvalidException)
+            {
+                await RequireStillAsync(scope, permission, cancellationToken);
+                throw Unavailable("shippedQuantity");
+            }
+
+            await RequireStillAsync(scope, permission, cancellationToken);
             foreach (var allocation in boundAllocations)
             {
                 var draft = await StoreAsync(scope, permission, () => orders.FindDraftAsync(allocation.OrderId, cancellationToken),
                     cancellationToken) ?? throw Unavailable("orderLine");
                 var line = draft.AllLines.FirstOrDefault(item => item.Id == allocation.OrderLineId) ?? throw Unavailable("orderLine");
-                var shippedRaw = answers.Where(answer => answer.OrderId == allocation.OrderId).SelectMany(answer => answer.Lines)
-                    .Where(item => item.OrderLineId == allocation.OrderLineId && item.UnitId == commitment.UnitId)
-                    .Sum(item => item.ShippedQuantity);
+                var shippedRaw = shippedByLine[allocation.OrderLineId] ?? throw Unavailable("shippedQuantity");
                 boundFacts.Add(new SalesContractBoundLineFacts(allocation.OrderLineId, line.Quantity.Value, allocation.Quantity,
                     shippedRaw));
             }
@@ -644,9 +658,12 @@ public sealed class SalesContractCommitmentService(
             var answers = await GuardedAsync(scope, WritePermission,
                 () => ReadDeliveriesInBatchesAsync(deliveries, [.. ledgers.Values.Select(item => item.OrderId).Distinct()],
                     scope.CompanyId, cancellationToken), cancellationToken);
-            foreach (var line in answers.SelectMany(answer => answer.Lines).Where(item => item.UnitId == unitId))
+            // A4 / S29: a shipment in another unit counts through a verified conversion; unknown → the share change waits (503).
+            var totals = await ShippedInUnitAsync(scope, WritePermission, answers,
+                ledgers.Keys.ToDictionary(line => line, _ => unitId), cancellationToken);
+            foreach (var (line, total) in totals)
             {
-                shipped[line.OrderLineId] = shipped.GetValueOrDefault(line.OrderLineId) + line.ShippedQuantity;
+                shipped[line] = total ?? throw new SalesDraftServiceException(503, "service_unavailable");
             }
         }
 
@@ -687,16 +704,40 @@ public sealed class SalesContractCommitmentService(
             () => ReadDeliveriesInBatchesAsync(deliveries, [.. closed.Select(item => item.OrderId).Distinct()], scope.CompanyId,
                 cancellationToken),
             cancellationToken);
+        // A4 / S29: a shipment in another unit counts through a verified conversion; unknown → this release waits (left as is).
+        var totals = await ShippedInUnitAsync(scope, WritePermission, answers,
+            closed.Select(item => item.OrderLineId).Distinct().ToDictionary(line => line, _ => commitment.UnitId), cancellationToken);
         foreach (var allocation in closed)
         {
-            var shipped = answers.Where(answer => answer.OrderId == allocation.OrderId && answer.CompanyId == scope.CompanyId)
-                .SelectMany(answer => answer.Lines)
-                .Where(item => item.OrderLineId == allocation.OrderLineId && item.UnitId == commitment.UnitId)
-                .Sum(item => item.ShippedQuantity);
-            releases.Add((allocation.AllocationId, Math.Min(allocation.Quantity, shipped), ReleaseClosed));
+            if (totals[allocation.OrderLineId] is { } shipped)
+            {
+                releases.Add((allocation.AllocationId, Math.Min(allocation.Quantity, shipped), ReleaseClosed));
+            }
         }
 
         return releases;
+    }
+
+    /// <summary>
+    /// A4 / S29: the owner's shipped totals of <paramref name="lines"/> in the given units (null = a shipment in another unit
+    /// without a verified conversion). A malformed answer refuses (503 reference_provider_invalid); the fence is measured after.
+    /// </summary>
+    private async Task<IReadOnlyDictionary<Guid, decimal?>> ShippedInUnitAsync(Scope scope, string permission,
+        IReadOnlyList<SalesOrderDeliveryReadAnswerV1> answers, IReadOnlyDictionary<Guid, Guid> lines, CancellationToken cancellationToken)
+    {
+        IReadOnlyDictionary<Guid, decimal?> totals;
+        try
+        {
+            totals = await SalesShippedInUnit.SumAsync(scope.CompanyId, answers, lines, shippedConversion, cancellationToken);
+        }
+        catch (SalesShippedAnswerInvalidException)
+        {
+            await RequireStillAsync(scope, permission, cancellationToken);
+            throw new SalesDraftServiceException(503, SalesDraftProblemCodesV1.ReferenceProviderInvalid);
+        }
+
+        await RequireStillAsync(scope, permission, cancellationToken);
+        return totals;
     }
 
     private static string Field(string code) => code switch
@@ -780,16 +821,20 @@ public sealed class SalesContractCommitmentService(
         {
             try
             {
-                foreach (var answer in await ReadDeliveriesInBatchesAsync(deliveries,
-                             [.. active.Select(item => item.OrderId).Distinct()], scope.CompanyId, cancellationToken))
+                // A4 / S29: a shipment in another unit counts through a verified conversion; unknown or malformed → S is null.
+                var totals = await SalesShippedInUnit.SumAsync(scope.CompanyId, await ReadDeliveriesInBatchesAsync(deliveries,
+                        [.. active.Select(item => item.OrderId).Distinct()], scope.CompanyId, cancellationToken),
+                    active.Select(item => item.OrderLineId).Distinct().ToDictionary(line => line, _ => commitment.UnitId),
+                    shippedConversion, cancellationToken);
+                if (totals.Values.All(total => total is not null))
                 {
-                    foreach (var line in answer.Lines.Where(item => item.UnitId == commitment.UnitId))
+                    foreach (var (line, total) in totals)
                     {
-                        shippedByLine[line.OrderLineId] = shippedByLine.GetValueOrDefault(line.OrderLineId) + line.ShippedQuantity;
+                        shippedByLine[line] = total!.Value;
                     }
-                }
 
-                shipped = active.Sum(item => Math.Min(item.Quantity, shippedByLine.GetValueOrDefault(item.OrderLineId)));
+                    shipped = active.Sum(item => Math.Min(item.Quantity, shippedByLine.GetValueOrDefault(item.OrderLineId)));
+                }
             }
             catch (OperationCanceledException)
             {

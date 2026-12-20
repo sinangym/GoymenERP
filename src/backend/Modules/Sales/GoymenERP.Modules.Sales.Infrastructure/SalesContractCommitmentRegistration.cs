@@ -43,7 +43,9 @@ public static class SalesContractCommitmentRegistration
             serviceProvider.GetRequiredService<TimeProvider>(),
             serviceProvider.GetService<ISalesOrderDeliveryReadPortV1>(),
             serviceProvider.GetRequiredService<ISalesShipmentRequestStore>(),
-            serviceProvider.GetService<ISalesOrderAllocationReadPortV1>());
+            serviceProvider.GetService<ISalesOrderAllocationReadPortV1>(),
+            // A4 / S29: optional verified conversion of a shipment recorded in another unit; absent → that shipment is unknown (waits).
+            serviceProvider.GetService<ISalesShippedQuantityConversionPortV1>());
 
     private static SalesShipmentRequestService CreateShipmentRequestService(IServiceProvider serviceProvider) =>
         new(
@@ -54,5 +56,6 @@ public static class SalesContractCommitmentRegistration
             serviceProvider.GetRequiredService<ISalesShipmentRequestStore>(),
             serviceProvider.GetRequiredService<ISalesOrderDraftStore>(),
             serviceProvider.GetService<ISalesOrderDeliveryReadPortV1>(),
-            serviceProvider.GetRequiredService<ISalesContractCommitmentStore>());
+            serviceProvider.GetRequiredService<ISalesContractCommitmentStore>(),
+            serviceProvider.GetService<ISalesShippedQuantityConversionPortV1>());
 }

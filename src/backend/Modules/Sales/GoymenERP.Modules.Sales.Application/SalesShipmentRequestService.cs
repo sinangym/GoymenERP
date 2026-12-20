@@ -25,7 +25,8 @@ public sealed class SalesShipmentRequestService(
     ISalesShipmentRequestStore requests,
     ISalesOrderDraftStore orders,
     ISalesOrderDeliveryReadPortV1? deliveries = null,
-    ISalesContractCommitmentStore? determinations = null) : ISalesShipmentRequestService
+    ISalesContractCommitmentStore? determinations = null,
+    ISalesShippedQuantityConversionPortV1? shippedConversion = null) : ISalesShipmentRequestService
 {
     private const string WritePermission = SalesPermissionManifestV1.OrdersDeliveryScheduleWrite;
     private const string ReadPermission = SalesPermissionManifestV1.DraftsRead;
@@ -89,7 +90,7 @@ public sealed class SalesShipmentRequestService(
             ?? throw new SalesDraftServiceException(404, "not_found");
         var ledgers = await StoreAsync(scope, ReadPermission,
             () => requests.ListOrderShipmentRequestsAsync(orderId, cancellationToken), cancellationToken);
-        var shipped = await ShippedAsync(scope, ReadPermission, orderId, required: false, cancellationToken);
+        var shipped = await ShippedAsync(scope, ReadPermission, draft, required: false, cancellationToken);
         return new SalesOrderShipmentRequestsResponse(orderId,
             [.. ledgers.Select(ledger => View(ledger, draft, shipped))],
             [.. draft.Lines.Select(line => new SalesShipmentRequestLineHoldView(line.Id,
@@ -141,9 +142,13 @@ public sealed class SalesShipmentRequestService(
             determinationFence = new SalesDeterminationFence(orderLineId, determined);
         }
         var shippedByLine = needsShipped
-            ? await ShippedAsync(scope, WritePermission, orderId, required: true, cancellationToken)
+            ? await ShippedAsync(scope, WritePermission, draft, required: true, cancellationToken)
             : null;
-        var shipped = shippedByLine is not null && shippedByLine.TryGetValue((orderLineId, line.UnitId), out var value) ? value : 0m;
+        // A4 / S29: a shipment of this line in another unit without a verified conversion is unknown — the change waits (503).
+        var shipped = shippedByLine is null ? 0m
+            : shippedByLine.TryGetValue(orderLineId, out var value)
+                ? value ?? throw new SalesDraftServiceException(503, "service_unavailable")
+                : 0m;
 
         await RequireStillAsync(scope, WritePermission, cancellationToken);
         SalesShipmentRequestStoreResult result;
@@ -206,10 +211,15 @@ public sealed class SalesShipmentRequestService(
             result.Outcome == SalesDraftWriteOutcome.Replayed, result.OriginalCorrelationId);
     }
 
-    /// <summary>The delivery owner's shipped totals of the order per (line, unit); null when not required and unavailable.</summary>
-    private async Task<IReadOnlyDictionary<(Guid, Guid), decimal>?> ShippedAsync(Scope scope, string permission, Guid orderId,
+    /// <summary>
+    /// The delivery owner's shipped totals of the order's lines, each in the line's order unit (A4 / S29: another unit only through
+    /// a verified conversion, else that line is null = unknown); the whole answer is null when not required and unavailable. A
+    /// malformed answer (another company or order, negative, delivered above shipped) is 503 reference_provider_invalid.
+    /// </summary>
+    private async Task<IReadOnlyDictionary<Guid, decimal?>?> ShippedAsync(Scope scope, string permission, SalesOrderDraft draft,
         bool required, CancellationToken cancellationToken)
     {
+        var orderId = draft.Id;
         if (deliveries is null)
         {
             if (required)
@@ -241,13 +251,25 @@ public sealed class SalesShipmentRequestService(
         }
 
         await RequireStillAsync(scope, permission, cancellationToken);
-        if (answer.CompanyId != scope.CompanyId || answer.OrderId != orderId)
+        if (answer is null || answer.CompanyId != scope.CompanyId || answer.OrderId != orderId)
         {
             throw new SalesDraftServiceException(503, SalesDraftProblemCodesV1.ReferenceProviderInvalid);
         }
 
-        return answer.Lines.GroupBy(item => (item.OrderLineId, item.UnitId))
-            .ToDictionary(group => group.Key, group => group.Sum(item => item.ShippedQuantity));
+        IReadOnlyDictionary<Guid, decimal?> totals;
+        try
+        {
+            totals = await SalesShippedInUnit.SumAsync(scope.CompanyId, [answer],
+                draft.AllLines.ToDictionary(line => line.Id, line => line.OrderUnit.UnitId), shippedConversion, cancellationToken);
+        }
+        catch (SalesShippedAnswerInvalidException)
+        {
+            await RequireStillAsync(scope, permission, cancellationToken);
+            throw new SalesDraftServiceException(503, SalesDraftProblemCodesV1.ReferenceProviderInvalid);
+        }
+
+        await RequireStillAsync(scope, permission, cancellationToken);
+        return totals;
     }
 
     private async Task<SalesShipmentRequestCommandResult> ReplayedAsync(Scope scope, SalesShipmentRequestReplay replay,
@@ -262,7 +284,7 @@ public sealed class SalesShipmentRequestService(
         var ledger = replay.Ledger!;
         var draft = await StoreAsync(scope, WritePermission, () => orders.FindDraftAsync(ledger.OrderId, cancellationToken),
             cancellationToken) ?? throw new SalesDraftServiceException(404, "not_found");
-        var shipped = await ShippedAsync(scope, WritePermission, ledger.OrderId, required: false, cancellationToken);
+        var shipped = await ShippedAsync(scope, WritePermission, draft, required: false, cancellationToken);
         return new SalesShipmentRequestCommandResult(View(ledger, draft, shipped), true, replay.OriginalCorrelationId);
     }
 
@@ -296,12 +318,14 @@ public sealed class SalesShipmentRequestService(
             () => requests.FindShipmentRequestReplayAsync(envelope, requestHash, commandName, cancellationToken), cancellationToken);
 
     internal static SalesLineShipmentRequestsView View(SalesShipmentRequestLedger ledger, SalesOrderDraft draft,
-        IReadOnlyDictionary<(Guid, Guid), decimal>? shippedByLine)
+        IReadOnlyDictionary<Guid, decimal?>? shippedByLine)
     {
         var line = draft.AllLines.FirstOrDefault(item => item.Id == ledger.OrderLineId);
         var lineQuantity = line?.Quantity.Value ?? 0m;
-        var shippedKnown = shippedByLine is not null;
-        var shipped = shippedByLine is not null && shippedByLine.TryGetValue((ledger.OrderLineId, ledger.UnitId), out var value) ? value : 0m;
+        // A4: an unknown total (another unit, no verified conversion) is shown as not known, never as 0 shipped.
+        decimal? recorded = shippedByLine is null ? null : shippedByLine.TryGetValue(ledger.OrderLineId, out var value) ? value : 0m;
+        var shippedKnown = recorded is not null;
+        var shipped = recorded ?? 0m;
         var statuses = ledger.Statuses(shipped);
         return new SalesLineShipmentRequestsView(ledger.OrderId, ledger.OrderLineId, ledger.UnitId, Text(lineQuantity),
             Text(ledger.RequestedQuantity), Text(statuses.Sum(item => item.Open)),
