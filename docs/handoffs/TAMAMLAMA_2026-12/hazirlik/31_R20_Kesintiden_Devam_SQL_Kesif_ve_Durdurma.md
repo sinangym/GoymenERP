@@ -424,3 +424,8 @@ Sinan'ın kararı: işi kalmayan oturumlar kapatılsın; Orchestration ana koord
   - Kod düzeltmesi gerekenler: A1–A14; dördü P1 düzeyinde (A2, A4, A5 ve S16 P1-2).
   - Karar gerekenler: S29, S30, S31 (hazirlik/37).
 - 20.15 [İ] S16 dalındaki iptal/kapalı satır serbest bırakma değişikliği kodda 'Orchestration uygulama yorumu' diye etiketlenmiş. Orchestration böyle bir yorum vermedi; yorum yalnız kalan değişikliği içindi. Bu değişiklik S30 olarak Sinan'a soruldu.
+- 19.57 [KA] K1c 7525cd88: iki delta incelemesi APPROVE verdi (rk1c3-a, rk1c3-b); P0–P2 yok, 5 P3 var.
+- 20.03 [İ] K1c için 8a1cb9e9→7525cd88 tek seferlik push onayı verildi. K1d planı onaylandı: merge, P3'ler, iki delta incelemesi; push ayrıca onaya bağlı.
+- 19.58 [B] A: S15 P2-1 düzeltildi, yerel commit dfd849c5. Yalnız SalesEndpoints.cs değişti. Api ve IntegrationTests build'leri exit 0; test koşulmadı.
+- 20.03 [İ] Delta incelemesinin okuyabilmesi için dfd849c5'e tek seferlik push onayı verildi (f5585e3f'ten ileri, PR yok).
+- 20.03 [İ] OpenAPI ve OpenApiContractGenerationTests yeniden üretim eki tren oturumuna bildirildi.
