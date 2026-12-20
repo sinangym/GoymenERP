@@ -74,14 +74,16 @@ public sealed class SalesCommitmentRequestSqlServerRelationalAcceptanceTests
         ];
         Assert.Equal((6, 11), (cases.Count(item => item.Accepted), cases.Count(item => !item.Accepted)));
 
-        foreach (var item in cases)
+        // Review P1-1: UX_ContractAllocationRevisions_Sequence (CompanyId, ContractId, Sequence) is unique — every row of this one
+        // contract takes its own sequence, so 547 can only come from the evidence rule.
+        foreach (var (item, index) in cases.Select((item, index) => (item, index)))
         {
             var insert = () => run.ScalarAsync<int>(
                 "INSERT INTO [sales].[ContractAllocationRevisions] ([CompanyId],[AllocationId],[Revision],[Sequence],[ContractId],[OrderId],"
                 + "[OrderLineId],[ProductId],[Quantity],[Delta],[Change],[RecordedBy],[RecordedAtUtc],[Reason],[CoveredByOrderRevision],"
-                + "[CoveredByApprover],[CorrelationId]) VALUES (@company,NEWID(),@revision,@revision,@contract,NEWID(),NEWID(),@product,"
+                + "[CoveredByApprover],[CorrelationId]) VALUES (@company,NEWID(),@revision,@sequence,@contract,NEWID(),NEWID(),@product,"
                 + "@quantity,@delta,@change,@recordedBy,SYSDATETIMEOFFSET(),N'SENTETIK',@covered,@approver,N'SENTETIK-s24'); SELECT 1",
-                ("@company", Company), ("@revision", item.Revision), ("@contract", contractId), ("@product", Product),
+                ("@company", Company), ("@revision", item.Revision), ("@sequence", index + 1), ("@contract", contractId), ("@product", Product),
                 ("@quantity", item.Quantity), ("@delta", item.Delta), ("@change", item.Change), ("@recordedBy", item.RecordedBy),
                 ("@covered", (object?)item.Covered ?? DBNull.Value), ("@approver", (object?)item.Approver ?? DBNull.Value));
             if (item.Accepted)

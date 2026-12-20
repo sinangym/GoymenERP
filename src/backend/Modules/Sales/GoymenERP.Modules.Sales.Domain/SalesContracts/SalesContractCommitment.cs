@@ -444,7 +444,7 @@ public sealed class SalesContractCommitment
         }
         else
         {
-            RequireAboveOpenRequests(amount, line.OpenRequested);
+            RequireAboveShareFloor(amount, line.ShareFloor);
         }
 
         return Append(current with
@@ -464,10 +464,10 @@ public sealed class SalesContractCommitment
 
     /// <summary>
     /// The user withdraws the allocation (reason required); its whole quantity returns to the remaining. S16: refused while the line
-    /// still has open shipment requests (<paramref name="openRequested"/>, read by the caller) — they are withdrawn first.
+    /// has shipped quantity or open shipment requests (<paramref name="shareFloor"/>, read by the caller).
     /// </summary>
     public SalesContractAllocationRevision Withdraw(long expectedVersion, Guid allocationId, string actorId, string? reason,
-        DateTimeOffset now, decimal openRequested = 0m)
+        DateTimeOffset now, decimal shareFloor = 0m)
     {
         RequireVersion(expectedVersion);
         var actor = RequireActor(actorId);
@@ -479,7 +479,7 @@ public sealed class SalesContractCommitment
             throw new SalesRuleException(SalesRuleCodes.StateConflict, "Tahsis zaten geri çekilmiş ya da serbest bırakılmış.");
         }
 
-        RequireAboveOpenRequests(0m, openRequested);
+        RequireAboveShareFloor(0m, shareFloor);
 
         return Append(current with
         {
@@ -699,18 +699,18 @@ public sealed class SalesContractCommitment
         return quantity;
     }
 
-    /// <summary>S16: the new bound share must still cover the line's open shipment requests (18 t open → never 10 t).</summary>
-    private static void RequireAboveOpenRequests(decimal newQuantity, decimal openRequested)
+    /// <summary>S16: the new bound share must still cover what is shipped and openly requested (18 t open → never 10 t).</summary>
+    private static void RequireAboveShareFloor(decimal newQuantity, decimal shareFloor)
     {
-        if (openRequested < 0m)
+        if (shareFloor < 0m)
         {
-            throw new ArgumentOutOfRangeException(nameof(openRequested), "Açık talep eksi olamaz.");
+            throw new ArgumentOutOfRangeException(nameof(shareFloor), "Pay tabanı eksi olamaz.");
         }
 
-        if (newQuantity < openRequested)
+        if (newQuantity < shareFloor)
         {
             throw new SalesRuleException(SalesRuleCodes.ContractAllocationBelowOpenRequests,
-                $"Bağlı pay, satırdaki açık sevk talebinin ({openRequested}) altına inemez; önce talep azaltılır ya da geri çekilir.");
+                $"Bağlı pay, satırda sevk edilen ve açık talep edilen toplamın ({shareFloor}) altına inemez; önce talep azaltılır ya da geri çekilir.");
         }
     }
 
@@ -798,10 +798,12 @@ public sealed record SalesContractBindableLine(
     public int? ApprovedRevision { get; init; }
 
     /// <summary>
-    /// S16 (Sinan, 20 Dec 2026): the line's OPEN shipment requests (requested − shipped attributed to them), read by the caller from
-    /// the line's request ledger and the delivery owner; a decrease or a withdrawal of the bound share never goes below it.
+    /// S16 (Sinan, 20 Dec 2026) + review P1-2 (ORCHESTRATION'S IMPLEMENTATION READING, NOT A SINAN DECISION; basis R6 and K-04):
+    /// the least the line's bound share may become — what is already SHIPPED plus the OPEN shipment requests, i.e.
+    /// max(requested total, shipped). A decrease or a withdrawal never goes below it, so a shipped quantity never returns to the
+    /// bağlantı's remaining (it would be bound twice) and the requests never exceed the share (R6).
     /// </summary>
-    public decimal OpenRequested { get; init; }
+    public decimal ShareFloor { get; init; }
 
     /// <summary>The facts of <paramref name="lineId"/> on <paramref name="draft"/>, or null when the draft has no such line.</summary>
     public static SalesContractBindableLine? Of(SalesOrderDraft draft, Guid lineId)

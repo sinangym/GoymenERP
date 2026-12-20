@@ -133,7 +133,7 @@ public sealed class SalesContractCommitmentService(
         var quantity = ParseQuantity(request.Quantity);
         return ChangeAsync(contractId, null, SalesContractCommitmentCommands.BindV1, request.ExpectedVersion,
             new { request.ExpectedVersion, request.OrderId, request.OrderLineId, request.Quantity }, metadata, request.OrderId,
-            (commitment, line, actor, version, now) =>
+            (commitment, line, _, actor, version, now) =>
                 commitment.Bind(version, allocationId, line ?? throw NotFoundLine(), quantity, actor, now),
             request.OrderLineId, BoundAudit, cancellationToken);
     }
@@ -145,7 +145,7 @@ public sealed class SalesContractCommitmentService(
         var quantity = ParseQuantity(request.Quantity);
         return ChangeAsync(contractId, allocationId, SalesContractCommitmentCommands.ReviseV1, request.ExpectedVersion,
             new { request.ExpectedVersion, request.Quantity, request.Reason }, metadata, null,
-            (commitment, line, actor, version, now) =>
+            (commitment, line, _, actor, version, now) =>
                 commitment.Revise(version, allocationId, line ?? throw NotFoundLine(), quantity, actor, request.Reason, now),
             null, RevisedAudit, cancellationToken);
     }
@@ -156,8 +156,9 @@ public sealed class SalesContractCommitmentService(
         ArgumentNullException.ThrowIfNull(request);
         return ChangeAsync(contractId, allocationId, SalesContractCommitmentCommands.WithdrawV1, request.ExpectedVersion,
             new { request.ExpectedVersion, request.Reason }, metadata, null,
-            (commitment, line, actor, version, now) =>
-                commitment.Withdraw(version, allocationId, actor, request.Reason, now, line?.OpenRequested ?? 0m),
+            // Review P3: the floor the service read for the line (shipped + open requests), never 0 for an unread order.
+            (commitment, _, floor, actor, version, now) =>
+                commitment.Withdraw(version, allocationId, actor, request.Reason, now, floor),
             null, WithdrawnAudit, cancellationToken);
     }
 
@@ -464,7 +465,7 @@ public sealed class SalesContractCommitmentService(
 
     private async Task<SalesContractCommitmentCommandResult> ChangeAsync(Guid contractId, Guid? allocationId, string commandName,
         string expectedVersionText, object canonical, SalesCommandMetadata metadata, Guid? orderId,
-        Func<SalesContractCommitment, SalesContractBindableLine?, string, long, DateTimeOffset, SalesContractAllocationRevision> change,
+        Func<SalesContractCommitment, SalesContractBindableLine?, decimal, string, long, DateTimeOffset, SalesContractAllocationRevision> change,
         Guid? orderLineId, SalesDraftStateAudit audit, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(metadata);
@@ -544,17 +545,18 @@ public sealed class SalesContractCommitmentService(
         }
 
         var open = await OpenRequestsAsync(scope, measured, current.UnitId, cancellationToken);
-        if (target is not null && targetLineId is { } openLine)
+        var targetFloor = targetLineId is { } floorLine && open.TryGetValue(floorLine, out var floorFacts) ? floorFacts.Floor : 0m;
+        if (target is not null)
         {
-            target = target with { OpenRequested = open[openLine].Open };
+            target = target with { ShareFloor = targetFloor };
         }
 
         // S16 release reading — ORCHESTRATION'S IMPLEMENTATION READING, NOT A SINAN DECISION (reviewers check it separately): a
-        // release for a cancelled or closed line keeps at least the line's open shipment requests and releases only the rest.
+        // release for a cancelled or closed line keeps at least the line's floor (shipped + open requests) and releases the rest.
         releases = [.. releases.Select(release =>
         {
             var allocation = current.Current(release.AllocationId)!;
-            return (release.AllocationId, Math.Max(release.Kept, Math.Min(allocation.Quantity, open[allocation.OrderLineId].Open)),
+            return (release.AllocationId, Math.Max(release.Kept, Math.Min(allocation.Quantity, open[allocation.OrderLineId].Floor)),
                 release.Reason);
         })];
         IReadOnlyList<SalesShipmentRequestLedgerFence> requestFences =
@@ -571,7 +573,7 @@ public sealed class SalesContractCommitmentService(
                     commitment.Release(releaseId, kept, scope.ActorId, reason, now);
                 }
 
-                change(commitment, target, scope.ActorId, expectedVersion, now);
+                change(commitment, target, targetFloor, scope.ActorId, expectedVersion, now);
             }, audit, TargetFence(targetOrderId, drafts), cancellationToken, requestFences);
         }
         catch (SalesVersionConflictException exception)
@@ -628,11 +630,12 @@ public sealed class SalesContractCommitmentService(
     /// than the allocation); without the delivery owner's port nothing is released for it (no guess).
     /// </summary>
     /// <summary>
-    /// S16: each measured line's OPEN shipment requests (requested − shipped attributed to them) and its request ledger version
-    /// (null = the line has no ledger). A line with a requested quantity needs the delivery owner's shipped total: an owner that
-    /// is not composed or cannot answer refuses the change (503, fail-closed — never an assumed zero).
+    /// S16 + review P1-2 (ORCHESTRATION'S IMPLEMENTATION READING, NOT A SINAN DECISION; basis R6 and K-04): each measured line's
+    /// FLOOR — what is shipped plus the open shipment requests, i.e. max(requested total, shipped) — and its request ledger version
+    /// (null = no ledger). The delivery owner's shipped totals are always read for the measured lines: an owner that is not
+    /// composed or cannot answer refuses the change (503, fail-closed — never an assumed zero).
     /// </summary>
-    private async Task<IReadOnlyDictionary<Guid, (decimal Open, long? LedgerVersion)>> OpenRequestsAsync(Scope scope,
+    private async Task<IReadOnlyDictionary<Guid, (decimal Floor, long? LedgerVersion)>> OpenRequestsAsync(Scope scope,
         IReadOnlyList<(Guid OrderId, Guid OrderLineId)> lines, Guid unitId, CancellationToken cancellationToken)
     {
         var ledgers = new Dictionary<Guid, (Guid OrderId, SalesShipmentRequestLedger? Ledger)>();
@@ -643,9 +646,8 @@ public sealed class SalesContractCommitmentService(
             ledgers[lineId] = (orderId, ledger);
         }
 
-        var requested = ledgers.Where(item => item.Value.Ledger is { RequestedQuantity: > 0m }).ToArray();
         var shipped = new Dictionary<Guid, decimal>();
-        if (requested.Length > 0)
+        if (ledgers.Count > 0)
         {
             if (deliveries is null)
             {
@@ -653,7 +655,7 @@ public sealed class SalesContractCommitmentService(
             }
 
             var answers = await GuardedAsync(scope, WritePermission,
-                () => ReadDeliveriesInBatchesAsync(deliveries, [.. requested.Select(item => item.Value.OrderId).Distinct()],
+                () => ReadDeliveriesInBatchesAsync(deliveries, [.. ledgers.Values.Select(item => item.OrderId).Distinct()],
                     scope.CompanyId, cancellationToken), cancellationToken);
             foreach (var line in answers.SelectMany(answer => answer.Lines).Where(item => item.UnitId == unitId))
             {
@@ -662,7 +664,7 @@ public sealed class SalesContractCommitmentService(
         }
 
         return ledgers.ToDictionary(item => item.Key, item => (
-            item.Value.Ledger?.OpenQuantity(shipped.GetValueOrDefault(item.Key)) ?? 0m,
+            Math.Max(item.Value.Ledger?.RequestedQuantity ?? 0m, shipped.GetValueOrDefault(item.Key)),
             item.Value.Ledger is { } stored ? (long?)stored.Version : null));
     }
 

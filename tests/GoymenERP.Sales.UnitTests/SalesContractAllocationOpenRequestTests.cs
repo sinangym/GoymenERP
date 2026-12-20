@@ -29,12 +29,32 @@ public sealed class SalesContractAllocationOpenRequestTests
         var (commitment, allocation, lineId, orderId) = Bound();
 
         Assert.Equal(SalesRuleCodes.ContractAllocationBelowOpenRequests,
-            CodeOf(() => commitment.Revise(2, allocation, Line(lineId, orderId, openRequested: 18m), 10m, Seller, null, T0)));
+            CodeOf(() => commitment.Revise(2, allocation, Line(lineId, orderId, shareFloor: 18m), 10m, Seller, null, T0)));
         Assert.Equal((20m, 80m, 2L), (commitment.AllocatedQuantity, commitment.Remaining, commitment.Version));
 
-        var lowered = commitment.Revise(2, allocation, Line(lineId, orderId, openRequested: 18m), 18m, Seller, null, T0);
+        var lowered = commitment.Revise(2, allocation, Line(lineId, orderId, shareFloor: 18m), 18m, Seller, null, T0);
         Assert.Equal(-2m, lowered.Delta);
         Assert.Equal(82m, commitment.Remaining);
+    }
+
+    [Fact]
+    public void A_partly_shipped_line_keeps_its_shipped_part_and_its_open_requests_in_the_share()
+    {
+        // Review P1-2: share 18 t, 8 t shipped, 10 t still requested -> the floor is 8 + 10 = 18 t (max(requested 18, shipped 8)).
+        // Lowering to 10 t would return the shipped 8 t to the remaining (bound twice) and leave 18 t requested on a 10 t share.
+        var (commitment, allocation, lineId, orderId) = Bound(18m);
+
+        Assert.Equal(SalesRuleCodes.ContractAllocationBelowOpenRequests,
+            CodeOf(() => commitment.Revise(2, allocation, Line(lineId, orderId, shareFloor: 18m), 10m, Seller, null, T0)));
+        Assert.Equal(SalesRuleCodes.ContractAllocationBelowOpenRequests,
+            CodeOf(() => commitment.Withdraw(2, allocation, Seller, "SENTETIK vazgeçti", T0, shareFloor: 18m)));
+        Assert.Equal((18m, 82m), (commitment.AllocatedQuantity, commitment.Remaining));
+
+        // Shipped 8 t and nothing more requested: the share may go down to 8 t, never below.
+        Assert.Equal(SalesRuleCodes.ContractAllocationBelowOpenRequests,
+            CodeOf(() => commitment.Revise(2, allocation, Line(lineId, orderId, shareFloor: 8m), 7m, Seller, null, T0)));
+        commitment.Revise(2, allocation, Line(lineId, orderId, shareFloor: 8m), 8m, Seller, null, T0);
+        Assert.Equal(92m, commitment.Remaining);
     }
 
     [Fact]
@@ -43,10 +63,10 @@ public sealed class SalesContractAllocationOpenRequestTests
         var (commitment, allocation, _, _) = Bound();
 
         Assert.Equal(SalesRuleCodes.ContractAllocationBelowOpenRequests,
-            CodeOf(() => commitment.Withdraw(2, allocation, Seller, "SENTETIK vazgeçti", T0, openRequested: 0.5m)));
+            CodeOf(() => commitment.Withdraw(2, allocation, Seller, "SENTETIK vazgeçti", T0, shareFloor: 0.5m)));
         Assert.Equal(20m, commitment.AllocatedQuantity);
 
-        commitment.Withdraw(2, allocation, Seller, "SENTETIK vazgeçti", T0, openRequested: 0m);
+        commitment.Withdraw(2, allocation, Seller, "SENTETIK vazgeçti", T0, shareFloor: 0m);
         Assert.Equal(0m, commitment.AllocatedQuantity);
     }
 
@@ -55,20 +75,20 @@ public sealed class SalesContractAllocationOpenRequestTests
     {
         var (commitment, allocation, lineId, orderId) = Bound();
 
-        var raised = commitment.Revise(2, allocation, Line(lineId, orderId, openRequested: 25m), 25m, Seller, null, T0);
+        var raised = commitment.Revise(2, allocation, Line(lineId, orderId, shareFloor: 25m), 25m, Seller, null, T0);
         Assert.Equal(5m, raised.Delta);
 
         Assert.Throws<ArgumentOutOfRangeException>(() =>
-            commitment.Revise(3, allocation, Line(lineId, orderId, openRequested: -1m), 22m, Seller, null, T0));
+            commitment.Revise(3, allocation, Line(lineId, orderId, shareFloor: -1m), 22m, Seller, null, T0));
     }
 
-    private static (SalesContractCommitment Commitment, Guid Allocation, Guid LineId, Guid OrderId) Bound()
+    private static (SalesContractCommitment Commitment, Guid Allocation, Guid LineId, Guid OrderId) Bound(decimal bound = 20m)
     {
         var commitment = SalesContractCommitment.Create(ActiveContract(), Ton, 100m, Seller, T0);
         var allocation = Guid.NewGuid();
         var lineId = Guid.NewGuid();
         var orderId = Guid.NewGuid();
-        commitment.Bind(1, allocation, Line(lineId, orderId), 20m, Seller, T0);
+        commitment.Bind(1, allocation, Line(lineId, orderId), bound, Seller, T0);
         return (commitment, allocation, lineId, orderId);
     }
 
@@ -78,11 +98,11 @@ public sealed class SalesContractAllocationOpenRequestTests
         new DateOnly(2026, 12, 1), null, [new SalesContractInstallmentInput(new DateOnly(2027, 1, 1), 1000m)], null, null, null,
         Seller, T0);
 
-    private static SalesContractBindableLine Line(Guid lineId, Guid orderId, decimal openRequested = 0m) =>
+    private static SalesContractBindableLine Line(Guid lineId, Guid orderId, decimal shareFloor = 0m) =>
         new(Company, orderId, lineId, Party, Account, Product, Ton, 30m, 3, true)
         {
             ApprovedBy = "synthetic-order-approver", SubmittedBy = "synthetic-order-preparer", ApprovedRevision = 0,
-            OpenRequested = openRequested,
+            ShareFloor = shareFloor,
         };
 
     private static string CodeOf(Action action) => Assert.Throws<SalesRuleException>(action).Code;
