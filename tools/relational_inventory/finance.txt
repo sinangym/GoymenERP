@@ -1,6 +1,6 @@
 # İP-15 3a-2 review: +1 SQL fact (second step waits when the recorded matrix ended or changed; Istanbul submission day); actual SQL run locally.
 # İP-15 expense claim decision (3a-2): +2 SQL source facts (maker≠checker + Down guard 52615, matrix second step / not configured / unavailable); actual SQL run locally.
-# İP-15 #1500 review: +3 SQL facts (receipt reuse, authority loss, stale/overflow) and +2 real-host HTTP facts (vault + claim composition, HTTP contract); actual SQL run locally.
+# İP-15 #1500 review: +3 SQL facts (receipt reuse, authority loss, stale/overflow) and +2 real-host HTTP SQL facts (class FinanceExpenseClaimHttpSqlServerRelationalAcceptanceTests, so the broad discovery finds them) (vault + claim composition, HTTP contract); actual SQL run locally.
 # İP-15 expense claim (3a-1): +4 SQL source facts (lifecycle + Down guard 52614, own/manage, refusals, idempotency); actual SQL run locally.
 # 27 November: +14 legal-identity/dispatch safety source facts; actual SQL NOT_RUN, pin deferred.
 # 27 November: +3 official invoice import Work purpose source facts; actual SQL NOT_RUN, pin deferred.
@@ -301,8 +301,8 @@ GoymenERP.Api.IntegrationTests.FinanceDraftSqlServerRelationalAcceptanceTests.A_
 GoymenERP.Api.IntegrationTests.FinanceDraftSqlServerRelationalAcceptanceTests.Company_B_can_neither_see_nor_overwrite_company_A_draft
 GoymenERP.Api.IntegrationTests.FinanceDraftSqlServerRelationalAcceptanceTests.Drafts_are_listed_newest_first_across_pages_with_a_company_bound_cursor
 GoymenERP.Api.IntegrationTests.FinanceDraftSqlServerRelationalAcceptanceTests.The_real_unavailable_owners_refuse_every_save_and_store_nothing
-GoymenERP.Api.IntegrationTests.FinanceExpenseClaimHttpAcceptanceTests.Claim_commands_keep_the_key_the_body_the_route_the_version_and_the_replay_headers
-GoymenERP.Api.IntegrationTests.FinanceExpenseClaimHttpAcceptanceTests.The_vault_and_the_claim_routes_resolve_together_in_the_real_host_and_refuse_without_a_claim_code
+GoymenERP.Api.IntegrationTests.FinanceExpenseClaimHttpSqlServerRelationalAcceptanceTests.Claim_commands_keep_the_key_the_body_the_route_the_version_and_the_replay_headers
+GoymenERP.Api.IntegrationTests.FinanceExpenseClaimHttpSqlServerRelationalAcceptanceTests.The_vault_and_the_claim_routes_resolve_together_in_the_real_host_and_refuse_without_a_claim_code
 GoymenERP.Api.IntegrationTests.FinanceExpenseClaimSqlServerRelationalAcceptanceTests.A_receipt_content_backs_one_claim_line_only_even_re_uploaded_under_another_document
 GoymenERP.Api.IntegrationTests.FinanceExpenseClaimSqlServerRelationalAcceptanceTests.A_reused_key_with_another_body_or_by_another_actor_is_an_idempotency_conflict
 GoymenERP.Api.IntegrationTests.FinanceExpenseClaimSqlServerRelationalAcceptanceTests.A_second_step_whose_recorded_matrix_ended_or_changed_waits_first_approved_and_the_day_is_the_Istanbul_business_day
