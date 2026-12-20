@@ -148,7 +148,9 @@ internal sealed class GuardedManualBankPaymentService(ManualBankPaymentService c
     private sealed class ApprovalSaveRace : Exception;
 
     public Task<ManualBankPaymentCommandResult> DraftSaveAsync(FinanceContext c, CommandMetadata m, ManualBankPaymentDraftSaveRequest r, CancellationToken t) => core.DraftSaveAsync(c, m, r, t);
+    public Task<ManualBankPaymentCommandResult> SubmitAsync(FinanceContext c, CommandMetadata m, SubmitManualBankPaymentRequest r, CancellationToken t) => core.SubmitAsync(c, m, r, t);
     public Task<ManualBankPaymentCommandResult> RecordAsync(FinanceContext c, CommandMetadata m, RecordManualBankPaymentRequest r, CancellationToken t) => core.RecordAsync(c, m, r, t);
     public Task<ReadResult<ManualBankPaymentPage>> ListAuthorizedAsync(FinanceContext c, string? cursor, CancellationToken t) => core.ListAuthorizedAsync(c, cursor, t);
+    public Task<ReadResult<ManualBankPaymentPage>> ListAuthorizedAsync(FinanceContext c, string? cursor, ManualBankPaymentListFilter f, CancellationToken t) => core.ListAuthorizedAsync(c, cursor, f, t);
     public Task<ReadResult<ManualBankPaymentView>> DetailAuthorizedAsync(FinanceContext c, Guid id, CancellationToken t) => core.DetailAuthorizedAsync(c, id, t);
 }

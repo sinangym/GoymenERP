@@ -8,17 +8,20 @@ import { useFinancePort, useFinanceRead } from './financePort'
 import { formatDecimalTextTr } from './decimalText'
 import { WithCurrencyCodes, currencyShown } from './currencyCodes'
 import { BANK_NAME_UNAVAILABLE } from './financeText'
-import { MANUAL_BANK_PAYMENT_LIST_TEXT as LIST, MANUAL_BANK_PAYMENT_STATUS_LABEL } from './manualBankPaymentText'
+import { MANUAL_BANK_PAYMENT_LIST_TEXT as LIST, MANUAL_BANK_PAYMENT_STATUS_LABEL,
+  MANUAL_BANK_PAYMENT_SUBMISSION_TEXT, MANUAL_PAYMENT_RESULT_CONFIRMATION } from './manualBankPaymentText'
 import { issueText, MANUAL_BANK_PAYMENT_PURPOSE_TEXT, MANUAL_BANK_PAYMENT_SETTLEMENT_TEXT } from './financeText'
 import {
   decodeManualBankPaymentCommandResult,
   decodeManualBankPaymentPage,
   decodeManualBankPaymentView,
   type ApproveManualBankPaymentRequest,
+  type SubmitManualBankPaymentRequest,
   type ManualBankPaymentCommandResult,
   type RecordManualBankPaymentRequest,
   type ManualBankPaymentDraftSaveRequest,
   type ManualBankPaymentPurpose,
+  type ManualBankPaymentStatus,
   type ManualBankPaymentView,
   MANUAL_BANK_PAYMENT_PURPOSES,
 } from './manualBankPaymentContract'
@@ -26,6 +29,7 @@ import { PaymentReversalPanel } from './PaymentReversalPanel'
 import { PaymentAllocationPanel } from './PaymentAllocationPanel'
 import { RecordNotesSection } from '../work/RecordNotesSection'
 import { CASH_PAYMENT_TITLE } from './cashTreasuryText'
+import { fetchCashAccountMaster } from './cashAccountHttp'
 
 export interface ManualBankPaymentEntryContext {
   readonly partyId: string
@@ -54,6 +58,21 @@ function isCodeLessUnavailable(result: ManualBankPaymentCommandResult): boolean 
   return result.outcome === 'Unavailable' && result.issues.length === 0
 }
 
+/** A draft, sent or not, is edited by its preparer side; an edit takes a sent draft back to draft (the server decides). */
+function isEditable(payment: ManualBankPaymentView): boolean {
+  return payment.status === 'Draft' || payment.status === 'Submitted'
+}
+
+/** The status a successful command answers with; anything else is an unknown outcome and keeps the key. */
+const SETTLED_STATUS = { submit: 'Submitted', approve: 'Approved', record: 'Recorded' } as const
+
+function permittedFor(
+  operation: 'submit' | 'approve' | 'record',
+  grants: { readonly canEdit: boolean; readonly canApprove: boolean; readonly canRecord: boolean },
+): boolean {
+  return operation === 'submit' ? grants.canEdit : operation === 'approve' ? grants.canApprove : grants.canRecord
+}
+
 function PaymentFacts({ payment }: { readonly payment: ManualBankPaymentView }) {
   return (
     <dl>
@@ -66,6 +85,8 @@ function PaymentFacts({ payment }: { readonly payment: ManualBankPaymentView }) 
       <dd>{payment.preparation.purpose ? MANUAL_BANK_PAYMENT_PURPOSE_TEXT[payment.preparation.purpose] : MANUAL_BANK_PAYMENT_PURPOSE_TEXT.none}</dd>
       <dt>Bağlı belge</dt><dd>{payment.linkedDocument?.documentId ?? 'Yok'}</dd>
       <dt>Hazırlayan</dt><dd>{payment.preparedBy}</dd>
+      <dt>{MANUAL_BANK_PAYMENT_SUBMISSION_TEXT.submittedBy}</dt>
+      <dd>{payment.submittedBy ?? MANUAL_BANK_PAYMENT_SUBMISSION_TEXT.notSubmitted}</dd>
       <dt>Onaylayan</dt><dd>{payment.approvedBy ?? 'Bekliyor'}</dd>
       <dt>Kesin kaydeden</dt><dd>{payment.recordedBy ?? 'Bekliyor'}</dd>
     </dl>
@@ -178,53 +199,133 @@ export function ManualBankPaymentListPage({
   onCreate,
 }: CommonProps & { readonly onCreate?: () => void }) {
   const port = useFinancePort()
+  const [mine, setMine] = useState(false)
+  const [status, setStatus] = useState<ManualBankPaymentStatus | ''>('')
   const [items, setItems] = useState<readonly ManualBankPaymentView[] | null>(null)
+  const [next, setNext] = useState<string | null>(null)
   const [message, setMessage] = useState('Yükleniyor')
+  const [moreBusy, setMoreBusy] = useState(false)
+  const [moreFailed, setMoreFailed] = useState(false)
+  // SINAN-CEVAP R21 (AG-058-54): one generation per filter; a late page of an older filter or company is dropped.
+  const generation = useRef(0)
+  const filterActive = mine || status !== ''
+
+  const readPage = (cursor: string | null, signal: AbortSignal) => port === null
+    ? Promise.resolve(null)
+    : port.listManualBankPayments({ companyId }, { cursor, mine, status: status === '' ? null : status }, signal)
+      .then((reply) => {
+        if (reply.kind === 'no-reply') return null
+        const decoded = decodeReadResult(reply.body, (resource) => decodeManualBankPaymentPage(resource, companyId))
+        return decoded.ok && decoded.value.outcome === 'Found' ? decoded.value.resource : null
+      })
+      .catch(() => null)
 
   useEffect(() => {
     const controller = new AbortController()
+    const mark = ++generation.current
+    setItems(null)
+    setNext(null)
+    setMoreFailed(false)
+    // A continuation of the previous filter or company may still be in flight; its answer is dropped, so it frees the button.
+    setMoreBusy(false)
+    setMessage('Yükleniyor')
     if (port === null) {
       setMessage('Hizmet kullanılamıyor.')
       return () => controller.abort()
     }
-    void port.listManualBankPayments({ companyId }, { cursor: null }, controller.signal).then((reply) => {
-      if (controller.signal.aborted || reply.kind === 'no-reply') return
-      const decoded = decodeReadResult(reply.body, (resource) => decodeManualBankPaymentPage(resource, companyId))
-      if (!decoded.ok || decoded.value.outcome !== 'Found') {
+    void readPage(null, controller.signal).then((page) => {
+      if (controller.signal.aborted || mark !== generation.current) return
+      if (page === null) {
         setMessage('Giden ödemeler okunamadı.')
         return
       }
-      setItems(decoded.value.resource.items)
-      setMessage(decoded.value.resource.items.length === 0 ? 'Kayıt yok.' : '')
+      setItems(page.items)
+      setNext(page.nextCursor)
+      setMessage(page.items.length === 0 ? (filterActive ? LIST.emptyFiltered : 'Kayıt yok.') : '')
     })
     return () => controller.abort()
-  }, [companyId, port])
+  }, [companyId, port, mine, status])
+
+  const loadMore = async () => {
+    if (next === null || moreBusy || items === null) return
+    const mark = generation.current
+    setMoreBusy(true)
+    const page = await readPage(next, new AbortController().signal)
+    if (mark !== generation.current) return
+    setMoreBusy(false)
+    if (page === null) {
+      setMoreFailed(true)
+      return
+    }
+    setMoreFailed(false)
+    const seen = new Set(items.map((item) => item.id))
+    setItems([...items, ...page.items.filter((item) => !seen.has(item.id))])
+    setNext(page.nextCursor)
+  }
 
   return (
     <section>
-      <h1>Giden banka ödemeleri</h1>
+      <h1>{LIST.title}</h1>
       {onCreate === undefined ? null : <button type="button" onClick={onCreate}>Yeni</button>}
+      <fieldset>
+        <label><input type="checkbox" checked={mine} onChange={(event) => setMine(event.target.checked)} />
+          {LIST.filter.mine}</label>
+        <label>{LIST.filter.status}
+          <select aria-label={LIST.filter.status} value={status}
+            onChange={(event) => setStatus(event.target.value as ManualBankPaymentStatus | '')}>
+            <option value="">{LIST.filter.any}</option>
+            {MANUAL_BANK_PAYMENT_STATUSES.map((value) => <option key={value} value={value}>
+              {MANUAL_BANK_PAYMENT_STATUS_LABEL[value]}</option>)}
+          </select></label>
+      </fieldset>
       {items === null || items.length === 0 ? <p role="status">{message}</p> : (
-        <ManualBankPaymentTable items={items} onOpen={onOpen} />
+        <ManualBankPaymentTable companyId={companyId} items={items} onOpen={onOpen} />
       )}
+      {items !== null && next !== null
+        ? <button type="button" disabled={moreBusy} onClick={() => void loadMore()}>
+          {moreBusy ? LIST.moreBusy : LIST.more}</button> : null}
+      {moreFailed ? <p role="status">{LIST.moreFailed}</p> : null}
     </section>
   )
 }
+
+/** The statuses a user can narrow the list to, in lifecycle order. */
+const MANUAL_BANK_PAYMENT_STATUSES: readonly ManualBankPaymentStatus[] = ['Draft', 'Submitted', 'Approved', 'Recorded']
 
 /**
  * The list's rows: only the record's own fields. The bank account is named from the bank-account read (a failed read
  * says the name is unavailable, the row stays); the currency by its code from a real read or its labelled reference;
  * the Cari account by reference, because the payment carries no Cari name. The amount is the record's, only formatted.
  */
-function ManualBankPaymentTable({ items, onOpen }: {
+function ManualBankPaymentTable({ companyId, items, onOpen }: {
+  readonly companyId: string
   readonly items: readonly ManualBankPaymentView[]
   readonly onOpen: (paymentId: string) => void
 }) {
   const banks = useFinanceRead('bank-accounts', [], (port, scope, signal) => port.listBankAccounts(scope, signal),
     decodeBankAccountPage)
-  const bankName = (id: string) => banks.state.kind === 'ready'
-    ? banks.state.data.items.find((account) => account.id === id)?.displayName ?? BANK_NAME_UNAVAILABLE
-    : BANK_NAME_UNAVAILABLE
+  // SINAN-CEVAP R21: a cash payment row names its cash account from the cash account read, never from the bank list.
+  const hasCash = items.some((payment) => payment.preparation.treasuryKind === 'Cash')
+  const [cashAccounts, setCashAccounts] = useState<readonly { readonly id: string; readonly displayName: string }[] | null>(null)
+  useEffect(() => {
+    if (!hasCash) return undefined
+    const controller = new AbortController()
+    void fetchCashAccountMaster(companyId, controller.signal).then((outcome) => {
+      if (controller.signal.aborted) return
+      setCashAccounts(outcome.type === 'ok-single' ? outcome.data.items.map((item) => item.account) : null)
+    })
+    return () => controller.abort()
+  }, [companyId, hasCash])
+  const accountName = (payment: ManualBankPaymentView) => {
+    const id = payment.preparation.treasuryAccountId
+    if (payment.preparation.treasuryKind === 'Cash') {
+      return LIST.cashAccountPrefix
+        + (cashAccounts?.find((account) => account.id === id)?.displayName ?? BANK_NAME_UNAVAILABLE)
+    }
+    return banks.state.kind === 'ready'
+      ? banks.state.data.items.find((account) => account.id === id)?.displayName ?? BANK_NAME_UNAVAILABLE
+      : BANK_NAME_UNAVAILABLE
+  }
   return (
     <WithCurrencyCodes>
       {(codes) => (
@@ -243,7 +344,7 @@ function ManualBankPaymentTable({ items, onOpen }: {
             {items.map((payment) => <tr key={payment.id} data-payment={payment.id}>
               <td>{payment.preparation.occurredOn}</td>
               <td>{LIST.partyReference(payment.preparation.partyId)}</td>
-              <td>{bankName(payment.preparation.treasuryAccountId)}</td>
+              <td>{accountName(payment)}</td>
               <td>{currencyShown(payment.preparation.money.currencyId, codes)}</td>
               <td>{formatDecimalTextTr(payment.preparation.money.amount) ?? payment.preparation.money.amount}</td>
               <td data-status={payment.status}>{MANUAL_BANK_PAYMENT_STATUS_LABEL[payment.status]}</td>
@@ -269,6 +370,7 @@ type ManualBankPaymentDetailProps = CommonProps & {
 }
 
 type PaymentSettlementAttempt =
+  | { readonly operation: 'submit'; readonly key: string; readonly request: SubmitManualBankPaymentRequest }
   | { readonly operation: 'approve'; readonly key: string; readonly request: ApproveManualBankPaymentRequest }
   | { readonly operation: 'record'; readonly key: string; readonly request: RecordManualBankPaymentRequest }
 
@@ -302,8 +404,15 @@ function ManualBankPaymentDetailContent({
   const settlementAttempt = useRef<PaymentSettlementAttempt | null>(null)
   const settlementInFlight = useRef(false)
   const mounted = useRef(true)
-  const liveSettlement = useRef({ port, canApprove, canRecord })
-  liveSettlement.current = { port, canApprove, canRecord }
+  // The result confirmation is never carried to another payment or version; an unknown attempt keeps its own frozen body.
+  const confirmedFor = `${payment?.id ?? ''}:${payment?.version ?? ''}`
+  const [confirmedSeen, setConfirmedSeen] = useState(confirmedFor)
+  if (confirmedSeen !== confirmedFor) {
+    setConfirmedSeen(confirmedFor)
+    setConfirmed(false)
+  }
+  const liveSettlement = useRef({ port, canEdit, canApprove, canRecord })
+  liveSettlement.current = { port, canEdit, canApprove, canRecord }
   useEffect(() => {
     mounted.current = true
     return () => { mounted.current = false }
@@ -339,7 +448,7 @@ function ManualBankPaymentDetailContent({
   }, [companyId, paymentId, port])
 
   const beginEdit = () => {
-    if (payment === null || payment.status !== 'Draft' || !canEdit || busy || settlementAttempt.current !== null) return
+    if (payment === null || !isEditable(payment) || !canEdit || busy || settlementAttempt.current !== null) return
     setAmount(amountInputFromWire(payment.preparation.money.amount))
     setOccurredOn(payment.preparation.occurredOn)
     setValueOn(payment.preparation.valueOn ?? '')
@@ -354,7 +463,7 @@ function ManualBankPaymentDetailContent({
 
   const saveEdit = async (event: FormEvent) => {
     event.preventDefault()
-    if (port === null || payment === null || payment.status !== 'Draft' || !canEdit || busy || settlementAttempt.current !== null) return
+    if (port === null || payment === null || !isEditable(payment) || !canEdit || busy || settlementAttempt.current !== null) return
 
     let attempt = editAttempt.current
     if (attempt === null) {
@@ -418,31 +527,35 @@ function ManualBankPaymentDetailContent({
     setMessage('Giden ödeme taslağı güncellendi.')
   }
 
-  const settle = async (operation: 'approve' | 'record') => {
+  const settle = async (operation: PaymentSettlementAttempt['operation']) => {
     if (port === null || payment === null || busy || settlementInFlight.current
-      || (operation === 'approve' && !canApprove)
-      || (operation === 'record' && !canRecord)) return
+      || !permittedFor(operation, { canEdit, canApprove, canRecord })) return
     let attempt = settlementAttempt.current
     if (attempt !== null && attempt.operation !== operation) return
     if (attempt === null) {
-      if (operation === 'approve' && payment.status !== 'Draft'
+      if (operation === 'submit' && (payment.status !== 'Draft' || payment.preparedBy !== actorId)
+        || operation === 'approve' && payment.status !== 'Submitted'
         || operation === 'record' && (payment.status !== 'Approved' || !confirmed)) return
-      attempt = operation === 'approve'
-        ? { operation, key: key(), request: { paymentId, expectedVersion: payment.version } }
-        : { operation, key: key(), request: { paymentId, expectedVersion: payment.version, bankResultConfirmed: confirmed } }
+      const expected = { paymentId, expectedVersion: payment.version }
+      attempt = operation === 'record'
+        ? { operation, key: key(), request: { ...expected, bankResultConfirmed: confirmed } }
+        : operation === 'submit' ? { operation, key: key(), request: expected } : { operation, key: key(), request: expected }
       settlementAttempt.current = attempt
     }
     settlementInFlight.current = true
     setBusy(true)
-    const reply = await (attempt.operation === 'approve'
-      ? port.approveManualBankPayment({ companyId }, attempt.key, attempt.request)
-      : port.recordManualBankPayment({ companyId }, attempt.key, attempt.request))
+    const sent: PaymentSettlementAttempt = attempt
+    const reply = await (sent.operation === 'submit'
+      ? port.submitManualBankPayment({ companyId }, sent.key, sent.request)
+      : sent.operation === 'approve'
+        ? port.approveManualBankPayment({ companyId }, sent.key, sent.request)
+        : port.recordManualBankPayment({ companyId }, sent.key, sent.request))
       .catch(() => ({ kind: 'no-reply' } as const))
     if (!mounted.current) return
     settlementInFlight.current = false
     setBusy(false)
     const live = liveSettlement.current
-    const permitted = operation === 'approve' ? live.canApprove : live.canRecord
+    const permitted = permittedFor(operation, live)
     // A late reply after permission/transport change does not settle the old attempt.
     // Reauthorization of the same identity may retry its exact body and key.
     if (live.port !== port || !permitted || reply.kind === 'no-reply') {
@@ -454,7 +567,7 @@ function ManualBankPaymentDetailContent({
     // A 503 arrives from the port as a code-less `Unavailable`: the outcome is unknown, so the key is kept.
     if (!decoded.ok || isCodeLessUnavailable(decoded.value) || decoded.value.outcome === 'Succeeded'
       && (decoded.value.resource.id !== paymentId
-        || decoded.value.resource.status !== (operation === 'approve' ? 'Approved' : 'Recorded'))) {
+        || decoded.value.resource.status !== SETTLED_STATUS[operation])) {
       setUnknownSettlement(true)
       setMessage(MANUAL_BANK_PAYMENT_SETTLEMENT_TEXT.unknown)
       return
@@ -464,11 +577,16 @@ function ManualBankPaymentDetailContent({
     if (decoded.value.outcome !== 'Succeeded') {
       const balanceIssue = decoded.value.issues.find((issue) =>
         issue.code === 'finance_treasury_balance_unavailable' || issue.code === 'finance_treasury_balance_insufficient')
-      setMessage(balanceIssue === undefined ? 'İşlem tamamlanamadı.' : issueText(balanceIssue.code))
+      const notPreparer = decoded.value.issues.some((issue) => issue.code === 'payment_submitter_not_preparer')
+      setMessage(notPreparer
+        ? MANUAL_BANK_PAYMENT_SUBMISSION_TEXT.notPreparer
+        : balanceIssue === undefined ? 'İşlem tamamlanamadı.' : issueText(balanceIssue.code))
       return
     }
     setPayment(decoded.value.resource)
-    setMessage(operation === 'approve' ? 'Ödeme onaylandı.' : 'Giden ödeme kesin kaydedildi.')
+    setMessage(operation === 'submit'
+      ? MANUAL_BANK_PAYMENT_SUBMISSION_TEXT.done
+      : operation === 'approve' ? 'Ödeme onaylandı.' : 'Giden ödeme kesin kaydedildi.')
   }
 
   const pendingSettlement = settlementAttempt.current
@@ -478,7 +596,8 @@ function ManualBankPaymentDetailContent({
       <h1>Giden banka ödemesi</h1>
       <PaymentFacts payment={payment} />
       <RecordNotesSection recordType="finance-manual-bank-payment" recordId={payment.id} />
-      {editing && payment.status === 'Draft' && canEdit ? <form onSubmit={saveEdit}>
+      {editing && isEditable(payment) && canEdit ? <form onSubmit={saveEdit}>
+        {payment.status === 'Submitted' ? <p>{MANUAL_BANK_PAYMENT_SUBMISSION_TEXT.editReturnsToDraft}</p> : null}
         <label>Tutar<input aria-label="Tutar" disabled={busy || unknownEdit} value={amount}
           onChange={(event) => setAmount(event.target.value)} /></label>
         <label>İşlem tarihi<input aria-label="İşlem tarihi" type="date" disabled={busy || unknownEdit} value={occurredOn}
@@ -505,16 +624,21 @@ function ManualBankPaymentDetailContent({
           setMessage('')
         }}>Vazgeç</button>
       </form> : null}
-      {!editing && canEdit && payment.status === 'Draft'
+      {!editing && canEdit && isEditable(payment)
         ? <button type="button" disabled={busy || pendingSettlement !== null} onClick={beginEdit}>Düzenle</button> : null}
-      {!editing && !unknownSettlement && canApprove && payment.status === 'Draft' && payment.preparedBy !== actorId
+      {!editing && !unknownSettlement && canEdit && payment.status === 'Draft' && payment.preparedBy === actorId
+        ? <button type="button" disabled={busy || pendingSettlement !== null} onClick={() => void settle('submit')}>
+          {busy ? MANUAL_BANK_PAYMENT_SUBMISSION_TEXT.busy : MANUAL_BANK_PAYMENT_SUBMISSION_TEXT.action}
+        </button> : null}
+      {!editing && !unknownSettlement && canApprove && payment.status === 'Submitted'
+        && payment.preparedBy !== actorId && payment.submittedBy !== actorId
         ? <button type="button" disabled={busy} onClick={() => void settle('approve')}>Onayla</button> : null}
       {!unknownSettlement && canRecord && payment.status === 'Approved' ? <>
-        <label><input type="checkbox" checked={confirmed} disabled={busy || pendingSettlement !== null} onChange={(event) => setConfirmed(event.target.checked)} />Banka sonucu gerçekleşti</label>
+        <label><input type="checkbox" checked={confirmed} disabled={busy || pendingSettlement !== null} onChange={(event) => setConfirmed(event.target.checked)} />{MANUAL_PAYMENT_RESULT_CONFIRMATION[payment.preparation.treasuryKind === 'Cash' ? 'Cash' : 'Bank']}</label>
         <button type="button" disabled={busy || !confirmed} onClick={() => void settle('record')}>Kesin kaydet</button>
       </> : null}
       {unknownSettlement && pendingSettlement !== null
-        && (pendingSettlement.operation === 'approve' ? canApprove : canRecord)
+        && permittedFor(pendingSettlement.operation, { canEdit, canApprove, canRecord })
         ? <button type="button" disabled={busy} onClick={() => void settle(pendingSettlement.operation)}>
           {busy ? MANUAL_BANK_PAYMENT_SETTLEMENT_TEXT.busy : MANUAL_BANK_PAYMENT_SETTLEMENT_TEXT.retry}
         </button> : null}

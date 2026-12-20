@@ -1577,6 +1577,37 @@ public static partial class FinanceEndpoints
             .ProducesErpUnsupportedMediaType()
             .ProducesErpServiceUnavailable();
 
+        // SINAN-CEVAP Issue #1189 7884498226 (option A): "Kontrol ettim ve onaya gönder" — the draft enters Onaylarım.
+        endpoints.MapPost(ManualBankPaymentsPath + "/{paymentId:guid}/submission", async (
+                Guid paymentId, HttpContext httpContext, IManualBankPaymentService service,
+                ICompanyContext companyContext, ICurrentUser currentUser, ICorrelationContext correlation,
+                CancellationToken cancellationToken) =>
+            {
+                SetPrivateNoStore(httpContext);
+                if (!TryReadIdempotencyKey(httpContext.Request.Headers, out var key))
+                    return Results.Problem(statusCode: StatusCodes.Status400BadRequest);
+                if (await ReadBodyAsync<SubmitManualBankPaymentRequest>(httpContext, cancellationToken)
+                    is not { } request || request.PaymentId != paymentId)
+                    return httpContext.Request.HasJsonContentType()
+                        ? Results.Problem(statusCode: StatusCodes.Status400BadRequest)
+                        : Results.StatusCode(StatusCodes.Status415UnsupportedMediaType);
+                var result = await service.SubmitAsync(Context(companyContext, currentUser, correlation),
+                    new CommandMetadata(key), request, cancellationToken);
+                return Command(httpContext, result, result.Outcome, result.IsReplay, result.OriginalCorrelationId);
+            })
+            .WithName("SubmitFinanceManualBankPaymentV1")
+            .WithTags("Finance").RequireAuthorization().RequireCompanyContext()
+            .WithIdempotencyContract(StatusCodes.Status200OK, StatusCodes.Status409Conflict,
+                StatusCodes.Status422UnprocessableEntity)
+            .Accepts<SubmitManualBankPaymentRequest>("application/json")
+            .Produces<ManualBankPaymentCommandResult>(StatusCodes.Status200OK)
+            .Produces<ManualBankPaymentCommandResult>(StatusCodes.Status409Conflict)
+            .Produces<ManualBankPaymentCommandResult>(StatusCodes.Status422UnprocessableEntity)
+            .ProducesErpAuthenticatedProblems().ProducesErpBadRequest()
+            .AllowsEmptyErpBadRequestBody().AllowsCodeLessErpBadRequestBody()
+            .ProducesErpUnsupportedMediaType()
+            .ProducesErpServiceUnavailable();
+
         endpoints.MapPost(ManualBankPaymentsPath + "/{paymentId:guid}/approval", async (
                 Guid paymentId, HttpContext httpContext, IManualBankPaymentService service,
                 ICompanyContext companyContext, ICurrentUser currentUser, ICorrelationContext correlation,
@@ -1638,13 +1669,23 @@ public static partial class FinanceEndpoints
             .ProducesErpServiceUnavailable();
 
         endpoints.MapGet(ManualBankPaymentsPath, async (
-                [FromQuery] string? cursor, HttpContext httpContext, IManualBankPaymentService service,
+                [FromQuery] string? cursor, [FromQuery] bool? mine, [FromQuery] string? status,
+                HttpContext httpContext, IManualBankPaymentService service,
                 ICompanyContext companyContext, ICurrentUser currentUser, ICorrelationContext correlation,
                 CancellationToken cancellationToken) =>
             {
                 SetPrivateNoStore(httpContext);
+                // SINAN-CEVAP R21 (AG-058-54): optional server-side narrowing to the caller's own and/or one status.
+                ManualBankPaymentStatus? wanted = null;
+                if (status is not null)
+                {
+                    if (!Enum.TryParse<ManualBankPaymentStatus>(status, ignoreCase: false, out var parsed)
+                        || !Enum.IsDefined(parsed) || !string.Equals(parsed.ToString(), status, StringComparison.Ordinal))
+                        return Results.Problem(statusCode: StatusCodes.Status400BadRequest);
+                    wanted = parsed;
+                }
                 var result = await service.ListAuthorizedAsync(Context(companyContext, currentUser, correlation),
-                    cursor, cancellationToken);
+                    cursor, new ManualBankPaymentListFilter(mine == true, wanted), cancellationToken);
                 return result.Outcome == ReadOutcome.NotFound
                     ? Results.Problem(statusCode: StatusCodes.Status400BadRequest)
                     : Read(result);

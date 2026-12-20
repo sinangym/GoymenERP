@@ -57,33 +57,39 @@ public sealed partial class FinanceCommandApiSqlServerRelationalAcceptanceTests
             "SENTETIK-work-payment-save", Guid.NewGuid().ToString("N"), PaymentSave(bank, null)));
         Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
         var id = (await Json(saved)).GetProperty("resource").GetProperty("id").GetGuid();
+        // SINAN-CEVAP 7884498226: Work decides only a draft its preparer side sent for approval.
+        using (var submitted = await maker.SendAsync(Post($"{FinanceEndpoints.ManualBankPaymentsPath}/{id:D}/submission",
+                   "SENTETIK-work-payment-submit", Guid.NewGuid().ToString("N"), new SubmitManualBankPaymentRequest(id, "1"))))
+        {
+            Assert.Equal(HttpStatusCode.OK, submitted.StatusCode);
+        }
         var path = $"/api/v1/work/decisions/finance.manual-bank-payment.v1/{id:D}";
         using var preview = await checker.GetAsync(path);
         Assert.Equal(HttpStatusCode.OK, preview.StatusCode);
         var proof = await Json(preview);
-        Assert.Equal("1", proof.GetProperty("sourceVersion").GetString());
+        Assert.Equal("2", proof.GetProperty("sourceVersion").GetString());
         Assert.False(proof.GetProperty("rejectionSupported").GetBoolean());
         Assert.False(proof.GetProperty("approvalReasonRequired").GetBoolean());
         Assert.Equal(HttpStatusCode.Forbidden, (await maker.GetAsync(path)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await foreign.GetAsync(path)).StatusCode);
         using var rejected = await checker.SendAsync(Post(path, "SENTETIK-work-payment-reject", Guid.NewGuid().ToString("N"),
-            new GoymenERP.Api.WorkRuntime.WorkDecisionRequestV1("1", false, "SENTETIK unsupported")));
+            new GoymenERP.Api.WorkRuntime.WorkDecisionRequestV1("2", false, "SENTETIK unsupported")));
         Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
         var original = Guid.NewGuid().ToString("N");
         using var approved = await checker.SendAsync(Post(path, "SENTETIK-work-payment-approve", original,
-            new GoymenERP.Api.WorkRuntime.WorkDecisionRequestV1("1", true, null)));
+            new GoymenERP.Api.WorkRuntime.WorkDecisionRequestV1("2", true, null)));
         Assert.Equal(HttpStatusCode.OK, approved.StatusCode);
         Assert.Equal("Approved", (await Json(approved)).GetProperty("state").GetString());
         using var replay = await checker.SendAsync(Post(path, "SENTETIK-work-payment-approve", Guid.NewGuid().ToString("N"),
-            new GoymenERP.Api.WorkRuntime.WorkDecisionRequestV1("1", true, null)));
+            new GoymenERP.Api.WorkRuntime.WorkDecisionRequestV1("2", true, null)));
         Assert.Equal(HttpStatusCode.OK, replay.StatusCode); AssertReplayOf(replay, original);
         // The exact same key/body can reach the existing Finance endpoint's receipt; Work stores no second command.
         using var nativeReplay = await checker.SendAsync(Post($"{FinanceEndpoints.ManualBankPaymentsPath}/{id:D}/approval",
-            "SENTETIK-work-payment-approve", Guid.NewGuid().ToString("N"), new ApproveManualBankPaymentRequest(id, "1")));
+            "SENTETIK-work-payment-approve", Guid.NewGuid().ToString("N"), new ApproveManualBankPaymentRequest(id, "2")));
         Assert.Equal(HttpStatusCode.OK, nativeReplay.StatusCode); AssertReplayOf(nativeReplay, original);
         Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.OutgoingMoneyEvents WHERE PaymentId=@id", ("@id", id)));
         Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.Commands WHERE ManualBankPaymentId=@id AND CommandName=N'finance.manual-bank-payment.approve'", ("@id", id)));
-        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.ManualBankPayments WHERE Id=@id AND Status=1 AND Version=2 AND BankResultConfirmed=0", ("@id", id)));
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.ManualBankPayments WHERE Id=@id AND Status=1 AND Version=3 AND BankResultConfirmed=0", ("@id", id)));
     }
 
     private static readonly Guid CompanyA = TestCompanyIds.CompanyA;
@@ -1066,6 +1072,15 @@ public sealed partial class FinanceCommandApiSqlServerRelationalAcceptanceTests
             Assert.Equal(paymentId, (await Json(detailed)).GetProperty("id").GetGuid());
         }
 
+        // SINAN-CEVAP 7884498226: the preparer checks the draft and sends it for approval (version 1 -> 2).
+        using (var submitted = await preparer.SendAsync(Post($"{FinanceEndpoints.ManualBankPaymentsPath}/{paymentId:D}/submission",
+                   "SENTETIK-payment-submit", Guid.NewGuid().ToString("N"), new SubmitManualBankPaymentRequest(paymentId, "1"))))
+        {
+            Assert.Equal(HttpStatusCode.OK, submitted.StatusCode);
+            var resource = (await Json(submitted)).GetProperty("resource");
+            Assert.Equal(("Submitted", "2"), (resource.GetProperty("status").GetString(), resource.GetProperty("version").GetString()));
+        }
+
         var staleCorrelation = Guid.NewGuid().ToString("N");
         using (var stale = await decider.SendAsync(Post(
                    $"{FinanceEndpoints.ManualBankPaymentsPath}/{paymentId:D}/approval",
@@ -1087,24 +1102,24 @@ public sealed partial class FinanceCommandApiSqlServerRelationalAcceptanceTests
         using (var approved = await decider.SendAsync(Post(
                    $"{FinanceEndpoints.ManualBankPaymentsPath}/{paymentId:D}/approval",
                    "SENTETIK-payment-approve", Guid.NewGuid().ToString("N"),
-                   new ApproveManualBankPaymentRequest(paymentId, "1"))))
+                   new ApproveManualBankPaymentRequest(paymentId, "2"))))
         {
             Assert.Equal(HttpStatusCode.OK, approved.StatusCode);
             var resource = (await Json(approved)).GetProperty("resource");
             Assert.Equal("Approved", resource.GetProperty("status").GetString());
-            Assert.Equal("2", resource.GetProperty("version").GetString());
+            Assert.Equal("3", resource.GetProperty("version").GetString());
         }
 
         var recordCorrelation = Guid.NewGuid().ToString("N");
         using (var recorded = await decider.SendAsync(Post(
                    $"{FinanceEndpoints.ManualBankPaymentsPath}/{paymentId:D}/record",
                    "SENTETIK-payment-record", recordCorrelation,
-                   new RecordManualBankPaymentRequest(paymentId, "2", BankResultConfirmed: true))))
+                   new RecordManualBankPaymentRequest(paymentId, "3", BankResultConfirmed: true))))
         {
             Assert.Equal(HttpStatusCode.OK, recorded.StatusCode);
             var resource = (await Json(recorded)).GetProperty("resource");
             Assert.Equal("Recorded", resource.GetProperty("status").GetString());
-            Assert.Equal("3", resource.GetProperty("version").GetString());
+            Assert.Equal("4", resource.GetProperty("version").GetString());
             Assert.True(resource.GetProperty("bankResultConfirmed").GetBoolean());
             Assert.StartsWith("DEK-2026-", resource.GetProperty("documentNumber").GetProperty("number").GetString());
             Assert.Equal("1", resource.GetProperty("documentNumber").GetProperty("formatVersion").GetString());
@@ -1112,7 +1127,7 @@ public sealed partial class FinanceCommandApiSqlServerRelationalAcceptanceTests
         using (var replayed = await decider.SendAsync(Post(
                    $"{FinanceEndpoints.ManualBankPaymentsPath}/{paymentId:D}/record",
                    "SENTETIK-payment-record", Guid.NewGuid().ToString("N"),
-                   new RecordManualBankPaymentRequest(paymentId, "2", BankResultConfirmed: true))))
+                   new RecordManualBankPaymentRequest(paymentId, "3", BankResultConfirmed: true))))
         {
             Assert.Equal(HttpStatusCode.OK, replayed.StatusCode);
             AssertReplayOf(replayed, recordCorrelation);
@@ -1158,9 +1173,10 @@ public sealed partial class FinanceCommandApiSqlServerRelationalAcceptanceTests
             + "AND CompanyAccountId = @partyAccount AND TreasuryAccountId = @treasuryAccount",
             ("@id", paymentId), ("@party", Party), ("@partyAccount", PartyAccount),
             ("@treasuryAccount", account)));
-        Assert.Equal(6, await run.ScalarAsync<int>(
+        // Save, submit (SINAN-CEVAP 7884498226), stale approve, approve and record, plus the two migration probes.
+        Assert.Equal(7, await run.ScalarAsync<int>(
             "SELECT COUNT(*) FROM finance.Commands WHERE ManualBankPaymentId = @id", ("@id", paymentId)));
-        Assert.Equal(4, await run.ScalarAsync<int>(
+        Assert.Equal(5, await run.ScalarAsync<int>(
             "SELECT COUNT(*) FROM finance.Commands WHERE ManualBankPaymentId = @id "
             + "AND CommandName NOT IN (@downProbe, @upProbe)",
             ("@id", paymentId), ("@downProbe", downPositiveCommand), ("@upProbe", upPositiveCommand)));
@@ -1168,7 +1184,7 @@ public sealed partial class FinanceCommandApiSqlServerRelationalAcceptanceTests
             "SELECT COUNT(*) FROM finance.Commands WHERE ManualBankPaymentId = @id "
             + "AND CommandName IN (@downProbe, @upProbe)",
             ("@id", paymentId), ("@downProbe", downPositiveCommand), ("@upProbe", upPositiveCommand)));
-        Assert.Equal(3, await run.ScalarAsync<int>(
+        Assert.Equal(4, await run.ScalarAsync<int>(
             "SELECT COUNT(*) FROM audit.AuditEvents WHERE EntityType = N'Finance.ManualBankPayment'"));
         Assert.Equal(2, await run.ScalarAsync<int>(
             "SELECT COUNT(*) FROM sys.tables WHERE schema_id = SCHEMA_ID(N'finance') "
@@ -1217,23 +1233,29 @@ public sealed partial class FinanceCommandApiSqlServerRelationalAcceptanceTests
             Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
             paymentId = (await Json(saved)).GetProperty("resource").GetProperty("id").GetGuid();
         }
+        using (var submitted = await maker.SendAsync(Post($"{FinanceEndpoints.ManualBankPaymentsPath}/{paymentId:D}/submission",
+                   "SENTETIK-payment-reversal-submit-payment", Guid.NewGuid().ToString("N"),
+                   new SubmitManualBankPaymentRequest(paymentId, "1"))))
+        {
+            Assert.Equal(HttpStatusCode.OK, submitted.StatusCode);
+        }
         using (var approved = await checker.SendAsync(Post($"{FinanceEndpoints.ManualBankPaymentsPath}/{paymentId:D}/approval",
                    "SENTETIK-payment-reversal-approve-payment", Guid.NewGuid().ToString("N"),
-                   new ApproveManualBankPaymentRequest(paymentId, "1"))))
+                   new ApproveManualBankPaymentRequest(paymentId, "2"))))
         {
             Assert.Equal(HttpStatusCode.OK, approved.StatusCode);
         }
         using (var recorded = await checker.SendAsync(Post($"{FinanceEndpoints.ManualBankPaymentsPath}/{paymentId:D}/record",
                    "SENTETIK-payment-reversal-record-payment", Guid.NewGuid().ToString("N"),
-                   new RecordManualBankPaymentRequest(paymentId, "2", BankResultConfirmed: true))))
+                   new RecordManualBankPaymentRequest(paymentId, "3", BankResultConfirmed: true))))
         {
             Assert.Equal(HttpStatusCode.OK, recorded.StatusCode);
-            Assert.Equal("3", (await Json(recorded)).GetProperty("resource").GetProperty("version").GetString());
+            Assert.Equal("4", (await Json(recorded)).GetProperty("resource").GetProperty("version").GetString());
         }
 
         var proposePath = $"{FinanceEndpoints.ManualBankPaymentsPath}/{paymentId:D}/reversal-proposals";
         // #66 round 20: the reversal date may equal the payment date (2026-09-18) but not precede it.
-        var proposeBody = new ProposePaymentReversalRequest(paymentId, "3", new DateOnly(2026, 9, 18),
+        var proposeBody = new ProposePaymentReversalRequest(paymentId, "4", new DateOnly(2026, 9, 18),
             "SENTETIK banka iadesi");
         using (var beforePayment = await maker.SendAsync(Post(proposePath, "SENTETIK-payment-reversal-before-payment",
                    Guid.NewGuid().ToString("N"), proposeBody with { OccurredOn = new DateOnly(2026, 9, 17) })))

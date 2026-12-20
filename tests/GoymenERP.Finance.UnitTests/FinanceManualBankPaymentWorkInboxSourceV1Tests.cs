@@ -32,6 +32,8 @@ public sealed partial class FinanceManualBankPaymentWorkInboxSourceV1Tests
         var newer = Payment("250.75", Start.AddHours(1));
         await using var run = await Run.CreateAsync(
             [newer, older,
+                // SINAN-CEVAP 7884498226: a draft nobody sent for approval is not in the list.
+                Payment("5", Start.AddDays(-3), status: ManualBankPaymentStatuses.Draft),
                 Payment("10", Start.AddDays(-1), status: ManualBankPaymentStatuses.Approved),
                 Payment("20", Start.AddDays(-1), status: ManualBankPaymentStatuses.Recorded),
                 Payment("30", Start.AddDays(-2), company: OtherCompany)],
@@ -219,7 +221,7 @@ public sealed partial class FinanceManualBankPaymentWorkInboxSourceV1Tests
         new(company ?? Company, Caller, "SENTETIK-correlation", null);
 
     private static ManualBankPaymentRow Payment(string amount, DateTimeOffset at, string preparedBy = Preparer,
-        int status = ManualBankPaymentStatuses.Draft, Guid? company = null, Guid? linkedDocument = null) =>
+        int status = ManualBankPaymentStatuses.Submitted, Guid? company = null, Guid? linkedDocument = null) =>
         new()
         {
             Id = Guid.NewGuid(),
@@ -238,8 +240,11 @@ public sealed partial class FinanceManualBankPaymentWorkInboxSourceV1Tests
             Status = status,
             PreparedBy = preparedBy,
             PreparedAtUtc = at,
-            ApprovedBy = status == ManualBankPaymentStatuses.Draft ? null : Caller,
-            ApprovedAtUtc = status == ManualBankPaymentStatuses.Draft ? null : at,
+            // SINAN-CEVAP 7884498226: the approval list holds submitted drafts; the preparer side sent them.
+            SubmittedBy = status == ManualBankPaymentStatuses.Submitted ? preparedBy : null,
+            SubmittedAtUtc = status == ManualBankPaymentStatuses.Submitted ? at : null,
+            ApprovedBy = status is ManualBankPaymentStatuses.Draft or ManualBankPaymentStatuses.Submitted ? null : Caller,
+            ApprovedAtUtc = status is ManualBankPaymentStatuses.Draft or ManualBankPaymentStatuses.Submitted ? null : at,
         };
 
     private static BankAccountRow BankAccount(Guid id, string name) =>

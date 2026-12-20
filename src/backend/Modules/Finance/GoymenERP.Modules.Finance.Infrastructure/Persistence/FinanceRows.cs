@@ -182,6 +182,10 @@ internal sealed class ManualBankPaymentRow : IFinanceNumberedSource
     public string? RecordedBy { get; set; }
     public DateTimeOffset? RecordedAtUtc { get; set; }
     public bool BankResultConfirmed { get; set; }
+    /// <summary>SINAN-CEVAP 7884498226: who sent the draft for approval and when; null on a draft (and on a payment approved before
+    /// the submission step existed).</summary>
+    public string? SubmittedBy { get; set; }
+    public DateTimeOffset? SubmittedAtUtc { get; set; }
 
     /// <summary>SINAN-CEVAP 7545246157: <see cref="ManualBankPaymentPurpose"/> as an int; null only for a payment saved before it.</summary>
     public int? Purpose { get; set; }
@@ -195,6 +199,7 @@ internal static class ManualBankPaymentStatuses
     public const int Draft = 0;
     public const int Approved = 1;
     public const int Recorded = 2;
+    public const int Submitted = 3;
 }
 
 /// <summary>Exactly one append-only outgoing money event for a recorded R47 payment.</summary>

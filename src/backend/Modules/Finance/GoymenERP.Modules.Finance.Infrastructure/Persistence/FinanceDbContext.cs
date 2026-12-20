@@ -1268,7 +1268,22 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         + "AND [BankResultConfirmed] = 0) OR "
         + "([Status] = 2 AND [ApprovedBy] IS NOT NULL AND LEN([ApprovedBy]) > 0 AND [ApprovedAtUtc] IS NOT NULL "
         + "AND [ApprovedBy] <> [PreparedBy] AND [RecordedBy] IS NOT NULL AND LEN([RecordedBy]) > 0 "
-        + "AND [RecordedAtUtc] IS NOT NULL AND [BankResultConfirmed] = 1)";
+        + "AND [RecordedAtUtc] IS NOT NULL AND [BankResultConfirmed] = 1) OR "
+        // SINAN-CEVAP 7884498226: a submitted draft (its submission shape is CK_ManualBankPayments_Submission).
+        + "([Status] = 3 AND [ApprovedBy] IS NULL AND [ApprovedAtUtc] IS NULL AND [RecordedBy] IS NULL "
+        + "AND [RecordedAtUtc] IS NULL AND [BankResultConfirmed] = 0)";
+
+    /// <summary>
+    /// SINAN-CEVAP Issue #1189 7884498226 (option A): a submitted draft names its submitter and time; a draft has neither; an
+    /// approved or recorded payment has both (submitted under this flow) or neither (approved before it existed; no
+    /// retroactive mark), and its approver is never its submitter (FNS-D118: the submitter is on the preparer side).
+    /// </summary>
+    internal const string ManualBankPaymentSubmissionCheck =
+        "([Status] = 0 AND [SubmittedBy] IS NULL AND [SubmittedAtUtc] IS NULL) OR "
+        + "([Status] = 3 AND [SubmittedBy] IS NOT NULL AND LEN([SubmittedBy]) > 0 AND [SubmittedAtUtc] IS NOT NULL) OR "
+        + "([Status] IN (1, 2) AND (([SubmittedBy] IS NULL AND [SubmittedAtUtc] IS NULL) OR "
+        + "([SubmittedBy] IS NOT NULL AND LEN([SubmittedBy]) > 0 AND [SubmittedAtUtc] IS NOT NULL "
+        + "AND [ApprovedBy] <> [SubmittedBy])))";
 
     /// <summary>
     /// The approve-then-record states (unchanged) for a payment whose <c>RecordApproval</c> is null, and FNS-D208's
@@ -1508,6 +1523,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
                 + "AND [LinkedDocumentVersion] IS NOT NULL AND LEN([LinkedDocumentVersion]) > 0))");
             table.HasCheckConstraint("CK_ManualBankPayments_Version", "[Version] >= 1");
             table.HasCheckConstraint("CK_ManualBankPayments_Status", ManualBankPaymentStatusCheck);
+            table.HasCheckConstraint("CK_ManualBankPayments_Submission", ManualBankPaymentSubmissionCheck);
             table.HasCheckConstraint("CK_ManualBankPayments_Purpose", ManualBankPaymentPurposeCheck);
             table.HasCheckConstraint("CK_ManualBankPayments_TreasuryKind", ManualBankPaymentTreasuryKindCheck);
         });
@@ -1526,6 +1542,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         entity.Property(x => x.PreparedBy).HasMaxLength(128).UseCollation(IdentityCollation).IsRequired();
         entity.Property(x => x.ApprovedBy).HasMaxLength(128).UseCollation(IdentityCollation);
         entity.Property(x => x.RecordedBy).HasMaxLength(128).UseCollation(IdentityCollation);
+        entity.Property(x => x.SubmittedBy).HasMaxLength(128).UseCollation(IdentityCollation);
         entity.HasIndex(x => new { x.CompanyId, x.PreparedAtUtc, x.Id });
         entity.HasOne<OrganizationCompanyReference>().WithMany().HasForeignKey(x => x.CompanyId)
             .OnDelete(DeleteBehavior.Restrict);
@@ -3073,6 +3090,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
                         nameof(ManualBankPaymentRow.ApprovedBy), nameof(ManualBankPaymentRow.ApprovedAtUtc),
                         nameof(ManualBankPaymentRow.RecordedBy), nameof(ManualBankPaymentRow.RecordedAtUtc),
                         nameof(ManualBankPaymentRow.BankResultConfirmed),
+                        nameof(ManualBankPaymentRow.SubmittedBy), nameof(ManualBankPaymentRow.SubmittedAtUtc),
                     ],
                     FinanceAllocationRow =>
                     [
@@ -3390,9 +3408,13 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
             .ToHashSet(StringComparer.Ordinal);
         bool Only(params string[] names) => modified.All(names.Contains);
 
-        if (originalStatus == ManualBankPaymentStatuses.Draft && current.Status == ManualBankPaymentStatuses.Draft)
+        // SINAN-CEVAP 7884498226: editing a submitted draft returns it to draft and clears the submission.
+        if ((originalStatus == ManualBankPaymentStatuses.Draft || originalStatus == ManualBankPaymentStatuses.Submitted)
+            && current.Status == ManualBankPaymentStatuses.Draft)
         {
-            return Only(nameof(ManualBankPaymentRow.PartyId), nameof(ManualBankPaymentRow.CompanyAccountId),
+            return current.SubmittedBy is null && current.SubmittedAtUtc is null && Only(nameof(ManualBankPaymentRow.Status),
+                nameof(ManualBankPaymentRow.SubmittedBy), nameof(ManualBankPaymentRow.SubmittedAtUtc),
+                nameof(ManualBankPaymentRow.PartyId), nameof(ManualBankPaymentRow.CompanyAccountId),
                 nameof(ManualBankPaymentRow.TreasuryAccountId), nameof(ManualBankPaymentRow.CurrencyId),
                 nameof(ManualBankPaymentRow.AmountText), nameof(ManualBankPaymentRow.ProfileId),
                 nameof(ManualBankPaymentRow.ProfileVersion), nameof(ManualBankPaymentRow.OccurredOn),
@@ -3402,12 +3424,22 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
                 nameof(ManualBankPaymentRow.PreparedAtUtc), nameof(ManualBankPaymentRow.TreasuryKind));
         }
 
-        if (originalStatus == ManualBankPaymentStatuses.Draft && current.Status == ManualBankPaymentStatuses.Approved)
+        if (originalStatus == ManualBankPaymentStatuses.Draft && current.Status == ManualBankPaymentStatuses.Submitted)
+        {
+            return Only(nameof(ManualBankPaymentRow.Status), nameof(ManualBankPaymentRow.SubmittedBy),
+                       nameof(ManualBankPaymentRow.SubmittedAtUtc))
+                   && !string.IsNullOrWhiteSpace(current.SubmittedBy)
+                   && current.SubmittedAtUtc is not null;
+        }
+
+        // SINAN-CEVAP 7884498226: only a submitted draft is approved; its approver is neither preparer nor submitter.
+        if (originalStatus == ManualBankPaymentStatuses.Submitted && current.Status == ManualBankPaymentStatuses.Approved)
         {
             return Only(nameof(ManualBankPaymentRow.Status), nameof(ManualBankPaymentRow.ApprovedBy),
                        nameof(ManualBankPaymentRow.ApprovedAtUtc))
                    && !string.IsNullOrWhiteSpace(current.ApprovedBy)
                    && !string.Equals(current.PreparedBy, current.ApprovedBy, StringComparison.Ordinal)
+                   && !string.Equals(current.SubmittedBy, current.ApprovedBy, StringComparison.Ordinal)
                    && current.ApprovedAtUtc is not null;
         }
 

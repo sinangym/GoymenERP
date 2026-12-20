@@ -170,8 +170,9 @@ public sealed class FinanceBankAccountTests
                 "20261215110653_AddExpensePaymentRecordApproval",
                 "20261219173401_AddDbsLines", "20261219194744_AddCompanyCards",
                 "20261219214918_AddCompanyCardPayableSpends",
-                "20261220011929_AddCompanyCardPayableExchangeDifferences" },
-            migrations.TakeLast(35));
+                "20261220011929_AddCompanyCardPayableExchangeDifferences",
+                "20261220095747_AddManualBankPaymentSubmission" },
+            migrations.TakeLast(36));
         Assert.False(context.Database.HasPendingModelChanges());
     }
 

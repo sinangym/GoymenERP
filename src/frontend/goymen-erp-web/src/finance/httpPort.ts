@@ -237,6 +237,8 @@ export function createHttpFinancePort(): FinanceReceiptPort {
     listManualBankPayments: (scope, request, signal) => {
       const params = new URLSearchParams()
       if (request.cursor !== null) params.set('cursor', request.cursor)
+      if (request.mine === true) params.set('mine', 'true')
+      if (request.status !== undefined && request.status !== null) params.set('status', request.status)
       const query = params.toString()
       return read(`${API_BASE}${MANUAL_BANK_PAYMENTS_PATH}${query === '' ? '' : `?${query}`}`, scope, signal)
     },
@@ -244,6 +246,13 @@ export function createHttpFinancePort(): FinanceReceiptPort {
       read(`${API_BASE}${MANUAL_BANK_PAYMENTS_PATH}/${encodeURIComponent(paymentId)}`, scope, signal),
     saveManualBankPaymentDraft: (scope, idempotencyKey, request) =>
       command(`${API_BASE}${MANUAL_BANK_PAYMENTS_PATH}`, scope, idempotencyKey, request),
+    submitManualBankPayment: (scope, idempotencyKey, request) =>
+      command(
+        `${API_BASE}${MANUAL_BANK_PAYMENTS_PATH}/${encodeURIComponent(request.paymentId)}/submission`,
+        scope,
+        idempotencyKey,
+        request,
+      ),
     approveManualBankPayment: (scope, idempotencyKey, request) =>
       command(
         `${API_BASE}${MANUAL_BANK_PAYMENTS_PATH}/${encodeURIComponent(request.paymentId)}/approval`,

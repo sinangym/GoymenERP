@@ -76,6 +76,12 @@ public sealed record ManualBankPaymentDraftSaveRequest(
 public sealed record ApproveManualBankPaymentRequest(Guid PaymentId, string ExpectedVersion);
 
 /// <summary>
+/// SINAN-CEVAP Issue #1189 7884498226 (option A): "Kontrol ettim ve onaya gönder". The preparer side sends a draft at its
+/// expected version to the approval list; only a submitted draft is approved. Editing a submitted draft returns it to draft.
+/// </summary>
+public sealed record SubmitManualBankPaymentRequest(Guid PaymentId, string ExpectedVersion);
+
+/// <summary>
 /// A-now requires an explicit human confirmation that the bank result occurred. A missing bank
 /// reference or document is not a refusal in this version; an unknown result is never recordable.
 /// </summary>
@@ -89,7 +95,10 @@ public enum ManualBankPaymentStatus
 {
     Draft = 0,
     Approved = 1,
-    Recorded = 2
+    Recorded = 2,
+
+    /// <summary>SINAN-CEVAP 7884498226: checked and sent for approval; waits in Onaylarım.</summary>
+    Submitted = 3
 }
 
 public sealed record ManualBankPaymentView(
@@ -106,7 +115,9 @@ public sealed record ManualBankPaymentView(
     DateTimeOffset? RecordedAtUtc,
     bool BankResultConfirmed,
     string Version,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] FinanceDocumentNumberV1? DocumentNumber = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] FinanceDocumentNumberV1? DocumentNumber = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SubmittedBy = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? SubmittedAtUtc = null);
 
 public sealed record ManualBankPaymentPage(
     Guid CompanyId,
@@ -121,6 +132,15 @@ public sealed record ManualBankPaymentCommandResult(
     IReadOnlyList<ValidationIssue> Issues);
 
 /// <summary>
+/// The list narrowing (SINAN-CEVAP R21): <paramref name="PreparedByMe"/> keeps the payments the caller prepared;
+/// <paramref name="Status"/> keeps one status. Neither selects rows by an id typed by the user.
+/// </summary>
+public sealed record ManualBankPaymentListFilter(bool PreparedByMe, ManualBankPaymentStatus? Status)
+{
+    public static ManualBankPaymentListFilter None { get; } = new(false, null);
+}
+
+/// <summary>
 /// Finance-owned R47 contract. Implementations must fence company/action authority after awaited
 /// owner reads and immediately before persistence; successful Record is the sole money effect.
 /// </summary>
@@ -130,6 +150,12 @@ public interface IManualBankPaymentService
         FinanceContext context,
         CommandMetadata metadata,
         ManualBankPaymentDraftSaveRequest request,
+        CancellationToken cancellationToken);
+
+    Task<ManualBankPaymentCommandResult> SubmitAsync(
+        FinanceContext context,
+        CommandMetadata metadata,
+        SubmitManualBankPaymentRequest request,
         CancellationToken cancellationToken);
 
     Task<ManualBankPaymentCommandResult> ApproveAsync(
@@ -147,6 +173,16 @@ public interface IManualBankPaymentService
     Task<ReadResult<ManualBankPaymentPage>> ListAuthorizedAsync(
         FinanceContext context,
         string? cursor,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// SINAN-CEVAP R21 (AG-058-54): the same company-scoped, authorized, newest-first page narrowed on the server to the
+    /// caller's own prepared payments and/or one status, so a preparer finds a payment returned to draft without its id.
+    /// </summary>
+    Task<ReadResult<ManualBankPaymentPage>> ListAuthorizedAsync(
+        FinanceContext context,
+        string? cursor,
+        ManualBankPaymentListFilter filter,
         CancellationToken cancellationToken);
 
     Task<ReadResult<ManualBankPaymentView>> DetailAuthorizedAsync(
@@ -174,7 +210,8 @@ public static class ManualBankPaymentValidator
         string preparedBy,
         string actorId,
         ApproveManualBankPaymentRequest request) =>
-        status == ManualBankPaymentStatus.Draft
+        // SINAN-CEVAP 7884498226: only a submitted draft is approved (Onaylarım lists only submitted drafts).
+        status == ManualBankPaymentStatus.Submitted
         && request.PaymentId != Guid.Empty
         && IsVersion(request.ExpectedVersion)
         && !string.IsNullOrWhiteSpace(preparedBy)

@@ -7,7 +7,8 @@ namespace GoymenERP.Modules.Finance.Infrastructure.WorkInbox;
 
 /// <summary>
 /// W1-A (AI-D31, AI-D32, YOL-D18): the R47 manual outgoing bank payments waiting for approval, as Finance lists them for
-/// the Work inbox. A payment waits while its status is Draft (the approve command accepts only a draft); it is approved on
+/// the Work inbox. A payment waits while its status is Submitted (SINAN-CEVAP 7884498226: Onaylarım lists only a draft its preparer
+/// side sent for approval; the approve command accepts only such a payment); it is approved on
 /// the payment's own screen by a holder of <c>finance.manual-bank-payment.approve</c> who neither prepared nor revised the
 /// draft (FNS-D118: the approve command refuses the preparer and everyone whose draft save succeeded; the first preparer is
 /// the item's maker, the other revisers are its excluded deciders). The inbox decides nothing. Every draft of the company is returned, the caller's own included: Work hides a maker's own item.
@@ -54,7 +55,7 @@ internal sealed partial class FinanceManualBankPaymentWorkInboxSourceV1(
         try
         {
             drafts = await dbContext.ManualBankPayments.AsNoTracking()
-                .Where(row => row.CompanyId == context.CompanyId && row.Status == ManualBankPaymentStatuses.Draft)
+                .Where(row => row.CompanyId == context.CompanyId && row.Status == ManualBankPaymentStatuses.Submitted)
                 .OrderBy(row => row.PreparedAtUtc).ThenBy(row => row.Id)
                 .Take(maxCount + 1)
                 .ToListAsync(cancellationToken);
@@ -104,7 +105,17 @@ internal sealed partial class FinanceManualBankPaymentWorkInboxSourceV1(
             || row.CompanyAccountId == Guid.Empty || row.TreasuryAccountId == Guid.Empty
             || string.IsNullOrWhiteSpace(row.PreparedBy)
             || !FinanceWorkInboxFence.TryAmountText(row.AmountText, out var amount)
-            || FinanceDraftRevisers.ExcludedBesides(revisers, row.Id, row.PreparedBy) is not { } excluded)
+            || FinanceDraftRevisers.ExcludedBesides(revisers, row.Id, row.PreparedBy) is not { } revisersBesides)
+        {
+            return false;
+        }
+
+        // SINAN-CEVAP 7884498226 (FNS-D118 as updated): the submitter is on the preparer side and is an excluded decider too.
+        IReadOnlyList<string> excluded = row.SubmittedBy is { Length: > 0 } submitter
+            && !WorkInboxRulesV1.SameUser(submitter, row.PreparedBy)
+            && !revisersBesides.Any(actor => WorkInboxRulesV1.SameUser(actor, submitter))
+            ? [.. revisersBesides, submitter] : revisersBesides;
+        if (excluded.Count > WorkInboxRulesV1.MaxExcludedDecidersPerItem)
         {
             return false;
         }

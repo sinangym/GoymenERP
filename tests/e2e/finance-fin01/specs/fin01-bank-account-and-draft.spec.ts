@@ -9,7 +9,8 @@
  *            nothing preselected); it is pending and marked as the proposer's own, with no approval;
  *   FIN01-02 ANOTHER user approves it once (Ö4) — it becomes usable;
  *   FIN01-02D the proposer saves a payment draft, reopens and completely replaces it without
- *             changing the amount, clears nullable facts, and a stale replacement changes nothing;
+ *             changing the amount, clears nullable facts, and a stale replacement changes nothing; then
+ *             checks it and sends it for approval ("Kontrol ettim ve onaya gönder"), which it cannot approve;
  *   FIN01-02E another actor approves and records that edited payment once; the maker cannot replace
  *             the terminal record, and replay adds no second money effect;
  *   FIN01-03 the proposer saves a receipt draft against it, entered from the customer, and reopens
@@ -56,6 +57,7 @@ const REVERSAL_REJECTION_RE = /\/api\/v1\/finance\/manual-receipts\/reversal-pro
 const MANUAL_PAYMENT_RE = /\/api\/v1\/finance\/manual-bank-payments$/
 const MANUAL_PAYMENT_APPROVAL_RE = /\/api\/v1\/finance\/manual-bank-payments\/[^/]+\/approval$/
 const MANUAL_PAYMENT_RECORD_RE = /\/api\/v1\/finance\/manual-bank-payments\/[^/]+\/record$/
+const MANUAL_PAYMENT_SUBMISSION_RE = /\/api\/v1\/finance\/manual-bank-payments\/[^/]+\/submission$/
 const INSTRUMENT_RECEIVE_RE = /\/api\/v1\/finance\/customer-instruments$/
 const INSTRUMENT_COLLECT_RE = /\/api\/v1\/finance\/customer-instruments\/[^/]+\/collection$/
 const CHEQUE_SERIAL = `SENTETIK-FIN01-CEK-${Date.now()}`
@@ -413,6 +415,15 @@ test.describe.serial('FIN-01 bank account and draft (real API, real SQL)', () =>
     await expect(page.getByLabel('Banka referansı (opsiyonel)', { exact: true })).toHaveValue('')
     await expect(page.getByLabel('Açıklama', { exact: true })).toHaveValue('')
     await page.getByRole('button', { name: 'Vazgeç', exact: true }).click()
+
+    // SINAN-CEVAP 7884498226: the maker checks the draft and sends it for approval (version 2 -> 3); only then can it be approved.
+    const submissionPost = page.waitForRequest((request) => MANUAL_PAYMENT_SUBMISSION_RE.test(request.url()) && request.method() === 'POST')
+    const submissionAnswer = page.waitForResponse((answer) => MANUAL_PAYMENT_SUBMISSION_RE.test(answer.url()) && answer.request().method() === 'POST')
+    await page.getByRole('button', { name: 'Kontrol ettim ve onaya gönder', exact: true }).click()
+    expect((await submissionPost).postDataJSON()).toEqual({ paymentId: manualPaymentId, expectedVersion: '2' })
+    expect((await submissionAnswer).status()).toBe(200)
+    await expect(page.getByText('Ödeme onaya gönderildi.', { exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Onayla', exact: true })).toHaveCount(0)
     expectEveryAnswerRewritten(answered, rewritten)
   })
 
@@ -427,7 +438,7 @@ test.describe.serial('FIN-01 bank account and draft (real API, real SQL)', () =>
     const approvalPost = page.waitForRequest((request) => MANUAL_PAYMENT_APPROVAL_RE.test(request.url()) && request.method() === 'POST')
     const approvalAnswer = page.waitForResponse((answer) => MANUAL_PAYMENT_APPROVAL_RE.test(answer.url()) && answer.request().method() === 'POST')
     await page.getByRole('button', { name: 'Onayla', exact: true }).click()
-    expect((await approvalPost).postDataJSON()).toEqual({ paymentId: manualPaymentId, expectedVersion: '2' })
+    expect((await approvalPost).postDataJSON()).toEqual({ paymentId: manualPaymentId, expectedVersion: '3' })
     expect((await approvalAnswer).status()).toBe(200)
     await expect(page.getByText('Ödeme onaylandı.', { exact: true })).toBeVisible()
 
@@ -439,7 +450,7 @@ test.describe.serial('FIN-01 bank account and draft (real API, real SQL)', () =>
     await recordButton.click()
     const recordedRequest = await recordPost
     const recordedBody = recordedRequest.postDataJSON()
-    expect(recordedBody).toEqual({ paymentId: manualPaymentId, expectedVersion: '3', bankResultConfirmed: true })
+    expect(recordedBody).toEqual({ paymentId: manualPaymentId, expectedVersion: '4', bankResultConfirmed: true })
     const recordedResponse = await recordAnswer
     const first = await recordedResponse.json() as {
       readonly isReplay?: unknown
@@ -447,7 +458,7 @@ test.describe.serial('FIN-01 bank account and draft (real API, real SQL)', () =>
       readonly resource?: { readonly id?: unknown; readonly status?: unknown; readonly version?: unknown }
     }
     expect(recordedResponse.status(), JSON.stringify(first)).toBe(200)
-    expect(first).toMatchObject({ isReplay: false, resource: { id: manualPaymentId, status: 'Recorded', version: '4' } })
+    expect(first).toMatchObject({ isReplay: false, resource: { id: manualPaymentId, status: 'Recorded', version: '5' } })
     await expect(page.getByText('Giden ödeme kesin kaydedildi.', { exact: true })).toBeVisible()
 
     const replay = await page.evaluate(async ({ paymentId, key, body, companyId }) => {
@@ -467,7 +478,7 @@ test.describe.serial('FIN-01 bank account and draft (real API, real SQL)', () =>
     expect(replay.body).toMatchObject({
       isReplay: true,
       originalCorrelationId: first.originalCorrelationId,
-      resource: { id: manualPaymentId, status: 'Recorded', version: '4' },
+      resource: { id: manualPaymentId, status: 'Recorded', version: '5' },
     })
 
     await page.getByRole('button', { name: 'Kesin kaydı yeniden aç', exact: true }).click()
@@ -484,7 +495,7 @@ test.describe.serial('FIN-01 bank account and draft (real API, real SQL)', () =>
 
     await page.goto(`/finans/odemeler/${manualPaymentId}`)
     await expect(page.getByText('Recorded', { exact: true })).toBeVisible({ timeout: 30_000 })
-    const terminalReplacement = { ...manualPaymentEditBody, expectedVersion: '4' }
+    const terminalReplacement = { ...manualPaymentEditBody, expectedVersion: '5' }
     const terminalReplacementKey = randomUUID()
     const refused = await page.evaluate(async ({ body, companyId, key }) => {
       const response = await fetch('/api/v1/finance/manual-bank-payments', {

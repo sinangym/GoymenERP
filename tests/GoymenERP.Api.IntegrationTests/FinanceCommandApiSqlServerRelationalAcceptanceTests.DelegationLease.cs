@@ -26,7 +26,7 @@ public sealed partial class FinanceCommandApiSqlServerRelationalAcceptanceTests
             await using var run=await ManualApprovalRun();var id=await ManualApprovalDraft(run);
             await using var proof=await NativeFinanceDelegationProofV1.CreateAsync(run.Factory.DatabaseConnectionString,CompanyA,WorkDecisionHostV1.ManualBankPayment,FinancePermissionNames.ManualBankPaymentApprove);
             var commits=0;var probe=new FinanceDelegationLeaseCommitted(async()=>{await proof.AssertNativeLocksAsync();commits++;});
-            var request=new WorkDecisionRequestV1("1",approve,approve?null:"SENTETIK literal ret",proof.Id);var key="manual_bank_payment-lease-original";
+            var request=new WorkDecisionRequestV1("2",approve,approve?null:"SENTETIK literal ret",proof.Id);var key="manual_bank_payment-lease-original";
             WorkDecisionResultV1 first;
             await using(var owner=new NativeManualLeaseScope(run,proof,probe))
             {
@@ -41,7 +41,7 @@ public sealed partial class FinanceCommandApiSqlServerRelationalAcceptanceTests
                 Assert.True(replay.Replayed);Assert.Equal(first.State,replay.State);Assert.Equal(first.OriginalCorrelationId,replay.OriginalCorrelationId);
             }
             await Durable(true);
-            async Task Durable(bool decided){Assert.Equal(decided?2L:1L,await run.ScalarAsync<long>("SELECT Version FROM finance.ManualBankPayments WHERE Id=@id",("@id",id)));
+            async Task Durable(bool decided){Assert.Equal(decided?3L:2L,await run.ScalarAsync<long>("SELECT Version FROM finance.ManualBankPayments WHERE Id=@id",("@id",id)));
         Assert.Equal(decided?1:0,await ManualApprovalCommands(run,id));Assert.Equal(decided?1:0,await ManualApprovalAudits(run,id));
         Assert.Equal(0,await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.OutgoingMoneyEvents WHERE PaymentId=@id",("@id",id)));}
         }
@@ -55,7 +55,7 @@ public sealed partial class FinanceCommandApiSqlServerRelationalAcceptanceTests
             await using var run=await ManualApprovalRun();var id=await ManualApprovalDraft(run);
             await using var proof=await NativeFinanceDelegationProofV1.CreateAsync(run.Factory.DatabaseConnectionString,CompanyA,WorkDecisionHostV1.ManualBankPayment,FinancePermissionNames.ManualBankPaymentApprove);
             var before=proof.Clock.Now;var probe=new FinanceDelegationLeaseSaved(()=>proof.Clock.Now=before.AddHours(2));
-            var request=new WorkDecisionRequestV1("1",approve,approve?null:"SENTETIK literal ret",proof.Id);var key="manual_bank_payment-lease-save-expiry";
+            var request=new WorkDecisionRequestV1("2",approve,approve?null:"SENTETIK literal ret",proof.Id);var key="manual_bank_payment-lease-save-expiry";
             await using(var owner=new NativeManualLeaseScope(run,proof,probe))
             {
                 Assert.Equal(403,(await Assert.ThrowsAsync<WorkDecisionException>(()=>owner.Host.DecideAsync(proof.Kind,id,request,key,default))).Status);
@@ -71,7 +71,7 @@ public sealed partial class FinanceCommandApiSqlServerRelationalAcceptanceTests
                 Assert.True(replay.Replayed);Assert.Equal(first.OriginalCorrelationId,replay.OriginalCorrelationId);
             }
             await Durable(true);
-            async Task Durable(bool decided){Assert.Equal(decided?2L:1L,await run.ScalarAsync<long>("SELECT Version FROM finance.ManualBankPayments WHERE Id=@id",("@id",id)));
+            async Task Durable(bool decided){Assert.Equal(decided?3L:2L,await run.ScalarAsync<long>("SELECT Version FROM finance.ManualBankPayments WHERE Id=@id",("@id",id)));
         Assert.Equal(decided?1:0,await ManualApprovalCommands(run,id));Assert.Equal(decided?1:0,await ManualApprovalAudits(run,id));
         Assert.Equal(0,await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.OutgoingMoneyEvents WHERE PaymentId=@id",("@id",id)));}
         }
@@ -85,7 +85,7 @@ public sealed partial class FinanceCommandApiSqlServerRelationalAcceptanceTests
             await using var run=await ManualApprovalRun();var id=await ManualApprovalDraft(run);
             await using var proof=await NativeFinanceDelegationProofV1.CreateAsync(run.Factory.DatabaseConnectionString,CompanyA,WorkDecisionHostV1.ManualBankPayment,FinancePermissionNames.ManualBankPaymentApprove);
             var before=proof.Clock.Now;var probe=new FinanceDelegationLeaseCommitted(()=>{proof.Clock.Now=before.AddHours(2);return Task.CompletedTask;});
-            var request=new WorkDecisionRequestV1("1",approve,approve?null:"SENTETIK literal ret",proof.Id);var key="manual_bank_payment-lease-commit-expiry";
+            var request=new WorkDecisionRequestV1("2",approve,approve?null:"SENTETIK literal ret",proof.Id);var key="manual_bank_payment-lease-commit-expiry";
             string original;
             await using(var owner=new NativeManualLeaseScope(run,proof,probe))
             {
@@ -100,7 +100,7 @@ public sealed partial class FinanceCommandApiSqlServerRelationalAcceptanceTests
                 Assert.True(replay.Replayed);Assert.Equal(approve?"Approved":"Rejected",replay.State);Assert.Equal(original,replay.OriginalCorrelationId);
             }
             await Durable(true);
-            async Task Durable(bool decided){Assert.Equal(decided?2L:1L,await run.ScalarAsync<long>("SELECT Version FROM finance.ManualBankPayments WHERE Id=@id",("@id",id)));
+            async Task Durable(bool decided){Assert.Equal(decided?3L:2L,await run.ScalarAsync<long>("SELECT Version FROM finance.ManualBankPayments WHERE Id=@id",("@id",id)));
         Assert.Equal(decided?1:0,await ManualApprovalCommands(run,id));Assert.Equal(decided?1:0,await ManualApprovalAudits(run,id));
         Assert.Equal(0,await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.OutgoingMoneyEvents WHERE PaymentId=@id",("@id",id)));}
         }

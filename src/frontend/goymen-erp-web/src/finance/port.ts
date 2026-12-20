@@ -57,7 +57,9 @@ import type { HttpReadReply } from './http'
 import type {
   ApproveManualBankPaymentRequest,
   ManualBankPaymentDraftSaveRequest,
+  ManualBankPaymentStatus,
   RecordManualBankPaymentRequest,
+  SubmitManualBankPaymentRequest,
 } from './manualBankPaymentContract'
 
 export type PortReply = { readonly kind: 'body'; readonly body: unknown } | { readonly kind: 'no-reply' }
@@ -67,9 +69,10 @@ export interface FinanceScope {
 }
 
 export interface FinanceReceiptPort {
+  /** SINAN-CEVAP R21: `mine` and `status` narrow the page on the server (company filter and read authority unchanged). */
   listManualBankPayments(
     scope: FinanceScope,
-    request: { readonly cursor: string | null },
+    request: { readonly cursor: string | null; readonly mine?: boolean; readonly status?: ManualBankPaymentStatus | null },
     signal: AbortSignal,
   ): Promise<PortReply>
   manualBankPaymentDetail(scope: FinanceScope, paymentId: string, signal: AbortSignal): Promise<PortReply>
@@ -77,6 +80,12 @@ export interface FinanceReceiptPort {
     scope: FinanceScope,
     idempotencyKey: string,
     request: ManualBankPaymentDraftSaveRequest,
+  ): Promise<PortReply>
+  /** SINAN-CEVAP 7884498226: `POST /finance/manual-bank-payments/{paymentId}/submission` ("Kontrol ettim ve onaya gönder"). */
+  submitManualBankPayment(
+    scope: FinanceScope,
+    idempotencyKey: string,
+    request: SubmitManualBankPaymentRequest,
   ): Promise<PortReply>
   approveManualBankPayment(
     scope: FinanceScope,

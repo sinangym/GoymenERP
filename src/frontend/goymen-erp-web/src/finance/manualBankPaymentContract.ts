@@ -13,7 +13,8 @@ import {
   type ValidationIssue,
 } from './contract'
 
-export type ManualBankPaymentStatus = 'Draft' | 'Approved' | 'Recorded'
+/** SINAN-CEVAP 7884498226: `Submitted` is a draft its preparer side checked and sent for approval (Onaylarım lists only these). */
+export type ManualBankPaymentStatus = 'Draft' | 'Submitted' | 'Approved' | 'Recorded'
 
 /**
  * SINAN-CEVAP 7545246157: what the part of the payment not linked to an invoice is. Every new draft names one; a payment saved
@@ -63,6 +64,11 @@ export interface ApproveManualBankPaymentRequest {
   readonly expectedVersion: string
 }
 
+export interface SubmitManualBankPaymentRequest {
+  readonly paymentId: string
+  readonly expectedVersion: string
+}
+
 export interface RecordManualBankPaymentRequest extends ApproveManualBankPaymentRequest {
   readonly bankResultConfirmed: boolean
 }
@@ -82,6 +88,9 @@ export interface ManualBankPaymentView {
   readonly recordedAtUtc: string | null
   readonly bankResultConfirmed: boolean
   readonly version: string
+  /** Who sent the draft for approval and when; the server omits both until it is sent (and for payments approved before). */
+  readonly submittedBy?: string
+  readonly submittedAtUtc?: string
 }
 
 export interface ManualBankPaymentPage {
@@ -223,7 +232,15 @@ const VIEW_KEYS = [
 ] as const
 
 export function decodeManualBankPaymentView(value: unknown, companyId: string): Decoded<ManualBankPaymentView> {
-  if (!isRecord(value) || !hasExactKeys(value, Object.hasOwn(value, 'documentNumber') ? [...VIEW_KEYS, 'documentNumber'] : VIEW_KEYS)) return FAIL
+  if (!isRecord(value)) return FAIL
+  // The two submission keys come together or not at all.
+  const submitted = Object.hasOwn(value, 'submittedBy')
+  if (submitted !== Object.hasOwn(value, 'submittedAtUtc')) return FAIL
+  const keys: string[] = [...VIEW_KEYS]
+  if (Object.hasOwn(value, 'documentNumber')) keys.push('documentNumber')
+  if (submitted) keys.push('submittedBy', 'submittedAtUtc')
+  if (!hasExactKeys(value, keys)) return FAIL
+  if (submitted && (!isActor(value.submittedBy) || !isInstant(value.submittedAtUtc))) return FAIL
   const documentNumber = decodeFinanceDocumentNumber(value.documentNumber)
   if (documentNumber === null || documentNumber !== undefined && value.status !== 'Recorded') return FAIL
   const preparation = decodePreparation(value.preparation)
@@ -231,7 +248,7 @@ export function decodeManualBankPaymentView(value: unknown, companyId: string): 
   if (
     !isBoundUuid(value.id)
     || value.companyId !== companyId
-    || !['Draft', 'Approved', 'Recorded'].includes(value.status as string)
+    || !['Draft', 'Submitted', 'Approved', 'Recorded'].includes(value.status as string)
     || preparation === null
     || linkedDocument === undefined
     || !isActor(value.preparedBy)
@@ -245,15 +262,17 @@ export function decodeManualBankPaymentView(value: unknown, companyId: string): 
   ) return FAIL
 
   const status = value.status as ManualBankPaymentStatus
-  const draft = value.approvedBy === null && value.approvedAtUtc === null
+  const undecided = value.approvedBy === null && value.approvedAtUtc === null
     && value.recordedBy === null && value.recordedAtUtc === null && value.bankResultConfirmed === false
-  const approved = isActor(value.approvedBy) && isInstant(value.approvedAtUtc)
-    && value.preparedBy !== value.approvedBy
+  // The approver is neither the preparer nor the one who sent the draft for approval.
+  const decidedBy = isActor(value.approvedBy) && isInstant(value.approvedAtUtc)
+    && value.preparedBy !== value.approvedBy && (!submitted || value.submittedBy !== value.approvedBy)
+  const approved = decidedBy
     && value.recordedBy === null && value.recordedAtUtc === null && value.bankResultConfirmed === false
-  const recorded = isActor(value.approvedBy) && isInstant(value.approvedAtUtc)
-    && value.preparedBy !== value.approvedBy
+  const recorded = decidedBy
     && isActor(value.recordedBy) && isInstant(value.recordedAtUtc) && value.bankResultConfirmed === true
-  if ((status === 'Draft' && !draft) || (status === 'Approved' && !approved) || (status === 'Recorded' && !recorded)) {
+  if ((status === 'Draft' && !(undecided && !submitted)) || (status === 'Submitted' && !(undecided && submitted))
+    || (status === 'Approved' && !approved) || (status === 'Recorded' && !recorded)) {
     return FAIL
   }
 
@@ -272,6 +291,7 @@ export function decodeManualBankPaymentView(value: unknown, companyId: string): 
     bankResultConfirmed: value.bankResultConfirmed,
     version: value.version,
     ...(documentNumber === undefined ? {} : { documentNumber }),
+    ...(submitted ? { submittedBy: value.submittedBy as string, submittedAtUtc: value.submittedAtUtc as string } : {}),
   })
 }
 

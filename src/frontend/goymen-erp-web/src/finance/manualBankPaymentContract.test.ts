@@ -115,3 +115,30 @@ describe('Q7 actual recorded document number', () => {
     expect(decodeManualBankPaymentView(recorded({ companyId: '99999999-9999-4999-8999-999999999999', documentNumber: number }), COMPANY).ok).toBe(false)
   })
 })
+
+describe('SINAN-CEVAP 7884498226 submitted manual bank payment', () => {
+  const undecided = { approvedBy: null, approvedAtUtc: null, recordedBy: null, recordedAtUtc: null, bankResultConfirmed: false }
+  const sent = { submittedBy: 'synthetic-sender', submittedAtUtc: '2026-09-23T18:05:00Z' }
+
+  it('reads a sent draft with both submission keys and a draft without them', () => {
+    const submitted = decodeManualBankPaymentView(recorded({ status: 'Submitted', ...undecided, ...sent, version: '2' }), COMPANY)
+    expect(submitted.ok && submitted.value.status === 'Submitted' && submitted.value.submittedBy).toBe('synthetic-sender')
+    const draft = decodeManualBankPaymentView(recorded({ status: 'Draft', ...undecided, version: '1' }), COMPANY)
+    expect(draft.ok && draft.value.submittedBy).toBeUndefined()
+  })
+
+  it('rejects a sent draft without its sender, a draft with one, a lone key and an approver who sent it', () => {
+    expect(decodeManualBankPaymentView(recorded({ status: 'Submitted', ...undecided }), COMPANY).ok).toBe(false)
+    expect(decodeManualBankPaymentView(recorded({ status: 'Draft', ...undecided, ...sent }), COMPANY).ok).toBe(false)
+    expect(decodeManualBankPaymentView(recorded({ submittedBy: 'synthetic-sender' }), COMPANY).ok).toBe(false)
+    expect(decodeManualBankPaymentView(recorded({ status: 'Submitted', ...undecided, ...sent, submittedAtUtc: 'dun' }), COMPANY).ok)
+      .toBe(false)
+    expect(decodeManualBankPaymentView(recorded({ ...sent, submittedBy: 'synthetic-checker' }), COMPANY).ok).toBe(false)
+  })
+
+  it('keeps a payment approved before the step without submission keys, and one approved after with them', () => {
+    expect(decodeManualBankPaymentView(recorded(), COMPANY).ok).toBe(true)
+    const after = decodeManualBankPaymentView(recorded(sent), COMPANY)
+    expect(after.ok && after.value.submittedAtUtc).toBe('2026-09-23T18:05:00Z')
+  })
+})

@@ -58,7 +58,7 @@ public sealed partial class FinanceBankStatementPersistenceModelTests
                 nameof(AddBankAccountCode), nameof(AddReopenedReceivableInstrumentSettlement), nameof(AddCashTreasuryMovements),
                 nameof(AddCashReceiptRejections), nameof(AddExpensePaymentRecordApproval), nameof(AddDbsLines),
                 nameof(AddCompanyCards), nameof(AddCompanyCardPayableSpends),
-                nameof(AddCompanyCardPayableExchangeDifferences) },
-            db.Database.GetMigrations().TakeLast(30).Select(x => x.Split('_', 2)[1]));
+                nameof(AddCompanyCardPayableExchangeDifferences), nameof(AddManualBankPaymentSubmission) },
+            db.Database.GetMigrations().TakeLast(31).Select(x => x.Split('_', 2)[1]));
     }
 }

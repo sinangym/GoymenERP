@@ -1218,6 +1218,9 @@ public sealed partial class FinanceRecordSqlServerRelationalAcceptanceTests
                     ManualBankPaymentPurpose.CustomerAdvanceRefund), null),
                 CancellationToken.None);
             Assert.Equal(CommandOutcome.Succeeded, draft.Outcome);
+            draft = await maker.Service.SubmitAsync(maker.Context, Key("refund-submit"), new SubmitManualBankPaymentRequest(draft.Resource!.Id,
+                draft.Resource.Version), CancellationToken.None);
+            Assert.Equal(CommandOutcome.Succeeded, draft.Outcome);
         }
 
         ManualBankPaymentCommandResult approved;
@@ -1245,6 +1248,9 @@ public sealed partial class FinanceRecordSqlServerRelationalAcceptanceTests
                 null, null, new ManualBankPaymentPreparation(owners.Party, owners.Account, owners.Bank, new MoneyText("40.00", Currency),
                     new ProfileReference(ProfileId.ToString("D"), "1"), OccurredOn, null, null, "SENTETIK tedarikci avansi",
                     ManualBankPaymentPurpose.SupplierPayment), null), CancellationToken.None);
+            Assert.Equal(CommandOutcome.Succeeded, supplierDraft.Outcome);
+            supplierDraft = await maker.Service.SubmitAsync(maker.Context, Key("supplier-submit"), new SubmitManualBankPaymentRequest(supplierDraft.Resource!.Id,
+                supplierDraft.Resource.Version), CancellationToken.None);
             Assert.Equal(CommandOutcome.Succeeded, supplierDraft.Outcome);
         }
 
