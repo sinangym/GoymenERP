@@ -88,3 +88,17 @@ bağımsızlığı ayrıca kanıtlamadı; iki incelemeci oturumu Finans'ın daha
   (3.399/3.399; SQL 104/114 → 114/114).
 - Durum: iki tam inceleme raporu tam SHA 442ece2d üzerinde [B]; GitHub kabulü yok; push/PR/CI yok; #1501 8790547a taslak.
   P3'ler için değişiklik yapılmadı. Bu içeriğin #1501'e veya trene girişi ayrı karar/işlem; şimdi yapılmadı.
+
+## §10 Ek — 20 Ara 13.55 UTC · R21
+
+- R21 yeni karar/izin içermez; O-5 başlatılmadı (R15'te bekler); yeni zamanlama, KARARLAR seti yok.
+- **Finans inceleme kapsamı** [B]: §9'daki iki rapor 8790547a → 442ece2d farkını (dokuz dosya) kapsar; bütün #1501 zinciri
+  incelenmiş sayılmaz. İncelemeci A ve B, tam baş 442ece2d, ağaç fa8e7963, taban 8790547a; sonuç P0–P2 yok.
+- **AG-058-54 bulunabilirlik** [Ö R21 / İ orkestratör kısmi doğrulama]: 442ece2d `ManualBankPaymentPages.tsx:209` ilk çağrı
+  `cursor: null`, devam imleci kullanılmıyor; başlık 224 "Giden banka ödemeleri", sütun metni "Banka hesabı" (manualBankPaymentText.ts 40–44).
+  Düzenleme ile taslağa dönen eski ödeme Onaylarım'dan çıkar; karar 13 gereği yalnız A gönderir; genel liste en yeni 50'yi gösterir →
+  A kimliği bilmeden 51. kaydı bulamayabilir. Kayıt kaybı veya yetkisiz onay gözlenmedi. Sayfalama 8790547a'da da var.
+  İki rapor bu kökü bulmadı (B'nin P3'ü izni kalkan hazırlayan; ayrı kök). Ek karşılaştırmalar: detayda B'ye görünebilecek Onayla
+  düğmesi (sunucu RevisedByAsync engelliyor; yetkisiz mali kayıt değil) ve ortak listede kasa satırı adı. Düzeltme için yazım izni yok;
+  kapsam kararı Sinan'a soruldu.
+- Uçlar değişmedi: #1500 a6256a6f, #1502 e75510a2, #1503 b5a058d0. #1502 ölçüm sonucu henüz yok.
