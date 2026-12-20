@@ -878,7 +878,12 @@ review B P3-5). Numara sahibi okuması yıl koşuluyla yapılır (yeni indeksin 
 - Paket: kullanıcı Hazır fişleri seçer; `CreateBatch` seçimdeki bir satır uygunluğunu yitirdiyse paketin tamamını reddeder
   (`rows[i].journalId` alanıyla `mikro_export_row_not_ready`/`mikro_export_state_conflict`, sürüm farkında
   `accounting_version_conflict`). Ekran düşen satırı yeni durumuyla gösterir ve yeni seçim ister; kısmi ya da sessiz paket
-  yoktur. Gerçek Mikro gönderimi yoktur.
+  yoktur. Gerçek Mikro gönderimi yoktur. Seçim sayfadan bağımsız `journalId → expectedVersion` olarak tutulur ve paket
+  gövdesi seçimden kurulur; ret alan indeksi vermezse düşenler her seçili fiş `GET …/rows/{journalId}` ile okunarak bulunur.
+  Sonraki sayfa yalnız istendiği sekmeye ve liste okumasına yazılır. Dönüş bağlantısı (`?fis=&sirket=`) şirket içermeli ve
+  etkin şirket olmalıdır; fiş okunur, yeniden değerlendirme kullanıcı tıklamasıyla gönderilir (açılışta yazma yok). Bilinmeyen
+  sonuçlu komut aynı anahtar ve aynı dondurulmuş gövdeyle (yeniden değerlendirmede aynı `expectedVersion`) yeniden gönderilir;
+  ekran yeniden kurulsa da "yeniden gönder" geri gelir (#K1c review B P2-1, P2-2, P3-1..P3-4).
 
 Açık kalanlar:
 - `accounting.mikro-export.*` izinlerinin rol ataması (NEEDS-SINAN, insan kapısı); hiçbir OPEN-* kapanmaz.

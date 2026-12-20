@@ -26,9 +26,10 @@ türü adlandırınca yeniden değerlendirmede hazır olur.
 Muhasebe → Mikro aktarım ekranında sekmeler Hazır, Kuyruk (eksik), Dosyada, Mikro'da ve Reddedildi'dir. Kuyruktaki fiş
 satırında eksik nedeni, ilgili hesap ve cari (yalnız ilgili okuma yetkisi olan kişiye) ve kimin tamamlayacağı görünür.
 Cari Mikro kodu eksikse ve kişinin cari kartında kod düzenleme yetkisi varsa "Eksik bilgiyi tamamla" cari kartını açar;
-geri dönüldüğünde aynı şirketin aynı fişi güncel sürümüyle yeniden değerlendirilir. Hesap kodu için ekran yoktur; kod
+geri dönüldüğünde aynı şirketin aynı fişi okunur ve kullanıcı "Yeniden değerlendir" ile güncel sürümüyle değerlendirir; bağlantı
+şirketi belirtmiyorsa ya da başka şirketinse hiçbir işlem yapılmaz. Hesap kodu için ekran yoktur; kod
 muhasebe paket sürecinde tamamlanır; geçmiş eşleme eksikliğinde yeni eşleme geçmiş fişe uygulanmaz, fiş gerekçesiyle bekler.
-Hazır fişleri kullanıcı kendisi seçer ve paket oluşturur; seçimden sonra uygunluğunu yitiren fiş varsa paket hiç
+Hazır fişleri kullanıcı kendisi seçer (seçim sayfa yenilense de korunur) ve paket oluşturur; seçimden sonra uygunluğunu yitiren fiş varsa paket hiç
 oluşmaz, düşen fiş yeni durumuyla gösterilir ve yeni seçim istenir. Hazırla adımı 403 verirse Mikro aktarım yönetme
 yetkisinin yanında Cari okuma ve Finance tahsilat okuma yetkisi de gerekebilir. Dosya biçimi sonraki dilimdedir; ekran
 kabukta aşamalıdır ve yetki ataması henüz yoktur, bu yüzden not pakete girmez.
