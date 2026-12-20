@@ -83,7 +83,7 @@ public sealed partial class SalesRemainderChangeSqlServerRelationalAcceptanceTes
             .UseSqlServer(run.Factory.DatabaseConnectionString, sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", InventoryDbContext.Schema))
             .AddInterceptors(new AuditSaveChangesInterceptor(audit, company)).Options, company);
         await inventory.Database.MigrateAsync();
-        var lineId = await run.ScalarAsync<Guid>("SELECT TOP (1) [Id] FROM [sales].[DraftLines] WHERE [DraftId] = @id", ("@id", draftId));
+        var lineId = await run.ScalarAsync<Guid>("SELECT TOP (1) [LineId] FROM [sales].[DraftLines] WHERE [DraftId] = @id", ("@id", draftId));
         var allocation = Guid.NewGuid();
         var purchaseOrder = Guid.NewGuid();
         var purchaseLine = Guid.NewGuid();
