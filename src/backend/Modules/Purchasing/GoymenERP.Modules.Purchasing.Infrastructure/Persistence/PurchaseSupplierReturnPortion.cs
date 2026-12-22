@@ -14,10 +14,12 @@ internal sealed record PurchaseSupplierReturnNamedInvoice(Guid InvoiceId, Guid I
 /// in the purchase unit; null when the return recorded none, and it is never derived from kilograms.
 /// <see cref="NamedInvoices"/> is null when Purchasing's record names no invoice. <see cref="IsQuantityReturn"/> is SAT-D441 and
 /// <see cref="OrderNetUnitPrice"/> its selected order's price, the one the return recorded when it recorded one. <see cref="MostQuantity"/> bounds an unknown <see cref="Quantity"/>.
+/// <see cref="PricedPerKilogram"/>: a line bought by another unit but priced by weight, where a quantity must not decide the amount.
 /// </summary>
 internal sealed record PurchaseSupplierReturnPortion(Guid SupplierReturnId, Guid SupplierReturnLineId, Guid GoodsAcceptanceId, Guid OrderId,
     Guid OrderLineId, Guid InventoryMovementId, decimal BilledKg, decimal? Quantity, IReadOnlyList<PurchaseSupplierReturnNamedInvoice>? NamedInvoices,
-    bool IsQuantityReturn = false, decimal? OrderNetUnitPrice = null, decimal? MostQuantity = null)
+    bool IsQuantityReturn = false, decimal? OrderNetUnitPrice = null, decimal? MostQuantity = null,
+    bool PricedPerKilogram = false)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 

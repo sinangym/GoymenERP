@@ -90,7 +90,7 @@ public static partial class PurchasingEndpoints
         .ProducesErpConflict([PurchasingProblemCodesV1.VersionConflict, PurchasingProblemCodesV1.SameKeyPayloadMismatch,
             PurchasingProblemCodesV1.ConcurrentChange, PurchasingProblemCodesV1.LineBusy, PurchaseSupplierReturnInvoice.StateConflict,
             PurchaseSupplierReturnInvoice.MakerChecker, PurchaseSupplierReturnInvoice.SourceMismatch, PurchaseSupplierReturnInvoice.OriginalNotAccepted,
-            PurchaseSupplierReturnInvoice.AmountsUnavailable, PurchaseSupplierReturnInvoice.AmountsStale, PurchaseSupplierReturnInvoice.ReviewRequired,
+            PurchaseSupplierReturnInvoice.AmountsUnavailable, PurchaseSupplierReturnInvoice.AmountsStale, PurchaseSupplierReturnInvoice.EnteredQuantityDiffers, PurchaseSupplierReturnInvoice.ReviewRequired,
             PurchaseSupplierReturnInvoice.OfficialMismatch])
         .ProducesErpServiceUnavailable().ProducesErpAuthenticatedProblems();
 }

@@ -104,7 +104,7 @@ public sealed partial class PurchaseSupplierReturnInvoiceTests
     [InlineData("")]
     [InlineData(" gerekçe")]
     public void An_entered_quantity_carries_a_clean_reason(string reason) => Assert.Equal(PurchaseSupplierReturnInvoice.SourceMismatch,
-        Assert.Throws<PurchasingRuleException>(() => Draft(null, Source() with { QuantityReason = reason })).Code);
+        Assert.Throws<PurchasingRuleException>(() => Draft(null, Source() with { QuantityReason = reason, PayableBeforeEntry = 1m })).Code);
 
     [Fact]
     public void Without_calculated_amounts_the_document_is_neither_approved_nor_finalised()
@@ -232,7 +232,7 @@ public sealed partial class PurchaseSupplierReturnInvoiceTests
         disputed.RecordDifference(3, new("X", new(2026, 12, 22), null), Official(16_000.01m), "gerekçe", "finalizer", Now);
         var settled = PurchaseSupplierReturnInvoice.Restore(disputed.Capture());
         settled.Finalize(4, new("Y", new(2026, 12, 22), null), Official(), "finalizer", Now);
-        var entered = Draft(null, Source() with { QuantityReason = "iadede adet yazılmamış" });
+        var entered = Draft(null, Source() with { QuantityReason = "iadede adet yazılmamış", PayableBeforeEntry = 480_000m });
         foreach (var invoice in new[] { entered, draft, repriced, approved, final, accepted, cancelledUnpriced, cancelledApproved, held, pricedAfterReview, disputed, settled })
         {
             var stored = JsonSerializer.Serialize(invoice.Capture(), Json);

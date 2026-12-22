@@ -4,6 +4,7 @@ using GoymenERP.Modules.Purchasing.Domain;
 using GoymenERP.Modules.Purchasing.Domain.Invoices;
 using GoymenERP.Modules.Purchasing.Domain.Returns;
 using GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations;
+using GoymenERP.Modules.Settings.Application.Contracts.V1;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using Microsoft.Extensions.DependencyInjection;
@@ -72,6 +73,10 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
         // A cancelled document gives its share back.
         await StepAsync(id, PurchaseSupplierReturnInvoiceCommandsV1.Cancel, "cancel", run.Actor,
             (invoice, now) => invoice.Cancel(2, run.Actor, "SENTETIK yanlış belge", now));
+        // The goods are still gone: the amount keeps waiting, once, now without a document.
+        var released = await PendingAsync(run, original.Id);
+        Assert.Equal((60.75m, (Guid?)null), (released.PendingPayable, Assert.Single(released.Returns).ReturnInvoiceId));
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.SupplierReturnInvoiceShares WHERE ReturnInvoiceId = @id AND Released = 1", ("@id", id)));
         var second = Guid.NewGuid();
         await CreateReturnInvoiceAsync(run, second, original.Id, line with { LineId = Guid.NewGuid() }, "create-2");
         await using (var scope = run.Factory.Services.CreateAsyncScope())
@@ -98,6 +103,9 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
 
         await StepAsync(second, PurchaseSupplierReturnInvoiceCommandsV1.AcknowledgeFinance, "finance", run.Actor,
             (invoice, now) => invoice.AcknowledgeFinance(6, second, now));
+        Assert.Equal(PurchaseSupplierReturnPendingStatesV1.None, (await PendingAsync(run, original.Id)).State);
+        await StepAsync(second, PurchaseSupplierReturnInvoiceCommandsV1.AcknowledgeFinance, "finance", run.Actor,
+            (_, _) => throw new InvalidOperationException("A repeated acknowledgement is only read back."));
         Assert.Equal(PurchaseSupplierReturnPendingStatesV1.None, (await PendingAsync(run, original.Id)).State);
         // Eight accepted commands, eight attempts, eight audit events.
         Assert.Equal((2, 2, 8), await ReturnInvoiceCountsAsync(run));
@@ -209,7 +217,7 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
         var receipt = await SeedReturnInvoiceCostReceiptAsync(run, 5m);
         var original = await StoreReturnCostInvoiceAsync(run, receipt, 4m, 80m);
         await AcknowledgeOriginalAsync(run, original.Id);
-        await run.ExecuteAsync("UPDATE purchasing.PurchaseOrderLines SET UnitPrice = 20, PriceUnitId = UnitId WHERE LineId = @line", ("@line", receipt.Match.OrderLineId));
+        await run.ExecuteAsync("UPDATE purchasing.PurchaseOrderLines SET UnitIsKilogram = 0, UnitPrice = 20, PriceUnitId = UnitId WHERE LineId = @line", ("@line", receipt.Match.OrderLineId));
         var returned = await StoreRecordedReturnAsync(run, receipt, 3m, 3.75m, quantityReturn: true); // A label return: kilograms only.
         var movements = await MovementsAsync();
         Assert.Equal(81m, (await PendingAsync(run, original.Id)).PendingPayable); // The quantity is unknown: all four billed units wait.
@@ -220,6 +228,12 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
         await RefusedAsync(Line(returned, 3m, 3.75m, null), "no-reason");
         await RefusedAsync(Line(returned, 5m, 3.75m, why), "more-than-billed");
         await RefusedAsync(Line(returned, 3m, 3.76m, why), "more-kilograms");
+        // Priced by weight: no entered number may move the amount, so nothing is prepared and the held amount stays.
+        await run.ExecuteAsync("UPDATE purchasing.PurchaseOrderLines SET PriceUnitId = @kg WHERE LineId = @line", ("@kg", SettingsUnitIdentitiesV1.Kilogram), ("@line", receipt.Match.OrderLineId));
+        var byWeight = (await PendingAsync(run, original.Id)).PendingPayable;
+        await RefusedAsync(Line(returned, 3m, 3.75m, why), "by-weight");
+        Assert.Equal(byWeight, (await PendingAsync(run, original.Id)).PendingPayable);
+        await run.ExecuteAsync("UPDATE purchasing.PurchaseOrderLines SET PriceUnitId = UnitId WHERE LineId = @line", ("@line", receipt.Match.OrderLineId));
         Assert.Equal((0, 0, 0), await ReturnInvoiceCountsAsync(run));
 
         var id = Guid.NewGuid();
@@ -228,6 +242,7 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
         Assert.True((await CreateReturnInvoiceAsync(run, id, original.Id, line, "entered")).IsReplay);
         Assert.Equal((3m, why), (created.Invoice!.Lines[0].Quantity, created.Invoice.Lines[0].Sources[0].QuantityReason));
         Assert.Null(created.Invoice.Review);
+        Assert.Equal(81m, created.Invoice.Lines[0].Sources[0].PayableBeforeEntry); // The approver sees 81 before and 60.75 after the entry.
         Assert.Equal(new PurchaseInvoiceAmounts(60m, 1.5m, 0.75m), Assert.Single(created.Invoice.LineAmounts!).Amounts);
         Assert.Equal(60.75m, (await PendingAsync(run, original.Id)).PendingPayable);
         Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM audit.AuditEvents WHERE EntityType = 'Purchasing.SupplierReturnInvoice' "
@@ -240,6 +255,29 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
         // One unit is left on the invoice; a recorded quantity is never replaced by an entered one.
         var second = await StoreRecordedReturnAsync(run, receipt, 1m, 1.25m, quantityReturn: true);
         await RefusedAsync(Line(second, 2m, 1.25m, why), "more-than-left");
+        // Two documents at once for the one unit left: only one of them gets it.
+        var third = await StoreRecordedReturnAsync(run, receipt, 1m, 1.25m, quantityReturn: true);
+        var raced = await Task.WhenAll(new[] { second, third }.Select(async item =>
+        {
+            try { await CreateReturnInvoiceAsync(run, Guid.NewGuid(), original.Id, Line(item, 1m, 1.25m, why), "race-" + item.ReturnId.ToString("N")); return true; }
+            catch (Exception exception) when (exception is PurchasingRuleException or PurchasingStoreException) { return false; }
+        }));
+        Assert.Single(raced, won => won);
+        Assert.Equal(4m, await run.ScalarAsync<decimal>("SELECT SUM(Quantity) FROM purchasing.SupplierReturnInvoiceShares WHERE Released = 0"));
+
+        // The return gets another recorded quantity afterwards: the approved document stops before finalisation and says why.
+        await run.ExecuteAsync("UPDATE purchasing.PurchaseSupplierReturns SET LineagePartsJson = JSON_MODIFY(LineagePartsJson, '$[0].supplierPieceQuantity', 2) WHERE ReturnId = @id",
+            ("@id", returned.ReturnId));
+        await using (var scope = run.Factory.Services.CreateAsyncScope())
+        {
+            scope.ServiceProvider.GetRequiredService<ICompanyContext>().Set(CompanyA);
+            var stopped = await Assert.ThrowsAsync<PurchasingRuleException>(() => scope.ServiceProvider.GetRequiredService<IPurchaseSupplierReturnInvoiceStoreV1>()
+                .MutateAsync(id, PurchaseSupplierReturnInvoiceCommandsV1.Finalize, run.Envelope("entered-finalize"), Hash("entered-finalize"),
+                    (invoice, now) => invoice.Finalize(3, new("SENTETIK-IADE-ADET", new(2026, 12, 22), null),
+                        [new(invoice.Lines[0].Id, 3m, new(60m, 1.5m, 0.75m))], run.Actor, now), _ => Task.CompletedTask));
+            Assert.Equal(PurchaseSupplierReturnInvoice.EnteredQuantityDiffers, stopped.Code);
+        }
+
         var recorded = await StoreRecordedReturnAsync(run, receipt, 1m, 1.25m);
         await RefusedAsync(Line(recorded, 1m, 1.25m, why), "recorded-quantity");
         Assert.Equal(movements, await MovementsAsync());

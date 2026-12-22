@@ -45,7 +45,8 @@ public sealed record PurchaseSupplierReturnInvoiceFinanceRequestV1(string Expect
 public sealed record PurchaseSupplierReturnInvoiceAmountsViewV1(string Net, string Vat, string Withholding, string VatToCorrect, string Payable);
 public sealed record PurchaseSupplierReturnInvoiceSourceViewV1(Guid SupplierReturnId, Guid SupplierReturnLineId, Guid GoodsAcceptanceId,
     Guid PurchaseOrderId, Guid PurchaseOrderLineId, string Quantity, string QuantityKg,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? QuantityReason = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? QuantityReason = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? PayableBeforeEntry = null);
 public sealed record PurchaseSupplierReturnInvoiceLineViewV1(Guid Id, int LineNo, Guid OriginalInvoiceLineId, Guid ProductId, Guid UnitId,
     string Quantity, string VatPercent, PurchaseSupplierReturnInvoiceAmountsViewV1? Amounts, PurchaseSupplierReturnInvoiceAmountsViewV1? FunctionalAmounts,
     IReadOnlyList<PurchaseSupplierReturnInvoiceSourceViewV1> Sources);
@@ -167,7 +168,8 @@ public static class PurchaseSupplierReturnInvoiceWireV1
                     Text(line.Quantity), Text(line.VatPercent), Amounts(priced?.Amounts, original.MoneyScale),
                     Amounts(priced?.FunctionalAmounts, original.FunctionalScale), line.Sources.Select(source => new PurchaseSupplierReturnInvoiceSourceViewV1(
                         source.SupplierReturnId, source.SupplierReturnLineId, source.GoodsAcceptanceId, source.OrderId, source.OrderLineId,
-                        Text(source.Quantity), Text(source.QuantityKg), source.QuantityReason)).ToArray());
+                        Text(source.Quantity), Text(source.QuantityKg), source.QuantityReason,
+                        source.PayableBeforeEntry is { } before ? Money(before, original.MoneyScale) : null)).ToArray());
             }).ToArray(),
             (invoice.Review ?? []).Select(item => new PurchaseSupplierReturnInvoiceReviewViewV1(item.LineId, item.Reason, item.Component,
                 Text(item.Original), Text(item.Prior), Text(item.Calculated))).ToArray(),

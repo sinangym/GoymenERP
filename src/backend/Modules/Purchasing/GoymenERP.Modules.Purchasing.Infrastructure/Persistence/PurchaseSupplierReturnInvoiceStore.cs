@@ -74,6 +74,7 @@ public sealed class PurchaseSupplierReturnInvoiceStore(PurchasingDbContext dbCon
             var now = timeProvider.GetUtcNow();
             var selections = await ProveSharesAsync(company, originalInvoiceId, lines, transaction, cancellationToken);
             var original = await ReadOriginalAsync(company, originalInvoiceId, cancellationToken);
+            selections = await WithHeldAmountsAsync(original, selections, cancellationToken);
             var invoice = PurchaseSupplierReturnInvoice.Draft(returnInvoiceId, original.Restore(), selections, envelope.ActorId, now);
             await RequireBillableAsync(original, invoice, cancellationToken);
             await PriceAsync(original, invoice, cancellationToken);
@@ -194,6 +195,9 @@ public sealed class PurchaseSupplierReturnInvoiceStore(PurchasingDbContext dbCon
             if (group.Any(share => (share.QuantityReason is null) != (portion.Quantity is not null)))
                 throw Mismatch(portion.Quantity is null ? "Fiziksel iadenin alış birimindeki miktarı kayıtlı değil; miktar gerekçesiyle girilmelidir."
                     : "Fiziksel iadenin kayıtlı miktarı elle değiştirilemez.");
+            // OPEN: pieces or kilograms as the base of such a line is not decided, so no entered number may set its amount.
+            if (portion.Quantity is null && portion.PricedPerKilogram)
+                throw Mismatch("Kilogramla fiyatlanan satırda girilen miktar tutarı belirleyemez; iade faturası hazırlanamaz.");
             var used = living.Where(row => row.SupplierReturnId == group.Key.SupplierReturnId && row.SupplierReturnLineId == group.Key.SupplierReturnLineId).ToArray();
             var openKg = portion.BilledKg - used.Sum(row => row.QuantityKg) - group.Sum(share => share.QuantityKg);
             // Without a recorded quantity only an upper bound may be known; what the invoice billed bounds it in any case.
@@ -210,6 +214,43 @@ public sealed class PurchaseSupplierReturnInvoiceStore(PurchasingDbContext dbCon
                 return new PurchaseSupplierReturnInvoiceSource(portion.SupplierReturnId, portion.SupplierReturnLineId, portion.GoodsAcceptanceId,
                     portion.OrderId, portion.OrderLineId, portion.InventoryMovementId, share.Quantity, share.QuantityKg, share.QuantityReason);
             }).ToArray())).ToArray();
+    }
+
+    /// <summary>What each share with an entered quantity was held at while the quantity was unknown.</summary>
+    private async Task<IReadOnlyList<PurchaseSupplierReturnInvoiceLineSelection>> WithHeldAmountsAsync(PurchaseIncomingInvoiceSnapshot original,
+        IReadOnlyList<PurchaseSupplierReturnInvoiceLineSelection> selections, CancellationToken token)
+    {
+        if (selections.All(line => line.Sources.All(source => source.QuantityReason is null))) return selections;
+        var priors = Priors(await dbContext.SupplierReturnInvoices.AsNoTracking().Where(row => row.OriginalInvoiceId == original.Id).ToArrayAsync(token), original.CompanyId);
+        var living = await dbContext.SupplierReturnInvoiceShares.AsNoTracking().Where(row => row.OriginalInvoiceId == original.Id && !row.Released).ToArrayAsync(token);
+        var returnIds = selections.SelectMany(line => line.Sources).Select(source => source.SupplierReturnId).Distinct().ToArray();
+        var portions = await PurchaseSupplierReturnPendingReadPort.PortionsAsync(dbContext, await dbContext.SupplierReturns.AsNoTracking()
+            .Where(row => returnIds.Contains(row.ReturnId)).ToArrayAsync(token), token);
+        var facts = PurchaseSupplierReturnPendingReadPort.Original(original);
+        return selections.Select(line => line with { Sources = line.Sources.Select(source =>
+        {
+            if (source.QuantityReason is null) return source;
+            var portion = portions.Single(item => item.SupplierReturnId == source.SupplierReturnId && item.SupplierReturnLineId == source.SupplierReturnLineId);
+            if (portion.BilledBy(original) is not { } match || match.InvoiceLineId != line.OriginalInvoiceLineId) throw Mismatch("Geri giden mal bu faturada faturalanmamış.");
+            var left = match.Quantity - living.Where(row => row.GoodsAcceptanceId == source.GoodsAcceptanceId).Sum(row => row.Quantity);
+            if (left <= 0m) throw Mismatch("İade payı, faturalanan kabul payını aşıyor.");
+            var held = PurchaseSupplierReturnInvoiceCalculator.Price(original.Lines.Single(item => item.Id == line.OriginalInvoiceLineId), facts,
+                priors[line.OriginalInvoiceLineId].ToArray(),
+                [new(Math.Min(portion.MostQuantity is > 0m and var most ? most : left, left), portion.IsQuantityReturn, portion.OrderNetUnitPrice)]);
+            return source with { PayableBeforeEntry = held.HoldPayable ?? 0m };
+        }).ToArray() }).ToArray();
+    }
+
+    /// <summary>A recorded quantity always wins over an entered one: when they differ the document stops and says so.</summary>
+    private static void RequireEnteredQuantities(PurchaseSupplierReturnInvoice invoice, IReadOnlyList<PurchaseSupplierReturnPortion> portions)
+    {
+        foreach (var source in invoice.Lines.SelectMany(line => line.Sources).Where(source => source.QuantityReason is not null))
+        {
+            var portion = portions.Single(item => item.SupplierReturnId == source.SupplierReturnId && item.SupplierReturnLineId == source.SupplierReturnLineId);
+            if (portion.Quantity is { } recorded && (recorded != source.Quantity || portion.BilledKg != source.QuantityKg))
+                throw new PurchasingRuleException(PurchaseSupplierReturnInvoice.EnteredQuantityDiffers,
+                    "İadenin sonradan kaydedilen miktarı elle girilenden farklı; belge iptal edilip kayıtlı miktarla yeniden hazırlanmalıdır.");
+        }
     }
 
     private async Task LockAsync(Guid company, IEnumerable<Guid> orderLines, IDbContextTransaction transaction, CancellationToken token)
@@ -256,6 +297,7 @@ public sealed class PurchaseSupplierReturnInvoiceStore(PurchasingDbContext dbCon
         var returnIds = invoice.Lines.SelectMany(line => line.Sources).Select(source => source.SupplierReturnId).Distinct().ToArray();
         var portions = await PurchaseSupplierReturnPendingReadPort.PortionsAsync(dbContext, await dbContext.SupplierReturns.AsNoTracking()
             .Where(row => returnIds.Contains(row.ReturnId)).ToArrayAsync(token), token);
+        RequireEnteredQuantities(invoice, portions);
         return invoice.Lines.Select(line => (line, PurchaseSupplierReturnInvoiceCalculator.Price(
             original.Lines.Single(item => item.Id == line.OriginalInvoiceLineId), invoice.Original, priors[line.OriginalInvoiceLineId].ToArray(),
             line.Sources.Select(source =>

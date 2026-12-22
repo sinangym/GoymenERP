@@ -96,9 +96,7 @@ public sealed class PurchaseSupplierReturnPendingReadPort(PurchasingDbContext db
         if (open.Count != 0)
         {
             var priors = PurchaseSupplierReturnInvoiceStore.Priors(documents.Values.Where(row => row.OriginalInvoiceId == invoice.Id), invoice.CompanyId);
-            var original = new PurchaseSupplierReturnInvoiceOriginal(invoice.Id, invoice.Version, invoice.AdmissionId ?? Guid.Empty, invoice.SupplierPartyId,
-                invoice.CompanyAccountId, invoice.CurrencyId, invoice.FunctionalCurrencyId, invoice.MoneyScale, invoice.FunctionalScale,
-                invoice.OfficialRate, invoice.Source.InvoiceDate);
+            var original = Original(invoice);
             foreach (var group in open.GroupBy(item => item.Line))
             {
                 var line = PurchaseSupplierReturnInvoiceCalculator.Price(invoice.Lines.Single(item => item.Id == group.Key), original,
@@ -111,6 +109,10 @@ public sealed class PurchaseSupplierReturnPendingReadPort(PurchasingDbContext db
 
         return new(invoice.Id, PurchaseSupplierReturnPendingStatesV1.Amount, amount, invoice.CurrencyId, invoice.Version, returns);
     }
+
+    internal static PurchaseSupplierReturnInvoiceOriginal Original(PurchaseIncomingInvoiceSnapshot invoice) => new(invoice.Id, invoice.Version,
+        invoice.AdmissionId ?? Guid.Empty, invoice.SupplierPartyId, invoice.CompanyAccountId, invoice.CurrencyId, invoice.FunctionalCurrencyId,
+        invoice.MoneyScale, invoice.FunctionalScale, invoice.OfficialRate, invoice.Source.InvoiceDate);
 
     /// <summary>The same question for the preparer: which returned goods of this invoice still have no document. Null: unknown invoice.</summary>
     internal static async Task<IReadOnlyList<PurchaseSupplierReturnInvoiceCandidateV1>?> ReadCandidatesAsync(PurchasingDbContext database,
@@ -209,6 +211,8 @@ public sealed class PurchaseSupplierReturnPendingReadPort(PurchasingDbContext db
                                line.DiscountAmount, order.CurrencyId }).ToDictionaryAsync(line => line.LineId, cancellationToken);
         return rows.SelectMany(row => PurchaseSupplierReturnPortion.Of(row,
             lineId => lines.TryGetValue(lineId, out var line) ? line.UnitIsKilogram : throw PurchaseSupplierReturnPortion.Unreadable()))
+            .Select(portion => lines.TryGetValue(portion.OrderLineId, out var line) && !line.UnitIsKilogram && line.PriceUnitId is { } unit
+                && unit != line.UnitId ? portion with { PricedPerKilogram = true } : portion)
             .Select(portion => !portion.IsQuantityReturn || !lines.TryGetValue(portion.OrderLineId, out var line) ? portion : portion with
             {
                 // SAT-D451/D453: the same rule point that priced the physical return.
