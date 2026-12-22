@@ -84,7 +84,54 @@ public sealed class AccountingFinancePartyMovementEventV1Tests
         Assert.All(plan.Lines, line => Assert.True(AccountingPostingAccountMappingPayloadV1.IsSelector(line.LinePurpose)));
         Assert.Equal(plan.SourceDocumentId, again.SourceDocumentId);
         Assert.Null(AccountingFinanceMovementVoucherPlanV1.From(Read("finance.party-receipt.recorded.v1", Receipt)));
-        Assert.Null(AccountingFinanceMovementVoucherPlanV1.From(Read("finance.party-payment.recorded.v1", Payment)));
+    }
+
+    /// <summary>1,000 cash receipt: cash debit, party credit. 480,000 bank payment: party debit, bank credit. A reversal mirrors on its day.</summary>
+    [Theory]
+    [InlineData("receipt", "Cash", "1000.00", "cash", 1, "party-cash-receipt")]
+    [InlineData("payment", "Bank", "480000.00", "bank", 2, "party-payment")]
+    [InlineData("payment", "Cash", "250.25", "cash", 2, "party-payment")]
+    public void A_cash_receipt_and_a_party_payment_are_booked_and_their_reversal_mirrors_them_on_its_own_day(string kind, string treasury,
+        string amount, string key, int side, string purpose)
+    {
+        var node = JsonNode.Parse(Receipt)!;
+        node["sourceKind"] = kind;
+        node["treasury"]!["kind"] = treasury;
+        node["money"]!["amount"] = amount;
+        node["tlEquivalent"]!["amount"] = amount;
+        var booked = AccountingFinanceMovementVoucherPlanV1.From(Read($"finance.party-{kind}.recorded.v1", node.ToJsonString()))!;
+        node["reversesSourceId"] = node["sourceId"]!.DeepClone();
+        node["reversesSourceVersion"] = node["sourceVersion"]!.DeepClone();
+        node["sourceId"] = "aaaaaaaa-0000-4000-8000-0000000000aa";
+        node["economicDay"] = "2027-01-04";
+        var reversed = AccountingFinanceMovementVoucherPlanV1.From(Read($"finance.party-{kind}.reversed.v1", node.ToJsonString()))!;
+        var value = decimal.Parse(amount, System.Globalization.CultureInfo.InvariantCulture);
+
+        Assert.Equal([(key, side, value), ("party", 3 - side, value)], booked.Lines.Select(line => (line.MappingKey, line.Side, line.Amount)));
+        Assert.Equal([(key, 3 - side, value), ("party", side, value)], reversed.Lines.Select(line => (line.MappingKey, line.Side, line.Amount)));
+        Assert.Equal((purpose, purpose, booked.SourceId, new DateOnly(2027, 1, 4)),
+            (booked.Purpose, reversed.Purpose, reversed.ReversesSourceId!.Value, reversed.VoucherDate));
+        Assert.Equal((Guid.Parse("aaaaaaaa-0000-4000-8000-000000000005"), booked.TreasuryAccountId), (booked.TreasuryAccountId!.Value, reversed.TreasuryAccountId));
+        Assert.NotEqual(booked.SourceDocumentId, reversed.SourceDocumentId);
+    }
+
+    /// <summary>A bank receipt is prepared by a person from Finance's record; booking its event too would post it twice.</summary>
+    [Fact]
+    public void A_bank_receipt_and_its_reversal_stay_on_the_prepared_path_and_a_movement_without_its_account_is_refused()
+    {
+        Assert.Null(AccountingFinanceMovementVoucherPlanV1.From(Read("finance.party-receipt.recorded.v1", Receipt)));
+        Assert.Null(AccountingFinanceMovementVoucherPlanV1.From(Read("finance.party-receipt.reversed.v1", Reversal)));
+
+        var receipt = Read("finance.party-receipt.recorded.v1", Receipt);
+        Assert.Throws<OutboxPermanentFailureException>(() => AccountingFinanceMovementVoucherPlanV1.From(receipt with { Treasury = null }));
+        Assert.Throws<OutboxPermanentFailureException>(() =>
+            AccountingFinanceMovementVoucherPlanV1.From(receipt with { Treasury = new("Card", Guid.NewGuid()) }));
+        var pending = AccountingFinanceMovementVoucherPlanV1.From(receipt with
+        {
+            Treasury = new("Cash", Guid.NewGuid()), TlEquivalent = new("Pending", null),
+        })!;
+        Assert.Equal("finance_tl_pending", pending.WaitingReason);
+        Assert.Empty(pending.Lines);
     }
 
     [Fact]
