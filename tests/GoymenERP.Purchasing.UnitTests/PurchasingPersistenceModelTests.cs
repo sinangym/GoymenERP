@@ -147,10 +147,16 @@ public sealed class PurchasingPersistenceModelTests
     public void The_request_and_order_screens_and_their_controls_are_published()
     {
         var declarations = new PurchasingShellCapabilityProvider().GetDeclarations();
-        Assert.Equal("1.27", PurchasingShellCapabilityProvider.OwnerContractVersion);
-        Assert.Equal(39, declarations.Count);
+        Assert.Equal("1.28", PurchasingShellCapabilityProvider.OwnerContractVersion);
+        Assert.Equal(40, declarations.Count);
         Assert.All(declarations, declaration => Assert.Equal(!declaration.CapabilityId.StartsWith("purchasing.invoices.", StringComparison.Ordinal) && declaration.CapabilityId != PurchasingShellCapabilityProvider.UnorderedCommercialReviewCapabilityId, declaration.ImplementationAvailable));
         var byId = declarations.ToDictionary(declaration => declaration.CapabilityId, StringComparer.Ordinal);
+        // AG-177 (ALS-D116): its own permission; neither the kg variance approval nor the order approval opens it.
+        var overdelivery = byId[PurchasingShellCapabilityProvider.GoodsReceiptOverdeliveryDecisionCapabilityId];
+        Assert.Equal(PurchasingShellCapabilityProvider.DetailCapabilityId, overdelivery.ParentCapabilityId);
+        Assert.Equal([PurchasingPermissionManifestV1.OrdersRead, PurchasingPermissionManifestV1.GoodsReceiptsApproveOverdelivery],
+            overdelivery.RequiredPermissions);
+        Assert.True(overdelivery.ImplementationAvailable);
         var unordered = byId[PurchasingShellCapabilityProvider.UnorderedAcceptanceRecordCapabilityId];
         Assert.Null(unordered.ParentCapabilityId);
         Assert.Equal("/satinalma/siparissiz-kabul", unordered.RoutePath);
