@@ -678,10 +678,15 @@ public sealed partial class ManufacturingSqlServerRelationalAcceptanceTests
                 + "AND [parent_object_id] = OBJECT_ID(N'[manufacturing].[Orders]')"));
         }
 
-        // Slitting rows permit this historical guard without deleting newer termin or preparer facts.
+        // Slitting rows permit this historical guard without deleting newer termin or preparer facts. AG-179 no longer
+        // approves a slitting plan without its bands, so the rows stored before that rule are written as they were.
         var (plan, orderId) = await run.ApprovedOrderAsync(CompanyA);
         await using (var context = run.Context(CompanyA))
         {
+            await context.Database.ExecuteSqlInterpolatedAsync(
+                $"UPDATE [manufacturing].[Plans] SET [Process] = 1 WHERE [Id] = {plan.Id}");
+            await context.Database.ExecuteSqlInterpolatedAsync(
+                $"UPDATE [manufacturing].[Orders] SET [Process] = 1 WHERE [Id] = {orderId}");
             var appliedBefore = (await context.Database.GetAppliedMigrationsAsync()).ToArray();
             string[] proofQueries =
             [

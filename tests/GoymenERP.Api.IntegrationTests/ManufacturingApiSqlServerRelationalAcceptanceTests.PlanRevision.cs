@@ -185,8 +185,8 @@ public sealed partial class ManufacturingApiSqlServerRelationalAcceptanceTests
         }
 
         // The process is fixed: a work center of another process is refused by the plan's own rule.
-        var coldRolling = await run.WorkCenterOfKindAsync(CompanyA, "ColdRolling");
-        var otherProcess = await client.PostWithKeyAsync(path, edit with { WorkCenterId = coldRolling });
+        var slitting = await run.WorkCenterOfKindAsync(CompanyA, "Slitting");
+        var otherProcess = await client.PostWithKeyAsync(path, edit with { WorkCenterId = slitting });
         Assert.Equal((HttpStatusCode.UnprocessableEntity, ManufacturingRuleCodes.PlanProcessFixed),
             (otherProcess.StatusCode, (await Problem(otherProcess)).Code));
 
