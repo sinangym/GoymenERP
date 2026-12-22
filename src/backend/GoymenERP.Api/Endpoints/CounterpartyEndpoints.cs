@@ -396,6 +396,7 @@ public static partial class CounterpartyEndpoints
         MapPartyMergeEndpoints(group);
         MapCustomerGroupEndpoints(group);
         MapAccountResponsibleEndpoints(group);
+        MapListExportEndpoint(group);
         MapIntegrationCodeEndpoints(group);
         MapEDocumentProfileEndpoints(group);
         MapIdentityHistoryEndpoints(group);

@@ -39,9 +39,9 @@ public interface IListExportService
 }
 
 /// <summary>
-/// AG-039: the one way a list leaves the system as a file. Two permissions are needed, the list's own read and
-/// <c>reporting.export</c>, measured before the read and again before and after the record is saved. One append-only export record and
-/// its audit event (who, which list, which filters, which columns, how many rows, content hash) are written before the bytes leave.
+/// AG-039: the one way a list leaves the system as a file. KLN-D152: who may read the list may export it, no separate export permission
+/// is asked. The list's own read permission is measured before the read and again before and after the record is saved; which records
+/// that person sees is decided by the owner's read, as on the screen. One append-only export record and its audit event (who, which list, which filters, which columns, how many rows, content hash) are written before the bytes leave.
 /// </summary>
 public sealed class ListExportService(
     ReportingDbContext database,
@@ -63,8 +63,7 @@ public sealed class ListExportService(
         ArgumentNullException.ThrowIfNull(request);
         cancellationToken.ThrowIfCancellationRequested();
         var actor = RequireActor();
-        string[] required = [request.ReadPermission, ReportingPermissionManifestV1.Export];
-        var roles = await RequireAllAsync(actor, required, cancellationToken);
+        var roles = await RequireAsync(actor, request.ReadPermission, new HashSet<string>(), cancellationToken);
         if (request.Format is not (ReportingApiV1.FormatCsv or ReportingApiV1.FormatXlsx))
         {
             throw new ReportingException(400, ReportingProblemCodesV1.FormatInvalid);
@@ -103,7 +102,6 @@ public sealed class ListExportService(
             : ReportingFileWritersV1.Xlsx(request.Title, sheet, rows);
 
         // What decided the content is measured again: losing a price permission meanwhile must not let the price column out.
-        string[] measured = [.. required.Concat(columnPermissions).Distinct(StringComparer.Ordinal)];
         var now = time.GetUtcNow();
         var record = new ReportingExportRow
         {
@@ -114,14 +112,14 @@ public sealed class ListExportService(
             CorrelationId = correlation.IsResolved ? correlation.CorrelationId : Guid.NewGuid().ToString("N"),
             CausationId = correlation.IsResolved ? correlation.CausationId : null,
         };
-        await RecordAsync(actor, record, roles, measured, cancellationToken);
+        await RecordAsync(actor, record, roles, request.ReadPermission, columnPermissions, cancellationToken);
         return new ReportingFileV1(record.Id,
             string.Create(CultureInfo.InvariantCulture, $"{request.ListId}-{now:yyyyMMdd'T'HHmmss'Z'}.{request.Format}"),
             request.Format == ReportingApiV1.FormatCsv ? "text/csv; charset=utf-8" : SpreadsheetType, content, record.ContentSha256, rows.Length);
     }
 
-    private async Task RecordAsync(Actor actor, ReportingExportRow record, IReadOnlyList<string> roles, string[] measured,
-        CancellationToken cancellationToken)
+    private async Task RecordAsync(Actor actor, ReportingExportRow record, IReadOnlyList<string> roles, string readPermission,
+        IReadOnlySet<string> columnPermissions, CancellationToken cancellationToken)
     {
         var after = JsonSerializer.Serialize(new
         {
@@ -130,7 +128,7 @@ public sealed class ListExportService(
             contentSha256 = record.ContentSha256,
         }, Json);
         var auditEvent = new AuditEventDraft(actor.CompanyId, "reporting.list.exported.v1", "Reporting.Export", record.Id.ToString("D"), "Export",
-            null, 1, AuditActorTypes.User, actor.ActorId, ReportingPermissionManifestV1.Export, roles, "{}", after, "Liste dışa aktarıldı.", null,
+            null, 1, AuditActorTypes.User, actor.ActorId, readPermission, roles, "{}", after, "Liste dışa aktarıldı.", null,
             AuditAiInvolvement.None, null, correlation.IsResolved ? correlation.SourceChannel : SourceChannels.Web,
             correlation.IsResolved ? correlation.ClientIpAddress : null, correlation.IsResolved ? correlation.UserAgent : null,
             record.CorrelationId, record.CausationId, "list-export:" + record.Id.ToString("D"));
@@ -139,11 +137,11 @@ public sealed class ListExportService(
             await using var transaction = database.Database.IsRelational()
                 ? await database.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken)
                 : null;
-            await RequireAllAsync(actor, measured, cancellationToken);
+            await RequireAsync(actor, readPermission, columnPermissions, cancellationToken);
             database.Exports.Add(record);
             audit.Enqueue(auditEvent);
             await database.SaveChangesAsync(cancellationToken);
-            await RequireAllAsync(actor, measured, cancellationToken);
+            await RequireAsync(actor, readPermission, columnPermissions, cancellationToken);
             if (transaction is not null) await transaction.CommitAsync(cancellationToken);
         }
         catch (DbUpdateException)
@@ -183,17 +181,18 @@ public sealed class ListExportService(
         }
     }
 
-    private async Task<IReadOnlyList<string>> RequireAllAsync(Actor actor, IReadOnlyList<string> permissions, CancellationToken cancellationToken)
+    /// <summary>A read limited to some records is enough for the list; a price column needs its permission for the whole company.</summary>
+    private async Task<IReadOnlyList<string>> RequireAsync(Actor actor, string readPermission, IReadOnlySet<string> columnPermissions,
+        CancellationToken cancellationToken)
     {
-        var roles = new SortedSet<string>(StringComparer.Ordinal);
-        foreach (var permission in permissions)
+        var read = await MeasureAsync(actor, readPermission, cancellationToken);
+        if (!read.IsGranted) throw new ReportingException(403, "forbidden");
+        foreach (var permission in columnPermissions)
         {
-            var granted = await MeasureAsync(actor, permission, cancellationToken);
-            if (granted is not { IsGranted: true, IsCompanyWide: true }) throw new ReportingException(403, "forbidden");
-            roles.UnionWith(granted.RoleCodes);
+            if (!await HoldsAsync(actor, permission, cancellationToken)) throw new ReportingException(403, "forbidden");
         }
 
-        return [.. roles];
+        return [.. read.RoleCodes.Order(StringComparer.Ordinal)];
     }
 
     private async Task<bool> HoldsAsync(Actor actor, string permission, CancellationToken cancellationToken) =>

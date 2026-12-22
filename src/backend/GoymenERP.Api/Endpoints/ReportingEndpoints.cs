@@ -149,7 +149,7 @@ public static class ReportingEndpoints
         .ProducesErpUnsupportedMediaType().ProducesErpCodeLessNotFound()
         .ProducesErpServiceUnavailable(ReportingProblemCodesV1.PermissionUnregistered).ProducesErpAuthenticatedProblems();
 
-    private static IResult File(HttpContext http, ReportingFileV1 file)
+    internal static IResult File(HttpContext http, ReportingFileV1 file)
     {
         // An attachment of the stated type only, never sniffed or rendered as a page of this origin.
         var headers = http.Response.Headers;
@@ -192,7 +192,7 @@ public static class ReportingEndpoints
         catch (ReportingException exception) { return Problem(exception, correlation, http); }
     }
 
-    private static IResult Problem(ReportingException exception, ICorrelationContext correlation, HttpContext? http = null)
+    internal static IResult Problem(ReportingException exception, ICorrelationContext correlation, HttpContext? http = null)
     {
         if (exception.IsReplay && http is not null && exception.OriginalCorrelationId is { } original)
         {

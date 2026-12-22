@@ -11,6 +11,8 @@ interface ExportButtonProps {
   readonly path: string
   /** The filters the list on the screen is showing (not the ones still being typed). */
   readonly filters: URLSearchParams
+  /** Request headers the list's own reads carry besides the company, if any. */
+  readonly headers?: Readonly<Record<string, string>>
 }
 
 /**
@@ -22,7 +24,7 @@ export function ExportButton(props: ExportButtonProps) {
   return <ExportControl key={`${context === null ? 'no-context' : contextKeyString(context)}:${props.companyId}:${props.path}`} {...props} />
 }
 
-function ExportControl({ companyId, path, filters }: ExportButtonProps) {
+function ExportControl({ companyId, path, filters, headers }: ExportButtonProps) {
   const boundary = useAuthBoundary()
   const flight = useRef<AbortController | null>(null)
   const [busy, setBusy] = useState(false)
@@ -36,7 +38,7 @@ function ExportControl({ companyId, path, filters }: ExportButtonProps) {
     flight.current = controller
     setBusy(true)
     setMessage(null)
-    const outcome = await exportList(companyId, path, filters, controller.signal)
+    const outcome = await exportList(companyId, path, filters, controller.signal, headers)
     if (controller.signal.aborted) return
     flight.current = null
     setBusy(false)

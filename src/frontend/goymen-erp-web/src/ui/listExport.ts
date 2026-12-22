@@ -27,13 +27,19 @@ export interface ListExportOutcome {
 }
 
 /** `path` is below the API base; `filters` is what the list on the screen is showing. */
-export async function exportList(companyId: string, path: string, filters: URLSearchParams, signal: AbortSignal): Promise<ListExportOutcome> {
+export async function exportList(
+  companyId: string,
+  path: string,
+  filters: URLSearchParams,
+  signal: AbortSignal,
+  headers: Readonly<Record<string, string>> = {},
+): Promise<ListExportOutcome> {
   const query = new URLSearchParams(filters)
   query.set('format', 'xlsx')
   try {
     const response = await fetch(`${API_BASE}${path}?${query.toString()}`, {
       method: 'POST',
-      headers: { ...(DEV_IDENTITY_ENABLED ? { 'X-Development-User': DEV_USER } : {}), 'X-Company-Id': companyId },
+      headers: { ...(DEV_IDENTITY_ENABLED ? { 'X-Development-User': DEV_USER } : {}), 'X-Company-Id': companyId, ...headers },
       signal,
     })
     if (response.status !== 200) return { status: response.status, message: await refusal(response) }

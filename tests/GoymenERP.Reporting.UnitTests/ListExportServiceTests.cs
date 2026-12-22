@@ -18,7 +18,7 @@ public sealed class ListExportServiceTests
     public async Task A_list_leaves_as_a_file_with_one_record_and_one_audit_event_that_name_the_list_its_filters_and_columns()
     {
         var harness = new ReportingHarness();
-        var file = await Service(harness, new FakeAuthority(Read, ErpPermissions.ReportingExport, Price)).ExportAsync(Request(TwoRows));
+        var file = await Service(harness, new FakeAuthority(Read, Price)).ExportAsync(Request(TwoRows));
 
         Assert.Equal("Kod,Unvan,Fiyat\r\nC-1,\"SENTETIK, A.Ş.\",12.50\r\n'=C-2,,3\r\n", Text(file));
         Assert.Equal((2, "text/csv; charset=utf-8"), (file.RowCount, file.ContentType));
@@ -29,8 +29,8 @@ public sealed class ListExportServiceTests
             (record.Id, record.CompanyId, record.ActorUserId, record.ReportId, record.RowCount, record.ContentSha256));
         Assert.Equal("""{"kind":"1","q":"SENTETIK"}""", record.ParametersJson);
         var audit = Assert.Single(harness.Audit.Events);
-        Assert.Equal(("reporting.list.exported.v1", ErpPermissions.ReportingExport, Reader.ToString("D")), (audit.EventType, audit.PermissionCode, audit.ActorId));
-        foreach (var expected in new[] { "list.cariler", "\"q\":\"SENTETIK\"", "\"price\"", file.ContentSha256 })
+        Assert.Equal(("reporting.list.exported.v1", Read, Reader.ToString("D")), (audit.EventType, audit.PermissionCode, audit.ActorId));
+        foreach (var expected in new[] { "list.cariler", "\"rowCount\":2", "\"q\":\"SENTETIK\"", "\"price\"", file.ContentSha256 })
             Assert.Contains(expected, audit.AfterJson, StringComparison.Ordinal);
     }
 
@@ -38,16 +38,17 @@ public sealed class ListExportServiceTests
     public async Task Without_the_price_permission_the_price_column_is_absent_from_the_file_and_the_record()
     {
         var harness = new ReportingHarness();
-        var file = await Service(harness, new FakeAuthority(Read, ErpPermissions.ReportingExport)).ExportAsync(Request(TwoRows));
+        var file = await Service(harness, new FakeAuthority(Read)).ExportAsync(Request(TwoRows));
         Assert.Equal("Kod,Unvan\r\nC-1,\"SENTETIK, A.Ş.\"\r\n'=C-2,\r\n", Text(file));
         await using var database = harness.Database();
         Assert.Equal("""["code","legalName"]""", (await database.Exports.SingleAsync()).ColumnsJson);
     }
 
+    /// <summary>KLN-D152: the list's own read is what counts; the report export permission neither replaces it nor is asked for.</summary>
     [Theory]
-    [InlineData(Read)]
+    [InlineData(Price)]
     [InlineData(ErpPermissions.ReportingExport)]
-    public async Task One_of_the_two_permissions_alone_is_refused_before_the_list_is_read(string held)
+    public async Task Who_may_not_read_the_list_is_refused_before_it_is_read(string held)
     {
         var harness = new ReportingHarness();
         var reads = 0;
@@ -57,11 +58,22 @@ public sealed class ListExportServiceTests
         await NothingLeftAsync(harness);
     }
 
+    /// <summary>A reader limited to some records gets exactly what the owner's read gives them; a limited price permission shows no price.</summary>
+    [Fact]
+    public async Task A_reader_limited_to_some_records_exports_only_the_rows_the_owner_returned_and_no_price()
+    {
+        var harness = new ReportingHarness();
+        var file = await Service(harness, new LimitedAuthority()).ExportAsync(Request([TwoRows[0]]));
+        Assert.Equal("Kod,Unvan\r\nC-1,\"SENTETIK, A.Ş.\"\r\n", Text(file));
+        await using var database = harness.Database();
+        Assert.Equal(1, (await database.Exports.SingleAsync()).RowCount);
+    }
+
     [Fact]
     public async Task A_price_permission_lost_while_the_list_is_read_lets_no_file_out()
     {
         var harness = new ReportingHarness();
-        var authority = new FakeAuthority(Read, ErpPermissions.ReportingExport, Price);
+        var authority = new FakeAuthority(Read, Price);
         var refusal = await Assert.ThrowsAsync<ReportingException>(() => Service(harness, authority)
             .ExportAsync(Request(TwoRows, onRead: _ => authority.Revoke(Price))));
         Assert.Equal(403, refusal.StatusCode);
@@ -72,7 +84,7 @@ public sealed class ListExportServiceTests
     public async Task An_empty_list_is_a_file_with_headers_only_and_a_list_over_the_limit_is_refused_and_never_cut()
     {
         var harness = new ReportingHarness();
-        var service = Service(harness, new FakeAuthority(Read, ErpPermissions.ReportingExport));
+        var service = Service(harness, new FakeAuthority(Read));
         var empty = await service.ExportAsync(Request([]));
         Assert.Equal((0, "Kod,Unvan\r\n"), (empty.RowCount, Text(empty)));
 
@@ -89,10 +101,10 @@ public sealed class ListExportServiceTests
     public async Task An_unknown_format_a_silent_owner_or_another_company_gives_no_file()
     {
         var harness = new ReportingHarness();
-        var service = Service(harness, new FakeAuthority(Read, ErpPermissions.ReportingExport));
+        var service = Service(harness, new FakeAuthority(Read));
         Assert.Equal((400, ReportingProblemCodesV1.FormatInvalid), await Refusal(() => service.ExportAsync(Request(TwoRows, format: "pdf"))));
         Assert.Equal((503, ReportingProblemCodesV1.SourceUnavailable), await Refusal(() => service.ExportAsync(Request(null))));
-        Assert.Equal(403, (await Refusal(() => Service(harness, new FakeAuthority(Read, ErpPermissions.ReportingExport), Guid.NewGuid())
+        Assert.Equal(403, (await Refusal(() => Service(harness, new FakeAuthority(Read), Guid.NewGuid())
             .ExportAsync(Request(TwoRows)))).Item1);
         await NothingLeftAsync(harness);
 
@@ -101,6 +113,12 @@ public sealed class ListExportServiceTests
             var refusal = await Assert.ThrowsAsync<ReportingException>(export);
             return (refusal.StatusCode, refusal.Code);
         }
+    }
+
+    private sealed class LimitedAuthority : IErpAuthorityRevalidationService
+    {
+        public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new PermissionScope(true, false, new HashSet<string>(["ROLE-TEST"]), new HashSet<Guid>([Reader]), new HashSet<Guid>(), new HashSet<Guid>()));
     }
 
     private sealed record Row(string Code, string? LegalName, string? Price);
@@ -118,7 +136,7 @@ public sealed class ListExportServiceTests
             return Task.FromResult<IReadOnlyList<Row>?>(rows);
         });
 
-    private static ListExportService Service(ReportingHarness harness, FakeAuthority authority, Guid? userCompany = null)
+    private static ListExportService Service(ReportingHarness harness, IErpAuthorityRevalidationService authority, Guid? userCompany = null)
     {
         var company = new FixedCompany(ReportingHarness.Company);
         return new ListExportService(harness.Database(company), company, new FakeUser(Reader, userCompany ?? ReportingHarness.Company), authority,

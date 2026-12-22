@@ -79,6 +79,7 @@ import { StatusIndicator } from '../ui/StatusIndicator'
 import { CUSTOMER_GROUPS_ROUTE } from './customerGroupRoute'
 import { CARI_CONTRACT_REFUSAL_TEXT } from './cariCommandText'
 import { CUSTOMER_GROUP_TEXT } from './customerGroup'
+import { CariListExport } from './CariListExport'
 import styles from './CariListPage.module.css'
 
 /**
@@ -1269,6 +1270,7 @@ function CariList({ namespace }: { readonly namespace: string | null }) {
               <span className={styles.countScope}>{COUNT_SCOPE_LABEL[page.countScope]}</span>
             ) : null}
           </p>
+          <CariListExport companyId={activeCompanyId} view={view} />
 
           {/* The rows below are the last VALIDATED set. While a refetch is in flight (filter change, or a
               continuation page) that is a fact the user is entitled to, not a detail to hide behind
