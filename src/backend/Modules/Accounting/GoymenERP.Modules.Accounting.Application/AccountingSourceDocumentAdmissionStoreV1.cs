@@ -17,7 +17,10 @@ public static class AccountingSourceDocumentStoreCodesV1
     public const string ContentConflict = "accounting_source_document_content_conflict";
 }
 
-/// <summary>The stored admission of one source document (the attempt record and, once final, the terminal refusal record).</summary>
+/// <summary>
+/// The stored admission of one source document (the attempt record and, once final, the terminal refusal record).
+/// <paramref name="HoldsRequest"/> is true only when the row durably stores the frozen request, so it can be retried without its event.
+/// </summary>
 public sealed record AccountingSourceDocumentAdmissionRecordV1(
     Guid SourceDocumentId,
     string DocumentKind,
@@ -30,7 +33,8 @@ public sealed record AccountingSourceDocumentAdmissionRecordV1(
     Guid? VoucherDraftId,
     int AttemptCount,
     long Version,
-    string CorrelationId);
+    string CorrelationId,
+    bool HoldsRequest = false);
 
 /// <summary>One draft voucher line. Side 1 = debit, 2 = credit; the amount is positive and in the functional currency.</summary>
 public sealed record AccountingSourceDocumentVoucherLineV1(
@@ -54,6 +58,7 @@ public sealed record AccountingSourceDocumentVoucherDraftV1(
 /// One write of the admission store: ONE transaction, ONE save of the admission row (insert at
 /// <paramref name="ExpectedVersion"/> 0, else update of exactly that version), the optional draft with its lines and the audit event.
 /// <paramref name="ReplacedRequestHash"/> is set only when a return that waited without lines is offered again with them (AG-067).
+/// <paramref name="WaitingRequestJson"/> is the frozen request of a waiting document (<see cref="AccountingWaitingSourceDocumentV1"/>).
 /// </summary>
 public sealed record AccountingSourceDocumentAdmissionWriteV1(
     AccountingCommandMetadata Metadata,
@@ -64,7 +69,8 @@ public sealed record AccountingSourceDocumentAdmissionWriteV1(
     string ReasonCode,
     long ExpectedVersion,
     AccountingSourceDocumentVoucherDraftV1? Draft,
-    string? ReplacedRequestHash = null);
+    string? ReplacedRequestHash = null,
+    string? WaitingRequestJson = null);
 
 public interface IAccountingSourceDocumentAdmissionStoreV1
 {

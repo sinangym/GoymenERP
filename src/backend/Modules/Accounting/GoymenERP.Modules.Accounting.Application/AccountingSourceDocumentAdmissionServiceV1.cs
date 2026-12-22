@@ -347,7 +347,8 @@ public sealed class AccountingSourceDocumentAdmissionServiceV1(
         {
             var stored = await store.WriteAsync(
                 new AccountingSourceDocumentAdmissionWriteV1(metadata, request, requestHash, keyHash, status, reason,
-                    expectedVersion, draft, replacedHash),
+                    expectedVersion, draft, replacedHash,
+                    status == AccountingSourceDocumentAdmissionStatusV1.Waiting ? AccountingWaitingSourceDocumentV1.Freeze(request) : null),
                 cancellationToken);
             return FromRecord(stored, isReplay: false);
         }
@@ -393,7 +394,8 @@ public sealed class AccountingSourceDocumentAdmissionServiceV1(
             AccountingSourceDocumentAdmissionStatusV1.Refused =>
                 AccountingSourceDocumentAdmissionAnswerV1.Refused(record.ReasonCode, isReplay, retryable: false),
             AccountingSourceDocumentAdmissionStatusV1.Waiting =>
-                AccountingSourceDocumentAdmissionAnswerV1.Refused(record.ReasonCode, isReplay, retryable: true),
+                AccountingSourceDocumentAdmissionAnswerV1.Refused(record.ReasonCode, isReplay, retryable: true)
+                    with { Parked = record.HoldsRequest },
             _ => AccountingSourceDocumentAdmissionAnswerV1.Unavailable,
         };
 

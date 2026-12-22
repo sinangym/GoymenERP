@@ -132,6 +132,36 @@ public sealed class AccountingSalesReturnInvoiceFinalizedInboxConsumerV1Tests
             AccountingSourceDocumentVoucherPlanV1.Plan(sale).RefusalReason);
     }
 
+    [Fact]
+    public void A_withholding_residue_above_the_vat_waits_on_a_return_and_stays_refused_on_a_sale()
+    {
+        var residue = Read(Payload(node =>
+        {
+            node["vat"] = 0.01m;
+            node["withholding"] = 0.02m;
+            node["lineTotal"] = 99.99m;
+            node["lines"]![0]!["vat"] = 0.01m;
+            node["lines"]![0]!["withholding"] = 0.02m;
+        }));
+
+        Assert.Equal(AccountingSourceDocumentAdmissionReasonsV1.ReturnResiduePending,
+            AccountingSalesReturnVoucherPlanV1.Plan(residue).RefusalReason);
+        Assert.Equal(AccountingSourceDocumentAdmissionReasonsV1.WithholdingExceedsVat, AccountingSourceDocumentVoucherPlanV1.Plan(
+            residue with { DocumentKind = AccountingSourceDocumentKindsV1.SalesInvoice }).RefusalReason);
+    }
+
+    [Fact]
+    public async Task A_waiting_return_that_Accounting_holds_completes_its_delivery()
+    {
+        var port = new SyntheticPort(AccountingSourceDocumentAdmissionAnswerV1.Refused(
+            AccountingSourceDocumentAdmissionReasonsV1.MappingPending, retryable: true) with { Parked = true });
+
+        await new AccountingSalesReturnInvoiceFinalizedInboxConsumer(port, new FixedCompany(CompanyA))
+            .HandleAsync(Event(Payload()), CancellationToken.None);
+
+        Assert.Single(port.Requests);
+    }
+
     /// <summary>
     /// The payload shape Sales publishes (field names of <c>SalesStore.CustomerReturnFinalizedPayload</c>, SENTETIK values),
     /// with a known and an unknown item type. No export scenario is published, so it stays unknown.

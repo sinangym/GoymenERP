@@ -115,14 +115,16 @@ public enum AccountingSourceDocumentAdmissionOutcomeV1
 /// (<see cref="AccountingSourceDocumentAdmissionReasonsV1"/>). <paramref name="Retryable"/> is true for a refusal that is
 /// waiting on Accounting's own configuration (an account mapping: "eşleme bekliyor") — the producer re-drives the SAME key
 /// after Accounting has configured it; a content refusal is final for that key (a changed invoice is a new finalised
-/// version).
+/// version). <paramref name="Parked"/> is true when Accounting durably holds the waiting document WITH its frozen content and can
+/// retry it itself: the delivery is then complete and must not hold back the events behind it.
 /// </summary>
 public sealed record AccountingSourceDocumentAdmissionAnswerV1(
     AccountingSourceDocumentAdmissionOutcomeV1 Outcome,
     string Reason,
     Guid? VoucherDraftId,
     bool IsReplay,
-    bool Retryable)
+    bool Retryable,
+    bool Parked = false)
 {
     public const int ReasonMaximumLength = 64;
 
