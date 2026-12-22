@@ -42,6 +42,7 @@ import { CariLegalNamePanel } from './CariLegalNamePanel'
 import { CariMergePanel } from './CariMergePanel'
 import { CariIdentityHistoryPanel, IDENTITY_HISTORY_QUERY_KIND } from './CariIdentityHistoryPanel'
 import { CariCustomerGroupPanel } from './CariCustomerGroupPanel'
+import { CariResponsiblePanel } from './CariResponsiblePanel'
 import { CariEDocumentPanel } from './CariEDocumentPanel'
 import { CariPartyIbanPanel } from './CariPartyIbanPanel'
 import { PARTY_IBAN_CAPABILITY } from './partyIban'
@@ -572,6 +573,15 @@ function CariDetail({ namespace }: { readonly namespace: string | null }) {
             namespace={namespace}
             contractContext={contractContext}
             canOpenGroupList={hasCapability(shell, CAPABILITY.cariPartiesList)}
+          />
+        ) : null}
+        {/* AG-046: the account's responsible person in the selected company. Its own side read. */}
+        {namespace !== null && activeCompanyId !== null && account.companyId === activeCompanyId ? (
+          <CariResponsiblePanel
+            partyId={detail.id}
+            companyId={activeCompanyId}
+            namespace={namespace}
+            contractContext={contractContext}
           />
         ) : null}
         {/* SAT-D102: the account's e-belge status and e-Fatura scenario in the selected company. Its own side read. */}

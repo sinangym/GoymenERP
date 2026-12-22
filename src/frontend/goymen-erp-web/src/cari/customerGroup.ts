@@ -26,6 +26,8 @@ export const GROUP_PROBLEM_CODE = {
   nameTaken: 'customer_group_name_taken',
   groupNotFound: 'customer_group_not_found',
   inactive: 'customer_group_inactive',
+  /** AG-046, the same command shape on the same account. */
+  responsibleNotEligible: 'responsible_user_not_eligible',
   versionConflict: 'version_conflict',
   notFound: 'not_found',
   idempotencyConflict: 'idempotency_conflict',
@@ -227,6 +229,8 @@ export const CUSTOMER_GROUP_TEXT = {
     [GROUP_PROBLEM_CODE.nameTaken]: 'Bu şirkette aynı adda bir grup (aktif veya pasif) zaten var.',
     [GROUP_PROBLEM_CODE.groupNotFound]: 'Seçilen grup bu şirketin listesinde yok. Liste yenilendi.',
     [GROUP_PROBLEM_CODE.inactive]: 'Pasif bir grup yeni bir cariye atanamaz. Liste yenilendi.',
+    [GROUP_PROBLEM_CODE.responsibleNotEligible]:
+      'Seçilen kişi bu şirketin etkin kullanıcısı değil. Listeden başka bir kişi seçin.',
     [GROUP_PROBLEM_CODE.versionConflict]:
       'Kayıt siz düzenlerken başka biri tarafından değiştirildi. Güncel bilgiler yüklendi; değişikliğinizi yeniden yapın.',
     [GROUP_PROBLEM_CODE.notFound]: 'Kayıt bulunamadı veya bu şirkette kullanılamıyor.',

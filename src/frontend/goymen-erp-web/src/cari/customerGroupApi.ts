@@ -52,7 +52,7 @@ export type GroupReadOutcome<T> =
   | { readonly type: 'network-error' }
   | { readonly type: 'aborted' }
 
-async function getJson<T>(
+export async function getJson<T>(
   path: string,
   companyId: string,
   decode: (raw: unknown) => T | null,

@@ -369,3 +369,17 @@ Grup içi işlem dökümü grup şirketini **yalnız** bu bağlantıyla tanır; 
 ## Pasif IBAN kanıtı NULL koruması
 
 `20261129171245_RequireInactivePartyIbanEvidence`, pasifleştiren kişi ve gerekçe için SQL CHECK UNKNOWN boşluğunu kapatır. Up eksik geçmiş kanıtı `THROW 52495` ile reddeder; kayıtları kendiliğinden düzeltmez. Down, pasif IBAN varken güvenceyi zayıflatmamak için `THROW 52496` ile durur. Eski migration korunur; mevcut SQL fact'ı iki NULL reddi, legacy ön kontrolü ve transaction rollback ile geçmişin korunmasını kapsar. Gerçek SQL ve K3 kabulü bekler.
+
+## Responsible person of a company account (AG-046)
+
+`CompanyPartyAccounts.ResponsibleUserId` (nullable, no foreign key: users belong to Identity) names the person responsible
+for the account in that company. `GET`/`PUT …/{partyId}/company-account/responsible` read and assign (or clear with an
+explicit null) it; `GET …/responsible-candidates?q=` lists the company's active people for an assigner. The command needs
+`counterparty.accounts.responsible.assign` (registered, granted to no role), the account version and an Idempotency-Key, and
+writes one audit event per real change. The list parameter `responsibleToMe=true` keeps the signed-in user's own accounts;
+the user is taken from the session, never from the request.
+
+- The field is a filter, not a visibility rule: who may see a card is unchanged.
+- **ASSUMPTION-AG046-1:** any active member of the company may be named responsible. A person who becomes passive stays
+  recorded and is shown as passive, but is not newly assigned. An unanswered user directory decides nothing (503).
+- Migration `20261222173233_AddCompanyPartyAccountResponsibleUser`: additive; Down refuses with `52641` while a person is recorded.

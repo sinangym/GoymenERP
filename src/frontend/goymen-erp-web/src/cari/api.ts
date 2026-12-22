@@ -48,6 +48,8 @@ export interface CounterpartyQuery {
   readonly addressType?: AddressTypeFilter
   readonly partyState?: PartyStateFilter
   readonly accountState?: AccountStateFilter
+  /** AG-046: only the signed-in user's own accounts; the server knows who that is, the client never names a user. */
+  readonly responsibleToMe?: boolean
   readonly sort?: SortField
   readonly direction?: SortDirection
   readonly pageSize?: number
@@ -89,6 +91,7 @@ export function buildCounterpartyQuery(query: CounterpartyQuery): string {
   if (query.addressType !== undefined) params.set('addressType', query.addressType)
   if (query.partyState !== undefined) params.set('partyState', query.partyState)
   if (query.accountState !== undefined) params.set('accountState', query.accountState)
+  if (query.responsibleToMe === true) params.set('responsibleToMe', 'true')
   if (query.includeCount !== undefined) params.set('includeCount', String(query.includeCount))
   if (query.sort !== undefined) params.set('sort', query.sort)
   if (query.direction !== undefined) params.set('direction', query.direction)

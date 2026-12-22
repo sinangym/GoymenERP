@@ -53,6 +53,8 @@ export interface CariListView {
   readonly addressType: AddressTypeFilter | ''
   readonly partyState: PartyStateFilter
   readonly accountState: AccountStateFilter
+  /** AG-046 "Kendi carilerim": narrows the list only; it is not a visibility rule. */
+  readonly responsibleToMe: boolean
   readonly sort: SortField
   readonly direction: SortDirection
   /** How many rows one read returns. See `PAGE_SIZE_OPTIONS`. */
@@ -77,6 +79,7 @@ export const DEFAULT_CARI_LIST_VIEW: CariListView = {
   addressType: '',
   partyState: 'active',
   accountState: 'all',
+  responsibleToMe: false,
   sort: 'code',
   direction: 'asc',
   pageSize: 50,
@@ -109,7 +112,8 @@ export function isFiltered(view: CariListView): boolean {
     view.addressDistrict.trim().length > 0 ||
     view.addressType !== '' ||
     view.partyState !== DEFAULT_CARI_LIST_VIEW.partyState ||
-    view.accountState !== DEFAULT_CARI_LIST_VIEW.accountState
+    view.accountState !== DEFAULT_CARI_LIST_VIEW.accountState ||
+    view.responsibleToMe
   )
 }
 
