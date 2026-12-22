@@ -102,6 +102,20 @@ public sealed class TrainInvoiceOutboxCompositionTests
         var financeConsumer = Assert.Single(registry.Consumers, item => item.ConsumerName == FinanceJournalSourceInboxV1.ConsumerName);
         Assert.Equal(typeof(FinanceJournalSourceInboxConsumerV1), financeConsumer.ImplementationType);
         Assert.Equal(4, financeConsumer.Subscriptions.Count);
+        // AG-078/AG-080: every party movement, card and supplier return event is declared by its source and has its own consumer.
+        foreach (var (name, type, count, owner) in new[]
+        {
+            (AccountingFinancePartyMovementInboxV1.ConsumerName, typeof(AccountingFinancePartyMovementInboxConsumerV1), 8, finance),
+            (AccountingCompanyCardSpendInboxV1.ConsumerName, typeof(AccountingCompanyCardSpendInboxConsumerV1), 3, finance),
+            (AccountingSupplierReturnInvoiceFinalizedInboxV1.ConsumerName, typeof(AccountingSupplierReturnInvoiceFinalizedInboxConsumerV1), 1, purchasing),
+        })
+        {
+            var bound = Assert.Single(registry.Consumers, item => item.ConsumerName == name);
+            Assert.Equal((type, count), (bound.ImplementationType, bound.Subscriptions.Count));
+            Assert.All(bound.Subscriptions, subscription => Assert.Contains(owner.Publishes,
+                item => item.EventType == subscription.EventType && item.Version == subscription.Version));
+        }
+
         foreach (var subscription in financeConsumer.Subscriptions)
             Assert.Contains(finance.Publishes, item => item.EventType == subscription.EventType && item.Version == subscription.Version);
         Assert.Contains(finance.Publishes, item => item.EventType == CreditMovementProposalInboxV1.EventType);

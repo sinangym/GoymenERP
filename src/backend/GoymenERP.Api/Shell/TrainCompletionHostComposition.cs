@@ -92,9 +92,21 @@ public static class TrainCompletionHostComposition
             new(InventoryOutboxContractV1.ManufacturingCostDifferenceProposed, InventoryOutboxContractV1.ManufacturingCostDifferenceSchemaVersion));
         services.AddWorkOutboxEventSource<PurchasingOutboxEventSource>(AccountingPurchaseInvoiceFinalizedInboxV1.SourceName,
             new(PurchasingOrderLineRevivedEventV1.EventType, 1),
+            new(AccountingSupplierReturnInvoiceFinalizedInboxV1.EventType, 1),
             new(AccountingPurchaseInvoiceFinalizedInboxV1.EventType, AccountingPurchaseInvoiceFinalizedInboxV1.Version));
         services.AddWorkOutboxEventSource<FinanceCreditOutboxEventSourceV1>(CreditMovementProposalInboxV1.SourceName,
             new WorkOutboxEventTypeV1(CreditMovementProposalInboxV1.EventType, 1),
+            new(AccountingFinancePartyMovementEventV1.ReceiptRecorded, AccountingFinancePartyMovementEventV1.Version),
+            new(AccountingFinancePartyMovementEventV1.ReceiptReversed, AccountingFinancePartyMovementEventV1.Version),
+            new(AccountingFinancePartyMovementEventV1.PaymentRecorded, AccountingFinancePartyMovementEventV1.Version),
+            new(AccountingFinancePartyMovementEventV1.PaymentReversed, AccountingFinancePartyMovementEventV1.Version),
+            new(AccountingFinancePartyMovementEventV1.CustomerInstrumentMoved, AccountingFinancePartyMovementEventV1.Version),
+            new(AccountingFinancePartyMovementEventV1.GivenInstrumentMoved, AccountingFinancePartyMovementEventV1.Version),
+            new(AccountingFinancePartyMovementEventV1.OffsetApproved, AccountingFinancePartyMovementEventV1.Version),
+            new(AccountingFinancePartyMovementEventV1.OffsetReversalApproved, AccountingFinancePartyMovementEventV1.Version),
+            new(AccountingCompanyCardSpendInboxV1.SpendRecorded, 1),
+            new(AccountingCompanyCardSpendInboxV1.PayableSpendRecorded, 1),
+            new(AccountingCompanyCardSpendInboxV1.SpendCancelled, 1),
             new(FinanceFinancialMovementEventsV1.ExpensePaymentRecorded, FinanceFinancialMovementEventsV1.SchemaVersion),
             new(FinanceFinancialMovementEventsV1.ExpensePaymentRejectionReversed, FinanceFinancialMovementEventsV1.SchemaVersion),
             new(FinanceFinancialMovementEventsV1.CashTransferRecorded, FinanceFinancialMovementEventsV1.SchemaVersion),
@@ -126,6 +138,12 @@ public static class TrainCompletionHostComposition
             AccountingSalesInvoiceCancelledInboxV1.Subscriptions.ToArray());
         services.AddWorkInboxConsumer<FinanceJournalSourceInboxConsumerV1>(FinanceJournalSourceInboxV1.ConsumerName,
             FinanceJournalSourceInboxV1.Subscriptions.ToArray());
+        services.AddWorkInboxConsumer<AccountingFinancePartyMovementInboxConsumerV1>(AccountingFinancePartyMovementInboxV1.ConsumerName,
+            AccountingFinancePartyMovementInboxV1.Subscriptions.ToArray());
+        services.AddWorkInboxConsumer<AccountingCompanyCardSpendInboxConsumerV1>(AccountingCompanyCardSpendInboxV1.ConsumerName,
+            AccountingCompanyCardSpendInboxV1.Subscriptions.ToArray());
+        services.AddWorkInboxConsumer<AccountingSupplierReturnInvoiceFinalizedInboxConsumerV1>(
+            AccountingSupplierReturnInvoiceFinalizedInboxV1.ConsumerName, AccountingSupplierReturnInvoiceFinalizedInboxV1.Subscriptions.ToArray());
         return services;
     }
 }
