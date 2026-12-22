@@ -15,7 +15,9 @@ public sealed class ProductSalesCandidateServiceTests
         var item = Assert.Single(result.Items);
         Assert.Equal((ProductId, ProductSalesEligibilityServiceTests.Version, "PSQL-1", "Galvaniz bant"),
             (item.ProductId, item.ProductVersion, item.Code, item.Name));
-        var unit = Assert.Single(item.OrderUnits);
+        // AG-020: the card's default sales unit is the first one; the kilogram stock unit follows, no piece figure is known.
+        Assert.Equal([SalesUnitId, StockUnitId], item.OrderUnits.Select(offered => offered.UnitId));
+        var unit = item.OrderUnits[0];
         Assert.Equal((SalesUnitId, "synthetic-sales", world.Settings.ProfileIdFor(SalesUnitId), ProductSalesEligibilityServiceTests.Version),
             (unit.UnitId, unit.Code, unit.ProfileId, unit.ProfileVersion));
         Assert.Equal("PSQL", reader.Query!.Q);

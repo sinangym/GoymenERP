@@ -2,6 +2,7 @@ using System.Globalization;
 using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Product.Application.Contracts;
+using GoymenERP.Modules.Settings.Application.Contracts.V1;
 
 namespace GoymenERP.Modules.Product.Infrastructure.Persistence;
 
@@ -38,12 +39,36 @@ public sealed class ProductSalesCandidateService(ICompanyContext company, ICurre
             // A concurrent Settings profile change is not a coherent selectable result.
             if (!unit.IsUsable || unit.Profile.Profile.ProfileId != snapshot.OrderUnit.ProfileId
                 || unit.Profile.Profile.Version.ToString(CultureInfo.InvariantCulture) != snapshot.OrderUnit.Version) continue;
-            result.Add(new(snapshot.ProductId, snapshot.ProductVersion, snapshot.Code, snapshot.Name,
-                [new(unit.Profile.UnitId, unit.Profile.UnitCode, unit.Profile.Profile.ProfileId,
-                    snapshot.OrderUnit.Version)]));
+            var offered = new List<ProductSalesCandidateUnitV1>
+            {
+                new(unit.Profile.UnitId, unit.Profile.UnitCode, unit.Profile.Profile.ProfileId, snapshot.OrderUnit.Version),
+            };
+            // AG-020: the default stays first; a stocked product then offers the other of its kilogram and piece units.
+            if (snapshot.StockUnit is { } stockUnit)
+                foreach (var other in new[] { stockUnit.UnitId, SettingsUnitIdentitiesV1.Piece }.Where(id => id != salesUnit).Distinct())
+                    if (await OtherUnitAsync(snapshot, other, query.EffectiveOn, scope, cancellationToken) is { } extra)
+                        offered.Add(extra);
+            result.Add(new(snapshot.ProductId, snapshot.ProductVersion, snapshot.Code, snapshot.Name, offered));
         }
         await RequireScopeAsync(scope, cancellationToken);
         return new(result, window.HasMore);
+    }
+
+    /// <summary>The unit as the eligibility port accepts it for this very card version, or null: then it is not offered.</summary>
+    private async Task<ProductSalesCandidateUnitV1?> OtherUnitAsync(ProductSalesSnapshotV1 card, Guid unitId, DateOnly on,
+        ProductSalesReadScope scope, CancellationToken cancellationToken)
+    {
+        var answer = await FencedAsync(() => eligibility.EvaluateAsync(new(card.ProductId, card.ProductVersion, unitId, on),
+            cancellationToken), scope, cancellationToken);
+        if (answer.Snapshot is not { } snapshot || answer.Errors.Count != 0) return null;
+        if (snapshot.ProductId != card.ProductId || snapshot.ProductVersion != card.ProductVersion || snapshot.EffectiveOn != on
+            || snapshot.OrderUnit.UnitId != unitId || snapshot.OrderUnit.CompanyId != scope.CompanyId)
+            throw new InvalidOperationException("Candidate eligibility returned inconsistent identity.");
+        var unit = await FencedAsync(() => units.ReadAsync(unitId, on, false, cancellationToken), scope, cancellationToken);
+        return unit.IsUsable && unit.Profile.Profile.ProfileId == snapshot.OrderUnit.ProfileId
+            && unit.Profile.Profile.Version.ToString(CultureInfo.InvariantCulture) == snapshot.OrderUnit.Version
+                ? new(unit.Profile.UnitId, unit.Profile.UnitCode, unit.Profile.Profile.ProfileId, snapshot.OrderUnit.Version)
+                : null;
     }
 
     private async Task<T> FencedAsync<T>(Func<Task<T>> read, ProductSalesReadScope scope, CancellationToken ct)

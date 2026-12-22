@@ -253,6 +253,9 @@ public static class InventoryOpeningCodesV1
 
     /// <summary>KIM-D128 (B5): a counted piece number that is not a positive whole number.</summary>
     public const string PieceCountInvalid = "piece_count_invalid";
+
+    /// <summary>AG-020 (KIM-D66, KIM-D128): a new label of a family counted in pieces came without its piece count.</summary>
+    public const string PieceCountRequired = "piece_count_required";
     public const string IdempotencyKeyInvalid = "idempotency_key_invalid";
 
     /// <summary>
@@ -320,9 +323,12 @@ public interface IInventoryLocationStatusPort
     Task<InventoryLocationStatus> ReadAsync(Guid companyId, Guid locationId, CancellationToken cancellationToken);
 }
 
-/// <summary>Product's stock answer for one counted product at one card version and date.</summary>
+/// <summary>
+/// Product's stock answer for one counted product at one card version and date. <c>TracksPieces</c> (AG-020; KIM-D66, KIM-D128):
+/// the product's family is counted in kilograms and pieces, so a new label of it is refused without its piece count.
+/// </summary>
 public sealed record InventoryProductStockAnswer(bool IsEligible, IReadOnlyList<InventoryFieldIssueV1> Issues,
-    string? ProductCode = null, string? ProductName = null);
+    string? ProductCode = null, string? ProductName = null, bool TracksPieces = false);
 
 /// <summary>
 /// The product port of the opening command: whether a product, at the card version the counter read, may

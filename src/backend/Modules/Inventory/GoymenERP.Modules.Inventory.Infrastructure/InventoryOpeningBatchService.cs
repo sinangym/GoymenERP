@@ -509,10 +509,10 @@ public sealed class InventoryOpeningBatchService(
             .GroupBy(row => row.Code, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.DistinctBy(row => row.CompanyAccountId).ToArray(), StringComparer.Ordinal);
         await RequireStillAsync(scope, cancellationToken);
-        var eligibility = new Dictionary<Guid, bool>();
+        var eligibility = new Dictionary<Guid, InventoryProductStockAnswer>();
         foreach (var card in cards.Values)
         {
-            eligibility[card.ProductId] = (await products.EvaluateAsync(card.ProductId, card.ProductVersion, countedOn, cancellationToken)).IsEligible;
+            eligibility[card.ProductId] = await products.EvaluateAsync(card.ProductId, card.ProductVersion, countedOn, cancellationToken);
             await RequireStillAsync(scope, cancellationToken);
         }
 
@@ -525,7 +525,11 @@ public sealed class InventoryOpeningBatchService(
             else if (location is { IsActive: false }) issues.Add(new(line.LineNumber, "locationCode", InventoryOpeningBatchCodesV1.LocationInactive));
             else if (location is { IsExternal: true }) issues.Add(new(line.LineNumber, "locationCode", InventoryOpeningBatchCodesV1.LocationExternal));
             if (line.ProductCode.Length > 0 && card is null) issues.Add(new(line.LineNumber, "productCode", InventoryOpeningBatchCodesV1.ProductUnknown));
-            else if (card is not null && !eligibility[card.ProductId]) issues.Add(new(line.LineNumber, "productCode", InventoryOpeningBatchCodesV1.ProductNotEligible));
+            else if (card is not null && !eligibility[card.ProductId].IsEligible) issues.Add(new(line.LineNumber, "productCode", InventoryOpeningBatchCodesV1.ProductNotEligible));
+            // AG-020: a family counted in pieces needs its count; a malformed count is already named above.
+            else if (card is not null && eligibility[card.ProductId].TracksPieces && line.PieceCount is null
+                && !issues.Any(issue => issue.LineNumber == line.LineNumber && issue.Field == "pieceCount"))
+                issues.Add(new(line.LineNumber, "pieceCount", InventoryOpeningBatchCodesV1.PieceCountRequired));
             InventoryOpeningOwnerCodeV1? owner = null;
             if (line.OwnerPartyCode is { } ownerCode && ownerCode.Length <= CodeMaximumLength && !ownerCode.Any(char.IsControl))
             {

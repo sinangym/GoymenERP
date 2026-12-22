@@ -198,6 +198,15 @@ public sealed class InventoryOpeningCommandService(
             throw new InventoryOpeningServiceException(422, InventoryOpeningCodesV1.ProductIneligible, issues);
         }
 
+        // AG-020: the family decides whether a new label is counted in pieces; the count is asked for, never derived from the kg.
+        var uncounted = request.Lines.Select((line, index) => (line, index))
+            .Where(item => item.line.PieceCount is null && answers[(item.line.ProductId, item.line.ProductVersion)].TracksPieces)
+            .Select(item => Issue($"lines[{item.index}].pieceCount", InventoryOpeningCodesV1.PieceCountRequired)).ToArray();
+        if (uncounted.Length > 0)
+        {
+            throw Validation(uncounted);
+        }
+
         // One save: the key's record, the count, its lots, labels, receipts and balances, and their audit.
         dbContext.Commands.Add(CommandRow(scope, keyHash, payloadHash, count.Id, command.CorrelationId,
             new CommandResult(201, count.Id, command.CorrelationId.Trim(), null, null)));

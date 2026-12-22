@@ -8,7 +8,7 @@ kanit: src/frontend/goymen-erp-web/src/inventory/capabilities.ts | /stok/musteri
 ---
 Müşterinin fason işlem için getirdiği kendi malı Stok & Lojistik > Müşteri malı ekranından kabul edilir. Kabulde müşteri,
 müşterinin irsaliye numarası ve tarihi, kantar fişi numarası, lokasyon ve geliş tarihi yazılır; her parça için ürün, etiket
-kodu ve kantar kg'ı girilir. Kayıtla birlikte her parça kendi etiketiyle stoğa girer.
+kodu ve kantar kg'ı girilir. Boru, profil, uzun ürün ve hasırda adet de zorunludur. Kayıtla birlikte her parça kendi etiketiyle stoğa girer.
 
 İrsaliye ve doğrulanmış tartı birlikte olmadan mal stoğa alınmaz. Biri eksikse "Eksik gelen mal kaydet" ile bekleme kaydı
 açılır: geliş zamanı, geçici referans, müşteri, eksik olan, sorumlu ve bekleme yeri yazılır. Müşterinin söylediği kg yalnız

@@ -329,6 +329,31 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.CustomerGoodsReceipts"));
     }
 
+    /// <summary>AG-020 (KIM-D66): customer goods of a family counted in pieces are not received without their count.</summary>
+    [SqlServerFact]
+    public async Task Customer_goods_of_a_family_counted_in_pieces_are_received_only_with_their_count()
+    {
+        await using var run = await Run.StartAsync();
+        var location = await run.LocationOfAsync(CompanyA);
+        // The first line carries 12 pieces, the second none.
+        var request = CustomerReceipt(location, "SYN-MM-A1", "SYN-MM-A2");
+        await using (var scope = run.Store(CompanyA))
+        {
+            var refused = await Assert.ThrowsAsync<InventoryCustomerGoodsReceiptException>(() =>
+                CustomerReceipts(run, scope, location, counted: true).RecordAsync(request, CustomerReceiptMetadata(run, "adet-1")));
+            Assert.Equal((400, InventoryCustomerGoodsReceiptCodesV1.ValidationFailed), (refused.Status, refused.Code));
+            Assert.Equal([new InventoryFieldIssueV1("lines[1].pieceCount", InventoryOpeningCodesV1.PieceCountRequired)], refused.Issues);
+        }
+
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.CustomerGoodsReceipts"));
+        await using (var scope = run.Store(CompanyA))
+        {
+            var recorded = await CustomerReceipts(run, scope, location, counted: true).RecordAsync(
+                request with { Lines = [request.Lines[0], request.Lines[1] with { PieceCount = 9 }] }, CustomerReceiptMetadata(run, "adet-2"));
+            Assert.Equal([12, 9], recorded.Receipt.Lines.Select(line => line.PieceCount));
+        }
+    }
+
     private static RecordInventoryCustomerGoodsReceiptV1 CustomerReceipt(Guid location, params string[] codes) => new(
         Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), location, CountedOn,
         [.. codes.Select((code, index) => new InventoryCustomerGoodsReceiptLineRequestV1(code, Product, "1",
@@ -339,13 +364,13 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         Metadata(run) with { IdempotencyKey = key, CorrelationId = "SENTETIK-" + key };
 
     private static InventoryCustomerGoodsReceiptService CustomerReceipts(Run run, StoreScope scope, Guid location,
-        IInventoryOpeningOwnerAccountPortV1? owners = null, Guid? company = null)
+        IInventoryOpeningOwnerAccountPortV1? owners = null, Guid? company = null, bool counted = false)
     {
         var context = new CompanyContext();
         context.Set(company ?? CompanyA);
         return new InventoryCustomerGoodsReceiptService(scope.Store, context, new FixedCurrentUser(run.Actor, company ?? CompanyA),
             new CustomerReceiptAuthority(), TimeProvider.System, new Locations((location, InventoryLocationStatus.Active)),
-            new NamedProducts(), owners ?? new OwnerAccounts());
+            new NamedProducts(counted), owners ?? new OwnerAccounts());
     }
 
     private static async Task AssertReceiptRefusedAsync(int status, string code, Func<Task> command)
@@ -387,13 +412,13 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         await transaction.CommitAsync();
     }
 
-    private sealed class NamedProducts : IInventoryProductStockPort
+    private sealed class NamedProducts(bool counted) : IInventoryProductStockPort
     {
         public Task<InventoryProductStockAnswer> EvaluateAsync(Guid productId, string productVersion, DateOnly effectiveOn,
             CancellationToken cancellationToken)
         {
             Assert.Equal(("1", CountedOn), (productVersion, effectiveOn));
-            return Task.FromResult(new InventoryProductStockAnswer(true, [], ProductCode: "SYN-RULO", ProductName: "SENTETIK rulo"));
+            return Task.FromResult(new InventoryProductStockAnswer(true, [], ProductCode: "SYN-RULO", ProductName: "SENTETIK rulo", TracksPieces: counted));
         }
     }
 

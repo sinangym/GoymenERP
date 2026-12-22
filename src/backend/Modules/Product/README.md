@@ -297,11 +297,12 @@ Order and outcomes:
 | Stored record cannot be restored | `InvalidOperationException` |
 | Product missing / empty id | error `productId invalid_reference` |
 | Draft or Inactive, unknown/false sellable, stale version, missing stock/sales unit | `ProductSalesPreconditions` errors |
-| Order unit is not the Product's own sales unit | error `orderUnitId unsupported_order_unit` |
+| Order unit is not one the card is sold in (see "Order units" below) | error `orderUnitId unsupported_order_unit` |
+| Offered kilogram/piece order unit whose Settings profile is not usable on the date | error `orderUnitId invalid_reference` |
 | Family-required rules | `IProductFamilyRequirementPolicyV1`. GDC band/coil (`ProductFamilyRequirementPolicyV2`, PRD-FAM-1) returns its field errors; a card with no family is `familyId required` and a card of a family no accepted rule set covers is `familyId family_rule_set_unavailable` (per card: a batch or list keeps the other cards' answers); no released definition at all is 503 `product_family_policy_unavailable`; a null answer or a malformed definition is 503 `product_family_policy_invalid` |
 | Stock/sales unit profile inactive, not effective on the date, or stock not kilogram | error `references.units.stock` / `references.units.sales` `invalid_reference` |
 | Settings provider failure | `SettingsPrerequisiteException` with the provider's code (`settings_access_denied`, `settings_provider_unavailable`, …); `settings_profile_invalid` only for malformed, foreign or self-contradictory profile data |
-| All pass | `ProductSalesSnapshotV1` with the owner's exact profile ids/versions; order unit = sales unit |
+| All pass | `ProductSalesSnapshotV1` with the owner's exact profile ids/versions; the order unit is the asked one |
 
 ### Error channel
 
@@ -341,7 +342,16 @@ Fail-closed limits at this base, not policy choices:
   dictionary source exists, the shipped definition source answers 503 ("veri eksik"), so an
   otherwise valid Active selection is still never usable. No other family is accepted, and
   nothing here infers one.
-- No offered-unit or conversion policy is accepted (U-08), so only the sales unit is offered.
+- **Order units (AG-020; KIM-D66).** `IProductSalesCandidatesV1` returns the card's default sales unit as the **first**
+  entry of `OrderUnits`; a form preselects it. A stocked product then also offers the other one of kilogram and piece: the
+  kilogram because it is the stock unit, the standard piece unit only while the card's own dimensions, kg/m table and
+  conversion policy give its theoretical kg (`IProductPurchaseUnitConversionV1`). Without that source the piece is neither
+  offered nor accepted. The sales eligibility port accepts exactly the offered units; a service card has only its sales unit.
+  Metre is not offered.
+- **Pieces by family (AG-020; KIM-D66, KIM-D93, KIM-D98, KIM-D128).** `ProductDimensionSectionKindsV1.TracksPieces` names the
+  families counted in kilograms and pieces: tubes, box profiles, long products and welded mesh. The family of the card's
+  dimension row decides, not the units chosen on the card. Cut sheet, coil and band stay on their earlier rule (the card names
+  the piece unit); a card without a dimension row has no known family and also stays on it.
 - Approval (Draft -> Active) exists since the activation slice below; until a person holds the
   global `Activate` grant, real rows stay Draft and are rejected with `lifecycle_conflict`.
 - The runtime is not yet composed in the API host. Host wiring (DI, the reviewed-source

@@ -560,7 +560,9 @@ Host registration: `IManufacturingPaintSelectionSourceV1` → `ManufacturingPain
 
 A counted product's output is declared with its piece count and the weighed kg (`DeclareInventoryOutputRequestV1.PieceCount`).
 The command asks the Product owner (`IProductTheoreticalKilogramsPerUnitReadPortV1`, Settings piece identity): a found
-figure makes the product counted (pieces required, `manufacturing_output_pieces_required`); a card without the piece unit
+figure makes the product counted (pieces required, `manufacturing_output_pieces_required`). AG-020: for a family counted in
+pieces (tube, profile, long product, mesh) this holds whatever units the card names, and without a figure it refuses as below;
+in any other family a card without the piece unit
 makes it uncounted (pieces refused, `manufacturing_output_pieces_not_applicable`); a card naming the piece unit without a
 figure, or with conflicting weight rows, refuses fail-closed (`manufacturing_output_piece_kg_source_missing`); an
 unreadable owner answers 503. The theoretical kg per piece and its source versions are captured on the fact (snapshot).

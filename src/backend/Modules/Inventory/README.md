@@ -1054,3 +1054,11 @@ it and a subcontract order takes only the same customer's piece (existing owners
   form also reads the customer list (`counterparty.parties.read`).
 - **Migration** `20261222143321_AddCustomerGoodsReceipts`: four tables and `CK_Movements_Kind` 1–18. `Down` refuses with 52633
   while a waiting record, a receipt or a movement of kind 17 or 18 exists (forward fix).
+
+### AG-020 — pieces of a new label (KIM-D66, KIM-D128)
+
+`InventoryProductStockAnswer.TracksPieces` (Product's dimension family) makes the piece count required on a **new** label of
+the opening count (`lines[i].pieceCount` `piece_count_required`, 400), the opening file (the same code on the line's
+`pieceCount`) and the customer goods receipt (400). The count is asked for, never derived from the kilograms. Labels recorded
+earlier without pieces are not changed and are still counted, moved and issued in kilograms; there is no command that adds a
+piece count to such a label.

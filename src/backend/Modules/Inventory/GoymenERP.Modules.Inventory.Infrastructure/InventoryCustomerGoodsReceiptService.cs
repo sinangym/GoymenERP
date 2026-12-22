@@ -348,6 +348,7 @@ internal sealed class InventoryCustomerGoodsReceiptService(
         var answers = new Dictionary<(Guid, string), InventoryProductStockAnswer>();
         var names = new Dictionary<Guid, (string, string)>();
         var issues = new List<InventoryFieldIssueV1>();
+        var uncounted = new List<InventoryFieldIssueV1>();
         for (var index = 0; index < request.Lines.Count; index++)
         {
             var line = request.Lines[index];
@@ -371,10 +372,20 @@ internal sealed class InventoryCustomerGoodsReceiptService(
             else
             {
                 names[line.ProductId] = (answer.ProductCode, answer.ProductName);
+                // AG-020: a family counted in pieces is received with its count; it is never derived from the kilograms.
+                if (answer.TracksPieces && line.PieceCount is null)
+                {
+                    uncounted.Add(new($"lines[{index}].pieceCount", InventoryOpeningCodesV1.PieceCountRequired));
+                }
             }
         }
 
-        return issues.Count == 0 ? names : throw Error(422, Codes.ProductIneligible, issues);
+        if (issues.Count > 0)
+        {
+            throw Error(422, Codes.ProductIneligible, issues);
+        }
+
+        return uncounted.Count == 0 ? names : throw Error(400, Codes.ValidationFailed, uncounted);
     }
 
     /// <summary>One owner answer between two authority measurements; an owner that is missing or fails is 503, never a guess.</summary>

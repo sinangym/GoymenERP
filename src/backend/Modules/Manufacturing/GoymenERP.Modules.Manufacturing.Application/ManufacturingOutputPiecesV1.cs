@@ -50,7 +50,11 @@ public static class ManufacturingOutputPieceCountingV1
     /// <summary>The card names the piece unit with a theoretical kg per piece: the output is declared with pieces + weighed kg.</summary>
     public const string Counted = "Counted";
 
-    /// <summary>The card does not name the piece unit: the output carries kilograms only and a piece count is refused.</summary>
+    /// <summary>
+    /// The product's family is not counted in pieces and its card does not name the piece unit: the output carries kilograms only
+    /// and a piece count is refused. AG-020 (KIM-D66, KIM-D128): the family decides, not the units chosen on the card, so a tube
+    /// sold by the kilogram is still <see cref="Counted"/>.
+    /// </summary>
     public const string NotCounted = "NotCounted";
 
     /// <summary>The card names the piece unit but has no theoretical kg per piece source: the declaration is refused (fail-closed).</summary>
@@ -76,7 +80,8 @@ public static class ManufacturingOutputPieceCountingRuleV1
         switch (answer.Outcome)
         {
             case ProductTheoreticalKilogramsPerUnitOutcomeV1.NoSource
-                when answer.Code == ProductTheoreticalKilogramsPerUnitCodesV1.UnitNotOnCard:
+                when answer.Code == ProductTheoreticalKilogramsPerUnitCodesV1.UnitNotOnCard && !answer.TracksPieces:
+            case ProductTheoreticalKilogramsPerUnitOutcomeV1.Found when !answer.UnitOnCard && !answer.TracksPieces:
                 return ManufacturingOutputPieceCountingV1.NotCounted;
             case ProductTheoreticalKilogramsPerUnitOutcomeV1.NoSource:
             case ProductTheoreticalKilogramsPerUnitOutcomeV1.Refused:
