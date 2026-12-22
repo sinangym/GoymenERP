@@ -241,8 +241,8 @@ or delete), one audit event `counterparty.party.merged.v1` in the approving comp
 | --- | --- | --- |
 | `counterparty.party.merged.v1` (schema 1, `CounterpartyPartyMergedOutboxV1`, aggregate `Counterparty.PartyMerge` = merge id, sequence 1) | `{companyId, mergeId, survivorPartyId, mergedPartyId, mergedPartyVersion, approvalCompanyId}`; the reason stays in the approving company's record and audit | One row for each company holding a card of either party. A refusal or a replay writes nothing. |
 
-Consumers move their own references to the survivor in their own tables. Company accounts, balances and documents are not
-moved by this command. There is no unmerge (#77): a wrong merge is corrected forward with a new card and reversed links,
+Existing documents stay on the merged card and their party is never changed (KLN-D77); an open balance moves to the survivor
+only with the separate transfer voucher (KLN-D72). This command moves no company account, balance or document. There is no unmerge (#77): a wrong merge is corrected forward with a new card and reversed links,
 keeping the source ids and the audit trail.
 
 Migration `20261115165158_AddCounterpartyPartyMerge`: Up is pure DDL (nullable column, self foreign key,

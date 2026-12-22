@@ -104,6 +104,7 @@ public static class TrainCompletionHostComposition
         services.AddWorkOutboxEventSource<SalesOutboxEventSourceV1>(SalesOutboxContractV1.SourceName,
             SalesOutboxContractV1.Publishes.ToArray());
         services.AddInventoryOutboxEventsWithoutConsumer();
+        services.AddPurchasingOutboxEventsWithoutConsumer();
         services.AddWorkNotificationHostV1(InventoryOutboxContractV1.SourceName, AccountingPurchaseInvoiceFinalizedInboxV1.SourceName);
         services.AddWorkOutboxEventSource<AccountingCostProposalStaleOutboxSourceV1>(AccountingCostProposalStaleEventV1.SourceName,
             new WorkOutboxEventTypeV1(AccountingCostProposalStaleEventV1.EventType, 1));

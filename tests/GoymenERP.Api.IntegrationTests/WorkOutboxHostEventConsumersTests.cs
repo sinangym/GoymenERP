@@ -16,7 +16,6 @@ public sealed partial class WorkOutboxHostEventConsumersTests(GoymenErpApiFactor
     private static readonly Dictionary<string, string> WithoutConsumer = new(StringComparer.Ordinal)
     {
         ["finance.outbox.v1|finance.expense-payment.rejection-reversed.v1|1"] = "Accounting consumer is in the #1441 chain; remove when that chain is merged.",
-        ["purchasing|purchasing.order-line.closed.v1|1"] = "The contract names Inventory as the consumer and Inventory has none yet; remove when it exists or a decision says it is not needed.",
         ["sales|sales.return-invoice.finalized.v1|1"] = "Accounting consumer for the sales return voucher is being prepared; remove when it is merged.",
     };
 
