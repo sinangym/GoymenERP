@@ -7575,6 +7575,18 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // the Down refuses (52588, used by no other migration) while a cash series row exists (forward fix). One SQL call.
                 ["src/backend/Modules/Settings/GoymenERP.Modules.Settings.Infrastructure/Persistence/Migrations/20261214203948_AddCashDocumentNumberSeries.cs"] =
                     new("5264411843474552148a664690e4b473f94ee61a72480d832b11b65385422944", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
+                // AG-177; K3 review pending. New table only; Down refuses (52627, used by no other migration) while a published goods receipt
+                // overdelivery policy exists, because the threshold history would be lost; use a forward fix. 1 lexical Sql call(s).
+                ["src/backend/Modules/Settings/GoymenERP.Modules.Settings.Infrastructure/Persistence/Migrations/20261222122930_AddGoodsReceiptOverdeliveryPolicies.cs"] =
+                    new("69acc82eef6145d885102244ef697c1d6943d9b71b284e2c5183f1f19272ddf1", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
+                // AG-064; K3 review pending. Down refuses (52640, used by no other migration) while a requeue record exists, because who
+                // requeued which delivery and why would be lost; use a forward fix. 1 lexical Sql call(s).
+                ["src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Persistence/Migrations/20261222162155_AddWorkOutboxRequeue.cs"] =
+                    new("d4e51b2a06b4cf689b19a6fe0b41a79cb060f7a1060b0df6977a6f4e6c0902ef", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
+                // AG-046; K3 review pending. One nullable column and its index; Down refuses (52641, used by no other migration) while an
+                // account names a responsible person; use a forward fix. 1 lexical Sql call(s).
+                ["src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261222173233_AddCompanyPartyAccountResponsibleUser.cs"] =
+                    new("648dea0b8b9e6e8963b59efd816a19c0bf546a690b6c9e4411ff9cd0171ddc91", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // Tren-1 W8; K3 review pending. Deployment-time Down refuses recorded owner history loss; Financial policy or bank source history exists; AddFinancePolicyFamilies is not rolled back (forward fix). 1 lexical Sql call(s).
                 ["src/backend/Modules/Settings/GoymenERP.Modules.Settings.Infrastructure/Persistence/Migrations/20261117220044_AddFinancePolicyFamilies.cs"] =
                     new("3d7264a234b9c41fa1738da1f9870b7a2327a55e8ccbf0a79d1e3dbc439f8381", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
@@ -7803,7 +7815,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                      "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261204050432_RequireSingleTaxIdentityKind.cs",
                      "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261204123404_AddForeignTaxIdentityChangeRequests.cs",
                      "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261204202344_AddCompanyPartyAccountPurchaseIntegrationCode.cs",
-                     "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261206191503_RemoveServicePartyRole.cs"
+                     "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261206191503_RemoveServicePartyRole.cs",
+                     "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261222173233_AddCompanyPartyAccountResponsibleUser.cs"
                  })
             migrationSources.Add(path, File.ReadAllText(Path.Combine(repositoryRoot,
                 path.Replace('/', Path.DirectorySeparatorChar))));
