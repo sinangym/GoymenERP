@@ -6,12 +6,13 @@ import { POSTING_MAPPING_TEXT as T } from './postingMappingText'
 import type { PostingMappingAttempt, PostingMappingRow, PostingMappingWorkspace } from './postingMappingApi'
 import { applyEdits, cogsRow, exportLabel, isVatRate, ITEM_TYPES, itemTypeLabel, missingMappings, OPERATION_KEYS, operationLabel, parentAccountWarnings, purposeLabel,
   rowKey, rowWarnings, SALES_RETURN, selectorsOf, type MappingDraftRow, type MappingEdits, type MappingOperation } from './postingMappingRows'
+import { AddFinanceRow, MappingPurposeCell } from './FinanceMappingRows'
 import styles from './Accounting.module.css'
 
 type Accounts = PostingMappingWorkspace['accounts']
 
 export function MappingRowCells({ row }: { readonly row: MappingDraftRow }) {
-  return <><td>{operationLabel(row)}</td><td>{T.keys[row.mappingKey]}</td><td>{purposeLabel(row)}</td><td>{itemTypeLabel(row.itemType)}</td>
+  return <><td>{operationLabel(row)}</td><td>{T.keys[row.mappingKey]}</td><MappingPurposeCell row={row} /><td>{itemTypeLabel(row.itemType)}</td>
     <td>{row.vatRateCode ?? T.all}</td><td>{exportLabel(row.isExport)}</td></>
 }
 export const MappingRowHeads = () => <>{[T.purpose, T.key, T.linePurpose, T.itemType, T.vatRate, T.isExport, T.account]
@@ -60,6 +61,7 @@ export function PrepareMapping({ workspace, disabled, edits, onEdits, date, onDa
         <td><button type="button" aria-label={T.removeOf(rowName(row))} onClick={() => set(row, null)}>{T.remove}</button></td></tr>)}</tbody></table></div>}
     <MappingWarnings rows={rows} accounts={workspace.accounts} />
     <AddRow accounts={workspace.accounts} taken={new Set(rows.map(rowKey))} onAdd={row => set(row, row)} />
+    <AddFinanceRow accounts={workspace.accounts} taken={new Set(rows.map(rowKey))} onAdd={row => set(row, row)} />
     <h3>{T.cogsRows}</h3><p>{T.missingDefault}</p><button type="button" onClick={applyDefaults}>{T.defaults}</button>
     <div className={styles.form}>
       <label className={styles.control}>{T.trade}<AccountSelect accounts={workspace.accounts} value={exists(cogs('trade-goods')) ? cogs('trade-goods') : ''} onChange={id => setCogs('trade-goods', id)} /></label>
@@ -71,7 +73,7 @@ export function PrepareMapping({ workspace, disabled, edits, onEdits, date, onDa
     {changed ? <button type="button" onClick={() => onEdits(new Map())}>{T.discard}</button> : null}
   </fieldset></form>
 }
-const rowName = (row: MappingDraftRow) => [operationLabel(row), T.keys[row.mappingKey], ...row.linePurpose !== null && row.linePurpose !== SALES_RETURN ? [purposeLabel(row)] : [],
+const rowName = (row: MappingDraftRow) => [operationLabel(row), T.keys[row.mappingKey], ...purposeLabel(row) !== T.all ? [purposeLabel(row)] : [],
   ...row.itemType !== null ? [itemTypeLabel(row.itemType)] : [], ...row.vatRateCode !== null ? [`${T.vatRate} ${row.vatRateCode}`] : [],
   ...row.isExport !== null ? [`${T.isExport} ${exportLabel(row.isExport)}`] : []].join(' · ')
 

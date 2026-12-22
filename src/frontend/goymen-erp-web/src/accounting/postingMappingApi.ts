@@ -6,6 +6,8 @@ import { exactKeys } from './exactKeys'
 export interface PostingMappingRow {
   readonly purpose: string; readonly mappingKey: string; readonly accountId: string; readonly accountCode: string
   readonly itemType: string | null; readonly linePurpose: string | null; readonly isExport: boolean | null; readonly vatRateCode: string | null
+  /** AG-078: the one cash or bank account, or the expense item with an optional department; absent on every other row. */
+  readonly treasuryAccountId?: string; readonly expenseItemId?: string; readonly costCenterDepartmentId?: string
 }
 export interface PostingMapping {
   readonly companyId: string; readonly mappingVersion: number; readonly effectiveFrom: string
@@ -37,14 +39,30 @@ const hash = (v: unknown) => typeof v === 'string' && /^[0-9a-f]{64}$/i.test(v)
 const number = (v: unknown, min = 1): v is number => Number.isSafeInteger(v) && (v as number) >= min
 const instant = (v: unknown) => typeof v === 'string' && Number.isFinite(Date.parse(v))
 const keys: Record<string, readonly string[]> = { 'sales-invoice': ['receivable', 'revenue', 'vat-output', 'withholding-receivable'],
-  'purchase-invoice': ['payable', 'inventory', 'vat-input', 'withholding-payable', 'expense'], 'cost-of-goods-sold': ['trade-goods', 'manufactured'] }
+  'purchase-invoice': ['payable', 'inventory', 'vat-input', 'withholding-payable', 'expense'], 'cost-of-goods-sold': ['trade-goods', 'manufactured'],
+  treasury: ['cash', 'bank'], 'expense-item': ['expense'], 'party-bank-receipt': ['party', 'pos-commission'], 'party-cash-receipt': ['party'],
+  'party-payment': ['party'], 'cash-exchange': ['realized-gain', 'realized-loss'],
+  credit: ['principal', 'interest', 'bsmv', 'kkdf', 'commission', 'fee', 'vat', 'accrued-total'], 'employee-advance': ['employee-advance'],
+  'party-offset': ['finance-debit', 'finance-credit'], 'customer-instrument': ['finance-debit', 'finance-credit'], 'given-instrument': ['finance-debit', 'finance-credit'] }
+const INVOICE_PURPOSES = ['sales-invoice', 'purchase-invoice', 'cost-of-goods-sold']
+const INSTRUMENT_PURPOSES = ['customer-instrument', 'given-instrument']
+/** The same rule as the server's check: a finance row names exactly what it needs and carries no invoice selector. */
+function financeSelectors(row: Record<string, unknown>): boolean {
+  const purpose = row.purpose as string
+  if (('treasuryAccountId' in row) !== (purpose === 'treasury') || ('expenseItemId' in row) !== (purpose === 'expense-item')
+    || 'costCenterDepartmentId' in row && purpose !== 'expense-item') return false
+  if (FINANCE_ROW_KEYS.some(key => key in row && !guid(row[key]))) return false
+  return INVOICE_PURPOSES.includes(purpose) || row.itemType === null && row.isExport === null && (row.vatRateCode ?? null) === null
+    && (row.linePurpose !== null) === INSTRUMENT_PURPOSES.includes(purpose)
+}
 const base = `${ACCOUNTING_BASE}/posting-account-mappings`
 // OpenAPI: AccountingPostingAccountMappingViewV1 / RowViewV1 (vatRateCode is not in `required`),
 // AccountingPostingAccountMappingWorkspaceV1, AccountingPostingMappingAccountV1, AccountingCogsMappingDefaultV1.
 const MAPPING_KEYS = ['companyId', 'mappingVersion', 'effectiveFrom', 'status', 'version', 'accountPlanSourceVersion',
   'accountPlanSourceSha256', 'preparedByUserId', 'preparedAtUtc', 'activatedByUserId', 'activatedAtUtc', 'rows'] as const
 const ROW_KEYS = ['purpose', 'mappingKey', 'itemType', 'linePurpose', 'isExport', 'accountId', 'accountCode'] as const
-const ROW_OPTIONAL_KEYS = ['vatRateCode'] as const
+const FINANCE_ROW_KEYS = ['treasuryAccountId', 'expenseItemId', 'costCenterDepartmentId'] as const
+const ROW_OPTIONAL_KEYS = ['vatRateCode', ...FINANCE_ROW_KEYS] as const
 const WORKSPACE_KEYS = ['companyId', 'latestMappingVersion', 'accountPlanState', 'accountPlanSourceVersion', 'accountPlanSourceSha256',
   'accounts', 'cogsDefaults', 'active', 'prepared'] as const
 const ACCOUNT_KEYS = ['accountId', 'code', 'name'] as const
@@ -60,9 +78,10 @@ export function decodePostingMapping(body: unknown, company: string): PostingMap
   for (const row of body.rows) {
     if (!rec(row) || !exactKeys(row, ROW_KEYS, ROW_OPTIONAL_KEYS) || !text(row.purpose) || !text(row.mappingKey) || !keys[row.purpose]?.includes(row.mappingKey) || !guid(row.accountId)
       || !text(row.accountCode) || !nullableText(row.itemType) || !nullableText(row.linePurpose) || !nullableText(row.vatRateCode)
-      || row.isExport !== null && typeof row.isExport !== 'boolean') return null
+      || row.isExport !== null && typeof row.isExport !== 'boolean' || !financeSelectors(row)) return null
     if (row.purpose === 'cost-of-goods-sold' && [row.itemType, row.linePurpose, row.vatRateCode, row.isExport].some(v => v !== null)) return null
-    const key = JSON.stringify([row.purpose, row.mappingKey, row.itemType, row.linePurpose, row.isExport, row.vatRateCode])
+    const key = JSON.stringify([row.purpose, row.mappingKey, row.itemType, row.linePurpose, row.isExport, row.vatRateCode,
+      ...FINANCE_ROW_KEYS.map(name => typeof row[name] === 'string' ? row[name].toLowerCase() : null)])
     if (seen.has(key)) return null
     seen.add(key)
   }

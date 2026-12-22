@@ -243,6 +243,10 @@ export const NORMAL_JOURNAL_TEXT = {
   financialSources: 'Muhasebeye ulaşan masraf ve virmanlar',
   creditSources: 'Onaylanmış gerçek kredi hareketleri',
   expenseSource: 'Masraf ödemesi',
+  receiptSource: 'Banka tahsilatı',
+  sourceWaiting: 'bekliyor',
+  sourceDrafted: 'taslağı var',
+  sourceDraftedHelp: 'Bu belge için zaten taslak var. Yalnız bir taslak fişe dönüşebilir; yenisini hazırlamadan önce mevcut taslağa bakın.',
   transferSource: 'Aynı para biriminde virman',
   exchangeSource: 'Döviz bozdurma — defter değeri onayı bekliyor',
   approvedExchangeSource: 'Döviz bozdurma — onaylı defter değeri',
@@ -398,3 +402,17 @@ export const ACCOUNT_PLAN_ACTIVATED_AT = 'Etkinleşme zamanı'
 export const ACCOUNT_PLAN_ACCOUNT_COUNT = 'Hesap sayısı'
 export const ACCOUNT_PLAN_UNKNOWN = 'Belirtilmemiş'
 export const ACCOUNT_PLAN_SHOWING = (shown: number, total: number) => `${total} hesaptan ${shown} tanesi gösteriliyor.`
+
+const FINANCE_WAITING: Record<string, string> = {
+  mapping_pending: 'Bekliyor: bu kaynağın kasa, banka, cari ya da masraf hesabı etkin eşlemede yok. Eşleme tamamlanınca taslak hazırlanabilir.',
+  mapping_unavailable: 'Bekliyor: kaynağın tarihinde geçerli, etkin bir hesap eşlemesi yok.',
+  mapping_accounts_not_distinct: 'Bekliyor: borç ve alacak için aynı hesap seçilmiş. Eşlemeyi düzeltin.',
+  finance_source_not_eligible: 'Bekliyor: bu kaynak türü ya da durumu için onaylı muhasebe kuralı yok.',
+  finance_tl_pending: 'Bekliyor: kaynağın belgeli TL tutarı yok; tutar tahmin edilmez.',
+  credit_interest_accrual_pending: 'Bekliyor: faizin tahakkuku kapatılıp kapatılmadığı belli değil.',
+  credit_non_cash_pending: 'Bekliyor: nakit olmayan kredi hareketi için kural yok.',
+  credit_opening_not_posted: 'Bekliyor: kredi açılış kaydı fiş üretmez.',
+}
+/** A reason this client does not know is still shown as waiting, never as ready. */
+export const financeWaitingText = (reason: string | undefined): string =>
+  reason !== undefined && Object.hasOwn(FINANCE_WAITING, reason) ? FINANCE_WAITING[reason] : NORMAL_JOURNAL_TEXT.bindingUnavailable

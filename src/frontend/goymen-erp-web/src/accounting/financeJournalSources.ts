@@ -7,6 +7,8 @@ export type FinanceJournalSource = {
   currencyId: string; amount: string; ownerProfileId: string; ownerProfileVersion: string
   occurredOn: string; recordedAtUtc: string; receivedAtUtc: string; status: 'Received'
   mappingStatus: 'BindingAvailable' | 'BindingUnavailable'; preparationVersion: string | null
+  /** Why no draft can be prepared yet, and whether one already waits; both are absent when they say nothing. */
+  waitingReason?: string; hasDraft?: true
   cashExchange?: { transferId: string; bookValueId: string | null; sourceCurrencyId: string; sourceAmount: string
     targetCurrencyId: string; targetAmount: string; sourceBookValueTl: string | null
     postingState: 'SourceBookValuePending' | 'TargetBookValueUnavailable' | 'ApprovedSourceBookValue'; targetFunctionalValueTl?: string }
@@ -26,9 +28,10 @@ export function decodeFinanceJournalSources(value: unknown, company: string): Fi
   if (!record(value) || Object.keys(value).sort().join(',') !== 'companyId,items' || value.companyId !== company || !guid(company) || !Array.isArray(value.items)) return null
   const events = new Set<string>(), sources = new Set<string>()
   for (const item of value.items) {
-    if (!record(item) || Object.keys(item).sort().join(',') !== [...fields, ...('cashExchange' in item ? ['cashExchange'] : [])].sort().join(',')
+    if (!record(item) || Object.keys(item).sort().join(',') !== [...fields, ...['cashExchange', 'waitingReason', 'hasDraft'].filter(key => key in item)].sort().join(',')
       || !guid(item.eventId) || item.companyId !== company || !guid(item.sourceId) || !guid(item.currencyId)
-      || !['finance.expense-payment.recorded.v1', 'finance.cash-transfer.recorded.v1', 'finance.cash-exchange.recorded.v1', 'finance.cash-exchange.book-value-approved.v1'].includes(item.sourceKind as string)
+      || 'waitingReason' in item && (!text(item.waitingReason) || item.mappingStatus !== 'BindingUnavailable') || 'hasDraft' in item && item.hasDraft !== true
+      || !['finance.manual-receipt.recorded.v1', 'finance.expense-payment.recorded.v1', 'finance.cash-transfer.recorded.v1', 'finance.cash-exchange.recorded.v1', 'finance.cash-exchange.book-value-approved.v1'].includes(item.sourceKind as string)
       || !text(item.sourceVersion, 19) || !/^[1-9][0-9]*$/.test(item.sourceVersion)
       || !text(item.amount) || !/^[0-9]+(?:\.[0-9]+)?$/.test(item.amount) || !/[1-9]/.test(item.amount)
       || !text(item.ownerProfileId) || !text(item.ownerProfileVersion) || typeof item.occurredOn !== 'string' || !isDateOnly(item.occurredOn)

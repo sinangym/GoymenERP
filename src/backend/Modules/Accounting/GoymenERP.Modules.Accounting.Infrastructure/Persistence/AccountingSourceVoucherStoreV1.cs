@@ -58,7 +58,8 @@ public sealed partial class AccountingSourceVoucherStoreV1(AccountingDbContext d
         var companyId = Company();
         var rows = await db.SourceDocumentAdmissions.AsNoTracking()
             .Where(x => x.CompanyId == companyId && x.Status == (int)AccountingSourceDocumentAdmissionStatusV1.Waiting)
-            .OrderBy(x => x.FirstAttemptedAtUtc).ThenBy(x => x.SourceDocumentId).ToListAsync(cancellationToken);
+            .OrderBy(x => x.FirstAttemptedAtUtc).ThenBy(x => x.SourceDocumentId)
+            .Take(AccountingSourceVoucherListV1.MaximumWaiting + 1).ToListAsync(cancellationToken);
         RequireCompany(companyId);
         return rows.Select(x => new AccountingWaitingSourceDocumentViewV1(x.SourceDocumentId, x.DocumentKind, x.InvoiceId, x.FinalizedVersion,
             x.ReasonCode, x.AttemptCount, x.FirstAttemptedAtUtc, x.LastAttemptedAtUtc)).ToArray();

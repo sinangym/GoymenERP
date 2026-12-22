@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { CogsMappingPage } from './CogsMappingPage'
+import { decodePostingMappingWorkspace } from './postingMappingApi'
 import { POSTING_MAPPING_TEXT as T } from './postingMappingText'
 import { isVatRate, missingMappings, parentAccountWarnings, type MappingDraftRow } from './postingMappingRows'
 import fullSet from './postingMappingFullSet.fixture.json'
@@ -159,5 +160,54 @@ describe('mappings the waiting documents ask for', () => {
     expect(text('mapping_pending', 'sales-invoice', ['receivable', 'revenue', 'vat-output'].map(mappingKey => row({ mappingKey })))).toEqual([`Satış: ${T.missingSelector}`])
     expect(text('withholding_counter_pending', 'sales-invoice', [row({ mappingKey: 'withholding-receivable' })])).toEqual([`Satış: ${T.missingRetry}`])
     expect(text('return_residue_pending', 'sales-return-invoice', [])).toEqual([])
+  })
+})
+
+describe('finance mapping rows', () => {
+  const cashId = 'e0419000-0000-4000-8000-0000000000c1'; const itemId = 'e0419000-0000-4000-8000-0000000000e1'
+  const cash = { account: { id: cashId, companyId: state.company, currencyId: accountId('120'), displayName: 'SENTETIK Merkez kasa', status: 'Approved', isActive: true,
+    rejectionReason: null, pendingChange: null, version: '1' }, isOwnProposal: false, isOwnPendingChange: false }
+  const finance = () => within(screen.getByRole('group', { name: T.addFinance }))
+  const pick = (label: string, value: string) => fireEvent.change(finance().getByLabelText(label), { target: { value } })
+  const kind = (text: string) => pick(T.financeKind, (finance().getByRole('option', { name: text }) as HTMLOptionElement).value)
+  const add = () => finance().getByRole('button', { name: T.addFinanceButton }) as HTMLButtonElement
+  function serveFinance(space: () => unknown, lists: Record<string, () => Response>) {
+    const writes: { rows: MappingDraftRow[] }[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === 'POST') { writes.push(JSON.parse(init.body as string)); return json({}, 503) }
+      const list = Object.entries(lists).find(([path]) => url.endsWith(path))
+      return list ? list[1]() : url.endsWith('/source-vouchers') ? none() : json(space()) }))
+    return writes
+  }
+  it('maps one named cash account and one named expense item, and sends their exact ids', async () => {
+    const writes = serveFinance(workspace, { '/finance/cash-accounts': () => json({ companyId: state.company, items: [cash] }),
+      '/expense-items': () => json({ companyId: state.company, items: [{ id: itemId, code: 'KIRA', displayName: 'SENTETIK Kira' }] }) })
+    mount(); await screen.findByRole('group', { name: T.addFinance })
+    kind('Kasa ve banka · Kasa'); await finance().findByRole('option', { name: 'SENTETIK Merkez kasa' })
+    pick(T.account, accountId('120')); expect(add().disabled).toBe(true)
+    pick(T.financeTarget, cashId); fireEvent.click(add())
+    expect((await screen.findByRole('table', { name: T.invoiceRows })).textContent).toContain('SENTETIK Merkez kasa')
+    kind('Kasa ve banka · Kasa'); await finance().findByRole('option', { name: 'SENTETIK Merkez kasa' }); pick(T.financeTarget, cashId); pick(T.account, accountId('600'))
+    expect(finance().getByRole('alert').textContent).toBe(T.duplicate); expect(add().disabled).toBe(true)
+    kind('Masraf kalemi · Gider'); await finance().findByRole('option', { name: 'SENTETIK Kira' }); pick(T.financeTarget, itemId); pick(T.account, accountId('600')); fireEvent.click(add())
+    kind('Cari ödeme · Cari'); expect(finance().queryByLabelText(T.financeTarget)).toBeNull(); pick(T.account, accountId('320')); fireEvent.click(add())
+    fireEvent.change(screen.getByLabelText(T.effective), { target: { value: '2026-11-01' } }); fireEvent.click(submit())
+    await waitFor(() => expect(writes).toHaveLength(1))
+    const empty = { itemType: null, linePurpose: null, isExport: null, vatRateCode: null }
+    expect(writes[0].rows).toEqual([{ purpose: 'treasury', mappingKey: 'cash', accountId: accountId('120'), ...empty, treasuryAccountId: cashId },
+      { purpose: 'expense-item', mappingKey: 'expense', accountId: accountId('600'), ...empty, expenseItemId: itemId },
+      { purpose: 'party-payment', mappingKey: 'party', accountId: accountId('320'), ...empty }])
+  })
+  it('cannot add a cash row while the cash accounts cannot be read and keeps an existing one with its short reference', async () => {
+    serveFinance(() => withActive([row({ purpose: 'treasury', mappingKey: 'cash', treasuryAccountId: cashId })]), { '/finance/cash-accounts': () => json({}, 403) })
+    mount(); expect((await screen.findByRole('table', { name: T.invoiceRows })).textContent).toContain(T.treasuryRef('e0419000'))
+    kind('Kasa ve banka · Kasa'); pick(T.account, accountId('120'))
+    expect((await finance().findByRole('alert')).textContent).toBe(T.targetsUnavailable); expect(add().disabled).toBe(true)
+  })
+  it('refuses a workspace whose finance row is general, mixed or half named', async () => {
+    const read = (patch: Record<string, unknown>) => decodePostingMappingWorkspace(withActive([{ ...row({ mappingKey: 'cash' }), purpose: 'treasury', treasuryAccountId: cashId, ...patch }]), state.company)
+    expect(read({})).not.toBeNull()
+    for (const patch of [{ treasuryAccountId: undefined }, { treasuryAccountId: null }, { itemType: 'Steel' }, { expenseItemId: itemId }, { costCenterDepartmentId: itemId },
+      { purpose: 'sales-invoice', mappingKey: 'receivable' }, { purpose: 'party-payment', mappingKey: 'party' }, { mappingKey: 'party' }]) expect(read(patch)).toBeNull()
   })
 })

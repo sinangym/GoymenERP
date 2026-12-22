@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { financeWaitingText, NORMAL_JOURNAL_TEXT } from './accountingText'
 import { decodeFinanceJournalSources, fetchFinanceJournalSources } from './financeJournalSources'
 const company = 'a0000000-0000-4000-8000-000000000001'
 export function financeSourcesBody() {
@@ -26,6 +27,16 @@ describe('immutable received Finance source list', () => {
     if (change === 'binding') body.items[0].mappingStatus = 'BindingAvailable'
     if (change === 'status') body.items[0].status = 'Posted'
     expect(decodeFinanceJournalSources(body, company)).toBeNull()
+  })
+  it('keeps why a source waits and that a draft exists, and refuses a reason on a ready source', () => {
+    const [item] = financeSourcesBody().items; const read = (patch: Record<string, unknown>) =>
+      decodeFinanceJournalSources({ companyId: company, items: [{ ...item, ...patch }] }, company)?.items[0]
+    expect(read({ waitingReason: 'mapping_pending', hasDraft: true })).toMatchObject({ waitingReason: 'mapping_pending', hasDraft: true })
+    expect(read({ sourceKind: 'finance.manual-receipt.recorded.v1' })?.sourceKind).toBe('finance.manual-receipt.recorded.v1')
+    for (const patch of [{ waitingReason: '' }, { waitingReason: null }, { hasDraft: false },
+      { waitingReason: 'mapping_pending', mappingStatus: 'BindingAvailable', preparationVersion: 'A'.repeat(64) }]) expect(read(patch)).toBeUndefined()
+    expect(financeWaitingText('mapping_pending')).toMatch(/^Bekliyor: /)
+    expect(financeWaitingText('a_new_reason')).toBe(NORMAL_JOURNAL_TEXT.bindingUnavailable)
   })
   it.each([401, 403, 404, 409, 503])('preserves HTTP %s instead of an empty success', async status => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{}', { status })))

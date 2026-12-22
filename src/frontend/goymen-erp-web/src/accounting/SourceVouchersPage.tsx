@@ -54,7 +54,7 @@ function Page({ namespace, mode }: { readonly namespace: string | null; readonly
             <td><button type="button" disabled={frozen} onClick={() => { setSelected(item.id); setOutcome(null); setAttempt(null) }}>{T.select}</button></td></tr>)}</tbody>
         </table></div>}
         <section aria-labelledby="source-voucher-waiting-title"><h2 id="source-voucher-waiting-title">{T.waitingTitle}</h2>
-          {state.data.waiting.length === 0 ? <p>{T.waitingEmpty}</p> : <><p>{T.waitingNote}</p><div className={styles.tableWrap}>
+          {state.data.waiting.length === 0 ? <p>{T.waitingEmpty}</p> : <><p>{T.waitingNote}</p>{state.data.hasMoreWaiting ? <p role="note">{T.waitingMore(state.data.waiting.length)}</p> : null}<div className={styles.tableWrap}>
             <table aria-labelledby="source-voucher-waiting-title" className={styles.table}><thead><tr><th scope="col">{T.source}</th><th scope="col">{T.waitingRecord}</th>
               <th scope="col">{T.waitingReason}</th><th scope="col">{T.waitingSince}</th><th scope="col">{T.waitingLast}</th></tr></thead>
               <tbody>{state.data.waiting.map(item => <tr key={item.sourceDocumentId}><td>{sourceVoucherKindLabel(item.documentKind)}</td>

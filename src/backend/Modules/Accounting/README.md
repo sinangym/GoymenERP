@@ -534,6 +534,10 @@ mapping rows, a nullable `PartyId` with `EmployeeId` to the voucher drafts, and 
 A cash, bank or expense row without its exact account or item cannot be stored. Up is DDL only. Down refuses before any drop while a finance
 mapping row, a finance document, frozen waiting content or a received bank receipt exists; an empty store and invoice mappings roll back freely.
 
+The received-source list answers `waitingReason` for a source without a rule and `hasDraft` while a draft waits for it; both are absent otherwise.
+The voucher list shows at most 200 waiting documents, oldest first, and answers `hasMoreWaiting` when others exist.
+
+
 ### FIN-S14: actual exchange carrying value and exact journal components
 
 - `finance.cash-exchange.recorded.v1` and `finance.cash-exchange.book-value-approved.v1` enter the same immutable

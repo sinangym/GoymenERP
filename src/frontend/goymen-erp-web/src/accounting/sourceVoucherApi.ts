@@ -23,7 +23,9 @@ export interface WaitingSourceDocument {
   readonly sourceDocumentId: string; readonly documentKind: string; readonly invoiceId: string; readonly finalizedVersion: number
   readonly reasonCode: string; readonly attemptCount: number; readonly firstAttemptedAtUtc: string; readonly lastAttemptedAtUtc: string
 }
-export interface SourceVoucherList { readonly items: readonly SourceVoucher[]; readonly waiting: readonly WaitingSourceDocument[] }
+export interface SourceVoucherList { readonly items: readonly SourceVoucher[]; readonly waiting: readonly WaitingSourceDocument[]
+  /** The server cut the waiting list; older documents are shown first. */
+  readonly hasMoreWaiting?: true }
 /** Kinds this client explains. A kind the server adds later stays readable, is named as unknown and is never decided here. */
 export const SOURCE_VOUCHER_KINDS = ['sales-invoice', 'purchase-invoice', 'sales-return-invoice', 'customer-instrument', 'given-instrument',
   'party-offset', 'party-offset-reversal'] as const
@@ -44,6 +46,7 @@ const base = `${ACCOUNTING_BASE}/source-vouchers`
 // OpenAPI: AccountingSourceVoucherListV1, AccountingSourceVoucherViewV1 (cancellationId, reversalProposal not in `required`),
 // AccountingSourceVoucherLineViewV1 (accountCode, accountName not in `required`).
 const LIST_KEYS = ['companyId', 'items', 'waiting'] as const
+const LIST_OPTIONAL_KEYS = ['hasMoreWaiting'] as const
 const WAITING_KEYS = ['sourceDocumentId', 'documentKind', 'invoiceId', 'finalizedVersion', 'reasonCode', 'attemptCount',
   'firstAttemptedAtUtc', 'lastAttemptedAtUtc'] as const
 const VOUCHER_KEYS = ['id', 'companyId', 'documentKind', 'sourceDocumentId', 'invoiceId', 'finalizedVersion', 'sourceActorId', 'partyId',
@@ -128,12 +131,12 @@ export async function fetchSourceVouchers(company: string, signal?: AbortSignal)
     const response = await fetch(base, { headers: { ...devHeaders(), 'X-Company-Id': company }, signal })
     const body: unknown = await response.json().catch(() => null)
     if (response.status !== 200) return { type: 'http', status: response.status, body }
-    if (!rec(body) || !exactKeys(body, LIST_KEYS) || typeof body.companyId !== 'string' || body.companyId.toLowerCase() !== company.toLowerCase() || !Array.isArray(body.items)
+    if (!rec(body) || !exactKeys(body, LIST_KEYS, LIST_OPTIONAL_KEYS) || 'hasMoreWaiting' in body && body.hasMoreWaiting !== true || typeof body.companyId !== 'string' || body.companyId.toLowerCase() !== company.toLowerCase() || !Array.isArray(body.items)
       || !Array.isArray(body.waiting) || !body.waiting.every(isWaiting)
       || new Set(body.waiting.map(item => item.sourceDocumentId.toLowerCase())).size !== body.waiting.length) return { type: 'malformed' }
     const items = body.items.map(item => decodeSourceVoucher(item, company))
     if (items.some(item => item === null) || new Set(items.map(item => item?.id.toLowerCase())).size !== items.length) return { type: 'malformed' }
-    return { type: 'ok-single', data: { items: items as SourceVoucher[], waiting: body.waiting } }
+    return { type: 'ok-single', data: { items: items as SourceVoucher[], waiting: body.waiting, ...'hasMoreWaiting' in body ? { hasMoreWaiting: true as const } : {} } }
   } catch { return signal?.aborted ? { type: 'fence-stale' } : navigator.onLine ? { type: 'network-error' } : { type: 'offline' } }
 }
 

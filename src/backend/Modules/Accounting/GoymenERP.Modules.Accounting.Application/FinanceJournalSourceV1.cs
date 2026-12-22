@@ -8,7 +8,10 @@ public sealed record FinanceJournalSourceViewV1(Guid EventId, Guid CompanyId, Gu
     string SourceVersion, Guid CurrencyId, string Amount, string OwnerProfileId, string OwnerProfileVersion,
     DateOnly OccurredOn, DateTimeOffset RecordedAtUtc, DateTimeOffset ReceivedAtUtc, string Status,
     string MappingStatus, string? PreparationVersion,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] FinanceCashExchangeValueV1? CashExchange = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] FinanceCashExchangeValueV1? CashExchange = null,
+    // AG-078: why no draft can be prepared yet, and whether one already waits for this source. Both are absent when they say nothing.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? WaitingReason = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool HasDraft = false);
 public sealed record FinanceCashExchangeValueV1(Guid TransferId, Guid? BookValueId, Guid SourceCurrencyId, string SourceAmount,
     Guid TargetCurrencyId, string TargetAmount, string? SourceBookValueTl, string PostingState,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TargetFunctionalValueTl = null);

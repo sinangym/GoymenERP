@@ -21,6 +21,7 @@ export const SOURCE_VOUCHER_TEXT = {
   reversalPeriodRefused: 'Seçilen dönem açık değil veya muhasebe tarihini kapsamıyor. Dönem listesini yeniden okuyup seçiminizi düzeltin.',
   unknown: 'İşlemin sonucu doğrulanamadı. Aynı komut yeniden gönderilmeden yeni onay başlatılamaz.', resend: 'Aynı komutu yeniden gönder',
   done: 'Fiş onaylandı.', waitingTitle: 'Fişi bekleyen belgeler', waitingEmpty: 'Fişi bekleyen belge yok.',
+  waitingMore: (count: number) => `Yalnız en eski ${count} belge gösteriliyor; bekleyen başka belgeler de var.`,
   waitingNote: 'Bu belgeler için henüz fiş yok. Hiçbir hesap veya tutar tahmin edilmez; eksik tamamlanınca belge yeniden işlenir.',
   waitingReason: 'Neden bekliyor', waitingSince: 'İlk deneme', waitingLast: 'Son deneme', waitingRecord: 'Kayıt', waitingUnknown: 'Tanınmayan bekleme nedeni',
   waitingReasons: {

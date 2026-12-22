@@ -26,7 +26,9 @@ public sealed partial class AccountingSourceVoucherServiceV1(IAccountingSourceVo
         catch (SettingsPrerequisiteException) { return new(AccountingApiStatus.Unavailable, null, false, null); }
         if (!await Allowed(permission, companyId, actor, actorText, cancellationToken)) return Denied<AccountingSourceVoucherListV1>();
         if (items.Any(x => x.CompanyId != companyId)) return Denied<AccountingSourceVoucherListV1>();
-        return new(AccountingApiStatus.Ok, new(companyId, items, waiting), false, null);
+        return new(AccountingApiStatus.Ok, new(companyId, items,
+            [.. waiting.Take(AccountingSourceVoucherListV1.MaximumWaiting)]) { HasMoreWaiting = waiting.Count > AccountingSourceVoucherListV1.MaximumWaiting },
+            false, null);
     }
 
     public Task<AccountingApiResult<AccountingSourceVoucherViewV1>> ApproveAsync(Guid id, long version,

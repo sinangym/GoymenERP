@@ -14,7 +14,7 @@ namespace GoymenERP.Modules.Accounting.Infrastructure.Persistence;
 public sealed class FinanceJournalSourceStoreV1(AccountingDbContext db, ICompanyContext company,
     IApprovedNormalJournalSourceKindCatalogV1 kinds, IApprovedNormalJournalSourceBindingCatalogV1 bindings,
     IAuditEventCollector audit, TimeProvider clock, IAuditTransactionWriterV1? auditOwner = null,
-    IFinanceCashExchangeJournalSourceProviderV1? exchanges = null) : IFinanceJournalSourceStoreV1
+    IFinanceCashExchangeJournalSourceProviderV1? exchanges = null, FinanceNormalJournalRuleResolverV1? rules = null) : IFinanceJournalSourceStoreV1
 {
     private static readonly JsonSerializerOptions Json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
     public async Task AcceptAsync(WorkInboxEventV1 envelope, CancellationToken cancellationToken)
@@ -68,6 +68,9 @@ public sealed class FinanceJournalSourceStoreV1(AccountingDbContext db, ICompany
         Fence(companyId);
         var rows = await db.FinanceJournalSources.AsNoTracking().OrderByDescending(x => x.RecordedAtUtc).ThenBy(x => x.Id).ToListAsync(cancellationToken);
         Fence(companyId);
+        var drafted = (await db.NormalJournalDrafts.AsNoTracking().Where(x => x.Status == (int)NormalJournalDraftStatusV1.Draft
+            && db.FinanceJournalSources.Any(source => source.SourceId == x.SourceId)).Select(x => x.SourceId).Distinct().ToListAsync(cancellationToken)).ToHashSet();
+        Fence(companyId);
         var answer = new List<FinanceJournalSourceViewV1>(rows.Count);
         foreach (var row in rows)
         {
@@ -77,7 +80,9 @@ public sealed class FinanceJournalSourceStoreV1(AccountingDbContext db, ICompany
                     ? await exchanges.ResolveAsync(companyId, row.SourceId, cancellationToken) : null;
                 Fence(companyId);
                 var exchangePreparation = NormalJournalDraftSourcePreparationV1.TryCreate(companyId, row.SourceId, exchangeSource);
-                answer.Add(View(row, exchangePreparation?.PreparationVersion));
+                answer.Add(View(row, exchangePreparation?.PreparationVersion,
+                    exchangePreparation is null && row.SourceKind == NormalJournalSourceKindsV1.ApprovedCashExchangeBookValue
+                        ? await ReasonAsync(row, cancellationToken) : null, drafted.Contains(row.SourceId)));
                 continue;
             }
             var kind = await kinds.ResolveKindAsync(companyId, row.SourceId, cancellationToken);
@@ -87,9 +92,19 @@ public sealed class FinanceJournalSourceStoreV1(AccountingDbContext db, ICompany
             Fence(companyId);
             var preparation = rule is null ? null : NormalJournalDraftSourcePreparationV1.TryCreate(companyId, row.SourceId,
                 new NormalJournalDraftServerSourceV1(rule, row.CurrencyId, row.SourceVersion, row.OwnerProfileId, row.OwnerProfileVersion, row.AmountText));
-            answer.Add(View(row, preparation?.PreparationVersion));
+            answer.Add(View(row, preparation?.PreparationVersion, preparation is null ? await ReasonAsync(row, cancellationToken) : null,
+                drafted.Contains(row.SourceId)));
         }
         return answer;
+    }
+
+    private async Task<string?> ReasonAsync(FinanceJournalSourceRow row, CancellationToken cancellationToken)
+    {
+        if (rules is null) return null;
+        var answer = await rules.AnswerAsync(row.CompanyId, row.SourceId, row.SourceKind, row.SourceVersion, row.OwnerProfileId,
+            row.OwnerProfileVersion, row.CurrencyId, cancellationToken);
+        Fence(row.CompanyId);
+        return answer.WaitingReason ?? FinanceNormalJournalWaitingReasonsV1.SourceNotEligible;
     }
 
     private void Fence(Guid companyId)
@@ -97,8 +112,8 @@ public sealed class FinanceJournalSourceStoreV1(AccountingDbContext db, ICompany
         if (!company.IsResolved || companyId == Guid.Empty || company.CompanyId != companyId)
             throw new InvalidOperationException("Finans muhasebe kaynağının şirket bağlamı değişti.");
     }
-    private static FinanceJournalSourceViewV1 View(FinanceJournalSourceRow row, string? preparation) => new FinanceJournalSourceViewV1(row.Id, row.CompanyId,
+    private static FinanceJournalSourceViewV1 View(FinanceJournalSourceRow row, string? preparation, string? waitingReason = null, bool hasDraft = false) => new FinanceJournalSourceViewV1(row.Id, row.CompanyId,
         row.SourceId, row.SourceKind, row.SourceVersion, row.CurrencyId, row.AmountText, row.OwnerProfileId, row.OwnerProfileVersion,
         row.OccurredOn, row.RecordedAtUtc, row.ReceivedAtUtc, "Received", preparation is null ? "BindingUnavailable" : "BindingAvailable", preparation,
-        FinanceJournalSourceReaderV1.ReadStoredExchange(row));
+        FinanceJournalSourceReaderV1.ReadStoredExchange(row), waitingReason, hasDraft);
 }

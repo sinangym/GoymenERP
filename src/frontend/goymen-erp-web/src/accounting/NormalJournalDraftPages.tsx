@@ -26,6 +26,7 @@ import {
   NORMAL_JOURNAL_PERIOD_CODES,
   NORMAL_JOURNAL_TEXT as T,
   accountLabel,
+  financeWaitingText,
   normalDraftSavedText,
   normalJournalApprovalFailureText,
   normalJournalCreateFailureText,
@@ -39,11 +40,13 @@ const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const newId = () => crypto.randomUUID()
 type LineForm = { readonly accountId: string; readonly side: NormalJournalSide; readonly amount: string }
 
-type SourceChoice = { id: string; sourceNumber: string; occurredOn: string; stage: string; amount?: string; mappingStatus?: string }
+type SourceChoice = { id: string; sourceNumber: string; occurredOn: string; stage: string; amount?: string; mappingStatus?: string
+  waitingReason?: string; hasDraft?: true }
 type SourceChoices = { companyId: string; items: readonly SourceChoice[]; nextCursor: string | null }
 function sourceLabel(source: SourceChoice): string {
   const number = GUID.test(source.sourceNumber) ? normalSourceRefText(source.id) : source.sourceNumber
-  return `${number} - ${source.occurredOn}${source.amount === undefined ? '' : ` - ${source.amount}`}`
+  return `${number} - ${source.occurredOn}${source.amount === undefined ? '' : ` - ${source.amount}`}${source.hasDraft ? ` - ${T.sourceDrafted}`
+    : source.mappingStatus === 'BindingUnavailable' ? ` - ${T.sourceWaiting}` : ''}`
 }
 
 export function NormalJournalDraftCreatePage() {
@@ -114,10 +117,12 @@ function NormalJournalDraftCreate({ namespace, attemptOwner }: { readonly namesp
         const received = answer.data
         return { type: 'ok-single' as const, data: { companyId: received.companyId, nextCursor: null,
           items: received.items.map(item => ({ id: item.sourceId, sourceNumber: `${item.sourceKind === 'finance.expense-payment.recorded.v1' ? T.expenseSource
+            : item.sourceKind === 'finance.manual-receipt.recorded.v1' ? T.receiptSource
             : item.sourceKind === 'finance.cash-transfer.recorded.v1' ? T.transferSource
               : item.cashExchange?.postingState === 'TargetBookValueUnavailable' ? T.targetBookValueUnavailable
                 : item.cashExchange?.postingState === 'ApprovedSourceBookValue' ? T.approvedExchangeSource : T.exchangeSource} (${normalSourceRefText(item.sourceId)})`,
-            occurredOn: item.occurredOn, stage: 'Recorded', amount: item.amount, mappingStatus: item.mappingStatus })) } }
+            occurredOn: item.occurredOn, stage: 'Recorded', amount: item.amount, mappingStatus: item.mappingStatus,
+            ...item.waitingReason === undefined ? {} : { waitingReason: item.waitingReason }, ...item.hasDraft ? { hasDraft: true as const } : {} })) } }
       }
       return answer.type === 'ok' ? { type: 'malformed' } : answer
     },
@@ -232,7 +237,8 @@ function NormalJournalDraftCreate({ namespace, attemptOwner }: { readonly namesp
       {sourceListState.kind === 'ready' && authorizedSources.length === 0 ? <p role="status" className={styles.help}>{T.sourcesEmpty}</p> : null}
       {sourceMode === 'financial' ? <p className={styles.help}>{T.receivedSourceHelp}</p> : null}
       {selectedSource?.amount ? <p className={styles.help}>{T.sourceAmount}: {selectedSource.amount}</p> : null}
-      {selectedSource?.mappingStatus === 'BindingUnavailable' || selectedSource?.mappingStatus === 'MappingMissing' || selectedSource?.mappingStatus === 'MappingDetailsPending' ? <p role="alert" className={styles.noticeWarn}>{T.bindingUnavailable}</p> : null}
+      {selectedSource?.mappingStatus === 'BindingUnavailable' || selectedSource?.mappingStatus === 'MappingMissing' || selectedSource?.mappingStatus === 'MappingDetailsPending' ? <p role="alert" className={styles.noticeWarn}>{financeWaitingText(selectedSource.waitingReason)}</p> : null}
+      {selectedSource?.hasDraft ? <p role="note" className={styles.noticeWarn}>{T.sourceDraftedHelp}</p> : null}
       {sourceIsValid && preparationQuery.isPending ? <StateBlock state={{ kind: 'initial-loading' }} subject={T.preparationSubject} /> : null}
       {sourceIsValid && preparationQuery.data !== undefined && preparationQuery.data.type !== 'ok-single'
         ? <p role="alert" className={styles.error}>{T.preparationUnreadable}</p> : null}

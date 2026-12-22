@@ -163,6 +163,14 @@ public sealed partial class AccountingSourceVoucherTests
         Assert.Equal(AccountingApiStatus.Ok, answer.Status);
         Assert.Empty(answer.Resource!.Items);
         Assert.Same(waiting, Assert.Single(answer.Resource.Waiting));
+        Assert.False(answer.Resource.HasMoreWaiting);
+        Assert.DoesNotContain("hasMoreWaiting", System.Text.Json.JsonSerializer.Serialize(answer.Resource, System.Text.Json.JsonSerializerOptions.Web), StringComparison.Ordinal);
+
+        // The store reads one more than it shows; the cut is told, never hidden.
+        fixture.Store.Waiting = [.. Enumerable.Range(0, AccountingSourceVoucherListV1.MaximumWaiting + 1).Select(_ => waiting with { SourceDocumentId = Guid.NewGuid() })];
+        var cut = (await fixture.Service.ListAsync()).Resource!;
+        Assert.True(cut.HasMoreWaiting);
+        Assert.Equal(fixture.Store.Waiting.Take(AccountingSourceVoucherListV1.MaximumWaiting), cut.Waiting);
     }
 
     private sealed class Fixture

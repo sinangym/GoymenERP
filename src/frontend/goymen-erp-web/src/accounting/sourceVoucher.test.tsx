@@ -40,6 +40,12 @@ describe('documents waiting for a voucher', () => {
       expect(screen.queryByRole('button', { name: 'Fişi aç' })).toBeNull()
     })
   it('says so when nothing waits', async () => { answer([]); mount(); expect(await screen.findByText('Fişi bekleyen belge yok.')).toBeTruthy() })
+  it('tells that more documents wait than the list shows', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => json({ companyId: state.company, items: [], waiting: [waiting('mapping_pending')], hasMoreWaiting: true }))); mount()
+    expect(await screen.findByText('Yalnız en eski 1 belge gösteriliyor; bekleyen başka belgeler de var.')).toBeTruthy()
+    vi.stubGlobal('fetch', vi.fn(async () => json({ companyId: state.company, items: [], waiting: [], hasMoreWaiting: false })))
+    expect((await fetchSourceVouchers(state.company)).type).toBe('malformed')
+  })
   it('refuses a missing, incomplete or repeated waiting list instead of showing an empty one', async () => {
     const { reasonCode: _reason, ...partial } = waiting('mapping_pending')
     for (const list of [undefined, null, [partial], [{ ...waiting('mapping_pending'), extra: 1 }], [{ ...waiting('mapping_pending'), attemptCount: 0 }],

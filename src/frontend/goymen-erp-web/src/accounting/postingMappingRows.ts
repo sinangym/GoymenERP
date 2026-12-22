@@ -26,8 +26,9 @@ export const selectorsOf = (operation: MappingOperation, key: string) => ({
 /** The exact text the invoice events carry: no trailing zero, no comma. */
 export const isVatRate = (value: string) => /^(0|[1-9][0-9]?|100)$|^(0|[1-9][0-9]?)\.[0-9]*[1-9]$/.test(value)
 
-export const rowKey = (row: Pick<MappingDraftRow, 'purpose' | 'mappingKey' | 'itemType' | 'linePurpose' | 'isExport' | 'vatRateCode'>) =>
-  JSON.stringify([row.purpose, row.mappingKey, row.itemType, row.linePurpose, row.isExport, row.vatRateCode])
+export const rowKey = (row: Omit<MappingDraftRow, 'accountId'>) =>
+  JSON.stringify([row.purpose, row.mappingKey, row.itemType, row.linePurpose, row.isExport, row.vatRateCode,
+    row.treasuryAccountId ?? null, row.expenseItemId ?? null, row.costCenterDepartmentId ?? null])
 export const cogsRow = (mappingKey: string, accountId: string): MappingDraftRow => ({ purpose: 'cost-of-goods-sold', mappingKey, accountId,
   itemType: null, linePurpose: null, isExport: null, vatRateCode: null })
 
@@ -42,8 +43,9 @@ export function applyEdits(active: readonly PostingMappingRow[], edits: MappingE
 const orRaw = (labels: Record<string, string>, value: string) => Object.hasOwn(labels, value) ? labels[value] : value
 export const operationLabel = (row: Pick<MappingDraftRow, 'purpose' | 'linePurpose'>) =>
   row.purpose === 'sales-invoice' && row.linePurpose === SALES_RETURN ? T.operations['sales-return'] : orRaw(T.purposes, row.purpose)
-export const purposeLabel = (row: Pick<MappingDraftRow, 'purpose' | 'linePurpose'>) =>
-  row.linePurpose === null || row.purpose === 'sales-invoice' && row.linePurpose === SALES_RETURN ? T.all : orRaw(T.linePurposes, row.linePurpose)
+export const purposeLabel = (row: Omit<MappingDraftRow, 'accountId'>) => row.treasuryAccountId !== undefined ? T.treasuryRef(row.treasuryAccountId.slice(0, 8))
+  : row.expenseItemId !== undefined ? T.expenseItemRef(row.expenseItemId.slice(0, 8), row.costCenterDepartmentId?.slice(0, 8))
+  : row.linePurpose === null || row.purpose === 'sales-invoice' && row.linePurpose === SALES_RETURN ? T.all : orRaw(T.linePurposes, row.linePurpose)
 export const itemTypeLabel = (value: string | null) => value === null ? T.all : orRaw(T.itemTypes, value)
 export const exportLabel = (value: boolean | null) => value === null ? T.all : value ? T.exportYes : T.exportNo
 

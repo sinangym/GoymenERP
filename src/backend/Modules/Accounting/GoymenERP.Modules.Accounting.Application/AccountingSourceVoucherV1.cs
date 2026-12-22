@@ -22,7 +22,13 @@ public sealed record AccountingSourceVoucherViewV1(Guid Id, Guid CompanyId, stri
 public sealed record AccountingSourceVoucherLineViewV1(int LineNumber, string MappingKey, int Side,
     Guid AccountId, string FunctionalAmount, int? SourceLineNumber, string? VatRateCode, string? AccountCode = null, string? AccountName = null);
 public sealed record AccountingSourceVoucherListV1(Guid CompanyId, IReadOnlyList<AccountingSourceVoucherViewV1> Items,
-    IReadOnlyList<AccountingWaitingSourceDocumentViewV1> Waiting);
+    IReadOnlyList<AccountingWaitingSourceDocumentViewV1> Waiting)
+{
+    /// <summary>The oldest documents a list shows at once; the store reads one more to know that others exist.</summary>
+    public const int MaximumWaiting = 200;
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool HasMoreWaiting { get; init; }
+}
 /// <summary>AG-078: a source document without a voucher yet. The reason code says what is missing; no amount is guessed here.</summary>
 public sealed record AccountingWaitingSourceDocumentViewV1(Guid SourceDocumentId, string DocumentKind, Guid InvoiceId,
     long FinalizedVersion, string ReasonCode, int AttemptCount, DateTimeOffset FirstAttemptedAtUtc, DateTimeOffset LastAttemptedAtUtc);
