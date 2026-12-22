@@ -76,6 +76,22 @@ public sealed class PurchaseSupplierReturnPendingTests
         };
     }
 
+    [Fact]
+    public void Candidates_are_the_billed_returned_goods_without_a_living_document()
+    {
+        var invoice = Invoice(5m);
+        var portion = Portion(Return(kg: 8m)); // Three of the eight belong to another invoice of the receipt.
+        var item = Assert.Single(PurchaseSupplierReturnPendingReadPort.Candidates(invoice, [portion], []));
+        Assert.Equal((invoice.Lines[0].Id, portion.SupplierReturnLineId, "5", "5"), (item.OriginalInvoiceLineId, item.SupplierReturnLineId, item.Quantity, item.QuantityKg));
+
+        Assert.Equal("3", Assert.Single(PurchaseSupplierReturnPendingReadPort.Candidates(invoice, [portion],
+            [Share(portion, Guid.NewGuid(), invoice, 2m)])).Quantity);
+        Assert.Empty(PurchaseSupplierReturnPendingReadPort.Candidates(invoice, [portion], [Share(portion, Guid.NewGuid(), invoice, 5m)]));
+        // Pieces without a recorded purchase quantity are shown, but nobody can bill a guess.
+        Assert.Null(Assert.Single(PurchaseSupplierReturnPendingReadPort.Candidates(invoice, [Portion(Return(kg: 2m), kilogram: false)], [])).Quantity);
+        Assert.Empty(PurchaseSupplierReturnPendingReadPort.Candidates(invoice, [Portion(Return(PurchaseSupplierReturnStatus.Recorded, 2m)) with { GoodsAcceptanceId = Guid.NewGuid() }], []));
+    }
+
     private static string Allocation(string pendingKg, params (Guid Event, Guid Invoice, Guid Line, string Kg)[] sources) => JsonSerializer.Serialize(new
     {
         Selection = new PurchaseSupplierReturnCostAllocationV1("v1", new(false, pendingKg, pendingKg),

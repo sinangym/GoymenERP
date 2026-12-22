@@ -694,7 +694,11 @@ Migration `20261222125825_AddGoodsReceiptOverdelivery` (pure DDL Up; existing ro
 
 The financial document of goods that already went back. Contract: `SUPPLIER_RETURN_INVOICE_CONTRACT_DRAFT.md`.
 
-- **No endpoint, permission or screen yet.**
+- **Commands.** `/api/v1/purchasing/supplier-return-invoices`: create, pricing, approval, differences, finalization, finance-admission,
+  cancellation; reads for the list, the document, the candidates and Finance's installments. Reading uses `purchasing.invoices.read`; the
+  names `purchasing.supplier-return-invoices.prepare`, `.approve` and `.finalize` are registered and granted to nobody. No screen yet.
+- **Finance.** The document is committed first, then offered through `IPurchaseSupplierReturnFinancePortV1`. The host does not bind that
+  port yet, so a finalised document waits as `FinancePending`.
 - **Amounts (Q-20261222-06, 22 December 2026).** `PurchaseSupplierReturnInvoiceCalculator` proportions the stored net, VAT and withholding
   of the original invoice line by quantity (two decimals or the invoice's own scale, half away from zero); the return that uses the line up
   takes the remainder. Nobody types an amount. Only the VAT that was not withheld is corrected (`vatToCorrect`).

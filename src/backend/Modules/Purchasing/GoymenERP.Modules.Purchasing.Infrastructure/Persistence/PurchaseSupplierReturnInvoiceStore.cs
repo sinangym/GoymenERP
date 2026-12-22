@@ -32,6 +32,21 @@ public sealed class PurchaseSupplierReturnInvoiceStore(PurchasingDbContext dbCon
         return row is null ? null : Read(row, company).Capture();
     }
 
+    public async Task<IReadOnlyList<PurchaseSupplierReturnInvoiceSnapshot>> ListAsync(Guid? originalInvoiceId,
+        PurchaseSupplierReturnInvoiceStatus? status, int skip, int take, CancellationToken cancellationToken = default)
+    {
+        var company = RequireCompany();
+        var query = dbContext.SupplierReturnInvoices.AsNoTracking();
+        if (originalInvoiceId is { } original) query = query.Where(row => row.OriginalInvoiceId == original);
+        if (status is { } wanted) query = query.Where(row => row.Status == (int)wanted);
+        var rows = await query.OrderByDescending(row => row.RecordedAtUtc).ThenBy(row => row.ReturnInvoiceId).Skip(skip).Take(take)
+            .ToArrayAsync(cancellationToken);
+        return rows.Select(row => Read(row, company).Capture()).ToArray();
+    }
+
+    public Task<IReadOnlyList<PurchaseSupplierReturnInvoiceCandidateV1>?> CandidatesAsync(Guid originalInvoiceId, CancellationToken cancellationToken = default) =>
+        PurchaseSupplierReturnPendingReadPort.ReadCandidatesAsync(dbContext, RequireCompany(), originalInvoiceId, cancellationToken);
+
     public async Task<PurchaseSupplierReturnInvoiceWriteResultV1?> FindAttemptAsync(string command, PurchasingWriteEnvelope envelope,
         string requestHash, CancellationToken cancellationToken = default)
     {

@@ -24,7 +24,8 @@ public sealed record PurchaseSupplierReturnInvoiceLine(Guid Id, int LineNo, Guid
 public sealed record PurchaseSupplierReturnInvoiceLineSelection(Guid Id, int LineNo, Guid OriginalInvoiceLineId,
     IReadOnlyList<PurchaseSupplierReturnInvoiceSource> Sources);
 
-/// <summary>The frozen facts of the original, Finance-accepted purchase invoice.</summary>
+/// <summary>The frozen facts of the original, Finance-accepted purchase invoice. <see cref="Version"/> is the finalised version Finance
+/// admitted, not the later acknowledgement: Finance refuses a return against any other version.</summary>
 public sealed record PurchaseSupplierReturnInvoiceOriginal(Guid InvoiceId, long Version, Guid AdmissionId, Guid SupplierPartyId,
     Guid CompanyAccountId, Guid CurrencyId, Guid FunctionalCurrencyId, int MoneyScale, int FunctionalScale, decimal? OfficialRate, DateOnly InvoiceDate);
 
@@ -55,6 +56,7 @@ public sealed class PurchaseSupplierReturnInvoice
     public const string AmountsStale = "purchasing_supplier_return_invoice_amounts_stale";
     public const string ReviewRequired = "purchasing_supplier_return_invoice_review_required";
     public const string OfficialMismatch = "purchasing_supplier_return_invoice_official_mismatch";
+    public const string FinanceRefused = "purchasing_supplier_return_invoice_finance_refused";
     public const int MaximumDifferences = 50;
     public const string MakerChecker = "purchasing_supplier_return_invoice_maker_checker";
 
@@ -102,7 +104,8 @@ public sealed class PurchaseSupplierReturnInvoice
     {
         ArgumentNullException.ThrowIfNull(original);
         ArgumentNullException.ThrowIfNull(selections);
-        if (original.Status != PurchaseIncomingInvoiceStatus.FinanceAccepted || original.AdmissionId is not { } admission)
+        if (original.Status != PurchaseIncomingInvoiceStatus.FinanceAccepted || original.AdmissionId is not { } admission
+            || original.FinalizedVersion is not { } admittedVersion)
             throw new PurchasingRuleException(OriginalNotAccepted, "İade faturası yalnız Finans'ın kabul ettiği alış faturasına bağlanır.");
         var lines = new List<PurchaseSupplierReturnInvoiceLine>();
         foreach (var selection in selections)
@@ -124,7 +127,7 @@ public sealed class PurchaseSupplierReturnInvoice
                 line.VatPercent, selection.Sources.Sum(source => source.Quantity), selection.Sources));
         }
 
-        return Create(id, original.CompanyId, new(original.Id, original.Version, admission, original.SupplierPartyId,
+        return Create(id, original.CompanyId, new(original.Id, admittedVersion, admission, original.SupplierPartyId,
             original.CompanyAccountId, original.CurrencyId, original.FunctionalCurrencyId, original.MoneyScale, original.FunctionalScale,
             original.OfficialRate, original.Source.InvoiceDate), lines, preparedBy, now);
     }

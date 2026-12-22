@@ -33,15 +33,16 @@ yer alır (veritabanında tekil).
 | `FinanceAcceptanceId` | Guid | = `ReturnInvoiceId`; Finans'ın tekillik anahtarı |
 | `OriginalInvoiceId`, `OriginalInvoiceVersion`, `OriginalAdmissionId` | Guid, long, Guid | Zorunlu; yalnız `FinanceAccepted` alış faturası |
 | `PartyId`, `CompanyAccountId`, `CurrencyId`, `FunctionalCurrencyId` | Guid | Orijinal faturadan kopya |
-| `Rate` | decimal? | Orijinal faturanın dondurulmuş kuru; TL'de yok (SORU) |
-| `Net`, `Vat`, `Withholding`, `Payable` | decimal | Artı değerler; yönü olay türü söyler. `Payable = Net + Vat − Withholding` |
-| `FunctionalNet/Vat/Withholding/Payable` | decimal? | Yalnız dövizli belgede |
+| `Rate` | decimal? | Orijinal faturanın dondurulmuş kuru; TL'de yok |
+| `OriginalInvoiceDate` | date | Orijinal faturanın tarihi |
+| `Net`, `Vat`, `Withholding`, `VatToCorrect`, `Payable` | decimal | Artı değerler; yönü olay türü söyler. `Payable = Net + Vat − Withholding` |
+| `FunctionalNet/Vat/Withholding/VatToCorrect/Payable` | decimal? | Yalnız dövizli belgede |
 | `OfficialDocumentNo`, `OfficialDocumentDate`, `Ettn` | string, date, Guid? | İade faturasının kendi kimliği |
 | `PreparedBy`, `ApprovedBy`, `FinalizedBy`, `FinalizedAtUtc` | string, zaman | İzlenebilirlik |
 | `Lines[]` | liste | aşağıda |
 
 Satır: `LineId`, `LineNo`, `OriginalInvoiceLineId`, `ProductId`, `UnitId`, `ItemType`, `LinePurpose`, `Quantity` (alış birimi), `VatPercent`,
-`Net/Vat/Withholding`, fonksiyonel karşılıkları, `PriceBasis` (`OriginalInvoiceLine` | `SelectedOrderNetPrice`) ve
+`Net/Vat/Withholding/VatToCorrect`, fonksiyonel karşılıkları, `PriceBasis` (`OriginalInvoiceLine` | `SelectedOrderNetPrice`) ve
 `Sources[]`: `SupplierReturnId`, `SupplierReturnLineId`, `GoodsAcceptanceId`, `OrderId`, `OrderLineId`, `InventoryMovementId`, `Quantity`, `QuantityKg`.
 
 **Olayda hesap kodu yoktur.** Tüketici tutarı yeniden hesaplamaz. Eşleme eksikse fiş "muhasebeleşmeyi bekliyor" kalır; tahmini veya kısmi fiş yok.
@@ -77,13 +78,14 @@ Sonuçtaki `AdvanceAmount` burada **tedarikçiden alacaktır**. Orijinal kalem d
 
 Hepsinde stok toplamı −2.000 kg (tek hareket), en çok bir fiş, fazla ödeme yok. Alacağın mahsubu veya tahsili bu sözleşmenin dışındadır.
 
-## 7. SORU (tek)
+## 7. Tutar kuralı (Q-20261222-06, 22 Aralık 2026)
 
-Müşteri iadesinde onaylı kurallar (SAT-D289/D292/D294, FNS-D81) tedarikçi iadesine ayna olarak uygulansın mı: tutar, KDV, tevkifat ve kur orijinal
-satırdan orantılanır; satırın son iadesi kuruş kalanını kapatır; taksiti kullanıcı seçer; açık borcu aşan kısım tedarikçiden alacak olur?
-Örnek: 3.000 kg satır net 100.000,00 TL; üç ayrı 1.000 kg iade → 33.333,33 + 33.333,33 + **33.333,34**.
-Miktar iadesinde (SAT-D441) birim fiyat bundan ayrı kalır: seçilen siparişin net fiyatı (SAT-D451/D453, kararlı).
-Cevap gelene kadar hesaplayıcı yazılmaz; olay alanları cevaptan bağımsızdır.
+- Tutar orijinal fatura satırından bileşen bazında oranlanır, iki haneye yuvarlanır; satırın son iadesi kalanı alır. Elle tutar girilmez.
+- `Vat` hesaplanan toplam vergi, `VatToCorrect` tevkif edilmeyen kısmıdır; yalnız o düzeltilir. Örnek: 100.000, %20, 5/10, %20 iade →
+  20.000 / 4.000 / 2.000, cari 22.000.
+- Bir bileşen orijinali aşarsa belge incelemede bekler. Resmî belge satırı uyuşmazsa kesinleşmez; fark gerekçesiyle kaydedilir.
+- `OriginalInvoiceVersion`, Finans'ın kabul ettiği kesinleşme sürümüdür; faturanın sonraki sürümü değildir.
+- Miktar iadesi (SAT-D441) seçilen siparişin fiyatını kullanır (SAT-D451); hangi kuralın geçerli olduğu netleşene kadar incelemede bekler.
 
 ## 8. Sıra ve ortak dosya ihtiyacı
 

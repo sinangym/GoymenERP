@@ -113,6 +113,50 @@ public sealed class PurchaseSupplierReturnPendingReadPort(PurchasingDbContext db
             : new(invoice.Id, PurchaseSupplierReturnPendingStatesV1.Amount, amount, invoice.CurrencyId, invoice.Version, returns);
     }
 
+    /// <summary>The same question for the preparer: which returned goods of this invoice still have no document. Null: unknown invoice.</summary>
+    internal static async Task<IReadOnlyList<PurchaseSupplierReturnInvoiceCandidateV1>?> ReadCandidatesAsync(PurchasingDbContext database,
+        Guid companyId, Guid invoiceId, CancellationToken cancellationToken)
+    {
+        if (!(await ReadInvoicesAsync(database, companyId, [invoiceId], cancellationToken)).TryGetValue(invoiceId, out var invoice)) return null;
+        if (invoice.Status != PurchaseIncomingInvoiceStatus.FinanceAccepted) return [];
+        var acceptances = invoice.Matches.Where(match => match.ServiceTypeId is null).Select(match => match.AcceptanceId).Distinct().ToArray();
+        var portions = await ReadPortionsAsync(database, acceptances, cancellationToken);
+        var returnIds = portions.Select(portion => portion.SupplierReturnId).Distinct().ToArray();
+        return Candidates(invoice, portions, await database.SupplierReturnInvoiceShares.AsNoTracking()
+            .Where(row => returnIds.Contains(row.SupplierReturnId) && !row.Released).ToArrayAsync(cancellationToken));
+    }
+
+    internal static IReadOnlyList<PurchaseSupplierReturnInvoiceCandidateV1> Candidates(PurchaseIncomingInvoiceSnapshot invoice,
+        IReadOnlyList<PurchaseSupplierReturnPortion> portions, IReadOnlyList<PurchaseSupplierReturnInvoiceShareRow> shares)
+    {
+        var items = new List<PurchaseSupplierReturnInvoiceCandidateV1>();
+        foreach (var portion in portions)
+        {
+            var own = shares.Where(share => share.SupplierReturnId == portion.SupplierReturnId
+                && share.SupplierReturnLineId == portion.SupplierReturnLineId).ToArray();
+            var openKg = portion.BilledKg - own.Sum(share => share.QuantityKg);
+            if (openKg < 0m) throw PurchaseSupplierReturnPortion.Unreadable();
+            if (openKg == 0m || !CanStillBill(invoice, portion, shares)) continue;
+            var match = portion.BilledBy(invoice)!;
+            decimal? take = null;
+            if (portion.Quantity is { } quantity)
+            {
+                var open = quantity - own.Sum(share => share.Quantity);
+                var left = match.Quantity - shares.Where(share => share.OriginalInvoiceId == invoice.Id
+                    && share.GoodsAcceptanceId == portion.GoodsAcceptanceId).Sum(share => share.Quantity);
+                take = Math.Min(open, left);
+                if (take <= 0m) continue;
+                // The rest belongs to another invoice of the receipt: its kilograms stay with it, never rounded up.
+                if (take < open) openKg = decimal.Round(openKg * take.Value / open, PurchaseIncomingInvoice.MaximumStoredScale, MidpointRounding.ToZero);
+            }
+
+            items.Add(new(match.InvoiceLineId, portion.SupplierReturnId, portion.SupplierReturnLineId, portion.GoodsAcceptanceId, portion.OrderId,
+                portion.OrderLineId, take is { } value ? PurchaseSupplierReturnInvoiceWireV1.Text(value) : null, PurchaseSupplierReturnInvoiceWireV1.Text(openKg)));
+        }
+
+        return items;
+    }
+
     /// <summary>The invoice billed this receipt and return invoices do not cover its whole billed share yet.</summary>
     private static bool CanStillBill(PurchaseIncomingInvoiceSnapshot invoice, PurchaseSupplierReturnPortion portion,
         IReadOnlyList<PurchaseSupplierReturnInvoiceShareRow> shares) => portion.BilledBy(invoice) is { } match

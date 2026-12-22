@@ -7,7 +7,7 @@ using GoymenERP.Modules.Purchasing.Domain.Returns;
 namespace GoymenERP.Purchasing.UnitTests;
 
 /// <summary>AG-080: the supplier return invoice document and its finalised event. SENTETIK amounts; the calculator has its own tests.</summary>
-public sealed class PurchaseSupplierReturnInvoiceTests
+public sealed partial class PurchaseSupplierReturnInvoiceTests
 {
     private static readonly DateTimeOffset Now = new(2026, 12, 22, 9, 0, 0, TimeSpan.Zero);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -67,7 +67,7 @@ public sealed class PurchaseSupplierReturnInvoiceTests
         var draft = Draft(original);
 
         Assert.Equal(PurchaseSupplierReturnInvoiceStatus.Draft, draft.Status);
-        Assert.Equal((original.Id, 4L, original.AdmissionId!.Value, original.SupplierPartyId, original.CompanyAccountId),
+        Assert.Equal((original.Id, original.FinalizedVersion!.Value, original.AdmissionId!.Value, original.SupplierPartyId, original.CompanyAccountId),
             (draft.Original.InvoiceId, draft.Original.Version, draft.Original.AdmissionId, draft.Original.SupplierPartyId, draft.Original.CompanyAccountId));
         var line = Assert.Single(draft.Lines);
         Assert.Equal((original.Lines[0].ProductId, original.Lines[0].UnitId, "RawMaterial", "production-input", 20m, 2_000m),

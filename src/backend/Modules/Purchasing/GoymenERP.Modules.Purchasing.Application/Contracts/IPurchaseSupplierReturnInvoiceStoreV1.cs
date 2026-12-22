@@ -2,7 +2,7 @@ using GoymenERP.Modules.Purchasing.Domain.Returns;
 
 namespace GoymenERP.Modules.Purchasing.Application.Contracts;
 
-/// <summary>AG-080: the commands of the supplier return invoice. No endpoint or permission exists yet.</summary>
+/// <summary>AG-080: the commands of the supplier return invoice.</summary>
 public static class PurchaseSupplierReturnInvoiceCommandsV1
 {
     public const string Create = "purchasing.supplier-return-invoice.create.v1";
@@ -33,6 +33,13 @@ public sealed record PurchaseSupplierReturnInvoiceWriteResultV1(PurchaseSupplier
 public interface IPurchaseSupplierReturnInvoiceStoreV1
 {
     Task<PurchaseSupplierReturnInvoiceSnapshot?> FindAsync(Guid returnInvoiceId, CancellationToken cancellationToken = default);
+
+    /// <summary>One page, newest first, plus one more row when a next page exists.</summary>
+    Task<IReadOnlyList<PurchaseSupplierReturnInvoiceSnapshot>> ListAsync(Guid? originalInvoiceId, PurchaseSupplierReturnInvoiceStatus? status,
+        int skip, int take, CancellationToken cancellationToken = default);
+
+    /// <summary>The returned goods this invoice billed and no living document covers; null when the invoice does not exist.</summary>
+    Task<IReadOnlyList<PurchaseSupplierReturnInvoiceCandidateV1>?> CandidatesAsync(Guid originalInvoiceId, CancellationToken cancellationToken = default);
 
     Task<PurchaseSupplierReturnInvoiceWriteResultV1?> FindAttemptAsync(string command, PurchasingWriteEnvelope envelope, string requestHash,
         CancellationToken cancellationToken = default);
