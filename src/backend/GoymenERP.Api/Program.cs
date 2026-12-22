@@ -846,6 +846,9 @@ if (IdentityCommandLine.IsIdentityCommand(args))
         operatorRecoveryConsole: new ConsoleLocalTwoFactorOperatorRecoveryConsoleV1(Console.Out, app.Environment.EnvironmentName));
 }
 
+// AG-006: said at every start until the names are catalogued; the record separation is not in force without them.
+foreach (var name in RecordVisibilityV1.NotActivatedNames([SalesDraftServiceBindings.ProposedRecordsAllRead, PurchasingServiceBindings.ProposedRecordsAllRead])) app.Logger.LogWarning("Record visibility is not in force: permission {Permission} is not catalogued.", name);
+
 await app.RunAsync();
 return IdentityCommandLine.ExitCompleted;
 
