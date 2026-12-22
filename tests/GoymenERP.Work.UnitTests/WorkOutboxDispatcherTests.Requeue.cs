@@ -11,6 +11,7 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace GoymenERP.Work.UnitTests;
 
@@ -174,7 +175,8 @@ public sealed partial class WorkOutboxDispatcherTests
         registrations.AddWorkOutboxEventSourceForTest();
         var page = await world.Service(registrations: registrations.BuildServiceProvider()).ListAsync(1, 1);
         Assert.Equal((3, 1, Id(2)), (page.Total, page.Skip, Assert.Single(page.Items).MessageId));
-        Assert.Equal([new WorkOutboxUnsubscribedEventV1("sales", "sales.customer-return.finalized.v1", 1)], page.UnsubscribedEvents);
+        // No source is bound here: how many wait is unknown, which is not the same as none.
+        Assert.Equal([new WorkOutboxWaitingEventV1("sales", "sales.customer-return.finalized.v1", 1, null, false, null)], page.UnsubscribedEvents);
         Assert.Equal(WorkOutboxDispatcherStatesV1.Off, page.DispatcherState);
         registrations.AddSingleton<IWorkOutboxDispatcherStateV1>(new FixedState());
         Assert.Equal(WorkOutboxDispatcherStatesV1.BlockedMissingConsumer,
@@ -183,6 +185,35 @@ public sealed partial class WorkOutboxDispatcherTests
         {
             Assert.Equal(400, (await Assert.ThrowsAsync<WorkOutboxRequeueException>(() => world.Service().ListAsync(skip, size))).Status);
         }
+    }
+
+    [Fact]
+    public async Task The_list_counts_the_waiting_events_without_a_consumer_from_the_cursor_and_says_when_it_cannot_or_stops_at_its_limit()
+    {
+        const string returned = "sales.customer-return.finalized.v1";
+        var world = await PoisonedAsync(numbers: 2, poisoned: 1);
+        Assert.Equal("2", (await world.Harness.Db(CompanyA).OutboxSourceCursors.SingleAsync()).Position);
+        var registrations = new ServiceCollection();
+        registrations.AddWorkOutboxEventSourceForTest();
+        registrations.AddSingleton<IOutboxSourceV1>(world.Harness.Source);
+        world.Harness.Source.ActiveCompany = () => CompanyA;
+        var provider = registrations.BuildServiceProvider();
+        async Task<WorkOutboxWaitingEventV1> Waiting() => Assert.Single((await world.Service(registrations: provider).ListAsync(0, 1)).UnsubscribedEvents);
+
+        Assert.Equal((0, false, null), Counted(await Waiting()));
+        var since = Message(CompanyA, 4).OccurredAtUtc.AddDays(-3);
+        world.Harness.Source.Add(CompanyA, Message(CompanyA, 3), Message(CompanyA, 4) with { EventType = returned, OccurredAtUtc = since },
+            Message(CompanyA, 5) with { EventType = returned, OccurredAtUtc = since.AddDays(1) }, Message(CompanyA, 6) with { EventType = returned, SchemaVersion = 2 });
+        Assert.Equal((2, false, since), Counted(await Waiting()));
+
+        world.Harness.Source.Add(CompanyA, [.. Enumerable.Range(7, WorkOutboxRequeueLimitsV1.WaitingReadLimit)
+            .Select(number => Message(CompanyA, number) with { EventType = returned, OccurredAtUtc = since.AddDays(2) })]);
+        Assert.Equal((WorkOutboxRequeueLimitsV1.WaitingReadLimit - 2, true, since), Counted(await Waiting()));
+
+        world.Harness.Source.Unreadable = true;
+        Assert.Equal((null, false, null), Counted(await Waiting()));
+
+        static (int?, bool, DateTimeOffset?) Counted(WorkOutboxWaitingEventV1 item) => (item.WaitingCount, item.IsPartial, item.OldestOccurredAtUtc);
     }
 
     [Fact]
@@ -242,7 +273,7 @@ public sealed partial class WorkOutboxDispatcherTests
             context.Set(company ?? CompanyA);
             return new WorkOutboxRequeueServiceV1(harness.Db(context.CompanyId), context, new RequeueUser(anonymous ? null : Keeper),
                 new RequeueAuthority(granted, companyWide, grantsLeft), Events, new CorrelationContext(), harness.Time,
-                registrations ?? new ServiceCollection().BuildServiceProvider());
+                registrations ?? new ServiceCollection().BuildServiceProvider(), NullLogger<WorkOutboxRequeueServiceV1>.Instance);
         }
     }
 

@@ -108,6 +108,7 @@ public sealed partial class AccountingFinanceJournalSourceSqlServerRelationalAcc
             catch { await run.DisposeAsync(); throw; }
         }
         private SqlServerRelationalApiFactory Factory => factory;
+        public string ConnectionString => factory.DatabaseConnectionString;
         public Scope Open(Guid? company = null, ExpensePaymentView? binding = null) => new(factory.DatabaseConnectionString, company ?? TestCompanyIds.CompanyA, binding);
         public Task<int> Count(string table) => Scalar<int>("SELECT COUNT(*) FROM " + table); // Fixed source-owned test table names only.
         public async Task<T> Scalar<T>(string sql)

@@ -63,7 +63,8 @@ public sealed partial class ManufacturingCostDifferenceSqlServerRelationalAccept
         var context = Own();
         await using (var work = Work(run, audit, context))
         {
-            var requeue = new WorkOutboxRequeueServiceV1(work, context, new User(Maker), new Authority(), audit, new Correlation(), clock, provider);
+            var requeue = new WorkOutboxRequeueServiceV1(work, context, new User(Maker), new Authority(), audit, new Correlation(), clock, provider,
+                NullLogger<WorkOutboxRequeueServiceV1>.Instance);
             var item = Assert.Single((await requeue.ListAsync(0, 50)).Items);
             await requeue.RequeueAsync(new(item.ConsumerName, item.MessageId, item.Version, "SENTETIK gerekçe"), new("requeue-key", "corr-requeue", null));
         }

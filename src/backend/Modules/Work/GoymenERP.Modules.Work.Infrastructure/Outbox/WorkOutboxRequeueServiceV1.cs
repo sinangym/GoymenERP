@@ -12,6 +12,7 @@ using GoymenERP.Modules.Work.Domain;
 using GoymenERP.Modules.Work.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace GoymenERP.Modules.Work.Infrastructure.Outbox;
 
@@ -30,7 +31,8 @@ public sealed class WorkOutboxRequeueServiceV1(
     IAuditEventCollector audit,
     ICorrelationContext correlation,
     TimeProvider time,
-    IServiceProvider services) : IWorkOutboxRequeueServiceV1
+    IServiceProvider services,
+    ILogger<WorkOutboxRequeueServiceV1> logger) : IWorkOutboxRequeueServiceV1
 {
     public const string RequeueCommand = "work.outbox-delivery.requeue.v1";
 
@@ -51,8 +53,8 @@ public sealed class WorkOutboxRequeueServiceV1(
         var total = await stuck.CountAsync(cancellationToken);
         var rows = await stuck.OrderBy(row => row.FirstAttemptAtUtc).ThenBy(row => row.ConsumerName).ThenBy(row => row.MessageId)
             .Skip(skip).Take(pageSize).ToArrayAsync(cancellationToken);
+        var unsubscribed = await WaitingAsync(services.GetService<WorkOutboxRegistry>()?.EventsWithoutConsumer() ?? [], cancellationToken);
         await RequireStillPermissionAsync(scope, cancellationToken);
-        var unsubscribed = services.GetService<WorkOutboxRegistry>()?.EventsWithoutConsumer() ?? [];
         var state = services.GetService<IWorkOutboxDispatcherStateV1>()?.State ?? WorkOutboxDispatcherStatesV1.Off;
         return new WorkOutboxStuckDeliveryPageV1(scope.CompanyId, total, skip, [.. rows.Select(View)], unsubscribed, state);
     }
@@ -109,6 +111,66 @@ public sealed class WorkOutboxRequeueServiceV1(
             sourceName = row.SourceName, consumerName = row.ConsumerName, messageId = row.MessageId, eventType = row.EventType,
             state = StateText(row), attemptCount = row.AttemptCount, lastErrorCode = row.LastErrorCode, payloadSha256 = row.PayloadSha256,
         }, HashJson);
+    }
+
+    /// <summary>
+    /// Counts the events without a consumer that wait behind each source's cursor. Read only, and bounded; a source that cannot be
+    /// read is shown as unknown, never as nothing waiting.
+    /// </summary>
+    private async Task<IReadOnlyList<WorkOutboxWaitingEventV1>> WaitingAsync(IReadOnlyList<WorkOutboxUnsubscribedEventV1> unsubscribed,
+        CancellationToken cancellationToken)
+    {
+        var waiting = new List<WorkOutboxWaitingEventV1>(unsubscribed.Count);
+        foreach (var group in unsubscribed.GroupBy(item => item.SourceName, StringComparer.Ordinal))
+        {
+            var read = await ReadWaitingAsync(group.Key, cancellationToken);
+            waiting.AddRange(group.Select(item =>
+            {
+                var events = read?.Events.Where(row => row.EventType == item.EventType && row.SchemaVersion == item.SchemaVersion).ToArray();
+                return new WorkOutboxWaitingEventV1(item.SourceName, item.EventType, item.SchemaVersion, events?.Length, read?.IsPartial ?? false,
+                    events is { Length: > 0 } ? events.Min(row => row.OccurredAtUtc) : null);
+            }));
+        }
+
+        return waiting;
+    }
+
+    private async Task<(IReadOnlyList<OutboxMessageEnvelopeV1> Events, bool IsPartial)?> ReadWaitingAsync(string sourceName,
+        CancellationToken cancellationToken)
+    {
+        var companyId = company.CompanyId;
+        var position = await database.OutboxSourceCursors.AsNoTracking().Where(row => row.CompanyId == companyId && row.SourceName == sourceName)
+            .Select(row => row.Position).SingleOrDefaultAsync(cancellationToken);
+        try
+        {
+            var source = services.GetServices<IOutboxSourceV1>().SingleOrDefault(item => string.Equals(item.SourceName, sourceName, StringComparison.Ordinal));
+            if (source is null)
+            {
+                return null;
+            }
+
+            var events = new List<OutboxMessageEnvelopeV1>();
+            while (events.Count < WorkOutboxRequeueLimitsV1.WaitingReadLimit)
+            {
+                var size = Math.Min(WorkOutboxRequeueLimitsV1.MaximumPageSize, WorkOutboxRequeueLimitsV1.WaitingReadLimit - events.Count);
+                var page = await source.ReadAfterAsync(position, size, cancellationToken);
+                events.AddRange(page);
+                if (page.Count < size)
+                {
+                    return ([.. events.Where(row => row.CompanyId == companyId)], false);
+                }
+
+                position = page[^1].Position;
+            }
+
+            return ([.. events.Where(row => row.CompanyId == companyId)], true);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning(exception, "The waiting events of outbox source {Source} could not be counted for company {CompanyId}.",
+                sourceName, companyId);
+            return null;
+        }
     }
 
     // ---- Projection ------------------------------------------------------------------------------------------------------

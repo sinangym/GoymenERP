@@ -23,7 +23,27 @@ Dağıtıcı **kapalı kaldı**. Senaryolar gerçek SQL Server'da, yalnız sente
 4. Her yeniden alma tek deneme hakkıdır. Hata olursa kayıt yeniden `Poisoned` olur; nedeni yazılır: tüketicinin kodu,
    `payload_mismatch`, `requeue_event_missing`, `requeue_source_failed`, `requeue_not_registered`.
 5. Liste: `GET /api/v1/work/outbox/stuck-deliveries` (aynı izin): zehirli ve bekleyen kayıtlar, sayı ve sayfa; olayın içeriği gösterilmez.
-   Aynı cevap, tüketicisi olmayan olay türlerini de sayar. Tek tek "abonesiz geçildi" olayları saklanmaz; yalnız ölçümde ve günlüktedir.
+   Aynı cevap takip kaydını taşır: tüketicisi olmayan her olay türü için kaç olay bekliyor (`waitingCount`), en eskisi ne zaman oluştu
+   (`oldestOccurredAtUtc`). Kaynak başına en çok 1.000 olay okunur; sınırda durursa `isPartial`. Kaynak okunamazsa sayı boştur, sıfır değildir.
+
+## Tüketicisi olmayan olay
+
+| Durum | Sonuç | Test (`Recovery_…`) |
+|---|---|---|
+| Ayar açık, tüketici yok | Dağıtıcı başlamaz, imleç oynamaz; günlükte hata, sağlık cevabında `Degraded`, listede sayı ve tarih | `an_event_without_a_consumer_waits…` |
+| Tüketici sonradan bağlandı | Bekleyenler bir kez işlenir | aynı test |
+| İmleç olayı daha önce geçti ("Unrouted") | **Geri yol yok:** teslim kaydı yoktur, sonradan bağlanan tüketici görmez. Host bu duruma artık giremez, çünkü tüketicisiz başlamaz | `an_event_the_cursor_already_passed…` |
+
+## Tek mali sonuç (yeniden kuyruğa alma sonrası, gerçek tüketici ve gerçek SQL)
+
+| Olay | Sonuç | Test |
+|---|---|---|
+| Satış faturası kesinleşti → Muhasebe | 1 kabul, 1 taslak fiş, borç = alacak | `A_requeued_sales_invoice_event…` |
+| Finans masraf ödemesi kaydedildi → Muhasebe | 1 kaynak kaydı, aynı tutar, fiş yok | `A_requeued_finance_event…` |
+| Üretim maliyet farkı → Muhasebe | 1 öneri, 1 yevmiye | `A_requeued_event_that_was_already_posted…` |
+
+Muhasebe'nin kendi yayımladığı tek olay (eskiyen maliyet önerisi) yalnız bildirim üretir; mali sonucu yoktur.
+İzin, gerekçe, geçmiş ve tekrar koruması tek testte: `a_retry_needs_the_permission…`.
 
 **Sınır:** kurtarılan olayın etkisi, kendisinden sonraki olaylardan sonra oluşur. Sıraya duyarlı tüketici bunu reddedebilmelidir
 (`OutboxPermanentFailureException`).
@@ -34,6 +54,6 @@ Migration hiçbir kalıcı veritabanına uygulanmadı.
 ## Ortak dosyalarda kalan (sahibi yazar)
 
 - `work.outbox.requeue` kayıtlıdır (`ErpPermissions`, Work izin bildirimi 5), kimseye verilmedi; uçlar `Program.cs`'te bağlı.
-- OpenAPI, KAPSAM, recovery ve mimari pinleri; `tools/relational_inventory/work.txt` (`Recovery_…` 7 test), `manufacturing.txt` (`A_requeued_event_that_was_already_posted…`).
+- OpenAPI, KAPSAM, recovery ve mimari pinleri; `tools/relational_inventory/work.txt` (`Recovery_…` 10 test), `manufacturing.txt` (`A_requeued_event_that_was_already_posted…`), `accounting.txt` (`A_requeued_sales_invoice_event…`, `A_requeued_finance_event…`).
 
 K3'tür: migration ve yeni izin içerir, iki bağımsız inceleme ister.

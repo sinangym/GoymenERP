@@ -14,15 +14,23 @@ public sealed record WorkOutboxStuckDeliveryV1(
     string? LastErrorCode,
     DateTimeOffset? RequeuedAtUtc);
 
-/// <summary>An event a registered source declares and no registered consumer asks for: the dispatcher passes it by.</summary>
+/// <summary>An event a registered source declares and no registered consumer asks for: an enabled dispatcher does not start while there is one.</summary>
 public sealed record WorkOutboxUnsubscribedEventV1(string SourceName, string EventType, int SchemaVersion);
+
+/// <summary>
+/// The follow-up of one event type without a consumer: how many of the company's events wait behind the source cursor, and since when.
+/// <paramref name="WaitingCount"/> is null when the source could not be read; <paramref name="IsPartial"/> says that at least this many
+/// wait, because the reading stopped at its limit.
+/// </summary>
+public sealed record WorkOutboxWaitingEventV1(string SourceName, string EventType, int SchemaVersion, int? WaitingCount, bool IsPartial,
+    DateTimeOffset? OldestOccurredAtUtc);
 
 public sealed record WorkOutboxStuckDeliveryPageV1(
     Guid CompanyId,
     int Total,
     int Skip,
     IReadOnlyList<WorkOutboxStuckDeliveryV1> Items,
-    IReadOnlyList<WorkOutboxUnsubscribedEventV1> UnsubscribedEvents,
+    IReadOnlyList<WorkOutboxWaitingEventV1> UnsubscribedEvents,
     string DispatcherState);
 
 public static class WorkOutboxDispatcherStatesV1
@@ -54,6 +62,9 @@ public static class WorkOutboxRequeueLimitsV1
     public const int DefaultPageSize = 50;
     public const int MaximumPageSize = 200;
     public const int ReasonMaximumLength = 500;
+
+    /// <summary>How many events of one source the list reads to count the waiting ones.</summary>
+    public const int WaitingReadLimit = 1000;
 }
 
 public static class WorkOutboxRequeueProblemCodesV1

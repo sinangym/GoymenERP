@@ -195,6 +195,128 @@ public sealed partial class WorkOutboxDispatchSqlServerRelationalAcceptanceTests
     }
 
     [SqlServerFact]
+    public async Task Recovery_a_retry_needs_the_permission_and_a_reason_keeps_every_attempt_in_the_history_and_repeats_nothing_in_real_SQL()
+    {
+        await WithDatabaseAsync(async connectionString =>
+        {
+            var world = await PoisonedFirstEventAsync(connectionString);
+            var item = Assert.Single((await world.RequeueServices(A).ListAsync(0, 50)).Items);
+            var request = new RequeueWorkOutboxDeliveryRequestV1(item.ConsumerName, item.MessageId, item.Version, "SENTETIK ilk gerekçe");
+            async Task<(int, string)> Refused(WorkOutboxRequeueServiceV1 service, RequeueWorkOutboxDeliveryRequestV1 asked, string key)
+            {
+                var refusal = await Assert.ThrowsAsync<WorkOutboxRequeueException>(() => service.RequeueAsync(asked, new(key, "corr-" + key, null)));
+                return (refusal.Status, refusal.Code);
+            }
+
+            // Permission, then reason: neither refusal changes the delivery or writes history.
+            Assert.Equal(403, (await Refused(world.RequeueServices(A, granted: false), request, "none")).Item1);
+            Assert.Equal((422, WorkOutboxRequeueProblemCodesV1.ValidationFailed), await Refused(world.RequeueServices(A), request with { Reason = " " }, "blank"));
+            Assert.Equal((WorkOutboxDeliveryStatesV1.Poisoned, "3"), State(Assert.Single((await world.RequeueServices(A).ListAsync(0, 50)).Items)));
+            Assert.Empty(await HistoryAsync(connectionString));
+
+            // The same key answers again without a second requeue; another key is refused while the first one waits.
+            Assert.False((await world.RequeueServices(A).RequeueAsync(request, new("first", "corr-first", null))).Replayed);
+            Assert.True((await world.RequeueServices(A).RequeueAsync(request, new("first", "corr-again", null))).Replayed);
+            Assert.Equal((409, WorkOutboxRequeueProblemCodesV1.NotPoisoned), await Refused(world.RequeueServices(A), request, "second"));
+
+            // The consumer still fails: poisoned again with a new version, and the old version no longer counts.
+            Assert.Equal(1, (await world.Dispatcher().RunOnceAsync(CancellationToken.None)).Poisoned);
+            Assert.Equal((409, WorkOutboxRequeueProblemCodesV1.VersionConflict), await Refused(world.RequeueServices(A), request, "stale"));
+            world.Fails = null;
+            var later = request with { ExpectedVersion = "4", Reason = "SENTETIK ikinci gerekçe" };
+            await world.RequeueServices(A, person: 2).RequeueAsync(later, new("third", "corr-third", null));
+            Assert.Equal(1, (await world.Dispatcher().RunOnceAsync(CancellationToken.None)).Delivered);
+            Assert.Equal((409, WorkOutboxRequeueProblemCodesV1.NotPoisoned), await Refused(world.RequeueServices(A), later with { ExpectedVersion = "5" }, "done"));
+            Assert.Equal(0, (await world.Dispatcher().RunOnceAsync(CancellationToken.None)).Delivered);
+
+            Assert.Equal(new[] { 1, 2 }, await world.EffectsAsync(A));
+            Assert.Equal(
+                new[]
+                {
+                    ("a1000000-0000-4000-8000-000000000001", "SENTETIK ilk gerekçe", "3", "consumer_exception"),
+                    ("a1000000-0000-4000-8000-000000000002", "SENTETIK ikinci gerekçe", "4", "consumer_exception"),
+                },
+                await HistoryAsync(connectionString));
+            Assert.Equal("5", await ScalarAsync(connectionString,
+                $"SELECT CONVERT(nvarchar(10), [AttemptCount]) FROM [work].[OutboxDeliveries] WHERE [CompanyId] = '{A}' AND [MessageId] = '{item.MessageId}' AND [Status] = 1"));
+        });
+
+        static (string, string) State(WorkOutboxStuckDeliveryV1 item) => (item.State, item.Version);
+    }
+
+    [SqlServerFact]
+    public async Task Recovery_an_event_without_a_consumer_waits_counted_and_is_processed_once_when_its_consumer_is_connected_in_real_SQL()
+    {
+        await WithDatabaseAsync(async connectionString =>
+        {
+            var world = await RecoveryWorld.StartAsync(connectionString);
+            world.Add(A, 1, 2);
+            world.Connected = false;
+
+            // The background service that the host runs: enabled, but it does not start and moves nothing.
+            using (var blocked = world.HostedService())
+            {
+                await blocked.StartAsync(CancellationToken.None);
+                await blocked.ExecuteTask!.WaitAsync(TimeSpan.FromSeconds(30));
+                await blocked.StopAsync(CancellationToken.None);
+            }
+
+            Assert.Null(await world.CursorAsync(A));
+            Assert.Equal([new WorkOutboxWaitingEventV1(Source, Event, 1, 2, false, new DateTimeOffset(2026, 12, 22, 10, 0, 0, TimeSpan.Zero))],
+                (await world.RequeueServices(A).ListAsync(0, 50)).UnsubscribedEvents);
+            Assert.Equal(0, Assert.Single((await world.RequeueServices(B).ListAsync(0, 50)).UnsubscribedEvents).WaitingCount);
+
+            world.Connected = true;
+            Assert.Empty((await world.RequeueServices(A).ListAsync(0, 50)).UnsubscribedEvents);
+            Assert.Equal(2, (await world.Dispatcher().RunOnceAsync(CancellationToken.None)).Delivered);
+            Assert.Equal(0, (await world.Dispatcher().RunOnceAsync(CancellationToken.None)).Delivered);
+            Assert.Equal(new[] { 1, 2 }, world.Handled(A));
+            Assert.Equal(new[] { 1, 2 }, await world.EffectsAsync(A));
+        });
+    }
+
+    /// <summary>
+    /// The limit, on purpose: an event the cursor already passed ("unrouted") stays passed. There is no delivery record to requeue and a
+    /// consumer connected later does not see it. The host cannot reach this state, because it does not start without a consumer.
+    /// </summary>
+    [SqlServerFact]
+    public async Task Recovery_an_event_the_cursor_already_passed_without_a_consumer_has_no_way_back_in_real_SQL()
+    {
+        await WithDatabaseAsync(async connectionString =>
+        {
+            var world = await RecoveryWorld.StartAsync(connectionString);
+            world.Add(A, 1);
+            world.Connected = false;
+            Assert.Equal(1, (await world.Dispatcher().RunOnceAsync(CancellationToken.None)).Unrouted);
+            Assert.Equal("1", await world.CursorAsync(A));
+            Assert.Equal(0, Assert.Single((await world.RequeueServices(A).ListAsync(0, 50)).UnsubscribedEvents).WaitingCount);
+
+            world.Connected = true;
+            world.Add(A, 2);
+            Assert.Equal(1, (await world.Dispatcher().RunOnceAsync(CancellationToken.None)).Delivered);
+            Assert.Equal(new[] { 2 }, await world.EffectsAsync(A));
+            Assert.Equal(404, (await Assert.ThrowsAsync<WorkOutboxRequeueException>(() => world.RequeueServices(A).RequeueAsync(
+                new("finance", Guid.Parse("00000000-0000-0000-0000-000000000001"), "1", "SENTETIK"), new("passed", "corr-passed", null)))).Status);
+        });
+    }
+
+    /// <summary>Who requeued, why, from which version and after which error, oldest first.</summary>
+    private static async Task<(string Actor, string Reason, string Version, string Error)[]> HistoryAsync(string connectionString)
+    {
+        await using var connection = new SqlConnection(connectionString);
+        await connection.OpenAsync();
+        await using var command = new SqlCommand("""
+            SELECT [ActorId], [Reason], JSON_VALUE([BeforeJson], '$.attemptCount'), JSON_VALUE([BeforeJson], '$.lastErrorCode')
+            FROM [audit].[AuditEvents] WHERE [EventType] = 'work.outbox-delivery.requeued.v1'
+            ORDER BY CONVERT(int, JSON_VALUE([BeforeJson], '$.attemptCount'))
+            """, connection);
+        await using var reader = await command.ExecuteReaderAsync();
+        var rows = new List<(string, string, string, string)>();
+        while (await reader.ReadAsync()) rows.Add((reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3)));
+        return [.. rows];
+    }
+
+    [SqlServerFact]
     public async Task Recovery_the_requeue_columns_refuse_a_bad_state_and_their_migration_Down_refuses_while_they_are_used_in_real_SQL()
     {
         await WithDatabaseAsync(async connectionString =>
@@ -239,6 +361,9 @@ public sealed partial class WorkOutboxDispatchSqlServerRelationalAcceptanceTests
 
         public ManualClock Clock { get; } = new();
         public Func<Guid, int, bool>? Fails { get; set; }
+
+        /// <summary>False: the source declares the event, but no consumer is registered for it.</summary>
+        public bool Connected { get; set; } = true;
         public Action<Guid, int>? AfterEffect { get; set; }
 
         public static async Task<RecoveryWorld> StartAsync(string connectionString)
@@ -282,20 +407,35 @@ public sealed partial class WorkOutboxDispatchSqlServerRelationalAcceptanceTests
         }
 
         /// <summary>The requeue service of one person in one company, over a context of its own with the real audit writer.</summary>
-        public WorkOutboxRequeueServiceV1 RequeueServices(Guid company, int person = 1)
+        public WorkOutboxRequeueServiceV1 RequeueServices(Guid company, int person = 1, bool granted = true)
         {
             var context = new CompanyContext();
             context.Set(company);
             var audit = new AuditEventCollector();
-            var keeper = new Keeper($"a1000000-0000-4000-8000-{person:D12}");
+            var keeper = new Keeper($"a1000000-0000-4000-8000-{person:D12}", granted);
             var db = new WorkDbContext(new DbContextOptionsBuilder<WorkDbContext>()
                 .UseSqlServer(connectionString, sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", WorkDbContext.Schema))
                 .AddInterceptors(new AuditSaveChangesInterceptor(audit, context)).Options, context);
-            return new WorkOutboxRequeueServiceV1(db, context, keeper, keeper, audit, new CorrelationContext(), Clock,
-                new ServiceCollection().BuildServiceProvider());
+            var services = new ServiceCollection();
+            services.AddSingleton<ICompanyContext>(context);
+            services.AddSingleton(Registry());
+            services.AddSingleton<IOutboxSourceV1>(new RecoverySource(this, context));
+            return new WorkOutboxRequeueServiceV1(db, context, keeper, keeper, audit, new CorrelationContext(), Clock, services.BuildServiceProvider(),
+                NullLogger<WorkOutboxRequeueServiceV1>.Instance);
         }
 
-        private sealed class Keeper(string id) : ICurrentUser, IErpAuthorityRevalidationService
+        private WorkOutboxRegistry Registry()
+        {
+            var registry = new WorkOutboxRegistry();
+            registry.AddSource(Source, typeof(RecoverySource), [new WorkOutboxEventTypeV1(Event, 1)]);
+            if (Connected) registry.AddConsumer("finance", typeof(RecoveryConsumer), [new WorkInboxSubscriptionV1(Source, Event, 1)]);
+            return registry;
+        }
+
+        public WorkOutboxDispatcherHostedService HostedService() =>
+            new(Dispatcher(), Registry(), Clock, NullLogger<WorkOutboxDispatcherHostedService>.Instance);
+
+        private sealed class Keeper(string id, bool granted) : ICurrentUser, IErpAuthorityRevalidationService
         {
             public bool IsAuthenticated => true;
             public string? UserId => id;
@@ -303,7 +443,9 @@ public sealed partial class WorkOutboxDispatchSqlServerRelationalAcceptanceTests
             public bool CanAccessCompany(Guid companyId) => AllowedCompanyIds.Contains(companyId);
 
             public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken cancellationToken = default) =>
-                Task.FromResult(new PermissionScope(true, true, new HashSet<string>(["SENTETIK_ROLE"]), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>()));
+                Task.FromResult(granted
+                    ? new PermissionScope(true, true, new HashSet<string>(["SENTETIK_ROLE"]), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>())
+                    : PermissionScope.Denied);
         }
 
         /// <summary>A new dispatcher (a restarted process) over the same database, messages and clock.</summary>
@@ -317,7 +459,7 @@ public sealed partial class WorkOutboxDispatchSqlServerRelationalAcceptanceTests
             services.AddScoped<OrganizationBootstrapWriteScope>();
             services.AddScoped<ICompanyLifecycleReadPortV1, OrganizationCompanyLifecycleReader>();
             services.AddScoped<IOutboxSourceV1>(provider => new RecoverySource(this, provider.GetRequiredService<ICompanyContext>()));
-            services.AddScoped<IOutboxConsumerV1>(_ => new RecoveryConsumer(this));
+            if (Connected) services.AddScoped<IOutboxConsumerV1>(_ => new RecoveryConsumer(this));
             services.AddSingleton<IOutboxCompanyDirectoryV1, RecoveryDirectory>();
             return new WorkOutboxDispatcher(services.BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(),
                 Options.Create(new WorkOutboxDispatcherOptions
