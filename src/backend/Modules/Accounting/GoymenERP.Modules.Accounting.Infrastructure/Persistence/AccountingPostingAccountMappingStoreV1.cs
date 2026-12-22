@@ -350,11 +350,10 @@ public sealed partial class AccountingPostingAccountMappingStoreV1(
             .Where(candidate => candidate.MappingVersion == active.MappingVersion
                 && candidate.Purpose == purpose && candidate.MappingKey == mappingKey)
             .ToListAsync(cancellationToken);
-        // A return line whose item type or export scenario is unknown never falls to the general return account while the company maps
-        // that fact separately: it waits. The receivable and VAT keys carry neither fact.
+        // A return line whose item type is unknown never falls to the general return account while the company maps a type separately:
+        // it waits. The receivable and VAT keys carry no item type.
         if (onlyRowsNamingLinePurpose && mappingKey == AccountingPostingAccountMappingKeysV1.Revenue
-            && candidates.Any(row => row.LinePurpose == linePurpose
-                && (itemType is null && row.ItemType is not null || isExport is null && row.IsExport is not null)))
+            && itemType is null && candidates.Any(row => row.LinePurpose == linePurpose && row.ItemType is not null))
         {
             return AccountingPostingAccountMappingResolutionV1.Unmapped(active.MappingVersion);
         }

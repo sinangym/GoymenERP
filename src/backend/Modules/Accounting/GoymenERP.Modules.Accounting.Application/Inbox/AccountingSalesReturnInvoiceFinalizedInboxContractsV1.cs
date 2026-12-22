@@ -47,8 +47,7 @@ public sealed record AccountingSalesReturnInvoiceFinalizedLineV1(
     decimal? Withholding,
     decimal? FunctionalNet,
     decimal? FunctionalVat,
-    decimal? FunctionalWithholding,
-    bool? IsExport = null);
+    decimal? FunctionalWithholding);
 
 /// <summary>
 /// The keys of <c>sales.return-invoice.finalized.v1</c> Accounting reads. <see cref="Lines"/> is not published by Sales yet: without

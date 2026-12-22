@@ -382,8 +382,8 @@ DRAFT voucher in Accounting's own tables. The port is `IAccountingSourceDocument
   lines continues that admission; any other change under the key stays a conflict.
 - A readable negative amount (rounding residue of the last partial return) waits as `return_residue_pending`; its booking rule is not
   decided. An unreadable amount stays a permanent refusal.
-- When a `sales-return` revenue row names an item type or export scenario and the return line does not carry that fact, the return waits
-  as `mapping_pending` instead of using the general return account.
+- When a `sales-return` revenue row names an item type and the return line does not carry its type, the return waits as
+  `mapping_pending` instead of using the general return account.
 - The dispatcher subscription is not composed yet.
 
 ### Not decided yet (FIN-S13)

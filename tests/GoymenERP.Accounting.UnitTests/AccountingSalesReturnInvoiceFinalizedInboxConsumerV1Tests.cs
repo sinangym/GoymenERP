@@ -133,8 +133,8 @@ public sealed class AccountingSalesReturnInvoiceFinalizedInboxConsumerV1Tests
     }
 
     /// <summary>
-    /// The payload shape Sales publishes (field names and order of <c>SalesStore.CustomerReturnFinalizedPayload</c>, SENTETIK values),
-    /// with the per-line <c>itemType</c> and <c>isExport</c> asked of Sales.
+    /// The payload shape Sales publishes (field names of <c>SalesStore.CustomerReturnFinalizedPayload</c>, SENTETIK values),
+    /// with a known and an unknown item type. No export scenario is published, so it stays unknown.
     /// </summary>
     [Fact]
     public void The_published_sales_payload_is_read_field_by_field()
@@ -153,9 +153,10 @@ public sealed class AccountingSalesReturnInvoiceFinalizedInboxConsumerV1Tests
             "lines":[
             {"lineNo":1,"vatPercent":20,"net":100.00,"vat":20.00,"withholding":0.00,"lineTotal":120.00,"drift":0.00,
             "functionalNet":3000.00,"functionalVat":600.00,"functionalWithholding":0.00,"functionalLineTotal":3600.00,"functionalDrift":0.00,
-            "itemType":"Scrap","isExport":false},
+            "itemType":"Scrap","buyerSituation":"Standard"},
             {"lineNo":2,"vatPercent":10,"net":50.00,"vat":5.00,"withholding":0.00,"lineTotal":55.00,"drift":0.00,
-            "functionalNet":1500.00,"functionalVat":150.00,"functionalWithholding":0.00,"functionalLineTotal":1650.00,"functionalDrift":0.00}]}
+            "functionalNet":1500.00,"functionalVat":150.00,"functionalWithholding":0.00,"functionalLineTotal":1650.00,"functionalDrift":0.00,
+            "itemType":null,"buyerSituation":null}]}
             """;
 
         var request = Read(payload.Replace("a0000000-0000-0000-0000-0000000067a1", CompanyA.ToString("D"), StringComparison.Ordinal));
@@ -166,7 +167,7 @@ public sealed class AccountingSalesReturnInvoiceFinalizedInboxConsumerV1Tests
         Assert.Equal(new AccountingSourceDocumentTotalsV1("4500", "750", "0", "5250"), request.FunctionalTotals);
         Assert.Equal(
             [
-                new AccountingSourceDocumentLineV1(1, "Scrap", "sales-return", false, "20", "3000", "600", "0"),
+                new AccountingSourceDocumentLineV1(1, "Scrap", "sales-return", null, "20", "3000", "600", "0"),
                 new AccountingSourceDocumentLineV1(2, null, "sales-return", null, "10", "1500", "150", "0"),
             ],
             request.Lines);
