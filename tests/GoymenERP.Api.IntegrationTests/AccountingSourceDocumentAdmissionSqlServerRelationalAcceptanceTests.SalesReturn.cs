@@ -258,6 +258,28 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM accounting.SourceDocumentVoucherDrafts WHERE CompanyId = @c", ("@c", CompanyA)));
         Assert.Empty(await Waiting(run, CompanyA));
 
+        // A version that names export cannot be activated, so an ordinary sale is still booked on the active one.
+        var exportRow = rows[1]!.DeepClone();
+        exportRow["isExport"] = true;
+        rows.Add(exportRow);
+        using (var prepared = await SendAsync(maker, MappingsPath, new { expectedLatestMappingVersion = 1, effectiveFrom = "2026-11-01", rows }))
+        {
+            Assert.Equal(HttpStatusCode.Created, prepared.StatusCode);
+        }
+
+        using (var refused = await SendAsync(checker, $"{MappingsPath}/2/activation", new { expectedVersion = 1, expectedActiveMappingVersion = 1 }))
+        {
+            Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+            Assert.Contains(AccountingPostingAccountMappingCodesV1.ExportScenarioNotPublished, await refused.Content.ReadAsStringAsync(),
+                StringComparison.Ordinal);
+        }
+
+        var next = Guid.NewGuid();
+        Assert.Equal(AccountingSourceDocumentAdmissionOutcomeV1.Admitted, (await run.AdmitAsync(CompanyA, sale with
+        {
+            SourceDocumentId = next, InvoiceId = next, IdempotencyKey = AccountingSourceDocumentKindsV1.SalesInvoiceKey(next, sale.FinalizedVersion),
+        })).Outcome);
+
         static async Task<HttpResponseMessage> SendAsync(HttpClient client, string path, object body)
         {
             using var request = Command(HttpMethod.Post, path, Key("screen-set"));

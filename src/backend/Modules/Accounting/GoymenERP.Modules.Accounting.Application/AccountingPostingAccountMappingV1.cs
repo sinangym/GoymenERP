@@ -104,6 +104,8 @@ public static class AccountingPostingAccountMappingCodesV1
     public const string AccountUnknown = "accounting_posting_mapping_account_unknown";
     public const string AccountPlanUnavailable = "accounting_posting_mapping_account_plan_unavailable";
     public const string AccountNotInActivePlan = "accounting_posting_mapping_account_not_in_active_plan";
+    /// <summary>KLN-D103: Sales publishes no export scenario yet, so an active row naming it would hold back every ordinary sale.</summary>
+    public const string ExportScenarioNotPublished = "accounting_posting_mapping_export_scenario_not_published";
     public const string NotFound = "accounting_posting_mapping_not_found";
     public const string NotPrepared = "accounting_posting_mapping_not_prepared";
     public const string SelfActivation = "accounting_posting_mapping_self_activation";

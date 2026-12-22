@@ -352,8 +352,6 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
                 } : Array.Empty<object>()).Concat(separateScrapAndExport ? new object[]
                 {
                     new { purpose = "sales-invoice", mappingKey = "revenue", accountId = Inventory150, linePurpose = "sales-return", itemType = "Scrap" },
-                    new { purpose = "sales-invoice", mappingKey = "revenue", accountId = Expense770, linePurpose = "sales-return", isExport = true },
-                    new { purpose = "sales-invoice", mappingKey = "revenue", accountId = Payable320, isExport = true },
                 } : Array.Empty<object>()).Concat(withholdingCounter ? new object[]
                 {
                     new { purpose = "sales-invoice", mappingKey = "withholding-receivable", accountId = Withholding360 },
@@ -369,6 +367,16 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
             activate.Content = JsonContent.Create(new { expectedVersion = 1, expectedActiveMappingVersion = previousVersion });
             using var activated = await checkerClient.SendAsync(activate);
             Assert.Equal(HttpStatusCode.OK, activated.StatusCode);
+            if (separateScrapAndExport)
+            {
+                // The command refuses export rows until Sales publishes the scenario; they are stored behind it to keep their rule tested.
+                await ExecuteAsync($"""
+                    INSERT INTO accounting.PostingAccountMappingRows
+                        (CompanyId, MappingVersion, LineNumber, Purpose, MappingKey, LinePurpose, IsExport, AccountId, AccountCode) VALUES
+                        ('{CompanyA}', {previousVersion + 1}, 98, N'sales-invoice', N'revenue', N'sales-return', 1, '{Expense770}', N'770.01'),
+                        ('{CompanyA}', {previousVersion + 1}, 99, N'sales-invoice', N'revenue', NULL, 1, '{Payable320}', N'320.01');
+                    """);
+            }
         }
 
         public async Task ExecuteAsync(string sql)

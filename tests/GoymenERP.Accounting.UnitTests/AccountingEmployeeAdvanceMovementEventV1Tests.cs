@@ -24,7 +24,8 @@ public sealed class AccountingEmployeeAdvanceMovementEventV1Tests
 
         Assert.Equal([("employee-advance", advance, 750.5m), ("cash", cash, 750.5m)], recorded.Lines.Select(line => (line.MappingKey, line.Side, line.Amount)));
         Assert.Equal([("employee-advance", cash, 750.5m), ("cash", advance, 750.5m)], rejected.Lines.Select(line => (line.MappingKey, line.Side, line.Amount)));
-        Assert.Equal((Event, Movement, "1", new DateOnly(2026, 12, 22), null),
+        Assert.NotEqual(recorded.SourceDocumentId, rejected.SourceDocumentId);
+        Assert.Equal((AccountingFinanceMovementVoucherPlanV1.DocumentId("employee-advance", Movement, "1"), Movement, "1", new DateOnly(2026, 12, 22), null),
             (recorded.SourceDocumentId, recorded.SourceId, recorded.SourceVersion, recorded.VoucherDate, recorded.ReversesSourceId));
         Assert.Equal(("2", new DateOnly(2027, 1, 4), Movement), (rejected.SourceVersion, rejected.VoucherDate, rejected.ReversesSourceId!.Value));
     }

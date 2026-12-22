@@ -98,7 +98,7 @@ public sealed partial class AccountingPostingAccountMappingSqlServerRelationalAc
         var resolver = scope.ServiceProvider.GetRequiredService<IAccountingPostingAccountMappingResolverV1>();
         Assert.Equal(AccountingPostingAccountMappingResolutionV1.Mapped(Export601, 2), await resolver.ResolveAsync(
             CompanyA, AccountingPostingAccountMappingPurposesV1.SalesInvoice, new DateOnly(2026, 11, 2),
-            AccountingPostingAccountMappingKeysV1.Revenue, "Steel", null, true));
+            AccountingPostingAccountMappingKeysV1.Revenue, "Scrap"));
         Assert.Equal(AccountingPostingAccountMappingResolutionV1.Mapped(Revenue600, 2), await resolver.ResolveAsync(
             CompanyA, AccountingPostingAccountMappingPurposesV1.SalesInvoice, new DateOnly(2026, 11, 2),
             AccountingPostingAccountMappingKeysV1.Revenue, "Steel", null, false));
@@ -279,7 +279,7 @@ public sealed partial class AccountingPostingAccountMappingSqlServerRelationalAc
             {
                 new { purpose = "sales-invoice", mappingKey = "receivable", accountId = Receivable120 },
                 new { purpose = "sales-invoice", mappingKey = "revenue", accountId = Revenue600 },
-                new { purpose = "sales-invoice", mappingKey = "revenue", isExport = (bool?)true, accountId = Export601 },
+                new { purpose = "sales-invoice", mappingKey = "revenue", itemType = "Scrap", accountId = Export601 },
             },
         });
         return client.SendAsync(request);

@@ -26,7 +26,7 @@ export type PostingMappingAttempt = { readonly kind: 'prepare'; readonly key: st
   | { readonly kind: 'activate'; readonly key: string; readonly mappingVersion: number
     readonly request: { readonly expectedVersion: number; readonly expectedActiveMappingVersion: number } }
 export type PostingMappingOutcome = { readonly type: 'applied'; readonly value: PostingMapping }
-  | { readonly type: 'refused'; readonly status: number } | { readonly type: 'unknown' }
+  | { readonly type: 'refused'; readonly status: number; readonly exportRow?: true } | { readonly type: 'unknown' }
 
 const rec = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 const guid = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v) && v !== '00000000-0000-0000-0000-000000000000'
@@ -121,6 +121,6 @@ export async function sendPostingMapping(company: string, attempt: PostingMappin
     const code = rec(body) && typeof body.code === 'string' ? body.code : ''
     return [400, 401, 403, 404, 415].includes(response.status)
       || [409, 422].includes(response.status) && code.startsWith('accounting_')
-      ? { type: 'refused', status: response.status } : { type: 'unknown' }
+      ? { type: 'refused', status: response.status, ...code === 'accounting_posting_mapping_export_scenario_not_published' ? { exportRow: true } : {} } : { type: 'unknown' }
   } catch { return { type: 'unknown' } }
 }

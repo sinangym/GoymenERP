@@ -1,11 +1,15 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using GoymenERP.BuildingBlocks.Messaging;
 using GoymenERP.Modules.Accounting.Application.Inbox;
 
 namespace GoymenERP.Modules.Accounting.Application;
 
 /// <summary>
-/// AG-078: what one instrument or offset movement asks of Accounting, before any account is known. The event is the one source document,
-/// so a repeated delivery has the same identity and every later movement of the same instrument is a document of its own.
+/// AG-078: what one instrument or offset movement asks of Accounting, before any account is known. The source
+/// movement (kind, id, version) is the one source document, not its event: a movement published again under a new event id keeps its identity,
+/// and every later version of the same instrument is a document of its own.
 /// <paramref name="ReversesSourceId"/> names the offset a counter voucher takes back.
 /// </summary>
 internal sealed record AccountingFinanceMovementVoucherPlanV1(
@@ -48,7 +52,8 @@ internal sealed record AccountingFinanceMovementVoucherPlanV1(
         // Without an exact TL amount there are no lines at all; a foreign amount is never booked as TL.
         var posted = AccountingSourceDocumentAmountsV1.TryParse(movement.PostableTlAmount, out var amount) && amount > 0m;
         var step = movement.Instrument is { } instrument ? Step(instrument.FromStatus, instrument.ToStatus!) : null;
-        return new(posted ? null : TlPending, movement.EventId, movement.SourceKind!, movement.SourceId, movement.SourceVersion!,
+        return new(posted ? null : TlPending, DocumentId(movement.SourceKind!, movement.SourceId, movement.SourceVersion!),
+            movement.SourceKind!, movement.SourceId, movement.SourceVersion!,
             movement.EconomicDay, reversal ? OffsetPurpose : movement.SourceKind!,
             posted
                 ?
@@ -78,11 +83,23 @@ internal sealed record AccountingFinanceMovementVoucherPlanV1(
         var cashSide = advanceSide == AccountingSourceDocumentSidesV1.Debit
             ? AccountingSourceDocumentSidesV1.Credit
             : AccountingSourceDocumentSidesV1.Debit;
-        return new(posted ? null : TlPending, advance.EventId, EmployeeAdvanceKey, movement.Id,
-            movement.Version.ToString(System.Globalization.CultureInfo.InvariantCulture), movement.ReversalOn ?? movement.OccurredOn,
+        var version = movement.Version.ToString(CultureInfo.InvariantCulture);
+        return new(posted ? null : TlPending, DocumentId(EmployeeAdvanceKey, movement.Id, version), EmployeeAdvanceKey, movement.Id, version,
+            movement.ReversalOn ?? movement.OccurredOn,
             EmployeeAdvanceKey,
             posted ? [new(EmployeeAdvanceKey, advanceSide, amount, null, null, null, null, null), new(CashKey, cashSide, amount, null, null, null, null, null)] : [],
             rejected ? movement.Id : null);
+    }
+
+    /// <summary>A version is a number, so "2" and "02" are one movement.</summary>
+    internal static Guid DocumentId(string sourceKind, Guid sourceId, string sourceVersion)
+    {
+        var version = long.Parse(sourceVersion, NumberStyles.None, CultureInfo.InvariantCulture);
+        var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(string.Create(CultureInfo.InvariantCulture,
+            $"goymenerp.accounting.finance-movement.v1|{sourceKind}|{sourceId:N}|{version}")))[..16];
+        bytes[6] = (byte)((bytes[6] & 0x0F) | 0x80);
+        bytes[8] = (byte)((bytes[8] & 0x3F) | 0x80);
+        return new Guid(bytes, bigEndian: true);
     }
 
     /// <summary>The mapping selector of one status step; the first movement of an instrument starts from <c>New</c>.</summary>

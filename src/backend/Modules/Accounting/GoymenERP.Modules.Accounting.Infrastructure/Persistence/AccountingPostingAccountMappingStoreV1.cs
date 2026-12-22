@@ -218,6 +218,12 @@ public sealed partial class AccountingPostingAccountMappingStoreV1(
                     AccountingPostingAccountMappingCodesV1.AccountPlanUnavailable);
             for (var index = 0; index < entries.Count; index++)
             {
+                if (entries[index] is { Purpose: AccountingPostingAccountMappingPurposesV1.SalesInvoice, IsExport: not null })
+                {
+                    throw new AccountingPostingAccountMappingRefusalException(
+                        AccountingPostingAccountMappingCodesV1.ExportScenarioNotPublished, $"rows[{index}].isExport");
+                }
+
                 if (plan.Lookup(new AccountRef(row.CompanyId, entries[index].AccountId)) is null)
                 {
                     throw new AccountingPostingAccountMappingRefusalException(

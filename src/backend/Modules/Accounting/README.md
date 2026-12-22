@@ -406,8 +406,9 @@ do not pass this check; they keep the frozen amounts of their event.
   `mapping_pending` instead of using the general return account.
 - Export (sales and returns): when a revenue row for the line names export and the event does not say whether the line is an export, it
   waits as `export_unknown_pending`; a line marked as export waits as `mapping_pending` until a row names export. The general account
-  answers neither. **Do not activate an export
-  (601) row before Sales publishes the KLN-D103 scenario field:** every sales invoice would wait. `isExport` is a provisional name and
+  answers neither. Until Sales publishes the KLN-D103 scenario field every sales
+  invoice would wait on such a row, so the server refuses to activate a version with a `sales-invoice` export row
+  (`accounting_posting_mapping_export_scenario_not_published`, 409). Remove that check in the change that reads the field. `isExport` is a provisional name and
   changes when that field arrives; it is never derived from the exemption code or buyer situation.
 - The dispatcher subscription is not composed yet.
 

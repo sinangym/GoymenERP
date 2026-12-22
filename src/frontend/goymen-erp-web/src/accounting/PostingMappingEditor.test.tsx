@@ -112,6 +112,12 @@ describe('posting mapping rows', () => {
     await waitFor(() => { fireEvent.click(submit()); expect(writes.at(-1)).toMatchObject({ expectedLatestMappingVersion: 1 }) })
     expect(writes.at(-1)?.rows).toEqual(writes[0].rows)
   })
+  it('says why the server refused to activate an export row', async () => {
+    const prepared = mapping([row({ mappingKey: 'revenue', isExport: true })], { status: 'Prepared', version: 1, activatedByUserId: null, activatedAtUtc: null })
+    serve(() => workspace({ latestMappingVersion: 1, prepared: [prepared] }), none, () => json({ code: 'accounting_posting_mapping_export_scenario_not_published' }, 409))
+    mount(); fireEvent.click(await screen.findByRole('button', { name: T.activate }))
+    expect((await screen.findByRole('alert')).textContent).toBe(`${T.exportRefused} (409)`)
+  })
   it('freezes the rows while the outcome of a 503 is unknown', async () => {
     serve(workspace, none); mount(); await screen.findByRole('group', { name: T.add })
     enter(row({ mappingKey: 'receivable' })); fireEvent.change(screen.getByLabelText(T.effective), { target: { value: '2027-01-01' } })

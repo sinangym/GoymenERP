@@ -124,6 +124,7 @@ public static partial class AccountingEndpoints
         AccountingPostingAccountMappingCodesV1.SequenceConflict,
         AccountingPostingAccountMappingCodesV1.AccountPlanUnavailable,
         AccountingPostingAccountMappingCodesV1.AccountNotInActivePlan,
+        AccountingPostingAccountMappingCodesV1.ExportScenarioNotPublished,
         AccountingPostingAccountMappingCodesV1.NotPrepared,
     ];
 

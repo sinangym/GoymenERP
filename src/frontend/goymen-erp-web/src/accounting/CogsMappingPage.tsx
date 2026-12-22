@@ -58,7 +58,7 @@ function Page({ namespace, canPrepare, canActivate }: { readonly namespace: stri
             </article>)}</>}
     {outcome?.type === 'unknown' ? <div role="alert"><p>{T.unknown}</p><button type="button" disabled={sending || attempt === null}
       onClick={() => attempt !== null && void send(attempt, true)}>{T.retry}</button></div> : null}
-    {outcome?.type === 'refused' ? <p role="alert">{outcome.status === 409 ? T.conflict : T.refused} ({outcome.status})</p> : null}
+    {outcome?.type === 'refused' ? <p role="alert">{outcome.exportRow ? T.exportRefused : outcome.status === 409 ? T.conflict : T.refused} ({outcome.status})</p> : null}
     {outcome?.type === 'applied' ? <p role="status">{T.done}</p> : null}
   </section>
 }

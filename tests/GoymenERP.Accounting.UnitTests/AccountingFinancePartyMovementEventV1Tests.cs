@@ -77,7 +77,7 @@ public sealed class AccountingFinancePartyMovementEventV1Tests
         var plan = AccountingFinanceMovementVoucherPlanV1.From(Read("finance.customer-instrument.moved.v1", Cheque))!;
         var again = AccountingFinanceMovementVoucherPlanV1.From(Read("finance.customer-instrument.moved.v1", Cheque))!;
 
-        Assert.Equal((null, Guid.Parse("aaaaaaaa-0000-4000-8000-000000000031"), "2", new DateOnly(2026, 12, 5), "customer-instrument"),
+        Assert.Equal((null, AccountingFinanceMovementVoucherPlanV1.DocumentId("customer-instrument", plan.SourceId, "2"), "2", new DateOnly(2026, 12, 5), "customer-instrument"),
             (plan.WaitingReason, plan.SourceDocumentId, plan.SourceVersion, plan.VoucherDate, plan.Purpose));
         Assert.Equal([("finance-debit", 1, 10000m, "InPortfolio-Collected"), ("finance-credit", 2, 10000m, "InPortfolio-Collected")],
             plan.Lines.Select(line => (line.MappingKey, line.Side, line.Amount, line.LinePurpose!)));
@@ -85,6 +85,21 @@ public sealed class AccountingFinancePartyMovementEventV1Tests
         Assert.Equal(plan.SourceDocumentId, again.SourceDocumentId);
         Assert.Null(AccountingFinanceMovementVoucherPlanV1.From(Read("finance.party-receipt.recorded.v1", Receipt)));
         Assert.Null(AccountingFinanceMovementVoucherPlanV1.From(Read("finance.party-payment.recorded.v1", Payment)));
+    }
+
+    [Fact]
+    public void A_movement_published_again_under_a_new_event_id_stays_one_document_and_another_version_or_source_does_not()
+    {
+        var cheque = Read("finance.customer-instrument.moved.v1", Cheque);
+        Guid Document(AccountingFinancePartyMovementEventV1 movement) => AccountingFinanceMovementVoucherPlanV1.From(movement)!.SourceDocumentId;
+
+        Assert.Equal(Document(cheque), Document(cheque with { EventId = Guid.NewGuid() }));
+        Assert.Equal(Document(cheque), Document(cheque with { SourceVersion = "02" }));
+        Assert.Equal(4, new[]
+        {
+            Document(cheque), Document(cheque with { SourceVersion = "3" }), Document(cheque with { SourceId = Guid.NewGuid() }),
+            Document(cheque with { SourceKind = "given-instrument" }),
+        }.Distinct().Count());
     }
 
     [Theory]

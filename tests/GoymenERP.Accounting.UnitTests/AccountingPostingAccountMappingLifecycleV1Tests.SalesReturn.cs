@@ -191,6 +191,26 @@ public sealed partial class AccountingPostingAccountMappingLifecycleV1Tests
             .Where(line => line.MappingKey == "revenue").Select(line => line.AccountId).ToArrayAsync());
     }
 
+    [Theory]
+    [InlineData(true, null)]
+    [InlineData(false, null)]
+    [InlineData(true, ReturnPurpose)]
+    public async Task A_version_with_an_export_row_is_refused_on_activation_and_the_active_one_keeps_answering_sales(bool isExport, string? purpose)
+    {
+        var book = await Book.CreateAsync();
+        await book.PrepareAndActivateAsync(new(0, EffectiveFrom, GeneralSalesRows), "active");
+        var prepared = await book.Open(Preparer).Service.PrepareAsync(
+            new(1, EffectiveFrom, [.. GeneralSalesRows, new(Sales, "revenue", null, purpose, isExport, Export601)]), "export");
+
+        var refused = await book.Open(Checker).Service.ActivateAsync(2, new(prepared.Resource!.Version, 1), "refused");
+
+        Assert.Equal((AccountingApiStatus.Conflict, AccountingPostingAccountMappingCodesV1.ExportScenarioNotPublished, "rows[3].isExport"),
+            (refused.Status, refused.Code, refused.Field));
+        await using var scope = book.Open(Preparer);
+        Assert.Equal(AccountingPostingAccountMappingResolutionV1.Mapped(Revenue600, 1),
+            await scope.Resolver.ResolveAsync(book.Company, Sales, ReturnDate, "revenue", "Steel"));
+    }
+
     [Fact]
     public async Task An_unknown_export_scenario_waits_with_its_own_reason_only_while_a_row_for_the_same_line_names_export()
     {

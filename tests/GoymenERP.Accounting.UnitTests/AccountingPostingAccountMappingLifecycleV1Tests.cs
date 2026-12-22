@@ -227,9 +227,7 @@ public sealed partial class AccountingPostingAccountMappingLifecycleV1Tests
             new(purchase, "inventory", null, "raw-material", null, Inventory150),
             new(purchase, "inventory", "Steel", null, null, Inventory153),
         ];
-        Assert.Equal(AccountingApiStatus.Created,
-            (await book.Open(Preparer).Service.PrepareAsync(new(0, EffectiveFrom, rows), "p")).Status);
-        Assert.Equal(AccountingApiStatus.Ok, (await book.Open(Checker).Service.ActivateAsync(1, new(1, 0), "a")).Status);
+        await book.PrepareAndActivateAsync(new(0, EffectiveFrom, rows), "p");
 
         await using var open = book.Open(Preparer);
         var port = open.Resolver;
@@ -471,13 +469,31 @@ public sealed partial class AccountingPostingAccountMappingLifecycleV1Tests
             return new RequestScope(dbContext, service, store);
         }
 
+        /// <summary>Export rows cannot be activated until Sales publishes the scenario; they are stored behind the command so their rule stays tested.</summary>
         public async Task PrepareAndActivateAsync(PrepareAccountingPostingAccountMappingRequestV1 request, string key)
         {
+            var export = request.Rows!.Where(row => row.IsExport is not null).ToArray();
+            request = request with { Rows = [.. request.Rows!.Where(row => row.IsExport is null)] };
             var prepared = await Open(Preparer).Service.PrepareAsync(request, key + "-prepare");
             Assert.Equal(AccountingApiStatus.Created, prepared.Status);
             var activated = await Open(Checker).Service.ActivateAsync(
                 prepared.Resource!.MappingVersion, new(prepared.Resource.Version, 0), key + "-activate");
             Assert.Equal(AccountingApiStatus.Ok, activated.Status);
+            if (export.Length == 0)
+            {
+                return;
+            }
+
+            var companyContext = new CompanyContext();
+            companyContext.Set(Company);
+            await using var dbContext = NewContext(companyContext);
+            dbContext.PostingAccountMappingRows.AddRange(export.Select((row, index) => new AccountingPostingAccountMappingEntryRow
+            {
+                CompanyId = Company, MappingVersion = prepared.Resource.MappingVersion, LineNumber = request.Rows!.Count + index + 1,
+                Purpose = row.Purpose!, MappingKey = row.MappingKey!, ItemType = row.ItemType, LinePurpose = row.LinePurpose,
+                IsExport = row.IsExport, AccountId = row.AccountId, AccountCode = "SENTETIK", VatRateCode = row.VatRateCode,
+            }));
+            await dbContext.SaveChangesAsync();
         }
 
         public async Task<int> CountAsync(
