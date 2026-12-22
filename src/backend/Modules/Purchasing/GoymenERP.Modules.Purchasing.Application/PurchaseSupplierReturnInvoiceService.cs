@@ -201,8 +201,36 @@ public sealed class PurchaseSupplierReturnInvoiceService(ICompanyContext company
         // A refused choice is not offered again; the user first makes another one.
         if (snapshot.InstallmentChoices is [.., { RefusalReason: { } refused }])
             return new(View(snapshot, scope.Company), false, metadata.CorrelationId, Outcome(PurchaseInvoiceFinanceAdmissionOutcomeV1.Refused), refused);
-        var offer = PurchaseSupplierReturnFinanceOfferV1.From(PurchaseSupplierReturnInvoice.Restore(snapshot), scope.Actor, metadata.CorrelationId,
-            metadata.CausationId);
+        var document = PurchaseSupplierReturnInvoice.Restore(snapshot);
+        var offer = PurchaseSupplierReturnFinanceOfferV1.From(document, scope.Actor, metadata.CorrelationId, metadata.CausationId);
+        var answer = await AskFinanceAsync(scope, offer, token);
+        // Finance holds an acceptance of this document with other content. Repeating an earlier stored choice finds it: Finance replays
+        // the acceptance it already has, or refuses again; neither can accept the document a second time.
+        int? earlier = null;
+        for (var index = document.InstallmentChoices.Count - 2; index >= 0 && answer is
+            { Outcome: PurchaseInvoiceFinanceAdmissionOutcomeV1.Refused, Reason: PurchaseSupplierReturnFinanceAnswerV1.AcceptedWithOtherContent }; index--)
+        {
+            earlier = index;
+            offer = PurchaseSupplierReturnFinanceOfferV1.From(document, scope.Actor, metadata.CorrelationId, metadata.CausationId, index);
+            answer = await AskFinanceAsync(scope, offer, token);
+        }
+
+        if (earlier is { } found && answer.Outcome == PurchaseInvoiceFinanceAdmissionOutcomeV1.Admitted)
+            return await RecordAnswerAsync(scope, snapshot, PurchaseSupplierReturnInvoiceCommandsV1.AcknowledgeFinance, offer, metadata,
+                (invoice, now) => invoice.AcknowledgeFinance(invoice.Version, snapshot.Id, now, found), "admitted",
+                PurchaseSupplierReturnFinanceAnswerV1.EarlierInstallmentsAccepted, token);
+        if (earlier is not null) return new(View(snapshot, scope.Company), false, metadata.CorrelationId, Outcome(answer.Outcome), answer.Reason);
+        if (answer.RefusesInstallments)
+            return await RecordAnswerAsync(scope, snapshot, PurchaseSupplierReturnInvoiceCommandsV1.RefuseInstallments, offer, metadata,
+                (invoice, now) => invoice.RefuseInstallments(invoice.Version, answer.Reason, now), Outcome(answer.Outcome), answer.Reason, token);
+        if (answer.Outcome != PurchaseInvoiceFinanceAdmissionOutcomeV1.Admitted)
+            return new(View(snapshot, scope.Company), false, metadata.CorrelationId, Outcome(answer.Outcome), answer.Reason);
+        return await RecordAnswerAsync(scope, snapshot, PurchaseSupplierReturnInvoiceCommandsV1.AcknowledgeFinance, offer, metadata,
+            (invoice, now) => invoice.AcknowledgeFinance(invoice.Version, snapshot.Id, now), "admitted", null, token);
+    }
+
+    private async Task<PurchaseSupplierReturnFinanceAnswerV1> AskFinanceAsync(Scope scope, PurchaseSupplierReturnFinanceOfferV1 offer, CancellationToken token)
+    {
         PurchaseSupplierReturnFinanceAnswerV1 answer;
         try
         {
@@ -212,18 +240,12 @@ public sealed class PurchaseSupplierReturnInvoiceService(ICompanyContext company
         catch (OperationCanceledException) { throw; }
         catch (Exception exception)
         {
-            diagnostics?.FinanceHandoffFailed(scope.Company, snapshot.Id, "supplier_return_offer", exception);
+            diagnostics?.FinanceHandoffFailed(scope.Company, offer.ReturnInvoiceId, "supplier_return_offer", exception);
             answer = PurchaseSupplierReturnFinanceAnswerV1.Unavailable;
         }
 
         await FenceAsync(scope, token);
-        if (answer.RefusesInstallments)
-            return await RecordAnswerAsync(scope, snapshot, PurchaseSupplierReturnInvoiceCommandsV1.RefuseInstallments, offer, metadata,
-                (invoice, now) => invoice.RefuseInstallments(invoice.Version, answer.Reason, now), Outcome(answer.Outcome), answer.Reason, token);
-        if (answer.Outcome != PurchaseInvoiceFinanceAdmissionOutcomeV1.Admitted)
-            return new(View(snapshot, scope.Company), false, metadata.CorrelationId, Outcome(answer.Outcome), answer.Reason);
-        return await RecordAnswerAsync(scope, snapshot, PurchaseSupplierReturnInvoiceCommandsV1.AcknowledgeFinance, offer, metadata,
-            (invoice, now) => invoice.AcknowledgeFinance(invoice.Version, snapshot.Id, now), "admitted", null, token);
+        return answer;
     }
 
     /// <summary>

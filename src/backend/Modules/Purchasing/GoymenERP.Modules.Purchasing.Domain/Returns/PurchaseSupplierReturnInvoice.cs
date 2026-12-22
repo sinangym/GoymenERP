@@ -109,6 +109,13 @@ public sealed class PurchaseSupplierReturnInvoice
     /// <summary>The choices Finance was or will be asked with, oldest first; empty before finalisation.</summary>
     public IReadOnlyList<PurchaseSupplierReturnInvoiceInstallmentChoice> InstallmentChoices { get; private set; } = [];
     public DateTimeOffset? FinanceAcceptedAtUtc { get; private set; }
+
+    /// <summary>Set when Finance had accepted an earlier choice than the current one; null: it accepted the current one, or none yet.</summary>
+    public int? AcceptedInstallmentChoice { get; private set; }
+
+    /// <summary>What Finance accepted, or is asked with while it has not; null before finalisation.</summary>
+    public PurchaseSupplierReturnInvoiceInstallmentChoice? EffectiveInstallmentChoice =>
+        AcceptedInstallmentChoice is { } index ? InstallmentChoices[index] : InstallmentChoices.LastOrDefault();
     public string? CancelledBy { get; private set; }
     public DateTimeOffset? CancelledAtUtc { get; private set; }
     public string? CancellationReason { get; private set; }
@@ -319,11 +326,14 @@ public sealed class PurchaseSupplierReturnInvoice
         return new(installments?.ToArray(), actor, now.ToUniversalTime());
     }
 
-    /// <summary>Finance's answer to the frozen document; its acceptance identity is this document's own id.</summary>
-    public void AcknowledgeFinance(long expectedVersion, Guid acceptanceId, DateTimeOffset now)
+    /// <summary>Finance's answer to the frozen document; its acceptance identity is this document's own id.
+    /// <paramref name="earlierChoice"/>: the acceptance carries this earlier choice; the later ones stay in the history unused.</summary>
+    public void AcknowledgeFinance(long expectedVersion, Guid acceptanceId, DateTimeOffset now, int? earlierChoice = null)
     {
         RequireVersion(expectedVersion); RequireStatus(PurchaseSupplierReturnInvoiceStatus.FinancePending);
         if (acceptanceId != Id) throw Mismatch("Finans kabul kimliği uyuşmuyor.");
+        if (earlierChoice is { } index && (index < 0 || index >= InstallmentChoices.Count - 1)) throw Mismatch("Kabul edilen taksit seçimi belgede yok.");
+        AcceptedInstallmentChoice = earlierChoice;
         FinanceAcceptedAtUtc = now.ToUniversalTime();
         Status = PurchaseSupplierReturnInvoiceStatus.FinanceAccepted; Version = checked(Version + 1);
     }
@@ -343,7 +353,8 @@ public sealed class PurchaseSupplierReturnInvoice
     public PurchaseSupplierReturnInvoiceSnapshot Capture() => new(1, Id, CompanyId, Original, Lines.ToArray(), PreparedBy, PreparedAtUtc,
         Version, Status, LineAmounts?.ToArray(), ApprovedBy, ApprovedAtUtc, Official, FinalizedBy, FinalizedAtUtc, FinalizedVersion,
         FinanceAcceptedAtUtc, CancelledBy, CancelledAtUtc, CancellationReason, Review?.ToArray(), Differences.Count == 0 ? null : Differences.ToArray(),
-        InstallmentChoices is [] or [{ Installments: null, RefusalReason: null }] ? null : InstallmentChoices.ToArray());
+        InstallmentChoices is [] or [{ Installments: null, RefusalReason: null }] ? null : InstallmentChoices.ToArray(),
+        AcceptedInstallmentChoice);
 
     /// <summary>Replays the stored facts through the same rules; a history that breaks them never becomes a usable document.</summary>
     public static PurchaseSupplierReturnInvoice Restore(PurchaseSupplierReturnInvoiceSnapshot stored)
@@ -377,13 +388,15 @@ public sealed class PurchaseSupplierReturnInvoice
             if (item.RefusalReason is { } refusal) invoice.RefuseInstallments(invoice.Version, refusal, item.RefusedAtUtc ?? throw Corrupt());
         }
 
-        if (stored.FinanceAcceptedAtUtc is { } acceptedAt) invoice.AcknowledgeFinance(invoice.Version, invoice.Id, acceptedAt);
+        if (stored.AcceptedInstallmentChoice is { } accepted && (accepted < 0 || accepted >= invoice.InstallmentChoices.Count - 1)) throw Corrupt();
+        if (stored.FinanceAcceptedAtUtc is { } acceptedAt) invoice.AcknowledgeFinance(invoice.Version, invoice.Id, acceptedAt, stored.AcceptedInstallmentChoice);
         if (stored.CancelledBy is { } canceller)
             invoice.Cancel(invoice.Version, canceller, stored.CancellationReason ?? throw Corrupt(), stored.CancelledAtUtc ?? throw Corrupt());
         if (invoice.Version != stored.Version || invoice.Status != stored.Status || invoice.FinalizedVersion != stored.FinalizedVersion
             || invoice.ApprovedAtUtc != stored.ApprovedAtUtc || invoice.FinalizedBy != stored.FinalizedBy
             || invoice.FinalizedAtUtc != stored.FinalizedAtUtc || invoice.CancelledAtUtc != stored.CancelledAtUtc
-            || invoice.CancellationReason != stored.CancellationReason) throw Corrupt();
+            || invoice.CancellationReason != stored.CancellationReason
+            || invoice.AcceptedInstallmentChoice != stored.AcceptedInstallmentChoice) throw Corrupt();
         return invoice;
     }
 
@@ -421,4 +434,5 @@ public sealed record PurchaseSupplierReturnInvoiceSnapshot(int SchemaVersion, Gu
     DateTimeOffset? ApprovedAtUtc, PurchaseSupplierReturnInvoiceOfficialIdentity? Official, string? FinalizedBy, DateTimeOffset? FinalizedAtUtc,
     long? FinalizedVersion, DateTimeOffset? FinanceAcceptedAtUtc, string? CancelledBy, DateTimeOffset? CancelledAtUtc, string? CancellationReason,
     PurchaseSupplierReturnInvoiceReviewItem[]? Review = null, PurchaseSupplierReturnInvoiceDifference[]? Differences = null,
-    PurchaseSupplierReturnInvoiceInstallmentChoice[]? InstallmentChoices = null);
+    PurchaseSupplierReturnInvoiceInstallmentChoice[]? InstallmentChoices = null,
+    int? AcceptedInstallmentChoice = null);

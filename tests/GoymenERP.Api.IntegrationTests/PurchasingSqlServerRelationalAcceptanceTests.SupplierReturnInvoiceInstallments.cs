@@ -85,6 +85,35 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
         Assert.Equal(PurchaseSupplierReturnPendingStatesV1.None, (await PendingAsync(run, invoice)).State);
     }
 
+    [SqlServerFact]
+    public async Task An_acceptance_of_an_earlier_choice_completes_the_document_once_and_keeps_the_unused_choice_in_its_history()
+    {
+        await using var run = await Run.StartAsync();
+        var finance = new RepeatRuleFinance { RefuseWith = PurchaseSupplierReturnFinanceAnswerV1.InstallmentRefusalPrefix + "exceeds_open_amount" };
+        Guid first = Guid.NewGuid(), second = Guid.NewGuid();
+        var (invoice, id, finish) = await ApprovedReturnAsync(run);
+        var refused = await AskAsync(run, finance, "maker", service => service.FinalizeAsync(id, finish([new(first, "30000.00"), new(second, "12000.00")]), Key("finish")));
+
+        // A second request with the same choice was still under way: Finance accepts it now and its answer is lost.
+        finance.RefuseWith = null;
+        finance.AcceptLastOffer();
+        var done = await AskAsync(run, finance, "maker", service =>
+            service.RetryFinanceAsync(id, new(refused.Invoice.Version, [new(first, "20000.00"), new(second, "22000.00")]), Key("other")));
+        Assert.Equal(("FinanceAccepted", "admitted", PurchaseSupplierReturnFinanceAnswerV1.EarlierInstallmentsAccepted, 1),
+            (done.Invoice.Status, done.FinanceOutcome, done.FinanceReason, finance.Credits));
+        Assert.Equal(["30000.00", "12000.00"], done.Invoice.Allocations!.Select(item => item.Amount));
+        Assert.Equal(PurchaseSupplierReturnPendingStatesV1.None, (await PendingAsync(run, invoice)).State);
+        Assert.Equal(1, await AcknowledgementsAsync(run));
+        const string stored = " FROM purchasing.SupplierReturnInvoices WHERE ReturnInvoiceId = @id";
+        Assert.Equal("0", await run.ScalarAsync<string>("SELECT JSON_VALUE(SnapshotJson, '$.acceptedInstallmentChoice')" + stored, ("@id", id)));
+        Assert.Equal(20000m, await run.ScalarAsync<decimal>("SELECT CAST(JSON_VALUE(SnapshotJson, '$.installmentChoices[1].installments[0].amount') AS decimal(18,2))" + stored, ("@id", id)));
+
+        // Read again from the store: the document is complete and a further retry asks nobody.
+        var asked = finance.Asked;
+        var again = await AskAsync(run, finance, "colleague", service => service.RetryFinanceAsync(id, new(done.Invoice.Version), Key("again")));
+        Assert.Equal(("FinanceAccepted", asked), (again.Invoice.Status, finance.Asked));
+    }
+
     private static PurchasingCommandMetadata Key(string key) => new("return-installments-" + key, "SENTETIK-" + key, null, AcceptanceTime);
 
     private static Task<int> AcknowledgementsAsync(Run run) => run.ScalarAsync<int>(
@@ -149,6 +178,8 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
         private readonly Dictionary<Guid, string> credits = [];
         private readonly TaskCompletionSource met = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private int arrived;
+        private (Guid Document, string Payload) last;
+        public void AcceptLastOffer() { lock (gate) credits.Add(last.Document, last.Payload); }
         public bool LoseAnswers { get; set; }
         public string? RefuseWith { get; set; }
         public int Meeting { get; set; }
@@ -157,9 +188,10 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
 
         public async Task<PurchaseSupplierReturnFinanceAnswerV1> OfferAsync(PurchaseSupplierReturnFinanceOfferV1 offer, CancellationToken cancellationToken = default)
         {
-            if (RefuseWith is { } refusal) return new(PurchaseInvoiceFinanceAdmissionOutcomeV1.Refused, refusal);
             // Finance's payload carries neither the key nor the actor or correlation.
             var payload = JsonSerializer.Serialize(offer with { ActorId = "", CorrelationId = "", CausationId = null, IdempotencyKey = "" });
+            last = (offer.ReturnInvoiceId, payload);
+            if (RefuseWith is { } refusal) return new(PurchaseInvoiceFinanceAdmissionOutcomeV1.Refused, refusal);
             bool same;
             lock (gate)
             {

@@ -123,6 +123,35 @@ public sealed partial class PurchaseSupplierReturnInvoiceTests
         Assert.Throws<InvalidOperationException>(() => PurchaseSupplierReturnInvoice.Restore(world.Store.Current with { InstallmentChoices = null }));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_conflict_is_solved_by_the_earlier_choice_Finance_accepted_and_stays_pending_when_none_matches(bool matches)
+    {
+        var world = new ServiceWorld(Approved());
+        var id = world.Store.Current.Id;
+        Guid first = Guid.NewGuid(), second = Guid.NewGuid();
+        world.Finance.Answer = new(PurchaseInvoiceFinanceAdmissionOutcomeV1.Refused, PurchaseSupplierReturnFinanceAnswerV1.InstallmentRefusalPrefix + "exceeds_open_amount");
+        await world.Service().FinalizeAsync(id, new("3", Printed(), [new(first, "96000.00")]), Meta("finish"));
+
+        world.Finance.OnOffer = () => world.Finance.Answer = matches && world.Finance.Offers[^1].Allocations![0].OpenItemId == first
+            ? new(PurchaseInvoiceFinanceAdmissionOutcomeV1.Admitted, "admitted")
+            : new(PurchaseInvoiceFinanceAdmissionOutcomeV1.Refused, PurchaseSupplierReturnFinanceAnswerV1.AcceptedWithOtherContent);
+        var answer = await world.Service().RetryFinanceAsync(id, new("5", [new(second, "96000.00")]), Meta("other"));
+        Assert.Equal([first, second, first], world.Finance.Offers.Select(offer => offer.Allocations![0].OpenItemId));
+        if (matches)
+        {
+            Assert.Equal(("FinanceAccepted", "7", "admitted", PurchaseSupplierReturnFinanceAnswerV1.EarlierInstallmentsAccepted),
+                (answer.Invoice.Status, answer.Invoice.Version, answer.FinanceOutcome, answer.FinanceReason));
+            Assert.Equal(first, Assert.Single(answer.Invoice.Allocations!).OpenItemId);
+            Assert.Equal((0, 2), (world.Store.Current.AcceptedInstallmentChoice, world.Store.Current.InstallmentChoices!.Length));
+            Assert.Throws<InvalidOperationException>(() => PurchaseSupplierReturnInvoice.Restore(world.Store.Current with { AcceptedInstallmentChoice = 1 }));
+        }
+        else
+            Assert.Equal(("FinancePending", "6", "refused", PurchaseSupplierReturnFinanceAnswerV1.AcceptedWithOtherContent),
+                (answer.Invoice.Status, answer.Invoice.Version, answer.FinanceOutcome, answer.FinanceReason));
+    }
+
     [Fact]
     public async Task Without_a_bound_or_working_Finance_port_a_finalised_document_only_waits()
     {

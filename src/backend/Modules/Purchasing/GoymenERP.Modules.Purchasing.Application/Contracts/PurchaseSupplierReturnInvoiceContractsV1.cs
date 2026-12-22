@@ -95,11 +95,14 @@ public sealed record PurchaseSupplierReturnFinanceOfferV1(Guid CompanyId, string
     Guid CompanyAccountId, Guid CurrencyId, string Amount, string? FunctionalAmount, DateOnly BusinessDate,
     IReadOnlyList<PurchaseSupplierReturnInvoiceAllocationV1>? Allocations)
 {
-    /// <summary>Always asks with the stored choice: Finance knows a repeated offer only when it is the same offer.</summary>
-    public static PurchaseSupplierReturnFinanceOfferV1 From(PurchaseSupplierReturnInvoice invoice, string actorId, string correlationId, string? causationId)
+    /// <summary>Always asks with a stored choice, the current one or <paramref name="earlierChoice"/>: Finance knows a repeated offer only
+    /// when it is the same offer.</summary>
+    public static PurchaseSupplierReturnFinanceOfferV1 From(PurchaseSupplierReturnInvoice invoice, string actorId, string correlationId,
+        string? causationId, int? earlierChoice = null)
     {
         ArgumentNullException.ThrowIfNull(invoice);
-        var allocations = PurchaseSupplierReturnInvoiceWireV1.Allocations(invoice);
+        var allocations = PurchaseSupplierReturnInvoiceWireV1.Allocations(invoice,
+            earlierChoice is { } index ? invoice.InstallmentChoices[index] : invoice.InstallmentChoices.LastOrDefault());
         if (invoice.FinalizedVersion is not { } version || invoice.Official is not { } official || invoice.Amounts is not { } amounts)
             throw new InvalidOperationException("Kesinleşmemiş iade faturası Finans'a verilmez.");
         // Finance keeps the answer of a key: another actor or another installment choice is another key, while the acceptance
@@ -120,6 +123,12 @@ public sealed record PurchaseSupplierReturnFinanceAnswerV1(PurchaseInvoiceFinanc
     /// <summary>Finance looks for an earlier acceptance of the document before it judges the installments, so a refusal with one of these
     /// codes also proves that the document was not accepted. No other refusal opens the choice.</summary>
     public const string InstallmentRefusalPrefix = "finance_customer_return_allocation_";
+
+    /// <summary>Finance already accepted this document with other content; nothing new can be accepted for it.</summary>
+    public const string AcceptedWithOtherContent = "finance_customer_return_identity_conflict";
+
+    /// <summary>Reported, never silent: Finance had accepted an earlier installment choice of the document, not the latest one.</summary>
+    public const string EarlierInstallmentsAccepted = "purchasing_supplier_return_invoice_earlier_installments_accepted";
 
     [JsonIgnore]
     public bool RefusesInstallments => Outcome == PurchaseInvoiceFinanceAdmissionOutcomeV1.Refused
@@ -193,12 +202,13 @@ public static class PurchaseSupplierReturnInvoiceWireV1
                     Money(line.Amounts.Withholding, original.MoneyScale))).ToArray(), item.Reason, item.RecordedBy, item.RecordedAtUtc)).ToArray(),
             invoice.Official is { } official ? Official(official) : null, invoice.PreparedBy, invoice.PreparedAtUtc, invoice.ApprovedBy,
             invoice.ApprovedAtUtc, invoice.FinalizedBy, invoice.FinalizedAtUtc, invoice.CancellationReason,
-            Allocations(invoice), invoice.InstallmentChoices.LastOrDefault()?.RefusalReason);
+            Allocations(invoice, invoice.EffectiveInstallmentChoice), invoice.InstallmentChoices.LastOrDefault()?.RefusalReason);
     }
 
-    /// <summary>The document's current installment choice in one fixed order and text; null when none was chosen.</summary>
-    public static IReadOnlyList<PurchaseSupplierReturnInvoiceAllocationV1>? Allocations(PurchaseSupplierReturnInvoice invoice) =>
-        invoice.InstallmentChoices.LastOrDefault()?.Installments?.Select(item =>
+    /// <summary>One installment choice of the document in one fixed order and text; null when none was chosen.</summary>
+    public static IReadOnlyList<PurchaseSupplierReturnInvoiceAllocationV1>? Allocations(PurchaseSupplierReturnInvoice invoice,
+        PurchaseSupplierReturnInvoiceInstallmentChoice? choice) =>
+        choice?.Installments?.Select(item =>
             new PurchaseSupplierReturnInvoiceAllocationV1(item.OpenItemId, Money(item.Amount, invoice.Original.MoneyScale))).ToArray();
 
     public static string Text(decimal value) => value.ToString("0.############################", CultureInfo.InvariantCulture);

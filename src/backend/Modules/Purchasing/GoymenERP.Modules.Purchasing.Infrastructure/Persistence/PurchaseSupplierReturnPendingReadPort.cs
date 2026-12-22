@@ -58,8 +58,10 @@ public sealed class PurchaseSupplierReturnPendingReadPort(PurchasingDbContext db
     {
         var returns = new List<PurchaseSupplierReturnPendingReturnV1>();
         var frozen = new HashSet<Guid>();
-        var open = new List<(Guid Line, PurchaseSupplierReturnPricedShare Share)>(); // Returned goods without an approved amount.
+        var open = new List<(Guid Line, PurchaseSupplierReturnPricedShare Share)>(); // Draft documents: their quantities are chosen.
+        var waiting = new List<(Guid Line, Guid Receipt, PurchaseSupplierReturnPricedShare Share)>(); // Returned goods without a document.
         var billable = new Dictionary<Guid, decimal>(); // Receipt -> its billed quantity that no living document holds.
+        var reasons = new SortedSet<string>(StringComparer.Ordinal);
         foreach (var portion in portions)
         {
             var own = shares.Where(share => share.SupplierReturnId == portion.SupplierReturnId
@@ -80,34 +82,78 @@ public sealed class PurchaseSupplierReturnPendingReadPort(PurchasingDbContext db
             returns.Add(new(portion.SupplierReturnId, portion.SupplierReturnLineId, portion.GoodsAcceptanceId, openKg, null,
                 related.Any(other => other.Id != invoice.Id && CanStillBill(other, portion, shares))));
             var match = portion.BilledBy(invoice)!;
-            var left = billable.TryGetValue(portion.GoodsAcceptanceId, out var known) ? known
-                : match.Quantity - shares.Where(share => share.OriginalInvoiceId == invoice.Id && share.GoodsAcceptanceId == portion.GoodsAcceptanceId)
+            if (!billable.TryGetValue(portion.GoodsAcceptanceId, out var left))
+                billable[portion.GoodsAcceptanceId] = left = match.Quantity - shares.Where(share => share.OriginalInvoiceId == invoice.Id && share.GoodsAcceptanceId == portion.GoodsAcceptanceId)
                     .Sum(share => share.Quantity);
             var openQuantity = portion.Quantity - own.Sum(share => share.Quantity);
             if (openQuantity < 0m) throw PurchaseSupplierReturnPortion.Unreadable();
             // An invoice never waits for more than it billed. An unknown quantity holds the most it can be, never zero.
-            var take = Math.Min(openQuantity is > 0m and var exact ? exact : portion.MostQuantity is > 0m and var most ? most : left, left);
-            billable[portion.GoodsAcceptanceId] = left - take;
-            if (take > 0m) open.Add((match.InvoiceLineId, new(take, portion.IsQuantityReturn, portion.OrderNetUnitPrice)));
+            var most = Math.Min(openQuantity is > 0m and var exact ? exact : portion.MostQuantity is > 0m and var bound ? bound : left, left);
+            if (most <= 0m) continue;
+            if (openQuantity is not > 0m) reasons.Add(PurchaseSupplierReturnHoldReasonsV1.QuantityUnknown);
+            waiting.Add((match.InvoiceLineId, portion.GoodsAcceptanceId, new(most, portion.IsQuantityReturn, portion.OrderNetUnitPrice)));
         }
+
+        // The database gives no order: neither the answer nor its amount may depend on it.
+        returns = [.. returns.OrderBy(item => item.SupplierReturnId).ThenBy(item => item.SupplierReturnLineId).ThenBy(item => item.ReturnInvoiceId is null)
+            .ThenBy(item => item.ReturnInvoiceId)];
 
         if (returns.Count == 0) return new(invoice.Id, PurchaseSupplierReturnPendingStatesV1.None, null, invoice.CurrencyId, invoice.Version, []);
         var amount = frozen.Sum(id => documents[id].PayableAmount ?? throw PurchaseSupplierReturnPortion.Unreadable());
-        if (open.Count != 0)
+        if (open.Count + waiting.Count != 0)
         {
             var priors = PurchaseSupplierReturnInvoiceStore.Priors(documents.Values.Where(row => row.OriginalInvoiceId == invoice.Id), invoice.CompanyId);
             var original = Original(invoice);
-            foreach (var group in open.GroupBy(item => item.Line))
+            var unavailable = false;
+            foreach (var lineId in open.Select(item => item.Line).Concat(waiting.Select(item => item.Line)).Distinct())
             {
-                var line = PurchaseSupplierReturnInvoiceCalculator.Price(invoice.Lines.Single(item => item.Id == group.Key), original,
-                    priors[group.Key].ToArray(), group.Select(item => item.Share).ToArray());
-                if (line.HoldPayable is not { } hold)
-                    return new(invoice.Id, PurchaseSupplierReturnPendingStatesV1.AmountUnavailable, null, invoice.CurrencyId, invoice.Version, returns);
-                amount += hold;
+                var line = invoice.Lines.Single(item => item.Id == lineId);
+                var chosen = open.Where(item => item.Line == lineId).Select(item => item.Share).ToArray();
+                var receipts = waiting.Where(item => item.Line == lineId).GroupBy(item => item.Receipt, item => item.Share).ToArray();
+                var high = Price(dearestFirst: true);
+                var low = Price(dearestFirst: false);
+                if (high.HoldPayable != low.HoldPayable) reasons.Add(PurchaseSupplierReturnHoldReasonsV1.ReturnUndecided);
+                if (new[] { high, low }.Any(item => item.Calculated.Review.Any(entry => entry.Reason == PurchaseSupplierReturnInvoiceReviewReasons.QuantityReturnPriceUndecided)))
+                    reasons.Add(PurchaseSupplierReturnHoldReasonsV1.PriceUndecided);
+                if (high.HoldPayable is { } most && low.HoldPayable is { } least) amount += Math.Max(most, least);
+                else unavailable = true;
+
+                PurchaseSupplierReturnPricedLine Price(bool dearestFirst) => PurchaseSupplierReturnInvoiceCalculator.Price(line, original,
+                    priors[lineId].ToArray(), [.. chosen, .. receipts.SelectMany(receipt => Take(receipt.ToArray(), billable[receipt.Key], line, dearestFirst))]);
             }
+
+            if (unavailable)
+                return new(invoice.Id, PurchaseSupplierReturnPendingStatesV1.AmountUnavailable, null, invoice.CurrencyId, invoice.Version, returns, Reasons());
         }
 
-        return new(invoice.Id, PurchaseSupplierReturnPendingStatesV1.Amount, amount, invoice.CurrencyId, invoice.Version, returns);
+        return new(invoice.Id, PurchaseSupplierReturnPendingStatesV1.Amount, amount, invoice.CurrencyId, invoice.Version, returns, Reasons());
+
+        string[]? Reasons() => reasons.Count == 0 ? null : [.. reasons];
+    }
+
+    /// <summary>
+    /// The returned goods of one receipt this invoice can still bill. All of them when they fit. Otherwise returns of one price are one
+    /// quantity, so its amount is exact whichever of them is cut, and the prices are taken from the dearest (or the cheapest) on.
+    /// </summary>
+    private static IEnumerable<PurchaseSupplierReturnPricedShare> Take(PurchaseSupplierReturnPricedShare[] shares, decimal left,
+        PurchaseInvoiceLine line, bool dearestFirst)
+    {
+        if (shares.Sum(share => share.Quantity) <= left) return shares;
+        var taken = new List<PurchaseSupplierReturnPricedShare>();
+        var prices = shares.GroupBy(share => (share.IsQuantityReturn, Price: share.IsQuantityReturn ? share.OrderNetUnitPrice : null))
+            .Select(group => new PurchaseSupplierReturnPricedShare(group.Sum(share => share.Quantity), group.Key.IsQuantityReturn, group.Key.Price))
+            .OrderBy(share => !share.IsQuantityReturn ? line.Amounts.Net / line.Quantity
+                : share.OrderNetUnitPrice is > 0m and var price ? price : decimal.MaxValue) // Without a price nothing bounds it.
+            .ThenBy(share => share.IsQuantityReturn).ToArray();
+        foreach (var share in dearestFirst ? prices.Reverse() : prices)
+        {
+            var quantity = Math.Min(share.Quantity, left);
+            if (quantity <= 0m) break;
+            taken.Add(share with { Quantity = quantity });
+            left -= quantity;
+        }
+
+        return taken;
     }
 
     internal static PurchaseSupplierReturnInvoiceOriginal Original(PurchaseIncomingInvoiceSnapshot invoice) => new(invoice.Id, invoice.Version,

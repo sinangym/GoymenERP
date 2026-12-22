@@ -22,9 +22,23 @@ public static class PurchaseSupplierReturnPendingStatesV1
     public const string AmountUnavailable = "AmountUnavailable";
 }
 
-/// <summary>A null <see cref="PendingPayable"/> is never zero: only <see cref="State"/> None means that nothing waits.</summary>
+/// <summary>Why the exact amount cannot be known yet, so the highest possible one is held.</summary>
+public static class PurchaseSupplierReturnHoldReasonsV1
+{
+    /// <summary>More went back from the receipt than this invoice billed, at different prices: which return belongs to this invoice is not chosen.</summary>
+    public const string ReturnUndecided = "ReturnUndecided";
+
+    /// <summary>The invoice price and the order price of a quantity return differ and none is chosen.</summary>
+    public const string PriceUndecided = "PriceUndecided";
+
+    /// <summary>A return recorded no quantity in the purchase unit.</summary>
+    public const string QuantityUnknown = "QuantityUnknown";
+}
+
+/// <summary>A null <see cref="PendingPayable"/> is never zero: only <see cref="State"/> None means that nothing waits.
+/// <see cref="HoldReasons"/>: <see cref="PurchaseSupplierReturnHoldReasonsV1"/>; null when the amount is exact.</summary>
 public sealed record PurchaseSupplierReturnPendingV1(Guid InvoiceId, string State, decimal? PendingPayable, Guid? CurrencyId, long? InvoiceVersion,
-    IReadOnlyList<PurchaseSupplierReturnPendingReturnV1> Returns);
+    IReadOnlyList<PurchaseSupplierReturnPendingReturnV1> Returns, IReadOnlyList<string>? HoldReasons = null);
 
 /// <summary>
 /// One recorded physical return whose billed share waits. <see cref="ReturnInvoiceId"/> is the document that already holds it, if any.

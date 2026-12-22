@@ -3279,13 +3279,13 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         }),
                 // AG-080: .FindAsync is IPurchaseSupplierReturnInvoiceStoreV1.FindAsync (company-filtered owner store), not an EF DbSet.Find. K3 review pending.
                 ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Application/PurchaseSupplierReturnInvoiceService.cs"] =
-                    new("bf701adc027dd47037a35cfb34d6b44c93113e2e4bc5ef8c8fdf80404cfa34c9", new Dictionary<string, int>(StringComparer.Ordinal) { [".FindAsync"] = 1 }),
+                    new("2731c90a1103c9b2613abc5432221b7766fde2e38ce081f3fcb3e06167360c68", new Dictionary<string, int>(StringComparer.Ordinal) { [".FindAsync"] = 1 }),
                 // AG-080: SqlClient only classifies 2601/2627 races; GetDbConnection only binds the existing order line lock to the owned transaction. No raw SQL, no filter bypass. K3 review pending.
                 ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchaseSupplierReturnInvoiceStore.cs"] =
                     new("7f877e948682c556c65345a4ef2661ad2b441e0fecb33c5a8dca52c7f4387a5b", new Dictionary<string, int>(StringComparer.Ordinal) { ["GetDbConnection"] = 1, ["Microsoft.Data.SqlClient"] = 1 }),
                 // AG-080: owner target-typed DTO sites only; tracked-free reads through the company filter, no direct database API. K3 review pending.
                 ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchaseSupplierReturnPendingReadPort.cs"] =
-                    new("10ef1cd0dcd2d7aa8f31b0a5424903cc79a57e07f65a4ce341e0eb572fe81465", new Dictionary<string, int>(StringComparer.Ordinal)),
+                    new("f854372480a6284443dbcd66a60ea93512dc1c09907d2eee62ddd4f9d5c81272", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // AG-177: SqlClient only classifies 2601/2627 version races; no SQL text, no filter bypass. K3 review pending.
                 ["src/backend/Modules/Settings/GoymenERP.Modules.Settings.Infrastructure/Persistence/SettingsGoodsReceiptOverdeliveryPolicy.cs"] =
                     new("3c7de598834509f4c69179e27379e2cde5667984d7d32f01026f7da5148de15d", new Dictionary<string, int>(StringComparer.Ordinal) { ["Microsoft.Data.SqlClient"] = 1 }),

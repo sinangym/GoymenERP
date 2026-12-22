@@ -18,10 +18,10 @@ public sealed class PurchaseSupplierReturnPendingTests
     private static readonly Guid Order = Guid.NewGuid();
     private static readonly Guid OrderLine = Guid.NewGuid();
 
-    private static PurchaseIncomingInvoiceSnapshot Invoice(decimal quantity = 10m, Guid? deductedReturn = null, decimal? accepted = null)
+    private static PurchaseIncomingInvoiceSnapshot Invoice(decimal quantity = 10m, Guid? deductedReturn = null, decimal? accepted = null, decimal price = 10m)
     {
         var (line, unit, supplier, account, currency) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
-        var amounts = new PurchaseInvoiceAmounts(quantity * 10m, 0m, 0m);
+        var amounts = new PurchaseInvoiceAmounts(quantity * price, 0m, 0m);
         var invoice = PurchaseIncomingInvoice.Record(Guid.NewGuid(), Company, supplier, account, currency, currency, 2, 2, null,
             new(Guid.NewGuid(), 1, new string('a', 64), "SENTETIK", Guid.NewGuid(), new(2026, 12, 1)), amounts, null,
             [new(line, 1, Guid.NewGuid(), unit, quantity, "RawMaterial", "production-input", 0m, amounts, null)],
@@ -133,6 +133,7 @@ public sealed class PurchaseSupplierReturnPendingTests
         {
             var answer = PurchaseSupplierReturnPendingReadPort.Answer(invoice, [invoice], [portion], [], Documents());
             Assert.Equal((PurchaseSupplierReturnPendingStatesV1.Amount, 100m), (answer.State, answer.PendingPayable));
+            Assert.Equal([PurchaseSupplierReturnHoldReasonsV1.QuantityUnknown], answer.HoldReasons);
         }
 
         var bounded = Portion(row) with { Quantity = null, MostQuantity = 3m };
@@ -147,6 +148,33 @@ public sealed class PurchaseSupplierReturnPendingTests
         var invoice = Invoice(3m, accepted: 10m); // The other 7 of the receipt are on another invoice.
         var answer = PurchaseSupplierReturnPendingReadPort.Answer(invoice, [invoice], [Portion(Return()), Portion(Return())], [], Documents());
         Assert.Equal((PurchaseSupplierReturnPendingStatesV1.Amount, 30m), (answer.State, answer.PendingPayable));
+    }
+
+    /// <summary>4 units billed at 100; more than 4 went back, the rest of the receipt is another invoice's. "kg@order price", no price: an ordinary return.</summary>
+    [Theory]
+    [InlineData("4;4@105", "420", "PriceUndecided,ReturnUndecided")] // Read in the other order this held 400: 20 too much could be paid.
+    [InlineData("4;4@95", "400", "PriceUndecided")] // The invoice price is the higher one either way.
+    [InlineData("3;2@105;2@110", "430", "PriceUndecided,ReturnUndecided")]
+    [InlineData("1.103@105.0033;1.111@105.0033;2.507@105.0033", "420.01", "PriceUndecided")] // One price: 4 x 105.0033, whichever return was cut.
+    [InlineData("4;4", "400", null)] // Exact.
+    [InlineData("1;2@105", "310", "PriceUndecided")] // All of it fits: every return counts in full.
+    [InlineData("4;4@", null, "PriceUndecided,ReturnUndecided")] // One of them cannot be priced at all, so nothing bounds the amount.
+    public void The_order_the_returns_are_read_in_never_changes_the_amount(string returns, string? expected, string? reasons)
+    {
+        var invoice = Invoice(4m, accepted: 20m, price: 100m);
+        var portions = returns.Split(';').Select(text => text.Split('@')).Select(part => Portion(Return(kg: Number(part[0]))) with
+        {
+            IsQuantityReturn = part.Length > 1, OrderNetUnitPrice = part.Length > 1 && part[1].Length > 0 ? Number(part[1]) : null,
+        }).ToArray();
+        var answers = Orders(portions).Select(order => PurchaseSupplierReturnPendingReadPort.Answer(invoice, [invoice], order, [], Documents())).ToArray();
+        Assert.Equal([expected is null ? null : Number(expected)], answers.Select(answer => answer.PendingPayable).Distinct());
+        Assert.Single(answers.Select(answer => answer.State).Distinct());
+        Assert.All(answers, answer => Assert.Equal(answers[0].Returns, answer.Returns));
+        Assert.All(answers, answer => Assert.Equal(reasons, answer.HoldReasons is null ? null : string.Join(',', answer.HoldReasons)));
+
+        static decimal Number(string text) => decimal.Parse(text, System.Globalization.CultureInfo.InvariantCulture);
+        static IEnumerable<PurchaseSupplierReturnPortion[]> Orders(PurchaseSupplierReturnPortion[] items) => items.Length < 2 ? [items]
+            : items.SelectMany((item, index) => Orders([.. items[..index], .. items[(index + 1)..]]).Select(rest => (PurchaseSupplierReturnPortion[])[item, .. rest]));
     }
 
     [Theory]
