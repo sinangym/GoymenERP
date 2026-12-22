@@ -210,7 +210,8 @@ public sealed class WorkNormalJournalDraftDecisionHostTests
             this.version = version; Company.Set(WorkNormalJournalDraftDecisionHostTests.Company); var correlation = new CorrelationContext(); correlation.Set(Correlation, null, "Web", null, null);
             var execution = new WorkDecisionExecutionFenceV1(); var authority = new WorkDecisionAuthorityV1(Authority, execution);
             Port = new(version, credit); var binding = new NormalJournalPermissionBindingV1();
-            var owner = new NormalJournalDraftServiceV1(Port, Port, new(binding, authority, Company, User), binding, authority, Company, User, correlation);
+            var owner = new NormalJournalDraftServiceV1(Port, Port, new(binding, authority, Company, User), binding, authority, Company, User, correlation,
+                new UnavailableNormalJournalDraftServerSourceProviderV1());
             db = new(new DbContextOptionsBuilder<AccountingDbContext>().UseInMemoryDatabase("normal-work-" + Guid.NewGuid()).Options, Company);
             Source = new(new AccountingNormalJournalDraftWorkInboxSourceV1(db, new(Company, User, authority), owner));
             Host = new(Company, User, correlation, authority, [Source], Delegations, execution, null!, null!, normalJournalDrafts: owner, delegationLeases: new SyntheticWorkDecisionDelegationLeaseFactoryV1(Delegations, () => Delegations.Live));

@@ -67,7 +67,7 @@ public sealed class NormalJournalDraftPublicServiceV1(
     ICurrentUser currentUser,
     TimeProvider timeProvider)
 {
-    private const string Consumer = "accounting.public-normal-journal.v1";
+    internal const string Consumer = "accounting.public-normal-journal.v1";
 
     public async Task<AccountingApiResult<NormalJournalDraftViewV1>> CreateAsync(
         CreateNormalJournalDraftRequestV1? request,

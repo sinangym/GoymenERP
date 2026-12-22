@@ -185,7 +185,8 @@ public sealed partial class NormalJournalDraftServiceV1(
     IErpAuthorityRevalidationService authority,
     ICompanyContext companyContext,
     ICurrentUser currentUser,
-    ICorrelationContext correlation) : INormalJournalDraftLifecycleV1
+    ICorrelationContext correlation,
+    INormalJournalDraftServerSourceProviderV1 sources) : INormalJournalDraftLifecycleV1
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -306,6 +307,16 @@ public sealed partial class NormalJournalDraftServiceV1(
                 {
                     return new AccountingApiResult<NormalJournalDraftViewV1>(eligible.Status, null, false,
                         eligible.Code, eligible.Field, eligible.ExpectedVersion, eligible.CurrentVersion);
+                }
+
+                if (NormalJournalDraftApprovalSourceV1.Applies(snapshot!))
+                {
+                    var refusal = await NormalJournalDraftApprovalSourceV1.RefuseAsync(sources, snapshot!, cancellationToken);
+                    await FenceAsync(permissions.ApprovePermission, actor, cancellationToken, capturedCompany);
+                    if (refusal is not null)
+                    {
+                        return refusal;
+                    }
                 }
 
                 NormalJournalDraftRecordV1 record;

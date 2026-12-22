@@ -73,7 +73,7 @@ public sealed partial class NormalJournalDraftLifecycleV1Tests
         ICompanyContext company, ICurrentUser user, IErpAuthorityRevalidationService authority)
     {
         var binding = new NormalJournalPermissionBindingV1();
-        return new(drafts, log, new(binding, authority, company, user), binding, authority, company, user, new FixedCorrelation());
+        return new(drafts, log, new(binding, authority, company, user), binding, authority, company, user, new FixedCorrelation(), new UnavailableNormalJournalDraftServerSourceProviderV1());
     }
     private sealed class ApprovalCompany(Guid id) : ICompanyContext
     { public bool IsResolved => CompanyId != Guid.Empty; public Guid CompanyId { get; private set; } = id; public void Set(Guid value) => CompanyId = value; }

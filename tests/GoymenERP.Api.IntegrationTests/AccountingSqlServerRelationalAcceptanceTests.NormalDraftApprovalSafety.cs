@@ -217,7 +217,8 @@ public sealed partial class AccountingSqlServerRelationalAcceptanceTests
             Db = new(builder.Options, Company); var core = new AccountingStore(Db, Company, Collector, TimeProvider.System,
                 new AccountingAmountScaleVerifier(new SyntheticMoneyProfiles(CompanyA)), normalApprovalAuditWriter: missingWriter ? null : Writer);
             var binding = new NormalJournalPermissionBindingV1(); var correlation = new CorrelationContext(); correlation.Set(run.Correlation, null, "Web", null, null);
-            Service = new(core.WithNormalDraftApprovalSafety(), core, new(binding, Authority, Company, User), binding, Authority, Company, User, correlation);
+            Service = new(core.WithNormalDraftApprovalSafety(), core, new(binding, Authority, Company, User), binding, Authority, Company, User, correlation,
+                new UnavailableNormalJournalDraftServerSourceProviderV1());
         }
         public Task<AccountingApiResult<NormalJournalDraftViewV1>> Approve(Guid id, Guid period, string key, CancellationToken token = default) => Service.ApproveAsync(id, 1, period, key, token);
         public void AssertClean() { Assert.False(Db.ChangeTracker.HasChanges()); Assert.False(Writer.HasPendingDrafts); Assert.Null(Db.Database.CurrentTransaction); }

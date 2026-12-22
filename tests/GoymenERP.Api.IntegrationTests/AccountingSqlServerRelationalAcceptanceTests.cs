@@ -294,7 +294,8 @@ public sealed partial class AccountingSqlServerRelationalAcceptanceTests(ITestOu
             authority,
             companyContext,
             user,
-            new SyntheticCorrelation(correlation));
+            new SyntheticCorrelation(correlation),
+            new UnavailableNormalJournalDraftServerSourceProviderV1());
     }
 
     [SqlServerFact]

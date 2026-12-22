@@ -354,7 +354,8 @@ public sealed class NormalJournalDraftApprovalRaceV1Tests
                 grants,
                 companyContext,
                 user,
-                new FixedCorrelation(correlation ?? Guid.NewGuid().ToString("N")));
+                new FixedCorrelation(correlation ?? Guid.NewGuid().ToString("N")),
+                new UnavailableNormalJournalDraftServerSourceProviderV1());
             return new RequestScope(dbContext, store, lifecycle);
         }
 

@@ -38,6 +38,55 @@ public sealed partial class NormalJournalDraftLifecycleV1Tests
         Assert.Equal(1, store.Approvals);
     }
 
+    [Theory]
+    [InlineData("10", AccountingApiStatus.Ok, null)]
+    [InlineData("10.00", AccountingApiStatus.Ok, null)]
+    [InlineData(null, AccountingApiStatus.Ok, null)]
+    [InlineData("9", AccountingApiStatus.Unprocessable, NormalJournalDraftPreparationCodesV1.SourceAmountMismatch)]
+    [InlineData("10.01", AccountingApiStatus.Unprocessable, NormalJournalDraftPreparationCodesV1.SourceAmountMismatch)]
+    [InlineData("not-an-amount", AccountingApiStatus.Unavailable, null)]
+    public async Task Approval_posts_a_sourced_draft_only_when_it_totals_the_exact_amount_the_source_has_now(string? amount,
+        AccountingApiStatus status, string? code)
+    {
+        var store = new MemoryStore(Sourced());
+
+        var result = await Service(store, new PermissionAuthority(create: Granted(), approve: Granted()), new StubSource(amount))
+            .ApproveAsync(store.Record.Id, 1, Guid.NewGuid(), "key-source-amount");
+
+        Assert.Equal((status, code), (result.Status, result.Code));
+        Assert.Equal(status == AccountingApiStatus.Ok ? 1 : 0, store.Approvals);
+    }
+
+    [Fact]
+    public async Task Approval_refuses_a_sourced_draft_whose_source_is_unreadable_or_reversed_and_leaves_a_draft_without_a_source_route_alone()
+    {
+        var authority = new PermissionAuthority(create: Granted(), approve: Granted());
+        var sourced = new MemoryStore(Sourced());
+        var plain = new MemoryStore(Record());
+
+        var refused = await Service(sourced, authority).ApproveAsync(sourced.Record.Id, 1, Guid.NewGuid(), "key-unreadable");
+        var approved = await Service(plain, authority).ApproveAsync(plain.Record.Id, 1, Guid.NewGuid(), "key-plain");
+
+        Assert.Equal((AccountingApiStatus.Unavailable, 0), (refused.Status, sourced.Approvals));
+        Assert.Equal((AccountingApiStatus.Ok, 1), (approved.Status, plain.Approvals));
+    }
+
+    private static NormalJournalDraftRecordV1 Sourced()
+    {
+        var record = Record();
+        return record with { Request = record.Request with { Consumer = NormalJournalDraftPublicServiceV1.Consumer } };
+    }
+
+    private sealed class StubSource(string? amount) : INormalJournalDraftServerSourceProviderV1
+    {
+        public Task<NormalJournalDraftServerSourceV1?> ResolveAsync(Guid companyId, Guid sourceId, CancellationToken cancellationToken = default)
+        {
+            var request = Record().Request;
+            Assert.Equal((request.Source.CompanyId, request.Source.SourceId), (companyId, sourceId));
+            return Task.FromResult<NormalJournalDraftServerSourceV1?>(new(null!, request.CurrencyId, ExactSourceAmount: amount));
+        }
+    }
+
     [Fact]
     public async Task A_saved_normal_draft_can_be_reopened_and_approved_by_its_preparer_with_the_narrow_grant()
     {
@@ -185,7 +234,8 @@ public sealed partial class NormalJournalDraftLifecycleV1Tests
 
     private static NormalJournalDraftServiceV1 Service(
         MemoryStore store,
-        IErpAuthorityRevalidationService authority)
+        IErpAuthorityRevalidationService authority,
+        INormalJournalDraftServerSourceProviderV1? sources = null)
     {
         var company = new CompanyContext();
         company.Set(Company);
@@ -199,7 +249,8 @@ public sealed partial class NormalJournalDraftLifecycleV1Tests
             authority,
             company,
             user,
-            new FixedCorrelation());
+            new FixedCorrelation(),
+            sources ?? new UnavailableNormalJournalDraftServerSourceProviderV1());
     }
 
     private static NormalJournalPreparedCreateCommandV2 PreparedCommand(
