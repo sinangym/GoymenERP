@@ -102,8 +102,9 @@ public sealed class InventoryDefiniteShipmentReversalParticipant : IInventoryDef
         // The time is the host's, not the caller's content: a retry of the same cancellation replays its first result.
         var payloadHash = Hash(JsonSerializer.Serialize(
             new { request.CompanyId, request.ShipmentId, request.CancellationId, request.MovementId }, Json));
-        // Two cancellations of one shipment queue here, before either reads anything: the company guard below is read and then
-        // updated, so two Serializable callers that both pass it would deadlock instead of answering.
+        // Two cancellations of one shipment queue here, before either reads anything. This is an extra guard: the company
+        // validation lock below already orders them, and the concurrency tests pass without this one; it is kept so the
+        // single-shipment rule does not hang on that wider lock.
         await SerializeShipmentAsync(request.ShipmentId, cancellationToken);
 
         // Lock first, then read the key: a concurrent attempt with the same key waits here and replays the first result.
