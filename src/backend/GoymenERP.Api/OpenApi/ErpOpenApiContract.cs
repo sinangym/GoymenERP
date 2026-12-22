@@ -983,12 +983,14 @@ public static partial class ErpOpenApiContract
         }
 
         if (operation.OperationId is "GetInventoryProductCandidatesV1"
+            or "GetInventoryCustomerReceiptProductCandidatesV1"
             or "GetManufacturingOutputProductCandidatesV1")
         {
             AddInventoryProductCandidateParameters(operation);
         }
 
         if (operation.OperationId is "GetInventoryLocationCandidatesV1"
+            or "GetInventoryCustomerReceiptLocationCandidatesV1"
             or "GetManufacturingOutputLocationCandidatesV1")
         {
             AddInventoryLocationCandidateParameters(operation);
