@@ -79,6 +79,7 @@ import { WeighingFacts, WeighingForm } from './WeighingCommand'
 import { DispatchNoteFacts, DispatchNoteForm, DispatchNoteLifecycles } from './DispatchNoteCommand'
 import { CustomerReturnPanel } from './CustomerReturnPanel'
 import { InstructionCancelCommand } from './InstructionCancelCommand'
+import { ShipmentCancellationSection } from './ShipmentCancellationSection'
 import { UnloadWeighingFacts, UnloadWeighingForm } from './UnloadWeighingCommand'
 import {
   CUSTOMER_RETURN_CAPABILITY,
@@ -174,6 +175,7 @@ export function InstructionDetailPage() {
             )}
             <UnloadWeighingForm key={`unload-weighing:${namespace ?? ''}:${detail.instruction.id}`} shell={shell} detail={detail}
               companyId={companyId} onRecorded={reread} />
+            <ShipmentCancellationSection key={`shipment-cancel:${namespace ?? ''}:${detail.instruction.id}`} detail={detail} companyId={companyId} onRecorded={reread} />
             <InstructionCancelCommand key={`cancel:${namespace ?? ''}:${detail.instruction.id}`} shell={shell} detail={detail} companyId={companyId}
               onRecorded={reread} />
           </>

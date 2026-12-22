@@ -29,6 +29,7 @@ export const SHARE_KIND_TEXT: Record<ShareKind, string> = {
   [SHARE_KIND.loaded]: 'Yüklendi',
   [SHARE_KIND.shipped]: 'Sevk edildi',
   [SHARE_KIND.delivered]: 'Teslim edildi',
+  [SHARE_KIND.shipmentCancelled]: 'Sevk iptal edildi',
 }
 
 export const INSTRUCTION_LIST_TEXT = {

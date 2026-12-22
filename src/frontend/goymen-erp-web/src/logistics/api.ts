@@ -71,6 +71,8 @@ import {
 } from './contract'
 import type { CommandOutcome } from './instructionAttempt'
 import type { ViewOutcome } from '../shell/uiState'
+import { decodeShipmentCancellation, decodeShipmentCancellationList, SHIPMENT_CANCELLATIONS_PATH,
+  type ShipmentCancellationCommand, type ShipmentCancellationView } from './shipmentCancellationContract'
 import { decodeShipmentAllocations, deliveryPath, shipmentPath, SHIPMENT_ALLOCATIONS_PATH,
   type RecordDeliveryRequest, type RecordShipmentRequest, type ShipmentAllocation, type ShipmentAllocationPage } from './realizationContract'
 import type { InstructionLine } from './contract'
@@ -387,6 +389,37 @@ export async function recordLoad(
     return { type: 'malformed' }
   }
   return outcome
+}
+
+/* ── AG-081: cancellation of a definite shipment ──────────────────────────── */
+
+export async function listShipmentCancellations(companyId: string, instructionId: string, signal?: AbortSignal):
+  Promise<{ readonly type: 'loaded'; readonly items: readonly ShipmentCancellationView[] } | { readonly type: 'forbidden' } | { readonly type: 'failed' }> {
+  const raw = await request(`${SHIPMENT_CANCELLATIONS_PATH}/${instructionId}`, { method: 'GET', headers: headers(companyId) }, signal)
+  if ('failure' in raw) return { type: 'failed' }
+  if (raw.status === 401 || raw.status === 403) return { type: 'forbidden' }
+  const items = raw.status === 200 ? decodeShipmentCancellationList(raw.body, companyId, instructionId) : null
+  return items === null ? { type: 'failed' } : { type: 'loaded', items }
+}
+
+/** `unknown` means the command may have been recorded: the caller keeps the key and the body. */
+export async function sendShipmentCancellation(command: ShipmentCancellationCommand, companyId: string, idempotencyKey: string):
+  Promise<{ readonly type: 'succeeded' } | { readonly type: 'refused'; readonly status: number; readonly code: string | null } | { readonly type: 'unknown' }> {
+  const path = command.action === 'request' ? `${SHIPMENT_CANCELLATIONS_PATH}/${command.instructionId}`
+    : `${SHIPMENT_CANCELLATIONS_PATH}/${command.cancellationId}/${command.action}`
+  const raw = await request(path, {
+    method: 'POST',
+    headers: { ...headers(companyId), 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
+    body: JSON.stringify(command.body),
+  }, undefined)
+  if ('failure' in raw || raw.status >= 500) return { type: 'unknown' }
+  if (raw.status === 200) {
+    const view = decodeShipmentCancellation(raw.body)
+    return view === null || view.companyId !== companyId ? { type: 'unknown' } : { type: 'succeeded' }
+  }
+  if (raw.status >= 200 && raw.status < 300) return { type: 'unknown' }
+  const code = typeof raw.body === 'object' && raw.body !== null && 'code' in raw.body && typeof raw.body.code === 'string' ? raw.body.code : null
+  return { type: 'refused', status: raw.status, code }
 }
 
 /** AG-178: at most this many pages of 100 Active allocations are read for one line. */
