@@ -37,6 +37,86 @@ public sealed partial class ManufacturingApiSqlServerRelationalAcceptanceTests
     }
 
     /// <summary>
+    /// The slitting line end to end (plan approval, order, input issue, outputs, close): a 5,000 kg coil of 1,000 mm is slit
+    /// into three bands of 400, 350 and 240 mm (2,000 + 1,750 + 1,200 kg) and 50 kg of edge scrap, 5,000 kg together. Each
+    /// band is one label on its own plan line, every command is sent twice with its key, and the stock moves once per fact.
+    /// </summary>
+    [SqlServerFact]
+    public async Task A_five_ton_coil_is_slit_into_three_bands_and_scrap_and_each_stock_movement_is_written_once()
+    {
+        await using var run = await Run.StartAsync(useSqlSettings: true, clockAt: CatalogDay);
+        var user = await run.GrantAsync(TestUsers.CompanyA, CompanyA, [.. AllWrites, ErpPermissions.ManufacturingOrdersClose]);
+        using var client = run.ClientFor(user, CompanyA);
+        var roll = await run.StockedLabelAsync($"SYN-MFG-COIL-{Guid.NewGuid():N}", kilograms: 5000m);
+        var plan = new SavePlanRequestV1(Guid.NewGuid(),
+            await run.WorkCenterOfKindAsync(CompanyA, nameof(ManufacturingProcess.Slitting)),
+            [new PlannedInputRequestV1(roll.Id, "5000", roll.Version)], null,
+            new SlittingSpecRequestV1([new("400", 1), new("350", 1), new("240", 1)], null, "990"), null, "50");
+        var created = await client.PostWithKeyAsync($"{Base}/plans", plan);
+        Assert.True(created.StatusCode == HttpStatusCode.Created, await created.Content.ReadAsStringAsync());
+        await run.EnterTerminAsync(plan.PlanId);
+        var approval = await (await run.ApproverAsync(CompanyA)).PostWithKeyAsync($"{Base}/plans/{plan.PlanId}/approval",
+            new ApprovePlanRequestV1(1));
+        Assert.True(approval.StatusCode == HttpStatusCode.OK, await approval.Content.ReadAsStringAsync());
+        var orderId = Guid.NewGuid();
+        Assert.Equal(HttpStatusCode.Created,
+            (await client.PostWithKeyAsync($"{Base}/orders", new CreateOrderRequestV1(orderId, plan.PlanId))).StatusCode);
+        Task<int> MovementsAsync() => run.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM inventory.Movements WHERE CompanyId = @c", ("@c", CompanyA));
+        async Task<OrderViewV1> OnceAsync<T>(string path, T body)
+        {
+            var key = Guid.NewGuid().ToString("N");
+            var first = await run.OkAsync(client, $"{Base}/orders/{orderId}/{path}", body, key);
+            var movements = await MovementsAsync();
+            using var again = await client.PostWithKeyAsync($"{Base}/orders/{orderId}/{path}", body, key);
+            Assert.Equal(HttpStatusCode.OK, again.StatusCode);
+            Assert.Equal("true", Assert.Single(again.Headers.GetValues("Idempotency-Replayed")));
+            Assert.Equal(movements, await MovementsAsync());
+            return first;
+        }
+
+        var before = await MovementsAsync();
+        var order = await OnceAsync("input-issues", Run.Issue(1, roll.Id, "5000", CatalogDay.AddMinutes(-30)));
+        (string Class, string Kg, decimal Mass, int? Line)[] made =
+            [("GoodProduct", "2000", 2000m, 1), ("GoodProduct", "1750", 1750m, 2), ("GoodProduct", "1200", 1200m, 3), ("Scrap", "50", 50m, null)];
+        var labels = new List<Guid>();
+        foreach (var (outputClass, kg, mass, line) in made)
+        {
+            var output = await run.OutputAsync(client, order.Version, roll.Id, outputClass, kg, CatalogDay.AddMinutes(-20 + labels.Count)) with
+            {
+                OutputLine = line is null ? new("ClassLine", null, null) : new("SlitLine", line, null),
+            };
+            order = await OnceAsync("outputs", output);
+            labels.Add(output.LabelId);
+            Assert.Equal(mass, await run.ScalarAsync<decimal>(
+                "SELECT SUM(QuantityKg) FROM inventory.Balances WHERE LabelId = @l", ("@l", output.LabelId)));
+            Assert.Equal(1, await run.ScalarAsync<int>(
+                "SELECT COUNT(*) FROM inventory.MovementLines WHERE LabelId = @l AND Direction = 1", ("@l", output.LabelId)));
+            Assert.Equal(line ?? 0, await run.ScalarAsync<int>(
+                "SELECT COALESCE(OutputLineSequence, 0) FROM manufacturing.Facts WHERE Id = @o", ("@o", output.OutputId)));
+        }
+
+        var balance = Assert.Single(order.Rolls);
+        Assert.True(balance.IsFullyAccounted);
+        Assert.Equal(("5000", "0", "0"), (balance.NetIssuedKg, balance.WorkInProgressKg, balance.UnexplainedKg));
+        Assert.Equal(("4950", "50"), (balance.OutputsKg["GoodProduct"], balance.OutputsKg["Scrap"]));
+
+        var closed = await OnceAsync("close", new CloseOrderRequestV1(order.Version));
+
+        Assert.Equal(("Closed", order.Version + 1), (closed.Status, closed.Version));
+        Assert.Equal(nameof(ManufacturingProcess.Slitting), (await run.ClosureSnapshotAsync(orderId)).Process);
+        // One issue and one entry per output (three bands and the scrap); neither a repeat nor the close adds another.
+        Assert.Equal(before + 5, await MovementsAsync());
+        Assert.Equal(4, labels.Distinct().Count());
+        Assert.Equal(5000m, await run.ScalarAsync<decimal>(
+            "SELECT SUM(QuantityKg) FROM inventory.MovementLines WHERE LabelId = @l AND Direction = 2", ("@l", roll.Id)));
+        Assert.Equal(0m, await run.ScalarAsync<decimal>(
+            "SELECT COALESCE(SUM(QuantityKg), 0) FROM inventory.Balances WHERE LabelId = @l", ("@l", roll.Id)));
+        Assert.Equal(5000m, await run.ScalarAsync<decimal>(
+            "SELECT SUM(QuantityKg) FROM inventory.Balances WHERE CompanyId = @c", ("@c", CompanyA)));
+    }
+
+    /// <summary>
     /// The existing immutable Slitting domain/persistence content through the public contract: preview and create take
     /// the same ordered lines, replay uses their canonical values, a fresh read returns the stored values, and approval
     /// remains fail-closed while the external calculation parameters have no approved source.

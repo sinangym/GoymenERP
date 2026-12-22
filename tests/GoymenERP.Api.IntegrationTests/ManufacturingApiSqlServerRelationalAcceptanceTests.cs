@@ -1570,7 +1570,7 @@ public sealed partial class ManufacturingApiSqlServerRelationalAcceptanceTests(X
         /// A real company-A Inventory label with a physical position. The version is read after the owner
         /// store completes its writes so each Manufacturing request carries the exact owner version.
         /// </summary>
-        public async Task<ParentRollFixture> StockedLabelAsync(string code, bool costed = false)
+        public async Task<ParentRollFixture> StockedLabelAsync(string code, bool costed = false, decimal kilograms = 1000.125m)
         {
             var location = await ScalarAsync<Guid>(
                 "SELECT TOP (1) Id FROM organization.Locations WHERE CompanyId = @c ORDER BY Id", ("@c", CompanyA));
@@ -1583,7 +1583,7 @@ public sealed partial class ManufacturingApiSqlServerRelationalAcceptanceTests(X
             await using var scope = InventoryStore(writer);
             await scope.Store.SaveLotAsync(new MaterialLot(Lot, CompanyA, productId), [label], InventoryMetadata(writer));
             var movement = InventoryMovement(new StockMovementLine(position, StockDirection.In,
-                GoymenERP.Modules.Inventory.Domain.Quantities.Kilograms.Positive(1000.125m)));
+                GoymenERP.Modules.Inventory.Domain.Quantities.Kilograms.Positive(kilograms)));
             if (costed)
             {
                 // Explicit disposable receipt-price fixture only. The real owner writes both cost pools and immutable
