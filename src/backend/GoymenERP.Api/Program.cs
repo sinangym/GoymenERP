@@ -597,6 +597,7 @@ builder.Services.AddSalesOrderPlannedQuantityReadAdapter();
 builder.Services.AddDocumentsRuntime(builder.Configuration, builder.Environment);
 builder.Services.AddDocumentBrandingPdfRuntime();
 builder.Services.AddLogisticsSubcontractDeliveryRuntime();
+builder.Services.AddLogisticsShipmentCancellationRuntime();
 // AT-002 / ERP-000I: the global search composer and its module-owned sources (Cari, Product, Sales), after the modules.
 builder.Services.AddGlobalSearch();
 // Registered before the shell authority is chosen: the module table maps the provider set.
@@ -731,6 +732,7 @@ app.MapInventoryTransferBaseV2Endpoints();
 app.MapManufacturingEndpoints();
 app.MapLogisticsEndpoints();
 app.MapLogisticsSubcontractDeliveryEndpoints();
+app.MapLogisticsShipmentCancellationEndpoints();
 app.MapLogisticsPlanExcessEndpoints();
 app.MapLogisticsTransferDepartureEndpoints();
 app.MapLogisticsTransferOutgoingDocumentEndpoints();

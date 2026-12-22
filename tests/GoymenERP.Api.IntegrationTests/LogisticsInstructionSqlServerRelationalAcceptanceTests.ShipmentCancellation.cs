@@ -30,17 +30,18 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
             LogisticsPermissionManifestV1.ShipmentCancellationsDecision, ErpPermissions.InventoryPhysicalAllocationWrite);
         var decider = await run.GrantAsync("SYN-CANCEL-DECIDER", CompanyA, LogisticsPermissionManifestV1.InstructionsRead,
             LogisticsPermissionManifestV1.ShipmentCancellationsDecision, ErpPermissions.InventoryPhysicalAllocationWrite);
+        var outsider = await run.GrantAsync("SYN-CANCEL-OUTSIDER", CompanyA, LogisticsPermissionManifestV1.InstructionsRead);
+        var other = await run.GrantAsync("SYN-CANCEL-OTHER-COMPANY", CompanyB, LogisticsPermissionManifestV1.InstructionsRead,
+            LogisticsPermissionManifestV1.ShipmentCancellationsDecision, ErpPermissions.InventoryPhysicalAllocationWrite);
         await using var host = HostedShipmentHost(run, fixture, new HostedAllocationReads(fixture), requester)
             .WithWebHostBuilder(builder =>
             {
                 builder.UseSetting("BootstrapIdentity:Users:8:UserId", decider);
                 builder.UseSetting("BootstrapIdentity:Users:8:DisplayName", "Synthetic cancellation decider");
-                // Program.cs registers these two lines in the train; the test adds them the same way.
-                builder.ConfigureServices(services =>
-                {
-                    services.AddLogisticsShipmentCancellationRuntime();
-                    services.AddSingleton<IStartupFilter, ShipmentCancellationEndpointsFilter>();
-                });
+                builder.UseSetting("BootstrapIdentity:Users:9:UserId", outsider);
+                builder.UseSetting("BootstrapIdentity:Users:9:DisplayName", "Synthetic reader without the permission");
+                builder.UseSetting("BootstrapIdentity:Users:10:UserId", other);
+                builder.UseSetting("BootstrapIdentity:Users:10:DisplayName", "Synthetic other company decider");
             });
         using var client = HostedClientFor(host, requester, CompanyA);
         using var decisionClient = HostedClientFor(host, decider, CompanyA);
@@ -84,6 +85,20 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
                 StringComparison.Ordinal);
         }
 
+        using var outsiderClient = HostedClientFor(host, outsider, CompanyA);
+        using var otherClient = HostedClientFor(host, other, CompanyB);
+        using (var forbidden = await SendCommandAsync(outsiderClient, approve, "SYN-CANCEL-OUTSIDER",
+            new ApproveShipmentCancellationV1("1", Guid.NewGuid(), back)))
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+        }
+
+        using (var hidden = await SendCommandAsync(otherClient, approve, "SYN-CANCEL-OTHER-COMPANY",
+            new ApproveShipmentCancellationV1("1", Guid.NewGuid(), back)))
+        {
+            Assert.True(hidden.StatusCode == HttpStatusCode.NotFound, await hidden.Content.ReadAsStringAsync());
+        }
+
         // Neither refusal left a stock entry behind.
         Assert.Equal((shippedKg, shippedAllocation), (await FreeKgAsync(), await AllocationKgAsync()));
         var body = new ApproveShipmentCancellationV1("1", Guid.NewGuid(), back);
@@ -98,6 +113,12 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
         {
             Assert.True(replayed.StatusCode == HttpStatusCode.OK, await replayed.Content.ReadAsStringAsync());
             Assert.True((await replayed.Content.ReadFromJsonAsync<ShipmentCancellationViewV1>(LogisticsJson.Options))!.IsReplay);
+        }
+
+        using (var second = await SendCommandAsync(decisionClient, approve, "SYN-CANCEL-SECOND",
+            new ApproveShipmentCancellationV1("2", Guid.NewGuid(), back)))
+        {
+            Assert.True(second.StatusCode == HttpStatusCode.Conflict, await second.Content.ReadAsStringAsync());
         }
 
         Assert.True(await FreeKgAsync() > shippedKg);
@@ -144,11 +165,6 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
             {
                 builder.UseSetting("BootstrapIdentity:Users:8:UserId", decider);
                 builder.UseSetting("BootstrapIdentity:Users:8:DisplayName", "Synthetic cancellation decider");
-                builder.ConfigureServices(services =>
-                {
-                    services.AddLogisticsShipmentCancellationRuntime();
-                    services.AddSingleton<IStartupFilter, ShipmentCancellationEndpointsFilter>();
-                });
             });
         using var client = HostedClientFor(host, requester, CompanyA);
         using var decisionClient = HostedClientFor(host, decider, CompanyA);
@@ -176,14 +192,5 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
         Assert.True(approved.StatusCode == HttpStatusCode.OK, await approved.Content.ReadAsStringAsync());
 
         Assert.Equal((before.Balance + 2, before.Allocation + 2), await PiecesAsync());
-    }
-
-    private sealed class ShipmentCancellationEndpointsFilter : IStartupFilter
-    {
-        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
-        {
-            next(app);
-            app.UseEndpoints(endpoints => endpoints.MapLogisticsShipmentCancellationEndpoints());
-        };
     }
 }
