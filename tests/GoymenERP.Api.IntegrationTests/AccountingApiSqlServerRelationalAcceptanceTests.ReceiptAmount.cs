@@ -82,6 +82,8 @@ public sealed partial class AccountingApiSqlServerRelationalAcceptanceTests
                      new ReceiptState("1000", Reversed: true), new ReceiptState("1000", Stage: SourceStage.Draft),
                      new ReceiptState("1000", Version: "3"), new ReceiptState("1000", Currency: Guid.NewGuid()),
                      new ReceiptState("1000", Company: Guid.NewGuid()),
+                     // A POS collection whose bank net and commission do not total the gross exactly.
+                     new ReceiptState("1000", Pos: ("979.99", "20")),
                  })
         {
             receipt = changed;
@@ -91,7 +93,7 @@ public sealed partial class AccountingApiSqlServerRelationalAcceptanceTests
 
         const string journals = "SELECT COUNT(*) FROM accounting.Journals WHERE CompanyId = @c";
         Assert.Equal(0, await run.ScalarAsync<int>(journals, ("@c", CompanyA)));
-        receipt = new("1000");
+        receipt = new("1000", Pos: ("980", "20"));
 
         // Two exact drafts of one receipt approved at the same time, and the loser again afterwards: one journal.
         var racing = await Task.WhenAll(ApproveAsync(exact), ApproveAsync(duplicate));
@@ -132,7 +134,7 @@ public sealed partial class AccountingApiSqlServerRelationalAcceptanceTests
     }
 
     private sealed record ReceiptState(string Amount, bool Reversed = false, string Version = "2", SourceStage Stage = SourceStage.Recorded,
-        Guid? Currency = null, Guid? Company = null);
+        Guid? Currency = null, Guid? Company = null, (string BankNet, string Commission)? Pos = null);
 
     private sealed class AllowedFinance : IFinancePermissionPort
     {
@@ -153,7 +155,10 @@ public sealed partial class AccountingApiSqlServerRelationalAcceptanceTests
             return Task.FromResult(new ReadResult<SourceDetail>(ReadOutcome.Found, new SourceDetail(source,
                 new ProfileReference("finance-profile", "7"), null, null, DateTimeOffset.Parse("2026-09-24T12:00:00Z"),
                 now.Reversed ? Guid.NewGuid() : null, null,
-                new UnallocatedView(AllocationKnowledge.Known, money))));
+                new UnallocatedView(AllocationKnowledge.Known, money),
+                now.Pos is { } pos ? new PosCollectionView(PosCommissionBearer.Company, View(pos.Commission), View(pos.BankNet)) : null)));
+
+            AmountView View(string amount) => new(AmountDisclosure.Visible, new MoneyText(amount, currency));
         }
 
         public Task<CommandResult> DraftSaveAsync(FinanceContext context, CommandMetadata metadata, DraftSaveRequest request,

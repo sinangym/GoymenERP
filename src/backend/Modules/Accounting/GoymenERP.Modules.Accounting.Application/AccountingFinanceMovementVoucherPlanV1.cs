@@ -1,3 +1,4 @@
+using GoymenERP.BuildingBlocks.Messaging;
 using GoymenERP.Modules.Accounting.Application.Inbox;
 
 namespace GoymenERP.Modules.Accounting.Application;
@@ -21,6 +22,8 @@ internal sealed record AccountingFinanceMovementVoucherPlanV1(
     internal const string DebitKey = "finance-debit";
     internal const string CreditKey = "finance-credit";
     internal const string TlPending = "finance_tl_pending";
+    internal const string EmployeeAdvanceKey = "employee-advance";
+    internal const string CashKey = "cash";
     private const string OffsetPurpose = "party-offset";
 
     /// <summary>
@@ -35,6 +38,11 @@ internal sealed record AccountingFinanceMovementVoucherPlanV1(
         if (!reversal && movement.SourceKind is not ("customer-instrument" or "given-instrument" or OffsetPurpose))
         {
             return null;
+        }
+
+        if (movement.SourceKind is "customer-instrument" or "given-instrument" && string.IsNullOrWhiteSpace(movement.Instrument?.ToStatus))
+        {
+            throw new OutboxPermanentFailureException("invalid_payload", "Çek/senet hareketi yeni durumunu taşımalıdır.");
         }
 
         // Without an exact TL amount there are no lines at all; a foreign amount is never booked as TL.
@@ -52,6 +60,29 @@ internal sealed record AccountingFinanceMovementVoucherPlanV1(
             movement.ReversesSourceId);
 
         AccountingSourceDocumentPlannedLineV1 Line(string key, int side) => new(key, side, amount, null, null, step, null, null);
+    }
+
+    /// <summary>
+    /// A payment debits the employee advance and credits cash, a refund the opposite; a rejection mirrors the movement it takes back on its
+    /// own day. The accounts come from the approved mapping. An advance in another currency has no TL amount here and waits.
+    /// </summary>
+    internal static AccountingFinanceMovementVoucherPlanV1 From(AccountingEmployeeAdvanceMovementEventV1 advance, Guid functionalCurrencyId)
+    {
+        ArgumentNullException.ThrowIfNull(advance);
+        var movement = advance.Movement!;
+        var posted = movement.CurrencyId == functionalCurrencyId & AccountingSourceDocumentAmountsV1.TryParse(movement.Amount, out var amount);
+        var rejected = movement.ReversalOn is not null;
+        var advanceSide = movement.Kind == AccountingEmployeeAdvanceMovementEventV1.Payment != rejected
+            ? AccountingSourceDocumentSidesV1.Debit
+            : AccountingSourceDocumentSidesV1.Credit;
+        var cashSide = advanceSide == AccountingSourceDocumentSidesV1.Debit
+            ? AccountingSourceDocumentSidesV1.Credit
+            : AccountingSourceDocumentSidesV1.Debit;
+        return new(posted ? null : TlPending, advance.EventId, EmployeeAdvanceKey, movement.Id,
+            movement.Version.ToString(System.Globalization.CultureInfo.InvariantCulture), movement.ReversalOn ?? movement.OccurredOn,
+            EmployeeAdvanceKey,
+            posted ? [new(EmployeeAdvanceKey, advanceSide, amount, null, null, null, null, null), new(CashKey, cashSide, amount, null, null, null, null, null)] : [],
+            rejected ? movement.Id : null);
     }
 
     /// <summary>The mapping selector of one status step; the first movement of an instrument starts from <c>New</c>.</summary>

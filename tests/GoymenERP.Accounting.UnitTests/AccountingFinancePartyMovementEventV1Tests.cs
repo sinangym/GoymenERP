@@ -87,6 +87,18 @@ public sealed class AccountingFinancePartyMovementEventV1Tests
         Assert.Null(AccountingFinanceMovementVoucherPlanV1.From(Read("finance.party-payment.recorded.v1", Payment)));
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData(" ")]
+    public void An_instrument_without_its_new_status_is_refused_by_the_plan_too(string? status)
+    {
+        var cheque = Read("finance.customer-instrument.moved.v1", Cheque);
+
+        Assert.Equal("invalid_payload", Assert.Throws<OutboxPermanentFailureException>(() => AccountingFinanceMovementVoucherPlanV1.From(
+            cheque with { Instrument = cheque.Instrument! with { ToStatus = status } })).Code);
+        Assert.Throws<OutboxPermanentFailureException>(() => AccountingFinanceMovementVoucherPlanV1.From(cheque with { Instrument = null }));
+    }
+
     [Fact]
     public void Each_status_step_selects_its_own_mapping_and_the_first_one_starts_from_new()
     {

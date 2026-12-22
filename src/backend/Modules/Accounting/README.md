@@ -344,6 +344,8 @@ DRAFT voucher in Accounting's own tables. The port is `IAccountingSourceDocument
 ### Not decided yet (B-04b)
 
 - The sales-side withholding counter account: the accountant chooses it (FNS-D150); a return needs its own `sales-return` row.
+- Whether a customer return also takes the withheld part back waits for the accountant's confirmation (müşavir teyidi bekler). Until then do
+  not map `withholding-receivable` for `sales-return`; such a return waits as `withholding_counter_pending`.
 - NEEDS-SINAN: the reversing voucher's period and the FX-difference accounting; cancel/return
   (`sales-invoice-cancel:…`, KLN-D16) and the purchase kind are not in V1 (`document_kind_unsupported`).
 - NEEDS-SINAN: which permission measures this port, and the host adapter (Sales/host lane).
@@ -375,6 +377,11 @@ DRAFT voucher in Accounting's own tables. The port is `IAccountingSourceDocument
 
 `GET /api/v1/accounting/source-vouchers` also answers `waiting`: every admission still without a voucher, with its reason code and first and last
 attempt. It uses the same `accounting.journals.read` permission; if the list cannot be read the whole answer is unavailable, never an empty list.
+
+### Approval reads the source again (AG-078)
+
+Only a draft prepared by hand from a recorded receipt is checked against its source again at approval. Drafts made by the automatic consumers
+do not pass this check; they keep the frozen amounts of their event.
 
 ### AG-067: customer return invoice
 
