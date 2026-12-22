@@ -205,11 +205,12 @@ internal sealed class LogisticsRealizationTransactionRunner(
             Guid allocationId,
             CancellationToken cancellationToken = default)
         {
-            InventoryPhysicalAllocationReadsV1 page;
+            // AG-178: the named allocation is resolved by id, so the 101st and later allocations of a line can ship.
+            InventoryPhysicalAllocationReadItemV1? item;
             try
             {
-                page = await services.GetRequiredService<IInventoryPhysicalAllocationReadsV1>()
-                    .SearchAsync(new InventoryPhysicalAllocationReadQueryV1(salesOrderId, salesOrderLineId, 100), cancellationToken);
+                item = await services.GetRequiredService<IInventoryPhysicalAllocationReadsV1>()
+                    .FindAsync(salesOrderId, salesOrderLineId, allocationId, cancellationToken);
             }
             catch (InventoryPhysicalAllocationReadException exception) when (exception.StatusCode is 401 or 403)
             {
@@ -224,24 +225,14 @@ internal sealed class LogisticsRealizationTransactionRunner(
                 throw new LogisticsInstructionServiceException(503, LogisticsRealizationCodesV1.Unavailable);
             }
 
-            var matches = page.Items.Where(item => item.Allocation.AllocationId == allocationId).ToArray();
-            if (matches.Length == 0)
+            if (item is null)
             {
-                if (page.SearchWindowFull)
-                {
-                    throw new LogisticsInstructionServiceException(503, LogisticsRealizationCodesV1.Unavailable);
-                }
-
                 return null;
             }
 
-            if (matches.Length != 1)
-            {
-                throw new LogisticsInstructionServiceException(503, LogisticsRealizationCodesV1.Unavailable);
-            }
-
-            var allocation = matches[0].Allocation;
-            if (allocation.CompanyId != companyId
+            var allocation = item.Allocation;
+            if (allocation.AllocationId != allocationId
+                || allocation.CompanyId != companyId
                 || allocation.DemandKind != InventoryAllocationDemandKindsV1.SalesOrderLine
                 || allocation.DemandId != salesOrderId
                 || allocation.DemandLineId != salesOrderLineId

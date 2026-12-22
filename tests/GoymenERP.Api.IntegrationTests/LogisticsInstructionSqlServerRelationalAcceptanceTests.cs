@@ -734,7 +734,7 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
     private static Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> HostedShipmentHost(
         Run run,
         HostedShipmentFixture fixture,
-        HostedAllocationReads reads,
+        HostedAllocationReads? reads,
         string bootstrapSubject,
         ILogisticsRealizationStageObserver? observer = null,
         Action<IServiceCollection>? configure = null,
@@ -747,8 +747,12 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
             {
                 services.RemoveAll<ISalesOrderLineReferencePortV1>();
                 services.AddSingleton<ISalesOrderLineReferencePortV1>(new HostedSalesLine(fixture));
-                services.RemoveAll<IInventoryPhysicalAllocationReadsV1>();
-                services.AddSingleton<IInventoryPhysicalAllocationReadsV1>(reads);
+                // Null keeps the real Inventory owner read (AG-178).
+                if (reads is not null)
+                {
+                    services.RemoveAll<IInventoryPhysicalAllocationReadsV1>();
+                    services.AddSingleton<IInventoryPhysicalAllocationReadsV1>(reads);
+                }
                 if (observer is not null)
                 {
                     services.AddSingleton(observer);
@@ -875,11 +879,18 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
             Guid labelId,
             CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
-        public async Task<InventoryPhysicalAllocationReadsV1> SearchAsync(
+        public Task<InventoryPhysicalAllocationReadsV1> SearchAsync(
             InventoryPhysicalAllocationReadQueryV1 query,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public async Task<InventoryPhysicalAllocationReadItemV1?> FindAsync(
+            Guid salesOrderId,
+            Guid salesOrderLineId,
+            Guid allocationId,
             CancellationToken cancellationToken = default)
         {
-            Assert.Equal((fixture.Owners.Order, fixture.OrderLineId), (query.SalesOrderId, query.SalesOrderLineId));
+            Assert.Equal((fixture.Owners.Order, fixture.OrderLineId, fixture.AllocationId),
+                (salesOrderId, salesOrderLineId, allocationId));
             if (afterRead is not null && Interlocked.Exchange(ref read, 1) == 0)
             {
                 await afterRead();
@@ -889,7 +900,7 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
                 fixture.AllocationId, CompanyA, "1", "Active", fixture.LabelId, fixture.ProductId,
                 InventoryAllocationDemandKindsV1.SalesOrderLine, fixture.Owners.Order, fixture.OrderLineId,
                 "7", "5", "5", "Hosted Logistics authority rollback acceptance.", null, T0, T0);
-            return new([new InventoryPhysicalAllocationReadItemV1(allocation, "1")], false);
+            return new InventoryPhysicalAllocationReadItemV1(allocation, "1");
         }
     }
 
