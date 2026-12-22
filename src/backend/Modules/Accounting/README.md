@@ -382,7 +382,8 @@ attempt. It uses the same `accounting.journals.read` permission; if the list can
 
 The mapping screen enters sales, return, purchase and cost rows, and keeps the untouched active rows. The rows it sends for the full set are one
 file (`postingMappingFullSet.fixture.json`) that the screen test and the SQL acceptance test share. Any account of the active plan can be chosen;
-the plan does not mark passive or summary accounts, so the screen cannot tell them apart.
+the plan does not mark passive accounts, so the screen cannot tell them apart. A chosen code that another code of the plan continues after a
+separator (`120` and `120.01`) is shown as a parent account, on entry and before activation; it is a warning, not a refusal.
 
 ### Approval reads the source again (AG-078)
 

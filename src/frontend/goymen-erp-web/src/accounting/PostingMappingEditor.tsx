@@ -4,7 +4,7 @@ import { isDateOnly } from '../finance/dateOnly'
 import { fetchSourceVouchers } from './sourceVoucherApi'
 import { POSTING_MAPPING_TEXT as T } from './postingMappingText'
 import type { PostingMappingAttempt, PostingMappingRow, PostingMappingWorkspace } from './postingMappingApi'
-import { applyEdits, cogsRow, exportLabel, isVatRate, ITEM_TYPES, itemTypeLabel, missingMappings, OPERATION_KEYS, operationLabel, purposeLabel,
+import { applyEdits, cogsRow, exportLabel, isVatRate, ITEM_TYPES, itemTypeLabel, missingMappings, OPERATION_KEYS, operationLabel, parentAccountWarnings, purposeLabel,
   rowKey, rowWarnings, SALES_RETURN, selectorsOf, type MappingDraftRow, type MappingEdits, type MappingOperation } from './postingMappingRows'
 import styles from './Accounting.module.css'
 
@@ -16,8 +16,8 @@ export function MappingRowCells({ row }: { readonly row: MappingDraftRow }) {
 }
 export const MappingRowHeads = () => <>{[T.purpose, T.key, T.linePurpose, T.itemType, T.vatRate, T.isExport, T.account]
   .map(label => <th key={label} scope="col">{label}</th>)}</>
-export const MappingWarnings = ({ rows }: { readonly rows: readonly MappingDraftRow[] }) =>
-  rowWarnings(rows).map(text => <p key={text} role="note" className={styles.noticeWarn}>{text}</p>)
+export const MappingWarnings = ({ rows, accounts }: { readonly rows: readonly MappingDraftRow[]; readonly accounts: Accounts }) =>
+  [...rowWarnings(rows), ...parentAccountWarnings(rows, accounts)].map(text => <p key={text} role="note" className={styles.noticeWarn}>{text}</p>)
 
 /** The mapping rows the waiting documents ask for, from the same list the voucher page shows. */
 export function MissingMappings({ company, scope, active }: { readonly company: string; readonly scope: string; readonly active: readonly PostingMappingRow[] }) {
@@ -58,7 +58,7 @@ export function PrepareMapping({ workspace, disabled, edits, onEdits, date, onDa
           onChange={id => { if (id !== '') set(row, { ...row, accountId: id }) }} />
           {exists(row.accountId) ? null : <p className={styles.error}>{T.accountOutside}</p>}</td>
         <td><button type="button" aria-label={T.removeOf(rowName(row))} onClick={() => set(row, null)}>{T.remove}</button></td></tr>)}</tbody></table></div>}
-    <MappingWarnings rows={invoiceRows} />
+    <MappingWarnings rows={rows} accounts={workspace.accounts} />
     <AddRow accounts={workspace.accounts} taken={new Set(rows.map(rowKey))} onAdd={row => set(row, row)} />
     <h3>{T.cogsRows}</h3><p>{T.missingDefault}</p><button type="button" onClick={applyDefaults}>{T.defaults}</button>
     <div className={styles.form}>
@@ -105,7 +105,7 @@ function AddRow({ accounts, taken, onAdd }: { readonly accounts: Accounts; reado
       <option value="">{T.all}</option><option value="yes">{T.exportYes}</option><option value="no">{T.exportNo}</option></select></label> : null}
     <label className={styles.control}>{T.account}<AccountSelect accounts={accounts} value={accountId} onChange={setAccountId} /></label></div>
     {rateBad ? <p className={styles.error}>{T.vatRateBad}</p> : null}{duplicate ? <p role="alert" className={styles.error}>{T.duplicate}</p> : null}
-    <MappingWarnings rows={key === '' ? [] : [row]} />
+    <MappingWarnings rows={key === '' ? [] : [row]} accounts={accounts} />
     <button type="button" disabled={key === '' || accountId === '' || rateBad || duplicate} onClick={() => { onAdd(row); setKey(''); clear() }}>{T.addButton}</button>
   </fieldset>
 }

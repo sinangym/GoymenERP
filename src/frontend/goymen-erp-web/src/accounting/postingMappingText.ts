@@ -17,6 +17,7 @@ export const POSTING_MAPPING_TEXT = {
   accountOutside: 'Bu satırın hesabı etkin hesap planında yok. Plandan bir hesap seçin ya da satırı çıkarın.',
   duplicate: 'Bu satır zaten var. Hesabını yukarıdaki tablodan değiştirin.', vatRateBad: 'Oranı faturadaki gibi yazın; örneğin 20, 10 ya da 1.',
   exportWarning: 'İhracat ayrımı olan satırı şimdilik etkinleştirmeyin: satış faturası ihracat bilgisini henüz taşımıyor, bütün satış fişleri beklemeye geçer.',
+  parentAccount: (code: string) => `${code}: Bu bir ana hesap; alt hesabı var.`,
   returnWithholdingWarning: 'Satış iadesinde tevkifat için müşavir teyidi bekleniyor. Teyit gelmeden bu satırı etkinleştirmeyin.',
   missingTitle: 'Bekleyen belgelerin eksik eşlemeleri', missingLoading: 'Bekleyen belgeler okunuyor.', missingNone: 'Eşleme bekleyen belge yok.',
   missingUnavailable: 'Bekleyen belgeler okunamadı; eksik eşleme olup olmadığı bilinmiyor.', missingCount: (count: number) => `${count} belge`,

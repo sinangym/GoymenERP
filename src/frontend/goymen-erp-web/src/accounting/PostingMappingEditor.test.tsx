@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { CogsMappingPage } from './CogsMappingPage'
 import { POSTING_MAPPING_TEXT as T } from './postingMappingText'
-import { isVatRate, missingMappings, type MappingDraftRow } from './postingMappingRows'
+import { isVatRate, missingMappings, parentAccountWarnings, type MappingDraftRow } from './postingMappingRows'
 import fullSet from './postingMappingFullSet.fixture.json'
 
 const state = vi.hoisted(() => ({ company: 'e0419000-0000-4000-8000-000000000001', actor: 'e0419000-0000-4000-8000-000000000002' }))
@@ -124,6 +124,19 @@ describe('posting mapping rows', () => {
     expect(screen.getAllByRole('note').map(note => note.textContent)).toEqual([T.exportWarning, T.returnWithholdingWarning])
     choose(T.key, 'revenue'); choose(T.isExport, 'yes'); expect(adder().getByRole('note').textContent).toBe(T.exportWarning)
     choose(T.purpose, 'sales-return'); choose(T.key, 'withholding-receivable'); expect(adder().getByRole('note').textContent).toBe(T.returnWithholdingWarning)
+  })
+  it('warns about a parent account when it is entered and when it is activated, without blocking it', async () => {
+    const plan = [...accounts, { accountId: maker, code: '120.01', name: 'SENTETIK alt' }]
+    const prepared = mapping([row({ mappingKey: 'receivable' })], { status: 'Prepared', version: 1, activatedByUserId: null, activatedAtUtc: null })
+    serve(() => workspace({ accounts: plan, latestMappingVersion: 1, prepared: [prepared] }), none); mount(); await screen.findByRole('group', { name: T.add })
+    expect(screen.getByRole('note').textContent).toBe('120: Bu bir ana hesap; alt hesabı var.')
+    expect((screen.getByRole('button', { name: T.activate }) as HTMLButtonElement).disabled).toBe(false)
+    choose(T.key, 'receivable'); choose(T.account, maker); expect(adder().queryByRole('note')).toBeNull()
+    choose(T.account, accountId('120')); expect(adder().getByRole('note').textContent).toBe(T.parentAccount('120')); expect(addButton().disabled).toBe(false)
+  })
+  it('takes only a code continued after a separator as a parent, whatever the separator is', () => {
+    const plan = ['12', '120', '120-01', '153 01', '153', '1530'].map((code, index) => ({ accountId: `${index}`, code }))
+    expect(parentAccountWarnings(plan, plan)).toEqual([T.parentAccount('120'), T.parentAccount('153')])
   })
 })
 describe('mappings the waiting documents ask for', () => {

@@ -47,6 +47,26 @@ export const purposeLabel = (row: Pick<MappingDraftRow, 'purpose' | 'linePurpose
 export const itemTypeLabel = (value: string | null) => value === null ? T.all : orRaw(T.itemTypes, value)
 export const exportLabel = (value: boolean | null) => value === null ? T.all : value ? T.exportYes : T.exportNo
 
+type PlanAccounts = readonly { readonly accountId: string; readonly code: string }[]
+const parentCodes = new WeakMap<PlanAccounts, ReadonlySet<string>>()
+/**
+ * The codes of the plan that have a sub-account in it: another code continues them after a separator. The plan does not name its
+ * separator, so any character that is neither a letter nor a digit counts; "12" is not the parent of "120".
+ */
+function parentsOf(accounts: PlanAccounts): ReadonlySet<string> {
+  const known = parentCodes.get(accounts)
+  if (known) return known
+  const codes = new Set(accounts.map(account => account.code)); const parents = new Set<string>()
+  for (const code of codes) for (const { index } of code.matchAll(/[^\p{L}\p{N}]/gu)) if (codes.has(code.slice(0, index))) parents.add(code.slice(0, index))
+  parentCodes.set(accounts, parents)
+  return parents
+}
+/** A warning, never a refusal: the accountant may book on a parent account knowingly. */
+export function parentAccountWarnings(rows: readonly Pick<MappingDraftRow, 'accountId'>[], accounts: PlanAccounts): readonly string[] {
+  const parents = parentsOf(accounts); const chosen = new Set(rows.map(row => row.accountId.toLowerCase()))
+  return accounts.filter(account => parents.has(account.code) && chosen.has(account.accountId.toLowerCase())).map(account => T.parentAccount(account.code))
+}
+
 /** What must be settled outside this screen before the row may be activated. */
 export function rowWarnings(rows: readonly Pick<MappingDraftRow, 'purpose' | 'mappingKey' | 'linePurpose' | 'isExport'>[]): readonly string[] {
   const sales = rows.filter(row => row.purpose === 'sales-invoice')

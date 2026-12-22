@@ -47,10 +47,10 @@ function Page({ namespace, canPrepare, canActivate }: { readonly namespace: stri
         : <><button type="button" disabled={frozen} onClick={() => void query.refetch()}>{T.refresh}</button>
           {state.data.accountPlanState === 'Unavailable' ? <p role="alert">{T.unavailable}</p> : null}
           <MissingMappings company={company} scope={`${namespace}:${shell.routeEntryGeneration}`} active={state.data.active?.rows ?? []} />
-          <h2>{T.active}</h2>{state.data.active === null ? <p>{T.noActive}</p> : <Mapping record={state.data.active} />}
+          <h2>{T.active}</h2>{state.data.active === null ? <p>{T.noActive}</p> : <Mapping record={state.data.active} accounts={state.data.accounts} />}
           {canPrepare ? <PrepareMapping workspace={state.data} disabled={frozen} edits={edits} onEdits={setEdits} date={date} onDate={setDate} send={send} /> : null}
           <h2>{T.prepared}</h2>{state.data.prepared.length === 0 ? <p>{T.noPrepared}</p>
-            : state.data.prepared.map(record => <article key={record.mappingVersion}><Mapping record={record} />
+            : state.data.prepared.map(record => <article key={record.mappingVersion}><Mapping record={record} accounts={state.data.accounts} />
               {canActivate ? record.preparedByUserId.toLowerCase() === actor.toLowerCase() ? <p>{T.self}</p>
                 : <button type="button" disabled={frozen || state.data.accountPlanState !== 'Available'} onClick={() => void send({ kind: 'activate',
                   key: crypto.randomUUID(), mappingVersion: record.mappingVersion, request: { expectedVersion: record.version,
@@ -62,9 +62,9 @@ function Page({ namespace, canPrepare, canActivate }: { readonly namespace: stri
     {outcome?.type === 'applied' ? <p role="status">{T.done}</p> : null}
   </section>
 }
-function Mapping({ record }: { readonly record: PostingMapping }) {
+function Mapping({ record, accounts }: { readonly record: PostingMapping; readonly accounts: PostingMappingWorkspace['accounts'] }) {
   return <><p>{T.version}: {record.mappingVersion} · {T.date}: {record.effectiveFrom}</p>
     <div className={styles.tableWrap}><table aria-label={T.title} className={styles.table}><thead><tr><MappingRowHeads /></tr></thead>
       <tbody>{record.rows.map((row, index) => <tr key={index}><MappingRowCells row={row} /><td>{row.accountCode}</td></tr>)}</tbody></table></div>
-    {record.status === 'Prepared' ? <MappingWarnings rows={record.rows} /> : null}</>
+    {record.status === 'Prepared' ? <MappingWarnings rows={record.rows} accounts={accounts} /> : null}</>
 }
