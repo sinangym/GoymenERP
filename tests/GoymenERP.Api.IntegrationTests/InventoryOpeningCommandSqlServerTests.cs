@@ -143,8 +143,9 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
                 Metadata(run, "pieces-given", "corr-pieces-given"), default);
         }
 
-        Assert.Equal((10, 1), (await run.ScalarAsync<int>("SELECT PieceCount FROM inventory.Labels WHERE Code = N'SYN-BORU-1'"),
-            await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.Labels WHERE Code = N'SYN-SAC-1' AND PieceCount IS NULL")));
+        const string balance = "FROM inventory.Balances b JOIN inventory.Labels l ON l.CompanyId = b.CompanyId AND l.Id = b.LabelId ";
+        Assert.Equal((10, 1), (await run.ScalarAsync<int>($"SELECT b.PieceCount {balance}WHERE l.Code = N'SYN-BORU-1'"),
+            await run.ScalarAsync<int>($"SELECT COUNT(*) {balance}WHERE l.Code = N'SYN-SAC-1' AND b.PieceCount IS NULL")));
     }
 
     /// <summary>
