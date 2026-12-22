@@ -445,6 +445,7 @@ builder.Services.AddScoped<ISalesOwnerCandidateSourceV1, SalesOwnerCandidateHost
 builder.Services.AddScoped<ISalesDiscountLimitGroupSourceV1, SalesDiscountLimitGroupHost>();
 builder.Services.AddScoped<ISalesContractDiscountLimitSourceV1, SettingsSalesContractDiscountLimitHost>();
 builder.Services.AddScoped<ISettingsPersonDirectoryV1, SettingsPersonDirectoryHost>();
+builder.Services.AddCounterpartyAccountResponsible();
 // KIM-D39: the Settings segregation of duties owner reads "exactly one active user in the company" from the Identity owner
 // through this central adapter (Settings reads no Identity table).
 builder.Services.AddScoped<ISettingsCompanyActiveUsersV1, SettingsCompanyActiveUsersHost>();

@@ -80,6 +80,12 @@ public static class ErpPermissions
     public const string CounterpartyAccountsCustomerGroupAssign = "counterparty.accounts.customer-group.assign";
 
     /// <summary>
+    /// AG-046: assign (or clear) the responsible person of a Cari card's company account. Registered, not granted: no
+    /// role, seed or user receives it here. Company-wide only; not Critical.
+    /// </summary>
+    public const string CounterpartyAccountsResponsibleAssign = "counterparty.accounts.responsible.assign";
+
+    /// <summary>
     /// SAT-D102 / SAT-D119 (Sinan, 2026-10-28 and 2026-10-31): record the e-belge (e-Fatura / e-Arşiv) status check and
     /// set or clear the e-Fatura scenario override of the customer's group-level, VKN-shared profile, through the active
     /// company's account for the Cari card — the Counterparty owner's name
@@ -1965,6 +1971,7 @@ public static class ErpPermissions
             CounterpartyPartiesTaxIdentityApprove,
             CounterpartyCustomerGroupsManage,
             CounterpartyAccountsCustomerGroupAssign,
+            CounterpartyAccountsResponsibleAssign,
             CounterpartyAccountsEDocumentUpdate,
             CounterpartiesLegalNamePropose,
             CounterpartiesLegalNameApprove,
@@ -2312,6 +2319,7 @@ public static class ErpPermissions
             CounterpartyPartiesTaxIdentityApprove,
             CounterpartyCustomerGroupsManage,
             CounterpartyAccountsCustomerGroupAssign,
+            CounterpartyAccountsResponsibleAssign,
             CounterpartyAccountsEDocumentUpdate,
             CounterpartiesLegalNamePropose,
             CounterpartiesLegalNameApprove,
