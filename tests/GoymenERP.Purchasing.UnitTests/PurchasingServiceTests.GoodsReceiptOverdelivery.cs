@@ -140,6 +140,29 @@ public sealed partial class PurchasingServiceTests
         Assert.Empty(runner.Stocks);
     }
 
+    [Theory]
+    [InlineData("lower")]
+    [InlineData("higher")]
+    [InlineData("missing")]
+    public async Task A_waiting_receipt_is_decided_with_the_threshold_version_it_was_submitted_under(string later)
+    {
+        var (world, runner, orderId, lineId, version, product) = await BatchWorldAsync(pieceLine: false, tolerance: 100m);
+        var pending = await world.Service().SubmitGoodsReceiptBatchAsync(orderId, lineId,
+            BatchOf(version, product, true, BatchLabel("SENTETIK-1", "11", null)), Metadata("later"));
+        world.OverdeliveryPolicies = later switch
+        {
+            "lower" => new FixedOverdeliveryPolicies(0m, 0m, 4), "higher" => new FixedOverdeliveryPolicies(90m, 95m, 4), _ => new FixedOverdeliveryPolicies(null),
+        };
+
+        var posted = await world.AsApprover(() => world.Service().ApproveGoodsReceiptBatchOverdeliveryAsync(orderId, pending.Batch.BatchId,
+            new("1", null), Metadata("later-1")));
+
+        Assert.Equal("Posted", posted.Batch.Status);
+        Assert.Equal(pending.Batch.Overdelivery, posted.Batch.Overdelivery);
+        Assert.Equal(("ApprovalRequired", "3"), (posted.Batch.Overdelivery!.Outcome, posted.Batch.Overdelivery.PolicyVersion));
+        Assert.Equal(3, Assert.Single(runner.Purchases).Overdelivery!.Policy!.Version);
+    }
+
     [Fact]
     public async Task An_excess_that_grew_while_the_receipt_waited_is_not_posted_with_the_old_approval()
     {

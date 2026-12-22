@@ -34,6 +34,7 @@ public sealed class SettingsSalesDiscountLimitPermissionRegistrationTests
                 "settings.exchange-rates.import",
                 "settings.exchange-rates.read",
                 "settings.finance-opening-period.manage",
+                "settings.goods-receipt-overdelivery-policies.manage",
                 "settings.legal-deadline-calendar.manage",
                 "settings.legal-deadlines.read",
                 "settings.login-rate-limit.manage",

@@ -55,6 +55,7 @@ export const GOODS_RECEIPT_PIECE_VARIANCE_TEXT: Readonly<Record<string, string>>
 
 /** AK-3b: the bulk receipt submit refusals this slice names, in user words; any other code keeps the generic text with the code. */
 export const GOODS_RECEIPT_BATCH_PROBLEM_TEXT: Readonly<Record<string, string>> = {
+  purchasing_goods_receipt_overdelivery_policy_missing: 'Fazla teslim eşiği girilmemiş; Ayarlar\'dan girilmeli. Mal kabul kaydedilmedi.',
   purchasing_receipt_piece_count_invalid: 'Adetli satırda her etiket için tam ve pozitif bir adet girilmelidir.',
   purchasing_acceptance_measured_kg_mismatch: 'Bu satır kilogramla alınır; etiketlere adet gönderilemez.',
   purchasing_receipt_theoretical_kilograms_missing: 'Adetli satırda kayıtlı teorik kg/adet yok; toplu mal kabul yapılamaz. Sipariş satırının kg/adet kaynağı tamamlanmalıdır.',

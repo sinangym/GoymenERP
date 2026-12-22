@@ -121,6 +121,9 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
             Assert.Equal((PurchaseGoodsReceiptBatchStatus.Posted, 3L, OrderApprover, OrderApprover),
                 (posted.Batch.Status, posted.Version, posted.DecidedBy, posted.OverdeliveryDecidedBy));
             Assert.Equal((3L, 3, 3, 0), await BatchRejectCountsAsync(run, id));
+            // Every audit row of the receipt names the threshold version it was judged with.
+            Assert.Equal(3, await run.ScalarAsync<int>("SELECT COUNT(*) FROM audit.AuditEvents WHERE EntityType=N'Purchasing.GoodsReceiptBatch' AND EntityId=@id "
+                + "AND JSON_VALUE(AfterJson, '$.overdelivery.policyVersion') = '4'", ("@id", id.ToString("D"))));
         }
 
         var rejected = Draft();
