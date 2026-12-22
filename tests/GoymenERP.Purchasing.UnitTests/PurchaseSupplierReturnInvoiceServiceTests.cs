@@ -123,6 +123,35 @@ public sealed partial class PurchaseSupplierReturnInvoiceTests
         Assert.Throws<InvalidOperationException>(() => PurchaseSupplierReturnInvoice.Restore(world.Store.Current with { InstallmentChoices = null }));
     }
 
+    [Fact]
+    public async Task An_acceptance_written_after_a_refusal_of_the_same_choice_hides_the_refusal_and_keeps_it_in_the_history()
+    {
+        var world = new ServiceWorld(Approved());
+        var id = world.Store.Current.Id;
+        const string reason = PurchaseSupplierReturnFinanceAnswerV1.InstallmentRefusalPrefix + "exceeds_open_amount";
+        world.Finance.Answer = new(PurchaseInvoiceFinanceAdmissionOutcomeV1.Unavailable, "finance_admission_unavailable");
+        await world.Service().FinalizeAsync(id, new("3", Printed(), [new(Guid.NewGuid(), "96000.00")]), Meta("finish"));
+
+        // The slower of two retries is admitted; while it was asking, the other one had been refused and written that.
+        var raced = false;
+        world.Finance.OnOffer = () =>
+        {
+            if (!raced)
+            {
+                raced = true;
+                world.Finance.Answer = new(PurchaseInvoiceFinanceAdmissionOutcomeV1.Refused, reason);
+                Assert.Equal(reason, world.Service().RetryFinanceAsync(id, new("4"), Meta("fast")).GetAwaiter().GetResult().Invoice.AllocationsRefusedReason);
+                world.Finance.Answer = new(PurchaseInvoiceFinanceAdmissionOutcomeV1.Admitted, "admitted");
+            }
+        };
+        var accepted = await world.Service().RetryFinanceAsync(id, new("4"), Meta("slow"));
+
+        Assert.Equal(("FinanceAccepted", "6", "admitted", null),
+            (accepted.Invoice.Status, accepted.Invoice.Version, accepted.FinanceOutcome, accepted.Invoice.AllocationsRefusedReason));
+        Assert.Null((await world.Service().ReadAsync(id)).AllocationsRefusedReason);
+        Assert.Equal(reason, Assert.Single(world.Store.Current.InstallmentChoices!).RefusalReason);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

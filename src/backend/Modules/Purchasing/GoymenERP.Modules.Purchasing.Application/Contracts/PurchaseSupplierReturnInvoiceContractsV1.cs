@@ -120,7 +120,8 @@ public sealed record PurchaseSupplierReturnFinanceOfferV1(Guid CompanyId, string
 /// <summary><see cref="Reason"/> of a refusal is Finance's own first issue code.</summary>
 public sealed record PurchaseSupplierReturnFinanceAnswerV1(PurchaseInvoiceFinanceAdmissionOutcomeV1 Outcome, string Reason)
 {
-    /// <summary>Finance looks for an earlier acceptance of the document before it judges the installments, so a refusal with one of these
+    /// <summary>The one place these Finance codes are named here; a contract test holds them to Finance's own constants.
+    /// Finance looks for an earlier acceptance of the document before it judges the installments, so a refusal with one of these
     /// codes also proves that the document was not accepted. No other refusal opens the choice.</summary>
     public const string InstallmentRefusalPrefix = "finance_customer_return_allocation_";
 
@@ -202,7 +203,9 @@ public static class PurchaseSupplierReturnInvoiceWireV1
                     Money(line.Amounts.Withholding, original.MoneyScale))).ToArray(), item.Reason, item.RecordedBy, item.RecordedAtUtc)).ToArray(),
             invoice.Official is { } official ? Official(official) : null, invoice.PreparedBy, invoice.PreparedAtUtc, invoice.ApprovedBy,
             invoice.ApprovedAtUtc, invoice.FinalizedBy, invoice.FinalizedAtUtc, invoice.CancellationReason,
-            Allocations(invoice, invoice.EffectiveInstallmentChoice), invoice.InstallmentChoices.LastOrDefault()?.RefusalReason);
+            Allocations(invoice, invoice.EffectiveInstallmentChoice),
+            // Two requests may ask with one choice: a refusal written before the acceptance stays in the stored history, not on the accepted document.
+            invoice.Status == PurchaseSupplierReturnInvoiceStatus.FinanceAccepted ? null : invoice.InstallmentChoices.LastOrDefault()?.RefusalReason);
     }
 
     /// <summary>One installment choice of the document in one fixed order and text; null when none was chosen.</summary>
