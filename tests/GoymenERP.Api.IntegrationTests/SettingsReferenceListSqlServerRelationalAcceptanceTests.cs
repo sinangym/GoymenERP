@@ -21,7 +21,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace GoymenERP.Api.IntegrationTests;
 
 /// <summary>KIM-D49/D51/D52, KLN-D113 TK-43: real host/SQL evidence for the existing, unseeded reference lists.</summary>
-public sealed class SettingsReferenceListSqlServerRelationalAcceptanceTests
+public sealed partial class SettingsReferenceListSqlServerRelationalAcceptanceTests
 {
     private static readonly Guid CompanyA = TestCompanyIds.CompanyA;
     private static readonly Guid CompanyB = TestCompanyIds.CompanyB;

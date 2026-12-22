@@ -26,6 +26,7 @@ public static class ProductPriceListEndpoints
     public static IEndpointRouteBuilder MapProductPriceListEndpoints(this IEndpointRouteBuilder endpoints)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
+        endpoints.MapPriceListListExport();
 
         endpoints.MapGet(ProductPriceListApiV1.ListPath, async (
                 HttpContext httpContext,

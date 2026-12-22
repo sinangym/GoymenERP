@@ -34,6 +34,7 @@ import { useShellState } from '../shell/shellContext'
 import { contextKey, contextKeyString, hasCapability } from '../shell/shellState'
 import { StateBlock } from '../shell/StateBlock'
 import { useAuthBoundary } from '../shell/useAuthBoundary'
+import { ManufacturingListExport } from './ManufacturingListExport'
 import styles from './PlanListPage.module.css'
 import { Button } from '../ui/Button'
 
@@ -206,6 +207,7 @@ function PlanList({ namespace }: { readonly namespace: string | null }) {
     <section className={styles.page} aria-labelledby="mfg-plan-list-heading" data-testid="plan-list">
       {header}
       <p className={styles.help}>{PLAN_LIST_TEXT.labelNote}</p>
+      {companyId === null ? null : <ManufacturingListExport companyId={companyId} list="plans" status={statusFilter} />}
       <div className={styles.tableWrap}>
         <table className={styles.table}>
           <caption className={styles.caption}>{PLAN_LIST_TEXT.caption}</caption>

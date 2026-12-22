@@ -47,6 +47,7 @@ import { useShellState } from '../shell/shellContext'
 import { contextKey, contextKeyString, hasCapability } from '../shell/shellState'
 import { useAuthBoundary } from '../shell/useAuthBoundary'
 import { StateBlock } from '../shell/StateBlock'
+import { WorkCenterListExport } from './WorkCenterListExport'
 import styles from './WorkCenterListPage.module.css'
 
 /**
@@ -183,6 +184,7 @@ function WorkCenterTable({
 }) {
   return (
     <div className={styles.tableScroll}>
+      <WorkCenterListExport locationId={filterLocationId} />
       <table className={styles.table}>
         <caption className={styles.caption}>
           {WORK_CENTERS_HEADING}

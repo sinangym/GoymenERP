@@ -23,6 +23,7 @@ import { contextKey, contextKeyString, hasCapability } from '../shell/shellState
 import { StateBlock } from '../shell/StateBlock'
 import { useAuthBoundary } from '../shell/useAuthBoundary'
 import { formatBusinessDate, formatInstant } from './format'
+import { InstructionListExport } from './InstructionListExport'
 import styles from './LogisticsPages.module.css'
 
 export function InstructionListPage() {
@@ -140,6 +141,7 @@ function InstructionList({ namespace }: { readonly namespace: string | null }) {
   return (
     <section className={styles.page} aria-labelledby="logistics-list-heading">
       {header}
+      <InstructionListExport companyId={companyId} status={statusFilter} />
       <div className={styles.tableWrap}>
         <table className={styles.table}>
           <caption className={styles.caption}>{INSTRUCTION_LIST_TEXT.caption}</caption>

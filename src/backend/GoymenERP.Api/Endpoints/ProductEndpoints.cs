@@ -19,6 +19,7 @@ public static class ProductEndpoints
     {
         var group = endpoints.MapGroup(ProductApiV1.BasePath).WithTags("Product").RequireAuthorization()
             .RequireCompanyContext();
+        group.MapProductListExport();
 
         group.MapGet("/", async ([AsParameters] ProductListQuery query, IProductService service,
             HttpContext context, CancellationToken cancellationToken) => await ExecuteAsync(context, async () =>

@@ -19,11 +19,13 @@ public sealed record ListExportColumn<TRow>(string Id, string Header, ReportingC
 
 /// <summary>
 /// The list as its screen asks for it. <paramref name="Read"/> is the OWNER's authorized read with the screen's filters: it returns the
-/// rows this reader may see, at most the given number, and null when the owner could not answer.
+/// rows this reader may see, at most the given number, and null when the owner could not answer. <paramref name="HoldsReadRight"/> is only
+/// for an owner whose read right is not in the permission catalogue (Product's group-wide assignment): it is measured in place of
+/// <paramref name="ReadPermission"/>, which then only names the right in the audit event.
 /// </summary>
 public sealed record ListExportRequest<TRow>(string ListId, string Title, string? Format, string ReadPermission,
     IReadOnlyDictionary<string, string> Filters, IReadOnlyList<ListExportColumn<TRow>> Columns,
-    Func<int, CancellationToken, Task<IReadOnlyList<TRow>?>> Read);
+    Func<int, CancellationToken, Task<IReadOnlyList<TRow>?>> Read, Func<CancellationToken, Task<bool>>? HoldsReadRight = null);
 
 public static class ListExportLimits
 {
@@ -56,6 +58,8 @@ public sealed class ListExportService(
     private const int FiltersMaximumLength = 4000;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
+    private sealed record ReadRight(string Name, Func<CancellationToken, Task<bool>>? Holds);
+
     private sealed record Actor(Guid CompanyId, string ActorId, Guid ActorUserId);
 
     public async Task<ReportingFileV1> ExportAsync<TRow>(ListExportRequest<TRow> request, CancellationToken cancellationToken = default)
@@ -63,7 +67,8 @@ public sealed class ListExportService(
         ArgumentNullException.ThrowIfNull(request);
         cancellationToken.ThrowIfCancellationRequested();
         var actor = RequireActor();
-        var roles = await RequireAsync(actor, request.ReadPermission, new HashSet<string>(), cancellationToken);
+        var right = new ReadRight(request.ReadPermission, request.HoldsReadRight);
+        var roles = await RequireAsync(actor, right, new HashSet<string>(), cancellationToken);
         if (request.Format is not (ReportingApiV1.FormatCsv or ReportingApiV1.FormatXlsx))
         {
             throw new ReportingException(400, ReportingProblemCodesV1.FormatInvalid);
@@ -112,13 +117,13 @@ public sealed class ListExportService(
             CorrelationId = correlation.IsResolved ? correlation.CorrelationId : Guid.NewGuid().ToString("N"),
             CausationId = correlation.IsResolved ? correlation.CausationId : null,
         };
-        await RecordAsync(actor, record, roles, request.ReadPermission, columnPermissions, cancellationToken);
+        await RecordAsync(actor, record, roles, right, columnPermissions, cancellationToken);
         return new ReportingFileV1(record.Id,
             string.Create(CultureInfo.InvariantCulture, $"{request.ListId}-{now:yyyyMMdd'T'HHmmss'Z'}.{request.Format}"),
             request.Format == ReportingApiV1.FormatCsv ? "text/csv; charset=utf-8" : SpreadsheetType, content, record.ContentSha256, rows.Length);
     }
 
-    private async Task RecordAsync(Actor actor, ReportingExportRow record, IReadOnlyList<string> roles, string readPermission,
+    private async Task RecordAsync(Actor actor, ReportingExportRow record, IReadOnlyList<string> roles, ReadRight right,
         IReadOnlySet<string> columnPermissions, CancellationToken cancellationToken)
     {
         var after = JsonSerializer.Serialize(new
@@ -128,7 +133,7 @@ public sealed class ListExportService(
             contentSha256 = record.ContentSha256,
         }, Json);
         var auditEvent = new AuditEventDraft(actor.CompanyId, "reporting.list.exported.v1", "Reporting.Export", record.Id.ToString("D"), "Export",
-            null, 1, AuditActorTypes.User, actor.ActorId, readPermission, roles, "{}", after, "Liste dışa aktarıldı.", null,
+            null, 1, AuditActorTypes.User, actor.ActorId, right.Name, roles, "{}", after, "Liste dışa aktarıldı.", null,
             AuditAiInvolvement.None, null, correlation.IsResolved ? correlation.SourceChannel : SourceChannels.Web,
             correlation.IsResolved ? correlation.ClientIpAddress : null, correlation.IsResolved ? correlation.UserAgent : null,
             record.CorrelationId, record.CausationId, "list-export:" + record.Id.ToString("D"));
@@ -137,11 +142,11 @@ public sealed class ListExportService(
             await using var transaction = database.Database.IsRelational()
                 ? await database.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken)
                 : null;
-            await RequireAsync(actor, readPermission, columnPermissions, cancellationToken);
+            await RequireAsync(actor, right, columnPermissions, cancellationToken);
             database.Exports.Add(record);
             audit.Enqueue(auditEvent);
             await database.SaveChangesAsync(cancellationToken);
-            await RequireAsync(actor, readPermission, columnPermissions, cancellationToken);
+            await RequireAsync(actor, right, columnPermissions, cancellationToken);
             if (transaction is not null) await transaction.CommitAsync(cancellationToken);
         }
         catch (DbUpdateException)
@@ -182,17 +187,28 @@ public sealed class ListExportService(
     }
 
     /// <summary>A read limited to some records is enough for the list; a price column needs its permission for the whole company.</summary>
-    private async Task<IReadOnlyList<string>> RequireAsync(Actor actor, string readPermission, IReadOnlySet<string> columnPermissions,
+    private async Task<IReadOnlyList<string>> RequireAsync(Actor actor, ReadRight right, IReadOnlySet<string> columnPermissions,
         CancellationToken cancellationToken)
     {
-        var read = await MeasureAsync(actor, readPermission, cancellationToken);
-        if (!read.IsGranted) throw new ReportingException(403, "forbidden");
+        IReadOnlyList<string> roles = [];
+        if (right.Holds is null)
+        {
+            var read = await MeasureAsync(actor, right.Name, cancellationToken);
+            if (!read.IsGranted) throw new ReportingException(403, "forbidden");
+            roles = [.. read.RoleCodes.Order(StringComparer.Ordinal)];
+        }
+        else if (!await right.Holds(cancellationToken))
+        {
+            throw new ReportingException(403, "forbidden");
+        }
+
+        RequireStill(actor);
         foreach (var permission in columnPermissions)
         {
             if (!await HoldsAsync(actor, permission, cancellationToken)) throw new ReportingException(403, "forbidden");
         }
 
-        return [.. read.RoleCodes.Order(StringComparer.Ordinal)];
+        return roles;
     }
 
     private async Task<bool> HoldsAsync(Actor actor, string permission, CancellationToken cancellationToken) =>

@@ -62,6 +62,7 @@ public static class SettingsReferenceListEndpoints
 
         foreach (var (kind, slug, permission, nameStem) in Lists)
         {
+            group.MapReferenceListExport(kind, slug, permission, nameStem);
             group.MapGet("/" + slug, async (
                     HttpContext httpContext,
                     ISettingsReferenceListAdministrationV1 service,

@@ -115,6 +115,26 @@ public sealed class ListExportServiceTests
         }
     }
 
+    /// <summary>Product's read right is not in the permission catalogue: the owner measures it, as often as a catalogue permission.</summary>
+    [Fact]
+    public async Task An_owner_that_measures_its_own_read_right_decides_instead_of_the_catalogue_and_a_right_lost_meanwhile_gives_no_file()
+    {
+        const string right = "sentetik.owner.read";
+        var harness = new ReportingHarness();
+        var service = Service(harness, new FakeAuthority());
+        var measured = 0;
+        var file = await service.ExportAsync(Request(TwoRows) with { ReadPermission = right, HoldsReadRight = _ => Task.FromResult(++measured > 0) });
+        Assert.Equal((2, 3), (file.RowCount, measured));
+        Assert.Equal(right, Assert.Single(harness.Audit.Events).PermissionCode);
+
+        var lost = new ReportingHarness();
+        var held = true;
+        var refusal = await Assert.ThrowsAsync<ReportingException>(() => Service(lost, new FakeAuthority(Read)).ExportAsync(
+            Request(TwoRows, onRead: _ => held = false) with { ReadPermission = right, HoldsReadRight = _ => Task.FromResult(held) }));
+        Assert.Equal(403, refusal.StatusCode);
+        await NothingLeftAsync(lost);
+    }
+
     private sealed class LimitedAuthority : IErpAuthorityRevalidationService
     {
         public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken cancellationToken = default) =>

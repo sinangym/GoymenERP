@@ -315,6 +315,7 @@ public static class ManufacturingEndpoints
         var group = endpoints.MapGroup("/api/v1/manufacturing")
             .RequireAuthorization()
             .WithTags("Manufacturing");
+        group.MapManufacturingListExports();
 
         group.MapGet("/references/paint-selections", async (HttpContext context,
                 ICompanyContext company, CancellationToken cancellationToken, [FromServices] IManufacturingPaintSelectionSourceV1? source = null) =>

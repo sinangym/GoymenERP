@@ -37,6 +37,7 @@ public static partial class LogisticsEndpoints
             .WithTags("Logistics")
             .RequireAuthorization()
             .RequireCompanyContext();
+        group.MapLoadingInstructionListExport();
 
         group.MapPost("/", async (HttpContext httpContext, [FromServices] ILogisticsInstructionService service, ICorrelationContext correlation,
             CancellationToken cancellationToken) =>

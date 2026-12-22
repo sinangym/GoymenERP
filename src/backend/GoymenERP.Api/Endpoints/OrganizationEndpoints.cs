@@ -191,6 +191,7 @@ public static partial class OrganizationEndpoints
             .ProducesErpAuthenticatedProblems();
 
         MapMasterDataCommands(group);
+        group.MapWorkCenterListExport();
 
         return endpoints;
     }

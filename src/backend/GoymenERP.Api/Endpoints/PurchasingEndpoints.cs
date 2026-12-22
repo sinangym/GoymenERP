@@ -96,6 +96,7 @@ public static partial class PurchasingEndpoints
             .WithTags("Purchasing")
             .RequireAuthorization()
             .RequireCompanyContext();
+        group.MapPurchaseRequestListExport();
 
         group.MapPost("/", (HttpContext httpContext, [FromServices] IPurchasingService service, ICorrelationContext correlation,
                 CancellationToken cancellationToken) =>
@@ -246,6 +247,7 @@ public static partial class PurchasingEndpoints
             .WithTags("Purchasing")
             .RequireAuthorization()
             .RequireCompanyContext();
+        group.MapPurchaseOrderListExport();
 
         group.MapPost("/", (HttpContext httpContext, [FromServices] IPurchasingService service, ICorrelationContext correlation,
                 CancellationToken cancellationToken) =>

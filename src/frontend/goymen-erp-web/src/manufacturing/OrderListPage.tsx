@@ -33,6 +33,7 @@ import { useShellState } from '../shell/shellContext'
 import { contextKey, contextKeyString, hasCapability } from '../shell/shellState'
 import { StateBlock } from '../shell/StateBlock'
 import { useAuthBoundary } from '../shell/useAuthBoundary'
+import { ManufacturingListExport } from './ManufacturingListExport'
 import styles from './OrderListPage.module.css'
 import { Button } from '../ui/Button'
 
@@ -203,6 +204,7 @@ function OrderList({ namespace }: { readonly namespace: string | null }) {
     <section className={styles.page} aria-labelledby="mfg-order-list-heading" data-testid="order-list">
       {header}
       <p className={styles.help}>{ORDER_LIST_TEXT.labelNote}</p>
+      {companyId === null ? null : <ManufacturingListExport companyId={companyId} list="orders" status={statusFilter} />}
       <div className={styles.tableWrap}>
         <table className={styles.table}>
           <caption className={styles.caption}>{ORDER_LIST_TEXT.caption}</caption>
