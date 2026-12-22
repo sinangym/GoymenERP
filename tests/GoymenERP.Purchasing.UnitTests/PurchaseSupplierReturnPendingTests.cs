@@ -244,6 +244,22 @@ public sealed class PurchaseSupplierReturnPendingTests
         Assert.Equal(7m, Portion(Return(undo: 7m), kilogram: false).Quantity);
     }
 
+    [Theory]
+    [InlineData(PurchaseSupplierReturnLineageModeV1.Quantity, true)]
+    [InlineData(PurchaseSupplierReturnLineageModeV1.Lineage, false)]
+    public void A_return_stored_with_its_receipt_part_keeps_its_kind_and_its_recorded_price(PurchaseSupplierReturnLineageModeV1 mode, bool quantityReturn)
+    {
+        var row = Return(kg: 5m);
+        row.LineageMode = (int)mode;
+        row.LineagePartsJson = JsonSerializer.Serialize(new[]
+        {
+            new PurchaseSupplierReturnLineagePartV1(Acceptance, Order, OrderLine, row.ReturnLineId, row.MovementId, 5m,
+                PurchaseSupplierReturnCostBasis.InvoiceUnitCost, 1m, SupplierUnitPriceTry: quantityReturn ? 11m : null),
+        }, Json);
+        var portion = Portion(row);
+        Assert.Equal((quantityReturn, quantityReturn ? 11m : null), (portion.IsQuantityReturn, portion.OrderNetUnitPrice));
+    }
+
     [Fact]
     public void The_migration_is_pure_DDL_and_its_Down_refuses_while_a_record_or_event_exists()
     {

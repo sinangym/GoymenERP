@@ -167,11 +167,13 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
     public async Task An_open_quantity_return_price_holds_only_the_larger_amount_and_the_rest_of_the_invoice_stays_payable()
     {
         await using var run = await Run.StartAsync();
-        var receipt = await SeedReturnInvoiceCostReceiptAsync(run, 5m);
-        var original = await StoreReturnCostInvoiceAsync(run, receipt, 4m, 400_000m, vat: 80_000m, withholding: 0m); // 100.000 per unit
+        var receipt = await SeedReturnInvoiceCostReceiptAsync(run, 4m);
+        // A label return records kilograms, so its purchase quantity is known on a kilogram line.
+        await run.ExecuteAsync("UPDATE purchasing.PurchaseOrderLines SET UnitIsKilogram = 1 WHERE LineId = @line", ("@line", receipt.Match.OrderLineId));
+        var original = await StoreReturnCostInvoiceAsync(run, receipt, 4m, 400_000m, vat: 80_000m, withholding: 0m); // 100.000 per kg
         await AcknowledgeOriginalAsync(run, original.Id);
         await OrderPriceAsync(109_375m);
-        var returned = await StoreRecordedReturnAsync(run, receipt, 0.32m, 0.4m, quantityReturn: true);
+        var returned = await StoreRecordedReturnAsync(run, receipt, 0.32m, 0.32m, quantityReturn: true);
 
         // 38.400 by the invoice line, 42.000 by the selected order: the larger one waits, 438.000 of 480.000 is payable.
         var pending = await PendingAsync(run, original.Id);
@@ -180,7 +182,7 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
 
         var id = Guid.NewGuid();
         var created = (await CreateReturnInvoiceAsync(run, id, original.Id, new(Guid.NewGuid(), 1, original.Lines[0].Id,
-            [new(returned.ReturnId, returned.ReturnLineId, 0.32m, 0.4m)]), "quantity-return")).Invoice!;
+            [new(returned.ReturnId, returned.ReturnLineId, 0.32m, 0.32m)]), "quantity-return")).Invoice!;
         Assert.Null(created.LineAmounts);
         Assert.Equal([32_000m, 35_000m], created.Review!.Select(item => item.Calculated));
         Assert.All(created.Review!, item => Assert.Equal(PurchaseSupplierReturnInvoiceReviewReasons.QuantityReturnPriceUndecided, item.Reason));
@@ -204,10 +206,15 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
     {
         await using var scope = run.Factory.Services.CreateAsyncScope();
         scope.ServiceProvider.GetRequiredService<ICompanyContext>().Set(CompanyA);
-        var draft = new PurchaseSupplierReturnDraft(Guid.NewGuid(), Guid.NewGuid(), receipt.Match.OrderId, receipt.Match.OrderLineId,
-            receipt.Match.AcceptanceId, Guid.NewGuid(), PurchaseSupplierReturnStatus.Recorded, "Free", kilograms,
-            PurchaseSupplierReturnCostBasis.InvoiceUnitCost, 16m, false, "SENTETIK iade", AcceptanceTime, 1, quantity,
-            SourceLabelId: quantityReturn ? Guid.NewGuid() : null, LineageMode: quantityReturn ? PurchaseSupplierReturnLineageModeV1.Quantity : null);
+        var (line, movement) = (Guid.NewGuid(), Guid.NewGuid());
+        // The shape the return command stores: a label return names its receipt part and no undo quantity.
+        var draft = new PurchaseSupplierReturnDraft(Guid.NewGuid(), line, receipt.Match.OrderId, receipt.Match.OrderLineId,
+            receipt.Match.AcceptanceId, movement, PurchaseSupplierReturnStatus.Recorded, "Free", kilograms,
+            PurchaseSupplierReturnCostBasis.InvoiceUnitCost, 16m, false, "SENTETIK iade", AcceptanceTime,
+            quantityReturn ? null : 1, quantityReturn ? null : quantity,
+            SourceLabelId: quantityReturn ? Guid.NewGuid() : null, LineageMode: quantityReturn ? PurchaseSupplierReturnLineageModeV1.Quantity : null,
+            LineageParts: quantityReturn ? [new(receipt.Match.AcceptanceId, receipt.Match.OrderId, receipt.Match.OrderLineId, line, movement, kilograms,
+                PurchaseSupplierReturnCostBasis.InvoiceUnitCost, 16m)] : null);
         var key = "recorded-return-" + draft.ReturnId.ToString("N");
         await scope.ServiceProvider.GetRequiredService<IPurchaseSupplierReturnStore>().SaveNewAsync(draft, run.Envelope(key), Hash(key),
             PurchaseSupplierReturnCommandsV1.CreateV1);

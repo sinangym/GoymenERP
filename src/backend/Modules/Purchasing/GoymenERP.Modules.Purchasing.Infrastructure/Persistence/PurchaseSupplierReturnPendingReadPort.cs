@@ -212,7 +212,7 @@ public sealed class PurchaseSupplierReturnPendingReadPort(PurchasingDbContext db
             .Select(portion => !portion.IsQuantityReturn || !lines.TryGetValue(portion.OrderLineId, out var line) ? portion : portion with
             {
                 // SAT-D451/D453: the same rule point that priced the physical return.
-                OrderNetUnitPrice = PurchaseSupplierReturnQuantityPriceRuleV1.Resolve(new(line.CurrencyId == SettingsCurrencyIdentitiesV1.TurkishLira,
+                OrderNetUnitPrice = portion.OrderNetUnitPrice ?? PurchaseSupplierReturnQuantityPriceRuleV1.Resolve(new(line.CurrencyId == SettingsCurrencyIdentitiesV1.TurkishLira,
                     line.UnitIsKilogram, line.PriceUnitId == line.UnitId, line.UnitPrice, line.DiscountPercent, line.DiscountAmount,
                     !line.UnitIsKilogram)).UnitPriceTry,
             }).ToArray();
