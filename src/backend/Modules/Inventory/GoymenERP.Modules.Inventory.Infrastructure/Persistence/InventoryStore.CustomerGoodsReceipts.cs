@@ -43,7 +43,6 @@ public sealed partial class InventoryStore
         InventoryCommandMetadata metadata, Func<CancellationToken, Task> fence, CancellationToken cancellationToken) =>
         RunCustomerReceiptAsync(async (current, replayOnly) =>
         {
-            await LockPhysicalValidationAsync(cancellationToken);
             // Under the company lock the loser of a same-key race already sees the winner's record.
             var replay = await FindCustomerReceiptReplayAsync(InventoryCustomerGoodsReceiptApiV1.RecordCommand, keyHash,
                 payloadHash, metadata.ActorId, cancellationToken);
@@ -168,7 +167,6 @@ public sealed partial class InventoryStore
         Func<CancellationToken, Task> fence, CancellationToken cancellationToken) =>
         RunCustomerReceiptAsync(async (current, replayOnly) =>
         {
-            await LockPhysicalValidationAsync(cancellationToken);
             var replay = await FindCustomerReceiptReplayAsync(InventoryCustomerGoodsReceiptApiV1.ReverseCommand, keyHash,
                 payloadHash, metadata.ActorId, cancellationToken);
             await current(cancellationToken);
@@ -331,13 +329,49 @@ public sealed partial class InventoryStore
     /// Runs in the store's one owned physical-command transaction (entry refusal, rollback, audit flush and one read-only
     /// winner replay) and answers its and the store's refusals with this command's own codes.
     /// </summary>
+    /// <summary>How often a command that lost the race for the company lock starts again before it answers "changed meanwhile".</summary>
+    private const int CustomerReceiptLockAttempts = 4;
+
+    /// <summary>
+    /// Runs one owned command. Two commands that reach the company lock together make SQL Server drop one of them (deadlock, or
+    /// the lock row changed meanwhile). That one has written nothing and its transaction is rolled back, so it starts again and
+    /// then sees the winner's record: the same key replays, another key gets the real reason. After the lock nothing is repeated.
+    /// </summary>
     private async Task<CustomerReceiptReplay?> RunCustomerReceiptAsync(
+        Func<Func<CancellationToken, Task>, bool, Task<CustomerReceiptReplay?>> command,
+        Func<CancellationToken, Task> fence, CancellationToken cancellationToken)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            var locked = false;
+            try
+            {
+                return await RunCustomerReceiptOnceAsync(async (current, replayOnly) =>
+                {
+                    await LockPhysicalValidationAsync(cancellationToken);
+                    locked = true;
+                    return await command(current, replayOnly);
+                }, fence, cancellationToken);
+            }
+            catch (InventoryCustomerGoodsReceiptException exception) when (!locked && attempt < CustomerReceiptLockAttempts
+                && exception.Code == Codes.ConcurrentChange)
+            {
+                // Start again under a new transaction; the authority fence is measured again with it.
+            }
+        }
+    }
+
+    private async Task<CustomerReceiptReplay?> RunCustomerReceiptOnceAsync(
         Func<Func<CancellationToken, Task>, bool, Task<CustomerReceiptReplay?>> command,
         Func<CancellationToken, Task> fence, CancellationToken cancellationToken)
     {
         try
         {
             return await RunStockScrapCommandAsync(command, fence, decision: true, cancellationToken);
+        }
+        catch (Exception exception) when (InventorySubcontractAllocationReleaseStoreV1.IsSubcontractReleaseDeadlock(exception))
+        {
+            throw CustomerReceiptError(409, Codes.ConcurrentChange, exception);
         }
         catch (InventoryStockScrapException exception)
         {

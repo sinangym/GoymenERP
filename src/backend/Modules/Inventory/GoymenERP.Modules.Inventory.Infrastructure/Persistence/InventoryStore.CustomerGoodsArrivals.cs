@@ -20,7 +20,6 @@ public sealed partial class InventoryStore
         Func<CancellationToken, Task> fence, CancellationToken cancellationToken) =>
         RunCustomerReceiptAsync(async (current, replayOnly) =>
         {
-            await LockPhysicalValidationAsync(cancellationToken);
             var replay = await FindCustomerReceiptReplayAsync(InventoryCustomerGoodsReceiptApiV1.RecordArrivalCommand, keyHash,
                 payloadHash, metadata.ActorId, cancellationToken);
             await current(cancellationToken);
