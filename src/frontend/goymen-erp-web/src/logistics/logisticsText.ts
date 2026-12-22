@@ -167,6 +167,7 @@ export const INSTRUCTION_DETAIL_TEXT = {
   shippedNotDelivered: 'Sevk edilmiş, teslim bekleyen',
   /** AK-4 (KLN-D119): a piece line's physical kilograms beside its piece figure; the kg is the server's. */
   physicalKg: (kg: string) => ` (${kg} kg)`,
+  pieces: (count: number) => ` (${count} adet)`,
   blocked: 'Bloklu',
   sharesHeading: 'Paylar',
   noShares: 'Henüz pay kaydedilmedi.',
@@ -310,6 +311,8 @@ export const REALIZATION_TEXT = {
   allocationReference: 'Tahsis ref.',
   /** KLN-D119: the pieces a piece-line allocation still holds, beside its remaining kg; the count is the server's. */
   remainingPieces: (count: number) => ` · ${count} adet`,
+  shippedPieces: 'Sevk edilen adet',
+  invalidShippedPieces: 'Kaynak, pozitif miktar (kg) ve kaynakta kalandan fazla olmayan tam sayı adet girin.',
   shipmentReference: 'Sevk ref.',
   choose: 'Seçin',
   invalid: 'Listeden geçerli bir kaynak seçin ve pozitif miktar girin.',

@@ -200,6 +200,7 @@ export interface CustomerReturnRequestDraft {
   quantity: string;
   reason: string;
   occurredAtUtc: string;
+  pieceCount?: number;
 }
 
 export interface CustomerReturnDecisionDraft {

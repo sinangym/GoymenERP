@@ -23,6 +23,8 @@ export interface RecordShipmentRequest {
   readonly planExcessUses?: readonly PlanExcessUse[]
   /** AK-4 (KLN-D119): a piece line's physical kg of the pieces leaving; required there and refused on a kg line (backend 422). */
   readonly quantityKg?: string
+  /** KIM-D66: a kg line whose allocation is tracked in pieces sends the pieces leaving; refused otherwise. */
+  readonly pieceCount?: number
 }
 
 export interface RecordDeliveryRequest {

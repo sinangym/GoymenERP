@@ -30,7 +30,9 @@ public sealed class LogisticsDispatchPdfComposer(IStringLocalizer<LogisticsDispa
                 || string.IsNullOrWhiteSpace(product.Name) || !units.TryGetValue(line.UnitId, out var unit) || string.IsNullOrWhiteSpace(unit))
                 throw new InvalidOperationException("The dispatch product or unit identity is unavailable.");
             return (IReadOnlyList<string>)new[] { line.LineNo.ToString(CultureInfo.InvariantCulture), product.Code, product.Name,
-                line.Quantity, unit, allocation is null ? T("NotRecorded") : allocation.Lines.Single(x => x.ShipmentId == line.ShipmentId && x.LineNo == line.LineNo).Kilograms.ToString(CultureInfo.InvariantCulture) };
+                // KIM-D66: a kg line tracked in pieces shows both figures of what left.
+                line.PieceCount is { } pieces ? string.Format(CultureInfo.InvariantCulture, T("QuantityWithPieces"), line.Quantity, pieces) : line.Quantity,
+                unit, allocation is null ? T("NotRecorded") : allocation.Lines.Single(x => x.ShipmentId == line.ShipmentId && x.LineNo == line.LineNo).Kilograms.ToString(CultureInfo.InvariantCulture) };
         }).ToArray();
         var blocks = new DocumentPdfBlock[]
         {

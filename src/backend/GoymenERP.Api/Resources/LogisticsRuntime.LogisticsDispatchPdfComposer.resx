@@ -13,6 +13,7 @@
   <data name="ProductName" xml:space="preserve"><value>Ürün</value></data>
   <data name="Quantity" xml:space="preserve"><value>Kayıtlı sevk miktarı</value></data>
   <data name="Unit" xml:space="preserve"><value>Birim</value></data>
+  <data name="QuantityWithPieces" xml:space="preserve"><value>{0} ({1} adet)</value></data>
   <data name="FrozenKg" xml:space="preserve"><value>Kesinleşmiş miktar (kg)</value></data>
   <data name="NotRecorded" xml:space="preserve"><value>Kaydedilmedi</value></data>
   <data name="Footer" xml:space="preserve"><value>Sistem kaydı · Parasal tutar içermez. Resmî e-İrsaliye gönderim kanıtı değildir.</value></data>

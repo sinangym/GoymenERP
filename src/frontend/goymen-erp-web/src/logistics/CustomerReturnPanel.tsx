@@ -23,6 +23,8 @@ export interface CustomerReturnDeliveryOption {
   label: string;
   deliveredQuantity: string;
   unitId: string;
+  /** KIM-D66: the pieces the source shipment of a kg line carried; absent when it carried none. */
+  shippedPieces?: number;
 }
 
 export interface CustomerReturnPanelProps {
@@ -84,6 +86,7 @@ export function CustomerReturnPanel({
 }: CustomerReturnPanelProps) {
   const [deliveryId, setDeliveryId] = useState(deliveryOptions[0]?.sourceDeliveryId ?? "");
   const [quantity, setQuantity] = useState("");
+  const [pieces, setPieces] = useState("");
   const [reason, setReason] = useState("");
   const [occurredAtUtc, setOccurredAtUtc] = useState("");
   const [decisionNotes, setDecisionNotes] = useState<Record<string, string>>({});
@@ -129,7 +132,12 @@ export function CustomerReturnPanel({
     if (!requestController || !visibility.canRequest || deliveryId.length === 0) return;
     if (requestController.state.type !== "idle" && requestController.state.type !== "failed") return;
 
+    const shippedPieces = deliveryOptions.find((option) => option.sourceDeliveryId === deliveryId)?.shippedPieces;
+    const pieceCount = shippedPieces !== undefined && /^[1-9]\d{0,8}$/.test(pieces.trim()) ? Number(pieces.trim()) : undefined;
+    if (shippedPieces !== undefined && (pieceCount === undefined || pieceCount > shippedPieces)) return;
+
     requestController.submit({
+      ...(pieceCount === undefined ? {} : { pieceCount }),
       sourceDeliveryId: deliveryId,
       expectedInstructionVersion: instructionVersion,
       quantity: quantity.trim(),
@@ -146,7 +154,7 @@ export function CustomerReturnPanel({
         <ul>
           {readState.returns.map((customerReturn) => (
             <li key={customerReturn.customerReturnId}>
-              <p>{customerReturn.quantity} - {statusLabel(customerReturn.status)}</p>
+              <p>{customerReturn.quantity}{customerReturn.pieceCount === undefined ? null : ` (${text.pieceCountOf(customerReturn.pieceCount)})`} - {statusLabel(customerReturn.status)}</p>
               <p>{customerReturn.reason}</p>
               {customerReturn.weighing ? <CustomerReturnWeighingFacts value={customerReturn.weighing} /> : null}
               {weighingContext?.quantityUnit === 'Piece' && customerReturn.status === 'Pending' && !customerReturn.weighing ? <p>{text.weighingPending}</p> : null}
@@ -219,6 +227,12 @@ export function CustomerReturnPanel({
             {text.quantity}
             <input value={quantity} onChange={(event) => setQuantity(event.target.value)} inputMode="decimal" required />
           </label>
+          {deliveryOptions.find((option) => option.sourceDeliveryId === deliveryId)?.shippedPieces === undefined ? null : (
+            <label>
+              {text.pieces}
+              <input value={pieces} onChange={(event) => setPieces(event.target.value)} inputMode="numeric" required />
+            </label>
+          )}
           <label>
             {text.reason}
             <textarea value={reason} onChange={(event) => setReason(event.target.value)} required />

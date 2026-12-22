@@ -17,6 +17,8 @@ export const customerReturnText = {
   requestTitle: "İade talebi oluştur",
   delivery: "Teslimat",
   quantity: "İade miktarı",
+  pieces: "İade edilen adet",
+  pieceCountOf: (count: number) => `${count} adet`,
   reason: "İade nedeni",
   occurredAt: "İade zamanı",
   request: "Talep oluştur",
