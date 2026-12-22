@@ -11,6 +11,7 @@ using GoymenERP.Modules.Identity.Infrastructure.Services;
 using GoymenERP.Modules.Inventory.Application;
 using GoymenERP.Modules.Product.Application;
 using GoymenERP.Modules.Product.Application.Contracts;
+using GoymenERP.Modules.Product.Infrastructure.Persistence;
 using GoymenERP.Modules.Purchasing.Application.Contracts;
 using GoymenERP.Modules.Purchasing.Domain.Invoices;
 using GoymenERP.Modules.Sales.Application.Contracts;
@@ -180,6 +181,19 @@ public sealed partial class PurchasingGenuineProductReceiptJourneySqlServerRelat
             await UndoAsync(client, olderPath, Undo(afterBatch, "1300", null), "pieces-older-undo");
             Assert.Equal(0m, await ScalarAsync<decimal>(databaseConnection,
                 "SELECT SUM([QuantityKg]) FROM [inventory].[Balances] WHERE [LabelId] = @id", batch.Labels[0].LabelId));
+
+            // A flat bar has no kg per piece anywhere in the system: the count is entered, so its kilogram line works the same.
+            var flatBar = await ActiveProductAsync(client, new CreateProductDraftRequest("SENTETIK lama 30x5", ProductInitialCodeGroupV1.HadGroupId,
+                Roles: draft.Roles, References: new ProductReferences(Units: new ProductUnitReferences(Stock: SettingsUnitIdentitiesV1.Kilogram,
+                    Purchase: SettingsUnitIdentitiesV1.Kilogram, Sales: SettingsUnitIdentitiesV1.Piece))), "flat-bar");
+            var barOrder = await ApprovedKilogramOrderAsync(client, approver, supplier, flatBar, "142", "flat-bar");
+            var barPath = $"/api/v1/purchasing/orders/{barOrder.OrderId:D}/lines/{barOrder.LineId:D}";
+            var barReceipt = Receipt(barOrder.Version, flatBar.Version, locationId, "142", "SENTETIK-LAMA-1", 20);
+            using (var uncountedBar = await SendCommandAsync(client, HttpMethod.Post, $"{barPath}/goods-receipts", barReceipt with { PieceCount = null }, "flat-bar-none"))
+                await AssertRefusedAsync(uncountedBar, HttpStatusCode.BadRequest, PurchaseGoodsReceiptCodesV1.PieceCountRequired);
+            using (var barRecorded = await SendCommandAsync(client, HttpMethod.Post, $"{barPath}/goods-receipts", barReceipt, "flat-bar-receipt"))
+                Assert.True(barRecorded.StatusCode == HttpStatusCode.Created, await barRecorded.Content.ReadAsStringAsync());
+            Assert.Equal((142m, 20), await StockAsync(databaseConnection, barReceipt.LabelId));
 
             // A card without the ADET unit keeps today's kilogram receipt and refuses a count nobody asked for.
             var plain = await ActiveProductAsync(client, draft with
