@@ -672,7 +672,8 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         bool customer = true,
         InventoryOpeningServiceException? failure = null,
         Action? afterRead = null,
-        bool supplier = false) : IInventoryOpeningOwnerAccountPortV1
+        bool supplier = false,
+        Guid? company = null) : IInventoryOpeningOwnerAccountPortV1
     {
         public async Task<InventoryOpeningOwnerAccountAnswerV1> GetAuthorizedAsync(Guid partyId, Guid companyPartyAccountId,
             CancellationToken cancellationToken)
@@ -687,7 +688,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
 
             return new InventoryOpeningOwnerAccountAnswerV1(outcome,
                 outcome == InventoryOpeningOwnerAccountOutcomeV1.Found
-                    ? new InventoryOpeningOwnerAccountV1(partyId, companyPartyAccountId, CompanyA, active, active, customer, "3", "4",
+                    ? new InventoryOpeningOwnerAccountV1(partyId, companyPartyAccountId, company ?? CompanyA, active, active, customer, "3", "4",
                         supplier)
                     : null);
         }

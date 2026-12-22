@@ -244,7 +244,9 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         await AssertNoCompanyCostAsync(run, request.OwnerPartyId);
 
         await using var other = run.Store(CompanyB);
-        await AssertReceiptRefusedAsync(409, Codes.ArrivalMismatch, () => CustomerReceipts(run, other, location, company: CompanyB)
+        // The customer has an account in B too, so only the arrival's company stands between B and A's waiting record.
+        await AssertReceiptRefusedAsync(409, Codes.ArrivalMismatch, () => CustomerReceipts(run, other, location,
+                new OwnerAccounts(company: CompanyB), CompanyB)
             .RecordAsync(complete with { ReceiptId = Guid.NewGuid() }, CustomerReceiptMetadata(run, "wait-8")));
     }
 
