@@ -32,7 +32,7 @@ namespace GoymenERP.Api.IntegrationTests;
 /// physical Inventory receipt. The test uses no synthetic Product provider and proves the receipt replay
 /// through fresh public reads and the stored single-effect rows.
 /// </summary>
-public sealed class PurchasingGenuineProductReceiptJourneySqlServerRelationalAcceptanceTests
+public sealed partial class PurchasingGenuineProductReceiptJourneySqlServerRelationalAcceptanceTests
 {
     private static readonly Guid ActorId = Guid.Parse("20000000-0000-0000-0000-000000000003");
     private static readonly Guid ActorExternalId = Guid.Parse("21000000-0000-0000-0000-000000000003");
