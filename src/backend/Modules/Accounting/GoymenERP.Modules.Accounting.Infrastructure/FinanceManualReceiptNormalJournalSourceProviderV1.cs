@@ -77,9 +77,19 @@ public sealed class FinanceManualReceiptNormalJournalSourceProviderV1(
                 rule, source.CurrencyId, source.Version, detail.Profile.ProfileId, detail.Profile.Version,
                 // The voucher must total what was collected. For a POS collection this is the gross that closed the party's
                 // debt (DEC-FIN-014); bank net and commission are its debit parts.
-                collected)
+                collected,
+                // Under the mapping's own rule a POS split is Finance's, not the preparer's; a package keeps its own keys and total check.
+                rule.PostingPurpose == FinanceNormalJournalRulePlanV1.BankReceiptPurpose && detail.Pos is { } pos
+                    && FinanceNormalJournalRulePlanV1.HasCommission(pos) ? PosLines(pos, collected) : null)
             : null;
     }
+
+    private static IReadOnlyList<NormalJournalExactSourceLineV1> PosLines(PosCollectionView pos, string gross) =>
+    [
+        new(FinanceNormalJournalRulePlanV1.BankKey, "Debit", pos.BankNet.Money!.Amount),
+        new(FinanceNormalJournalRulePlanV1.CommissionKey, "Debit", pos.Commission.Money!.Amount),
+        new(FinanceNormalJournalRulePlanV1.PartyKey, "Credit", gross),
+    ];
 
     private bool TryContext(Guid companyId, out string actor)
     {

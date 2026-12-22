@@ -518,6 +518,17 @@ shell at `/muhasebe/hesap-plani` (screen `M-05`, capability `accounting.account-
   source exists; an empty queue may roll back. Use a forward fix to retain financial provenance. Database apply and
   runtime SQL/browser/CI acceptance remain separate from source generation and compilation.
 
+### AG-078 (S1): accounts from the active mapping when no package names the source
+
+`FinanceNormalJournalRuleResolverV1` answers the package catalog's two ports for bank receipts, expense payments, same-currency transfers,
+exchanges with an approved book value and credit movements. A package that names the source always wins and is not bypassed on a version
+mismatch. Otherwise the rule comes from the active posting account mapping, with one fixed purpose per kind; the providers keep reading amounts,
+versions and permissions. A missing row waits with a reason; no default account exists.
+
+- Waiting by rule: foreign money, a repayment carrying interest/BSMV/KKDF, non-cash credits. A credit opening never makes a journal.
+- One source has one purpose: a draft under a second purpose is refused in the transaction that would store it.
+- **Not active yet:** the host still registers the package catalog, and the account reader answers nothing until migration 52625.
+
 ### FIN-S14: actual exchange carrying value and exact journal components
 
 - `finance.cash-exchange.recorded.v1` and `finance.cash-exchange.book-value-approved.v1` enter the same immutable
