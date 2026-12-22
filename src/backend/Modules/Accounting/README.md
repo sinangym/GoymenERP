@@ -385,6 +385,11 @@ file (`postingMappingFullSet.fixture.json`) that the screen test and the SQL acc
 the plan does not mark passive accounts, so the screen cannot tell them apart. A chosen code that another code of the plan continues after a
 separator (`120` and `120.01`) is shown as a parent account, on entry and before activation; it is a warning, not a refusal.
 
+A bank receipt taken back by Finance is held as `party-bank-receipt` with `finance_reversal_pending`; the receipt itself is still not
+held, because a person prepares its draft. The list answers `originalVoucher` for that row only: `none`, `draft` (it can no longer be
+approved, its source is withdrawn), `posted`, `reversed`, or `unknown` when the held content does not name the receipt. No counter
+voucher is made here.
+
 ### Approval reads the source again (AG-078)
 
 Only a draft prepared by hand from a recorded receipt is checked against its source again at approval. Drafts made by the automatic consumers

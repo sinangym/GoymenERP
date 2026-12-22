@@ -31,7 +31,7 @@ internal static class AccountingFinanceEventRoutesV1
         new Dictionary<string, AccountingFinanceEventRouteV1>(StringComparer.Ordinal)
         {
             ["finance.party-receipt.recorded.v1"] = Plan("Kasa tahsilatı fişlenir; banka tahsilatı kişinin hazırladığı taslakta kalır."),
-            ["finance.party-receipt.reversed.v1"] = Plan("Ret görünür biçimde bekler; ters fiş asıl fişin ters kayıt yolundadır, burada ikinci kez üretilmez."),
+            ["finance.party-receipt.reversed.v1"] = Plan("Kasa ve banka tahsilatının reddi görünür biçimde bekler; ters fiş asıl fişin ters kayıt yolundadır, burada ikinci kez üretilmez."),
             ["finance.party-payment.recorded.v1"] = Plan("Kasa ve banka cari ödemesi."),
             ["finance.party-payment.reversed.v1"] = Plan("Ters kayıt görünür biçimde bekler; ters fiş asıl fişin ters kayıt yolundadır."),
             ["finance.customer-instrument.moved.v1"] = Plan("Her durum adımı bir belgedir; tahsil edilen çekin ayrı tahsilat olayı yoktur."),

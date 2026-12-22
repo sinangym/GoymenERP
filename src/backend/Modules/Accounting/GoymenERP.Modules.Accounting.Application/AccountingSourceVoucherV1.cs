@@ -31,7 +31,23 @@ public sealed record AccountingSourceVoucherListV1(Guid CompanyId, IReadOnlyList
 }
 /// <summary>AG-078: a source document without a voucher yet. The reason code says what is missing; no amount is guessed here.</summary>
 public sealed record AccountingWaitingSourceDocumentViewV1(Guid SourceDocumentId, string DocumentKind, Guid InvoiceId,
-    long FinalizedVersion, string ReasonCode, int AttemptCount, DateTimeOffset FirstAttemptedAtUtc, DateTimeOffset LastAttemptedAtUtc);
+    long FinalizedVersion, string ReasonCode, int AttemptCount, DateTimeOffset FirstAttemptedAtUtc, DateTimeOffset LastAttemptedAtUtc)
+{
+    /// <summary>Only for a bank receipt taken back: where the voucher of the receipt itself stands now.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? OriginalVoucher { get; init; }
+}
+
+public static class AccountingOriginalVoucherStatesV1
+{
+    public const string None = "none";
+    public const string Draft = "draft";
+    public const string Posted = "posted";
+    public const string Reversed = "reversed";
+
+    /// <summary>The held content cannot say which receipt was taken back.</summary>
+    public const string Unknown = "unknown";
+}
+
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record ApproveAccountingSourceVoucherV1(long ExpectedVersion);
 public sealed record ProposeAccountingSourceVoucherReversalV1(long ExpectedVersion, Guid ProposalId,

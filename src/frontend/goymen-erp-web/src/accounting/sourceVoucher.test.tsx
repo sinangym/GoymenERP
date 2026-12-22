@@ -39,6 +39,15 @@ describe('documents waiting for a voucher', () => {
       expect(table.textContent).toContain(label); expect(table.textContent).toContain('Satış iadesi')
       expect(screen.queryByRole('button', { name: 'Fişi aç' })).toBeNull()
     })
+  it.each([['none', 'Asıl tahsilat için fiş yok'], ['draft', 'bu taslak onaylanamaz'], ['posted', 'henüz ters kaydı yok'],
+    ['reversed', 'ters kayıt yevmiyeye işlendi'], ['unknown', 'fiş durumu belirlenemedi'], ['constructor', 'fiş durumu belirlenemedi']])(
+    'shows a bank receipt taken back with its voucher state %s', async (originalVoucher, label) => {
+      answer([{ ...waiting('finance_reversal_pending', id, 'party-bank-receipt'), originalVoucher }]); mount()
+      const table = await screen.findByRole('table', { name: 'Fişi bekleyen belgeler' })
+      expect(table.textContent).toContain('Banka tahsilatının geri alınması'); expect(table.textContent).toContain(label)
+      expect(screen.queryByRole('button', { name: 'Fişi aç' })).toBeNull()
+      answer([{ ...waiting('finance_reversal_pending'), originalVoucher: null }]); expect((await fetchSourceVouchers(state.company)).type).toBe('malformed')
+    })
   it('says so when nothing waits', async () => { answer([]); mount(); expect(await screen.findByText('Fişi bekleyen belge yok.')).toBeTruthy() })
   it('tells that more documents wait than the list shows', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => json({ companyId: state.company, items: [], waiting: [waiting('mapping_pending')], hasMoreWaiting: true }))); mount()

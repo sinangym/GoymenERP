@@ -6,7 +6,7 @@ export const SOURCE_VOUCHER_TEXT = {
   amount: 'Ödenecek TL', status: 'Durum', source: 'Kaynak',
   kinds: { 'sales-invoice': 'Satış', 'purchase-invoice': 'Alış', 'sales-return-invoice': 'Satış iadesi', 'customer-instrument': 'Alınan çek/senet',
     'given-instrument': 'Verilen çek/senet', 'party-offset': 'Cari mahsup', 'party-offset-reversal': 'Cari mahsup ters kaydı',
-    'party-cash-receipt': 'Kasa tahsilatı', 'party-payment': 'Cari ödeme',
+    'party-cash-receipt': 'Kasa tahsilatı', 'party-payment': 'Cari ödeme', 'party-bank-receipt': 'Banka tahsilatının geri alınması',
     'company-card-spend': 'Şirket kartı harcaması', 'supplier-return-invoice': 'Tedarikçi iadesi' },
   unknownKind: 'Tanınmayan tür', unknownKindNote: 'Bu fişin kaynak türü bu ekranda tanınmıyor. Fiş yalnız okunur; onay için uygulamanın güncel sürümü gerekir.',
   missingNumber: 'Kaynakta fatura numarası yok',
@@ -38,11 +38,21 @@ export const SOURCE_VOUCHER_TEXT = {
     posting_rule_pending: 'Bu belge türünün fiş kuralı henüz belirlenmedi. Belge içeriğiyle saklanıyor.',
     return_residue_pending: 'Son iadede eksi yuvarlama farkı kaldı; kaydı için kural belirlenmedi.',
   } as Record<string, string>,
+  originalVouchers: {
+    none: 'Asıl tahsilat için fiş yok; ters fiş gerekmez, yeni fiş de hazırlanamaz.',
+    draft: 'Asıl tahsilatın fişi taslakta açık. Tahsilat geri alındığı için bu taslak onaylanamaz.',
+    posted: 'Asıl tahsilatın fişi yevmiyede duruyor ve henüz ters kaydı yok.',
+    reversed: 'Asıl tahsilatın fişi için ters kayıt yevmiyeye işlendi.',
+  } as Record<string, string>,
+  originalVoucherUnknown: 'Asıl tahsilatın fiş durumu belirlenemedi.',
   refused: 'İşlem tamamlanamadı. Yetki, güncel sürüm, açık dönem ve hesap planını kontrol edin.',
 } as const
 
 export const waitingReasonLabel = (code: string) => Object.hasOwn(SOURCE_VOUCHER_TEXT.waitingReasons, code)
   ? SOURCE_VOUCHER_TEXT.waitingReasons[code] : `${SOURCE_VOUCHER_TEXT.waitingUnknown} (${code})`
+
+export const originalVoucherLabel = (state: string) => Object.hasOwn(SOURCE_VOUCHER_TEXT.originalVouchers, state)
+  ? SOURCE_VOUCHER_TEXT.originalVouchers[state] : SOURCE_VOUCHER_TEXT.originalVoucherUnknown
 
 export const sourceVoucherKindLabel = (kind: string) => isKnownSourceVoucherKind(kind) ? SOURCE_VOUCHER_TEXT.kinds[kind]
   : `${SOURCE_VOUCHER_TEXT.unknownKind} (${kind})`

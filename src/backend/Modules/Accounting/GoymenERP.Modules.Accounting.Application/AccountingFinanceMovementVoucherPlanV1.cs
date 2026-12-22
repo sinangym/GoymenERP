@@ -40,8 +40,8 @@ internal sealed record AccountingFinanceMovementVoucherPlanV1(
 
     /// <summary>
     /// Two equal lines on the accounts the approved mapping will name; no side or account is chosen by status here. An instrument selects
-    /// by its status step, so an unmapped step (also one Finance adds later) waits. Null for a bank receipt and its reversal: those
-    /// are prepared from Finance's own record, never from this event, so one receipt has one path.
+    /// by its status step, so an unmapped step (also one Finance adds later) waits. Null for a bank receipt: a
+    /// person prepares it from Finance's own record, so one receipt has one path. Its reversal is held for the accountant to see.
     /// </summary>
     internal static AccountingFinanceMovementVoucherPlanV1? From(AccountingFinancePartyMovementEventV1 movement)
     {
@@ -99,13 +99,14 @@ internal sealed record AccountingFinanceMovementVoucherPlanV1(
         }
 
         var receipt = movement.SourceKind == "receipt";
-        if (receipt && treasury.Kind == "Bank")
+        var bankReceipt = receipt && treasury.Kind == "Bank";
+        if (bankReceipt && movement.ReversesSourceId is null)
         {
             return null;
         }
 
         var posted = AccountingSourceDocumentAmountsV1.TryParse(movement.PostableTlAmount, out var amount) && amount > 0m;
-        var purpose = receipt ? CashReceiptPurpose : PaymentPurpose;
+        var purpose = bankReceipt ? AccountingSourceDocumentKindsV1.PartyBankReceipt : receipt ? CashReceiptPurpose : PaymentPurpose;
         return new(posted ? null : TlPending, DocumentId(purpose, movement.SourceId, movement.SourceVersion!), movement.SourceKind!,
             movement.SourceId, movement.SourceVersion!, movement.EconomicDay, purpose,
             posted ? TreasuryLines(amount, receipt, treasury.Kind == "Cash", movement.ReversesSourceId.HasValue) : [],

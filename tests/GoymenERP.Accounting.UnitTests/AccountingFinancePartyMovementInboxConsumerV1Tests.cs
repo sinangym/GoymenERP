@@ -79,6 +79,33 @@ public sealed partial class AccountingFinancePartyMovementInboxConsumerV1Tests
         Assert.Empty(closed.Writes);
     }
 
+    /// <summary>A bank receipt taken back is held even when every account is mapped; its offer cannot pose as the receipt itself or as cash.</summary>
+    [Fact]
+    public async Task A_bank_receipt_taken_back_is_held_and_never_booked()
+    {
+        const string original = "a7800000-0000-4000-8000-0000000000ff";
+        var rig = new Rig(new AccountingFinanceAccountAnswerV1(3, [Debit, Credit]));
+        var reversed = Event("finance.party-receipt.reversed.v1", "receipt", "Bank", "1000.00", reverses: original);
+
+        await rig.Consumer.HandleAsync(reversed, CancellationToken.None);
+
+        var write = Assert.Single(rig.Writes);
+        Assert.Equal((AccountingSourceDocumentKindsV1.PartyBankReceipt, AccountingSourceDocumentAdmissionStatusV1.Waiting, "finance_reversal_pending"),
+            (write.Request.DocumentKind, write.Status, write.ReasonCode));
+        Assert.Null(write.Draft);
+        Assert.Empty(rig.Questions);
+        Assert.Equal(Guid.Parse(original),
+            AccountingWaitingSourceDocumentV1.Thaw(write.WaitingRequestJson, Company, write.Request.SourceDocumentId)!.Finance!.ReversesSourceId);
+
+        var offer = Read(reversed)!;
+        foreach (var bad in new[] { offer.Finance! with { ReversesSourceId = null, ReversesSourceVersion = null }, offer.Finance! with { TreasuryKind = "cash" } })
+        {
+            Assert.Equal(AccountingSourceDocumentAdmissionReasonsV1.RequestInvalid, (await rig.Service.AdmitAsync(offer with { Finance = bad })).Reason);
+        }
+
+        Assert.Single(rig.Writes);
+    }
+
     [Fact]
     public async Task A_tampered_offer_is_refused_before_anything_is_stored()
     {

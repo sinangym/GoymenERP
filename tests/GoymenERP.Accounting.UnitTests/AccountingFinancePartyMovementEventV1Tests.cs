@@ -115,12 +115,15 @@ public sealed class AccountingFinancePartyMovementEventV1Tests
         Assert.NotEqual(booked.SourceDocumentId, reversed.SourceDocumentId);
     }
 
-    /// <summary>A bank receipt is prepared by a person from Finance's record; booking its event too would post it twice.</summary>
+    /// <summary>A bank receipt is prepared by a person from Finance's record; booking its event too would post it twice. Its reversal is not dropped.</summary>
     [Fact]
-    public void A_bank_receipt_and_its_reversal_stay_on_the_prepared_path_and_a_movement_without_its_account_is_refused()
+    public void A_bank_receipt_stays_on_the_prepared_path_its_reversal_names_it_and_a_movement_without_its_account_is_refused()
     {
         Assert.Null(AccountingFinanceMovementVoucherPlanV1.From(Read("finance.party-receipt.recorded.v1", Receipt)));
-        Assert.Null(AccountingFinanceMovementVoucherPlanV1.From(Read("finance.party-receipt.reversed.v1", Reversal)));
+        var reversal = Read("finance.party-receipt.reversed.v1", Reversal);
+        var held = AccountingFinanceMovementVoucherPlanV1.From(reversal)!;
+        Assert.NotNull(reversal.ReversesSourceId);
+        Assert.Equal(("party-bank-receipt", reversal.ReversesSourceId), (held.Purpose, held.ReversesSourceId));
 
         var receipt = Read("finance.party-receipt.recorded.v1", Receipt);
         Assert.Throws<OutboxPermanentFailureException>(() => AccountingFinanceMovementVoucherPlanV1.From(receipt with { Treasury = null }));

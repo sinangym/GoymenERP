@@ -22,13 +22,14 @@ export interface SourceVoucher {
 export interface WaitingSourceDocument {
   readonly sourceDocumentId: string; readonly documentKind: string; readonly invoiceId: string; readonly finalizedVersion: number
   readonly reasonCode: string; readonly attemptCount: number; readonly firstAttemptedAtUtc: string; readonly lastAttemptedAtUtc: string
-}
+  /** Only for a bank receipt taken back: where the voucher of the receipt itself stands. */
+  readonly originalVoucher?: string }
 export interface SourceVoucherList { readonly items: readonly SourceVoucher[]; readonly waiting: readonly WaitingSourceDocument[]
   /** The server cut the waiting list; older documents are shown first. */
   readonly hasMoreWaiting?: true }
 /** Kinds this client explains. A kind the server adds later stays readable, is named as unknown and is never decided here. */
 export const SOURCE_VOUCHER_KINDS = ['sales-invoice', 'purchase-invoice', 'sales-return-invoice', 'customer-instrument', 'given-instrument',
-  'party-offset', 'party-offset-reversal', 'party-cash-receipt', 'party-payment',
+  'party-offset', 'party-offset-reversal', 'party-cash-receipt', 'party-payment', 'party-bank-receipt',
   'company-card-spend', 'supplier-return-invoice'] as const
 export const isKnownSourceVoucherKind = (kind: string): kind is typeof SOURCE_VOUCHER_KINDS[number] =>
   (SOURCE_VOUCHER_KINDS as readonly string[]).includes(kind)
@@ -50,6 +51,7 @@ const LIST_KEYS = ['companyId', 'items', 'waiting'] as const
 const LIST_OPTIONAL_KEYS = ['hasMoreWaiting'] as const
 const WAITING_KEYS = ['sourceDocumentId', 'documentKind', 'invoiceId', 'finalizedVersion', 'reasonCode', 'attemptCount',
   'firstAttemptedAtUtc', 'lastAttemptedAtUtc'] as const
+const WAITING_OPTIONAL_KEYS = ['originalVoucher'] as const
 const VOUCHER_KEYS = ['id', 'companyId', 'documentKind', 'sourceDocumentId', 'invoiceId', 'finalizedVersion', 'sourceActorId', 'partyId',
   'documentCurrencyId', 'exchangeRate', 'documentDate', 'dueDate', 'status', 'version', 'mappingVersion', 'periodId', 'journalId',
   'approvedBy', 'approvedAtUtc', 'cancellationReason', 'lines', 'officialInvoiceNo', 'functionalPayable'] as const
@@ -124,9 +126,9 @@ export async function proposeSourceVoucherReversal(company: string, attempt: Sou
 }
 
 const instant = (v: unknown): v is string => typeof v === 'string' && Number.isFinite(Date.parse(v))
-const isWaiting = (v: unknown): v is WaitingSourceDocument => rec(v) && exactKeys(v, WAITING_KEYS) && guid(v.sourceDocumentId)
+const isWaiting = (v: unknown): v is WaitingSourceDocument => rec(v) && exactKeys(v, WAITING_KEYS, WAITING_OPTIONAL_KEYS) && guid(v.sourceDocumentId)
   && guid(v.invoiceId) && text(v.documentKind) && text(v.reasonCode) && positive(v.finalizedVersion) && positive(v.attemptCount)
-  && instant(v.firstAttemptedAtUtc) && instant(v.lastAttemptedAtUtc)
+  && instant(v.firstAttemptedAtUtc) && instant(v.lastAttemptedAtUtc) && (!('originalVoucher' in v) || text(v.originalVoucher))
 export async function fetchSourceVouchers(company: string, signal?: AbortSignal): Promise<ViewOutcome<SourceVoucherList>> {
   try {
     const response = await fetch(base, { headers: { ...devHeaders(), 'X-Company-Id': company }, signal })

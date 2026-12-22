@@ -21,7 +21,8 @@ public static class AccountingFinancePartyMovementInboxV1
 /// <summary>
 /// AG-078: offers one recorded cash receipt, party payment, instrument step or offset to Accounting's admission port. A missing mapping or
 /// TL amount is held by Accounting with its frozen content, so it does not hold back later events. A bank receipt is prepared by a person
-/// from Finance's own record and is only acknowledged here, so it can never be booked twice.
+/// from Finance's own record and is only acknowledged here, so it can never be booked twice; its taking back is held without a voucher,
+/// because a posted receipt would otherwise stay in the ledger with nobody told.
 /// </summary>
 public sealed class AccountingFinancePartyMovementInboxConsumerV1(
     IAccountingSourceDocumentAdmissionPortV1 admission,

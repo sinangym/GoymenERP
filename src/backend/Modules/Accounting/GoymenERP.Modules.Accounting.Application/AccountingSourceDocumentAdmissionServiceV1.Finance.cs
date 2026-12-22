@@ -26,7 +26,8 @@ public sealed partial class AccountingSourceDocumentAdmissionServiceV1
             return !AccountingSourceDocumentKindsV1.IsFinanceMovement(request.DocumentKind);
         }
 
-        var treasury = request.DocumentKind is AccountingSourceDocumentKindsV1.PartyCashReceipt or AccountingSourceDocumentKindsV1.PartyPayment;
+        var treasury = request.DocumentKind is AccountingSourceDocumentKindsV1.PartyCashReceipt or AccountingSourceDocumentKindsV1.PartyPayment
+            or AccountingSourceDocumentKindsV1.PartyBankReceipt;
         var card = request.DocumentKind == AccountingSourceDocumentKindsV1.CompanyCardSpend;
         var instrument = request.DocumentKind is AccountingSourceDocumentKindsV1.CustomerInstrument or AccountingSourceDocumentKindsV1.GivenInstrument;
         return AccountingSourceDocumentKindsV1.IsFinanceMovement(request.DocumentKind)
@@ -39,6 +40,8 @@ public sealed partial class AccountingSourceDocumentAdmissionServiceV1
             && (treasury || card) == (finance.TreasuryAccountId is { } account && account != Guid.Empty)
             && (request.DocumentKind != AccountingSourceDocumentKindsV1.PartyCashReceipt
                 || finance.TreasuryKind == AccountingFinanceMovementVoucherPlanV1.CashKey)
+            && (request.DocumentKind != AccountingSourceDocumentKindsV1.PartyBankReceipt
+                || finance is { TreasuryKind: AccountingFinanceMovementVoucherPlanV1.BankKey, ReversesSourceId: not null })
             && instrument == !string.IsNullOrWhiteSpace(finance.Step)
             && string.IsNullOrWhiteSpace(finance.OwnerProfileId) == string.IsNullOrWhiteSpace(finance.OwnerProfileVersion)
             && IsSingleAmount(request.DocumentTotals)

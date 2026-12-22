@@ -5,7 +5,7 @@ import { useShellState } from '../shell/shellContext'
 import { contextKey, contextKeyString } from '../shell/shellState'
 import { classifyOutcome, type RemoteViewState } from '../shell/uiState'
 import { useAuthBoundary } from '../shell/useAuthBoundary'
-import { SOURCE_VOUCHER_TEXT as T, sourceVoucherKindLabel, waitingReasonLabel } from './sourceVoucherText'
+import { SOURCE_VOUCHER_TEXT as T, originalVoucherLabel, sourceVoucherKindLabel, waitingReasonLabel } from './sourceVoucherText'
 import { approveSourceVoucher, fetchSourceVouchers, isKnownSourceVoucherKind, type SourceVoucherAttempt, type SourceVoucherList, type SourceVoucherOutcome } from './sourceVoucherApi'
 import { formatInstant } from '../work/workText'
 import { shortRef } from './accountingText'
@@ -58,7 +58,8 @@ function Page({ namespace, mode }: { readonly namespace: string | null; readonly
             <table aria-labelledby="source-voucher-waiting-title" className={styles.table}><thead><tr><th scope="col">{T.source}</th><th scope="col">{T.waitingRecord}</th>
               <th scope="col">{T.waitingReason}</th><th scope="col">{T.waitingSince}</th><th scope="col">{T.waitingLast}</th></tr></thead>
               <tbody>{state.data.waiting.map(item => <tr key={item.sourceDocumentId}><td>{sourceVoucherKindLabel(item.documentKind)}</td>
-                <td className={styles.mono} title={item.invoiceId}>{shortRef(item.invoiceId)}</td><td>{waitingReasonLabel(item.reasonCode)}</td>
+                <td className={styles.mono} title={item.invoiceId}>{shortRef(item.invoiceId)}</td><td>{waitingReasonLabel(item.reasonCode)}
+                  {item.originalVoucher === undefined ? null : <p>{originalVoucherLabel(item.originalVoucher)}</p>}</td>
                 <td>{formatInstant(item.firstAttemptedAtUtc)}</td><td>{formatInstant(item.lastAttemptedAtUtc)}</td></tr>)}</tbody></table></div></>}
         </section>
         {selected !== null && row === undefined ? <StateBlock state={{ kind: 'not-found' }} subject={T.subject} /> : null}

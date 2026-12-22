@@ -22,6 +22,9 @@ public static class AccountingSourceDocumentKindsV1
     // AG-078: a recorded Finance movement is one document per source id and version; it carries one amount and no VAT.
     public const string PartyCashReceipt = "party-cash-receipt";
     public const string PartyPayment = "party-payment";
+
+    /// <summary>Only the taking back of a bank receipt; the receipt itself keeps the draft a person prepares from its source.</summary>
+    public const string PartyBankReceipt = "party-bank-receipt";
     public const string CustomerInstrument = "customer-instrument";
     public const string GivenInstrument = "given-instrument";
     public const string PartyOffset = "party-offset";
@@ -32,7 +35,7 @@ public static class AccountingSourceDocumentKindsV1
     /// <summary>AG-080: a finalised supplier return invoice; its own document, never a new version of the returned purchase invoice.</summary>
     public const string SupplierReturnInvoice = "supplier-return-invoice";
 
-    public static bool IsFinanceMovement(string? kind) => kind is PartyCashReceipt or PartyPayment or CustomerInstrument or GivenInstrument
+    public static bool IsFinanceMovement(string? kind) => kind is PartyCashReceipt or PartyPayment or PartyBankReceipt or CustomerInstrument or GivenInstrument
         or PartyOffset or PartyOffsetReversal or CompanyCardSpend;
 
     /// <summary>These are received and held with their content, but no side or account is chosen until their rule is decided.</summary>

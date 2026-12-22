@@ -148,7 +148,7 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
     }
 
     private static async Task DeliverMovementAsync(Run run, string kind, string treasury, Guid account, string amount, Guid? source = null,
-        bool tl = true, bool reversed = false, Guid? eventId = null, bool loseAnswer = false)
+        bool tl = true, bool reversed = false, Guid? eventId = null, bool loseAnswer = false, Guid? reverses = null)
     {
         var id = eventId ?? Guid.NewGuid();
         var sourceId = source ?? (kind == "receipt" ? MovementCash : MovementBank);
@@ -159,7 +159,7 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
             "tlEquivalent":{{(tl ? $$"""{"state":"NotApplicable","amount":"{{amount}}"}""" : """{"state":"Pending","amount":null}""")}},
             "economicDay":"2026-11-08","recordedAtUtc":"2026-11-08T09:00:00+00:00","recordedBy":"a7800000-0000-4000-8000-0000000000aa",
             "profile":{"profileId":"SENTETIK-profile","version":"4"},
-            "reversesSourceId":{{(reversed ? $"\"{MovementCash}\"" : "null")}},"reversesSourceVersion":{{(reversed ? "\"1\"" : "null")}}}
+            "reversesSourceId":{{(reversed ? $"\"{reverses ?? MovementCash}\"" : "null")}},"reversesSourceVersion":{{(reversed ? "\"1\"" : "null")}}}
             """;
         await WithAdmissionAsync(run, loseAnswer, (admission, company) => new AccountingFinancePartyMovementInboxConsumerV1(admission, company).HandleAsync(
             new(AccountingFinancePartyMovementEventV1.SourceName, id, CompanyA, $"finance.party-{kind}.{(reversed ? "reversed" : "recorded")}.v1", 1,

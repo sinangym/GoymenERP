@@ -60,9 +60,36 @@ public sealed partial class AccountingSourceVoucherStoreV1(AccountingDbContext d
             .Where(x => x.CompanyId == companyId && x.Status == (int)AccountingSourceDocumentAdmissionStatusV1.Waiting)
             .OrderBy(x => x.FirstAttemptedAtUtc).ThenBy(x => x.SourceDocumentId)
             .Take(AccountingSourceVoucherListV1.MaximumWaiting + 1).ToListAsync(cancellationToken);
+        var originals = await OriginalVouchersAsync(rows, cancellationToken);
         RequireCompany(companyId);
         return rows.Select(x => new AccountingWaitingSourceDocumentViewV1(x.SourceDocumentId, x.DocumentKind, x.InvoiceId, x.FinalizedVersion,
-            x.ReasonCode, x.AttemptCount, x.FirstAttemptedAtUtc, x.LastAttemptedAtUtc)).ToArray();
+            x.ReasonCode, x.AttemptCount, x.FirstAttemptedAtUtc, x.LastAttemptedAtUtc) { OriginalVoucher = originals.GetValueOrDefault(x.SourceDocumentId) }).ToArray();
+    }
+
+    /// <summary>
+    /// AG-078: the voucher of a bank receipt is a person's own draft, so its taking back must say whether that voucher is missing, still a
+    /// draft or already in the ledger. The held content names the receipt; nothing is written here.
+    /// </summary>
+    private async Task<IReadOnlyDictionary<Guid, string>> OriginalVouchersAsync(
+        IReadOnlyList<AccountingSourceDocumentAdmissionRow> rows, CancellationToken cancellationToken)
+    {
+        var receipts = rows.Where(x => x.DocumentKind == AccountingSourceDocumentKindsV1.PartyBankReceipt).ToDictionary(x => x.SourceDocumentId,
+            x => AccountingWaitingSourceDocumentV1.Thaw(x.RequestJson, x.CompanyId, x.SourceDocumentId)?.Finance?.ReversesSourceId);
+        if (receipts.Count == 0) return new Dictionary<Guid, string>();
+        var sources = receipts.Values.OfType<Guid>().Distinct().ToArray();
+        var companyId = Company();
+        var journals = await db.Journals.AsNoTracking()
+            .Where(x => x.CompanyId == companyId && x.Kind == (int)JournalKind.Original && sources.Contains(x.SourceId))
+            .Select(x => new { x.SourceId, Reversed = db.Journals.Any(y => y.CompanyId == companyId && y.LinkedJournalId == x.Id && y.Kind == (int)JournalKind.Reversal) })
+            .ToListAsync(cancellationToken);
+        var drafts = await db.NormalJournalDrafts.AsNoTracking()
+            .Where(x => x.CompanyId == companyId && x.Status == (int)NormalJournalDraftStatusV1.Draft && sources.Contains(x.SourceId))
+            .Select(x => x.SourceId).ToListAsync(cancellationToken);
+        return receipts.ToDictionary(x => x.Key, x => x.Value is not { } source ? AccountingOriginalVoucherStatesV1.Unknown
+            : journals.Any(y => y.SourceId == source && !y.Reversed) ? AccountingOriginalVoucherStatesV1.Posted
+            : drafts.Contains(source) ? AccountingOriginalVoucherStatesV1.Draft
+            : journals.Any(y => y.SourceId == source) ? AccountingOriginalVoucherStatesV1.Reversed
+            : AccountingOriginalVoucherStatesV1.None);
     }
 
     public async Task<AccountingSourceVoucherViewV1?> FindAsync(Guid id, CancellationToken cancellationToken = default)
