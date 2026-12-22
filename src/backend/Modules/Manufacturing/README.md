@@ -307,6 +307,7 @@ Pure, decimal, versioned calculators on the same core and under the same rules a
   - **Unit kg** (§28.6: the product / package master's; the geometric estimate is lower priority) is `Unavailable(unitKg)` until Product supplies it. This engine never estimates it.
   - TUB-004 is its own call, so a missing unit mass never hides the length and time.
   - **Unit kg precision (AG-182, `GDC-TUB/2`; closes SİPARİŞ #344 INFO-1):** the unit kg carries at most 4 decimals and is never pre-rounded; the total is rounded once to 3 decimals, half away from zero (1,2345 × 3 = 3,7035 → 3,704). A 5th decimal is refused. Kg quantities and nominal mm keep Ö2's 3 decimals in every engine.
+  - **Old plans (AG-182):** a plan read is recalculated by the current engine from its captured parameters; only the stored answer of a repeated same-key command can still show the earlier `GDC-TUB/1` text.
   - **TUB-003 is the running time only.** Set-up, die change, planned stops and cleaning are not part of it; the capacity calendar adds them (§28.6).
 - **`PaintingEngineV1` (`GDC-PNT/1`, master v3 §28.7):**
 
