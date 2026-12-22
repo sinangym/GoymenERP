@@ -163,13 +163,51 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
         }
     }
 
-    private static async Task<PurchaseSupplierReturnDraft> StoreRecordedReturnAsync(Run run, ReturnCostReceipt receipt, decimal quantity, decimal kilograms)
+    [SqlServerFact]
+    public async Task An_open_quantity_return_price_holds_only_the_larger_amount_and_the_rest_of_the_invoice_stays_payable()
+    {
+        await using var run = await Run.StartAsync();
+        var receipt = await SeedReturnInvoiceCostReceiptAsync(run, 5m);
+        var original = await StoreReturnCostInvoiceAsync(run, receipt, 4m, 400_000m, vat: 80_000m, withholding: 0m); // 100.000 per unit
+        await AcknowledgeOriginalAsync(run, original.Id);
+        await OrderPriceAsync(109_375m);
+        var returned = await StoreRecordedReturnAsync(run, receipt, 0.32m, 0.4m, quantityReturn: true);
+
+        // 38.400 by the invoice line, 42.000 by the selected order: the larger one waits, 438.000 of 480.000 is payable.
+        var pending = await PendingAsync(run, original.Id);
+        Assert.Equal((PurchaseSupplierReturnPendingStatesV1.Amount, 42_000m, 438_000m),
+            (pending.State, pending.PendingPayable, original.Amounts.Payable - pending.PendingPayable));
+
+        var id = Guid.NewGuid();
+        var created = (await CreateReturnInvoiceAsync(run, id, original.Id, new(Guid.NewGuid(), 1, original.Lines[0].Id,
+            [new(returned.ReturnId, returned.ReturnLineId, 0.32m, 0.4m)]), "quantity-return")).Invoice!;
+        Assert.Null(created.LineAmounts);
+        Assert.Equal([32_000m, 35_000m], created.Review!.Select(item => item.Calculated));
+        Assert.All(created.Review!, item => Assert.Equal(PurchaseSupplierReturnInvoiceReviewReasons.QuantityReturnPriceUndecided, item.Reason));
+        Assert.Equal(42_000m, (await PendingAsync(run, original.Id)).PendingPayable); // The draft in review holds the same amount, once.
+
+        await OrderPriceAsync(100_000m); // Equal prices: nothing is open any more.
+        await using var scope = run.Factory.Services.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<ICompanyContext>().Set(CompanyA);
+        var repriced = await scope.ServiceProvider.GetRequiredService<IPurchaseSupplierReturnInvoiceStoreV1>().RepriceAsync(id, created.Version,
+            run.Envelope("quantity-return-reprice"), Hash("quantity-return-reprice"), _ => Task.CompletedTask);
+        Assert.Equal(new PurchaseInvoiceAmounts(32_000m, 6_400m, 0m), Assert.Single(repriced!.Invoice!.LineAmounts!).Amounts);
+        Assert.Equal(38_400m, (await PendingAsync(run, original.Id)).PendingPayable);
+
+        Task OrderPriceAsync(decimal price) => run.ExecuteAsync(
+            "UPDATE purchasing.PurchaseOrderLines SET UnitPrice = @price, PriceUnitId = UnitId WHERE LineId = @line",
+            ("@price", price), ("@line", receipt.Match.OrderLineId));
+    }
+
+    private static async Task<PurchaseSupplierReturnDraft> StoreRecordedReturnAsync(Run run, ReturnCostReceipt receipt, decimal quantity, decimal kilograms,
+        bool quantityReturn = false)
     {
         await using var scope = run.Factory.Services.CreateAsyncScope();
         scope.ServiceProvider.GetRequiredService<ICompanyContext>().Set(CompanyA);
         var draft = new PurchaseSupplierReturnDraft(Guid.NewGuid(), Guid.NewGuid(), receipt.Match.OrderId, receipt.Match.OrderLineId,
             receipt.Match.AcceptanceId, Guid.NewGuid(), PurchaseSupplierReturnStatus.Recorded, "Free", kilograms,
-            PurchaseSupplierReturnCostBasis.InvoiceUnitCost, 16m, false, "SENTETIK iade", AcceptanceTime, 1, quantity);
+            PurchaseSupplierReturnCostBasis.InvoiceUnitCost, 16m, false, "SENTETIK iade", AcceptanceTime, 1, quantity,
+            SourceLabelId: quantityReturn ? Guid.NewGuid() : null, LineageMode: quantityReturn ? PurchaseSupplierReturnLineageModeV1.Quantity : null);
         var key = "recorded-return-" + draft.ReturnId.ToString("N");
         await scope.ServiceProvider.GetRequiredService<IPurchaseSupplierReturnStore>().SaveNewAsync(draft, run.Envelope(key), Hash(key),
             PurchaseSupplierReturnCommandsV1.CreateV1);

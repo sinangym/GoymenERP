@@ -201,12 +201,12 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
     }
 
     private static async Task<PurchaseIncomingInvoice> StoreReturnCostInvoiceAsync(Run run, ReturnCostReceipt receipt,
-        decimal quantity, decimal net, bool finalize = true, ReturnCostReceipt? extraAcceptance = null)
+        decimal quantity, decimal net, bool finalize = true, ReturnCostReceipt? extraAcceptance = null, decimal vat = 2m, decimal withholding = 1m)
     {
         var id = Guid.NewGuid(); var lineId = Guid.NewGuid();
         var foreign = receipt.Match.CurrencyId != SettingsCurrencyIdentitiesV1.TurkishLira;
-        var amounts = new PurchaseInvoiceAmounts(net, 2m, 1m);
-        var functional = foreign ? new PurchaseInvoiceAmounts(net * 35m, 70m, 35m) : null;
+        var amounts = new PurchaseInvoiceAmounts(net, vat, withholding);
+        var functional = foreign ? new PurchaseInvoiceAmounts(net * 35m, vat * 35m, withholding * 35m) : null;
         var invoice = PurchaseIncomingInvoice.Record(id, CompanyA, AcceptanceSupplier, AcceptanceAccount,
             receipt.Match.CurrencyId, SettingsCurrencyIdentitiesV1.TurkishLira, 2, 2, foreign ? 35m : null,
             new(Guid.NewGuid(), 1, new string('a', 64), "SENTETIK-RETURN-" + id.ToString("N"), Guid.NewGuid(), Day), amounts, functional,
