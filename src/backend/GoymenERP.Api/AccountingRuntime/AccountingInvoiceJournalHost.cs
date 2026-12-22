@@ -57,7 +57,8 @@ internal sealed class AccountingInvoiceJournalHostOptions
 {
     public const string SectionName = "Accounting:InvoiceJournal";
 
-    /// <summary>When false (the default) no caller is admitted: the port answers Unavailable and the consumer retries.</summary>
+    /// <summary>When false (the default) no caller is admitted: the port answers Unavailable, and the sources that feed the
+    /// consumers are not read (<see cref="AccountingAdmissionOutboxHold"/>), so no delivery is used up.</summary>
     public bool InboxAdmissionEnabled { get; set; }
 }
 

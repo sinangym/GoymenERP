@@ -299,7 +299,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Source candidate cf039b3eb: measured 745e8991 -> 317dab3a; semantic K3 acceptance remains pending.
                 // Re-fingerprinted for AG-067/AG-078: added SQL facts of customer returns, 52625, waiting documents and party movements (70863c0d -> 8600a7f4).
                 // Re-fingerprinted for AG-078: added the bank receipt reversal SQL fact (8600a7f4 -> 66c45e65).
-                "66c45e655964b460f27f0b6da7328f8a1ee3a7c0c4fe4b2078535d2c89be766c",
+                // Re-fingerprinted for AG-078: added the closed admission switch SQL fact (66c45e65 -> 5a6aa989).
+                "5a6aa989fb61d5078de995ec3fb4e67e06aeddeac4bd37b50af2068a82f01c28",
 
             // counterparty
             // AT-009: +2 real-SQL fresh-authority interleavings (duplicate read and same-key winner replay).

@@ -3,6 +3,7 @@ using GoymenERP.Api.AccountingRuntime;
 using GoymenERP.Api.FinanceRuntime;
 using GoymenERP.Modules.Accounting.Infrastructure.Persistence;
 using GoymenERP.Modules.Accounting.Application;
+using GoymenERP.Modules.Accounting.Application.Contracts;
 using GoymenERP.Modules.Accounting.Application.Inbox;
 using GoymenERP.Modules.Finance.Contracts;
 using GoymenERP.Modules.Finance.Infrastructure;
@@ -24,6 +25,24 @@ namespace GoymenERP.Api.IntegrationTests;
 
 public sealed class TrainInvoiceOutboxCompositionTests
 {
+    [Fact]
+    public void Every_consumer_that_asks_the_Accounting_admission_switch_has_its_sources_held_while_it_is_closed()
+    {
+        var services = new ServiceCollection();
+        services.AddTrainCompletionOwnerBindings();
+        services.AddWorkOutboxDispatcher(new ConfigurationBuilder().Build());
+        using var provider = services.BuildServiceProvider();
+
+        // Found by what the consumer is built from, so a later consumer of these ports cannot be forgotten here.
+        var gated = provider.GetRequiredService<WorkOutboxRegistry>().Consumers.Where(consumer => consumer.ImplementationType.GetConstructors()
+            .SelectMany(constructor => constructor.GetParameters()).Any(parameter => parameter.ParameterType
+                == typeof(IAccountingSourceDocumentAdmissionPortV1) || parameter.ParameterType == typeof(IAccountingSourceInvoiceCancellationPortV1))).ToArray();
+
+        Assert.Equal(7, gated.Length);
+        Assert.Equal(gated.SelectMany(consumer => consumer.Subscriptions).Select(item => item.SourceName).Distinct().Order(StringComparer.Ordinal),
+            AccountingAdmissionOutboxHold.HeldSources.Order(StringComparer.Ordinal));
+    }
+
     [Fact]
     public void The_host_binds_actual_Sales_events_to_the_Accounting_consumer_without_starting_dispatch()
     {

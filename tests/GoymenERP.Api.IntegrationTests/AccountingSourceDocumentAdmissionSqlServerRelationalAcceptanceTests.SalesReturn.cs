@@ -313,9 +313,9 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         Assert.Empty(run.Factory.Services.GetServices<IHostedService>().OfType<WorkOutboxDispatcherHostedService>());
         var dispatcher = SalesDispatcher(run);
 
-        // The host's admission switch is a second gate, closed by default: the event is retried and nothing is stored.
+        // The host's admission switch is a second gate, closed by default: the source is held, so nothing is attempted or stored.
         var closed = await dispatcher.RunOnceAsync(default);
-        Assert.Equal((0, 1, 0), (closed.Delivered, closed.Retrying, closed.Poisoned));
+        Assert.Equal((0, 0, 0), (closed.Delivered, closed.Retrying, closed.Poisoned));
         Assert.Equal(new Counts(0, 0, 0, 0), await run.CountsAsync(CompanyA));
         run.Factory.Services.GetRequiredService<IOptionsMonitor<AccountingInvoiceJournalHostOptions>>().CurrentValue.InboxAdmissionEnabled = true;
 

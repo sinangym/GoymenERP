@@ -418,6 +418,9 @@ do not pass this check; they keep the frozen amounts of their event.
 - The host subscribes the consumer to `sales.return-invoice.finalized.v1`; the dispatcher stays closed, and
   `Accounting:InvoiceJournal:InboxAdmissionEnabled` (default false) is a second gate. Do not open them before migration 52625:
   the waiting content is stored there, so a waiting document ends its delivery and does not hold back later events.
+- With the dispatcher open and that second gate closed, the host does not read the Sales, Purchasing and Finance outbox sources at all:
+  no attempt is counted, nothing is poisoned, the cursor stays and the dispatcher logs the source as failed. All events of these
+  sources wait, also those of other consumers. Opening the gate delivers them in order, at the latest after the dispatcher's `MaxBackoff`.
 - Activating a posting account mapping offers every held document again under its original key and caller identity. No draft permission is
   asked of the activator; with the second gate closed nothing is offered. Nothing else retries them.
 

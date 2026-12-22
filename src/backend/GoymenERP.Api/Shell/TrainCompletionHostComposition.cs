@@ -144,6 +144,8 @@ public static class TrainCompletionHostComposition
             AccountingCompanyCardSpendInboxV1.Subscriptions.ToArray());
         services.AddWorkInboxConsumer<AccountingSupplierReturnInvoiceFinalizedInboxConsumerV1>(
             AccountingSupplierReturnInvoiceFinalizedInboxV1.ConsumerName, AccountingSupplierReturnInvoiceFinalizedInboxV1.Subscriptions.ToArray());
+        // After every source above: an open dispatcher with the Accounting admission switch closed must not use up deliveries.
+        services.HoldOutboxSourcesWhileAccountingAdmissionIsClosed();
         return services;
     }
 }
