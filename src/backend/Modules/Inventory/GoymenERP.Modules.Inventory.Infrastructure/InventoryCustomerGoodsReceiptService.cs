@@ -50,7 +50,7 @@ internal sealed class InventoryCustomerGoodsReceiptService(
         if (prior is null)
         {
             var receipt = Parse(request, scope.CompanyId);
-            var proof = await RequireOwnerAsync(request, scope, permission, cancellationToken);
+            var proof = await RequireOwnerAsync(request.OwnerPartyId, request.OwnerCompanyAccountId, scope, permission, cancellationToken);
             await RequireLocationAsync(receipt.LocationId, scope, permission, cancellationToken);
             var names = await RequireProductsAsync(request, scope, permission, cancellationToken);
             prior = await store.RecordCustomerGoodsReceiptAsync(receipt, request.OwnerCompanyAccountId, proof, names, keyHash,
@@ -119,6 +119,83 @@ internal sealed class InventoryCustomerGoodsReceiptService(
             Items = [.. list.Items.Select(item => names.TryGetValue(item.OwnerPartyId, out var owner)
                 ? item with { OwnerCode = owner.Code, OwnerName = owner.Name } : item)],
         };
+    }
+
+    /// <summary>
+    /// Records goods that wait for their document or weighing. Nothing is stocked: only the waiting record, its command and its
+    /// audit event are written, under the same grant as the receipt that later completes it.
+    /// </summary>
+    public async Task<InventoryCustomerGoodsArrivalResultV1> RecordArrivalAsync(RecordInventoryCustomerGoodsArrivalV1 request,
+        InventoryCommandMetadata transport, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        string[] permission = [InventoryPermissionManifestV1.CustomerGoodsReceiptRecord];
+        var scope = await RequireAsync(permission, cancellationToken);
+        var metadata = Metadata(transport, scope, permission[0]);
+        var keyHash = InventoryStore.GenealogyHash(metadata.IdempotencyKey);
+        var payloadHash = InventoryStore.GenealogyPayloadHash(request);
+        var prior = await store.FindCustomerReceiptReplayAsync(InventoryCustomerGoodsReceiptApiV1.RecordArrivalCommand, keyHash,
+            payloadHash, scope.ActorId, cancellationToken);
+        await RequireStillAsync(scope, permission, cancellationToken);
+        if (prior is null)
+        {
+            var arrival = ParseArrival(request, scope.CompanyId);
+            var proof = await RequireOwnerAsync(request.OwnerPartyId, request.OwnerCompanyAccountId, scope, permission, cancellationToken);
+            await RequireLocationAsync(arrival.LocationId, scope, permission, cancellationToken);
+            prior = await store.RecordCustomerGoodsArrivalAsync(arrival, request.OwnerCompanyAccountId, proof, keyHash, payloadHash,
+                metadata, token => RequireStillAsync(scope, permission, token), cancellationToken);
+        }
+
+        var view = await store.ReadCustomerGoodsArrivalAsync(prior?.ReceiptId ?? request.ArrivalId, cancellationToken)
+            ?? throw Error(503, Codes.Unavailable);
+        var names = await OwnerNamesAsync(scope, [view.OwnerPartyId], cancellationToken);
+        return new InventoryCustomerGoodsArrivalResultV1(Named(view, names), prior is not null,
+            prior?.OriginalCorrelationId ?? metadata.CorrelationId);
+    }
+
+    public async Task<InventoryCustomerGoodsArrivalListV1> ListArrivalsAsync(CancellationToken cancellationToken = default)
+    {
+        var scope = await RequireAsync(ReadPermissions, cancellationToken);
+        var list = await store.ListCustomerGoodsArrivalsAsync(cancellationToken);
+        await RequireStillAsync(scope, ReadPermissions, cancellationToken);
+        var names = await OwnerNamesAsync(scope, [.. list.Items.Select(item => item.OwnerPartyId).Distinct()], cancellationToken);
+        await RequireStillAsync(scope, ReadPermissions, cancellationToken);
+        return list with { Items = [.. list.Items.Select(item => Named(item, names))] };
+    }
+
+    private static InventoryCustomerGoodsArrivalViewV1 Named(InventoryCustomerGoodsArrivalViewV1 view,
+        IReadOnlyDictionary<Guid, (string Code, string Name)> names) =>
+        names.TryGetValue(view.OwnerPartyId, out var owner) ? view with { OwnerCode = owner.Code, OwnerName = owner.Name } : view;
+
+    private CustomerGoodsArrival ParseArrival(RecordInventoryCustomerGoodsArrivalV1 request, Guid companyId)
+    {
+        if (request.OwnerCompanyAccountId == Guid.Empty)
+        {
+            throw Validation("ownerCompanyAccountId", Codes.ValidationFailed);
+        }
+
+        if (request.ArrivedAtUtc > timeProvider.GetUtcNow())
+        {
+            throw Validation("arrivedAtUtc", Codes.ValidationFailed);
+        }
+
+        Kilograms? declared = null;
+        if (request.DeclaredKg is not null)
+        {
+            declared = InventoryStore.TryQuantity(request.DeclaredKg, out var quantity)
+                ? quantity : throw Validation("declaredKg", Codes.ValidationFailed);
+        }
+
+        try
+        {
+            return new CustomerGoodsArrival(request.ArrivalId, companyId, request.OwnerPartyId, request.LocationId,
+                request.ArrivedAtUtc, request.TemporaryReference, request.DocumentMissing, request.WeighingMissing,
+                request.ResponsiblePerson, declared, request.Note);
+        }
+        catch (InventoryRuleException exception)
+        {
+            throw Error(400, InventoryRuleCodes.InvalidCustomerReceipt, [new("arrival", exception.Code)]);
+        }
     }
 
     /// <summary>The committed receipt as it stands now, for a first answer and for a replay alike.</summary>
@@ -215,7 +292,7 @@ internal sealed class InventoryCustomerGoodsReceiptService(
         try
         {
             return new CustomerGoodsReceipt(request.ReceiptId, companyId, request.OwnerPartyId, request.LocationId,
-                request.ReceivedOn, evidence, request.Note, lines);
+                request.ReceivedOn, evidence, request.Note, lines, request.ArrivalId);
         }
         catch (InventoryRuleException exception)
         {
@@ -223,10 +300,10 @@ internal sealed class InventoryCustomerGoodsReceiptService(
         }
     }
 
-    private async Task<InventoryOpeningOwnerProofV1> RequireOwnerAsync(RecordInventoryCustomerGoodsReceiptV1 request, Scope scope,
+    private async Task<InventoryOpeningOwnerProofV1> RequireOwnerAsync(Guid ownerPartyId, Guid ownerCompanyAccountId, Scope scope,
         string[] permission, CancellationToken cancellationToken)
     {
-        var answer = await AskAsync(() => owners?.GetAuthorizedAsync(request.OwnerPartyId, request.OwnerCompanyAccountId, cancellationToken),
+        var answer = await AskAsync(() => owners?.GetAuthorizedAsync(ownerPartyId, ownerCompanyAccountId, cancellationToken),
             InventoryOpeningCodesV1.OwnerAccountUnavailable, scope, permission, cancellationToken);
         switch (answer.Outcome)
         {
@@ -239,8 +316,8 @@ internal sealed class InventoryCustomerGoodsReceiptService(
         }
 
         var account = answer.Outcome == InventoryOpeningOwnerAccountOutcomeV1.Found ? answer.Account : null;
-        return account is not null && account.PartyId == request.OwnerPartyId
-            && account.CompanyPartyAccountId == request.OwnerCompanyAccountId && account.CompanyId == scope.CompanyId
+        return account is not null && account.PartyId == ownerPartyId
+            && account.CompanyPartyAccountId == ownerCompanyAccountId && account.CompanyId == scope.CompanyId
             && account.PartyIsActive && account.AccountIsActive && account.HasCustomerRole
             && !string.IsNullOrWhiteSpace(account.PartyVersion) && !string.IsNullOrWhiteSpace(account.AccountVersion)
                 ? new InventoryOpeningOwnerProofV1(account.CompanyPartyAccountId, account.PartyVersion, account.AccountVersion)

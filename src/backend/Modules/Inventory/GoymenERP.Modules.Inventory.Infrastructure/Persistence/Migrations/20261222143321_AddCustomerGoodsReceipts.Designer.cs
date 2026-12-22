@@ -12,7 +12,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(InventoryDbContext))]
-    [Migration("20261222140154_AddCustomerGoodsReceipts")]
+    [Migration("20261222143321_AddCustomerGoodsReceipts")]
     partial class AddCustomerGoodsReceipts
     {
         /// <inheritdoc />
@@ -574,6 +574,98 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("GoymenERP.Modules.Inventory.Infrastructure.Persistence.CustomerGoodsArrivalRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("ArrivedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("CorrelationId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<decimal?>("DeclaredKg")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<bool>("DocumentMissing")
+                        .HasColumnType("bit");
+
+                    b.Property<Guid>("LocationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("OwnerAccountVersion")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<Guid>("OwnerCompanyAccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("OwnerPartyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("OwnerPartyVersion")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("PayloadHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<DateTimeOffset>("RecordedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("RecordedBy")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("ResponsiblePerson")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("TemporaryReference")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<bool>("WeighingMissing")
+                        .HasColumnType("bit");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "LocationId");
+
+                    b.HasIndex("CompanyId", "TemporaryReference")
+                        .IsUnique();
+
+                    b.HasIndex("CompanyId", "ArrivedAtUtc", "Id");
+
+                    b.ToTable("CustomerGoodsArrivals", "inventory", t =>
+                        {
+                            t.HasCheckConstraint("CK_CustomerGoodsArrivals_Identity", "[Id] <> '00000000-0000-0000-0000-000000000000' AND [CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [OwnerPartyId] <> '00000000-0000-0000-0000-000000000000' AND [OwnerPartyId] <> [CompanyId] AND [OwnerCompanyAccountId] <> '00000000-0000-0000-0000-000000000000'");
+
+                            t.HasCheckConstraint("CK_CustomerGoodsArrivals_Missing", "([DocumentMissing] = 1 OR [WeighingMissing] = 1) AND ([DeclaredKg] IS NULL OR [DeclaredKg] > 0)");
+
+                            t.HasCheckConstraint("CK_CustomerGoodsArrivals_Text", "LEN([TemporaryReference]) > 0 AND LEN([ResponsiblePerson]) > 0 AND LEN([OwnerPartyVersion]) > 0 AND LEN([OwnerAccountVersion]) > 0 AND ([Note] IS NULL OR LEN([Note]) > 0) AND LEN([PayloadHash]) = 64 AND LEN([RecordedBy]) > 0 AND LEN([CorrelationId]) > 0");
+                        });
+                });
+
             modelBuilder.Entity("GoymenERP.Modules.Inventory.Infrastructure.Persistence.CustomerGoodsReceiptLineRow", b =>
                 {
                     b.Property<Guid>("CompanyId")
@@ -676,6 +768,9 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid?>("ArrivalId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<Guid>("CompanyId")
                         .HasColumnType("uniqueidentifier");
 
@@ -684,10 +779,11 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
                         .HasMaxLength(128)
                         .HasColumnType("nvarchar(128)");
 
-                    b.Property<DateOnly?>("DocumentDate")
+                    b.Property<DateOnly>("DocumentDate")
                         .HasColumnType("date");
 
                     b.Property<string>("DocumentNumber")
+                        .IsRequired()
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
 
@@ -732,18 +828,25 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
                         .HasColumnType("nvarchar(128)");
 
                     b.Property<string>("WeighingTicketNumber")
+                        .IsRequired()
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
 
                     b.HasKey("Id");
 
+                    b.HasIndex("CompanyId", "ArrivalId")
+                        .IsUnique()
+                        .HasFilter("[ArrivalId] IS NOT NULL");
+
                     b.HasIndex("CompanyId", "LocationId");
+
+                    b.HasIndex("CompanyId", "ArrivalId", "OwnerPartyId");
 
                     b.HasIndex("CompanyId", "RecordedAtUtc", "Id");
 
                     b.ToTable("CustomerGoodsReceipts", "inventory", t =>
                         {
-                            t.HasCheckConstraint("CK_CustomerGoodsReceipts_Evidence", "(([DocumentNumber] IS NULL AND [DocumentDate] IS NULL) OR (LEN([DocumentNumber]) > 0 AND [DocumentDate] IS NOT NULL)) AND ([WeighingTicketNumber] IS NULL OR LEN([WeighingTicketNumber]) > 0)");
+                            t.HasCheckConstraint("CK_CustomerGoodsReceipts_Evidence", "LEN([DocumentNumber]) > 0 AND LEN([WeighingTicketNumber]) > 0");
 
                             t.HasCheckConstraint("CK_CustomerGoodsReceipts_Identity", "[Id] <> '00000000-0000-0000-0000-000000000000' AND [CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [OwnerPartyId] <> '00000000-0000-0000-0000-000000000000' AND [OwnerPartyId] <> [CompanyId] AND [OwnerCompanyAccountId] <> '00000000-0000-0000-0000-000000000000'");
 
@@ -4831,6 +4934,21 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("GoymenERP.Modules.Inventory.Infrastructure.Persistence.CustomerGoodsArrivalRow", b =>
+                {
+                    b.HasOne("GoymenERP.Modules.Inventory.Infrastructure.Persistence.OrganizationCompanyReference", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GoymenERP.Modules.Inventory.Infrastructure.Persistence.OrganizationLocationReference", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "LocationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("GoymenERP.Modules.Inventory.Infrastructure.Persistence.CustomerGoodsReceiptLineRow", b =>
                 {
                     b.HasOne("GoymenERP.Modules.Inventory.Infrastructure.Persistence.LabelRow", null)
@@ -4884,6 +5002,12 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
                         .HasForeignKey("CompanyId", "LocationId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("GoymenERP.Modules.Inventory.Infrastructure.Persistence.CustomerGoodsArrivalRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "ArrivalId", "OwnerPartyId")
+                        .HasPrincipalKey("CompanyId", "Id", "OwnerPartyId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("GoymenERP.Modules.Inventory.Infrastructure.Persistence.ExactCostPoolRow", b =>

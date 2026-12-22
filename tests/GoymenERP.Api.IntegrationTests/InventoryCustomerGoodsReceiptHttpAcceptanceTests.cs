@@ -61,9 +61,9 @@ public sealed class InventoryCustomerGoodsReceiptHttpAcceptanceTests(GoymenErpAp
     [InlineData(409, Codes.LabelCodeTaken, 409, Codes.LabelCodeTaken)]
     [InlineData(422, Codes.OwnerIneligible, 422, Codes.OwnerIneligible)]
     [InlineData(404, Codes.NotFound, 404, null)]
-    [InlineData(403, Codes.Forbidden, 403, null)]
-    // A reversal code is not a code of the record operation: an unpublished answer is a code-less 503.
-    [InlineData(409, Codes.AlreadyReversed, 503, null)]
+    [InlineData(403, Codes.Forbidden, 403, "forbidden")]
+    // A reversal code is not a code of the record operation: it is not disclosed, the answer is the platform's plain 503.
+    [InlineData(409, Codes.AlreadyReversed, 503, "service_unavailable")]
     public async Task A_refusal_keeps_its_published_code_and_nothing_else_is_disclosed(int thrown, string code, int status, string? published)
     {
         using var client = Client(new Service { Refusal = new(thrown, code) });
@@ -85,6 +85,34 @@ public sealed class InventoryCustomerGoodsReceiptHttpAcceptanceTests(GoymenErpAp
         using var read = await recorder.GetAsync(Root);
         Assert.Equal((HttpStatusCode.Forbidden, HttpStatusCode.Forbidden), (reversal.StatusCode, read.StatusCode));
         Assert.Equal(["list"], service.Calls);
+    }
+
+    /// <summary>A waiting record is written under the record grant and read with the stock reads; it answers like a receipt.</summary>
+    [Fact]
+    public async Task A_waiting_record_is_201_its_replay_200_and_the_waiting_goods_are_listed_apart()
+    {
+        const string arrivals = InventoryCustomerGoodsReceiptApiV1.ArrivalsPath;
+        var body = $$"""
+            {"arrivalId":"{{Receipt:D}}","ownerPartyId":"{{Line:D}}","ownerCompanyAccountId":"{{Line:D}}","locationId":"{{Line:D}}",
+             "arrivedAtUtc":"2026-12-22T08:00:00Z","temporaryReference":"GEC-1","documentMissing":true,"weighingMissing":false,
+             "responsiblePerson":"SENTETIK","declaredKg":"5000"}
+            """;
+        var service = new Service();
+        using var recorder = Client(service, ErpPermissions.InventoryCustomerGoodsReceiptRecord);
+        using var first = await PostAsync(recorder, arrivals, body);
+        service.Replay = true;
+        using var replay = await PostAsync(recorder, arrivals, body);
+        using var incomplete = await PostAsync(recorder, arrivals, body.Replace("\"temporaryReference\":\"GEC-1\",", "", StringComparison.Ordinal));
+        using var unread = await recorder.GetAsync(arrivals);
+        Assert.Equal((HttpStatusCode.Created, HttpStatusCode.OK, HttpStatusCode.BadRequest, HttpStatusCode.Forbidden),
+            (first.StatusCode, replay.StatusCode, incomplete.StatusCode, unread.StatusCode));
+        Assert.Equal("true", Assert.Single(replay.Headers.GetValues("Idempotency-Replayed")));
+        using var reader = Client(service, ErpPermissions.InventoryLabelsRead, ErpPermissions.InventoryBalancesRead);
+        using var list = await reader.GetAsync(arrivals);
+        using var json = JsonDocument.Parse(await list.Content.ReadAsStringAsync());
+        Assert.Equal("GEC-1", Assert.Single(json.RootElement.GetProperty("items").EnumerateArray().ToArray())
+            .GetProperty("temporaryReference").GetString());
+        Assert.Equal(["wait", "wait", "waiting"], service.Calls);
     }
 
     private HttpClient Client(Service service, params string[] granted)
@@ -137,6 +165,22 @@ public sealed class InventoryCustomerGoodsReceiptHttpAcceptanceTests(GoymenErpAp
             Calls.Add("list");
             return Task.FromResult(new InventoryCustomerGoodsReceiptListV1(TestCompanyIds.CompanyA, [], false));
         }
+
+        public Task<InventoryCustomerGoodsArrivalResultV1> RecordArrivalAsync(RecordInventoryCustomerGoodsArrivalV1 request,
+            InventoryCommandMetadata transport, CancellationToken cancellationToken = default)
+        {
+            Calls.Add("wait");
+            return Task.FromResult(new InventoryCustomerGoodsArrivalResultV1(Waiting(), Replay, "SENTETIK-original"));
+        }
+
+        public Task<InventoryCustomerGoodsArrivalListV1> ListArrivalsAsync(CancellationToken cancellationToken = default)
+        {
+            Calls.Add("waiting");
+            return Task.FromResult(new InventoryCustomerGoodsArrivalListV1(TestCompanyIds.CompanyA, [Waiting()], false));
+        }
+
+        private static InventoryCustomerGoodsArrivalViewV1 Waiting() => new(Receipt, TestCompanyIds.CompanyA, Line, Line, null, null, Line,
+            null, null, DateTimeOffset.UnixEpoch, "GEC-1", true, false, "SENTETIK", "5000", null, DateTimeOffset.UnixEpoch, null);
 
         private Task<InventoryCustomerGoodsReceiptResultV1> Answer(string call)
         {

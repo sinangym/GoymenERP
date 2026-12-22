@@ -41,7 +41,7 @@ describe('shell ↔ Inventory opening-stock contract', () => {
     expect(CAPABILITY_ROUTE[CAPABILITY.inventoryStockPositionsList]).toBe(INVENTORY_STOCK_POSITIONS_ROUTE)
     expect(CAPABILITY_NAV_LABEL[CAPABILITY.inventoryStockPositionsList]).toBe('Stok / malzeme pozisyonu')
     expect(NAV_CAPABILITIES.filter((item) => item === INVENTORY_STOCK_POSITIONS_CAPABILITY)).toHaveLength(1)
-    expect(inventoryRoutes).toHaveLength(22)
+    expect(inventoryRoutes).toHaveLength(23)
     const futurePath = inventoryFutureAllocationPath('order-1', 'line-2')
     expect(matchRoutes(inventoryRoutes, futurePath)?.at(-1)?.route.path)
       .toBe(INVENTORY_FUTURE_ALLOCATION_ROUTE.slice(1))
@@ -139,6 +139,7 @@ it('mounts the customer goods receipts (AG-042) as one stock menu entry and neve
   expect(NAV_CAPABILITIES.filter((item) => item === CUSTOMER_RECEIPTS_CAPABILITY)).toHaveLength(1)
   expect(NAV_GROUPS.find((group) => group.id === 'stock-logistics')?.entries).toContain(CUSTOMER_RECEIPTS_CAPABILITY)
   expect(matchRoutes(inventoryRoutes, CUSTOMER_RECEIPT_ROUTE.create)?.at(-1)?.params.receiptId).toBeUndefined()
+  expect(matchRoutes(inventoryRoutes, CUSTOMER_RECEIPT_ROUTE.arrival)?.at(-1)?.params.receiptId).toBeUndefined()
   expect(matchRoutes(inventoryRoutes, customerReceiptPath('R-1'))?.at(-1)?.params.receiptId).toBe('R-1')
 })
 
@@ -149,7 +150,7 @@ it('registers the existing native opening-cost purpose literal and its separate 
  expect(CAPABILITY_NAV_LABEL[CAPABILITY.inventoryOpeningCostWorkDecision]).toBe('')
  expect(matchRoutes(workRoutes,'/onaylarim/inventory.opening-cost.v1/cccccccc-0000-4000-8000-000000000001')?.at(-1)?.route.path)
   .toBe('onaylarim/inventory.opening-cost.v1/:approvalId')
- expect(inventoryRoutes).toHaveLength(22)
+ expect(inventoryRoutes).toHaveLength(23)
 })
 
 
@@ -162,7 +163,7 @@ it('mounts the loss Work purpose separately from the unchanged native loss appro
  expect(CAPABILITY.inventoryTransferLossApproval).toBe('inventory.stock-transfer.loss-approve')
  expect(CAPABILITY_ROUTE[CAPABILITY.inventoryTransferLossApproval]).toBe('/stok/transferler/kayip-onaylari')
  expect(matchRoutes(inventoryRoutes,'/stok/transferler/kayip-onaylari')?.at(-1)?.route.path).toBe('stok/transferler/kayip-onaylari')
- expect(inventoryRoutes).toHaveLength(22)
+ expect(inventoryRoutes).toHaveLength(23)
 })
 
 
@@ -175,7 +176,7 @@ it('mounts overage Work purpose independently of its unchanged native approval s
  expect((route?.element as {props?:{capability?:readonly string[]}} | undefined)?.props?.capability).toEqual(['inventory.transfer-overage.work-decision'])
  expect(CAPABILITY.inventoryTransferOverageApproval).toBe('inventory.stock-transfer.overage-approve')
  expect(CAPABILITY_ROUTE[CAPABILITY.inventoryTransferOverageApproval]).toBe('/stok/transferler/fazla-kabul-onaylari')
- expect(inventoryRoutes).toHaveLength(22)
+ expect(inventoryRoutes).toHaveLength(23)
 })
 
 
@@ -189,7 +190,7 @@ it('mounts stock count under its exact standalone Work capability without changi
  expect(route?.path).toBe('onaylarim/inventory.stock-count.v1/:approvalId')
  expect((route?.element as {props?:{capability?:readonly string[]}}|undefined)?.props?.capability).toEqual(['inventory.stock-count.work-decision'])
  expect(WORK_INBOX_KINDS.filter(row=>row.kind==='inventory.stock-count.v1')).toEqual([{kind:'inventory.stock-count.v1',module:'inventory',capability}])
- expect(inventoryRoutes).toHaveLength(22)
+ expect(inventoryRoutes).toHaveLength(23)
  expect(matchRoutes(inventoryRoutes,'/stok/etiket/cccccccc-0000-4000-8000-000000000001')?.at(-1)?.route.path).toBe(INVENTORY_LABEL_DETAIL_ROUTE.slice(1))
 })
 
@@ -202,6 +203,6 @@ it('mounts stock scrap with its exact Work capability without replacing the nati
  expect(route?.path).toBe('onaylarim/inventory.stock-scrap.v1/:approvalId')
  expect((route?.element as {props?:{capability?:readonly string[]}}|undefined)?.props?.capability).toEqual(['inventory.stock-scrap.work-decision'])
  expect(WORK_INBOX_KINDS.filter(row=>row.kind==='inventory.stock-scrap.v1')).toEqual([{kind:'inventory.stock-scrap.v1',module:'inventory',capability}])
- expect(inventoryRoutes).toHaveLength(22)
+ expect(inventoryRoutes).toHaveLength(23)
  expect(matchRoutes(inventoryRoutes,'/stok/etiket/cccccccc-0000-4000-8000-000000000001')?.at(-1)?.route.path).toBe(INVENTORY_LABEL_DETAIL_ROUTE.slice(1))
 })

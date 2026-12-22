@@ -141,8 +141,14 @@ export const CUSTOMER_RECEIPT_REVERSE_CAPABILITY = 'inventory.customer-goods-rec
 export const CUSTOMER_RECEIPT_ROUTE = {
   list: '/stok/musteri-mali',
   create: '/stok/musteri-mali/yeni',
+  arrival: '/stok/musteri-mali/bekleme',
   detail: '/stok/musteri-mali/:receiptId',
 } as const
+
+/** The receipt form that completes one waiting record. */
+export function customerArrivalReceiptPath(arrivalId: string): string {
+  return `${CUSTOMER_RECEIPT_ROUTE.create}?bekleme=${encodeURIComponent(arrivalId)}`
+}
 
 export function customerReceiptPath(receiptId: string): string {
   return `/stok/musteri-mali/${encodeURIComponent(receiptId)}`

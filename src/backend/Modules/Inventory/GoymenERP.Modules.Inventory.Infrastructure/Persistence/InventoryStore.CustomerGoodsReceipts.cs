@@ -63,6 +63,21 @@ public sealed partial class InventoryStore
                 throw CustomerReceiptError(409, Codes.ReceiptConflict);
             }
 
+            // Under the company lock one receipt completes a waiting record, for the customer it was recorded for.
+            if (receipt.ArrivalId is { } arrivalId)
+            {
+                if (await dbContext.CustomerGoodsReceipts.AsNoTracking().AnyAsync(row => row.ArrivalId == arrivalId, cancellationToken))
+                {
+                    throw CustomerReceiptError(409, Codes.ArrivalAccepted);
+                }
+
+                if (!await dbContext.CustomerGoodsArrivals.AsNoTracking().AnyAsync(row => row.Id == arrivalId
+                        && row.OwnerPartyId == receipt.OwnerPartyId, cancellationToken))
+                {
+                    throw CustomerReceiptError(409, Codes.ArrivalMismatch);
+                }
+            }
+
             // A code the company already uses is named before anything is written; the unique index stays the last word.
             var labelCodes = receipt.Lines.Select(line => line.Label.Code).ToArray();
             if (await dbContext.Labels.AsNoTracking().AnyAsync(row => labelCodes.Contains(row.Code), cancellationToken))
@@ -98,6 +113,7 @@ public sealed partial class InventoryStore
                 DocumentDate = receipt.Evidence.DocumentDate,
                 WeighingTicketNumber = receipt.Evidence.WeighingTicketNumber,
                 Note = receipt.Note,
+                ArrivalId = receipt.ArrivalId,
                 PayloadHash = payloadHash,
                 RecordedAtUtc = now,
                 RecordedBy = metadata.ActorId.Trim(),
@@ -128,6 +144,7 @@ public sealed partial class InventoryStore
                 after: JsonSerializer.Serialize(new
                 {
                     receipt.OwnerPartyId,
+                    receipt.ArrivalId,
                     receipt.LocationId,
                     receipt.ReceivedOn,
                     receipt.Evidence.DocumentNumber,

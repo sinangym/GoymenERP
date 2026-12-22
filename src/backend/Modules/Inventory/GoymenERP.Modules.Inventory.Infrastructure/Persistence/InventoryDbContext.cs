@@ -281,6 +281,7 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
 
     internal DbSet<StockCountDecisionRow> StockCountDecisions => Set<StockCountDecisionRow>();
 
+    internal DbSet<CustomerGoodsArrivalRow> CustomerGoodsArrivals => Set<CustomerGoodsArrivalRow>();
     internal DbSet<CustomerGoodsReceiptRow> CustomerGoodsReceipts => Set<CustomerGoodsReceiptRow>();
     internal DbSet<CustomerGoodsReceiptLineRow> CustomerGoodsReceiptLines => Set<CustomerGoodsReceiptLineRow>();
     internal DbSet<CustomerGoodsReceiptReversalRow> CustomerGoodsReceiptReversals => Set<CustomerGoodsReceiptReversalRow>();
@@ -1058,6 +1059,38 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
     private void ConfigureCustomerGoodsReceipts(ModelBuilder modelBuilder)
     {
         const string empty = "'00000000-0000-0000-0000-000000000000'";
+        var arrival = modelBuilder.Entity<CustomerGoodsArrivalRow>();
+        arrival.ToTable("CustomerGoodsArrivals", Schema, table =>
+        {
+            table.HasCheckConstraint("CK_CustomerGoodsArrivals_Identity",
+                $"[Id] <> {empty} AND [CompanyId] <> {empty} AND [OwnerPartyId] <> {empty} AND [OwnerPartyId] <> [CompanyId] "
+                + $"AND [OwnerCompanyAccountId] <> {empty}");
+            table.HasCheckConstraint("CK_CustomerGoodsArrivals_Missing",
+                "([DocumentMissing] = 1 OR [WeighingMissing] = 1) AND ([DeclaredKg] IS NULL OR [DeclaredKg] > 0)");
+            table.HasCheckConstraint("CK_CustomerGoodsArrivals_Text",
+                "LEN([TemporaryReference]) > 0 AND LEN([ResponsiblePerson]) > 0 AND LEN([OwnerPartyVersion]) > 0 "
+                + "AND LEN([OwnerAccountVersion]) > 0 AND ([Note] IS NULL OR LEN([Note]) > 0) AND LEN([PayloadHash]) = 64 "
+                + "AND LEN([RecordedBy]) > 0 AND LEN([CorrelationId]) > 0");
+        });
+        arrival.HasKey(x => x.Id);
+        arrival.HasAlternateKey(x => new { x.CompanyId, x.Id, x.OwnerPartyId });
+        arrival.Property(x => x.Id).ValueGeneratedNever();
+        arrival.Property(x => x.OwnerPartyVersion).HasMaxLength(128).IsRequired();
+        arrival.Property(x => x.OwnerAccountVersion).HasMaxLength(128).IsRequired();
+        arrival.Property(x => x.TemporaryReference).HasMaxLength(64).IsRequired();
+        arrival.Property(x => x.ResponsiblePerson).HasMaxLength(128).IsRequired();
+        arrival.Property(x => x.DeclaredKg).HasPrecision(18, 3);
+        arrival.Property(x => x.Note).HasMaxLength(1000);
+        arrival.Property(x => x.PayloadHash).HasMaxLength(64).IsUnicode(false).IsRequired();
+        arrival.Property(x => x.RecordedBy).HasMaxLength(128).IsRequired();
+        arrival.Property(x => x.CorrelationId).HasMaxLength(128).IsRequired();
+        arrival.HasIndex(x => new { x.CompanyId, x.TemporaryReference }).IsUnique();
+        arrival.HasIndex(x => new { x.CompanyId, x.ArrivedAtUtc, x.Id });
+        arrival.HasOne<OrganizationCompanyReference>().WithMany().HasForeignKey(x => x.CompanyId)
+            .OnDelete(DeleteBehavior.Restrict);
+        LocationOf(arrival);
+        arrival.HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);
+
         var receipt = modelBuilder.Entity<CustomerGoodsReceiptRow>();
         receipt.ToTable("CustomerGoodsReceipts", Schema, table =>
         {
@@ -1074,13 +1107,17 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
         receipt.Property(x => x.Id).ValueGeneratedNever();
         receipt.Property(x => x.OwnerPartyVersion).HasMaxLength(128).IsRequired();
         receipt.Property(x => x.OwnerAccountVersion).HasMaxLength(128).IsRequired();
-        receipt.Property(x => x.DocumentNumber).HasMaxLength(64);
-        receipt.Property(x => x.WeighingTicketNumber).HasMaxLength(64);
+        receipt.Property(x => x.DocumentNumber).HasMaxLength(64).IsRequired();
+        receipt.Property(x => x.WeighingTicketNumber).HasMaxLength(64).IsRequired();
         receipt.Property(x => x.Note).HasMaxLength(1000);
         receipt.Property(x => x.PayloadHash).HasMaxLength(64).IsUnicode(false).IsRequired();
         receipt.Property(x => x.RecordedBy).HasMaxLength(128).IsRequired();
         receipt.Property(x => x.CorrelationId).HasMaxLength(128).IsRequired();
         receipt.HasIndex(x => new { x.CompanyId, x.RecordedAtUtc, x.Id });
+        // One receipt completes a waiting record, and only for the owner it was recorded for.
+        receipt.HasIndex(x => new { x.CompanyId, x.ArrivalId }).IsUnique().HasFilter("[ArrivalId] IS NOT NULL");
+        receipt.HasOne<CustomerGoodsArrivalRow>().WithMany().HasForeignKey(x => new { x.CompanyId, x.ArrivalId, x.OwnerPartyId })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id, x.OwnerPartyId }).OnDelete(DeleteBehavior.Restrict);
         receipt.HasOne<OrganizationCompanyReference>().WithMany().HasForeignKey(x => x.CompanyId)
             .OnDelete(DeleteBehavior.Restrict);
         LocationOf(receipt);
@@ -1130,8 +1167,7 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
     /// the domain's evidence rule (Q-20261222-11), so the schema accepts null.
     /// </summary>
     internal const string CustomerGoodsReceiptEvidenceCheck =
-        "(([DocumentNumber] IS NULL AND [DocumentDate] IS NULL) OR (LEN([DocumentNumber]) > 0 AND [DocumentDate] IS NOT NULL)) "
-        + "AND ([WeighingTicketNumber] IS NULL OR LEN([WeighingTicketNumber]) > 0)";
+        "LEN([DocumentNumber]) > 0 AND LEN([WeighingTicketNumber]) > 0";
 
     private void ConfigureStockScraps(ModelBuilder modelBuilder)
     {

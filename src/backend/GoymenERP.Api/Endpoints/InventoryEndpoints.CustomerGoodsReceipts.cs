@@ -134,6 +134,70 @@ public static partial class InventoryEndpoints
             .ProducesErpServiceUnavailable(CustomerReceiptCodes(InventoryCustomerGoodsReceiptHttpCodesV1.Status503Codes))
             .ProducesErpAuthenticatedProblems();
 
+        endpoints.MapPost(InventoryCustomerGoodsReceiptApiV1.ArrivalsPath, async (HttpContext context,
+                IInventoryCustomerGoodsReceiptServiceV1 receipts, IOrganizationLocationDisplayReaderV1 locations, ICurrentUser user,
+                ICorrelationContext correlation, CancellationToken cancellationToken) =>
+            {
+                SetPrivateNoStore(context.Response);
+                var read = await ReadCustomerReceiptBodyAsync<RecordInventoryCustomerGoodsArrivalV1>(context, correlation, cancellationToken);
+                if (read.Problem is not null) return read.Problem;
+                try
+                {
+                    var result = await receipts.RecordArrivalAsync(read.Request!, StockCountTransport(user, correlation, read.Key,
+                        ErpPermissions.InventoryCustomerGoodsReceiptRecord), cancellationToken);
+                    if (result.IsReplay) ApplyReplayHeaders(context, result.OriginalCorrelationId);
+                    var named = await WithLocationsAsync(result.Arrival.CompanyId, [result.Arrival], locations, cancellationToken);
+                    return Results.Json(named[0], StockCountJson,
+                        statusCode: result.IsReplay ? StatusCodes.Status200OK : StatusCodes.Status201Created);
+                }
+                catch (InventoryCustomerGoodsReceiptException exception)
+                {
+                    return CustomerReceiptProblem(exception, correlation, InventoryCustomerGoodsReceiptHttpCodesV1.RecordArrival409Codes);
+                }
+            })
+            .WithName(InventoryCustomerGoodsReceiptApiV1.RecordArrivalOperationId)
+            .WithTags("Inventory")
+            .WithMetadata(new PrivateNoStoreOnAuthorizationFailureMetadata())
+            .RequireCompanyContext()
+            .RequireAuthorization(ErpPermissions.InventoryCustomerGoodsReceiptRecord)
+            .WithIdempotencyContract(StatusCodes.Status200OK)
+            .Accepts<RecordInventoryCustomerGoodsArrivalV1>("application/json")
+            .Produces<InventoryCustomerGoodsArrivalViewV1>(StatusCodes.Status201Created)
+            .Produces<InventoryCustomerGoodsArrivalViewV1>(StatusCodes.Status200OK)
+            .ProducesErpBadRequest(CustomerReceiptCodes(InventoryCustomerGoodsReceiptHttpCodesV1.RecordArrival400Codes))
+            .ProducesErpUnsupportedMediaType()
+            .ProducesErpConflict(CustomerReceiptCodes(InventoryCustomerGoodsReceiptHttpCodesV1.RecordArrival409Codes))
+            .ProducesErpUnprocessableEntity(CustomerReceiptCodes(InventoryCustomerGoodsReceiptHttpCodesV1.RecordArrival422Codes))
+            .ProducesErpServiceUnavailable(CustomerReceiptCodes(InventoryCustomerGoodsReceiptHttpCodesV1.Status503Codes))
+            .ProducesErpAuthenticatedProblems();
+
+        endpoints.MapGet(InventoryCustomerGoodsReceiptApiV1.ArrivalsPath, async (HttpContext context,
+                IInventoryCustomerGoodsReceiptServiceV1 receipts, IOrganizationLocationDisplayReaderV1 locations,
+                ICorrelationContext correlation, CancellationToken cancellationToken) =>
+            {
+                SetPrivateNoStore(context.Response);
+                try
+                {
+                    var list = await receipts.ListArrivalsAsync(cancellationToken);
+                    return Results.Json(list with
+                    {
+                        Items = await WithLocationsAsync(list.CompanyId, list.Items, locations, cancellationToken),
+                    }, StockCountJson);
+                }
+                catch (InventoryCustomerGoodsReceiptException exception)
+                {
+                    return CustomerReceiptProblem(exception, correlation, NoCustomerReceiptConflict);
+                }
+            })
+            .WithName(InventoryCustomerGoodsReceiptApiV1.ListArrivalsOperationId)
+            .WithTags("Inventory")
+            .WithMetadata(new PrivateNoStoreOnAuthorizationFailureMetadata())
+            .RequireCompanyContext()
+            .RequireAuthorization(ErpPermissions.InventoryLabelsRead, ErpPermissions.InventoryBalancesRead)
+            .Produces<InventoryCustomerGoodsArrivalListV1>()
+            .ProducesErpServiceUnavailable(CustomerReceiptCodes(InventoryCustomerGoodsReceiptHttpCodesV1.Status503Codes))
+            .ProducesErpAuthenticatedProblems();
+
         InventoryReferenceEndpoints.MapCustomerReceiptReferenceEndpoints(endpoints);
     }
 
@@ -188,6 +252,25 @@ public static partial class InventoryEndpoints
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             return receipt;
+        }
+    }
+
+    /// <summary>The waiting places by name, with the same rule: an unreadable name stays null.</summary>
+    private static async Task<IReadOnlyList<InventoryCustomerGoodsArrivalViewV1>> WithLocationsAsync(Guid companyId,
+        IReadOnlyList<InventoryCustomerGoodsArrivalViewV1> arrivals, IOrganizationLocationDisplayReaderV1 locations,
+        CancellationToken cancellationToken)
+    {
+        if (arrivals.Count == 0) return arrivals;
+        try
+        {
+            var named = (await locations.ReadAsync(companyId, [.. arrivals.Select(item => item.LocationId).Distinct()], cancellationToken))
+                .ToDictionary(item => item.LocationId);
+            return [.. arrivals.Select(item => named.TryGetValue(item.LocationId, out var location)
+                ? item with { LocationCode = location.LocationCode, LocationName = location.LocationName } : item)];
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            return arrivals;
         }
     }
 

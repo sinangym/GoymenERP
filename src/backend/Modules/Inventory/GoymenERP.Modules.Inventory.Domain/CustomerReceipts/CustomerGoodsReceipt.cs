@@ -7,48 +7,31 @@ using GoymenERP.Modules.Inventory.Domain.Stock;
 namespace GoymenERP.Modules.Inventory.Domain.CustomerReceipts;
 
 /// <summary>
-/// The one place that says which papers a customer goods receipt needs. <see cref="Default"/> asks for the customer's
-/// dispatch/document number with its date and for the weighing ticket. Whether a receipt may be recorded without one of
-/// them is an open business question (Q-20261222-11); relaxing it is a change here only: the stored columns are nullable.
-/// </summary>
-public sealed record CustomerGoodsReceiptEvidenceRule(bool DocumentRequired, bool WeighingRequired)
-{
-    public static CustomerGoodsReceiptEvidenceRule Default { get; } = new(DocumentRequired: true, WeighingRequired: true);
-}
-
-/// <summary>
-/// The papers the goods came with. A document is a number and its date together; a missing paper is null, never a
-/// placeholder text. The weighed kilograms themselves are on the lines and are always required.
+/// The papers a customer goods receipt needs (Q-20261222-11 = A, user decision of 22 December 2026): the customer's dispatch
+/// document as a number with its date, and the weighing ticket, both together. Goods without one of them are not stock; they
+/// wait on a <see cref="CustomerGoodsArrival"/>. The weighed kilograms themselves are on the lines.
 /// </summary>
 public sealed record CustomerGoodsReceiptEvidence
 {
     public const int MaximumReferenceLength = 64;
 
-    public CustomerGoodsReceiptEvidence(string? documentNumber, DateOnly? documentDate, string? weighingTicketNumber,
-        CustomerGoodsReceiptEvidenceRule? rule = null)
+    public CustomerGoodsReceiptEvidence(string? documentNumber, DateOnly? documentDate, string? weighingTicketNumber)
     {
-        var applied = rule ?? CustomerGoodsReceiptEvidenceRule.Default;
-        DocumentNumber = Reference(documentNumber);
-        DocumentDate = documentDate == default(DateOnly) ? null : documentDate;
-        WeighingTicketNumber = Reference(weighingTicketNumber);
-        if ((DocumentNumber is null) != (DocumentDate is null) || (applied.DocumentRequired && DocumentNumber is null))
-        {
-            throw new InventoryRuleException(InventoryRuleCodes.CustomerReceiptDocumentRequired,
+        DocumentNumber = Reference(documentNumber) is { } number && documentDate is { } date && date != default
+            ? number
+            : throw new InventoryRuleException(InventoryRuleCodes.CustomerReceiptDocumentRequired,
                 "Müşterinin irsaliye/belge numarası ve tarihi birlikte zorunludur.");
-        }
-
-        if (applied.WeighingRequired && WeighingTicketNumber is null)
-        {
-            throw new InventoryRuleException(InventoryRuleCodes.CustomerReceiptWeighingRequired,
+        DocumentDate = documentDate.Value;
+        WeighingTicketNumber = Reference(weighingTicketNumber)
+            ?? throw new InventoryRuleException(InventoryRuleCodes.CustomerReceiptWeighingRequired,
                 "Tartı fişi numarası zorunludur.");
-        }
     }
 
-    public string? DocumentNumber { get; }
+    public string DocumentNumber { get; }
 
-    public DateOnly? DocumentDate { get; }
+    public DateOnly DocumentDate { get; }
 
-    public string? WeighingTicketNumber { get; }
+    public string WeighingTicketNumber { get; }
 
     private static string? Reference(string? value)
     {
@@ -86,7 +69,7 @@ public sealed class CustomerGoodsReceipt
     private readonly CustomerGoodsReceiptLine[] lines;
 
     public CustomerGoodsReceipt(Guid id, Guid companyId, Guid ownerPartyId, Guid locationId, DateOnly receivedOn,
-        CustomerGoodsReceiptEvidence evidence, string? note, IEnumerable<CustomerGoodsReceiptLine> lines)
+        CustomerGoodsReceiptEvidence evidence, string? note, IEnumerable<CustomerGoodsReceiptLine> lines, Guid? arrivalId = null)
     {
         Id = StockIds.Require(id, "Müşteri malı kabulü");
         CompanyId = StockIds.Require(companyId, "Kabulün şirketi");
@@ -101,6 +84,7 @@ public sealed class CustomerGoodsReceipt
             throw Invalid("Not en fazla 1000 karakterdir.");
         }
 
+        ArrivalId = arrivalId is { } arrival ? StockIds.Require(arrival, "Bekleme kaydı") : null;
         ArgumentNullException.ThrowIfNull(lines);
         this.lines = [.. lines];
         Validate();
@@ -119,6 +103,9 @@ public sealed class CustomerGoodsReceipt
     public CustomerGoodsReceiptEvidence Evidence { get; }
 
     public string? Note { get; }
+
+    /// <summary>The waiting record this receipt completes, or null when the goods arrived with both papers.</summary>
+    public Guid? ArrivalId { get; }
 
     public IReadOnlyList<CustomerGoodsReceiptLine> Lines => lines;
 

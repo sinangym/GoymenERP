@@ -1038,12 +1038,19 @@ records the document and one label per weighed piece in one transaction. Every p
 the company as keeper by an ordinary `Receipt` movement, so it never enters the company's stock value, a company sale refuses
 it and a subcontract order takes only the same customer's piece (existing ownership guards).
 
-- **Papers.** The customer's document number and date and the weighing ticket are mandatory by default. The rule stands only in
-  `CustomerGoodsReceiptEvidenceRule`; relaxing it waits for Q-20261222-11, the columns are nullable for that reason.
+- **Papers (Q-20261222-11 = A).** The customer's document number and date and the weighing ticket are mandatory together; the
+  columns are `NOT NULL`. Nothing relaxes it.
+- **Waiting goods.** Goods that arrive without one of them get only a waiting record: `POST …/customer-goods-receipts/arrivals`
+  (arrival time, temporary reference unique in the company, customer, missing paper, responsible person, waiting place; the
+  declared kg is the customer's word). It writes no lot, label, movement, balance, allocation, cost or finance row and permits no
+  dispatch without papers. `GET …/arrivals` lists the goods that still wait. A receipt with `arrivalId` completes one record: the
+  unique index on `(CompanyId, ArrivalId)` allows one receipt, the foreign key allows only the same customer. If that receipt is
+  undone the record stays completed; the goods are then received by a new receipt without `arrivalId`. A waiting record cannot be
+  closed in another way yet (goods that leave again stay listed).
 - **Undo.** `POST …/{receiptId}/lines/{lineId}/reversal` writes one movement of kind 18. The whole piece must still stand free,
   unallocated and unchanged where it was received; otherwise 409 and nothing is written.
 - **Permissions** (registered, company-wide, not Critical, not granted): `inventory.customer-goods-receipt.record`,
   `inventory.customer-goods-receipt.reverse`. Lists and details use `inventory.labels.read` + `inventory.balances.read`. The record
   form also reads the customer list (`counterparty.parties.read`).
-- **Migration** `20261222140154_AddCustomerGoodsReceipts`: three tables and `CK_Movements_Kind` 1–18. `Down` refuses with 52633
-  while a receipt or a movement of kind 17 or 18 exists (forward fix).
+- **Migration** `20261222143321_AddCustomerGoodsReceipts`: four tables and `CK_Movements_Kind` 1–18. `Down` refuses with 52633
+  while a waiting record, a receipt or a movement of kind 17 or 18 exists (forward fix).

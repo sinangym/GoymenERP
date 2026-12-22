@@ -193,6 +193,126 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             new(version, "Yanlış müşteri"), CustomerReceiptMetadata(run, "own-undo")));
     }
 
+    /// <summary>
+    /// Q-20261222-11 = A. Acceptance example: 5,000 kg declared, the dispatch document missing. While the goods wait there is no
+    /// label, movement, balance or cost row. With both papers the same arrival is received once (4,980 kg weighed), in the
+    /// customer's name; the same key answers the same receipt and a second receipt of the arrival is refused.
+    /// </summary>
+    [SqlServerFact]
+    public async Task Customer_goods_without_papers_only_wait_and_are_received_once_when_the_papers_are_complete()
+    {
+        await using var run = await Run.StartAsync();
+        var location = await run.LocationOfAsync(CompanyA);
+        await using var scope = run.Store(CompanyA);
+        var service = CustomerReceipts(run, scope, location);
+        var receipt = CustomerReceipt(location, "SYN-WAIT-1");
+        var request = new RecordInventoryCustomerGoodsArrivalV1(Guid.NewGuid(), receipt.OwnerPartyId, receipt.OwnerCompanyAccountId,
+            location, DateTimeOffset.UtcNow.AddHours(-2), "GEC-1", DocumentMissing: true, WeighingMissing: false, "SENTETIK Sorumlu", "5000");
+
+        var waiting = await service.RecordArrivalAsync(request, CustomerReceiptMetadata(run, "wait-1"));
+        Assert.Equal((false, "5000", (Guid?)null), (waiting.IsReplay, waiting.Arrival.DeclaredKg, waiting.Arrival.ReceiptId));
+        Assert.True((await service.RecordArrivalAsync(request, CustomerReceiptMetadata(run, "wait-1"))).IsReplay);
+        await AssertReceiptRefusedAsync(409, Codes.ArrivalReferenceTaken, () => service.RecordArrivalAsync(
+            request with { ArrivalId = Guid.NewGuid() }, CustomerReceiptMetadata(run, "wait-2")));
+        await AssertReceiptRefusedAsync(400, Codes.ValidationFailed, () => service.RecordArrivalAsync(
+            request with { ArrivalId = Guid.NewGuid(), TemporaryReference = "GEC-2", ArrivedAtUtc = DateTimeOffset.UtcNow.AddHours(1) },
+            CustomerReceiptMetadata(run, "wait-3")));
+        Assert.Equal("GEC-1", Assert.Single((await service.ListArrivalsAsync()).Items).TemporaryReference);
+        foreach (var table in new[] { "Labels", "Lots", "Movements", "Balances", "Allocations", "AverageCostLedger",
+            "CurrencyAverageCostLedger", "PendingMovementCosts", "CustomerGoodsReceipts" })
+        {
+            Assert.Equal((table, 0), (table, await run.ScalarAsync<int>($"SELECT COUNT(*) FROM inventory.{table}")));
+        }
+
+        var complete = receipt with
+        {
+            ArrivalId = request.ArrivalId,
+            Lines = [receipt.Lines[0] with { QuantityKg = "4980" }],
+        };
+        await AssertReceiptRefusedAsync(400, InventoryRuleCodes.CustomerReceiptDocumentRequired, () => service.RecordAsync(
+            complete with { DocumentNumber = null, DocumentDate = null }, CustomerReceiptMetadata(run, "wait-4")));
+        await AssertReceiptRefusedAsync(409, Codes.ArrivalMismatch, () => service.RecordAsync(
+            complete with { OwnerPartyId = Guid.NewGuid() }, CustomerReceiptMetadata(run, "wait-5")));
+        Assert.Equal("4980", (await service.RecordAsync(complete, CustomerReceiptMetadata(run, "wait-6"))).Receipt.TotalKg);
+        Assert.True((await service.RecordAsync(complete, CustomerReceiptMetadata(run, "wait-6"))).IsReplay);
+        await AssertReceiptRefusedAsync(409, Codes.ArrivalAccepted, () => service.RecordAsync(complete with
+        {
+            ReceiptId = Guid.NewGuid(),
+            Lines = [complete.Lines[0] with { LabelCode = "SYN-WAIT-2" }],
+        }, CustomerReceiptMetadata(run, "wait-7")));
+
+        Assert.Empty((await service.ListArrivalsAsync()).Items);
+        Assert.Equal((1, 4980m), (await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.CustomerGoodsReceipts"),
+            await run.ScalarAsync<decimal>("SELECT SUM(QuantityKg) FROM inventory.Balances WHERE OwnerId = @o", ("@o", request.OwnerPartyId))));
+        await AssertNoCompanyCostAsync(run, request.OwnerPartyId);
+
+        await using var other = run.Store(CompanyB);
+        await AssertReceiptRefusedAsync(409, Codes.ArrivalMismatch, () => CustomerReceipts(run, other, location, company: CompanyB)
+            .RecordAsync(complete with { ReceiptId = Guid.NewGuid() }, CustomerReceiptMetadata(run, "wait-8")));
+    }
+
+    [SqlServerFact]
+    public async Task Customer_goods_arrival_race_with_two_keys_is_received_once()
+    {
+        await using var run = await Run.StartAsync();
+        var location = await run.LocationOfAsync(CompanyA);
+        var receipt = CustomerReceipt(location, "SYN-WAIT-R1");
+        var arrival = Guid.NewGuid();
+        await using (var scope = run.Store(CompanyA))
+        {
+            await CustomerReceipts(run, scope, location).RecordArrivalAsync(new(arrival, receipt.OwnerPartyId, receipt.OwnerCompanyAccountId,
+                location, DateTimeOffset.UtcNow.AddHours(-2), "GEC-R", false, true, "SENTETIK Sorumlu"), CustomerReceiptMetadata(run, "arrive"));
+        }
+
+        async Task<string> ReceiveAsync(string code)
+        {
+            await using var scope = run.Store(CompanyA);
+            try
+            {
+                await CustomerReceipts(run, scope, location).RecordAsync(receipt with
+                {
+                    ReceiptId = Guid.NewGuid(),
+                    ArrivalId = arrival,
+                    Lines = [receipt.Lines[0] with { LabelCode = code }],
+                }, CustomerReceiptMetadata(run, code));
+                return "received";
+            }
+            catch (InventoryCustomerGoodsReceiptException exception)
+            {
+                return exception.Code;
+            }
+        }
+
+        var results = await Task.WhenAll(Task.Run(() => ReceiveAsync("SYN-WAIT-R1")), Task.Run(() => ReceiveAsync("SYN-WAIT-R2")));
+        Assert.Equal([Codes.ArrivalAccepted, "received"], results.Order(StringComparer.Ordinal));
+        Assert.Equal((1, 1), (await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.CustomerGoodsReceipts"),
+            await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.Labels")));
+    }
+
+    /// <summary>1,000 kg of the company's own and 400 kg of a customer's are 1,000 kg of the company's free stock, not 1,400.</summary>
+    [SqlServerFact]
+    public async Task Customer_goods_never_add_to_the_free_stock_of_the_company()
+    {
+        await using var run = await Run.StartAsync();
+        var location = await run.LocationOfAsync(CompanyA);
+        await using var scope = run.Store(CompanyA);
+        var own = NewLabel(CompanyA, "SYN-OWN-1000");
+        await scope.Labels.SaveLabelAsync(own, Metadata(run));
+        await scope.Movements.RecordMovementAsync(Movement(CompanyA, StockMovementKind.Receipt,
+            In(new StockPosition(CompanyA, new(StockPartyKind.Company, CompanyA), new(StockPartyKind.Company, CompanyA), location, own,
+                BlockState.Free), 1000m)), Metadata(run));
+        var receipt = CustomerReceipt(location, "SYN-CUST-400");
+        await CustomerReceipts(run, scope, location).RecordAsync(receipt with { Lines = [receipt.Lines[0] with { QuantityKg = "400" }] },
+            CustomerReceiptMetadata(run, "own-and-customer"));
+
+        var company = new CompanyContext();
+        company.Set(CompanyA);
+        await using var db = run.Context(CompanyA);
+        var stock = await new InventoryProductPhysicalStockReadPort(db, company).ReadAsync(CompanyA, [Product]);
+        Assert.Equal(1400m, await run.ScalarAsync<decimal>("SELECT SUM(QuantityKg) FROM inventory.Balances WHERE ProductId = @p", ("@p", Product)));
+        Assert.Equal(1000m, Assert.Single(stock.PhysicalKgByProduct).Value);
+    }
+
     [SqlServerFact]
     public async Task The_customer_goods_receipt_migration_Down_passes_while_empty_and_refuses_while_a_receipt_exists()
     {

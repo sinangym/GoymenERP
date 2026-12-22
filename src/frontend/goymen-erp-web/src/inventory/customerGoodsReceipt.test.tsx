@@ -7,13 +7,15 @@ import {
   CUSTOMER_RECEIPT_RECORD_CAPABILITY,
   CUSTOMER_RECEIPT_REVERSE_CAPABILITY,
   CUSTOMER_RECEIPT_ROUTE,
+  customerArrivalReceiptPath,
   customerReceiptPath,
   INVENTORY_STOCK_POSITIONS_CAPABILITY,
 } from './capabilities'
+import { CustomerGoodsArrivalPage } from './CustomerGoodsArrivalPage'
 import { CustomerGoodsReceiptCreatePage } from './CustomerGoodsReceiptCreatePage'
 import { CustomerGoodsReceiptDetailPage } from './CustomerGoodsReceiptDetailPage'
 import { CustomerGoodsReceiptListPage } from './CustomerGoodsReceiptListPage'
-import { decodeCustomerReceipt, decodeCustomerReceiptList, isCustomerReceiptRequest } from './customerGoodsReceiptContract'
+import { decodeCustomerArrivalList, decodeCustomerReceipt, decodeCustomerReceiptList, isCustomerReceiptRequest } from './customerGoodsReceiptContract'
 import { CUSTOMER_RECEIPT_TEXT as T } from './customerGoodsReceiptText'
 
 // SENTETIK data only.
@@ -50,6 +52,12 @@ const undone = { ...receipt, lines: [{ ...line, reversal: { movementId: OTHER, r
 const summary = { receiptId: RECEIPT, ownerPartyId: OWNER, ownerCode: 'M-1', ownerName: 'SENTETIK Müşteri', receivedOn: '2026-12-22',
   documentNumber: 'IRS-1', lineCount: 2, reversedLineCount: 1, totalKg: '1250.5', recordedAtUtc: '2026-12-22T08:00:00+00:00' }
 
+const arrival = { arrivalId: OTHER, companyId: COMPANY, ownerPartyId: OWNER, ownerCompanyAccountId: ACCOUNT, ownerCode: 'M-1',
+  ownerName: 'SENTETIK Bekleyen', locationId: LOCATION, locationCode: 'A-01', locationName: 'Ana depo', arrivedAtUtc: '2026-12-22T08:00:00+00:00',
+  temporaryReference: 'GEC-1', documentMissing: true, weighingMissing: false, responsiblePerson: 'SENTETIK Sorumlu', declaredKg: '5000',
+  note: null, recordedAtUtc: '2026-12-22T08:05:00+00:00', receiptId: null }
+const waiting = (...items: object[]): Answer => ({ status: 200, body: { companyId: COMPANY, items, windowFull: false } })
+
 type Answer = { status: number; body?: unknown; headers?: Record<string, string> } | 'lost'
 let answers: Record<string, Answer[]>
 let sent: { path: string; key: string | null; body: Record<string, unknown> }[]
@@ -63,11 +71,13 @@ function mount(path: string) {
   render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[path]}><Routes>
     <Route path={CUSTOMER_RECEIPT_ROUTE.list} element={<CustomerGoodsReceiptListPage />} />
     <Route path={CUSTOMER_RECEIPT_ROUTE.create} element={<CustomerGoodsReceiptCreatePage />} />
+    <Route path={CUSTOMER_RECEIPT_ROUTE.arrival} element={<CustomerGoodsArrivalPage />} />
     <Route path={CUSTOMER_RECEIPT_ROUTE.detail} element={<CustomerGoodsReceiptDetailPage />} />
   </Routes></MemoryRouter></QueryClientProvider>)
 }
 
 const ROOT = '/api/v1/inventory/customer-goods-receipts'
+const ARRIVALS = `${ROOT}/arrivals`
 beforeEach(() => {
   sessionStorage.clear()
   context.report.mockReset()
@@ -85,6 +95,7 @@ beforeEach(() => {
     return new Response(JSON.stringify(next.body ?? {}), { status: next.status, headers: next.headers })
   }))
   answer('GET', ROOT, { status: 200, body: { companyId: COMPANY, items: [summary], windowFull: false } })
+  answer('GET', ARRIVALS, waiting())
   answer('GET', `${ROOT}/${RECEIPT}`, { status: 200, body: receipt })
   answer('GET', `${ROOT}/references/locations`, { status: 200, body: { items: [{ locationId: LOCATION, locationCode: 'A-01',
     locationName: 'Ana depo', siteId: OTHER, siteCode: 'T-1', siteName: 'Merkez' }], searchWindowFull: false } })
@@ -209,6 +220,74 @@ describe('customer goods receipt form', () => {
   it('is closed without the record grant', () => {
     context.capabilities = []
     mount(CUSTOMER_RECEIPT_ROUTE.create)
+    expect(screen.queryByRole('button', { name: T.save })).toBeNull()
+  })
+})
+
+describe('customer goods waiting for their papers', () => {
+  async function wait(user: ReturnType<typeof userEvent.setup>, missing = true) {
+    await user.click(screen.getByRole('button', { name: T.owner }))
+    await user.type(screen.getByLabelText(T.arrivedAt), '2020-01-02T08:30')
+    await user.type(screen.getByLabelText(T.temporaryReference), 'GEC-1')
+    if (missing) await user.click(screen.getByLabelText(T.documentMissing))
+    await user.type(screen.getByLabelText(T.responsible), 'SENTETIK Sorumlu')
+    await user.click(screen.getByRole('button', { name: T.locationFetch }))
+    await screen.findByRole('option', { name: /Ana depo/ })
+    await user.selectOptions(screen.getByLabelText(T.waitingPlace), LOCATION)
+    await user.type(screen.getByLabelText(T.declaredKg), '5000')
+    await user.click(screen.getByRole('button', { name: T.saveArrival }))
+  }
+
+  it('refuses a waiting row that misses nothing or was already received', () => {
+    const list = (row: object) => decodeCustomerArrivalList({ companyId: COMPANY, windowFull: false, items: [row] })
+    expect(list(arrival)).not.toBeNull()
+    expect(list({ ...arrival, documentMissing: false })).toBeNull()
+    expect(list({ ...arrival, receiptId: RECEIPT })).toBeNull()
+  })
+
+  it('lists them apart from the receipts and links each to its receipt form', async () => {
+    answer('GET', ARRIVALS, waiting(arrival))
+    mount(CUSTOMER_RECEIPT_ROUTE.list)
+    const row = (await screen.findByText('SENTETIK Bekleyen')).closest('tr')!
+    expect(within(row).getByText('Belge')).toBeTruthy()
+    expect(within(row).getByRole('link', { name: T.acceptOf('GEC-1') }).getAttribute('href')).toBe(customerArrivalReceiptPath(OTHER))
+    expect(screen.getByText(T.waitingIntro)).toBeTruthy()
+  })
+
+  it('records the arrival with what is missing and resends a lost answer unchanged', async () => {
+    answer('POST', ARRIVALS, 'lost', { status: 200, get body() { return { ...arrival, arrivalId: sent.at(-1)!.body.arrivalId } },
+      headers: { 'Idempotency-Replayed': 'true', 'Idempotency-Original-Correlation-Id': 'corr' } })
+    mount(CUSTOMER_RECEIPT_ROUTE.arrival)
+    const user = userEvent.setup()
+    await wait(user)
+    await user.click(await screen.findByRole('button', { name: T.resend }))
+    await screen.findByText(T.arrivalRecorded)
+    expect(sent[1]).toEqual(sent[0])
+    expect(sent[0].body).toMatchObject({ ownerPartyId: OWNER, locationId: LOCATION, temporaryReference: 'GEC-1', documentMissing: true,
+      weighingMissing: false, responsiblePerson: 'SENTETIK Sorumlu', declaredKg: '5000', arrivedAtUtc: new Date('2020-01-02T08:30').toISOString() })
+    expect(sessionStorage.length).toBe(0)
+  })
+
+  it('is not sent while nothing is marked missing', async () => {
+    mount(CUSTOMER_RECEIPT_ROUTE.arrival)
+    await wait(userEvent.setup(), false)
+    expect(screen.getByRole('alert').textContent).toBe(T.arrivalRequired)
+    expect(sent).toHaveLength(0)
+  })
+
+  it('receives the waiting goods for their own customer and names the record', async () => {
+    answer('GET', ARRIVALS, waiting(arrival))
+    answer('POST', ROOT, stored(201))
+    mount(customerArrivalReceiptPath(OTHER))
+    await screen.findByText(T.completing('GEC-1', 'Belge'))
+    await fill(userEvent.setup())
+    await waitFor(() => expect(sent).toHaveLength(1))
+    expect(sent[0].body).toMatchObject({ arrivalId: OTHER, ownerPartyId: OWNER, ownerCompanyAccountId: ACCOUNT })
+  })
+
+  it('offers no form for goods that no longer wait', async () => {
+    mount(customerArrivalReceiptPath(OTHER))
+    await screen.findByText(T.arrivalGone)
     expect(screen.queryByRole('button', { name: T.save })).toBeNull()
   })
 })

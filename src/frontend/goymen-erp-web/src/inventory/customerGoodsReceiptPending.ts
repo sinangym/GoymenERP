@@ -1,5 +1,5 @@
 import { isReferenceId, isVersionString } from '../sales/wirePrimitives'
-import { isCustomerReceiptRequest, type CustomerReceiptRequest } from './customerGoodsReceiptContract'
+import { isCustomerArrivalRequest, isCustomerReceiptRequest, type CustomerArrivalRequest, type CustomerReceiptRequest } from './customerGoodsReceiptContract'
 import type { ReverseReceiptLineRequest } from './customerGoodsReceiptApi'
 
 /**
@@ -13,6 +13,10 @@ export interface PendingAttempt<T> {
 
 export function receiptPendingKey(sessionEpoch: number, actorId: string, companyId: string): string {
   return `goymen.inventory.customer-receipt.record.v1:${sessionEpoch}:${actorId}:${companyId}`
+}
+
+export function arrivalPendingKey(sessionEpoch: number, actorId: string, companyId: string): string {
+  return `goymen.inventory.customer-arrival.record.v1:${sessionEpoch}:${actorId}:${companyId}`
 }
 
 export function undoPendingKey(sessionEpoch: number, actorId: string, companyId: string, lineId: string): string {
@@ -38,6 +42,7 @@ function recall<T>(key: string, valid: (value: unknown) => value is T): PendingA
 }
 
 export const recallReceipt = (key: string): PendingAttempt<CustomerReceiptRequest> | null => recall(key, isCustomerReceiptRequest)
+export const recallArrival = (key: string): PendingAttempt<CustomerArrivalRequest> | null => recall(key, isCustomerArrivalRequest)
 export const recallUndo = (key: string): PendingAttempt<ReverseReceiptLineRequest> | null => recall(key, isReverseRequest)
 
 export function keepAttempt(key: string, attempt: PendingAttempt<unknown>): void {

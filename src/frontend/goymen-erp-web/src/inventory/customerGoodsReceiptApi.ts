@@ -7,14 +7,20 @@ import {
   type ProductStockCandidates,
 } from './contract'
 import {
+  decodeCustomerArrival,
+  decodeCustomerArrivalList,
   decodeCustomerReceipt,
   decodeCustomerReceiptList,
+  type CustomerArrival,
+  type CustomerArrivalList,
+  type CustomerArrivalRequest,
   type CustomerReceipt,
   type CustomerReceiptList,
   type CustomerReceiptRequest,
 } from './customerGoodsReceiptContract'
 
 export const CUSTOMER_RECEIPTS_PATH = `${API_BASE}/inventory/customer-goods-receipts`
+export const CUSTOMER_ARRIVALS_PATH = `${CUSTOMER_RECEIPTS_PATH}/arrivals`
 const CANDIDATE_LIMIT = '25'
 
 async function read<T>(path: string, companyId: string, decode: (body: unknown) => T | null, signal?: AbortSignal): Promise<ViewOutcome<T>> {
@@ -44,6 +50,13 @@ export function fetchCustomerReceipt(companyId: string, receiptId: string, signa
   }, signal)
 }
 
+export function fetchCustomerArrivals(companyId: string, signal?: AbortSignal): Promise<ViewOutcome<CustomerArrivalList>> {
+  return read(CUSTOMER_ARRIVALS_PATH, companyId, (body) => {
+    const list = decodeCustomerArrivalList(body)
+    return list?.companyId === companyId && list.items.every((item) => item.companyId === companyId) ? list : null
+  }, signal)
+}
+
 export function fetchReceiptProducts(companyId: string, effectiveOn: string, q: string, signal?: AbortSignal): Promise<ViewOutcome<ProductStockCandidates>> {
   const query = new URLSearchParams({ effectiveOn, limit: CANDIDATE_LIMIT, ...(q.trim() === '' ? {} : { q: q.trim() }) })
   return read(`${CUSTOMER_RECEIPTS_PATH}/references/products?${query}`, companyId, decodeProductStockCandidates, signal)
@@ -54,10 +67,12 @@ export function fetchReceiptLocations(companyId: string, q: string, signal?: Abo
   return read(`${CUSTOMER_RECEIPTS_PATH}/references/locations?${query}`, companyId, decodeOrganizationLocationCandidates, signal)
 }
 
-export type CustomerReceiptOutcome =
-  | { readonly type: 'applied'; readonly receipt: CustomerReceipt; readonly replayed: boolean }
+export type CustomerCommandOutcome<T> =
+  | { readonly type: 'applied'; readonly receipt: T; readonly replayed: boolean }
   | { readonly type: 'failed'; readonly status: number; readonly code: string | null; readonly lines: readonly number[] }
   | { readonly type: 'unknown' }
+
+export type CustomerReceiptOutcome = CustomerCommandOutcome<CustomerReceipt>
 
 /** The form lines the server's refusal names (`lines[2].quantityKg` → 2), for a message next to what must be corrected. */
 function refusedLines(body: unknown): readonly number[] {
@@ -71,8 +86,8 @@ function refusedLines(body: unknown): readonly number[] {
   return [...new Set(indexes)]
 }
 
-async function command(path: string, companyId: string, key: string, payload: unknown,
-  describes: (receipt: CustomerReceipt) => boolean): Promise<CustomerReceiptOutcome> {
+async function command<T extends { readonly companyId: string }>(path: string, companyId: string, key: string, payload: unknown,
+  decode: (body: unknown) => T | null, describes: (receipt: T) => boolean): Promise<CustomerCommandOutcome<T>> {
   let response: Response
   try {
     response = await fetch(path, {
@@ -85,7 +100,7 @@ async function command(path: string, companyId: string, key: string, payload: un
   }
   const body: unknown = await response.json().catch(() => null)
   if (response.status === 200 || response.status === 201) {
-    const receipt = decodeCustomerReceipt(body)
+    const receipt = decode(body)
     const replayed = response.status === 200
     const header = response.headers.get('Idempotency-Replayed')?.trim().toLowerCase() ?? null
     const original = response.headers.get('Idempotency-Original-Correlation-Id')
@@ -101,8 +116,13 @@ async function command(path: string, companyId: string, key: string, payload: un
 }
 
 export function recordCustomerReceipt(request: CustomerReceiptRequest, companyId: string, key: string): Promise<CustomerReceiptOutcome> {
-  return command(CUSTOMER_RECEIPTS_PATH, companyId, key, request, (receipt) => receipt.receiptId === request.receiptId
+  return command(CUSTOMER_RECEIPTS_PATH, companyId, key, request, decodeCustomerReceipt, (receipt) => receipt.receiptId === request.receiptId
     && receipt.ownerPartyId === request.ownerPartyId && receipt.lines.length === request.lines.length)
+}
+
+export function recordCustomerArrival(request: CustomerArrivalRequest, companyId: string, key: string): Promise<CustomerCommandOutcome<CustomerArrival>> {
+  return command(CUSTOMER_ARRIVALS_PATH, companyId, key, request, decodeCustomerArrival, (arrival) => arrival.arrivalId === request.arrivalId
+    && arrival.ownerPartyId === request.ownerPartyId && arrival.temporaryReference === request.temporaryReference)
 }
 
 export interface ReverseReceiptLineRequest {
@@ -113,6 +133,6 @@ export interface ReverseReceiptLineRequest {
 export function reverseCustomerReceiptLine(receiptId: string, lineId: string, request: ReverseReceiptLineRequest,
   companyId: string, key: string): Promise<CustomerReceiptOutcome> {
   return command(`${CUSTOMER_RECEIPTS_PATH}/${encodeURIComponent(receiptId)}/lines/${encodeURIComponent(lineId)}/reversal`,
-    companyId, key, request, (receipt) => receipt.receiptId === receiptId
+    companyId, key, request, decodeCustomerReceipt, (receipt) => receipt.receiptId === receiptId
       && receipt.lines.some((line) => line.lineId === lineId && line.reversal !== null))
 }

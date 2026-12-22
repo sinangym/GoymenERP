@@ -10,6 +10,11 @@ Müşterinin fason işlem için getirdiği kendi malı Stok & Lojistik > Müşte
 müşterinin irsaliye numarası ve tarihi, kantar fişi numarası, lokasyon ve geliş tarihi yazılır; her parça için ürün, etiket
 kodu ve kantar kg'ı girilir. Kayıtla birlikte her parça kendi etiketiyle stoğa girer.
 
+İrsaliye ve doğrulanmış tartı birlikte olmadan mal stoğa alınmaz. Biri eksikse "Eksik gelen mal kaydet" ile bekleme kaydı
+açılır: geliş zamanı, geçici referans, müşteri, eksik olan, sorumlu ve bekleme yeri yazılır. Müşterinin söylediği kg yalnız
+bilgidir. Bekleyen malın stoğu, etiketi ve değeri yoktur; satılamaz, üretimde kullanılamaz ve belgesiz sevk edilemez. Eksik
+tamamlanınca listedeki "Kabul et" ile aynı mal bir kez kabul edilir.
+
 Mal müşterinindir: şirketin stok değerine girmez, satış siparişine ayrılamaz ve fason siparişte yalnız aynı müşterinin
 siparişi için seçilebilir. Basılan etikette mal sahibinin adı yazar.
 

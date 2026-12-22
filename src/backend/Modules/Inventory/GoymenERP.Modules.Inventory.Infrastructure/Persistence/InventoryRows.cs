@@ -566,9 +566,38 @@ internal sealed class CustomerGoodsReceiptRow : IInventoryTenantRow
     public string OwnerAccountVersion { get; set; } = string.Empty;
     public Guid LocationId { get; set; }
     public DateOnly ReceivedOn { get; set; }
-    public string? DocumentNumber { get; set; }
-    public DateOnly? DocumentDate { get; set; }
-    public string? WeighingTicketNumber { get; set; }
+    public string DocumentNumber { get; set; } = string.Empty;
+    public DateOnly DocumentDate { get; set; }
+    public string WeighingTicketNumber { get; set; } = string.Empty;
+    public string? Note { get; set; }
+    /// <summary>The waiting record this receipt completed; at most one receipt names it, for the same owner.</summary>
+    public Guid? ArrivalId { get; set; }
+    public string PayloadHash { get; set; } = string.Empty;
+    public DateTimeOffset RecordedAtUtc { get; set; }
+    public string RecordedBy { get; set; } = string.Empty;
+    public string CorrelationId { get; set; } = string.Empty;
+}
+
+/// <summary>
+/// Customer goods waiting for their document or weighing (Q-20261222-11 = A). Not stock: nothing but the receipt that completes
+/// it refers to this row. Whether it still waits is derived from that receipt. Append-only.
+/// </summary>
+internal sealed class CustomerGoodsArrivalRow : IInventoryTenantRow
+{
+    public Guid Id { get; set; }
+    public Guid CompanyId { get; set; }
+    public Guid OwnerPartyId { get; set; }
+    public Guid OwnerCompanyAccountId { get; set; }
+    public string OwnerPartyVersion { get; set; } = string.Empty;
+    public string OwnerAccountVersion { get; set; } = string.Empty;
+    public Guid LocationId { get; set; }
+    public DateTimeOffset ArrivedAtUtc { get; set; }
+    public string TemporaryReference { get; set; } = string.Empty;
+    public bool DocumentMissing { get; set; }
+    public bool WeighingMissing { get; set; }
+    public string ResponsiblePerson { get; set; } = string.Empty;
+    /// <summary>What the customer declared; never a stock quantity.</summary>
+    public decimal? DeclaredKg { get; set; }
     public string? Note { get; set; }
     public string PayloadHash { get; set; } = string.Empty;
     public DateTimeOffset RecordedAtUtc { get; set; }

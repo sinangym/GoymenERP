@@ -1,19 +1,20 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { useQuery } from '@tanstack/react-query'
+import { Link, useNavigate, useSearchParams } from 'react-router'
 import { PartyPicker, type PartyPickerChoice } from '../cari/PartyPicker'
 import { createRequestFence } from '../purchasing/requestFence'
 import { isDateOnly, parseQuantityInput } from '../sales/wirePrimitives'
 import { StateBlock } from '../shell/StateBlock'
 import { useShellState } from '../shell/shellContext'
 import { contextKey, contextKeyString, hasCapability } from '../shell/shellState'
-import type { ViewOutcome } from '../shell/uiState'
+import { classifyOutcome, type RemoteViewState, type ViewOutcome } from '../shell/uiState'
 import { useAuthBoundary } from '../shell/useAuthBoundary'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
 import { CUSTOMER_RECEIPT_RECORD_CAPABILITY, CUSTOMER_RECEIPT_ROUTE, customerReceiptPath } from './capabilities'
 import type { OrganizationLocationCandidate, ProductStockCandidate } from './contract'
-import { fetchReceiptLocations, fetchReceiptProducts, recordCustomerReceipt } from './customerGoodsReceiptApi'
-import type { CustomerReceiptLineRequest, CustomerReceiptRequest } from './customerGoodsReceiptContract'
+import { fetchCustomerArrivals, fetchReceiptLocations, fetchReceiptProducts, recordCustomerReceipt } from './customerGoodsReceiptApi'
+import type { CustomerArrival, CustomerArrivalList, CustomerReceiptLineRequest, CustomerReceiptRequest } from './customerGoodsReceiptContract'
 import { dropAttempt, keepAttempt, receiptPendingKey, recallReceipt, type PendingAttempt } from './customerGoodsReceiptPending'
 import { CUSTOMER_RECEIPT_TEXT as T, customerReceiptRefusal } from './customerGoodsReceiptText'
 import styles from './inventory.module.css'
@@ -37,6 +38,7 @@ const orNull = (value: string) => (value.trim() === '' ? null : value.trim())
 
 export function CustomerGoodsReceiptCreatePage() {
   const shell = useShellState()
+  const arrivalId = useSearchParams()[0].get('bekleme')
   const key = contextKey(shell)
   const context = shell.activeContext
   if (key === null || context?.scopeMode !== 'single' || context.companyId === null || !context.userId) {
@@ -45,18 +47,55 @@ export function CustomerGoodsReceiptCreatePage() {
   if (!hasCapability(shell, CUSTOMER_RECEIPT_RECORD_CAPABILITY)) {
     return <div className={styles.page}><StateBlock state={{ kind: 'forbidden' }} subject={T.subject} /></div>
   }
-  return <ReceiptForm key={`${contextKeyString(key)}::${shell.routeEntryGeneration}`} companyId={context.companyId}
-    pendingKey={receiptPendingKey(shell.sessionEpoch, context.userId, context.companyId)} />
+  const namespace = contextKeyString(key)
+  const form = { companyId: context.companyId, pendingKey: receiptPendingKey(shell.sessionEpoch, context.userId, context.companyId) }
+  const formKey = `${namespace}::${shell.routeEntryGeneration}::${arrivalId ?? ''}`
+  return arrivalId === null ? <ReceiptForm key={formKey} {...form} arrival={null} />
+    : <CompletingForm key={formKey} {...form} namespace={namespace} arrivalId={arrivalId} />
 }
 
-function ReceiptForm({ companyId, pendingKey }: { readonly companyId: string; readonly pendingKey: string }) {
+interface FormProps { readonly companyId: string; readonly pendingKey: string }
+
+/** The waiting record is read again before its goods are received; one that is no longer waiting offers no form. */
+function CompletingForm({ namespace, arrivalId, ...form }: FormProps & { readonly namespace: string; readonly arrivalId: string }) {
+  const shell = useShellState()
+  const boundary = useAuthBoundary()
+  // A receipt whose answer was lost took the record off the list: the form stays to resend it.
+  const [lost] = useState(() => recallReceipt(form.pendingKey) !== null)
+  const query = useQuery({
+    queryKey: ['inventory-customer-arrivals', namespace, shell.routeEntryGeneration],
+    enabled: !lost,
+    retry: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    queryFn: async ({ signal }) => {
+      const snapshot = boundary.capture()
+      const outcome = await fetchCustomerArrivals(form.companyId, signal)
+      if (outcome.type === 'http' && (outcome.status === 401 || outcome.status === 403)) boundary.report(outcome.status, snapshot)
+      return outcome
+    },
+  })
+  if (lost) return <ReceiptForm {...form} arrival={null} />
+  const state = (query.isPending ? { kind: 'initial-loading' }
+    : classifyOutcome(query.data ?? { type: 'malformed' })) as RemoteViewState<CustomerArrivalList>
+  if (state.kind !== 'ready') {
+    return <div className={styles.page}><StateBlock state={state} subject={T.arrivalSubject} onRetry={() => void query.refetch()} /></div>
+  }
+  const arrival = state.data.items.find((item) => item.arrivalId === arrivalId)
+  return arrival === undefined
+    ? <div className={styles.page}><p role="alert">{T.arrivalGone}</p><Link to={CUSTOMER_RECEIPT_ROUTE.list}>{T.back}</Link></div>
+    : <ReceiptForm {...form} arrival={arrival} />
+}
+
+function ReceiptForm({ companyId, pendingKey, arrival }: FormProps & { readonly arrival: CustomerArrival | null }) {
   const boundary = useAuthBoundary()
   const navigate = useNavigate()
   const [pending, setPending] = useState<PendingAttempt<CustomerReceiptRequest> | null>(() => recallReceipt(pendingKey))
   const [notice, setNotice] = useState<string | null>(() => (pending === null ? null : T.previousUnknown))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [owner, setOwner] = useState<PartyPickerChoice | null>(null)
+  const [owner, setOwner] = useState<PartyPickerChoice | null>(() => (arrival === null ? null
+    : { partyId: arrival.ownerPartyId, companyAccountId: arrival.ownerCompanyAccountId, label: arrival.ownerName ?? T.ownerUnnamed(arrival.ownerPartyId) }))
   const [receivedOn, setReceivedOn] = useState('')
   const [documentNumber, setDocumentNumber] = useState('')
   const [documentDate, setDocumentDate] = useState('')
@@ -138,7 +177,7 @@ function ReceiptForm({ companyId, pendingKey }: { readonly companyId: string; re
     }
     void send({ idempotencyKey: newId(), payload: { receiptId: newId(), ownerPartyId: owner.partyId, ownerCompanyAccountId: owner.companyAccountId,
       locationId, receivedOn, documentNumber: documentNumber.trim(), documentDate, weighingTicketNumber: weighingTicket.trim(),
-      note: orNull(note), lines: wire } }, false)
+      note: orNull(note), arrivalId: arrival?.arrivalId ?? null, lines: wire } }, false)
   }
 
   const change = (key: string, patch: Partial<DraftLine>) =>
@@ -147,13 +186,16 @@ function ReceiptForm({ companyId, pendingKey }: { readonly companyId: string; re
   const productItems = products.type === 'ready' ? products.items : []
   return <div className={styles.page}>
     <header className={styles.header}><h1>{T.createTitle}</h1><Link to={CUSTOMER_RECEIPT_ROUTE.list}>{T.back}</Link></header>
+    {arrival === null ? null : <section className={styles.warningCard}>
+      <p>{T.completing(arrival.temporaryReference, T.missingOf(arrival.documentMissing, arrival.weighingMissing))}</p>
+      {arrival.declaredKg === null ? null : <p>{T.completingDeclared(arrival.declaredKg)}</p>}</section>}
     {error === null ? null : <p role="alert" className={styles.error}>{error}</p>}
     {notice === null || pending === null ? null : <section className={styles.warningCard} role="alert"><p>{notice}</p>
       <div className={styles.actions}><Button type="button" variant="primary" onClick={() => void send(pending, true)}>{T.resend}</Button>
         <Link to={CUSTOMER_RECEIPT_ROUTE.list}>{T.close}</Link></div></section>}
     <form className={styles.form} onSubmit={submit} noValidate>
       <fieldset disabled={frozen}><legend>{T.source}</legend>
-        <PartyPicker companyId={companyId} value={owner} onChange={setOwner} label={T.owner} help={T.ownerHelp} disabled={frozen} knownLabel={owner?.label} />
+        <PartyPicker companyId={companyId} value={owner} onChange={setOwner} label={T.owner} help={T.ownerHelp} disabled={frozen || arrival !== null} knownLabel={owner?.label} />
         <Field label={T.receivedOn}>{(control) => <input {...control} type="date" value={receivedOn} onChange={(event) => {
           // A product is offered for the receipt day; another day asks again.
           productFence.current.invalidate(); setReceivedOn(event.target.value); setProducts({ type: 'idle' })

@@ -23,6 +23,7 @@ import {
   INVENTORY_FUTURE_ALLOCATION_ROUTE,
   INVENTORY_FUTURE_ALLOCATION_READ_CAPABILITY,
 } from './capabilities'
+import { CustomerGoodsArrivalPage } from './CustomerGoodsArrivalPage'
 import { CustomerGoodsReceiptCreatePage } from './CustomerGoodsReceiptCreatePage'
 import { CustomerGoodsReceiptDetailPage } from './CustomerGoodsReceiptDetailPage'
 import { CustomerGoodsReceiptListPage } from './CustomerGoodsReceiptListPage'
@@ -52,6 +53,8 @@ export const inventoryRoutes: RouteObject[] = [
     <CustomerGoodsReceiptListPage /></CapabilityRoute> },
   { path: CUSTOMER_RECEIPT_ROUTE.create.slice(1), element: <CapabilityRoute capability={CUSTOMER_RECEIPTS_CAPABILITY}>
     <CustomerGoodsReceiptCreatePage /></CapabilityRoute> },
+  { path: CUSTOMER_RECEIPT_ROUTE.arrival.slice(1), element: <CapabilityRoute capability={CUSTOMER_RECEIPTS_CAPABILITY}>
+    <CustomerGoodsArrivalPage /></CapabilityRoute> },
   { path: CUSTOMER_RECEIPT_ROUTE.detail.slice(1), element: <CapabilityRoute capability={CUSTOMER_RECEIPTS_CAPABILITY}>
     <CustomerGoodsReceiptDetailPage /></CapabilityRoute> },
   { path: INVENTORY_SUBCONTRACT_RELEASE_ROUTE.slice(1), element: <CapabilityRoute capability={INVENTORY_SUBCONTRACT_RELEASE_CAPABILITY}>

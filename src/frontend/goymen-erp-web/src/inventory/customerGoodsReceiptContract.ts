@@ -24,7 +24,40 @@ export interface CustomerReceiptRequest {
   readonly documentDate: string | null
   readonly weighingTicketNumber: string | null
   readonly note: string | null
+  /** The waiting record this receipt completes, or null. */
+  readonly arrivalId: string | null
   readonly lines: readonly CustomerReceiptLineRequest[]
+}
+
+export interface CustomerArrivalRequest {
+  readonly arrivalId: string
+  readonly ownerPartyId: string
+  readonly ownerCompanyAccountId: string
+  readonly locationId: string
+  readonly arrivedAtUtc: string
+  readonly temporaryReference: string
+  readonly documentMissing: boolean
+  readonly weighingMissing: boolean
+  readonly responsiblePerson: string
+  readonly declaredKg: string | null
+  readonly note: string | null
+}
+
+/** Goods waiting for their papers: not stock. `receiptId` is the one receipt that completed them. */
+export interface CustomerArrival extends CustomerArrivalRequest {
+  readonly companyId: string
+  readonly ownerCode: string | null
+  readonly ownerName: string | null
+  readonly locationCode: string | null
+  readonly locationName: string | null
+  readonly recordedAtUtc: string
+  readonly receiptId: string | null
+}
+
+export interface CustomerArrivalList {
+  readonly companyId: string
+  readonly items: readonly CustomerArrival[]
+  readonly windowFull: boolean
 }
 
 export interface CustomerReceiptReversal {
@@ -59,9 +92,9 @@ export interface CustomerReceipt {
   readonly locationCode: string | null
   readonly locationName: string | null
   readonly receivedOn: string
-  readonly documentNumber: string | null
-  readonly documentDate: string | null
-  readonly weighingTicketNumber: string | null
+  readonly documentNumber: string
+  readonly documentDate: string
+  readonly weighingTicketNumber: string
   readonly note: string | null
   readonly recordedAtUtc: string
   readonly totalKg: string
@@ -74,7 +107,7 @@ export interface CustomerReceiptSummary {
   readonly ownerCode: string | null
   readonly ownerName: string | null
   readonly receivedOn: string
-  readonly documentNumber: string | null
+  readonly documentNumber: string
   readonly lineCount: number
   readonly reversedLineCount: number
   readonly totalKg: string
@@ -115,14 +148,14 @@ const LINE = {
 const RECEIPT = {
   receiptId: isReferenceId, companyId: isReferenceId, ownerPartyId: isReferenceId, ownerCompanyAccountId: isReferenceId,
   ownerCode: optional(text), ownerName: optional(text), locationId: isReferenceId, locationCode: optional(text),
-  locationName: optional(text), receivedOn: isDateOnly, documentNumber: optional(text), documentDate: optional(isDateOnly),
-  weighingTicketNumber: optional(text), note: optional(text), recordedAtUtc: instant, totalKg: isPositiveDecimalString,
+  locationName: optional(text), receivedOn: isDateOnly, documentNumber: text, documentDate: isDateOnly,
+  weighingTicketNumber: text, note: optional(text), recordedAtUtc: instant, totalKg: isPositiveDecimalString,
   lines: (value: unknown) => Array.isArray(value) && value.length > 0 && value.every((line) => shaped(line, LINE) !== null)
     && new Set(value.map((line: { lineId: string }) => line.lineId)).size === value.length,
 }
 const SUMMARY = {
   receiptId: isReferenceId, ownerPartyId: isReferenceId, ownerCode: optional(text), ownerName: optional(text),
-  receivedOn: isDateOnly, documentNumber: optional(text), lineCount: pieces, reversedLineCount: count,
+  receivedOn: isDateOnly, documentNumber: text, lineCount: pieces, reversedLineCount: count,
   totalKg: isPositiveDecimalString, recordedAtUtc: instant,
 }
 const LIST = {
@@ -139,8 +172,39 @@ const REQUEST_LINE = {
 const REQUEST = {
   receiptId: isReferenceId, ownerPartyId: isReferenceId, ownerCompanyAccountId: isReferenceId, locationId: isReferenceId,
   receivedOn: isDateOnly, documentNumber: optional(text), documentDate: optional(isDateOnly),
-  weighingTicketNumber: optional(text), note: optional(text),
+  weighingTicketNumber: optional(text), note: optional(text), arrivalId: optional(isReferenceId),
   lines: (value: unknown) => Array.isArray(value) && value.length > 0 && value.every((line) => shaped(line, REQUEST_LINE) !== null),
+}
+
+const flag: Check = (value) => typeof value === 'boolean'
+const ARRIVAL_REQUEST = {
+  arrivalId: isReferenceId, ownerPartyId: isReferenceId, ownerCompanyAccountId: isReferenceId, locationId: isReferenceId,
+  arrivedAtUtc: instant, temporaryReference: text, documentMissing: flag, weighingMissing: flag, responsiblePerson: text,
+  declaredKg: optional(isPositiveDecimalString), note: optional(text),
+}
+const ARRIVAL = {
+  ...ARRIVAL_REQUEST, companyId: isReferenceId, ownerCode: optional(text), ownerName: optional(text), locationCode: optional(text),
+  locationName: optional(text), recordedAtUtc: instant, receiptId: optional(isReferenceId),
+}
+
+/** A record that misses no paper would not be waiting: malformed. */
+function arrivalLike(value: unknown, shape: Readonly<Record<string, Check>>): boolean {
+  const row = shaped(value, shape)
+  return row !== null && (row.documentMissing === true || row.weighingMissing === true)
+}
+
+export function decodeCustomerArrival(value: unknown): CustomerArrival | null {
+  return arrivalLike(value, ARRIVAL) ? value as CustomerArrival : null
+}
+
+/** The waiting list holds only goods that still wait. */
+export function decodeCustomerArrivalList(value: unknown): CustomerArrivalList | null {
+  return shaped(value, { companyId: isReferenceId, windowFull: flag, items: (items) => Array.isArray(items)
+    && items.every((item: unknown) => decodeCustomerArrival(item)?.receiptId === null) }) as unknown as CustomerArrivalList | null
+}
+
+export function isCustomerArrivalRequest(value: unknown): value is CustomerArrivalRequest {
+  return arrivalLike(value, ARRIVAL_REQUEST)
 }
 
 export function decodeCustomerReceipt(value: unknown): CustomerReceipt | null {

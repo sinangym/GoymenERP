@@ -74,24 +74,25 @@ public sealed class CustomerGoodsReceiptTests
     [InlineData("  ", "2026-12-20", "T-1", InventoryRuleCodes.CustomerReceiptDocumentRequired)]
     [InlineData("IRS-1", null, "T-1", InventoryRuleCodes.CustomerReceiptDocumentRequired)]
     [InlineData("IRS-1", "2026-12-20", null, InventoryRuleCodes.CustomerReceiptWeighingRequired)]
-    public void The_document_with_its_date_and_the_weighing_ticket_are_mandatory_by_default(string? number, string? date,
+    public void The_document_with_its_date_and_the_weighing_ticket_are_mandatory_together(string? number, string? date,
         string? ticket, string code)
     {
         var refusal = Assert.Throws<InventoryRuleException>(() => new CustomerGoodsReceiptEvidence(number, Date(date), ticket));
         Assert.Equal(code, refusal.Code);
     }
 
+    /// <summary>Q-20261222-11 = A: goods with both papers are received at once; a waiting record always names what is missing.</summary>
     [Fact]
-    public void One_rule_relaxes_the_evidence_and_a_half_given_document_stays_refused()
+    public void A_waiting_record_names_its_missing_paper_its_reference_and_its_responsible_person()
     {
-        var relaxed = new CustomerGoodsReceiptEvidenceRule(DocumentRequired: false, WeighingRequired: false);
+        var waiting = Arrival(documentMissing: true, weighingMissing: false);
 
-        var evidence = new CustomerGoodsReceiptEvidence(null, null, null, relaxed);
-
-        Assert.Equal((null, (DateOnly?)null, null), (evidence.DocumentNumber, evidence.DocumentDate, evidence.WeighingTicketNumber));
-        Assert.Throws<InventoryRuleException>(() => new CustomerGoodsReceiptEvidence("IRS-1", null, null, relaxed));
-        Assert.Equal((true, true), (CustomerGoodsReceiptEvidenceRule.Default.DocumentRequired,
-            CustomerGoodsReceiptEvidenceRule.Default.WeighingRequired));
+        Assert.Equal(("GEC-1", true, false, "SENTETIK Sorumlu", 5000m), (waiting.TemporaryReference, waiting.DocumentMissing,
+            waiting.WeighingMissing, waiting.ResponsiblePerson, waiting.DeclaredQuantity?.Value));
+        Assert.Throws<InventoryRuleException>(() => Arrival(documentMissing: false, weighingMissing: false));
+        Assert.Throws<InventoryRuleException>(() => Arrival(reference: " "));
+        Assert.Throws<InventoryRuleException>(() => Arrival(responsible: null));
+        Assert.Throws<InventoryRuleException>(() => Arrival(owner: CompanyA));
     }
 
     [Fact]
@@ -117,9 +118,16 @@ public sealed class CustomerGoodsReceiptTests
         Assert.Equal(["CompanyId", "LineId"], reversal.FindPrimaryKey()!.Properties.Select(property => property.Name));
         Assert.Contains(line.GetForeignKeys(), key => key.PrincipalEntityType.ClrType == typeof(MovementRow));
         Assert.Contains(reversal.GetForeignKeys(), key => key.PrincipalEntityType.ClrType == typeof(MovementRow));
-        // Q-20261222-11: the papers may be relaxed by the domain rule without a migration.
-        Assert.True(receipt.FindProperty(nameof(CustomerGoodsReceiptRow.DocumentNumber))!.IsNullable);
-        Assert.True(receipt.FindProperty(nameof(CustomerGoodsReceiptRow.WeighingTicketNumber))!.IsNullable);
+        // Q-20261222-11 = A: the schema itself holds no receipt without both papers, and one receipt per waiting record.
+        Assert.False(receipt.FindProperty(nameof(CustomerGoodsReceiptRow.DocumentNumber))!.IsNullable);
+        Assert.False(receipt.FindProperty(nameof(CustomerGoodsReceiptRow.DocumentDate))!.IsNullable);
+        Assert.False(receipt.FindProperty(nameof(CustomerGoodsReceiptRow.WeighingTicketNumber))!.IsNullable);
+        var completed = Assert.Single(receipt.GetIndexes(), index => index.Properties.Any(property => property.Name == "ArrivalId")
+            && index.Properties.All(property => property.Name != "OwnerPartyId"));
+        Assert.Equal((true, "[ArrivalId] IS NOT NULL"), (completed.IsUnique, completed.GetFilter()));
+        var arrival = model.FindEntityType(typeof(CustomerGoodsArrivalRow))!;
+        Assert.NotEmpty(arrival.GetDeclaredQueryFilters());
+        Assert.All(arrival.GetForeignKeys(), key => Assert.StartsWith("Organization", key.PrincipalEntityType.ClrType.Name, StringComparison.Ordinal));
         Assert.Equal(InventoryDbContext.CustomerGoodsReceiptEvidenceCheck,
             Assert.Single(receipt.GetCheckConstraints(), check => check.Name == "CK_CustomerGoodsReceipts_Evidence").Sql);
     }
@@ -131,11 +139,12 @@ public sealed class CustomerGoodsReceiptTests
 
         var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]).Sql;
         Assert.Contains("THROW 52633", guard, StringComparison.Ordinal);
+        Assert.Contains("[inventory].[CustomerGoodsArrivals]", guard, StringComparison.Ordinal);
         Assert.Contains("[inventory].[CustomerGoodsReceipts]", guard, StringComparison.Ordinal);
         Assert.Contains("[Kind] > 16", guard, StringComparison.Ordinal);
         Assert.Single(migration.DownOperations.OfType<SqlOperation>());
         Assert.Empty(migration.UpOperations.OfType<SqlOperation>());
-        Assert.Equal(["CustomerGoodsReceiptLines", "CustomerGoodsReceiptReversals", "CustomerGoodsReceipts"],
+        Assert.Equal(["CustomerGoodsArrivals", "CustomerGoodsReceiptLines", "CustomerGoodsReceiptReversals", "CustomerGoodsReceipts"],
             migration.UpOperations.OfType<CreateTableOperation>().Select(table => table.Name).Order(StringComparer.Ordinal));
     }
 
@@ -160,8 +169,18 @@ public sealed class CustomerGoodsReceiptTests
             Guid.NewGuid(), Guid.NewGuid(), new("1", "Yanlış kabul"), transport));
         var read = await Assert.ThrowsAsync<InventoryCustomerGoodsReceiptException>(() => service.ListAsync());
 
+        var wait = await Assert.ThrowsAsync<InventoryCustomerGoodsReceiptException>(() => service.RecordArrivalAsync(
+            new(Guid.NewGuid(), CustomerC, Guid.NewGuid(), Warehouse1, At, "GEC-1", true, false, "SENTETIK Sorumlu"), transport));
+        var waiting = await Assert.ThrowsAsync<InventoryCustomerGoodsReceiptException>(() => service.ListArrivalsAsync());
+
         Assert.Equal((status, status, status), (record.Status, undo.Status, read.Status));
+        Assert.Equal((status, status), (wait.Status, waiting.Status));
     }
+
+    private static CustomerGoodsArrival Arrival(bool documentMissing = true, bool weighingMissing = false, string? reference = " GEC-1 ",
+        string? responsible = "SENTETIK Sorumlu", Guid? owner = null) =>
+        new(Guid.NewGuid(), CompanyA, owner ?? CustomerC, Warehouse1, At, reference, documentMissing, weighingMissing, responsible,
+            Kilograms.Positive(5000m));
 
     private static CustomerGoodsReceipt Receipt(params CustomerGoodsReceiptLine[] lines) => Receipt(CustomerC, lines);
 

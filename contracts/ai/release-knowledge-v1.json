@@ -3,7 +3,7 @@
  "schema": "contracts/ai/release-knowledge-v1.schema.json",
  "generator": "tools/generate_ai_release_knowledge.py",
  "source_root": "docs/release-knowledge",
- "source_set_sha256": "0b349e7bc41f12c60f20bc140cbef3fe6f35940dba191dac2e6ee86e570b1749",
+ "source_set_sha256": "ab2b189f3356e8a5b450ab51e43bd83c4c5712848dfe42687fe41cb0b2420cd0",
  "sources": [
   {
    "path": "docs/release-knowledge/RK-AI-BELGEDEN-TASLAK-DIS-MODEL.md",
@@ -23,7 +23,7 @@
   },
   {
    "path": "docs/release-knowledge/RK-STOK-MUSTERI-MALI-KABULU.md",
-   "sha256": "5bae55362dfba2d68b1b12b95bc60acca61352d151387ed42fb2fbea060999a3"
+   "sha256": "e523d6eae237d8711e829ef93843258359011a03e897b43db8263ff3c0333181"
   },
   {
    "path": "docs/release-knowledge/RK-WORK-IS-KUTUSU.md",
@@ -78,7 +78,7 @@
   {
    "id": "RK-STOK-MUSTERI-MALI-KABULU",
    "title": "Müşteri malı kabulü",
-   "text": "Müşterinin fason işlem için getirdiği kendi malı Stok & Lojistik > Müşteri malı ekranından kabul edilir. Kabulde müşteri, müşterinin irsaliye numarası ve tarihi, kantar fişi numarası, lokasyon ve geliş tarihi yazılır; her parça için ürün, etiket kodu ve kantar kg'ı girilir. Kayıtla birlikte her parça kendi etiketiyle stoğa girer.\n\nMal müşterinindir: şirketin stok değerine girmez, satış siparişine ayrılamaz ve fason siparişte yalnız aynı müşterinin siparişi için seçilebilir. Basılan etikette mal sahibinin adı yazar.\n\nYanlış girilen parça, kabul ayrıntısındaki geri alma ile neden yazılarak stoktan çıkarılır; kayıt silinmez. Parça taşındıysa, bloke edildiyse, kullanıldıysa veya bir siparişe ayrıldıysa kabul geri alınamaz.\n\nKabul ve geri alma ayrı izinlerdir (inventory.customer-goods-receipt.record ve inventory.customer-goods-receipt.reverse).",
+   "text": "Müşterinin fason işlem için getirdiği kendi malı Stok & Lojistik > Müşteri malı ekranından kabul edilir. Kabulde müşteri, müşterinin irsaliye numarası ve tarihi, kantar fişi numarası, lokasyon ve geliş tarihi yazılır; her parça için ürün, etiket kodu ve kantar kg'ı girilir. Kayıtla birlikte her parça kendi etiketiyle stoğa girer.\n\nİrsaliye ve doğrulanmış tartı birlikte olmadan mal stoğa alınmaz. Biri eksikse \"Eksik gelen mal kaydet\" ile bekleme kaydı açılır: geliş zamanı, geçici referans, müşteri, eksik olan, sorumlu ve bekleme yeri yazılır. Müşterinin söylediği kg yalnız bilgidir. Bekleyen malın stoğu, etiketi ve değeri yoktur; satılamaz, üretimde kullanılamaz ve belgesiz sevk edilemez. Eksik tamamlanınca listedeki \"Kabul et\" ile aynı mal bir kez kabul edilir.\n\nMal müşterinindir: şirketin stok değerine girmez, satış siparişine ayrılamaz ve fason siparişte yalnız aynı müşterinin siparişi için seçilebilir. Basılan etikette mal sahibinin adı yazar.\n\nYanlış girilen parça, kabul ayrıntısındaki geri alma ile neden yazılarak stoktan çıkarılır; kayıt silinmez. Parça taşındıysa, bloke edildiyse, kullanıldıysa veya bir siparişe ayrıldıysa kabul geri alınamaz.\n\nKabul ve geri alma ayrı izinlerdir (inventory.customer-goods-receipt.record ve inventory.customer-goods-receipt.reverse).",
    "required_permissions": [
     "inventory.balances.read",
     "inventory.labels.read"
