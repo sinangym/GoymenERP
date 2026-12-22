@@ -3,7 +3,7 @@
  "schema": "contracts/ai/release-knowledge-v1.schema.json",
  "generator": "tools/generate_ai_release_knowledge.py",
  "source_root": "docs/release-knowledge",
- "source_set_sha256": "6cd1c1fda2b46e003b257e76250161cd82d7d732e6ffdf821733c23220ee5aa7",
+ "source_set_sha256": "cc3b4aac61a1b459c3f8cb4af5f20f5e7400a36faa1fb533527113005f91c6c9",
  "sources": [
   {
    "path": "docs/release-knowledge/RK-AI-BELGEDEN-TASLAK-DIS-MODEL.md",
@@ -30,6 +30,10 @@
    "sha256": "88cc8954de1236fe985a66c09ba4d10b5fbe1b922d221a23b4b06bf27a8e6521"
   },
   {
+   "path": "docs/release-knowledge/RK-SATINALMA-TALEP-KALAN-PAY.md",
+   "sha256": "89ae6df151382b9dc2eaf901d167f82858b3f91e42bda4cf1e0fe4e75383b4fc"
+  },
+  {
    "path": "docs/release-knowledge/RK-WORK-IS-KUTUSU.md",
    "sha256": "4c4596146da08538ebaf1e6db6aea4ddaac8c62742e7ba7b5dc17f10494875c5"
   },
@@ -42,11 +46,11 @@
  "mask_policy": "ai-d36-person-name-mask-at-generation@1",
  "cloud_eligibility_basis": "AI-D78, AI-D93, AI-D94: kişisel veri üretimde maskelenir; maskeli kayıt ve para tutarı içeren kayıt bulut adayıdır, kapalı veri türünün tanınan değeri dış çıkışta maskelenir; yalnız maskelenmemiş kişisel veri sinyali taşıyan kayıt yerel kalır; belge adı kullanılmaz",
  "statistics": {
-  "note_count": 5,
+  "note_count": 6,
   "excluded_count": 3,
   "masked_note_count": 0,
   "cloud_eligibility_counts": {
-   "bulut_uygun_aday": 5,
+   "bulut_uygun_aday": 6,
    "yerel_kalir": 0
   }
  },
@@ -127,6 +131,30 @@
    "source": {
     "path": "docs/release-knowledge/RK-SATINALMA-FAZLA-TESLIM.md",
     "line": 9
+   },
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal"
+  },
+  {
+   "id": "RK-SATINALMA-TALEP-KALAN-PAY",
+   "title": "Satın alma talebinin satırında kalan pay",
+   "text": "Bir talebin her satırı için istenen, siparişe bağlanan ve kalan miktar ile satıra bağlı siparişler okunur. Kalan miktar, istenen miktardan onaylı ve iptal edilmiş siparişlerin payı düşülerek bulunur; iptal edilen sipariş talebe miktar geri vermez. Taslak siparişteki miktar yalnız bilgi olarak gösterilir, kalanı azaltmaz.\n\nBu bir okumadır. Talep edilenden fazla sipariş, siparişin onayında ayrıca engellenir.",
+   "required_permissions": [
+    "purchasing.orders.read"
+   ],
+   "evidence": [
+    {
+     "path": "src/backend/GoymenERP.Api/Endpoints/PurchasingEndpoints.RequestSourcing.cs",
+     "token": "GetPurchaseRequestSourcingV1"
+    }
+   ],
+   "source": {
+    "path": "docs/release-knowledge/RK-SATINALMA-TALEP-KALAN-PAY.md",
+    "line": 8
    },
    "data_class_candidate": "kisisel_veri_isareti_yok",
    "personal_data_signals": [],

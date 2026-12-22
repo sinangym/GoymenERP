@@ -43,6 +43,7 @@ public static partial class PurchasingEndpoints
     public static IEndpointRouteBuilder MapPurchasingEndpoints(this IEndpointRouteBuilder endpoints)
     {
         MapRequests(endpoints);
+        MapRequestSourcing(endpoints);
         MapOrders(endpoints);
         MapSupplierConfirmations(endpoints);
         MapSupplierRevisions(endpoints);

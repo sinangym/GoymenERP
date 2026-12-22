@@ -7,3 +7,4 @@ uc-nokta,GET /api/v1/settings/goods-receipt-overdelivery-policy,RK-AYARLAR-FAZLA
 uc-nokta,POST /api/v1/settings/goods-receipt-overdelivery-policy/publish,RK-AYARLAR-FAZLA-TESLIM-ESIKLERI,-
 uc-nokta,POST /api/v1/purchasing/orders/{id}/goods-receipt-batches/{batchId}/overdelivery-approval,RK-SATINALMA-FAZLA-TESLIM,-
 uc-nokta,POST /api/v1/purchasing/orders/{id}/goods-receipt-batches/{batchId}/overdelivery-rejection,RK-SATINALMA-FAZLA-TESLIM,-
+uc-nokta,GET /api/v1/purchasing/requests/{id}/sourcing,RK-SATINALMA-TALEP-KALAN-PAY,-

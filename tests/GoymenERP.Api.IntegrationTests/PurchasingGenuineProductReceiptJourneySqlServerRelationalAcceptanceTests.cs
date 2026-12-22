@@ -185,6 +185,21 @@ public sealed class PurchasingGenuineProductReceiptJourneySqlServerRelationalAcc
             Assert.Equal("Approved", approved.Detail.Order.Status);
             var approvedLine = Assert.Single(approved.Detail.Lines);
 
+            // AG-010: the request line is fully ordered; another company does not learn that the request exists.
+            var sourcingPath = $"/api/v1/purchasing/requests/{purchaseRequest.Detail.Request.Id:D}/sourcing";
+            using (var sourcingResponse = await companyA.GetAsync(sourcingPath))
+            {
+                Assert.Equal(HttpStatusCode.OK, sourcingResponse.StatusCode);
+                var sourced = Assert.Single((await sourcingResponse.Content.ReadFromJsonAsync<PurchaseRequestSourcingViewV1>())!.Lines);
+                Assert.Equal((requestLineId, "10", "10", "0", "0"),
+                    (sourced.LineId, sourced.RequestedQuantity, sourced.OrderedQuantity, sourced.DraftQuantity, sourced.RemainingQuantity));
+                Assert.Equal(approved.Detail.Order.Id, Assert.Single(sourced.Orders).OrderId);
+            }
+            using (var refusedQuery = await companyA.GetAsync(sourcingPath + "?x=1"))
+                Assert.Equal(HttpStatusCode.BadRequest, refusedQuery.StatusCode);
+            using (var foreignSourcing = await companyB.GetAsync(sourcingPath))
+                Assert.Contains(foreignSourcing.StatusCode, new[] { HttpStatusCode.NotFound, HttpStatusCode.Forbidden });
+
             using var optionsResponse = await companyA.GetAsync(
                 $"/api/v1/purchasing/orders/{approved.Detail.Order.Id:D}/lines/{approvedLine.LineId:D}/goods-receipt-options");
             Assert.Equal(HttpStatusCode.OK, optionsResponse.StatusCode);
