@@ -1,4 +1,5 @@
 using System.Text.Json;
+using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Audit.Application.Contracts;
 using GoymenERP.Modules.Sales.Application.Contracts;
 using GoymenERP.Modules.Sales.Domain;
@@ -228,8 +229,10 @@ public sealed partial class SalesStore
         return row is null ? null : await RestoreQuoteAsync(row, cancellationToken);
     }
 
-    public async Task<SalesQuotePage> ListQuotesAsync(int pageSize, string? cursor, SalesQuoteState? state, CancellationToken cancellationToken = default)
+    public async Task<SalesQuotePage> ListQuotesAsync(int pageSize, string? cursor, SalesQuoteState? state, RecordVisibilityV1 visibility,
+        CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(visibility);
         var companyId = RequireResolvedCompany();
         if (pageSize is < 1 or > MaximumPageSize)
         {
@@ -237,6 +240,13 @@ public sealed partial class SalesStore
         }
 
         var query = dbContext.Quotes.AsNoTracking();
+        if (visibility.Kind != RecordVisibilityKindV1.All)
+        {
+            // AG-006: own records only (none for an actor without one); the page and its cursor are cut from the visible rows.
+            var ownerActorId = visibility.ActorId;
+            query = ownerActorId is null ? query.Where(_ => false) : query.Where(row => row.CreatedBy == ownerActorId);
+        }
+
         if (state is { } filter)
         {
             if (!Enum.IsDefined(filter))

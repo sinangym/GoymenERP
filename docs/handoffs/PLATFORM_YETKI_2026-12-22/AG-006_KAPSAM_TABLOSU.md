@@ -1,6 +1,6 @@
 # AG-006 — Kayıt kapsamı ve fiyat görme: uç tablosu ve tasarım önerisi (22 Aralık 2026)
 
-Durum: **öneri; kod yazılmadı.** Taban `7040b66cf6d22e2faa124efeea4e60d0d8696d9d`. Dayanak: ROL-D60, T6, T7, KLN-D150.
+Durum: **çekirdek ve satış teklifi yazıldı; öbür modüller bağlanmadı.** Taban `7040b66cf6d22e2faa124efeea4e60d0d8696d9d`. Dayanak: ROL-D60, T6, T7, KLN-D150.
 
 ## Tablo nasıl çıkarıldı
 
@@ -49,7 +49,7 @@ Durum: **öneri; kod yazılmadı.** Taban `7040b66cf6d22e2faa124efeea4e60d0d8696
 | `/sales/drafts/{id}/line-pricing` | Detay | SalesEndpoints | Drafts.CreatedBy + SalesOwnerUserId (sorumlu) | amount, costBasis, discountAmount, discountCheck … | sunucuda gizleniyor | sales.drafts.read |
 | `/sales/drafts/{id}/kilogram-prices` | Detay | SalesEndpoints | Drafts.CreatedBy + SalesOwnerUserId (sorumlu) | actualPrice, documentActualPrice, documentTheoreticalPrice, invoicedAmount … | izin yoksa değer/yanıt verilmiyor | sales.drafts.read |
 | `/sales/drafts/{id}/lines/{lineId}/margin-explanation` | Detay | SalesEndpoints | Drafts.CreatedBy + SalesOwnerUserId (sorumlu) | amount, margin | izin yoksa değer/yanıt verilmiyor | sales.drafts.read |
-| `/sales/drafts/{id}/lines/{lineId}/price-references` | Liste | SalesEndpoints | Drafts.CreatedBy + SalesOwnerUserId (sorumlu) | floorUnitPrice, unitPrice | izin yoksa değer/yanıt verilmiyor | sales.drafts.read |
+| `/sales/drafts/{id}/lines/{lineId}/price-references` | Liste | SalesEndpoints | Drafts.CreatedBy + SalesOwnerUserId (sorumlu) | floorUnitPrice, unitPrice | fiyat yazma izni şart | sales.orders.price.write |
 | `/sales/drafts/{id}/totals` | Detay | SalesEndpoints | Drafts.CreatedBy + SalesOwnerUserId (sorumlu) | amountOutOfRangeLineCount, amountScale, grossAmount, netAmount … | sunucuda gizleniyor | sales.drafts.read |
 | `/sales/drafts/{id}/subcontract-tax-options` | Detay | SalesEndpoints.SubcontractTax | Drafts.CreatedBy + SalesOwnerUserId (sorumlu) | vatRates, vatRatesReason, vatRatesState | doğrulanmadı | sales.drafts.read |
 | `/sales/drafts/{id}/tax` | Detay | SalesEndpoints.Tax | Drafts.CreatedBy + SalesOwnerUserId (sorumlu) | rateState | doğrulanmadı | sales.drafts.read |
@@ -483,11 +483,15 @@ Durum: **öneri; kod yazılmadı.** Taban `7040b66cf6d22e2faa124efeea4e60d0d8696
 
 - Ortak çekirdek, tek yeni dosya: `BuildingBlocks/Security/RecordVisibilityV1.cs`. Sonuç üç değerden biridir: `None`, `Own(ActorId)`, `All`.
   Okuma izni yoksa `None`; okuma izni varsa `Own`; ayrıca modülün "tüm kayıtlar" izni şirket genelinde varsa `All`.
-  İzin adı kayıtlı değilse veya ölçülemezse sonuç `Own` olur, genişlemez. Rol adı içermez, veritabanı ve şema gerektirmez.
+  Ad merkezi katalogda **yokken** ayrım yürürlükte değildir (`NotActivated`: bugünkü davranış). Ad kataloğa girince kendiliğinden
+  başlar; o andan sonra şirket geneli yetki dışındaki her cevap `Own` olur. Yetki okuması hata verirse hata yükselir, kapsam uydurulmaz.
+  Rol adı içermez, veritabanı ve şema gerektirmez. Host açılışta `RecordVisibilityV1.NotActivatedNames(...)` ile görünür uyarı yazmalıdır
+  (host dosyası ortak; yazılmadı).
 - Süzgeç SQL sorgusunda, sayfalama ve sayımdan **önce** uygulanır. Kimlikle istenen gizli kayıt, olmayan kayıtla aynı 404'ü alır.
 - Kapsam, mevcut okuma çitinde olduğu gibi yanıt verilmeden önce yeniden ölçülür.
 - Kimlikle çalışan komutlar da aynı kontrolü geçer; yoksa 409/422 yanıtı gizli kaydın varlığını sızdırır.
-- Önerilen izin adları (kayıt ve atama yapılmadı): `sales.records.all.read`, `purchasing.records.all.read`, `finance.records.all.read`.
+- Önerilen izin adları (kayıt ve atama yapılmadı): `sales.records.all.read`, `purchasing.records.all.read`.
+  Finans için ayrım kurulmaz: rol taslağında satış temsilcisi ve satın almacı hiçbir `finance.*` okuma izni almaz.
 
 **Devreye alma etkisi:** "tüm kayıtlar" izni atanmadan kod yayına girerse müdür, muhasebe, GM ve admin de yalnız kendi kayıtlarını görür.
 Atama aynı sürümde, insan kapısından geçerek yapılmalıdır.
@@ -514,18 +518,83 @@ AG-006 için migration gerekmez. AG-046 için Cari'de `CompanyPartyAccounts.Resp
 
 ## Ortak kayıt ihtiyacı (sahibi oturum yazar)
 
-1. `ErpPermissions.cs` + modül izin bildirimleri: üç yeni ad, `CompanyWideOnly`.
+1. `ErpPermissions.cs` + modül izin bildirimleri: iki yeni ad, `CompanyWideOnly`.
 2. Rol–yetki taslağı satırları (atama yok).
 3. Recovery envanteri, mimari parmak izi ve `tools/relational_inventory/sales.txt` yenilemesi.
 4. Kapsam listeyi değiştirdiği için OpenAPI şeması değişmez; KLN-D150 tutar sütunu şemayı değiştirir.
 
-## Modül bağlama sırası
+## Rol taslağı için öneri (atama yapılmadı)
 
-| Sıra | Modül | İş | Dosyası şu an kimde |
-|---|---|---|---|
-| 1 | Satış siparişi | liste, detay ve bütün `/drafts/{id}/*`; hazırlayan veya sorumlu | A dalları `SalesDraftService.cs`, `SalesStore.cs` |
-| 2 | Satış talebi, sözleşme, fatura, iade, raporlar | hazırlayan; bağlı belge kuralı kararına göre | A ve `satis-sevk-fatura` dalları |
-| 3 | Satın alma siparişi ve talebi | hazırlayan veya son hazırlayan | `satin-alma` dalı `PurchasingService.cs`, `PurchasingStore.cs` |
-| 4 | Satın alma faturası, hizmet siparişi | önce kayıt sahibi netleşmeli | Satın alma oturumu |
-| 5 | Finans listeleri | temsilci bu ekranları okuyorsa | `fns-manual-submit-review` dalı, #1441 |
-| 6 | Kayıt yorumları, onay kutusu, lojistik iş listeleri | üst kaydın görünürlüğü | Host ve `satis-sevk-fatura` dalı |
+| Ad | Önerilen roller | Neden |
+|---|---|---|
+| `sales.records.all.read` | GM, SATM, MUH, MUHM, OPM, DEPO, KNT | ROL-D60; OPM, DEPO ve KNT sevk listelerini bütün siparişler için kullanır, satış fiyatı izinleri yoktur |
+| `purchasing.records.all.read` | GM, ALMM, MUH, MUHM, OPM, DEPO | ROL-D60; DEPO bütün siparişlerin malını kabul eder, OPM kabul farkını onaylar |
+
+SYS bugün satış ve satın alma okuma izni almaz; "tümü" izni tek başına hiçbir kayıt açmaz.
+
+**Çelişki:** taslakta satış temsilcisi `sales.orders.over-delivery.approve` ve `sales.orders.risk-exception.approve` için `K` alır; kendi
+kaydını onaylayamaz, ROL-D60 ile başkasının siparişini de göremez. Bu iki hücre ayrım başlayınca işlevsiz kalır.
+
+## Modül bağlama listesi
+
+Her modülde kalıp aynıdır: (1) bindings kaydına `RecordsAllReadPermission`; (2) serviste `RecordVisibilityV1.MeasureAsync(...)`; (3) listede
+sonucu store sorgusuna **zorunlu parametre** olarak ver, sayfa ve sayımdan önce `Where`; (4) tek kayıtta `Sees(...)` yanlışsa mevcut
+`not_found` 404; (5) yazmada kontrolü sürüm ve durum kurallarından önce yap; (6) anahtar tekrarında da kontrol et. Örnek: `SalesDraftService.Quotes.cs`.
+
+### Satış siparişi (A2) — sahip: `CreatedBy` veya `SalesOwnerUserId`
+
+Kısaltma: `S` = `SalesDraftService`, hepsi `Sales.Application`.
+
+| Dosya | Yöntem | Çağrı |
+|---|---|---|
+| `SalesStore.cs` 2191, `ISalesOrderDraftStore.cs` 508 | `ListDraftsAsync` | zorunlu `RecordVisibilityV1`; `CreatedBy == a` veya `SalesOwnerUserId == guid(a)` |
+| `S.cs` 481 | liste | `RecordVisibilityAsync` → `ListDraftsAsync` |
+| `S.LinePricing.cs` 230 | `LoadDraftAsync` | tek kontrol; Tax, SubcontractTax, Totals, Print (PDF), KilogramPrices, MarginExplanation, LinePricing bundan geçer |
+| `S.cs` 394, 435, 982, 1047 | detay ve durum komutları | `FindDraftAsync` yerine `LoadDraftAsync` |
+| `S.Cancellation.cs` 61, 252 · `ForceClosure` 49, 198 · `HeaderRevision` 216 · `RemainderChange` 234 · `UserClosure` 141 · `SourcePlan` 59 | önizleme ve komut | `LoadDraftAsync` |
+| `S.CustomerReturns.cs` 38 · `DeliveryProgress` 41 · `LoadingProgress` 28 · `Status` 48 · `RiskCheck` 82, 612 | okuma | `LoadDraftAsync` |
+| `S.ApprovalRequests.cs` 265 | fazla teslim talepleri | `LoadDraftAsync` |
+| `S.cs` 317, 333 | `ReplayedAsync`, `ReplayedResultAsync` | tekrar cevabında kontrol (tekliften dönüşen sipariş dahil) |
+| `SalesStore` sipariş yazmaları | `mutate` / geçiş | kontrol kuraldan önce; örnek `UpdateQuoteAsync` |
+| `S.ApprovalRequests.cs` 302 · `S.ShipmentRiskGate.cs` 39 | sistem okuması | **dokunma**: `IsSystemRead`, tüketici kendi yetkisini ölçer |
+| `SalesStore.Requests.cs` 236 · `S.Requests.cs` 135 | satış talebi listesi ve detayı | `CreatedBy` |
+| `SalesStore.Contracts.cs` 184 · `SalesContractService.cs` 150, 165 | sözleşme | `CreatedBy` |
+| `SalesStore.Reports.cs` 19, 52, 108 | açık sipariş ve kayıp teklif raporu | gruplama ve toplamdan **önce** süz; Excel aynı servisten gelir |
+| `S.QuoteDecisionRead.cs` 24 | seçili teklif onayı okuması | `Sees(quote.CreatedBy)`, yoksa `NotFound` |
+| `SalesControlCenterService.cs` 148, 191 | fatura ve geciken sevk sayıları | sayımdan önce süz |
+| `WorkInbox/SalesWorkInboxSourceBaseV1.cs` | satış onay kutusu kaynakları | sorguya süzgeç, sayıdan önce |
+
+### Sevk, fatura, iade (E)
+
+Bağlı belgenin görünürlüğü Q-14'e bağlıdır. Çekirdek ikisini de taşır; varsayılan dar olandır (B).
+A: `Sees(belge.CreatedBy, sipariş.CreatedBy, sipariş.SalesOwnerUserId)`. B: `Sees(belge.CreatedBy)`.
+
+| Dosya | Yöntem | Çağrı |
+|---|---|---|
+| `SalesStore.Invoices.cs` 150 · `SalesInvoiceService.cs` 211, 218, 233 | liste, detay, siparişin faturaları | store parametresi; detayda `Sees` |
+| `SalesInvoiceService.Export.cs` 21 | Excel | listeyle aynı süzülmüş sorgu |
+| `SalesInvoiceService.cs` 260–286 · `.Finalize.cs` 19, 124 · `.Match.cs` 16 | kimlikle komutlar | `Sees`, sürüm kontrolünden önce |
+| `SalesInvoiceService.SubcontractList.cs` 7 · `.SubcontractService.cs` 216 · `.SubcontractLifecycle.cs` 17–108 | fason fatura | aynı |
+| `SalesStore.CustomerReturns.cs` 138 · `SalesCustomerReturnService.cs` 134–158, 250, 341, 354 | iade | aynı |
+| `SalesDispatchReadService.cs` 48, 152, 209 | irsaliye listesi, tartım farkı, fatura adayları | siparişin sahibi (471 `ReadOrderReferencesAsync` cevabı); sayfayı süzgeçten sonra kes |
+| `LogisticsInstructionService.cs` 281, 303, 347 · `.DispatchNotes.cs` 127 · `.PendingShipments.cs` 14 · `.PlanExcess.cs` 8 | lojistik listeleri | sipariş sahibi Satış'tan okuma portuyla gelir; Satış tablosuna doğrudan bakılmaz |
+| `LogisticsCustomerReturnService.cs` 92, 103 · `LogisticsOperationsWorkService.cs` | iade ve operasyon işleri | aynı port |
+| `GoymenERP.Api/WorkRuntime/WorkCollaborationHostV1.cs` 53–173 | kayıt yorumları | modülün detay servisinden geçer; o servis bağlanınca kapanır, ayrı kural yazma |
+
+### Satın alma (G) — sahip: sipariş `CreatedBy` veya `CurrentPreparedBy`; talep `CreatedBy`
+
+| Dosya | Yöntem | Çağrı |
+|---|---|---|
+| `PurchasingStore.cs` 1185 · `PurchasingService.cs` 509 | `ListOrdersAsync` / `GetOrderListAsync` | zorunlu `RecordVisibilityV1` |
+| `PurchasingService.cs` 482 | `GetOrderDetailAsync` | `FindOrderAsync` sonrası `Sees`, yoksa 404 |
+| `PurchasingService.cs` 219, 241 | talep detayı ve listesi | `CreatedBy` |
+| `PurchasingService.cs` 586 | `ReadSourceRequestAsync` | başkasının talebinden sipariş açmada `Sees` |
+| `PurchasingService.cs` 765 | `FindReplayAsync` kullananlar | tekrar cevabında kontrol |
+| `.Totals.cs` 31 · `.OrderExchangeRate.cs` 119 · `.OrderCancellation.cs` 146 · `.LineScheduleHistory.cs` 15 · `.SupplierRevision.cs` 126 · `.AllocationLink.cs` 24 · `.MixedOrderPreview.cs` 10 · `.MixedServicePricePreview.cs` 10 | sipariş alt okumaları | ortak "yükle ve kontrol et" yöntemi |
+| `.GoodsReceipt.cs` 135, 157, 210 · `.GoodsReceiptBatch.cs` 181, 193, 237 · `.GoodsReceiptComparison.cs` 9 | mal kabul; 237 etiket araması liste gibidir | sipariş sahibi |
+| `.SupplierReturn.cs` 200, 211 · `.SupplierReturnCostSources.cs` 7 · `.SupplierReturnLineage.cs` 54 | tedarikçi iadesi | sipariş sahibi |
+| `PurchasingOrderReadServiceV1.cs` 21, 50 | yapay zekâ/okuma servisi | yukarıdakileri sarar; ayrı kural yazma |
+| `PurchaseIncomingInvoiceWorkflow.cs`, `PurchaseServiceOrderServiceV1.cs`, `PurchaseAdditionalCostServiceV1.cs` | gelen fatura, hizmet, ek maliyet | Q-14 ile aynı A/B |
+| `WorkInbox/*` | satın alma onay kutusu | sorguya süzgeç, sayıdan önce |
+
+Satır numaraları taban `7040b66c` + `ec0c82a8` içindir. Liste kod aramasıyla çıkarıldı; her satır çalıştırılarak doğrulanmadı.

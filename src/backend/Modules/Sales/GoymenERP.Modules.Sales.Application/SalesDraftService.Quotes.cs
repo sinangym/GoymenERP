@@ -1,4 +1,5 @@
 using System.Globalization;
+using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Sales.Application.Contracts;
 using GoymenERP.Modules.Sales.Domain;
 using GoymenERP.Modules.Sales.Domain.Drafts;
@@ -140,7 +141,14 @@ public sealed partial class SalesDraftService
         SalesQuotePage page;
         try
         {
-            page = await GuardedAsync(scope, permission, () => store.ListQuotesAsync(pageSize, query.Cursor, state, cancellationToken), cancellationToken);
+            var visibility = await RecordVisibilityAsync(scope, cancellationToken);
+            page = await GuardedAsync(scope, permission, () => store.ListQuotesAsync(pageSize, query.Cursor, state, visibility, cancellationToken),
+                cancellationToken);
+            if (await RecordVisibilityAsync(scope, cancellationToken) != visibility)
+            {
+                // The scope changed while the page was read: nothing read under the old one is released.
+                throw new SalesDraftServiceException(403, "forbidden");
+            }
         }
         catch (SalesDraftStoreException exception)
         {
@@ -171,7 +179,7 @@ public sealed partial class SalesDraftService
             throw Store(exception);
         }
 
-        return quote is null
+        return quote is null || !await SeesQuoteAsync(scope, quote, cancellationToken)
             ? throw new SalesDraftServiceException(404, "not_found")
             : QuoteDetail(quote, await DiscloseAsync(scope, cancellationToken), ServerBusinessDay());
     }
@@ -347,11 +355,22 @@ public sealed partial class SalesDraftService
             throw new SalesDraftServiceException(404, "not_found");
         }
 
+        var visibility = await RecordVisibilityAsync(scope, cancellationToken);
         scope = await RequireStillAsync(scope, permission, cancellationToken);
         SalesQuoteStoreResult? result;
         try
         {
-            result = await QuoteStore().UpdateQuoteAsync(envelope, requestHash, commandName, quoteId, mutate, audit, cancellationToken);
+            result = await QuoteStore().UpdateQuoteAsync(envelope, requestHash, commandName, quoteId,
+                (quote, now) =>
+                {
+                    if (!visibility.Sees(quote.CreatedBy))
+                    {
+                        // AG-006: refused before the rules, so neither the version nor the state of a hidden quote is answered.
+                        throw new SalesDraftServiceException(404, "not_found");
+                    }
+
+                    mutate(quote, now);
+                }, audit, cancellationToken);
         }
         catch (SalesVersionConflictException exception)
         {
@@ -540,8 +559,27 @@ public sealed partial class SalesDraftService
             throw Store(exception);
         }
 
-        return quote ?? throw new SalesDraftServiceException(404, "not_found");
+        return quote is not null && await SeesQuoteAsync(scope, quote, cancellationToken)
+            ? quote
+            : throw new SalesDraftServiceException(404, "not_found");
     }
+
+    /// <summary>AG-006 / ROL-D60: the actor's sales record visibility, measured now; a system read serves its consumer's own authority.</summary>
+    private async Task<RecordVisibilityV1> RecordVisibilityAsync(Scope scope, CancellationToken cancellationToken)
+    {
+        if (scope.IsSystemRead)
+        {
+            return RecordVisibilityV1.All;
+        }
+
+        var visibility = await RecordVisibilityV1.MeasureAsync(authority, bindings.RecordsAllReadPermission, scope.CompanyId, scope.ActorId,
+            cancellationToken);
+        return Matches(scope.CompanyId, scope.ActorId) ? visibility : throw new SalesDraftServiceException(403, "forbidden");
+    }
+
+    /// <summary>A quote has no responsible field yet (AG-046): its preparer is its only owner. A refusal is answered as "not found".</summary>
+    private async Task<bool> SeesQuoteAsync(Scope scope, SalesQuote quote, CancellationToken cancellationToken) =>
+        (await RecordVisibilityAsync(scope, cancellationToken)).Sees(quote.CreatedBy);
 
     /// <summary>A domain refusal of a quote: per line when the rule names the line (the client's own index), else on the quote.</summary>
     private static SalesDraftServiceException QuoteRule(SalesRuleException exception, IReadOnlyList<SalesQuoteLineRequest>? lines)
@@ -587,6 +625,11 @@ public sealed partial class SalesDraftService
         {
             throw new SalesDraftServiceException(refusal.Status, refusal.Code, refusal.Errors, isReplay: true,
                 originalCorrelationId: replay.OriginalCorrelationId);
+        }
+
+        if (!await SeesQuoteAsync(scope, replay.Quote!, cancellationToken))
+        {
+            throw new SalesDraftServiceException(404, "not_found");
         }
 
         return new SalesQuoteResponse(QuoteDetail(replay.Quote!, await DiscloseAsync(scope, cancellationToken), ServerBusinessDay()), true,

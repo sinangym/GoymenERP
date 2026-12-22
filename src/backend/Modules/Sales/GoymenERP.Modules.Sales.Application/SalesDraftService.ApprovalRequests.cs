@@ -69,8 +69,7 @@ public sealed partial class SalesDraftService : ISalesApprovalRequestService
         }
 
         var today = ServerBusinessDay();
-        var quote = await ApprovalStoreAsync(scope, permission, () => quoteStore.FindQuoteAsync(quoteId, cancellationToken), cancellationToken)
-            ?? throw new SalesDraftServiceException(404, "not_found");
+        var quote = await ReadQuoteAsync(scope, permission, quoteId, cancellationToken);
         var refusal = QuoteRequestRefusal(quote, expectedVersion, today);
         if (refusal is not null)
         {
@@ -246,8 +245,7 @@ public sealed partial class SalesDraftService : ISalesApprovalRequestService
             throw new SalesDraftServiceException(404, "not_found");
         }
 
-        var quote = await ApprovalStoreAsync(scope, permission, () => quoteStore.FindQuoteAsync(quoteId, cancellationToken), cancellationToken)
-            ?? throw new SalesDraftServiceException(404, "not_found");
+        var quote = await ReadQuoteAsync(scope, permission, quoteId, cancellationToken);
         var items = await ApprovalStoreAsync(scope, permission, () => requests.ListApprovalRequestsAsync(
             SalesApprovalRequestKind.QuoteExpiredConversion, quote.Id, SalesApprovalRequestApiV1.MaximumListed, cancellationToken),
             cancellationToken);
@@ -455,6 +453,12 @@ public sealed partial class SalesDraftService : ISalesApprovalRequestService
             throw new SalesDraftServiceException(404, "not_found");
         }
 
+        if (kind == SalesApprovalRequestKind.QuoteExpiredConversion && quotes is not null)
+        {
+            // AG-006: a request of a hidden quote does not exist for this actor.
+            _ = await ReadQuoteAsync(scope, permission, subjectId, cancellationToken);
+        }
+
         await RequireStillAsync(scope, permission, cancellationToken);
         SalesApprovalRequestStoreResult? result;
         try
@@ -615,6 +619,11 @@ public sealed partial class SalesDraftService : ISalesApprovalRequestService
         {
             throw new SalesDraftServiceException(refusal.Status, refusal.Code, refusal.Errors, isReplay: true,
                 originalCorrelationId: replay.OriginalCorrelationId);
+        }
+
+        if (replay.Request is { Kind: SalesApprovalRequestKind.QuoteExpiredConversion } item && quotes is not null)
+        {
+            _ = await ReadQuoteAsync(scope, permission, item.SubjectId, cancellationToken);
         }
 
         return new SalesApprovalRequestCommandResult(await ViewOfAsync(scope, permission, replay.Request!, cancellationToken), true,

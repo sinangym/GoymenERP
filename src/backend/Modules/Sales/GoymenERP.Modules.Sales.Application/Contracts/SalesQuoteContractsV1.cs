@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
+using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Sales.Domain;
 using GoymenERP.Modules.Sales.Domain.Drafts;
 using GoymenERP.Modules.Sales.Domain.Quotes;
@@ -371,7 +372,9 @@ public interface ISalesQuoteStore
 
     Task<SalesQuote?> FindQuoteAsync(Guid quoteId, CancellationToken cancellationToken = default);
 
-    Task<SalesQuotePage> ListQuotesAsync(int pageSize, string? cursor, SalesQuoteState? state, CancellationToken cancellationToken = default);
+    /// <summary>AG-006: <paramref name="visibility"/> narrows the rows in the query itself, before the page is cut (required, so no caller forgets it).</summary>
+    Task<SalesQuotePage> ListQuotesAsync(int pageSize, string? cursor, SalesQuoteState? state, RecordVisibilityV1 visibility,
+        CancellationToken cancellationToken = default);
 
     /// <summary>Whether the request is covered by an open or converted quote of this company (talep → teklif N:1).</summary>
     Task<bool> IsRequestQuotedAsync(Guid requestId, CancellationToken cancellationToken = default);

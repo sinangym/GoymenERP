@@ -624,7 +624,7 @@ public sealed partial class SalesQuoteSqlServerRelationalAcceptanceTests
         await using (var b = run.Store(CompanyB))
         {
             Assert.Null(await b.Quotes.FindQuoteAsync(quoteId));
-            Assert.Empty((await b.Quotes.ListQuotesAsync(50, null, null)).Items);
+            Assert.Empty((await b.Quotes.ListQuotesAsync(50, null, null, RecordVisibilityV1.All)).Items);
             Assert.Null(await b.Quotes.UpdateQuoteAsync(run.Envelope("i-b-lose"), Hash("lose-b"), SalesQuoteCommands.LoseV2, quoteId,
                 (quote, now) => quote.RecordLoss(1, run.Actor, new SalesQuoteLossReason(PriceReason, "SENTETIK-FIYAT", "Sentetik fiyat", LossListProfile, 1),
                     false, null, now), new SalesDraftStateAudit("sales.quote.lost.v1", "Lose", "SENTETIK")));
@@ -1545,19 +1545,20 @@ public sealed partial class SalesQuoteSqlServerRelationalAcceptanceTests
     }
 
     /// <summary>SYNTHETIC Cari / Settings / Product answers for company A: an active account, the kg profile, the order money profile, a sellable product.</summary>
-    private sealed class SyntheticOwners(Func<Task>? onProductRead = null) : ISalesPartyAccountPortV1, ISettingsPrerequisiteProvider, IProductSalesEligibilityV1
+    private sealed class SyntheticOwners(Func<Task>? onProductRead = null, Guid? ownerCompany = null) : ISalesPartyAccountPortV1, ISettingsPrerequisiteProvider, IProductSalesEligibilityV1
     {
         private Func<Task>? onProductRead = onProductRead;
+        private readonly Guid company = ownerCompany ?? CompanyA;
 
         public Task<SalesPartyAccountAnswerV1> GetAuthorizedAsync(Guid partyId, Guid companyAccountId, CancellationToken cancellationToken = default) =>
             Task.FromResult(new SalesPartyAccountAnswerV1(SalesPartyAccountOutcomeV1.Found,
-                new SalesPartyAccountV1(partyId, companyAccountId, CompanyA, true, true, "1", "1")));
+                new SalesPartyAccountV1(partyId, companyAccountId, company, true, true, "1", "1")));
 
         public Task<UnitProfileV1> GetUnitProfileAsync(Guid unitId, DateOnly effectiveOn, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new UnitProfileV1(CompanyA, unitId, "kg", "weight", true, new ProfileVersionV1(KgProfile, 4), 3, true, From, null));
+            Task.FromResult(new UnitProfileV1(company, unitId, "kg", "weight", true, new ProfileVersionV1(KgProfile, 4), 3, true, From, null));
 
         public Task<MoneyProfileV1> GetMoneyProfileAsync(Guid currencyId, string operation, DateOnly effectiveOn, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new MoneyProfileV1(CompanyA, currencyId, "TRY", operation, new ProfileVersionV1(MoneyProfile, 3), 2, true, From, null));
+            Task.FromResult(new MoneyProfileV1(company, currencyId, "TRY", operation, new ProfileVersionV1(MoneyProfile, 3), 2, true, From, null));
 
         public Task<PeriodEligibilityV1> GetPeriodEligibilityAsync(string operation, DateOnly occurredOn, DateOnly? valueOn,
             CancellationToken cancellationToken = default) => throw new NotSupportedException();
@@ -1570,7 +1571,7 @@ public sealed partial class SalesQuoteSqlServerRelationalAcceptanceTests
                 await hook();
             }
 
-            var unit = new ProductSalesUnitProfileV1(CompanyA, selection.OrderUnitId, KgProfile, "4");
+            var unit = new ProductSalesUnitProfileV1(company, selection.OrderUnitId, KgProfile, "4");
             return new ProductSalesEligibilityV1(
                 new ProductSalesSnapshotV1(selection.ProductId, "7", "GDC-001", "Sentetik bant", unit, unit, unit, selection.EffectiveOn), []);
         }
