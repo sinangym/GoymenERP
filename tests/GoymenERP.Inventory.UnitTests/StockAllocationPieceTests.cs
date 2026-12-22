@@ -46,6 +46,32 @@ public sealed class StockAllocationPieceTests
             (allocation.Remaining.Value, allocation.RemainingPieces!.Value.Value, allocation.Status));
     }
 
+    [Fact]
+    public void A_weighing_excess_grows_the_kilograms_only_and_never_the_pieces()
+    {
+        var allocation = Restore(remainingKg: 100m, allocatedPieces: 10, remainingPieces: 10);
+        var before = allocation.Allocated.Value;
+
+        allocation.ConsumeWithWeighingExcess(7, LabelId, Kilograms.Positive(100.400m), Kilograms.Positive(0.400m), PieceCount.Of(10));
+
+        Assert.Equal((before + 0.400m, 0m, 10, 0, 8L), (allocation.Allocated.Value, allocation.Remaining.Value,
+            allocation.AllocatedPieces!.Value.Value, allocation.RemainingPieces!.Value.Value, allocation.Version));
+    }
+
+    [Fact]
+    public void A_weighing_excess_that_cannot_be_consumed_changes_nothing()
+    {
+        var allocation = Restore(remainingKg: 100m, allocatedPieces: 10, remainingPieces: 10);
+        var before = allocation.Allocated.Value;
+
+        AssertFailure(StockAllocationFailure.PiecesRequired,
+            () => allocation.ConsumeWithWeighingExcess(7, LabelId, Kilograms.Positive(100.400m), Kilograms.Positive(0.400m)));
+        AssertFailure(StockAllocationFailure.Insufficient,
+            () => allocation.ConsumeWithWeighingExcess(7, LabelId, Kilograms.Positive(100.400m), Kilograms.Positive(0.300m), PieceCount.Of(10)));
+
+        Assert.Equal((before, 100m, 7L), (allocation.Allocated.Value, allocation.Remaining.Value, allocation.Version));
+    }
+
     [Theory]
     [InlineData(40, null, StockAllocationFailure.PiecesRequired)]
     [InlineData(40, 11, StockAllocationFailure.PiecesInsufficient)]

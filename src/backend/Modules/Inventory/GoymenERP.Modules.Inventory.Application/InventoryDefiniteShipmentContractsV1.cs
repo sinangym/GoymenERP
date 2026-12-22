@@ -38,7 +38,8 @@ public sealed record InventoryDefiniteShipmentRequestV1(
     Guid MovementId,
     string QuantityKg,
     DateTimeOffset OccurredAtUtc,
-    int? PieceCount = null);
+    int? PieceCount = null,
+    string? WeighingExcessKg = null);
 
 /// <summary>
 /// Inventory's staged answer. It is uncommitted until the host atomically persists the Logistics
@@ -79,6 +80,9 @@ public static class InventoryDefiniteShipmentCodesV1
     /// </summary>
     public const string OwnerNotCompany = "inventory_definite_shipment_owner_not_company";
 
+    /// <summary>SAT-D319: the label has not enough free kilograms for the real weighing difference.</summary>
+    public const string WeighingStockShort = "inventory_definite_shipment_weighing_stock_short";
+
     public const string IdempotencyConflict = "inventory_definite_shipment_idempotency_conflict";
     public const string ConcurrentChange = "inventory_definite_shipment_concurrent_change";
     public const string Unavailable = "inventory_definite_shipment_unavailable";
@@ -87,7 +91,7 @@ public static class InventoryDefiniteShipmentCodesV1
     public static IReadOnlySet<string> Status404Codes { get; } = Set(InvalidReference);
     public static IReadOnlySet<string> Status409Codes { get; } = Set(AllocationVersionConflict, LabelVersionConflict,
         AllocationState, AllocationLabelMismatch, AllocationInsufficient, LabelNotReleasable,
-        PhysicalStockInsufficient, OwnerNotCompany, IdempotencyConflict, ConcurrentChange);
+        PhysicalStockInsufficient, OwnerNotCompany, WeighingStockShort, IdempotencyConflict, ConcurrentChange);
     public static IReadOnlySet<string> Status503Codes { get; } = Set(Unavailable);
 
     public static bool IsDefined(int status, string code) => status switch

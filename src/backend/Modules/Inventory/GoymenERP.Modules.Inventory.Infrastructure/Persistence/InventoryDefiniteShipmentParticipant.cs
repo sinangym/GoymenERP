@@ -190,7 +190,18 @@ public sealed class InventoryDefiniteShipmentParticipant : IInventoryDefiniteShi
         try
         {
             // KLN-D119 / SAT-D434 (AK-4b): an allocation that holds pieces gives them up with its kilograms.
-            allocation.Consume(expectedAllocationVersion, request.LabelId, quantity, pieces);
+            var short_ = quantity.Value - allocation.Remaining.Value;
+            if (short_ > 0m && request.WeighingExcessKg is { } weighed
+                && decimal.TryParse(weighed, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var allowed)
+                && short_ <= allowed)
+            {
+                await RequireFreeForWeighingAsync(allocationRow, short_, cancellationToken);
+                allocation.ConsumeWithWeighingExcess(expectedAllocationVersion, request.LabelId, quantity, Kilograms.Positive(short_), pieces);
+            }
+            else
+            {
+                allocation.Consume(expectedAllocationVersion, request.LabelId, quantity, pieces);
+            }
         }
         catch (StockAllocationException exception)
         {
@@ -250,6 +261,7 @@ public sealed class InventoryDefiniteShipmentParticipant : IInventoryDefiniteShi
 
         var versionBefore = allocationRow.Version;
         var remainingBefore = allocationRow.RemainingKg;
+        allocationRow.AllocatedKg = allocation.Allocated.Value;
         allocationRow.RemainingKg = allocation.Remaining.Value;
         allocationRow.RemainingPieces = allocation.RemainingPieces?.Value;
         allocationRow.Status = (int)allocation.Status;
@@ -355,9 +367,39 @@ public sealed class InventoryDefiniteShipmentParticipant : IInventoryDefiniteShi
     }
 
     /// <summary>KLN-D119: the piece count joins the hash only when given, so every piece-less request keeps its stored hash.</summary>
+    /// <summary>
+    /// Only unreserved kilograms of this label at this position, in this state: never another order's reservation, never
+    /// another label, and no stock is created.
+    /// </summary>
+    private async Task RequireFreeForWeighingAsync(AllocationRow row, decimal excess, CancellationToken cancellationToken)
+    {
+        var physical = await context.Balances.AsNoTracking()
+            .Where(candidate => candidate.LabelId == row.LabelId && candidate.Block == row.Block
+                && candidate.OwnerKind == row.OwnerKind && candidate.OwnerId == row.OwnerId
+                && candidate.CustodianKind == row.CustodianKind && candidate.CustodianId == row.CustodianId
+                && candidate.LocationId == row.LocationId)
+            .SumAsync(candidate => candidate.QuantityKg, cancellationToken);
+        var reserved = await context.Allocations.AsNoTracking()
+            .Where(candidate => candidate.LabelId == row.LabelId && candidate.Block == row.Block
+                && candidate.OwnerKind == row.OwnerKind && candidate.OwnerId == row.OwnerId
+                && candidate.CustodianKind == row.CustodianKind && candidate.CustodianId == row.CustodianId
+                && candidate.LocationId == row.LocationId && candidate.Status == (int)StockAllocationStatus.Active)
+            .SumAsync(candidate => candidate.RemainingKg, cancellationToken);
+        if (excess > physical - reserved)
+        {
+            throw Refused(409, InventoryDefiniteShipmentCodesV1.WeighingStockShort);
+        }
+    }
+
     private static string RequestHash(InventoryDefiniteShipmentRequestV1 request)
     {
         var core = KilogramRequestContent(request);
+        // The weighing excess is part of the content only when there is one, so earlier keys replay unchanged.
+        if (request.WeighingExcessKg is { } excess)
+        {
+            return Hash(JsonSerializer.Serialize(new { core, pieceCount = request.PieceCount, weighingExcessKg = excess }, Json));
+        }
+
         return Hash(request.PieceCount is { } pieces
             ? JsonSerializer.Serialize(new { core, pieceCount = pieces }, Json)
             : JsonSerializer.Serialize(core, Json));
