@@ -373,6 +373,7 @@ public sealed class InventoryDefiniteShipmentReversalParticipant : IInventoryDef
         ArgumentNullException.ThrowIfNull(metadata);
         if (request.CompanyId == Guid.Empty || request.ShipmentId == Guid.Empty || request.CancellationId == Guid.Empty
             || request.MovementId == Guid.Empty || request.OccurredAtUtc.Offset != TimeSpan.Zero
+            || request.ReturnVerifiedOn == default || string.IsNullOrWhiteSpace(request.ReturnReference)
             || string.IsNullOrWhiteSpace(metadata.ActorId) || string.IsNullOrWhiteSpace(metadata.PermissionCode)
             || string.IsNullOrWhiteSpace(metadata.CorrelationId) || string.IsNullOrWhiteSpace(metadata.IdempotencyKey))
         {

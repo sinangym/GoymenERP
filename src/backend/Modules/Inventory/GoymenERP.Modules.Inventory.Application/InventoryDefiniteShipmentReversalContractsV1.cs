@@ -13,13 +13,18 @@ public interface IInventoryDefiniteShipmentReversalParticipantV1 : IAsyncDisposa
         CancellationToken cancellationToken = default);
 }
 
-/// <summary>Only identities: the quantity, position and allocation come from the shipment's own stored facts.</summary>
+/// <summary>
+/// Only identities (the quantity, position and allocation come from the shipment's own stored facts) and the verified
+/// return: without the day and the reference of the goods coming back, no stock is put back.
+/// </summary>
 public sealed record InventoryDefiniteShipmentReversalRequestV1(
     Guid CompanyId,
     Guid ShipmentId,
     Guid CancellationId,
     Guid MovementId,
-    DateTimeOffset OccurredAtUtc);
+    DateTimeOffset OccurredAtUtc,
+    DateOnly ReturnVerifiedOn,
+    string ReturnReference);
 
 public sealed record InventoryDefiniteShipmentReversalResultV1(
     Guid CompanyId,

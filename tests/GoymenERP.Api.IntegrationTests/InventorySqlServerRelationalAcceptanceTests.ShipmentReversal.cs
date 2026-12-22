@@ -23,7 +23,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         await using var run = await Run.StartAsync();
         var shipment = await SeedShipmentCostReadAsync(run);
         var request = new InventoryDefiniteShipmentReversalRequestV1(CompanyA, shipment.Request.ShipmentId, Guid.NewGuid(),
-            Guid.NewGuid(), At.AddHours(3));
+            Guid.NewGuid(), At.AddHours(3), DateOnly.FromDateTime(At.UtcDateTime), "SENTETIK-GIRIS");
         var metadata = Metadata(run);
         var labelId = shipment.Request.LabelId;
         Assert.Equal(90m, await ReversalLabelKgAsync(run, labelId));
@@ -54,7 +54,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         await using var run = await Run.StartAsync();
         var shipment = await SeedShipmentCostReadAsync(run);
         var request = new InventoryDefiniteShipmentReversalRequestV1(CompanyA, shipment.Request.ShipmentId, Guid.NewGuid(),
-            Guid.NewGuid(), At.AddHours(5));
+            Guid.NewGuid(), At.AddHours(5), DateOnly.FromDateTime(At.UtcDateTime), "SENTETIK-GIRIS");
 
         var unknown = await Assert.ThrowsAsync<InventoryDefiniteShipmentReversalException>(() =>
             ReverseShipmentAsync(run, request with { ShipmentId = Guid.NewGuid() }, Metadata(run)));
@@ -83,7 +83,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         var shipment = await SeedShipmentCostReadAsync(run, 10_000m, "6000");
         var labelId = shipment.Request.LabelId;
         var request = new InventoryDefiniteShipmentReversalRequestV1(CompanyA, shipment.Request.ShipmentId, Guid.NewGuid(),
-            Guid.NewGuid(), At.AddHours(6));
+            Guid.NewGuid(), At.AddHours(6), DateOnly.FromDateTime(At.UtcDateTime), "SENTETIK-GIRIS");
         async Task MoveBlockAsync(StockMovementKind kind, BlockState from, BlockState to, DateTimeOffset at)
         {
             await using var owner = run.Store(CompanyA);
@@ -143,7 +143,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             await transaction.CommitAsync();
         }
 
-        await ReverseShipmentAsync(run, new(CompanyA, ship.ShipmentId, Guid.NewGuid(), Guid.NewGuid(), At.AddHours(3)), Metadata(run));
+        await ReverseShipmentAsync(run, new(CompanyA, ship.ShipmentId, Guid.NewGuid(), Guid.NewGuid(), At.AddHours(3), DateOnly.FromDateTime(At.UtcDateTime), "SENTETIK-GIRIS"), Metadata(run));
 
         Assert.Equal(1, await run.ScalarAsync<int>(
             "SELECT COUNT(*) FROM inventory.Balances WHERE LabelId = @id AND QuantityKg = 100 AND PieceCount = 10", ("@id", counted.LabelId)));
@@ -158,7 +158,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         await using var run = await Run.StartAsync();
         var first = await SeedShipmentCostReadAsync(run);
         InventoryDefiniteShipmentReversalRequestV1 Request() => new(CompanyA, first.Request.ShipmentId, Guid.NewGuid(),
-            Guid.NewGuid(), At.AddHours(3));
+            Guid.NewGuid(), At.AddHours(3), DateOnly.FromDateTime(At.UtcDateTime), "SENTETIK-GIRIS");
         async Task<(InventoryDefiniteShipmentReversalResultV1? Result, string? Code)> TryAsync(
             InventoryDefiniteShipmentReversalRequestV1 request, InventoryCommandMetadata metadata)
         {
@@ -187,7 +187,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         {
             try
             {
-                await ReverseShipmentAsync(run, new(CompanyA, shipment.Request.ShipmentId, Guid.NewGuid(), Guid.NewGuid(), At.AddHours(3)),
+                await ReverseShipmentAsync(run, new(CompanyA, shipment.Request.ShipmentId, Guid.NewGuid(), Guid.NewGuid(), At.AddHours(3), DateOnly.FromDateTime(At.UtcDateTime), "SENTETIK-GIRIS"),
                     Metadata(run), IsolationLevel.Serializable);
                 return "recorded";
             }
@@ -212,7 +212,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         var guard = Assert.IsType<SqlOperation>(new AddDefiniteShipmentReversalMovementKind().DownOperations[0]).Sql;
         await run.ExecuteAsync(guard);
 
-        await ReverseShipmentAsync(run, new(CompanyA, shipment.Request.ShipmentId, Guid.NewGuid(), Guid.NewGuid(), At.AddHours(3)),
+        await ReverseShipmentAsync(run, new(CompanyA, shipment.Request.ShipmentId, Guid.NewGuid(), Guid.NewGuid(), At.AddHours(3), DateOnly.FromDateTime(At.UtcDateTime), "SENTETIK-GIRIS"),
             Metadata(run));
 
         var refused = await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(guard));

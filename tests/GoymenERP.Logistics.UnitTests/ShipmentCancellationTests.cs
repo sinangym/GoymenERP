@@ -53,14 +53,14 @@ public sealed class ShipmentCancellationTests
         var cancellation = ShipmentCancellation.Request(Guid.NewGuid(), Company, Guid.NewGuid(), Guid.NewGuid(), "yanlış araç", "user-1", T0);
         var evidence = new ShipmentReturnEvidence(new DateOnly(2026, 12, 22), "DEPO-1");
         Assert.Equal(LogisticsRuleCodes.ShipmentCancelOwnDecision,
-            CodeOf(() => cancellation.Approve(1, "user-1", evidence, null, false, Guid.NewGuid(), T0, null)));
+            CodeOf(() => cancellation.Approve(1, "user-1", evidence, null, false, Guid.NewGuid(), T0, null, new DateOnly(2026, 12, 22))));
         Assert.Equal(LogisticsRuleCodes.ShipmentCancelReturnNotVerified,
-            CodeOf(() => cancellation.Approve(1, "user-2", null, null, false, Guid.NewGuid(), T0, null)));
+            CodeOf(() => cancellation.Approve(1, "user-2", null, null, false, Guid.NewGuid(), T0, null, new DateOnly(2026, 12, 22))));
         Assert.Equal(LogisticsRuleCodes.ShipmentCancelReturnNotVerified,
-            CodeOf(() => cancellation.Approve(1, "user-2", evidence with { VerifiedOn = new DateOnly(2026, 12, 23) }, null, false, Guid.NewGuid(), T0, null)));
+            CodeOf(() => cancellation.Approve(1, "user-2", evidence with { VerifiedOn = new DateOnly(2026, 12, 23) }, null, false, Guid.NewGuid(), T0, null, new DateOnly(2026, 12, 22))));
         Assert.Equal(LogisticsRuleCodes.ShipmentCancelOfficialDocumentRequired,
-            CodeOf(() => cancellation.Approve(1, "user-2", evidence, null, true, Guid.NewGuid(), T0, null)));
-        cancellation.Approve(1, "user-2", evidence, new("IPT-7", new DateOnly(2026, 12, 22)), true, Guid.NewGuid(), T0, null);
+            CodeOf(() => cancellation.Approve(1, "user-2", evidence, null, true, Guid.NewGuid(), T0, null, new DateOnly(2026, 12, 22))));
+        cancellation.Approve(1, "user-2", evidence, new("IPT-7", new DateOnly(2026, 12, 22)), true, Guid.NewGuid(), T0, null, new DateOnly(2026, 12, 22));
         Assert.Equal((ShipmentCancellationStatus.Approved, 2L), (cancellation.Status, cancellation.Version));
         Assert.Equal(LogisticsRuleCodes.ShipmentCancelNotPending, CodeOf(() => cancellation.Reject(2, "user-2", T0, null)));
     }

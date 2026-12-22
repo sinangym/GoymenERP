@@ -13,6 +13,7 @@ using GoymenERP.Modules.Logistics.Domain;
 using GoymenERP.Modules.Logistics.Domain.Loading;
 using GoymenERP.Modules.Logistics.Infrastructure.Persistence;
 using GoymenERP.Modules.Sales.Application.Contracts;
+using GoymenERP.Modules.Sales.Domain;
 using GoymenERP.Modules.Sales.Infrastructure.Persistence;
 using GoymenERP.Modules.Settings.Application.Contracts.V1;
 using Microsoft.Data.SqlClient;
@@ -78,9 +79,13 @@ public sealed class LogisticsShipmentCancellationHost(LogisticsDbContext db, Log
                     case SalesShipmentInvoiceHoldV1.Invoiced: throw Error(409, Invoiced);
                     case SalesShipmentInvoiceHoldV1.FinalizedBefore: throw Error(409, CostRecorded);
                 }
+                // No stock comes back before the goods are verified back (the same refusal the decision gives).
+                var back = request.GoodsReturn ?? throw new LogisticsRuleException(LogisticsRuleCodes.ShipmentCancelReturnNotVerified,
+                    "Malın geri döndüğü doğrulanmadan sevk iptali onaylanamaz.");
                 await using var stock = await InventoryDefiniteShipmentReversalParticipant.EnlistAsync(connection, transaction,
                     scope.CompanyId, settings, token, clock);
-                await stock.StageAsync(new InventoryDefiniteShipmentReversalRequestV1(scope.CompanyId, shipmentId, cancellationId, request.InventoryMovementId, clock.GetUtcNow()),
+                await stock.StageAsync(new InventoryDefiniteShipmentReversalRequestV1(scope.CompanyId, shipmentId, cancellationId, request.InventoryMovementId, clock.GetUtcNow(),
+                    back.VerifiedOn, back.Reference),
                     new InventoryCommandMetadata(scope.ActorId, ErpPermissions.InventoryPhysicalAllocationWrite, scope.Roles,
                         envelope.CorrelationId, envelope.CausationId, envelope.IdempotencyKey, envelope.SourceChannel), token);
             }
@@ -89,9 +94,9 @@ public sealed class LogisticsShipmentCancellationHost(LogisticsDbContext db, Log
                 (cancellation, instruction, now) =>
                 {
                     cancellation.Approve(expected, scope.ActorId,
-                        request.GoodsReturn is { } back ? new ShipmentReturnEvidence(back.VerifiedOn, back.Reference) : null,
+                        request.GoodsReturn is { } verified ? new ShipmentReturnEvidence(verified.VerifiedOn, verified.Reference) : null,
                         request.OfficialDocument is { } document ? new OfficialDispatchCancellationDocument(document.Number, document.IssuedOn) : null,
-                        documentRequired, request.InventoryMovementId, now, request.Note);
+                        documentRequired, request.InventoryMovementId, now, request.Note, SalesBusinessDay.DateOf(now));
                     instruction.CancelShipment(instruction.Version, shipmentId, now);
                 }, token) ?? throw Error(404, "not_found");
             return await ViewAsync(cancellationId, result, token);
