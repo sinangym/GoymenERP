@@ -130,14 +130,14 @@ public sealed partial class InventoryManufacturingRealizationParticipant
         // One source for the movement and for any refusal that names it (SAT-D318).
         var source = new StockSourceReference(InventoryManufacturingRealizationContractV1.InputIssueSourceKind,
             request.ManufacturingOrderId, request.IssueId);
+        PieceCount? issuedPieces = request.PieceCount is { } pieces ? PieceCount.Of(pieces) : null;
         var position = request.AllocationId is { } allocationId
-            ? await ConsumePlanAllocationAsync(allocationId, request.PlanId!.Value, parent, quantity, source,
+            ? await ConsumePlanAllocationAsync(allocationId, request.PlanId!.Value, parent, quantity, issuedPieces, source,
                 metadata, cancellationToken)
-            : await CurrentFreePositionAsync(parent.Label, quantity, source, cancellationToken);
+            : await CurrentFreePositionAsync(parent.Label, quantity, issuedPieces, source, cancellationToken);
         var movement = new StockMovement(request.MovementId, companyId, StockMovementKind.Issue,
             request.OccurredAtUtc, source,
-            [new StockMovementLine(position, StockDirection.Out, quantity,
-                request.PieceCount is { } pieces ? PieceCount.Of(pieces) : null)], CostResult.NotCalculated);
+            [new StockMovementLine(position, StockDirection.Out, quantity, issuedPieces)], CostResult.NotCalculated);
         await RecordMovementAsync(movement, metadata, InventoryManufacturingRealizationCodesV1.PhysicalStockInsufficient,
             cancellationToken);
 
@@ -531,7 +531,7 @@ public sealed partial class InventoryManufacturingRealizationParticipant
     }
 
     private async Task<StockPosition> CurrentFreePositionAsync(MaterialLabel label, Kilograms quantity,
-        StockSourceReference source, CancellationToken cancellationToken)
+        PieceCount? pieces, StockSourceReference source, CancellationToken cancellationToken)
     {
         var rows = await context.Balances.Where(row => row.LabelId == label.Id).ToListAsync(cancellationToken);
         ValidateStoredPositions(label, rows);
@@ -558,17 +558,12 @@ public sealed partial class InventoryManufacturingRealizationParticipant
         }
 
         var row = free[0];
-        // An active allocation (a Sales order line's physical reservation) holds its remaining kg of this exact
+        // An active allocation (a Sales order line's physical reservation) holds its remaining kg and pieces of this exact
         // Free position against every other consumer: the issue may take only the unreserved rest, the same
         // position predicate allocation creation deducts. The label version fence (LoadParentAsync, and the
         // version bump both writers save) serializes this read with a concurrent allocation.
-        var reservedKg = await context.Allocations.AsNoTracking()
-            .Where(allocation => allocation.LabelId == label.Id
-                && allocation.OwnerKind == row.OwnerKind && allocation.OwnerId == row.OwnerId
-                && allocation.CustodianKind == row.CustodianKind && allocation.CustodianId == row.CustodianId
-                && allocation.LocationId == row.LocationId && allocation.Block == (int)BlockState.Free
-                && allocation.Status == (int)StockAllocationStatus.Active)
-            .SumAsync(allocation => (decimal?)allocation.RemainingKg, cancellationToken) ?? 0m;
+        var (reservedKg, reservedPieces) = await OtherActiveAllocationsAsync(label.Id, row, ownAllocationId: null,
+            cancellationToken);
         Kilograms unreserved;
         try
         {
@@ -582,6 +577,11 @@ public sealed partial class InventoryManufacturingRealizationParticipant
         if (row.QuantityKg >= quantity.Value && unreserved < quantity)
         {
             throw InputIssueShortfall(source, label, row.LocationId, quantity, row.QuantityKg, reservedKg);
+        }
+
+        if (row.QuantityKg >= quantity.Value)
+        {
+            RequireIssueLeavesReservedPieces(row, quantity, pieces, reservedKg, reservedPieces);
         }
 
         return Position(row, label);

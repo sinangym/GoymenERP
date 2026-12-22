@@ -292,9 +292,12 @@ public sealed partial class InventoryStore : IInventoryStockCountWriterV1, IInve
                 var reserved = await dbContext.Allocations.AsNoTracking()
                     .Where(row => row.LabelId == countRow.LabelId
                         && row.Status == (int)StockAllocationStatus.Active)
-                    .SumAsync(row => (decimal?)row.RemainingKg, cancellationToken) ?? 0m;
+                    .Select(row => new { row.RemainingKg, row.RemainingPieces })
+                    .ToListAsync(cancellationToken);
                 await RequireFreshAuthorityAsync(freshAuthorityFence, cancellationToken);
-                if (reserved > count.Counted.Value)
+                // MRK-181: the counted stock must cover the pieces the active allocations hold too, by the shared rule.
+                if (!StockAllocation.ExitLeavesActiveAllocations(count.Counted.Value, count.CountedPieces?.Value,
+                        reserved.Sum(row => row.RemainingKg), reserved.Sum(row => row.RemainingPieces ?? 0)))
                 {
                     throw StockCountError(409, InventoryStockCountCodesV1.AllocationConflict);
                 }
