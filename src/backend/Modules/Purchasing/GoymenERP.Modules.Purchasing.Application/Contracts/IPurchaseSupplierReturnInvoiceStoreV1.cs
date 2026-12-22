@@ -11,9 +11,12 @@ public static class PurchaseSupplierReturnInvoiceCommandsV1
     public const string RecordDifference = "purchasing.supplier-return-invoice.record-difference.v1";
     public const string Finalize = "purchasing.supplier-return-invoice.finalize.v1";
     public const string AcknowledgeFinance = "purchasing.supplier-return-invoice.acknowledge-finance.v1";
+    public const string RefuseInstallments = "purchasing.supplier-return-invoice.refuse-installments.v1";
+    public const string ChooseInstallments = "purchasing.supplier-return-invoice.choose-installments.v1";
     public const string Cancel = "purchasing.supplier-return-invoice.cancel.v1";
 
-    public static bool IsKnown(string? command) => command is Create or Price or Approve or RecordDifference or Finalize or AcknowledgeFinance or Cancel;
+    public static bool IsKnown(string? command) => command is Create or Price or Approve or RecordDifference or Finalize or AcknowledgeFinance
+        or RefuseInstallments or ChooseInstallments or Cancel;
 }
 
 /// <summary>The share of one recorded physical return to bill. Order, order line and stock movement are read from the return itself.

@@ -435,6 +435,8 @@ public sealed class PurchaseSupplierReturnInvoiceStore(PurchasingDbContext dbCon
     private static bool ValidTransition(string command, PurchaseSupplierReturnInvoiceStatus before, PurchaseSupplierReturnInvoiceStatus after) => command switch
     {
         PurchaseSupplierReturnInvoiceCommandsV1.Price => before == PurchaseSupplierReturnInvoiceStatus.Draft && after == before,
+        PurchaseSupplierReturnInvoiceCommandsV1.RefuseInstallments or PurchaseSupplierReturnInvoiceCommandsV1.ChooseInstallments =>
+            before == PurchaseSupplierReturnInvoiceStatus.FinancePending && after == before,
         PurchaseSupplierReturnInvoiceCommandsV1.RecordDifference => before == PurchaseSupplierReturnInvoiceStatus.Approved && after == before,
         PurchaseSupplierReturnInvoiceCommandsV1.Approve => after == PurchaseSupplierReturnInvoiceStatus.Approved,
         PurchaseSupplierReturnInvoiceCommandsV1.Finalize => after == PurchaseSupplierReturnInvoiceStatus.FinancePending,

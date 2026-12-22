@@ -21,6 +21,7 @@ public sealed class PurchaseSupplierReturnInvoiceService(ICompanyContext company
 {
     private const int PageSize = 25;
     private const int MaximumPage = 10_000;
+    private const int MaximumAnswerWrites = 3;
 
     public async Task<PurchaseSupplierReturnInvoicePageV1> ListAsync(Guid? originalInvoiceId, string? status, int pageIndex,
         CancellationToken cancellationToken = default)
@@ -145,13 +146,13 @@ public sealed class PurchaseSupplierReturnInvoiceService(ICompanyContext company
         var scope = await RequireAsync(PurchaseSupplierReturnInvoicePermissionNamesV1.Finalize, cancellationToken);
         var expected = Version(request.ExpectedVersion);
         var (identity, lines) = Official(request.Official);
-        RequireAllocations(request.Allocations);
+        var installments = Installments(request.Allocations);
         var committed = await MutateAsync(scope, returnInvoiceId, PurchaseSupplierReturnInvoiceCommandsV1.Finalize, request, metadata,
-            (invoice, now) => invoice.Finalize(expected, identity, lines, scope.Actor, now), cancellationToken);
+            (invoice, now) => invoice.Finalize(expected, identity, lines, scope.Actor, now, installments), cancellationToken);
         try
         {
             // The document is committed. Its current state, not the replayed one, decides whether Finance still has to be asked.
-            var admitted = await AdmitAsync(scope, await FindAsync(scope, returnInvoiceId, cancellationToken), request.Allocations, metadata, cancellationToken);
+            var admitted = await AdmitAsync(scope, await FindAsync(scope, returnInvoiceId, cancellationToken), metadata, cancellationToken);
             return admitted with { IsReplay = committed.IsReplay, OriginalCorrelationId = committed.OriginalCorrelationId };
         }
         catch (OperationCanceledException) { throw; }
@@ -169,7 +170,7 @@ public sealed class PurchaseSupplierReturnInvoiceService(ICompanyContext company
         ArgumentNullException.ThrowIfNull(request);
         var scope = await RequireAsync(PurchaseSupplierReturnInvoicePermissionNamesV1.Finalize, cancellationToken);
         var expected = Version(request.ExpectedVersion);
-        RequireAllocations(request.Allocations);
+        var installments = Installments(request.Allocations);
         var invoice = await FindAsync(scope, returnInvoiceId, cancellationToken);
         // An accepted document answers the same whatever version the caller still holds; nothing is offered or written twice.
         if (invoice.Status != PurchaseSupplierReturnInvoiceStatus.FinanceAccepted)
@@ -177,18 +178,31 @@ public sealed class PurchaseSupplierReturnInvoiceService(ICompanyContext company
             if (invoice.Version != expected) throw new PurchasingServiceException(409, PurchasingProblemCodesV1.VersionConflict);
             if (invoice.Status != PurchaseSupplierReturnInvoiceStatus.FinancePending)
                 throw new PurchasingServiceException(409, PurchaseSupplierReturnInvoice.StateConflict);
+            var current = PurchaseSupplierReturnInvoice.Restore(invoice);
+            if (current.InstallmentChoices[^1].RefusalReason is not null)
+            {
+                await MutateAsync(scope, returnInvoiceId, PurchaseSupplierReturnInvoiceCommandsV1.ChooseInstallments, request, metadata,
+                    (document, now) => document.ChooseInstallments(expected, installments, scope.Actor, now), cancellationToken);
+                invoice = await FindAsync(scope, returnInvoiceId, cancellationToken);
+            }
+            else if (installments is not null && !current.IsCurrentChoice(installments))
+                throw new PurchasingServiceException(409, PurchaseSupplierReturnInvoice.InstallmentsFixed,
+                    [new("allocations", PurchaseSupplierReturnInvoice.InstallmentsFixed)]);
         }
 
-        return await AdmitAsync(scope, invoice, request.Allocations, metadata, cancellationToken);
+        return await AdmitAsync(scope, invoice, metadata, cancellationToken);
     }
 
     private async Task<PurchaseSupplierReturnInvoiceCommandResponseV1> AdmitAsync(Scope scope, PurchaseSupplierReturnInvoiceSnapshot snapshot,
-        IReadOnlyList<PurchaseSupplierReturnInvoiceAllocationV1>? allocations, PurchasingCommandMetadata metadata, CancellationToken token)
+        PurchasingCommandMetadata metadata, CancellationToken token)
     {
         if (snapshot.Status == PurchaseSupplierReturnInvoiceStatus.FinanceAccepted)
             return new(View(snapshot, scope.Company), true, metadata.CorrelationId, "admitted");
+        // A refused choice is not offered again; the user first makes another one.
+        if (snapshot.InstallmentChoices is [.., { RefusalReason: { } refused }])
+            return new(View(snapshot, scope.Company), false, metadata.CorrelationId, Outcome(PurchaseInvoiceFinanceAdmissionOutcomeV1.Refused), refused);
         var offer = PurchaseSupplierReturnFinanceOfferV1.From(PurchaseSupplierReturnInvoice.Restore(snapshot), scope.Actor, metadata.CorrelationId,
-            metadata.CausationId, allocations);
+            metadata.CausationId);
         PurchaseSupplierReturnFinanceAnswerV1 answer;
         try
         {
@@ -203,13 +217,48 @@ public sealed class PurchaseSupplierReturnInvoiceService(ICompanyContext company
         }
 
         await FenceAsync(scope, token);
+        if (answer.RefusesInstallments)
+            return await RecordAnswerAsync(scope, snapshot, PurchaseSupplierReturnInvoiceCommandsV1.RefuseInstallments, offer, metadata,
+                (invoice, now) => invoice.RefuseInstallments(invoice.Version, answer.Reason, now), Outcome(answer.Outcome), answer.Reason, token);
         if (answer.Outcome != PurchaseInvoiceFinanceAdmissionOutcomeV1.Admitted)
             return new(View(snapshot, scope.Company), false, metadata.CorrelationId, Outcome(answer.Outcome), answer.Reason);
-        // The acknowledgement has its own stable key: whichever retry learns the answer writes it once.
-        var acknowledged = await MutateAsync(scope, snapshot.Id, PurchaseSupplierReturnInvoiceCommandsV1.AcknowledgeFinance,
-            new PurchaseSupplierReturnInvoiceVersionRequestV1(snapshot.Version.ToString(CultureInfo.InvariantCulture)),
-            metadata with { IdempotencyKey = offer.IdempotencyKey }, (invoice, now) => invoice.AcknowledgeFinance(snapshot.Version, snapshot.Id, now), token);
-        return acknowledged with { FinanceOutcome = "admitted" };
+        return await RecordAnswerAsync(scope, snapshot, PurchaseSupplierReturnInvoiceCommandsV1.AcknowledgeFinance, offer, metadata,
+            (invoice, now) => invoice.AcknowledgeFinance(invoice.Version, snapshot.Id, now), "admitted", null, token);
+    }
+
+    /// <summary>
+    /// Writes Finance's answer once. Another request may have written an answer meanwhile: the document is then read again. An acceptance
+    /// is a fact, so it is written on whatever version still waits; a refusal is written only on the version it answered.
+    /// </summary>
+    private async Task<PurchaseSupplierReturnInvoiceCommandResponseV1> RecordAnswerAsync(Scope scope, PurchaseSupplierReturnInvoiceSnapshot snapshot,
+        string command, PurchaseSupplierReturnFinanceOfferV1 offer, PurchasingCommandMetadata metadata,
+        Action<PurchaseSupplierReturnInvoice, DateTimeOffset> write, string outcome, string? reason, CancellationToken token)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            var version = snapshot.Version;
+            try
+            {
+                // Its own key per version and offer: whichever retry learns the answer writes it once, and a lost race never blocks the next.
+                var written = await MutateAsync(scope, snapshot.Id, command,
+                    new PurchaseSupplierReturnInvoiceVersionRequestV1(version.ToString(CultureInfo.InvariantCulture)),
+                    metadata with { IdempotencyKey = $"return-answer:{snapshot.Id:N}:{version.ToString(CultureInfo.InvariantCulture)}:{offer.IdempotencyKey[^64..]}" },
+                    (invoice, now) =>
+                    {
+                        if (invoice.Version != version) throw new PurchasingVersionConflictException(version, invoice.Version);
+                        write(invoice, now);
+                    }, token);
+                return written with { FinanceOutcome = outcome, FinanceReason = reason };
+            }
+            catch (PurchasingServiceException exception) when (exception.Status == 409 && attempt <= MaximumAnswerWrites)
+            {
+                snapshot = await FindAsync(scope, snapshot.Id, token);
+                if (snapshot.Status == PurchaseSupplierReturnInvoiceStatus.FinanceAccepted)
+                    return new(View(snapshot, scope.Company), true, metadata.CorrelationId, "admitted");
+                if (command == PurchaseSupplierReturnInvoiceCommandsV1.RefuseInstallments && snapshot.Version != version)
+                    return new(View(snapshot, scope.Company), false, metadata.CorrelationId, outcome, reason);
+            }
+        }
     }
 
     private Task<PurchaseSupplierReturnInvoiceCommandResponseV1> MutateAsync(Scope scope, Guid id, string command, object request,
@@ -322,11 +371,12 @@ public sealed class PurchaseSupplierReturnInvoiceService(ICompanyContext company
             Positive(line.Quantity), new PurchaseInvoiceAmounts(Number(line.Net), Number(line.Vat), Number(line.Withholding)))).ToArray());
     }
 
-    private static void RequireAllocations(IReadOnlyList<PurchaseSupplierReturnInvoiceAllocationV1>? allocations)
+    private static PurchaseSupplierReturnInvoiceInstallment[]? Installments(IReadOnlyList<PurchaseSupplierReturnInvoiceAllocationV1>? allocations)
     {
-        if (allocations is null) return;
+        if (allocations is null) return null;
         if (allocations.Count == 0 || allocations.Any(item => item is null || item.OpenItemId == Guid.Empty || Number(item.Amount) <= 0m)
             || allocations.Select(item => item.OpenItemId).Distinct().Count() != allocations.Count) throw Invalid();
+        return allocations.Select(item => new PurchaseSupplierReturnInvoiceInstallment(item.OpenItemId, Number(item.Amount))).ToArray();
     }
 
     private static decimal Positive(string? text) => Number(text) is > 0m and var value ? value : throw Invalid();

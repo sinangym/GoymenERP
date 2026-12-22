@@ -96,6 +96,13 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
             ("@id", draft.GetProperty("id").GetGuid()), ("@type", PurchaseSupplierReturnInvoiceFinalizedEventV1.EventType)));
         Assert.Equal(60.75m, (await PendingAsync(run, original.Id)).PendingPayable);
 
+        // The waiting document is on the first page of the unfiltered list, newest first; a changed choice is refused over HTTP too.
+        var unfiltered = (await GetAsync(preparer, path)).GetProperty("items").EnumerateArray().ToArray();
+        Assert.Equal((draft.GetProperty("id").GetGuid(), "FinancePending"), (unfiltered[0].GetProperty("id").GetGuid(), Status(unfiltered[0])));
+        await RefusedAsync(preparer, At(draft, "/finance-admission"), new { expectedVersion = Version(finalized),
+            allocations = new[] { new { openItemId = Guid.NewGuid(), amount = "60.75" } } }, "host-changed-choice", HttpStatusCode.Conflict,
+            PurchaseSupplierReturnInvoice.InstallmentsFixed);
+
         HttpClient Client(string user, Guid company)
         {
             var client = run.Factory.CreateClientFor(user, company);

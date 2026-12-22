@@ -3279,10 +3279,10 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         }),
                 // AG-080: .FindAsync is IPurchaseSupplierReturnInvoiceStoreV1.FindAsync (company-filtered owner store), not an EF DbSet.Find. K3 review pending.
                 ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Application/PurchaseSupplierReturnInvoiceService.cs"] =
-                    new("b497dd43624df877696a4f69b498683ee89d63aad59f58e54b88042325ec5ad5", new Dictionary<string, int>(StringComparer.Ordinal) { [".FindAsync"] = 1 }),
+                    new("bf701adc027dd47037a35cfb34d6b44c93113e2e4bc5ef8c8fdf80404cfa34c9", new Dictionary<string, int>(StringComparer.Ordinal) { [".FindAsync"] = 1 }),
                 // AG-080: SqlClient only classifies 2601/2627 races; GetDbConnection only binds the existing order line lock to the owned transaction. No raw SQL, no filter bypass. K3 review pending.
                 ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchaseSupplierReturnInvoiceStore.cs"] =
-                    new("fcac1e9909c5c09733424b45e6793a0c8dd7788d2d6d29ca47d4f6585b5d102a", new Dictionary<string, int>(StringComparer.Ordinal) { ["GetDbConnection"] = 1, ["Microsoft.Data.SqlClient"] = 1 }),
+                    new("7f877e948682c556c65345a4ef2661ad2b441e0fecb33c5a8dca52c7f4387a5b", new Dictionary<string, int>(StringComparer.Ordinal) { ["GetDbConnection"] = 1, ["Microsoft.Data.SqlClient"] = 1 }),
                 // AG-080: owner target-typed DTO sites only; tracked-free reads through the company filter, no direct database API. K3 review pending.
                 ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchaseSupplierReturnPendingReadPort.cs"] =
                     new("10ef1cd0dcd2d7aa8f31b0a5424903cc79a57e07f65a4ce341e0eb572fe81465", new Dictionary<string, int>(StringComparer.Ordinal)),

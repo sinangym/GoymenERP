@@ -53,7 +53,7 @@ public sealed partial class PurchaseSupplierReturnInvoiceTests
     [InlineData(PurchaseInvoiceFinanceAdmissionOutcomeV1.Refused, "refused")]
     [InlineData(PurchaseInvoiceFinanceAdmissionOutcomeV1.Unavailable, "unavailable")]
     [InlineData(PurchaseInvoiceFinanceAdmissionOutcomeV1.Retry, "retry")]
-    public async Task Any_other_Finance_answer_leaves_the_document_pending_and_a_new_installment_choice_uses_a_new_key(
+    public async Task Any_other_Finance_answer_leaves_the_document_pending_and_the_retry_repeats_the_same_offer(
         PurchaseInvoiceFinanceAdmissionOutcomeV1 outcome, string expected)
     {
         var world = new ServiceWorld(Approved());
@@ -62,12 +62,65 @@ public sealed partial class PurchaseSupplierReturnInvoiceTests
         Assert.Equal(("FinancePending", expected, "SENTETIK-reason"), (result.Invoice.Status, result.FinanceOutcome, result.FinanceReason));
 
         world.Finance.Answer = new(PurchaseInvoiceFinanceAdmissionOutcomeV1.Admitted, "admitted");
-        var retried = await world.Service().RetryFinanceAsync(world.Store.Current.Id, new("4", [new(Guid.NewGuid(), "96000.00")]), Meta("retry"));
+        var changed = await Assert.ThrowsAsync<PurchasingServiceException>(() =>
+            world.Service().RetryFinanceAsync(world.Store.Current.Id, new("4", [new(Guid.NewGuid(), "96000.00")]), Meta("changed")));
+        Assert.Equal((409, PurchaseSupplierReturnInvoice.InstallmentsFixed, 1), (changed.Status, changed.Code, world.Finance.Offers.Count));
+        var retried = await world.Service().RetryFinanceAsync(world.Store.Current.Id, new("4"), Meta("retry"));
         Assert.Equal(("FinanceAccepted", "admitted"), (retried.Invoice.Status, retried.FinanceOutcome));
-        Assert.Equal(2, world.Finance.Offers.Select(offer => offer.IdempotencyKey).Distinct().Count());
+        Assert.Single(world.Finance.Offers.Select(offer => offer.IdempotencyKey).Distinct());
         Assert.Single(world.Finance.Offers.Select(offer => offer.ReturnInvoiceId).Distinct());
         Assert.True((await world.Service().RetryFinanceAsync(world.Store.Current.Id, new("4"), Meta("late"))).IsReplay);
         Assert.Equal(2, world.Finance.Offers.Count);
+    }
+
+    [Fact]
+    public async Task The_installment_choice_is_stored_before_Finance_is_asked_and_every_retry_repeats_it()
+    {
+        var world = new ServiceWorld(Approved());
+        Guid first = Guid.NewGuid(), second = Guid.NewGuid();
+        world.Finance.OnOffer = () =>
+        {
+            Assert.Equal([new(first, 60000m), new(second, 36000m)], Assert.Single(world.Store.Current.InstallmentChoices!).Installments!);
+            throw new InvalidOperationException("SENTETIK-lost answer");
+        };
+        var finished = await world.Service().FinalizeAsync(world.Store.Current.Id, new("3", Printed(), [new(first, "60000.0"), new(second, "36000")]), Meta("finish"));
+        Assert.Equal(("FinancePending", "unavailable"), (finished.Invoice.Status, finished.FinanceOutcome));
+        Assert.Equal(["60000.00", "36000.00"], finished.Invoice.Allocations!.Select(item => item.Amount));
+
+        world.Finance.OnOffer = null;
+        world.Actor = "SENTETIK-other"; // The colleague who finds the document does not have to know the choice.
+        var retried = await world.Service().RetryFinanceAsync(world.Store.Current.Id, new("4"), Meta("retry"));
+        Assert.Equal(("FinanceAccepted", "5"), (retried.Invoice.Status, retried.Invoice.Version));
+        Assert.Equal(world.Finance.Offers[0].Allocations, world.Finance.Offers[1].Allocations);
+
+        var finer = new ServiceWorld(Approved());
+        Assert.Equal(400, (await Assert.ThrowsAsync<PurchasingServiceException>(() => finer.Service().FinalizeAsync(finer.Store.Current.Id,
+            new("3", Printed(), [new(first, "96000.001")]), Meta("finer")))).Status);
+        Assert.Empty(finer.Finance.Offers);
+    }
+
+    [Fact]
+    public async Task Only_a_choice_Finance_itself_refused_can_be_followed_by_another_one()
+    {
+        var world = new ServiceWorld(Approved());
+        var id = world.Store.Current.Id;
+        var item = Guid.NewGuid();
+        const string reason = PurchaseSupplierReturnFinanceAnswerV1.InstallmentRefusalPrefix + "required";
+        world.Finance.Answer = new(PurchaseInvoiceFinanceAdmissionOutcomeV1.Refused, reason);
+        var refused = await world.Service().FinalizeAsync(id, new("3", Printed()), Meta("finish"));
+        Assert.Equal(("FinancePending", "5", "refused", reason), (refused.Invoice.Status, refused.Invoice.Version, refused.FinanceOutcome, refused.Invoice.AllocationsRefusedReason));
+
+        // The replayed finalisation does not ask with the refused choice again.
+        world.Finance.Answer = new(PurchaseInvoiceFinanceAdmissionOutcomeV1.Admitted, "admitted");
+        Assert.Equal("refused", (await world.Service().FinalizeAsync(id, new("3", Printed()), Meta("finish"))).FinanceOutcome);
+        Assert.Single(world.Finance.Offers);
+
+        var accepted = await world.Service().RetryFinanceAsync(id, new("5", [new(item, "96000.00")]), Meta("choose"));
+        Assert.Equal(("FinanceAccepted", "7", null), (accepted.Invoice.Status, accepted.Invoice.Version, accepted.Invoice.AllocationsRefusedReason));
+        Assert.Equal(item, Assert.Single(world.Finance.Offers[1].Allocations!).OpenItemId);
+        Assert.Equal(reason, world.Store.Current.InstallmentChoices![0].RefusalReason);
+        Assert.Equal("4", world.Finance.Offers[1].DocumentVersion); // Finance still sees the finalised version.
+        Assert.Throws<InvalidOperationException>(() => PurchaseSupplierReturnInvoice.Restore(world.Store.Current with { InstallmentChoices = null }));
     }
 
     [Fact]

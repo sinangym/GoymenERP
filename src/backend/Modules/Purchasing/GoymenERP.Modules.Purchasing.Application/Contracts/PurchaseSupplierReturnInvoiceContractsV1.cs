@@ -38,6 +38,8 @@ public sealed record PurchaseSupplierReturnInvoiceAllocationV1(Guid OpenItemId, 
 public sealed record PurchaseSupplierReturnInvoiceFinalizeRequestV1(string ExpectedVersion, PurchaseSupplierReturnInvoiceOfficialInputV1 Official,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PurchaseSupplierReturnInvoiceAllocationV1>? Allocations = null);
 public sealed record PurchaseSupplierReturnInvoiceDifferenceRequestV1(string ExpectedVersion, PurchaseSupplierReturnInvoiceOfficialInputV1 Official, string Reason);
+/// <summary>The choice was stored with the finalised document: leave <see cref="Allocations"/> out to send it again. A different one is
+/// refused, unless Finance refused the stored one; then it is stored first.</summary>
 public sealed record PurchaseSupplierReturnInvoiceFinanceRequestV1(string ExpectedVersion,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PurchaseSupplierReturnInvoiceAllocationV1>? Allocations = null);
 
@@ -61,7 +63,9 @@ public sealed record PurchaseSupplierReturnInvoiceViewV1(Guid Id, Guid CompanyId
     IReadOnlyList<PurchaseSupplierReturnInvoiceLineViewV1> Lines, IReadOnlyList<PurchaseSupplierReturnInvoiceReviewViewV1> Review,
     IReadOnlyList<PurchaseSupplierReturnInvoiceDifferenceViewV1> Differences, PurchaseSupplierReturnInvoiceOfficialViewV1? Official,
     string PreparedBy, DateTimeOffset PreparedAtUtc, string? ApprovedBy, DateTimeOffset? ApprovedAtUtc, string? FinalizedBy,
-    DateTimeOffset? FinalizedAtUtc, string? CancellationReason);
+    DateTimeOffset? FinalizedAtUtc, string? CancellationReason,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PurchaseSupplierReturnInvoiceAllocationV1>? Allocations = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AllocationsRefusedReason = null);
 public sealed record PurchaseSupplierReturnInvoicePageV1(int PageIndex, bool HasNext, IReadOnlyList<PurchaseSupplierReturnInvoiceViewV1> Items);
 
 /// <summary>Returned goods an invoice billed and no living return invoice covers. <see cref="Quantity"/> is null when the return
@@ -91,10 +95,11 @@ public sealed record PurchaseSupplierReturnFinanceOfferV1(Guid CompanyId, string
     Guid CompanyAccountId, Guid CurrencyId, string Amount, string? FunctionalAmount, DateOnly BusinessDate,
     IReadOnlyList<PurchaseSupplierReturnInvoiceAllocationV1>? Allocations)
 {
-    public static PurchaseSupplierReturnFinanceOfferV1 From(PurchaseSupplierReturnInvoice invoice, string actorId, string correlationId,
-        string? causationId, IReadOnlyList<PurchaseSupplierReturnInvoiceAllocationV1>? allocations)
+    /// <summary>Always asks with the stored choice: Finance knows a repeated offer only when it is the same offer.</summary>
+    public static PurchaseSupplierReturnFinanceOfferV1 From(PurchaseSupplierReturnInvoice invoice, string actorId, string correlationId, string? causationId)
     {
         ArgumentNullException.ThrowIfNull(invoice);
+        var allocations = PurchaseSupplierReturnInvoiceWireV1.Allocations(invoice);
         if (invoice.FinalizedVersion is not { } version || invoice.Official is not { } official || invoice.Amounts is not { } amounts)
             throw new InvalidOperationException("Kesinleşmemiş iade faturası Finans'a verilmez.");
         // Finance keeps the answer of a key: another actor or another installment choice is another key, while the acceptance
@@ -109,8 +114,17 @@ public sealed record PurchaseSupplierReturnFinanceOfferV1(Guid CompanyId, string
     }
 }
 
+/// <summary><see cref="Reason"/> of a refusal is Finance's own first issue code.</summary>
 public sealed record PurchaseSupplierReturnFinanceAnswerV1(PurchaseInvoiceFinanceAdmissionOutcomeV1 Outcome, string Reason)
 {
+    /// <summary>Finance looks for an earlier acceptance of the document before it judges the installments, so a refusal with one of these
+    /// codes also proves that the document was not accepted. No other refusal opens the choice.</summary>
+    public const string InstallmentRefusalPrefix = "finance_customer_return_allocation_";
+
+    [JsonIgnore]
+    public bool RefusesInstallments => Outcome == PurchaseInvoiceFinanceAdmissionOutcomeV1.Refused
+        && Reason is not null && Reason.StartsWith(InstallmentRefusalPrefix, StringComparison.Ordinal);
+
     public static PurchaseSupplierReturnFinanceAnswerV1 Unavailable { get; } =
         new(PurchaseInvoiceFinanceAdmissionOutcomeV1.Unavailable, "finance_admission_unavailable");
 }
@@ -178,8 +192,14 @@ public static class PurchaseSupplierReturnInvoiceWireV1
                     Money(line.Amounts.Net, original.MoneyScale), Money(line.Amounts.Vat, original.MoneyScale),
                     Money(line.Amounts.Withholding, original.MoneyScale))).ToArray(), item.Reason, item.RecordedBy, item.RecordedAtUtc)).ToArray(),
             invoice.Official is { } official ? Official(official) : null, invoice.PreparedBy, invoice.PreparedAtUtc, invoice.ApprovedBy,
-            invoice.ApprovedAtUtc, invoice.FinalizedBy, invoice.FinalizedAtUtc, invoice.CancellationReason);
+            invoice.ApprovedAtUtc, invoice.FinalizedBy, invoice.FinalizedAtUtc, invoice.CancellationReason,
+            Allocations(invoice), invoice.InstallmentChoices.LastOrDefault()?.RefusalReason);
     }
+
+    /// <summary>The document's current installment choice in one fixed order and text; null when none was chosen.</summary>
+    public static IReadOnlyList<PurchaseSupplierReturnInvoiceAllocationV1>? Allocations(PurchaseSupplierReturnInvoice invoice) =>
+        invoice.InstallmentChoices.LastOrDefault()?.Installments?.Select(item =>
+            new PurchaseSupplierReturnInvoiceAllocationV1(item.OpenItemId, Money(item.Amount, invoice.Original.MoneyScale))).ToArray();
 
     public static string Text(decimal value) => value.ToString("0.############################", CultureInfo.InvariantCulture);
     public static string Money(decimal value, int scale) => value.ToString("F" + scale.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
