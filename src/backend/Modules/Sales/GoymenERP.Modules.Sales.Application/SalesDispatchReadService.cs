@@ -254,13 +254,19 @@ public sealed class SalesDispatchReadService(
         }
 
         // AG-062: a share an active invoice already holds is not offered again (share_already_invoiced stays the command's fence).
+        // Without a readable invoice store nobody can say a share is free: it stays listed, but nothing about it is resolved.
         var candidates = answer.Shares;
+        var invoicedStateRead = false;
         if (invoiceStore is not null && candidates.Count > 0)
         {
             var invoiced = await ReadOwnStoreAsync(scope, permission,
                 () => invoiceStore.FindInvoicedShipmentsAsync([.. answer.Shares.Select(share => share.ShipmentId)], cancellationToken),
                 cancellationToken);
-            candidates = [.. candidates.Where(share => !invoiced.Contains(share.ShipmentId))];
+            if (invoiced is not null)
+            {
+                invoicedStateRead = true;
+                candidates = [.. candidates.Where(share => !invoiced.Contains(share.ShipmentId))];
+            }
         }
 
         if (candidates.Count == 0)
@@ -281,8 +287,9 @@ public sealed class SalesDispatchReadService(
         var customers = await ReadCustomersAsync(scope, permission, candidates.Select(share => share.CustomerPartyId), cancellationToken);
         await RequireStillAsync(scope, permission, cancellationToken);
 
-        var orderFacts = await ReadCandidateOrdersAsync(scope, permission, candidates.Select(share => share.SalesOrderId),
-            cancellationToken);
+        var orderFacts = invoicedStateRead
+            ? await ReadCandidateOrdersAsync(scope, permission, candidates.Select(share => share.SalesOrderId), cancellationToken)
+            : null;
 
         // SAT-D101 (DEC-SAL-006 as Sinan reads it): one candidate per (company, customer account, currency, rate day/value, due
         // date, invoice type) — the largest compatible group per customer (SAT-D87). The customer covers the e-Fatura / e-Arşiv
@@ -327,7 +334,7 @@ public sealed class SalesDispatchReadService(
             SalesInvoicedStateView.NoSource);
     }
 
-    /// <summary>AG-062: the orders of the shares, read once each; null without the store (nothing is resolved).</summary>
+    /// <summary>AG-062: the orders of the shares, read once each; null without a readable store (nothing is resolved).</summary>
     private async Task<IReadOnlyDictionary<Guid, SalesOrderDraft>?> ReadCandidateOrdersAsync(ReadScope scope, string? permission,
         IEnumerable<Guid> orderIds, CancellationToken cancellationToken)
     {
@@ -341,7 +348,12 @@ public sealed class SalesDispatchReadService(
         {
             var order = await ReadOwnStoreAsync(scope, permission, () => draftStore.FindDraftAsync(orderId, cancellationToken),
                 cancellationToken);
-            result[orderId] = order is not null && order.CompanyId == scope.CompanyId
+            if (order is null)
+            {
+                return null;
+            }
+
+            result[orderId] = order.CompanyId == scope.CompanyId
                 ? order
                 : throw ReferenceInvalid();
         }
@@ -349,18 +361,18 @@ public sealed class SalesDispatchReadService(
         return result;
     }
 
-    private async Task<T> ReadOwnStoreAsync<T>(ReadScope scope, string? permission, Func<Task<T>> read,
-        CancellationToken cancellationToken)
+    /// <summary>Null = the store could not be read; the caller shows "unresolved", never a guess.</summary>
+    private async Task<T?> ReadOwnStoreAsync<T>(ReadScope scope, string? permission, Func<Task<T>> read,
+        CancellationToken cancellationToken) where T : class?
     {
-        T result;
+        T? result;
         try
         {
             result = await read();
         }
         catch (SalesDraftStoreException)
         {
-            await RequireStillAsync(scope, permission, cancellationToken);
-            throw new SalesDraftServiceException(503, "service_unavailable");
+            result = null;
         }
 
         await RequireStillAsync(scope, permission, cancellationToken);
