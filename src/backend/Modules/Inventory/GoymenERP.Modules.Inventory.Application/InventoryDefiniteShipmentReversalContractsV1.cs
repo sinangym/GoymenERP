@@ -45,6 +45,8 @@ public static class InventoryDefiniteShipmentReversalCodesV1
 
     /// <summary>The label moved on after the shipment (transfer, count, scrap, split, return…): adding back could double stock.</summary>
     public const string StockMoved = "inventory_shipment_reversal_stock_moved";
+    /// <summary>The rest of the label is in another block state; decide the block first.</summary>
+    public const string LabelBlocked = "inventory_shipment_reversal_label_blocked";
     public const string AllocationState = "inventory_shipment_reversal_allocation_state";
     public const string IdempotencyConflict = "inventory_shipment_reversal_idempotency_conflict";
     public const string ConcurrentChange = "inventory_shipment_reversal_concurrent_change";

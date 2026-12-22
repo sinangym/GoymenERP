@@ -249,22 +249,22 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
     private sealed record ShipmentCostFixture(InventoryDefiniteShipmentRequestV1 Request,
         InventoryDefiniteShipmentResultV1 Result, InventoryDefiniteShipmentRecordedV1 Envelope, Guid LocationId);
 
-    private static async Task<ShipmentCostFixture> SeedShipmentCostReadAsync(Run run)
+    private static async Task<ShipmentCostFixture> SeedShipmentCostReadAsync(Run run, decimal labelKg = 100m, string shipKg = "10")
     {
         var location = await run.LocationOfAsync(CompanyA);
-        var label = await CostedLabelAsync(run, location, 100m, 15m, 2m);
+        var label = await CostedLabelAsync(run, location, labelKg, 15m, 2m);
         var allocationId = Guid.NewGuid();
         await using (var owner = run.Store(CompanyA))
         {
             var version = await owner.DbContext.Labels.Where(row => row.Id == label.Id).Select(row => row.Version).SingleAsync();
             await owner.Store.CreateAsync(new(allocationId, Guid.NewGuid(), Guid.NewGuid(), Product, "product-v1", label.Id,
-                version.ToString(CultureInfo.InvariantCulture), "10", "Sentetik onaylı satış talebi referansı.", null), Metadata(run));
+                version.ToString(CultureInfo.InvariantCulture), shipKg, "Sentetik onaylı satış talebi referansı.", null), Metadata(run));
         }
         long labelVersion;
         await using (var context = run.Context(CompanyA))
             labelVersion = await context.Labels.AsNoTracking().Where(row => row.Id == label.Id).Select(row => row.Version).SingleAsync();
         var request = new InventoryDefiniteShipmentRequestV1(CompanyA, Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), allocationId,
-            "1", label.Id, labelVersion.ToString(CultureInfo.InvariantCulture), Guid.NewGuid(), "10", At.AddHours(2));
+            "1", label.Id, labelVersion.ToString(CultureInfo.InvariantCulture), Guid.NewGuid(), shipKg, At.AddHours(2));
         InventoryDefiniteShipmentResultV1 result;
         await using (var connection = new SqlConnection(run.Factory.DatabaseConnectionString))
         {
