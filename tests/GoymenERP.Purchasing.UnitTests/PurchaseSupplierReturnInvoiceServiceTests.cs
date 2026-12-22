@@ -149,7 +149,8 @@ public sealed partial class PurchaseSupplierReturnInvoiceTests
         Assert.Equal(("FinanceAccepted", "6", "admitted", null),
             (accepted.Invoice.Status, accepted.Invoice.Version, accepted.FinanceOutcome, accepted.Invoice.AllocationsRefusedReason));
         Assert.Null((await world.Service().ReadAsync(id)).AllocationsRefusedReason);
-        Assert.Equal(reason, Assert.Single(world.Store.Current.InstallmentChoices!).RefusalReason);
+        var kept = Assert.Single(world.Store.Current.InstallmentChoices!);
+        Assert.Equal((reason, world.Store.Current.FinanceAcceptedAtUtc), (kept.RefusalReason, kept.RefusalOverriddenAtUtc));
     }
 
     [Theory]

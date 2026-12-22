@@ -65,6 +65,31 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
     }
 
     [SqlServerFact]
+    public async Task Two_retries_at_once_after_which_the_refusal_is_written_first_end_accepted_and_keep_the_refusal_only_as_history()
+    {
+        await using var run = await Run.StartAsync();
+        const string reason = PurchaseSupplierReturnFinanceAnswerV1.InstallmentRefusalPrefix + "exceeds_open_amount";
+        var finance = new RepeatRuleFinance { LoseAnswers = true };
+        var (invoice, id, finish) = await ApprovedReturnAsync(run);
+        var lost = await AskAsync(run, finance, "maker", service => service.FinalizeAsync(id, finish([new(Guid.NewGuid(), "42000.00")]), Key("finish")));
+        finance.LoseAnswers = false;
+
+        // The colleague is refused and that is stored while the maker's request with the same choice still waits for its acceptance.
+        finance.WhileAsked = async () =>
+        {
+            var refused = await AskAsync(run, new RepeatRuleFinance { RefuseWith = reason }, "colleague", service => service.RetryFinanceAsync(id, new(lost.Invoice.Version), Key("fast")));
+            Assert.Equal(("FinancePending", reason), (refused.Invoice.Status, refused.Invoice.AllocationsRefusedReason));
+        };
+        var done = await AskAsync(run, finance, "maker", service => service.RetryFinanceAsync(id, new(lost.Invoice.Version), Key("slow")));
+
+        Assert.Equal(("FinanceAccepted", "admitted", null), (done.Invoice.Status, done.FinanceOutcome, done.Invoice.AllocationsRefusedReason));
+        Assert.Equal((1, 1), (finance.Credits, await AcknowledgementsAsync(run)));
+        Assert.Equal(reason, await run.ScalarAsync<string>("SELECT JSON_VALUE(SnapshotJson, '$.installmentChoices[0].refusalReason') FROM purchasing.SupplierReturnInvoices "
+            + "WHERE ReturnInvoiceId = @id AND JSON_VALUE(SnapshotJson, '$.installmentChoices[0].refusalOverriddenAtUtc') IS NOT NULL", ("@id", id)));
+        Assert.Equal(PurchaseSupplierReturnPendingStatesV1.None, (await PendingAsync(run, invoice)).State);
+    }
+
+    [SqlServerFact]
     public async Task A_choice_Finance_refused_is_kept_and_the_next_one_is_stored_before_it_is_offered()
     {
         await using var run = await Run.StartAsync();
@@ -183,11 +208,13 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
         public bool LoseAnswers { get; set; }
         public string? RefuseWith { get; set; }
         public int Meeting { get; set; }
+        public Func<Task>? WhileAsked { get; set; }
         public int Asked { get; private set; }
         public int Credits { get { lock (gate) return credits.Count; } }
 
         public async Task<PurchaseSupplierReturnFinanceAnswerV1> OfferAsync(PurchaseSupplierReturnFinanceOfferV1 offer, CancellationToken cancellationToken = default)
         {
+            if (WhileAsked is { } meanwhile) { WhileAsked = null; await meanwhile(); }
             // Finance's payload carries neither the key nor the actor or correlation.
             var payload = JsonSerializer.Serialize(offer with { ActorId = "", CorrelationId = "", CausationId = null, IdempotencyKey = "" });
             last = (offer.ReturnInvoiceId, payload);

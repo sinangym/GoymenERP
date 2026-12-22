@@ -47,9 +47,11 @@ public sealed record PurchaseSupplierReturnInvoiceDifference(PurchaseSupplierRet
 public sealed record PurchaseSupplierReturnInvoiceInstallment(Guid OpenItemId, decimal Amount);
 
 /// <summary>What Finance is asked with; null <see cref="Installments"/>: the user chose none. A choice never changes. Only after Finance
-/// itself refused it (<see cref="RefusalReason"/>) may a new one follow.</summary>
+/// itself refused it (<see cref="RefusalReason"/>) may a new one follow. <see cref="RefusalOverriddenAtUtc"/>: Finance accepted this very choice
+/// after all, because two requests asked with it at once; the refusal stays as history and no longer describes the document.</summary>
 public sealed record PurchaseSupplierReturnInvoiceInstallmentChoice(PurchaseSupplierReturnInvoiceInstallment[]? Installments,
-    string ChosenBy, DateTimeOffset ChosenAtUtc, string? RefusalReason = null, DateTimeOffset? RefusedAtUtc = null);
+    string ChosenBy, DateTimeOffset ChosenAtUtc, string? RefusalReason = null, DateTimeOffset? RefusedAtUtc = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? RefusalOverriddenAtUtc = null);
 
 /// <summary>
 /// AG-080 (DEC-FIN-003/004, SAT-D392/D393): the financial document of goods that already went back to the supplier. It moves no
@@ -336,6 +338,9 @@ public sealed class PurchaseSupplierReturnInvoice
         if (earlierChoice is { } index && (index < 0 || index >= InstallmentChoices.Count - 1)) throw Mismatch("Kabul edilen taksit seçimi belgede yok.");
         AcceptedInstallmentChoice = earlierChoice;
         FinanceAcceptedAtUtc = now.ToUniversalTime();
+        var accepted = earlierChoice ?? InstallmentChoices.Count - 1;
+        InstallmentChoices = Array.AsReadOnly(InstallmentChoices.Select((choice, position) => position == accepted && choice.RefusalReason is not null
+            ? choice with { RefusalOverriddenAtUtc = FinanceAcceptedAtUtc } : choice).ToArray());
         Status = PurchaseSupplierReturnInvoiceStatus.FinanceAccepted; Version = checked(Version + 1);
     }
 
