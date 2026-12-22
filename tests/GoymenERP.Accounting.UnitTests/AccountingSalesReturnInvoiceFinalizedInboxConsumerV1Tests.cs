@@ -112,7 +112,6 @@ public sealed class AccountingSalesReturnInvoiceFinalizedInboxConsumerV1Tests
     }
 
     [Theory]
-    [InlineData("lines", "return_lines_missing")]
     [InlineData("customerDocumentDate", "return_document_date_missing")]
     [InlineData("finalizedBy", "finalized_by_missing")]
     [InlineData("originalInvoiceId", "invalid_payload")]
@@ -122,6 +121,15 @@ public sealed class AccountingSalesReturnInvoiceFinalizedInboxConsumerV1Tests
         var error = Assert.Throws<OutboxPermanentFailureException>(() => Read(Payload(node => node.Remove(key))));
 
         Assert.Equal(code, error.Code);
+    }
+
+    [Fact]
+    public void A_return_without_lines_is_offered_as_waiting_and_is_never_posted_from_its_totals()
+    {
+        var plan = AccountingSalesReturnVoucherPlanV1.Plan(Read(Payload(node => node.Remove("lines"))));
+
+        Assert.Equal(AccountingSourceDocumentAdmissionReasonsV1.ReturnLinesPending, plan.RefusalReason);
+        Assert.Empty(plan.Lines);
     }
 
     [Fact]

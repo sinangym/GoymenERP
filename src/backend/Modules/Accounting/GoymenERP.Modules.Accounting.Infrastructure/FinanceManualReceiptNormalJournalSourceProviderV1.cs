@@ -37,7 +37,7 @@ public sealed class FinanceManualReceiptNormalJournalSourceProviderV1(
         var result = await receipts.DetailAuthorizedAsync(
             context, new SourceDetailRequest(sourceId), cancellationToken);
         if (result is not { Outcome: ReadOutcome.Found, Resource: { } detail }
-            || !Eligible(detail, companyId, sourceId)
+            || EligibleAmount(detail, companyId, sourceId) is not { } collected
             || !TryContext(companyId, out var actorAfterRead)
             || !string.Equals(actor, actorAfterRead, StringComparison.Ordinal))
         {
@@ -77,7 +77,7 @@ public sealed class FinanceManualReceiptNormalJournalSourceProviderV1(
                 rule, source.CurrencyId, source.Version, detail.Profile.ProfileId, detail.Profile.Version,
                 // The voucher must total what was collected. For a POS collection this is the gross that closed the party's
                 // debt (DEC-FIN-014); bank net and commission are its debit parts.
-                source.Amount.Money!.Amount)
+                collected)
             : null;
     }
 
@@ -93,7 +93,8 @@ public sealed class FinanceManualReceiptNormalJournalSourceProviderV1(
         TryContext(companyId, out var currentActor)
         && string.Equals(actor, currentActor, StringComparison.Ordinal);
 
-    private static bool Eligible(SourceDetail detail, Guid companyId, Guid sourceId)
+    /// <summary>The visible collected amount of an eligible receipt; null refuses the source.</summary>
+    private static string? EligibleAmount(SourceDetail detail, Guid companyId, Guid sourceId)
     {
         var source = detail.Source;
         // E-35: a cash receipt waits for its approval and has no posting rule yet (FNS-D207); it is unavailable here.
@@ -108,7 +109,9 @@ public sealed class FinanceManualReceiptNormalJournalSourceProviderV1(
             && money.CurrencyId == source.CurrencyId
             && decimal.TryParse(money.Amount, NumberStyles.AllowDecimalPoint,
                 CultureInfo.InvariantCulture, out var amount)
-            && amount > 0m;
+            && amount > 0m
+                ? money.Amount
+                : null;
     }
 }
 

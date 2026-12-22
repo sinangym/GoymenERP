@@ -53,6 +53,7 @@ public sealed record AccountingSourceDocumentVoucherDraftV1(
 /// <summary>
 /// One write of the admission store: ONE transaction, ONE save of the admission row (insert at
 /// <paramref name="ExpectedVersion"/> 0, else update of exactly that version), the optional draft with its lines and the audit event.
+/// <paramref name="ReplacedRequestHash"/> is set only when a return that waited without lines is offered again with them (AG-067).
 /// </summary>
 public sealed record AccountingSourceDocumentAdmissionWriteV1(
     AccountingCommandMetadata Metadata,
@@ -62,7 +63,8 @@ public sealed record AccountingSourceDocumentAdmissionWriteV1(
     AccountingSourceDocumentAdmissionStatusV1 Status,
     string ReasonCode,
     long ExpectedVersion,
-    AccountingSourceDocumentVoucherDraftV1? Draft);
+    AccountingSourceDocumentVoucherDraftV1? Draft,
+    string? ReplacedRequestHash = null);
 
 public interface IAccountingSourceDocumentAdmissionStoreV1
 {

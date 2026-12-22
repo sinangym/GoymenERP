@@ -63,6 +63,34 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         Assert.Equal(new Counts(0, 0, 0, 0), await run.CountsAsync(CompanyB));
     }
 
+    [SqlServerFact]
+    public async Task Customer_returns_with_an_undecided_total_difference_or_without_lines_wait_and_added_lines_yield_one_draft()
+    {
+        await using var run = await Run.StartAsync(withMapping: false);
+        await run.ConfigureMappingAsync(customerReturn: true);
+
+        var drift = CustomerReturn(CompanyA, 1, 100m, 20m) with { DocumentTotals = new("100", "20", "0", "119.99"), FunctionalTotals = new("100", "20", "0", "119.99") };
+        foreach (var _ in new[] { 1, 2 })
+        {
+            var waiting = await run.AdmitAsync(CompanyA, drift);
+            Assert.Equal(AccountingSourceDocumentAdmissionReasonsV1.ReturnTotalDifferencePending, waiting.Reason);
+            Assert.True(waiting.Retryable);
+        }
+
+        Assert.Equal(new Counts(1, 0, 0, 2), await run.CountsAsync(CompanyA));
+
+        var complete = CustomerReturn(CompanyA, 2, 100m, 20m);
+        var withoutLines = await run.AdmitAsync(CompanyA, complete with { Lines = [] });
+        Assert.Equal(AccountingSourceDocumentAdmissionReasonsV1.ReturnLinesPending, withoutLines.Reason);
+        Assert.True(withoutLines.Retryable);
+        Assert.Equal(new Counts(2, 0, 0, 3), await run.CountsAsync(CompanyA));
+
+        var racing = await Task.WhenAll(run.AdmitAsync(CompanyA, complete), run.AdmitAsync(CompanyA, complete));
+        Assert.Contains(racing, answer => answer.Outcome == AccountingSourceDocumentAdmissionOutcomeV1.Admitted);
+        Assert.True((await run.AdmitAsync(CompanyA, complete)).IsReplay);
+        Assert.Equal(new Counts(2, 1, 3, 4), await run.CountsAsync(CompanyA));
+    }
+
     private static Task<decimal> Amount(Run run, AccountingSourceDocumentAdmissionAnswerV1 answer, Guid account, int side) =>
         run.ScalarAsync<decimal>("SELECT SUM(Amount) FROM accounting.SourceDocumentVoucherDraftLines "
             + "WHERE CompanyId = @c AND DraftId = @d AND AccountId = @a AND Side = @s",

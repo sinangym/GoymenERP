@@ -1,4 +1,5 @@
 using GoymenERP.BuildingBlocks.Multitenancy;
+using GoymenERP.Modules.Accounting.Application.Contracts;
 using GoymenERP.Modules.Audit.Domain.Events;
 using GoymenERP.Modules.Audit.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -794,7 +795,12 @@ public sealed partial class AccountingDbContext(DbContextOptions<AccountingDbCon
                         nameof(AccountingSourceDocumentAdmissionRow.AttemptCount),
                         nameof(AccountingSourceDocumentAdmissionRow.LastAttemptedAtUtc),
                         nameof(AccountingSourceDocumentAdmissionRow.CorrelationId),
-                        nameof(AccountingSourceDocumentAdmissionRow.UpdatedAtUtc)],
+                        nameof(AccountingSourceDocumentAdmissionRow.UpdatedAtUtc),
+                        // AG-067: only a return that waited without its lines may take the hash of the offer that carries them.
+                        .. Equals(entry.Property(nameof(AccountingSourceDocumentAdmissionRow.ReasonCode)).OriginalValue,
+                            AccountingSourceDocumentAdmissionReasonsV1.ReturnLinesPending)
+                            ? new[] { nameof(AccountingSourceDocumentAdmissionRow.RequestHash) }
+                            : []],
                     _ => [],
                 };
                 var changed = entry.Properties

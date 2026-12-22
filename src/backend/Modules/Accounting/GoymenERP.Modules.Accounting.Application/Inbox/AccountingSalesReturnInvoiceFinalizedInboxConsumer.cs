@@ -89,11 +89,8 @@ public sealed class AccountingSalesReturnInvoiceFinalizedInboxConsumer(
             throw Poison("finalized_by_missing", "Olay iadeyi kesinleştiren kullanıcıyı taşımıyor; kaynak aktör tahmin edilmez.");
         }
 
-        if (payload.Lines is not { Count: > 0 } sourceLines)
-        {
-            throw Poison("return_lines_missing", "Olay iade satırlarını ve KDV oranlarını taşımıyor; toplamdan fiş üretilmez.");
-        }
-
+        // Without lines the VAT accounts cannot be selected: the admission records the return as waiting, never a voucher from totals.
+        var sourceLines = payload.Lines ?? [];
         var foreignCurrency = payload.Rate is not null;
         var document = Totals(payload.Net, payload.Vat, payload.Withholding, payload.LineTotal);
         var functional = foreignCurrency

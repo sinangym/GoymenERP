@@ -58,8 +58,7 @@ public sealed class AccountingSourceDocumentAdmissionServiceV1(
 
         var keyHash = AccountingApiService.Sha256(request.IdempotencyKey);
         // Preserve hashes of legacy sources that carried no display number.
-        var requestHash = AccountingApiService.Sha256(JsonSerializer.Serialize(Canonical(request), Json)
-            + (request.OfficialInvoiceNo is null ? "" : "|official-invoice-no:" + JsonSerializer.Serialize(request.OfficialInvoiceNo, Json)));
+        var requestHash = RequestHash(request);
         AccountingSourceDocumentAdmissionRecordV1? prior;
         try
         {
@@ -75,9 +74,16 @@ public sealed class AccountingSourceDocumentAdmissionServiceV1(
             return AccountingSourceDocumentAdmissionAnswerV1.Unavailable;
         }
 
+        var continuesWithLines = prior is
+            {
+                Status: AccountingSourceDocumentAdmissionStatusV1.Waiting,
+                ReasonCode: AccountingSourceDocumentAdmissionReasonsV1.ReturnLinesPending,
+            }
+            && request.Lines is { Count: > 0 }
+            && string.Equals(prior.RequestHash, RequestHash(request with { Lines = [] }), StringComparison.Ordinal);
         if (prior is not null)
         {
-            if (!string.Equals(prior.RequestHash, requestHash, StringComparison.Ordinal)
+            if ((!string.Equals(prior.RequestHash, requestHash, StringComparison.Ordinal) && !continuesWithLines)
                 || !string.Equals(prior.IdempotencyKeyHash, keyHash, StringComparison.Ordinal)
                 || prior.SourceDocumentId != request.SourceDocumentId)
             {
@@ -97,16 +103,18 @@ public sealed class AccountingSourceDocumentAdmissionServiceV1(
         }
 
         var expectedVersion = prior?.Version ?? 0;
+        var replacedHash = continuesWithLines ? prior!.RequestHash : null;
         var plan = request.DocumentKind == AccountingSourceDocumentKindsV1.SalesReturnInvoice
             ? AccountingSalesReturnVoucherPlanV1.Plan(request)
             : AccountingSourceDocumentVoucherPlanV1.Plan(request);
         if (plan.RefusalReason is not null)
         {
             return await WriteAsync(request, keyHash, requestHash,
-                plan.RefusalReason == AccountingSourceDocumentAdmissionReasonsV1.ReturnTotalDifferencePending
+                plan.RefusalReason is AccountingSourceDocumentAdmissionReasonsV1.ReturnTotalDifferencePending
+                    or AccountingSourceDocumentAdmissionReasonsV1.ReturnLinesPending
                     ? AccountingSourceDocumentAdmissionStatusV1.Waiting
                     : AccountingSourceDocumentAdmissionStatusV1.Refused,
-                plan.RefusalReason, expectedVersion, null, cancellationToken);
+                plan.RefusalReason, expectedVersion, null, replacedHash, cancellationToken);
         }
 
         var resolved = await ResolveAsync(request, plan, cancellationToken);
@@ -120,13 +128,17 @@ public sealed class AccountingSourceDocumentAdmissionServiceV1(
             return await WriteAsync(request, keyHash, requestHash,
                 resolved.Terminal ? AccountingSourceDocumentAdmissionStatusV1.Refused
                     : AccountingSourceDocumentAdmissionStatusV1.Waiting,
-                resolved.Reason!, expectedVersion, null, cancellationToken);
+                resolved.Reason!, expectedVersion, null, replacedHash, cancellationToken);
         }
 
         return await WriteAsync(request, keyHash, requestHash,
             AccountingSourceDocumentAdmissionStatusV1.Admitted, AccountingSourceDocumentAdmissionReasonsV1.Admitted,
-            expectedVersion, resolved.Draft, cancellationToken);
+            expectedVersion, resolved.Draft, replacedHash, cancellationToken);
     }
+
+    private static string RequestHash(AccountingSourceDocumentAdmissionRequestV1 request) =>
+        AccountingApiService.Sha256(JsonSerializer.Serialize(Canonical(request), Json)
+            + (request.OfficialInvoiceNo is null ? "" : "|official-invoice-no:" + JsonSerializer.Serialize(request.OfficialInvoiceNo, Json)));
 
     private static string? ValidateIdentity(AccountingSourceDocumentAdmissionRequestV1 request)
     {
@@ -310,6 +322,7 @@ public sealed class AccountingSourceDocumentAdmissionServiceV1(
         string reason,
         long expectedVersion,
         AccountingSourceDocumentVoucherDraftV1? draft,
+        string? replacedHash,
         CancellationToken cancellationToken)
     {
         // The fence again right before the write: the authority must still be the same measured grant.
@@ -333,7 +346,7 @@ public sealed class AccountingSourceDocumentAdmissionServiceV1(
         {
             var stored = await store.WriteAsync(
                 new AccountingSourceDocumentAdmissionWriteV1(metadata, request, requestHash, keyHash, status, reason,
-                    expectedVersion, draft),
+                    expectedVersion, draft, replacedHash),
                 cancellationToken);
             return FromRecord(stored, isReplay: false);
         }

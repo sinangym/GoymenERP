@@ -378,6 +378,8 @@ DRAFT voucher in Accounting's own tables. The port is `IAccountingSourceDocument
   `mapping_pending`; it never falls back to the general sales accounts.
 - A return whose reported total differs from its own net + VAT - withholding waits as `return_total_difference_pending` and stays
   retryable. No voucher is made and no account is chosen for the difference until its rule is decided.
+- A return without lines waits as `return_lines_pending`. A later offer of the same return version that differs only by carrying the
+  lines continues that admission; any other change under the key stays a conflict.
 - The dispatcher subscription is not composed yet and the web client does not know this document kind yet.
 
 ### Not decided yet (FIN-S13)

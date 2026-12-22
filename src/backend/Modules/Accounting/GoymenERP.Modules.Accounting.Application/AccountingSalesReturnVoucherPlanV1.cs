@@ -22,6 +22,11 @@ internal static class AccountingSalesReturnVoucherPlanV1
             return AccountingSourceDocumentPlanV1.Refuse(AccountingSourceDocumentAdmissionReasonsV1.DocumentKindUnsupported);
         }
 
+        if (request.Lines is { Count: 0 })
+        {
+            return AccountingSourceDocumentPlanV1.Refuse(AccountingSourceDocumentAdmissionReasonsV1.ReturnLinesPending);
+        }
+
         var sale = AccountingSourceDocumentVoucherPlanV1.Plan(request);
         if (sale.RefusalReason == AccountingSourceDocumentAdmissionReasonsV1.TotalsMismatch && OnlyTheReportedTotalDiffers(request))
         {

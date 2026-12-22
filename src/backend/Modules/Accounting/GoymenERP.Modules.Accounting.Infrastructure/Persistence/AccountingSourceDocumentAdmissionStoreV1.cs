@@ -167,7 +167,9 @@ public sealed class AccountingSourceDocumentAdmissionStoreV1(
                     "The admission changed first; nothing was stored.");
             }
 
-            if (!string.Equals(row.RequestHash, write.RequestHash, StringComparison.Ordinal)
+            if ((!string.Equals(row.RequestHash, write.RequestHash, StringComparison.Ordinal)
+                    && (row.ReasonCode != AccountingSourceDocumentAdmissionReasonsV1.ReturnLinesPending
+                        || !string.Equals(row.RequestHash, write.ReplacedRequestHash, StringComparison.Ordinal)))
                 || !string.Equals(row.IdempotencyKeyHash, write.KeyHash, StringComparison.Ordinal))
             {
                 throw new AccountingStoreException(AccountingSourceDocumentStoreCodesV1.ContentConflict,
@@ -176,6 +178,7 @@ public sealed class AccountingSourceDocumentAdmissionStoreV1(
 
             before = AuditJson(row);
             versionBefore = row.Version;
+            row.RequestHash = write.RequestHash;
             row.Version += 1;
             row.AttemptCount = checked(row.AttemptCount + 1);
         }

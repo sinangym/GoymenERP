@@ -175,6 +175,12 @@ public static class AccountingSourceDocumentAdmissionReasonsV1
     /// the rule for that difference is not decided. No voucher is made; retryable, so the same event can be admitted once it is.
     /// </summary>
     public const string ReturnTotalDifferencePending = "return_total_difference_pending";
+
+    /// <summary>
+    /// AG-067: the return carries no lines, so its VAT accounts cannot be selected and nothing is posted from its totals. Retryable: a
+    /// later offer of the same return version that differs only by carrying the lines continues this waiting admission.
+    /// </summary>
+    public const string ReturnLinesPending = "return_lines_pending";
 }
 
 public enum AccountingSourceDocumentAuthorityDecisionV1

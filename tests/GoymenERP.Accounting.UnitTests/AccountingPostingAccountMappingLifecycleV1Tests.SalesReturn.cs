@@ -114,6 +114,34 @@ public sealed partial class AccountingPostingAccountMappingLifecycleV1Tests
     }
 
     [Fact]
+    public async Task A_return_without_lines_waits_and_the_same_return_version_with_its_lines_yields_one_draft()
+    {
+        var book = await Book.CreateAsync();
+        await book.PrepareAndActivateAsync(new(0, EffectiveFrom, ReturnRows), "lines");
+
+        var error = await Assert.ThrowsAsync<AccountingInvoiceJournalRetryException>(() => DeliverReturnAsync(book, withLines: false));
+        Assert.Equal(AccountingSourceDocumentAdmissionReasonsV1.ReturnLinesPending, error.Reason);
+        await using (var waiting = book.Open(Preparer))
+        {
+            Assert.Equal((int)AccountingSourceDocumentAdmissionStatusV1.Waiting,
+                Assert.Single(await waiting.Db.SourceDocumentAdmissions.AsNoTracking().ToListAsync()).Status);
+            Assert.Empty(await waiting.Db.SourceDocumentVoucherDrafts.AsNoTracking().ToListAsync());
+        }
+
+        // Anything other than the added lines is still another document under the same key.
+        var changed = await Assert.ThrowsAsync<OutboxPermanentFailureException>(() => DeliverReturnAsync(book, lineTotal: 121m));
+        Assert.Equal(AccountingSourceDocumentAdmissionReasonsV1.IdempotencyConflict, changed.Code);
+
+        await DeliverReturnAsync(book);
+        await DeliverReturnAsync(book);
+
+        await using var scope = book.Open(Preparer);
+        Assert.Equal((int)AccountingSourceDocumentAdmissionStatusV1.Admitted,
+            Assert.Single(await scope.Db.SourceDocumentAdmissions.AsNoTracking().ToListAsync()).Status);
+        Assert.Single(await scope.Db.SourceDocumentVoucherDrafts.AsNoTracking().ToListAsync());
+    }
+
+    [Fact]
     public async Task A_return_of_another_company_has_no_effect()
     {
         var a = await Book.CreateAsync();
@@ -156,7 +184,8 @@ public sealed partial class AccountingPostingAccountMappingLifecycleV1Tests
     }
 
     /// <summary>One delivery in its own scope: 100 TL + 20 TL VAT returned of a 1,000 TL invoice.</summary>
-    private static async Task DeliverReturnAsync(Book book, Guid? eventCompany = null, decimal lineTotal = 120m)
+    private static async Task DeliverReturnAsync(Book book, Guid? eventCompany = null, decimal lineTotal = 120m,
+        bool withLines = true)
     {
         var company = eventCompany ?? book.Company;
         await using var scope = book.Open(Preparer);
@@ -173,7 +202,7 @@ public sealed partial class AccountingPostingAccountMappingLifecycleV1Tests
             partyId = Guid.Parse("b0670000-0000-4000-8000-000000000003"),
             currencyId = Guid.Parse("b0670000-0000-4000-8000-000000000004"),
             net = 100m, vat = 20m, withholding = 0m, lineTotal, finalizedBy = Checker.ToString("D"),
-            lines = new[] { new { lineNo = 1, vatPercent = 20m, net = 100m, vat = 20m, withholding = 0m } },
+            lines = withLines ? new[] { new { lineNo = 1, vatPercent = 20m, net = 100m, vat = 20m, withholding = 0m } } : null,
         });
         await new AccountingSalesReturnInvoiceFinalizedInboxConsumer(service, context).HandleAsync(
             new WorkInboxEventV1(AccountingSalesReturnInvoiceFinalizedInboxV1.SourceName,
