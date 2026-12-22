@@ -20,7 +20,8 @@ public sealed record WorkOutboxDispatchSummary(
     int Companies,
     int InvalidEnvelopes = 0,
     int CrossSourceDuplicates = 0,
-    int Unrouted = 0);
+    int Unrouted = 0,
+    int WaitingForConsumer = 0);
 
 /// <summary>
 /// ERP-000F core (B-24). Reads versioned messages from registered module sources, delivers them at-least-once to
@@ -30,7 +31,8 @@ public sealed record WorkOutboxDispatchSummary(
 /// is (company, consumer, message id): a message id already recorded for a consumer is never handed to it again, even
 /// when another source returns it (registration contract v1, F-021). Source and consumer names must be unique within a
 /// company scope; a duplicate name fails the source without moving its cursor. A poisoned delivery an authorized person
-/// requeued (AG-064) gets one attempt, before the sources are walked, and never touches a cursor.
+/// requeued (AG-064) gets one attempt, before the sources are walked, and never touches a cursor. An event nobody asks for,
+/// declared or not, holds its source until a consumer is connected; only the written list of events without a consumer passes.
 /// </summary>
 public sealed class WorkOutboxDispatcher
 {
@@ -51,6 +53,7 @@ public sealed class WorkOutboxDispatcher
 
     // In-process failure backoff per (company, source): a persistent storage error must not re-run consumer handlers
     // on every poll. Reuses the configured backoff; losing it on restart only costs one extra attempt.
+    private readonly ConcurrentDictionary<(Guid CompanyId, string SourceName), Guid> reportedWaiting = new();
     private readonly ConcurrentDictionary<(Guid CompanyId, string SourceName), (int Failures, DateTimeOffset Until)> sourceFailures = new ConcurrentDictionary<(Guid CompanyId, string SourceName), (int Failures, DateTimeOffset Until)>();
 
     public WorkOutboxDispatcher(
@@ -159,7 +162,8 @@ public sealed class WorkOutboxDispatcher
                         throw new InvalidOperationException("Unknown company lifecycle; source cursor held.");
                     if (setupOnly && source.SourceName is not (OrganizationCompanyOpenedV1.SourceName or IdentityCompanyFirstAdminAssignedV1.SourceName))
                         continue;
-                    await DispatchSourceAsync(db, source, consumers, duplicateSourceNames, companyId, total, cancellationToken, setupOnly);
+                    await DispatchSourceAsync(db, source, consumers, duplicateSourceNames, companyId, total, cancellationToken, setupOnly,
+                        scope.ServiceProvider.GetService<WorkOutboxRegistry>());
                     sourceFailures.TryRemove(failureKey, out _);
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -182,7 +186,7 @@ public sealed class WorkOutboxDispatcher
 
         return new WorkOutboxDispatchSummary(
             total.Delivered, total.Retrying, total.Poisoned, total.Duplicates, walked, total.Invalid,
-            total.CrossSourceDuplicates, total.Unrouted);
+            total.CrossSourceDuplicates, total.Unrouted, total.WaitingForConsumer);
     }
 
     /// <summary>
@@ -313,7 +317,8 @@ public sealed class WorkOutboxDispatcher
         Guid companyId,
         Tally tally,
         CancellationToken cancellationToken,
-        bool setupOnly = false)
+        bool setupOnly = false,
+        WorkOutboxRegistry? registry = null)
     {
         var sourceName = source.SourceName;
         if (!IsStoredName(sourceName))
@@ -389,7 +394,21 @@ public sealed class WorkOutboxDispatcher
 
             if (!routed)
             {
-                // No subscriber is not an error (a later consumer starts from its own first delivery), but it is visible.
+                if (registry?.WaitsForConsumer(sourceName, message.EventType, message.SchemaVersion) != false)
+                {
+                    // Passing it would lose it for good: a consumer connected later starts behind the cursor. Said once per event.
+                    tally.WaitingForConsumer++;
+                    if (!reportedWaiting.TryGetValue((companyId, sourceName), out var reported) || reported != message.MessageId)
+                    {
+                        reportedWaiting[(companyId, sourceName)] = message.MessageId;
+                        logger.LogError(
+                            "Outbox source {Source} waits for company {CompanyId}: {EventType} v{Version} at position {Position} has no consumer.",
+                            sourceName, companyId, message.EventType, message.SchemaVersion, message.Position);
+                    }
+
+                    break;
+                }
+
                 tally.Unrouted++;
                 WorkOutboxDispatcherMetrics.RecordUnrouted(sourceName);
             }
@@ -694,5 +713,6 @@ public sealed class WorkOutboxDispatcher
         public int Invalid;
         public int CrossSourceDuplicates;
         public int Unrouted;
+        public int WaitingForConsumer;
     }
 }

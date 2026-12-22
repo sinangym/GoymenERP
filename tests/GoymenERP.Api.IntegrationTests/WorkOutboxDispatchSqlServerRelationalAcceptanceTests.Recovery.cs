@@ -309,22 +309,67 @@ public sealed partial class WorkOutboxDispatchSqlServerRelationalAcceptanceTests
     }
 
     /// <summary>
-    /// The limit, on purpose: an event the cursor already passed ("unrouted") stays passed. There is no delivery record to requeue and a
-    /// consumer connected later does not see it. The host cannot reach this state, because it does not start without a consumer.
+    /// A type the source holds although nobody declared it. The dispatcher runs, delivers what comes before it, stops there and shows it;
+    /// the other company goes on. After a restart with its consumer it and what waited behind it are processed exactly once.
     /// </summary>
     [SqlServerFact]
-    public async Task Recovery_an_event_the_cursor_already_passed_without_a_consumer_has_no_way_back_in_real_SQL()
+    public async Task Recovery_an_undeclared_event_stops_its_source_is_listed_and_is_processed_once_when_its_consumer_is_connected_in_real_SQL()
+    {
+        await WithDatabaseAsync(async connectionString =>
+        {
+            const string unknown = "finance.sentetik-unknown.recorded.v1";
+            var world = await RecoveryWorld.StartAsync(connectionString);
+            world.Add(A, 1);
+            world.Republish(A, 2, 2, eventType: unknown);
+            world.Add(A, 3);
+            world.Add(B, 4);
+
+            for (var run = 0; run < 3; run++)
+            {
+                var result = await world.Dispatcher().RunOnceAsync(CancellationToken.None);
+                Assert.Equal((run == 0 ? 2 : 0, 1, 0), (result.Delivered, result.WaitingForConsumer, result.Unrouted));
+            }
+
+            Assert.Equal(("1", "4"), (await world.CursorAsync(A), await world.CursorAsync(B)));
+            Assert.Equal(new[] { 1 }, await world.EffectsAsync(A));
+            var page = await world.RequeueServices(A).ListAsync(0, 50);
+            Assert.Equal([new WorkOutboxWaitingEventV1(Source, unknown, 1, 1, false, new DateTimeOffset(2026, 12, 22, 10, 0, 0, TimeSpan.Zero))], page.UnsubscribedEvents);
+            Assert.Equal(WorkOutboxDispatcherStatesV1.BlockedMissingConsumer, page.DispatcherState);
+            var other = await world.RequeueServices(B).ListAsync(0, 50);
+            Assert.Empty(other.UnsubscribedEvents);
+            Assert.Equal(WorkOutboxDispatcherStatesV1.On, other.DispatcherState);
+            Assert.Equal(403, (await Assert.ThrowsAsync<WorkOutboxRequeueException>(() => world.RequeueServices(A, granted: false).ListAsync(0, 50))).Status);
+
+            world.AlsoConsumes = unknown;
+            Assert.Equal(2, (await world.Dispatcher().RunOnceAsync(CancellationToken.None)).Delivered);
+            Assert.Equal(0, (await world.Dispatcher().RunOnceAsync(CancellationToken.None)).Delivered);
+            Assert.Equal(new[] { 1, 2, 3 }, world.Handled(A));
+            Assert.Equal(new[] { 1, 2, 3 }, await world.EffectsAsync(A));
+            page = await world.RequeueServices(A).ListAsync(0, 50);
+            Assert.Empty(page.UnsubscribedEvents);
+            Assert.Equal(WorkOutboxDispatcherStatesV1.On, page.DispatcherState);
+        });
+    }
+
+    /// <summary>
+    /// The limit, on purpose: an event on the written list passes and stays passed. There is no delivery record to requeue and a consumer
+    /// connected later does not see it.
+    /// </summary>
+    [SqlServerFact]
+    public async Task Recovery_an_event_the_written_list_let_pass_has_no_way_back_in_real_SQL()
     {
         await WithDatabaseAsync(async connectionString =>
         {
             var world = await RecoveryWorld.StartAsync(connectionString);
             world.Add(A, 1);
             world.Connected = false;
+            world.Allowed = true;
             Assert.Equal(1, (await world.Dispatcher().RunOnceAsync(CancellationToken.None)).Unrouted);
             Assert.Equal("1", await world.CursorAsync(A));
-            Assert.Equal(0, Assert.Single((await world.RequeueServices(A).ListAsync(0, 50)).UnsubscribedEvents).WaitingCount);
+            Assert.Empty((await world.RequeueServices(A).ListAsync(0, 50)).UnsubscribedEvents);
 
             world.Connected = true;
+            world.Allowed = false;
             world.Add(A, 2);
             Assert.Equal(1, (await world.Dispatcher().RunOnceAsync(CancellationToken.None)).Delivered);
             Assert.Equal(new[] { 2 }, await world.EffectsAsync(A));
@@ -398,6 +443,12 @@ public sealed partial class WorkOutboxDispatchSqlServerRelationalAcceptanceTests
 
         /// <summary>False: the source declares the event, but no consumer is registered for it.</summary>
         public bool Connected { get; set; } = true;
+
+        /// <summary>True: the event is on the written list of events without a consumer.</summary>
+        public bool Allowed { get; set; }
+
+        /// <summary>A second event type the consumer asks for.</summary>
+        public string? AlsoConsumes { get; set; }
         public Action<Guid, int>? AfterEffect { get; set; }
 
         public static async Task<RecoveryWorld> StartAsync(string connectionString)
@@ -413,10 +464,10 @@ public sealed partial class WorkOutboxDispatchSqlServerRelationalAcceptanceTests
         }
 
         /// <summary>The event <paramref name="number"/> (its number is its message id) at a position of the company's source.</summary>
-        public void Republish(Guid company, int number, int position, Guid? claimedCompany = null)
+        public void Republish(Guid company, int number, int position, Guid? claimedCompany = null, string eventType = Event)
         {
             if (!messages.TryGetValue(company, out var list)) messages[company] = list = [];
-            list.Add(new OutboxMessageEnvelopeV1(Source, Guid.Parse($"00000000-0000-0000-0000-{number:D12}"), claimedCompany ?? company, Event, 1,
+            list.Add(new OutboxMessageEnvelopeV1(Source, Guid.Parse($"00000000-0000-0000-0000-{number:D12}"), claimedCompany ?? company, eventType, 1,
                 "{\"n\":" + number + "}", new DateTimeOffset(2026, 12, 22, 10, 0, 0, TimeSpan.Zero), "corr-" + number, null, position.ToString()));
         }
 
@@ -453,6 +504,7 @@ public sealed partial class WorkOutboxDispatchSqlServerRelationalAcceptanceTests
             var services = new ServiceCollection();
             services.AddSingleton<ICompanyContext>(context);
             services.AddSingleton(Registry());
+            services.AddSingleton<IWorkOutboxDispatcherStateV1>(new WorkOutboxDispatcherStateV1(Registry(), Options.Create(new WorkOutboxDispatcherOptions { Enabled = true })));
             services.AddSingleton<IOutboxSourceV1>(new RecoverySource(this, context));
             return new WorkOutboxRequeueServiceV1(db, context, keeper, keeper, audit, new CorrelationContext(), Clock, services.BuildServiceProvider(),
                 NullLogger<WorkOutboxRequeueServiceV1>.Instance);
@@ -461,10 +513,13 @@ public sealed partial class WorkOutboxDispatchSqlServerRelationalAcceptanceTests
         private WorkOutboxRegistry Registry()
         {
             var registry = new WorkOutboxRegistry();
-            registry.AddSource(Source, typeof(RecoverySource), [new WorkOutboxEventTypeV1(Event, 1)]);
-            if (Connected) registry.AddConsumer("finance", typeof(RecoveryConsumer), [new WorkInboxSubscriptionV1(Source, Event, 1)]);
+            registry.AddSource(Source, typeof(RecoverySource), [new WorkOutboxEventTypeV1(Event, 1), .. AlsoConsumes is { } type ? new[] { new WorkOutboxEventTypeV1(type, 1) } : []]);
+            if (Connected) registry.AddConsumer("finance", typeof(RecoveryConsumer), [.. Asked().Select(type => new WorkInboxSubscriptionV1(Source, type, 1))]);
+            if (Allowed) registry.AllowWithoutConsumer(Source, new WorkOutboxEventTypeV1(Event, 1), "SENTETIK");
             return registry;
         }
+
+        private string[] Asked() => AlsoConsumes is null ? [Event] : [Event, AlsoConsumes];
 
         public WorkOutboxDispatcherHostedService HostedService() =>
             new(Dispatcher(), Registry(), Clock, NullLogger<WorkOutboxDispatcherHostedService>.Instance);
@@ -493,6 +548,7 @@ public sealed partial class WorkOutboxDispatchSqlServerRelationalAcceptanceTests
             services.AddScoped<OrganizationBootstrapWriteScope>();
             services.AddScoped<ICompanyLifecycleReadPortV1, OrganizationCompanyLifecycleReader>();
             services.AddScoped<IOutboxSourceV1>(provider => new RecoverySource(this, provider.GetRequiredService<ICompanyContext>()));
+            services.AddSingleton(Registry());
             if (Connected) services.AddScoped<IOutboxConsumerV1>(_ => new RecoveryConsumer(this));
             services.AddSingleton<IOutboxCompanyDirectoryV1, RecoveryDirectory>();
             return new WorkOutboxDispatcher(services.BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(),
@@ -525,7 +581,7 @@ public sealed partial class WorkOutboxDispatchSqlServerRelationalAcceptanceTests
         private sealed class RecoveryConsumer(RecoveryWorld world) : IOutboxConsumerV1
         {
             public string ConsumerName => "finance";
-            public IReadOnlyCollection<OutboxSubscriptionV1> Subscriptions { get; } = [new OutboxSubscriptionV1(Source, Event, 1)];
+            public IReadOnlyCollection<OutboxSubscriptionV1> Subscriptions { get; } = [.. world.Asked().Select(type => new OutboxSubscriptionV1(Source, type, 1))];
 
             public async Task HandleAsync(OutboxMessageEnvelopeV1 message, CancellationToken cancellationToken)
             {

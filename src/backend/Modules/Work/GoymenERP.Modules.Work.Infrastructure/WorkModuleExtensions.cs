@@ -136,6 +136,18 @@ public static class WorkModuleExtensions
     }
 
     /// <summary>
+    /// AG-064: puts one event type on the written list of events that pass without a consumer, with its reason. Every other event nobody
+    /// asks for stops its source: the cursor waits and the authorized list shows it. An event with a consumer may not be listed.
+    /// </summary>
+    public static IServiceCollection AllowWorkOutboxEventWithoutConsumer(
+        this IServiceCollection services, string sourceName, WorkOutboxEventTypeV1 eventType, string reason)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        WorkOutboxRegistry.GetOrAdd(services).AllowWithoutConsumer(sourceName, eventType, reason);
+        return services;
+    }
+
+    /// <summary>
     /// Registers a module handler as an inbox consumer under <paramref name="consumerName"/> (registration contract v1,
     /// F-021). The dedup key is (company, consumer name, event id), so the name must never be renamed once deliveries
     /// exist. Every subscription must name a registered source and an event it declares; that is checked at host start.

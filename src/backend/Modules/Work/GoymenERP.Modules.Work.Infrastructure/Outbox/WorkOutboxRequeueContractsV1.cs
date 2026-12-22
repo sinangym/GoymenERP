@@ -18,7 +18,7 @@ public sealed record WorkOutboxStuckDeliveryV1(
 public sealed record WorkOutboxUnsubscribedEventV1(string SourceName, string EventType, int SchemaVersion);
 
 /// <summary>
-/// The follow-up of one event type without a consumer: how many of the company's events wait behind the source cursor, and since when.
+/// The follow-up of one event type without a consumer, declared by its module or not: how many of the company's events wait behind the source cursor, and since when.
 /// <paramref name="WaitingCount"/> is null when the source could not be read; <paramref name="IsPartial"/> says that at least this many
 /// wait, because the reading stopped at its limit.
 /// </summary>
@@ -40,7 +40,7 @@ public static class WorkOutboxDispatcherStatesV1
 
     public const string On = "On";
 
-    /// <summary>The setting is on, but the dispatcher did not start: an event has no registered consumer.</summary>
+    /// <summary>The setting is on, but the dispatcher did not start, or a source of this company stands still: an event has no consumer.</summary>
     public const string BlockedMissingConsumer = "BlockedMissingConsumer";
 }
 

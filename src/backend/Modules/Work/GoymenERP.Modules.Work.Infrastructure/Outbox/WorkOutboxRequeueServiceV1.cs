@@ -53,9 +53,15 @@ public sealed class WorkOutboxRequeueServiceV1(
         var total = await stuck.CountAsync(cancellationToken);
         var rows = await stuck.OrderBy(row => row.FirstAttemptAtUtc).ThenBy(row => row.ConsumerName).ThenBy(row => row.MessageId)
             .Skip(skip).Take(pageSize).ToArrayAsync(cancellationToken);
-        var unsubscribed = await WaitingAsync(services.GetService<WorkOutboxRegistry>()?.EventsWithoutConsumer() ?? [], cancellationToken);
+        var unsubscribed = await WaitingAsync(services.GetService<WorkOutboxRegistry>(), cancellationToken);
         await RequireStillPermissionAsync(scope, cancellationToken);
         var state = services.GetService<IWorkOutboxDispatcherStateV1>()?.State ?? WorkOutboxDispatcherStatesV1.Off;
+        if (state == WorkOutboxDispatcherStatesV1.On && unsubscribed.Any(item => item.WaitingCount > 0))
+        {
+            // The dispatcher runs, but this company's source stands still at an event nobody asks for.
+            state = WorkOutboxDispatcherStatesV1.BlockedMissingConsumer;
+        }
+
         return new WorkOutboxStuckDeliveryPageV1(scope.CompanyId, total, skip, [.. rows.Select(View)], unsubscribed, state);
     }
 
@@ -114,17 +120,25 @@ public sealed class WorkOutboxRequeueServiceV1(
     }
 
     /// <summary>
-    /// Counts the events without a consumer that wait behind each source's cursor. Read only, and bounded; a source that cannot be
+    /// Counts the events without a consumer that wait behind each source's cursor: the declared ones, and those the source holds although
+    /// nobody declared them. Read only, and bounded; a source that cannot be
     /// read is shown as unknown, never as nothing waiting.
     /// </summary>
-    private async Task<IReadOnlyList<WorkOutboxWaitingEventV1>> WaitingAsync(IReadOnlyList<WorkOutboxUnsubscribedEventV1> unsubscribed,
-        CancellationToken cancellationToken)
+    private async Task<IReadOnlyList<WorkOutboxWaitingEventV1>> WaitingAsync(WorkOutboxRegistry? registry, CancellationToken cancellationToken)
     {
-        var waiting = new List<WorkOutboxWaitingEventV1>(unsubscribed.Count);
-        foreach (var group in unsubscribed.GroupBy(item => item.SourceName, StringComparer.Ordinal))
+        if (registry is null)
         {
-            var read = await ReadWaitingAsync(group.Key, cancellationToken);
-            waiting.AddRange(group.Select(item =>
+            return [];
+        }
+
+        var waiting = new List<WorkOutboxWaitingEventV1>();
+        var declared = registry.EventsWithoutConsumer().ToLookup(item => item.SourceName, StringComparer.Ordinal);
+        foreach (var source in registry.Sources.Select(item => item.SourceName).Order(StringComparer.Ordinal))
+        {
+            var read = await ReadWaitingAsync(source, cancellationToken);
+            var found = (read?.Events ?? []).Select(row => new WorkOutboxUnsubscribedEventV1(source, row.EventType, row.SchemaVersion)).Distinct()
+                .Where(item => registry.WaitsForConsumer(source, item.EventType, item.SchemaVersion));
+            waiting.AddRange(declared[source].Union(found).OrderBy(item => item.EventType, StringComparer.Ordinal).ThenBy(item => item.SchemaVersion).Select(item =>
             {
                 var events = read?.Events.Where(row => row.EventType == item.EventType && row.SchemaVersion == item.SchemaVersion).ToArray();
                 return new WorkOutboxWaitingEventV1(item.SourceName, item.EventType, item.SchemaVersion, events?.Length, read?.IsPartial ?? false,

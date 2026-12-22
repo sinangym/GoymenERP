@@ -34,7 +34,18 @@ Dağıtıcı **kapalı kaldı**. Senaryolar gerçek SQL Server'da, yalnız sente
 |---|---|---|
 | Ayar açık, tüketici yok | Dağıtıcı başlamaz, imleç oynamaz; günlükte hata, sağlık cevabında `Degraded`, listede sayı ve tarih | `an_event_without_a_consumer_waits…` |
 | Tüketici sonradan bağlandı | Bekleyenler bir kez işlenir | aynı test |
-| İmleç olayı daha önce geçti ("Unrouted") | **Geri yol yok:** teslim kaydı yoktur, sonradan bağlanan tüketici görmez. Host bu duruma artık giremez, çünkü tüketicisiz başlamaz | `an_event_the_cursor_already_passed…` |
+| Ayar açık, kaynakta bildirilmemiş tür veya sürüm var | Dağıtıcı öncekileri teslim eder ve o olayda durur; imleç ilerlemez, arkasındakiler de bekler. Yalnız o şirketin o kaynağı durur. Günlükte hata, listede tür, sayı ve tarih; durum `BlockedMissingConsumer`. Tüketici bağlanınca hepsi bir kez işlenir | `an_undeclared_event_stops…` |
+| Tür, tüketicisiz geçebilenler listesinde | Geçilir ve geri yolu yoktur: teslim kaydı oluşmaz, sonradan bağlanan tüketici görmez | `an_event_the_written_list_let_pass…` |
+
+**Yazılı liste** `WorkOutboxEventsWithoutConsumerV1` dosyasındadır: Stok'un 7 türü ve `identity.permission.changed`. Hepsinin sözleşmesi yayımı
+komutun dışında bırakır ve kaynakları bu türleri sorguda süzer. Listedeki türe tüketici bağlanırsa host başlamaz; önce satır silinir.
+
+**Kapı testi** kaynak koddaki her outbox yazımını okur; tür ne bildirilmiş ne de yazılı listedeyse, ya da yazım okunamıyorsa kırmızıdır.
+Dağıtıcı açılmadan karar bekleyenler:
+
+- `purchasing.order-line.closed`: sözleşmesi tüketici olarak Stok'u yazar, Stok'ta tüketici yok. Bildirildi; dağıtıcı onunla açılmaz.
+- `counterparty.party.merged` ve `counterparty.party.deactivated`: Cari outbox'ının kaynağı yok, dağıtıcı bu olayları hiç görmez.
+- Stok kaynağı süzgeçli kaldığı sürece listede olmayan yeni bir Stok türünü çalışma anında dağıtıcı değil, yalnız kapı testi yakalar.
 
 **Durdur → fark et → düzelt → başlat** (gerçek arka plan hizmeti, gerçek Muhasebe tüketicisi, gerçek SQL):
 `Three_finance_events_wait_for_their_consumer…`. 3 Finans olayı tüketicisiz bekler, imleç yazılmaz, liste `BlockedMissingConsumer` ve 3 gösterir;

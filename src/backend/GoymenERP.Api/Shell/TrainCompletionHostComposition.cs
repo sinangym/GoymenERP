@@ -92,6 +92,7 @@ public static class TrainCompletionHostComposition
             new(InventoryOutboxContractV1.ManufacturingCostDifferenceProposed, InventoryOutboxContractV1.ManufacturingCostDifferenceSchemaVersion));
         services.AddWorkOutboxEventSource<PurchasingOutboxEventSource>(AccountingPurchaseInvoiceFinalizedInboxV1.SourceName,
             new(PurchasingOrderLineRevivedEventV1.EventType, 1),
+            new(PurchasingOrderLineClosedEventV1.EventType, PurchasingOrderLineClosedEventV1.SchemaVersion),
             new(AccountingPurchaseInvoiceFinalizedInboxV1.EventType, AccountingPurchaseInvoiceFinalizedInboxV1.Version));
         services.AddWorkOutboxEventSource<FinanceCreditOutboxEventSourceV1>(CreditMovementProposalInboxV1.SourceName,
             new WorkOutboxEventTypeV1(CreditMovementProposalInboxV1.EventType, 1),
@@ -102,6 +103,7 @@ public static class TrainCompletionHostComposition
             new(FinanceFinancialMovementEventsV1.CashExchangeBookValueApproved, FinanceFinancialMovementEventsV1.SchemaVersion));
         services.AddWorkOutboxEventSource<SalesOutboxEventSourceV1>(SalesOutboxContractV1.SourceName,
             SalesOutboxContractV1.Publishes.ToArray());
+        services.AddWorkOutboxEventsWithoutConsumer();
         services.AddWorkNotificationHostV1(InventoryOutboxContractV1.SourceName, AccountingPurchaseInvoiceFinalizedInboxV1.SourceName);
         services.AddWorkOutboxEventSource<AccountingCostProposalStaleOutboxSourceV1>(AccountingCostProposalStaleEventV1.SourceName,
             new WorkOutboxEventTypeV1(AccountingCostProposalStaleEventV1.EventType, 1));

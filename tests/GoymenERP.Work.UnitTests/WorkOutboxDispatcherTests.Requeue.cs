@@ -228,13 +228,16 @@ public sealed partial class WorkOutboxDispatcherTests
         registrations.AddSingleton<IOutboxSourceV1>(world.Harness.Source);
         world.Harness.Source.ActiveCompany = () => CompanyA;
         var provider = registrations.BuildServiceProvider();
-        async Task<WorkOutboxWaitingEventV1> Waiting() => Assert.Single((await world.Service(registrations: provider).ListAsync(0, 1)).UnsubscribedEvents);
+        async Task<WorkOutboxWaitingEventV1> Waiting() => Assert.Single((await world.Service(registrations: provider).ListAsync(0, 1)).UnsubscribedEvents,
+            item => item is { EventType: returned, SchemaVersion: 1 });
 
         Assert.Equal((0, false, null), Counted(await Waiting()));
         var since = Message(CompanyA, 4).OccurredAtUtc.AddDays(-3);
         world.Harness.Source.Add(CompanyA, Message(CompanyA, 3), Message(CompanyA, 4) with { EventType = returned, OccurredAtUtc = since },
             Message(CompanyA, 5) with { EventType = returned, OccurredAtUtc = since.AddDays(1) }, Message(CompanyA, 6) with { EventType = returned, SchemaVersion = 2 });
         Assert.Equal((2, false, since), Counted(await Waiting()));
+        // A version nobody declared waits too, under its own row.
+        Assert.Equal(1, Assert.Single((await world.Service(registrations: provider).ListAsync(0, 1)).UnsubscribedEvents, item => item is { EventType: returned, SchemaVersion: 2 }).WaitingCount);
 
         world.Harness.Source.Add(CompanyA, [.. Enumerable.Range(7, WorkOutboxRequeueLimitsV1.WaitingReadLimit)
             .Select(number => Message(CompanyA, number) with { EventType = returned, OccurredAtUtc = since.AddDays(2) })]);
