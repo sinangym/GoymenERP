@@ -25,6 +25,13 @@ internal sealed class AccountingSourceDocumentAdmissionRow : IAccountingTenantRo
     public byte[] RowVersion { get; set; } = [];
     public DateTimeOffset CreatedAtUtc { get; set; }
     public DateTimeOffset UpdatedAtUtc { get; set; }
+
+    /// <summary>AG-078: the offered content, frozen when the document first waits; a retry offers exactly this.</summary>
+    public string? RequestJson { get; set; }
+
+    /// <summary>AG-078: the Finance profile the source names; audit only, never a mapping key.</summary>
+    public string? OwnerProfileId { get; set; }
+    public string? OwnerProfileVersion { get; set; }
 }
 
 /// <summary>B-04: frozen source and lines; status 1 draft, 2 posted, 3 cancelled before approval.</summary>
@@ -37,7 +44,10 @@ internal sealed class AccountingSourceDocumentVoucherDraftRow : IAccountingTenan
     public Guid InvoiceId { get; set; }
     public long FinalizedVersion { get; set; }
     public Guid SourceActorId { get; set; }
-    public Guid PartyId { get; set; }
+    public Guid? PartyId { get; set; }
+
+    /// <summary>AG-078: set instead of the party on employee documents only.</summary>
+    public Guid? EmployeeId { get; set; }
     public Guid CurrencyId { get; set; }
     public string? ExchangeRate { get; set; }
     public DateOnly DocumentDate { get; set; }

@@ -188,7 +188,6 @@ public sealed class FinanceNormalJournalRuleResolverV1Tests
         var same = accounts with { Accounts = [.. accounts.Accounts.Select((account, index) => index == 2 ? accounts.Accounts[1] : account)] };
         Assert.Equal(Reasons.AccountsNotDistinct, plan.Build(Company, same).WaitingReason);
         Assert.Equal(Reasons.MappingUnavailable, plan.Build(Guid.NewGuid(), accounts).WaitingReason);
-        Assert.Null(await new UnavailableFinanceNormalJournalAccountReaderV1().ReadAsync(Company, Day, plan.Questions, default));
     }
 
     [Fact]

@@ -55,7 +55,7 @@ public sealed partial class AccountingSourceVoucherServiceV1 : IAccountingSource
         if (source?.StoredVoucher is not { } p || source.CurrentVoucher is not { } current || source.CommercialAmounts is null
             || companyId == Guid.Empty || p.CompanyId != companyId || p.Id != id || id == Guid.Empty
             || p.SourceDocumentId == Guid.Empty || p.InvoiceId == Guid.Empty || p.SourceActorId == Guid.Empty
-            || p.PartyId == Guid.Empty || p.DocumentCurrencyId == Guid.Empty || p.FinalizedVersion < 1 || p.MappingVersion < 1
+            || (p.PartyId ?? Guid.Empty) == Guid.Empty || p.DocumentCurrencyId == Guid.Empty || p.FinalizedVersion < 1 || p.MappingVersion < 1
             || p.Version < 1 || source.CreatedAtUtc.Offset != TimeSpan.Zero || string.IsNullOrWhiteSpace(p.DocumentKind)
             || p.Lines is not { Count: > 0 } || p.Lines.Any(x => x is null || x.LineNumber < 1 || x.AccountId == Guid.Empty
                 || x.Side is not (1 or 2) || string.IsNullOrWhiteSpace(x.MappingKey) || !SourceVoucherAmount(x.FunctionalAmount))

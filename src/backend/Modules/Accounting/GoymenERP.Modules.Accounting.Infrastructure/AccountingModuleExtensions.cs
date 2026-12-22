@@ -67,10 +67,19 @@ public static class AccountingModuleExtensions
         services.AddScoped<IApprovedAccountingSourceCatalogStoreV1>(serviceProvider =>
             serviceProvider.GetRequiredService<ApprovedAccountingSourceCatalogStoreV1>());
         services.TryAddSingleton<NormalJournalPermissionBindingV1>();
+        // AG-078 (S1): an approved package answers first; a source no package names gets its rule from the active account mapping.
+        services.AddScoped<IFinanceNormalJournalAccountReaderV1>(serviceProvider =>
+            serviceProvider.GetRequiredService<AccountingPostingAccountMappingStoreV1>());
+        services.AddScoped(serviceProvider =>
+        {
+            var packages = serviceProvider.GetRequiredService<ApprovedAccountingSourceCatalogStoreV1>();
+            return ActivatorUtilities.CreateInstance<FinanceNormalJournalRuleResolverV1>(serviceProvider,
+                (IApprovedNormalJournalSourceBindingCatalogV1)packages, (IApprovedNormalJournalSourceKindCatalogV1)packages);
+        });
         services.AddScoped<IApprovedNormalJournalSourceBindingCatalogV1>(serviceProvider =>
-            serviceProvider.GetRequiredService<ApprovedAccountingSourceCatalogStoreV1>());
+            serviceProvider.GetRequiredService<FinanceNormalJournalRuleResolverV1>());
         services.AddScoped<IApprovedNormalJournalSourceKindCatalogV1>(serviceProvider =>
-            serviceProvider.GetRequiredService<ApprovedAccountingSourceCatalogStoreV1>());
+            serviceProvider.GetRequiredService<FinanceNormalJournalRuleResolverV1>());
         services.TryAddScoped<FinanceManualReceiptNormalJournalSourceProviderV1>();
         services.TryAddScoped<IFinanceCashExchangeJournalSourceProviderV1, FinanceCashExchangeJournalSourceProviderV1>();
         services.TryAddScoped<ICreditMovementNormalJournalSourceProviderV1, CreditMovementNormalJournalSourceProviderV1>();

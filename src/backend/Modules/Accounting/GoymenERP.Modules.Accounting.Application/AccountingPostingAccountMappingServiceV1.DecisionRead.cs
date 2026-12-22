@@ -76,7 +76,8 @@ public sealed partial class AccountingPostingAccountMappingServiceV1 : IAccounti
             || source.ActivatedByUserId is not { } activated || activated == Guid.Empty || activated == source.PreparedByUserId
             || source.ActivatedAtUtc is not { } at || at == default || at.Offset != TimeSpan.Zero) return false;
         return AccountingPostingAccountMappingPayloadV1.Validate(source.Rows.Select(row => new AccountingPostingAccountMappingRowRequestV1(
-            row.Purpose, row.MappingKey, row.ItemType, row.LinePurpose, row.IsExport, row.AccountId, row.VatRateCode)).ToArray(), out _) is null;
+            row.Purpose, row.MappingKey, row.ItemType, row.LinePurpose, row.IsExport, row.AccountId, row.VatRateCode,
+            row.TreasuryAccountId, row.ExpenseItemId, row.CostCenterDepartmentId)).ToArray(), out _) is null;
     }
     private static bool ValidCurrentMappingPlan(AccountingPostingMappingDecisionPlanV1 plan, Guid company) =>
         plan is not null && plan.CompanyId == company && plan.Reference is { } reference && DecisionText(reference.SourceVersion) && DecisionSha(reference.SourceSha256)

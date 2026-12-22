@@ -22,7 +22,7 @@ internal sealed partial class AccountingSourceVoucherWorkInboxSourceV1 : IWorkAp
         var v=detail.Voucher;
         return new(context.CompanyId,item,v.Version.ToString(CultureInfo.InvariantCulture),!detail.SourceCancelled&&v.Status is "AwaitingApproval" or "PeriodWaiting")
         {SourceVoucherProof=new(context.CompanyId,itemId,v.SourceDocumentId,v.InvoiceId,v.SourceActorId,detail.CreatedAtUtc,v.DocumentKind,v.FinalizedVersion,
-            v.PartyId,v.DocumentCurrencyId,v.Status,detail.SourceCancelled,detail.PeriodOpen,detail.SourceFactsDigest,detail.PreviewDigest,v.OfficialInvoiceNo)};
+            v.PartyId!.Value,v.DocumentCurrencyId,v.Status,detail.SourceCancelled,detail.PeriodOpen,detail.SourceFactsDigest,detail.PreviewDigest,v.OfficialInvoiceNo)};
         async Task Fence(CancellationToken ct)
         {
             ct.ThrowIfCancellationRequested();if(context.GrantScope is not null)throw new UnauthorizedAccessException();

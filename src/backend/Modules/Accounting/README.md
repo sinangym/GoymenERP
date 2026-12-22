@@ -527,7 +527,12 @@ versions and permissions. A missing row waits with a reason; no default account 
 
 - Waiting by rule: foreign money, a repayment carrying interest/BSMV/KKDF, non-cash credits. A credit opening never makes a journal.
 - One source has one purpose: a draft under a second purpose is refused in the transaction that would store it.
-- **Not active yet:** the host still registers the package catalog, and the account reader answers nothing until migration 52625.
+- The host registers the resolver before the package catalog's ports; the accounts come from the active mapping version by exact selectors.
+
+Migration `20261222173848_AddFinanceSourceVouchers` (Down guard **THROW 52625**) adds `TreasuryAccountId`, `ExpenseItemId` and `CostCenterDepartmentId` to the
+mapping rows, a nullable `PartyId` with `EmployeeId` to the voucher drafts, and the frozen `RequestJson` with the owner profile to the admissions.
+A cash, bank or expense row without its exact account or item cannot be stored. Up is DDL only. Down refuses before any drop while a finance
+mapping row, a finance document, frozen waiting content or a received bank receipt exists; an empty store and invoice mappings roll back freely.
 
 ### FIN-S14: actual exchange carrying value and exact journal components
 

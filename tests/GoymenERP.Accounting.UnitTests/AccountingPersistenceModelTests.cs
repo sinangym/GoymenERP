@@ -203,8 +203,8 @@ public sealed class AccountingPersistenceModelTests
                 "20261117205436_AddPostedPurchaseCostAttribution", "20261117213704_AllowCashExchangeJournalSources",
                 "20261117223234_AddInventoryCostComponentCancellations", "20261117232712_AddInvoiceCogsClaimSuccessions",
                 "20261126223339_AddStaleCostProposalClosure", "20261128190952_AddAccountingFiscalClassificationRevisions",
-                "20261129111600_AddAccountingFiscalCorrections"],
-            context.Database.GetMigrations().TakeLast(16));
+                "20261129111600_AddAccountingFiscalCorrections", "20261222173848_AddFinanceSourceVouchers"],
+            context.Database.GetMigrations().TakeLast(17));
         Assert.False(context.Database.HasPendingModelChanges());
     }
 
@@ -365,7 +365,8 @@ public sealed class AccountingPersistenceModelTests
             index => index.GetDatabaseName() == "UX_PostingAccountMappingRows_Selector");
         Assert.True(selector.IsUnique);
         Assert.Null(selector.GetFilter());
-        Assert.Equal(["CompanyId", "MappingVersion", "Purpose", "MappingKey", "ItemType", "LinePurpose", "IsExport", "VatRateCode"],
+        Assert.Equal(["CompanyId", "MappingVersion", "Purpose", "MappingKey", "ItemType", "LinePurpose", "IsExport", "VatRateCode",
+                "TreasuryAccountId", "ExpenseItemId", "CostCenterDepartmentId"],
             selector.Properties.Select(property => property.Name));
         var rowChecks = designModel.FindEntityType(typeof(AccountingPostingAccountMappingEntryRow))!.GetCheckConstraints().ToDictionary(check => check.Name!, check => check.Sql);
         Assert.Equal(AccountingDbContext.PostingAccountMappingRowKeyCheck, rowChecks["CK_PostingAccountMappingRows_Key"]);
@@ -406,6 +407,43 @@ public sealed class AccountingPersistenceModelTests
         Assert.Single(migration.DownOperations, x => x is SqlOperation);
     }
 
+    /// <summary>AG-078: one migration opens the Finance documents, their exact account selectors and the frozen waiting content.</summary>
+    [Fact]
+    public void Finance_source_vouchers_are_pure_ddl_with_exact_checks_and_a_rollback_that_refuses_before_any_drop()
+    {
+        using var context = Context();
+        var model = context.GetService<IDesignTimeModel>().Model;
+        var migration = new GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations.AddFinanceSourceVouchers();
+        var added = migration.UpOperations.OfType<AddCheckConstraintOperation>().ToDictionary(check => check.Name, check => check.Sql);
+        var expected = new Dictionary<string, (Type Row, string Sql)>
+        {
+            ["CK_PostingAccountMappingRows_Key"] = (typeof(AccountingPostingAccountMappingEntryRow), AccountingDbContext.PostingAccountMappingRowKeyCheck),
+            ["CK_PostingAccountMappingRows_FinanceSelector"] = (typeof(AccountingPostingAccountMappingEntryRow), AccountingDbContext.PostingAccountMappingRowFinanceSelectorCheck),
+            ["CK_SourceDocumentVoucherDrafts_Owner"] = (typeof(AccountingSourceDocumentVoucherDraftRow), AccountingDbContext.SourceVoucherOwnerCheck),
+            ["CK_SourceDocumentVoucherDrafts_FinanceAmounts"] = (typeof(AccountingSourceDocumentVoucherDraftRow), AccountingDbContext.SourceVoucherFinanceAmountsCheck),
+            ["CK_SourceDocumentAdmissions_Request"] = (typeof(AccountingSourceDocumentAdmissionRow), AccountingDbContext.SourceDocumentAdmissionRequestCheck),
+            ["CK_SourceDocumentAdmissions_OwnerProfile"] = (typeof(AccountingSourceDocumentAdmissionRow), AccountingDbContext.SourceDocumentAdmissionOwnerProfileCheck),
+            ["CK_FinanceJournalSources_Source"] = (typeof(FinanceJournalSourceRow), AccountingDbContext.FinanceJournalSourceKindCheck),
+        };
+        Assert.All(expected, check =>
+        {
+            Assert.Equal(check.Value.Sql, added[check.Key]);
+            Assert.Equal(check.Value.Sql, model.FindEntityType(check.Value.Row)!.GetCheckConstraints().Single(row => row.Name == check.Key).Sql);
+        });
+        Assert.DoesNotContain(migration.UpOperations, operation => operation is SqlOperation);
+        Assert.All(migration.UpOperations.OfType<AddColumnOperation>(), column => Assert.True(column.IsNullable));
+        Assert.Null(context.Model.FindEntityType(typeof(AccountingPostingAccountMappingEntryRow))!.GetIndexes()
+            .Single(index => index.GetDatabaseName() == "UX_PostingAccountMappingRows_Selector").GetFilter());
+
+        var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]);
+        Assert.Single(migration.DownOperations, operation => operation is SqlOperation);
+        Assert.Contains("THROW 52625", guard.Sql, StringComparison.Ordinal);
+        foreach (var kept in new[] { "TreasuryAccountId", "ExpenseItemId", "CostCenterDepartmentId", "RequestJson", "OwnerProfileId", "EmployeeId", "manual-receipt" })
+        {
+            Assert.Contains(kept, guard.Sql, StringComparison.Ordinal);
+        }
+    }
+
     [Fact]
     public void Cogs_mapping_constraint_only_adds_explicit_class_keys_and_refuses_an_unsafe_rollback()
     {
@@ -414,7 +452,7 @@ public sealed class AccountingPersistenceModelTests
         Assert.IsType<DropCheckConstraintOperation>(migration.UpOperations[0]);
         var added = Assert.IsType<AddCheckConstraintOperation>(migration.UpOperations[1]);
         Assert.Equal("CK_PostingAccountMappingRows_Key", added.Name);
-        Assert.Equal(AccountingDbContext.PostingAccountMappingRowKeyCheck, added.Sql);
+        Assert.StartsWith(added.Sql, AccountingDbContext.PostingAccountMappingRowKeyCheck, StringComparison.Ordinal);
         Assert.Contains("N'cost-of-goods-sold'", added.Sql, StringComparison.Ordinal);
         Assert.DoesNotContain(migration.UpOperations, operation => operation is SqlOperation);
         var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]);

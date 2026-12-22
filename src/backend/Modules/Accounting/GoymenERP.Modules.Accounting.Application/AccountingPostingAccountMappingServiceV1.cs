@@ -55,16 +55,31 @@ public sealed partial class AccountingPostingAccountMappingServiceV1(
             effectiveFrom = request.EffectiveFrom.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             rows = request.Rows?.Select(row => row is null
                 ? null
-                : new
-                {
-                    row.Purpose,
-                    row.MappingKey,
-                    row.ItemType,
-                    row.LinePurpose,
-                    row.IsExport,
-                    accountId = row.AccountId.ToString("D"),
-                    row.VatRateCode,
-                }).ToArray(),
+                // A row without a finance selector keeps the content it always had, so an older idempotency key still replays.
+                : row is { TreasuryAccountId: null, ExpenseItemId: null, CostCenterDepartmentId: null }
+                    ? (object)new
+                    {
+                        row.Purpose,
+                        row.MappingKey,
+                        row.ItemType,
+                        row.LinePurpose,
+                        row.IsExport,
+                        accountId = row.AccountId.ToString("D"),
+                        row.VatRateCode,
+                    }
+                    : new
+                    {
+                        row.Purpose,
+                        row.MappingKey,
+                        row.ItemType,
+                        row.LinePurpose,
+                        row.IsExport,
+                        accountId = row.AccountId.ToString("D"),
+                        row.VatRateCode,
+                        row.TreasuryAccountId,
+                        row.ExpenseItemId,
+                        row.CostCenterDepartmentId,
+                    }).ToArray(),
         };
 
         return RunAsync(
@@ -450,7 +465,7 @@ public sealed partial class AccountingPostingAccountMappingServiceV1(
             record.ActivatedAtUtc,
             [.. record.Rows.OrderBy(row => row.LineNumber).Select(row => new AccountingPostingAccountMappingRowViewV1(
                 row.Purpose, row.MappingKey, row.ItemType, row.LinePurpose, row.IsExport, row.AccountId,
-                row.AccountCode, row.VatRateCode))]);
+                row.AccountCode, row.VatRateCode, row.TreasuryAccountId, row.ExpenseItemId, row.CostCenterDepartmentId))]);
 
     private static AccountingApiResult<AccountingPostingAccountMappingViewV1> Invalid(string field) =>
         new(AccountingApiStatus.Invalid, null, false, AccountingApiCodes.RequestInvalid, field);

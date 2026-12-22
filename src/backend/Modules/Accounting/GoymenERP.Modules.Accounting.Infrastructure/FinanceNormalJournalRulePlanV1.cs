@@ -46,7 +46,9 @@ public sealed record FinanceNormalJournalAccountQuestionV1(
     string Purpose,
     string MappingKey,
     Guid? TreasuryAccountId = null,
-    Guid? ExpenseItemId = null);
+    Guid? ExpenseItemId = null,
+    Guid? CostCenterDepartmentId = null,
+    string? LinePurpose = null);
 
 /// <summary>
 /// The active mapping version as one approved source of accounts. <see cref="Accounts"/> answers the questions in their order;
@@ -64,14 +66,6 @@ public interface IFinanceNormalJournalAccountReaderV1
     /// <summary>Null when the company has no active mapping for the day. Only exact selector rows answer.</summary>
     Task<FinanceNormalJournalAccountsV1?> ReadAsync(Guid companyId, DateOnly businessDate,
         IReadOnlyList<FinanceNormalJournalAccountQuestionV1> questions, CancellationToken cancellationToken);
-}
-
-/// <summary>Until migration 52625 the mapping table has no treasury or expense item selector, so every source waits.</summary>
-public sealed class UnavailableFinanceNormalJournalAccountReaderV1 : IFinanceNormalJournalAccountReaderV1
-{
-    public Task<FinanceNormalJournalAccountsV1?> ReadAsync(Guid companyId, DateOnly businessDate,
-        IReadOnlyList<FinanceNormalJournalAccountQuestionV1> questions, CancellationToken cancellationToken) =>
-        Task.FromResult<FinanceNormalJournalAccountsV1?>(null);
 }
 
 /// <summary>A rule, or the reason there is none.</summary>

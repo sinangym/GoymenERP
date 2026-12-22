@@ -112,7 +112,7 @@ public sealed class FinanceJournalSourceTests
         var migration = new GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations.AllowCashExchangeJournalSources();
         Assert.DoesNotContain(migration.UpOperations, operation => operation is SqlOperation);
         var added = Assert.Single(migration.UpOperations.OfType<AddCheckConstraintOperation>());
-        Assert.Equal(AccountingDbContext.FinanceJournalSourceKindCheck, added.Sql);
+        Assert.Equal(AccountingDbContext.FinanceJournalSourceKindCheck.Replace(", N'finance.manual-receipt.recorded.v1'", string.Empty, StringComparison.Ordinal), added.Sql);
         var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]);
         Assert.Contains("THROW 51810", guard.Sql);
         Assert.Contains(NormalJournalSourceKindsV1.RecordedCashExchange, guard.Sql);

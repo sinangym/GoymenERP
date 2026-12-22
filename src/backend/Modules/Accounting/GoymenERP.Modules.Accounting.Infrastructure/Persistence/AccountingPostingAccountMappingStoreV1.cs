@@ -116,6 +116,9 @@ public sealed partial class AccountingPostingAccountMappingStoreV1(
                     AccountId = draft.AccountId,
                     AccountCode = account.Code,
                     VatRateCode = draft.VatRateCode,
+                    TreasuryAccountId = draft.TreasuryAccountId,
+                    ExpenseItemId = draft.ExpenseItemId,
+                    CostCenterDepartmentId = draft.CostCenterDepartmentId,
                 });
             }
 
@@ -332,7 +335,9 @@ public sealed partial class AccountingPostingAccountMappingStoreV1(
             || !AccountingPostingAccountMappingPayloadV1.IsSelector(linePurpose)
             || !AccountingPostingAccountMappingPayloadV1.IsSelector(vatRateCode)
             || purpose == AccountingPostingAccountMappingPurposesV1.CostOfGoodsSold
-                && (itemType is not null || linePurpose is not null || isExport is not null || vatRateCode is not null))
+                && (itemType is not null || linePurpose is not null || isExport is not null || vatRateCode is not null)
+            // A Finance purpose is answered by FinanceNormalJournalAccountReaderV1, which asks for the exact account or item.
+            || AccountingPostingAccountMappingPurposesV1.IsFinance(purpose))
         {
             return AccountingPostingAccountMappingResolutionV1.Unavailable(
                 AccountingPostingAccountMappingUnavailableReasonsV1.QueryInvalid);
@@ -456,7 +461,7 @@ public sealed partial class AccountingPostingAccountMappingStoreV1(
 
     private static AccountingPostingAccountMappingEntryV1 Entry(AccountingPostingAccountMappingEntryRow row) =>
         new AccountingPostingAccountMappingEntryV1(row.LineNumber, row.Purpose, row.MappingKey, row.ItemType, row.LinePurpose, row.IsExport, row.AccountId,
-            row.AccountCode, row.VatRateCode);
+            row.AccountCode, row.VatRateCode, row.TreasuryAccountId, row.ExpenseItemId, row.CostCenterDepartmentId);
 
     private void Complete(AccountingCommandMetadata metadata, AccountingPostingAccountMappingRecordV1 record)
     {
@@ -592,6 +597,9 @@ public sealed partial class AccountingPostingAccountMappingStoreV1(
                 entry.AccountId,
                 entry.AccountCode,
                 entry.VatRateCode,
+                entry.TreasuryAccountId,
+                entry.ExpenseItemId,
+                entry.CostCenterDepartmentId,
             }),
         }, Json);
 }

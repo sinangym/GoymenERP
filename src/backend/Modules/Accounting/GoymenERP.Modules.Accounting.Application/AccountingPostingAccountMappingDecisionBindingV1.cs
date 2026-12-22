@@ -92,7 +92,7 @@ public sealed partial class AccountingPostingAccountMappingServiceV1
         var record = new AccountingPostingAccountMappingRecordV1(view.CompanyId, view.MappingVersion, view.EffectiveFrom, status, view.Version,
             view.AccountPlanSourceVersion, view.AccountPlanSourceSha256, view.PreparedByUserId, view.PreparedAtUtc, view.ActivatedByUserId, view.ActivatedAtUtc,
             view.Rows.Select((row, index) => new AccountingPostingAccountMappingEntryV1(index + 1, row.Purpose, row.MappingKey, row.ItemType, row.LinePurpose,
-                row.IsExport, row.AccountId, row.AccountCode, row.VatRateCode)).ToArray());
+                row.IsExport, row.AccountId, row.AccountCode, row.VatRateCode, row.TreasuryAccountId, row.ExpenseItemId, row.CostCenterDepartmentId)).ToArray());
         if (!ValidMappingDecisionRecord(record) || JsonSerializer.Serialize(View(record), Json) != JsonSerializer.Serialize(view, Json)) return false;
         source = record; return true;
     }

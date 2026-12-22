@@ -169,7 +169,7 @@ public sealed partial class AccountingSourceVoucherStoreV1(AccountingDbContext d
         cancellationReason, lines.Select(line => new AccountingSourceVoucherLineViewV1(line.LineNumber, line.MappingKey,
             line.Side, line.AccountId, line.Amount.ToString("0.############################", CultureInfo.InvariantCulture),
             line.SourceLineNumber, line.VatRateCode)).ToArray(), row.OfficialInvoiceNo,
-        row.FunctionalPayable.ToString("0.############################", CultureInfo.InvariantCulture));
+        row.FunctionalPayable.ToString("0.############################", CultureInfo.InvariantCulture), EmployeeId: row.EmployeeId);
 
     private Guid Company() => company.IsResolved && company.CompanyId != Guid.Empty ? company.CompanyId
         : throw Refuse(AccountingStoreCodes.CompanyContextMismatch);

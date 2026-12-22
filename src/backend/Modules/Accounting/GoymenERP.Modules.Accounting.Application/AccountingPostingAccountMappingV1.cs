@@ -27,9 +27,28 @@ public static class AccountingPostingAccountMappingPurposesV1
     public const string PurchaseInvoice = "purchase-invoice";
     public const string CostOfGoodsSold = "cost-of-goods-sold";
 
-    public static IReadOnlyList<string> All { get; } = [SalesInvoice, PurchaseInvoice, CostOfGoodsSold];
+    // AG-078: Finance documents. Treasury and ExpenseItem rows answer only for the exact account or item they name.
+    public const string Treasury = "treasury";
+    public const string ExpenseItem = "expense-item";
+    public const string PartyBankReceipt = "party-bank-receipt";
+    public const string PartyCashReceipt = "party-cash-receipt";
+    public const string PartyPayment = "party-payment";
+    public const string CashExchange = "cash-exchange";
+    public const string Credit = "credit";
+    public const string EmployeeAdvance = "employee-advance";
+    public const string PartyOffset = "party-offset";
+    public const string CustomerInstrument = "customer-instrument";
+    public const string GivenInstrument = "given-instrument";
 
-    public static bool IsKnown(string? purpose) => purpose is SalesInvoice or PurchaseInvoice or CostOfGoodsSold;
+    public static IReadOnlyList<string> All { get; } = [SalesInvoice, PurchaseInvoice, CostOfGoodsSold, Treasury, ExpenseItem,
+        PartyBankReceipt, PartyCashReceipt, PartyPayment, CashExchange, Credit, EmployeeAdvance, PartyOffset, CustomerInstrument, GivenInstrument];
+
+    public static bool IsKnown(string? purpose) => purpose is not null && All.Contains(purpose, StringComparer.Ordinal);
+
+    /// <summary>A Finance purpose takes no invoice selector; an instrument alone names its status step as the line purpose.</summary>
+    public static bool IsFinance(string? purpose) => IsKnown(purpose) && purpose is not (SalesInvoice or PurchaseInvoice or CostOfGoodsSold);
+
+    public static bool IsInstrument(string? purpose) => purpose is CustomerInstrument or GivenInstrument;
 }
 
 /// <summary>
@@ -70,6 +89,16 @@ public static class AccountingPostingAccountMappingKeysV1
         AccountingPostingAccountMappingPurposesV1.PurchaseInvoice =>
             key is Payable or Inventory or VatInput or WithholdingPayable or Expense,
         AccountingPostingAccountMappingPurposesV1.CostOfGoodsSold => key is TradeGoods or Manufactured,
+        AccountingPostingAccountMappingPurposesV1.Treasury => key is "cash" or "bank",
+        AccountingPostingAccountMappingPurposesV1.ExpenseItem => key is Expense,
+        AccountingPostingAccountMappingPurposesV1.PartyBankReceipt => key is "party" or "pos-commission",
+        AccountingPostingAccountMappingPurposesV1.PartyCashReceipt or AccountingPostingAccountMappingPurposesV1.PartyPayment => key is "party",
+        AccountingPostingAccountMappingPurposesV1.CashExchange => key is "realized-gain" or "realized-loss",
+        AccountingPostingAccountMappingPurposesV1.Credit =>
+            key is "principal" or "interest" or "bsmv" or "kkdf" or "commission" or "fee" or "vat" or "accrued-total",
+        AccountingPostingAccountMappingPurposesV1.EmployeeAdvance => key is "employee-advance",
+        AccountingPostingAccountMappingPurposesV1.PartyOffset or AccountingPostingAccountMappingPurposesV1.CustomerInstrument
+            or AccountingPostingAccountMappingPurposesV1.GivenInstrument => key is "finance-debit" or "finance-credit",
         _ => false,
     };
 }
@@ -134,7 +163,10 @@ public sealed record AccountingPostingAccountMappingRowRequestV1(
     string? LinePurpose,
     bool? IsExport,
     Guid AccountId,
-    string? VatRateCode = null);
+    string? VatRateCode = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? TreasuryAccountId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? ExpenseItemId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? CostCenterDepartmentId = null);
 
 /// <summary>
 /// The whole version payload. <see cref="ExpectedLatestMappingVersion"/> is the newest mapping version the
@@ -159,7 +191,10 @@ public sealed record AccountingPostingAccountMappingDraftRowV1(
     string? LinePurpose,
     bool? IsExport,
     Guid AccountId,
-    string? VatRateCode = null);
+    string? VatRateCode = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? TreasuryAccountId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? ExpenseItemId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? CostCenterDepartmentId = null);
 
 /// <summary>A stored row: the account code is the active plan's code frozen at preparation.</summary>
 public sealed record AccountingPostingAccountMappingEntryV1(
@@ -171,7 +206,10 @@ public sealed record AccountingPostingAccountMappingEntryV1(
     bool? IsExport,
     Guid AccountId,
     string AccountCode,
-    string? VatRateCode = null);
+    string? VatRateCode = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? TreasuryAccountId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? ExpenseItemId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? CostCenterDepartmentId = null);
 
 public sealed record AccountingPostingAccountMappingRecordV1(
     Guid CompanyId,
@@ -195,7 +233,10 @@ public sealed record AccountingPostingAccountMappingRowViewV1(
     bool? IsExport,
     Guid AccountId,
     string AccountCode,
-    string? VatRateCode = null);
+    string? VatRateCode = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? TreasuryAccountId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? ExpenseItemId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? CostCenterDepartmentId = null);
 
 public sealed record AccountingPostingAccountMappingViewV1(
     Guid CompanyId,
@@ -293,7 +334,7 @@ public static class AccountingPostingAccountMappingPayloadV1
         }
 
         var result = new List<AccountingPostingAccountMappingDraftRowV1>(rows.Count);
-        var seen = new HashSet<(string, string, string?, string?, bool?, string?)>();
+        var seen = new HashSet<(string, string, string?, string?, bool?, string?, Guid?, Guid?, Guid?)>();
         for (var index = 0; index < rows.Count; index++)
         {
             var row = rows[index];
@@ -318,6 +359,9 @@ public static class AccountingPostingAccountMappingPayloadV1
                 && (row.ItemType is not null || row.LinePurpose is not null || row.IsExport is not null || row.VatRateCode is not null))
                 return new Issue(AccountingPostingAccountMappingCodesV1.SelectorInvalid, prefix);
 
+            if (FinanceSelectorIssue(row) is { } field)
+                return new Issue(AccountingPostingAccountMappingCodesV1.SelectorInvalid, prefix + field);
+
             if (!IsSelector(row.ItemType))
             {
                 return new Issue(AccountingPostingAccountMappingCodesV1.SelectorInvalid, prefix + ".itemType");
@@ -341,18 +385,32 @@ public static class AccountingPostingAccountMappingPayloadV1
                 return new Issue(AccountingPostingAccountMappingCodesV1.AccountUnknown, prefix + ".accountId");
             }
 
-            if (!seen.Add((row.Purpose, row.MappingKey, row.ItemType, row.LinePurpose, row.IsExport, row.VatRateCode)))
+            if (!seen.Add((row.Purpose, row.MappingKey, row.ItemType, row.LinePurpose, row.IsExport, row.VatRateCode,
+                    row.TreasuryAccountId, row.ExpenseItemId, row.CostCenterDepartmentId)))
             {
                 return new Issue(AccountingPostingAccountMappingCodesV1.DuplicateRow, prefix);
             }
 
             result.Add(new AccountingPostingAccountMappingDraftRowV1(
                 row.Purpose, row.MappingKey, row.ItemType, row.LinePurpose, row.IsExport, row.AccountId,
-                row.VatRateCode));
+                row.VatRateCode, row.TreasuryAccountId, row.ExpenseItemId, row.CostCenterDepartmentId));
         }
 
         validated = result;
         return null;
+    }
+
+    /// <summary>The same rule as the stored check: an exact account or item where the purpose needs one, nothing elsewhere.</summary>
+    private static string? FinanceSelectorIssue(AccountingPostingAccountMappingRowRequestV1 row)
+    {
+        var treasury = row.Purpose == AccountingPostingAccountMappingPurposesV1.Treasury;
+        var expense = row.Purpose == AccountingPostingAccountMappingPurposesV1.ExpenseItem;
+        if (treasury ? row.TreasuryAccountId is null || row.TreasuryAccountId == Guid.Empty : row.TreasuryAccountId is not null) return ".treasuryAccountId";
+        if (expense ? row.ExpenseItemId is null || row.ExpenseItemId == Guid.Empty : row.ExpenseItemId is not null) return ".expenseItemId";
+        if (expense ? row.CostCenterDepartmentId == Guid.Empty : row.CostCenterDepartmentId is not null) return ".costCenterDepartmentId";
+        if (!AccountingPostingAccountMappingPurposesV1.IsFinance(row.Purpose)) return null;
+        if (row.ItemType is not null || row.IsExport is not null || row.VatRateCode is not null) return string.Empty;
+        return AccountingPostingAccountMappingPurposesV1.IsInstrument(row.Purpose) != row.LinePurpose is not null ? ".linePurpose" : null;
     }
 
     /// <summary>

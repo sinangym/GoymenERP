@@ -22,7 +22,7 @@ public sealed record WorkSourceVoucherViewV1(Guid Id, Guid CompanyId, string Doc
 {
     internal static WorkSourceVoucherViewV1 FromNative(AccountingSourceVoucherViewV1 value) => new(value.Id, value.CompanyId,
         value.DocumentKind, value.SourceDocumentId, value.InvoiceId, value.FinalizedVersion.ToString(CultureInfo.InvariantCulture),
-        value.SourceActorId, value.PartyId, value.DocumentCurrencyId, value.ExchangeRate, value.DocumentDate, value.DueDate,
+        value.SourceActorId, value.PartyId!.Value, value.DocumentCurrencyId, value.ExchangeRate, value.DocumentDate, value.DueDate,
         value.Status, value.Version.ToString(CultureInfo.InvariantCulture), value.MappingVersion.ToString(CultureInfo.InvariantCulture),
         value.PeriodId, value.JournalId, value.ApprovedBy, value.ApprovedAtUtc, value.CancellationReason, value.Lines,
         value.OfficialInvoiceNo, value.FunctionalPayable, value.CancellationId,

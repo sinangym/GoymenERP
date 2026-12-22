@@ -79,7 +79,7 @@ public sealed partial class AccountingSourceVoucherTests
     public void Work_scalar_binding_refuses_altered_identity_references_and_current_period_rule(string fault)
     {
         var d=VoucherDetail(false);var v=d.Voucher;var item=AccountingSourceVoucherDecisionBindingV1.FromView(v,d.CreatedAtUtc,false)!;
-        var proof=new WorkSourceVoucherProofV1(v.CompanyId,v.Id,v.SourceDocumentId,v.InvoiceId,v.SourceActorId,d.CreatedAtUtc,v.DocumentKind,v.FinalizedVersion,v.PartyId,v.DocumentCurrencyId,v.Status,false,false,d.SourceFactsDigest,d.PreviewDigest,v.OfficialInvoiceNo);
+        var proof=new WorkSourceVoucherProofV1(v.CompanyId,v.Id,v.SourceDocumentId,v.InvoiceId,v.SourceActorId,d.CreatedAtUtc,v.DocumentKind,v.FinalizedVersion,v.PartyId!.Value,v.DocumentCurrencyId,v.Status,false,false,d.SourceFactsDigest,d.PreviewDigest,v.OfficialInvoiceNo);
         var refs=item.References.ToArray();var rules=item.Rules.ToArray();
         if(fault=="ref-id")refs[0]=refs[0] with{RecordId=Guid.NewGuid()};if(fault=="ref-label")refs[2]=refs[2] with{Label="incorrect"};if(fault=="ref-role")refs[3]=refs[3] with{Role="wrong"};
         if(fault=="rule")rules[0]=rules[0] with{RuleCode="other"};if(fault=="threshold")rules[0]=rules[0] with{Threshold="1"};if(fault=="unit")rules[0]=rules[0] with{Unit="TRY"};if(fault=="deviation")rules[0]=rules[0] with{Deviation="1"};if(fault=="period-rule")rules[1]=rules[1] with{Actual="1"};
@@ -91,7 +91,7 @@ public sealed partial class AccountingSourceVoucherTests
     {
         var d=VoucherDetail();var v=d.Voucher;var item=AccountingSourceVoucherDecisionBindingV1.FromView(v,d.CreatedAtUtc,true)!;
         var altered=item with{Rules=[item.Rules[0] with{Actual="121"}]};
-        var proof=new WorkSourceVoucherProofV1(v.CompanyId,v.Id,v.SourceDocumentId,v.InvoiceId,v.SourceActorId,d.CreatedAtUtc,v.DocumentKind,v.FinalizedVersion,v.PartyId,v.DocumentCurrencyId,v.Status,false,true,d.SourceFactsDigest,d.PreviewDigest,v.OfficialInvoiceNo);
+        var proof=new WorkSourceVoucherProofV1(v.CompanyId,v.Id,v.SourceDocumentId,v.InvoiceId,v.SourceActorId,d.CreatedAtUtc,v.DocumentKind,v.FinalizedVersion,v.PartyId!.Value,v.DocumentCurrencyId,v.Status,false,true,d.SourceFactsDigest,d.PreviewDigest,v.OfficialInvoiceNo);
         Assert.True(AccountingSourceVoucherDecisionBindingV1.MatchesDecisionProof(altered,proof)); // Scalar has no payable; not a full certification.
         Assert.False(AccountingSourceVoucherDecisionBindingV1.MatchesDecisionItem(altered,d));
         var source=DecisionSource(true);var original=source.StoredVoucher;var answer=new AccountingApiResult<AccountingSourceVoucherViewV1>(AccountingApiStatus.Ok,original,false,null);

@@ -74,14 +74,14 @@ internal sealed partial class AccountingSourceVoucherWorkInboxSourceV1(
     {
         var row = pending.Row;
         if (row.Id == Guid.Empty || row.SourceDocumentId == Guid.Empty || row.InvoiceId == Guid.Empty
-            || row.SourceActorId == Guid.Empty || row.PartyId == Guid.Empty || row.CurrencyId == Guid.Empty
+            || row.SourceActorId == Guid.Empty || row.PartyId is not { } party || party == Guid.Empty || row.CurrencyId == Guid.Empty
             || row.ApprovedBy is not null || row.JournalId is not null)
         {
             return null;
         }
 
         return AccountingSourceVoucherDecisionBindingV1.Item(row.Id, row.SourceDocumentId, row.InvoiceId,
-            row.SourceActorId, row.PartyId, row.CurrencyId, row.CreatedAtUtc, row.OfficialInvoiceNo,
+            row.SourceActorId, party, row.CurrencyId, row.CreatedAtUtc, row.OfficialInvoiceNo,
             row.FunctionalPayable, pending.PeriodOpen);
     }
 

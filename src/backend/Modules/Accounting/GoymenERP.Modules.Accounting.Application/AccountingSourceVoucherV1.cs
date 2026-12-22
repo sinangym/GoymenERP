@@ -4,7 +4,7 @@ namespace GoymenERP.Modules.Accounting.Application;
 
 /// <summary>B-04/KLN-D8..D17: source amounts and accounts are frozen; approval only posts that exact voucher.</summary>
 public sealed record AccountingSourceVoucherViewV1(Guid Id, Guid CompanyId, string DocumentKind,
-    Guid SourceDocumentId, Guid InvoiceId, long FinalizedVersion, Guid SourceActorId, Guid PartyId,
+    Guid SourceDocumentId, Guid InvoiceId, long FinalizedVersion, Guid SourceActorId, Guid? PartyId,
     Guid DocumentCurrencyId, string? ExchangeRate, DateOnly DocumentDate, DateOnly? DueDate,
     string Status, long Version, long MappingVersion, Guid? PeriodId, Guid? JournalId,
     Guid? ApprovedBy, DateTimeOffset? ApprovedAtUtc, string? CancellationReason,
@@ -12,7 +12,9 @@ public sealed record AccountingSourceVoucherViewV1(Guid Id, Guid CompanyId, stri
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     Guid? CancellationId = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    AccountingJournalReversalProposalViewV1? ReversalProposal = null)
+    AccountingJournalReversalProposalViewV1? ReversalProposal = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    Guid? EmployeeId = null)
 {
     [JsonIgnore] public AccountingSourceVoucherApprovalReceiptV1? ApprovalReceipt { get; init; }
 }

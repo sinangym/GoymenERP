@@ -103,7 +103,57 @@ public sealed partial class AccountingDbContext(DbContextOptions<AccountingDbCon
         + "([Purpose] = N'purchase-invoice' AND [MappingKey] IN "
         + "(N'payable', N'inventory', N'vat-input', N'withholding-payable', N'expense')) OR "
         + "([Purpose] = N'cost-of-goods-sold' AND [MappingKey] IN (N'trade-goods', N'manufactured') "
+        + "AND [ItemType] IS NULL AND [LinePurpose] IS NULL AND [IsExport] IS NULL AND [VatRateCode] IS NULL) OR "
+        + "([Purpose] IN (N'customer-instrument', N'given-instrument') AND [MappingKey] IN (N'finance-debit', N'finance-credit') "
+        + "AND [LinePurpose] IS NOT NULL AND [ItemType] IS NULL AND [IsExport] IS NULL AND [VatRateCode] IS NULL) OR "
+        + "((([Purpose] = N'party-offset' AND [MappingKey] IN (N'finance-debit', N'finance-credit')) OR "
+        + "([Purpose] = N'treasury' AND [MappingKey] IN (N'cash', N'bank')) OR "
+        + "([Purpose] = N'expense-item' AND [MappingKey] = N'expense') OR "
+        + "([Purpose] = N'party-bank-receipt' AND [MappingKey] IN (N'party', N'pos-commission')) OR "
+        + "([Purpose] IN (N'party-cash-receipt', N'party-payment') AND [MappingKey] = N'party') OR "
+        + "([Purpose] = N'cash-exchange' AND [MappingKey] IN (N'realized-gain', N'realized-loss')) OR "
+        + "([Purpose] = N'credit' AND [MappingKey] IN (N'principal', N'interest', N'bsmv', N'kkdf', N'commission', N'fee', N'vat', "
+        + "N'accrued-total')) OR "
+        + "([Purpose] = N'employee-advance' AND [MappingKey] = N'employee-advance')) "
         + "AND [ItemType] IS NULL AND [LinePurpose] IS NULL AND [IsExport] IS NULL AND [VatRateCode] IS NULL)";
+
+    /// <summary>
+    /// AG-078: a treasury row always names its own cash or bank account and an expense row its own expense item, so a general cash or
+    /// expense account cannot be stored. Every other purpose names none of them.
+    /// </summary>
+    internal const string PostingAccountMappingRowFinanceSelectorCheck =
+        "([Purpose] = N'treasury' AND [TreasuryAccountId] IS NOT NULL AND [TreasuryAccountId] <> '00000000-0000-0000-0000-000000000000' "
+        + "AND [ExpenseItemId] IS NULL AND [CostCenterDepartmentId] IS NULL) OR "
+        + "([Purpose] = N'expense-item' AND [ExpenseItemId] IS NOT NULL AND [ExpenseItemId] <> '00000000-0000-0000-0000-000000000000' "
+        + "AND ([CostCenterDepartmentId] IS NULL OR [CostCenterDepartmentId] <> '00000000-0000-0000-0000-000000000000') "
+        + "AND [TreasuryAccountId] IS NULL) OR "
+        + "([Purpose] NOT IN (N'treasury', N'expense-item') AND [TreasuryAccountId] IS NULL AND [ExpenseItemId] IS NULL "
+        + "AND [CostCenterDepartmentId] IS NULL)";
+
+    /// <summary>AG-078: an employee document names its employee and no party; every other document names its party and no employee.</summary>
+    internal const string SourceVoucherOwnerCheck =
+        "([DocumentKind] IN (N'employee-advance', N'expense-claim-offset', N'expense-claim-payment') AND [EmployeeId] IS NOT NULL "
+        + "AND [EmployeeId] <> '00000000-0000-0000-0000-000000000000' AND [PartyId] IS NULL) OR "
+        + "([DocumentKind] NOT IN (N'employee-advance', N'expense-claim-offset', N'expense-claim-payment') AND [PartyId] IS NOT NULL "
+        + "AND [PartyId] <> '00000000-0000-0000-0000-000000000000' AND [EmployeeId] IS NULL)";
+
+    /// <summary>
+    /// AG-078: a Finance movement is one amount without tax, so its document can never enter a VAT total. Expense claims are left out:
+    /// their VAT is separated.
+    /// </summary>
+    internal const string SourceVoucherFinanceAmountsCheck =
+        "[DocumentKind] NOT IN (N'customer-instrument', N'given-instrument', N'party-offset', N'party-offset-reversal', N'party-cash-receipt', "
+        + "N'party-payment', N'employee-advance') OR "
+        + "([DocumentVat] = 0 AND [DocumentWithholding] = 0 AND [DocumentPayable] = [DocumentNet] AND [DocumentNet] > 0 "
+        + "AND [FunctionalVat] = 0 AND [FunctionalWithholding] = 0 AND [FunctionalPayable] = [FunctionalNet] AND [FunctionalNet] > 0)";
+
+    /// <summary>AG-078: the Finance profile of a source is audit evidence only: both parts or neither.</summary>
+    internal const string SourceDocumentAdmissionOwnerProfileCheck =
+        "([OwnerProfileId] IS NULL AND [OwnerProfileVersion] IS NULL) OR ([OwnerProfileId] IS NOT NULL AND LEN([OwnerProfileId]) > 0 "
+        + "AND [OwnerProfileVersion] IS NOT NULL AND LEN([OwnerProfileVersion]) > 0)";
+
+    /// <summary>AG-078: the frozen content of a waiting document; null for a row stored before it existed.</summary>
+    internal const string SourceDocumentAdmissionRequestCheck = "[RequestJson] IS NULL OR ISJSON([RequestJson]) = 1";
 
     /// <summary>
     /// ACC-V0 (Ö4): the facts follow the status exactly. Proposed (3): the preparer only; Open (1): the
@@ -583,6 +633,7 @@ public sealed partial class AccountingDbContext(DbContextOptions<AccountingDbCon
                 "LEN([AccountCode]) > 0 AND ([ItemType] IS NULL OR LEN([ItemType]) > 0) "
                 + "AND ([LinePurpose] IS NULL OR LEN([LinePurpose]) > 0)");
             table.HasCheckConstraint("CK_PostingAccountMappingRows_VatRate", PostingAccountMappingRowVatRateCheck);
+            table.HasCheckConstraint("CK_PostingAccountMappingRows_FinanceSelector", PostingAccountMappingRowFinanceSelectorCheck);
         });
         entity.HasKey(x => new { x.CompanyId, x.MappingVersion, x.LineNumber });
         entity.Property(x => x.Purpose).HasMaxLength(32).UseCollation(IdentityCollation).IsRequired();
@@ -596,6 +647,7 @@ public sealed partial class AccountingDbContext(DbContextOptions<AccountingDbCon
         entity.HasIndex(x => new
             {
                 x.CompanyId, x.MappingVersion, x.Purpose, x.MappingKey, x.ItemType, x.LinePurpose, x.IsExport, x.VatRateCode,
+                x.TreasuryAccountId, x.ExpenseItemId, x.CostCenterDepartmentId,
             })
             .IsUnique()
             .HasFilter(null)
@@ -620,6 +672,8 @@ public sealed partial class AccountingDbContext(DbContextOptions<AccountingDbCon
             table.HasCheckConstraint("CK_SourceDocumentAdmissions_Attempts", "[AttemptCount] >= 1 AND [Version] >= 1");
             table.HasCheckConstraint("CK_SourceDocumentAdmissions_Hashes",
                 "LEN([IdempotencyKeyHash]) = 64 AND LEN([RequestHash]) = 64");
+            table.HasCheckConstraint("CK_SourceDocumentAdmissions_Request", SourceDocumentAdmissionRequestCheck);
+            table.HasCheckConstraint("CK_SourceDocumentAdmissions_OwnerProfile", SourceDocumentAdmissionOwnerProfileCheck);
         });
         entity.HasKey(x => new { x.CompanyId, x.SourceDocumentId });
         entity.Property(x => x.SourceDocumentId).ValueGeneratedNever();
@@ -630,6 +684,9 @@ public sealed partial class AccountingDbContext(DbContextOptions<AccountingDbCon
         entity.Property(x => x.CorrelationId).HasMaxLength(128).UseCollation(IdentityCollation).IsRequired();
         entity.Property(x => x.Version).IsConcurrencyToken();
         entity.Property(x => x.RowVersion).IsRowVersion();
+        entity.Property(x => x.RequestJson).HasColumnType("nvarchar(max)");
+        entity.Property(x => x.OwnerProfileId).HasMaxLength(128).UseCollation(IdentityCollation);
+        entity.Property(x => x.OwnerProfileVersion).HasMaxLength(128).UseCollation(IdentityCollation);
         entity.HasIndex(x => new { x.CompanyId, x.IdempotencyKeyHash }).IsUnique()
             .HasDatabaseName("UX_SourceDocumentAdmissions_Key");
         entity.HasIndex(x => new { x.CompanyId, x.DocumentKind, x.InvoiceId, x.FinalizedVersion }).IsUnique()
@@ -654,7 +711,7 @@ public sealed partial class AccountingDbContext(DbContextOptions<AccountingDbCon
             table.HasCheckConstraint("CK_SourceDocumentVoucherDrafts_Identity",
                 "[CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [Id] <> '00000000-0000-0000-0000-000000000000' "
                 + "AND [SourceDocumentId] <> '00000000-0000-0000-0000-000000000000' AND [InvoiceId] <> '00000000-0000-0000-0000-000000000000' "
-                + "AND [SourceActorId] <> '00000000-0000-0000-0000-000000000000' AND [PartyId] <> '00000000-0000-0000-0000-000000000000' "
+                + "AND [SourceActorId] <> '00000000-0000-0000-0000-000000000000' "
                 + "AND [CurrencyId] <> '00000000-0000-0000-0000-000000000000' AND [FinalizedVersion] >= 1 AND [MappingVersion] >= 1");
             table.HasCheckConstraint("CK_SourceDocumentVoucherDrafts_Status",
                 SourceVoucherLifecycleStatusCheck);
@@ -663,6 +720,8 @@ public sealed partial class AccountingDbContext(DbContextOptions<AccountingDbCon
                 + "AND [FunctionalNet] >= 0 AND [FunctionalVat] >= 0 AND [FunctionalWithholding] >= 0 AND [FunctionalPayable] >= 0 "
                 + "AND [FunctionalWithholding] <= [FunctionalVat] AND [FunctionalPayable] = [FunctionalNet] + [FunctionalVat] - [FunctionalWithholding]");
             table.HasCheckConstraint("CK_SourceDocumentVoucherDrafts_Version", "[Version] >= 1");
+            table.HasCheckConstraint("CK_SourceDocumentVoucherDrafts_Owner", SourceVoucherOwnerCheck);
+            table.HasCheckConstraint("CK_SourceDocumentVoucherDrafts_FinanceAmounts", SourceVoucherFinanceAmountsCheck);
         });
         entity.HasKey(x => new { x.CompanyId, x.Id });
         entity.Property(x => x.Id).ValueGeneratedNever();
@@ -799,7 +858,7 @@ public sealed partial class AccountingDbContext(DbContextOptions<AccountingDbCon
                         // AG-067: only a return that waited without its lines may take the hash of the offer that carries them.
                         .. Equals(entry.Property(nameof(AccountingSourceDocumentAdmissionRow.ReasonCode)).OriginalValue,
                             AccountingSourceDocumentAdmissionReasonsV1.ReturnLinesPending)
-                            ? new[] { nameof(AccountingSourceDocumentAdmissionRow.RequestHash) }
+                            ? new[] { nameof(AccountingSourceDocumentAdmissionRow.RequestHash), nameof(AccountingSourceDocumentAdmissionRow.RequestJson) }
                             : []],
                     _ => [],
                 };

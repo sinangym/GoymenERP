@@ -33,4 +33,7 @@ internal sealed class AccountingPostingAccountMappingEntryRow : IAccountingTenan
     public Guid AccountId { get; set; }
     public string AccountCode { get; set; } = string.Empty;
     public string? VatRateCode { get; set; }
+    public Guid? TreasuryAccountId { get; set; }
+    public Guid? ExpenseItemId { get; set; }
+    public Guid? CostCenterDepartmentId { get; set; }
 }

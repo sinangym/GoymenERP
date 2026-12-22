@@ -26,7 +26,7 @@ public static class AccountingSourceVoucherDecisionBindingV1
     }
     public static WorkInboxItemV1? FromView(AccountingSourceVoucherViewV1 view,DateTimeOffset created,bool periodOpen)=>
         Amount(view.FunctionalPayable,out var payable)?Item(view.Id,view.SourceDocumentId,view.InvoiceId,view.SourceActorId,
-            view.PartyId,view.DocumentCurrencyId,created,view.OfficialInvoiceNo,payable,periodOpen):null;
+            view.PartyId??Guid.Empty,view.DocumentCurrencyId,created,view.OfficialInvoiceNo,payable,periodOpen):null;
     /// <summary>Scalar identity/current rule shape only; payable and opaque source hashes need full owner or genuine receipt.</summary>
     public static bool MatchesDecisionProof(WorkInboxItemV1? item,WorkSourceVoucherProofV1? p)=>
         p is not null&&p.CompanyId!=Guid.Empty&&p.FinalizedVersion>0&&!string.IsNullOrWhiteSpace(p.DocumentKind)
@@ -52,7 +52,7 @@ public static class AccountingSourceVoucherDecisionBindingV1
         &&FromView(original,receipt.CreatedAtUtc,rules.Count==1) is {} expected&&Same(item,expected);
     public static bool ValidDetail(AccountingSourceVoucherDecisionDetailV1? detail)=>detail?.Voucher is {} v
         &&v.CompanyId!=Guid.Empty&&v.Id!=Guid.Empty&&v.SourceDocumentId!=Guid.Empty&&v.InvoiceId!=Guid.Empty&&v.SourceActorId!=Guid.Empty
-        &&v.PartyId!=Guid.Empty&&v.DocumentCurrencyId!=Guid.Empty&&v.FinalizedVersion>0&&v.MappingVersion>0&&v.Version>0
+        &&(v.PartyId??Guid.Empty)!=Guid.Empty&&v.DocumentCurrencyId!=Guid.Empty&&v.FinalizedVersion>0&&v.MappingVersion>0&&v.Version>0
         &&Status(v.Status)&&detail.CreatedAtUtc.Offset==TimeSpan.Zero&&Digest(detail.SourceFactsDigest)&&Digest(detail.PreviewDigest)
         &&detail.PreviewDigest==AccountingSourceVoucherServiceV1.SourceVoucherPreviewDigest(v,detail.CreatedAtUtc,detail.SourceCancelled,detail.PeriodOpen)
         &&detail.SourceCancelled==(v.CancellationId is not null)
