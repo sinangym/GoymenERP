@@ -91,6 +91,22 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         Assert.Equal(new Counts(2, 1, 3, 4), await run.CountsAsync(CompanyA));
     }
 
+    [SqlServerFact]
+    public async Task A_customer_return_with_a_negative_rounding_residue_waits_without_a_draft_and_stays_retryable()
+    {
+        await using var run = await Run.StartAsync(withMapping: false);
+        await run.ConfigureMappingAsync(customerReturn: true);
+
+        foreach (var _ in new[] { 1, 2 })
+        {
+            var waiting = await run.AdmitAsync(CompanyA, CustomerReturn(CompanyA, 1, 100m, -0.01m));
+            Assert.Equal(AccountingSourceDocumentAdmissionReasonsV1.ReturnResiduePending, waiting.Reason);
+            Assert.True(waiting.Retryable);
+        }
+
+        Assert.Equal(new Counts(1, 0, 0, 2), await run.CountsAsync(CompanyA));
+    }
+
     private static Task<decimal> Amount(Run run, AccountingSourceDocumentAdmissionAnswerV1 answer, Guid account, int side) =>
         run.ScalarAsync<decimal>("SELECT SUM(Amount) FROM accounting.SourceDocumentVoucherDraftLines "
             + "WHERE CompanyId = @c AND DraftId = @d AND AccountId = @a AND Side = @s",

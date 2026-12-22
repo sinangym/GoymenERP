@@ -33,6 +33,11 @@ internal static class AccountingSalesReturnVoucherPlanV1
             return AccountingSourceDocumentPlanV1.Refuse(AccountingSourceDocumentAdmissionReasonsV1.ReturnTotalDifferencePending);
         }
 
+        if (sale.RefusalReason == AccountingSourceDocumentAdmissionReasonsV1.AmountInvalid && CarriesNegativeResidue(request))
+        {
+            return AccountingSourceDocumentPlanV1.Refuse(AccountingSourceDocumentAdmissionReasonsV1.ReturnResiduePending);
+        }
+
         return sale.RefusalReason is not null
             ? sale
             : sale with
@@ -55,6 +60,21 @@ internal static class AccountingSalesReturnVoucherPlanV1
         WithComponentTotal(request.DocumentTotals) is { } document && WithComponentTotal(request.FunctionalTotals) is { } functional
         && AccountingSourceDocumentVoucherPlanV1.Plan(request with { DocumentTotals = document, FunctionalTotals = functional })
             .RefusalReason is null;
+
+    /// <summary>True when every amount is readable and at least one is negative; an unreadable amount stays a content fault.</summary>
+    private static bool CarriesNegativeResidue(AccountingSourceDocumentAdmissionRequestV1 request)
+    {
+        string[] amounts =
+        [
+            .. new[] { request.DocumentTotals, request.FunctionalTotals }.SelectMany(totals =>
+                new[] { totals.Net, totals.Vat, totals.Withholding, totals.Payable }),
+            .. request.Lines.SelectMany(line => new[] { line.Net, line.Vat, line.Withholding }),
+        ];
+        return amounts.Any(Negative)
+            && amounts.All(amount => AccountingSourceDocumentAmountsV1.TryParse(Negative(amount) ? amount[1..] : amount, out _));
+
+        static bool Negative(string? amount) => amount is ['-', ..];
+    }
 
     private static AccountingSourceDocumentTotalsV1? WithComponentTotal(AccountingSourceDocumentTotalsV1 totals) =>
         AccountingSourceDocumentAmountsV1.TryParse(totals.Net, out var net) && AccountingSourceDocumentAmountsV1.TryParse(totals.Vat, out var vat)

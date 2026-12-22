@@ -112,6 +112,7 @@ public sealed class AccountingSourceDocumentAdmissionServiceV1(
             return await WriteAsync(request, keyHash, requestHash,
                 plan.RefusalReason is AccountingSourceDocumentAdmissionReasonsV1.ReturnTotalDifferencePending
                     or AccountingSourceDocumentAdmissionReasonsV1.ReturnLinesPending
+                    or AccountingSourceDocumentAdmissionReasonsV1.ReturnResiduePending
                     ? AccountingSourceDocumentAdmissionStatusV1.Waiting
                     : AccountingSourceDocumentAdmissionStatusV1.Refused,
                 plan.RefusalReason, expectedVersion, null, replacedHash, cancellationToken);

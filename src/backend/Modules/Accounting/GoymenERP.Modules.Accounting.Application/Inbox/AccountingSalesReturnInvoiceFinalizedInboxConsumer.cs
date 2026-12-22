@@ -137,7 +137,7 @@ public sealed class AccountingSalesReturnInvoiceFinalizedInboxConsumer(
         && Totals(foreignCurrency ? line.FunctionalNet : line.Net, foreignCurrency ? line.FunctionalVat : line.Vat,
             foreignCurrency ? line.FunctionalWithholding : line.Withholding, 0m) is { } amounts
             ? new(line.LineNo, string.IsNullOrWhiteSpace(line.ItemType) ? null : line.ItemType.Trim(),
-                AccountingSalesReturnVoucherPlanV1.LinePurpose, IsExport: null,
+                AccountingSalesReturnVoucherPlanV1.LinePurpose, line.IsExport,
                 AccountingSalesInvoiceFinalizedInboxConsumer.Text(percent), amounts.Net, amounts.Vat, amounts.Withholding)
             : null;
 

@@ -111,6 +111,68 @@ public sealed class AccountingSalesReturnInvoiceFinalizedInboxConsumerV1Tests
         Assert.Empty(plan.Lines);
     }
 
+    [Fact]
+    public void A_negative_rounding_residue_of_the_last_partial_return_waits_and_an_unreadable_amount_stays_a_content_fault()
+    {
+        // 0.05 VAT over 7 pieces returned one by one: 6 x 0.01 leaves -0.01 for the last return.
+        var residue = Read(Payload(node =>
+        {
+            node["vat"] = -0.01m;
+            node["lineTotal"] = 99.99m;
+            node["lines"]![0]!["vat"] = -0.01m;
+        }));
+        var unreadable = residue with { Lines = [residue.Lines[0] with { Net = "1e2" }] };
+        var sale = residue with { DocumentKind = AccountingSourceDocumentKindsV1.SalesInvoice };
+
+        Assert.Equal(AccountingSourceDocumentAdmissionReasonsV1.ReturnResiduePending,
+            AccountingSalesReturnVoucherPlanV1.Plan(residue).RefusalReason);
+        Assert.Equal(AccountingSourceDocumentAdmissionReasonsV1.AmountInvalid,
+            AccountingSalesReturnVoucherPlanV1.Plan(unreadable).RefusalReason);
+        Assert.Equal(AccountingSourceDocumentAdmissionReasonsV1.AmountInvalid,
+            AccountingSourceDocumentVoucherPlanV1.Plan(sale).RefusalReason);
+    }
+
+    /// <summary>
+    /// The payload shape Sales publishes (field names and order of <c>SalesStore.CustomerReturnFinalizedPayload</c>, SENTETIK values),
+    /// with the per-line <c>itemType</c> and <c>isExport</c> asked of Sales.
+    /// </summary>
+    [Fact]
+    public void The_published_sales_payload_is_read_field_by_field()
+    {
+        const string payload = """
+            {"customerReturnId":"10000000-0000-0000-0000-0000000067c1","companyId":"a0000000-0000-0000-0000-0000000067a1","version":4,
+            "originalInvoiceId":"20000000-0000-0000-0000-0000000067c2","originalDocumentNo":"SENTETIK-FATURA-1",
+            "shipmentId":"50000000-0000-0000-0000-0000000067c5","customerDocumentNo":"SENTETIK-IADE-1","customerDocumentDate":"2026-12-21",
+            "partyId":"30000000-0000-0000-0000-0000000067c3","companyAccountId":"90000000-0000-0000-0000-0000000067c9",
+            "currencyId":"40000000-0000-0000-0000-0000000067c4","amountScale":2,"rate":30,
+            "functionalCurrencyId":"40000000-0000-0000-0000-0000000067d4","functionalScale":2,
+            "net":150.00,"vat":25.00,"withholding":0.00,"lineTotal":175.00,
+            "functionalNet":4500.00,"functionalVat":750.00,"functionalWithholding":0.00,"functionalLineTotal":5250.00,
+            "finalizedBy":"60000000-0000-0000-0000-0000000067c6","finalizedAtUtc":"2026-12-21T09:00:00+00:00",
+            "financeAcceptanceId":"10000000-0000-0000-0000-0000000067c1","drift":0.00,"functionalDrift":0.00,
+            "lines":[
+            {"lineNo":1,"vatPercent":20,"net":100.00,"vat":20.00,"withholding":0.00,"lineTotal":120.00,"drift":0.00,
+            "functionalNet":3000.00,"functionalVat":600.00,"functionalWithholding":0.00,"functionalLineTotal":3600.00,"functionalDrift":0.00,
+            "itemType":"Scrap","isExport":false},
+            {"lineNo":2,"vatPercent":10,"net":50.00,"vat":5.00,"withholding":0.00,"lineTotal":55.00,"drift":0.00,
+            "functionalNet":1500.00,"functionalVat":150.00,"functionalWithholding":0.00,"functionalLineTotal":1650.00,"functionalDrift":0.00}]}
+            """;
+
+        var request = Read(payload.Replace("a0000000-0000-0000-0000-0000000067a1", CompanyA.ToString("D"), StringComparison.Ordinal));
+
+        Assert.Equal((ReturnId, 4L, FinalizedBy, "30", new DateOnly(2026, 12, 21)), (request.SourceDocumentId, request.FinalizedVersion,
+            request.SourceActorId, request.ExchangeRate, request.DocumentDate));
+        Assert.Equal(new AccountingSourceDocumentTotalsV1("150", "25", "0", "175"), request.DocumentTotals);
+        Assert.Equal(new AccountingSourceDocumentTotalsV1("4500", "750", "0", "5250"), request.FunctionalTotals);
+        Assert.Equal(
+            [
+                new AccountingSourceDocumentLineV1(1, "Scrap", "sales-return", false, "20", "3000", "600", "0"),
+                new AccountingSourceDocumentLineV1(2, null, "sales-return", null, "10", "1500", "150", "0"),
+            ],
+            request.Lines);
+        Assert.Equal([5250m, 3000m, 1500m, 150m, 600m], AccountingSalesReturnVoucherPlanV1.Plan(request).Lines.Select(line => line.Amount));
+    }
+
     [Theory]
     [InlineData("customerDocumentDate", "return_document_date_missing")]
     [InlineData("finalizedBy", "finalized_by_missing")]
@@ -173,6 +235,7 @@ public sealed class AccountingSalesReturnInvoiceFinalizedInboxConsumerV1Tests
     [Theory]
     [InlineData(AccountingSourceDocumentAdmissionReasonsV1.MappingPending, true)]
     [InlineData(AccountingSourceDocumentAdmissionReasonsV1.ReturnTotalDifferencePending, true)]
+    [InlineData(AccountingSourceDocumentAdmissionReasonsV1.ReturnResiduePending, true)]
     [InlineData(AccountingSourceDocumentAdmissionReasonsV1.AuthorityDenied, false)]
     [InlineData(AccountingSourceDocumentAdmissionReasonsV1.DocumentKindUnsupported, false)]
     public async Task A_configuration_gap_is_retried_and_not_dropped(string reason, bool retryable)

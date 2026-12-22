@@ -181,6 +181,12 @@ public static class AccountingSourceDocumentAdmissionReasonsV1
     /// later offer of the same return version that differs only by carrying the lines continues this waiting admission.
     /// </summary>
     public const string ReturnLinesPending = "return_lines_pending";
+
+    /// <summary>
+    /// AG-067: the last partial return carries a negative rounding residue (for example 0.05 VAT returned as 6 x 0.01 leaves -0.01) and
+    /// the rule for booking it is not decided. No voucher is made; retryable.
+    /// </summary>
+    public const string ReturnResiduePending = "return_residue_pending";
 }
 
 public enum AccountingSourceDocumentAuthorityDecisionV1

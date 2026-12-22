@@ -380,7 +380,11 @@ DRAFT voucher in Accounting's own tables. The port is `IAccountingSourceDocument
   retryable. No voucher is made and no account is chosen for the difference until its rule is decided.
 - A return without lines waits as `return_lines_pending`. A later offer of the same return version that differs only by carrying the
   lines continues that admission; any other change under the key stays a conflict.
-- The dispatcher subscription is not composed yet and the web client does not know this document kind yet.
+- A readable negative amount (rounding residue of the last partial return) waits as `return_residue_pending`; its booking rule is not
+  decided. An unreadable amount stays a permanent refusal.
+- When a `sales-return` revenue row names an item type or export scenario and the return line does not carry that fact, the return waits
+  as `mapping_pending` instead of using the general return account.
+- The dispatcher subscription is not composed yet.
 
 ### Not decided yet (FIN-S13)
 
@@ -476,6 +480,9 @@ shell at `/muhasebe/hesap-plani` (screen `M-05`, capability `accounting.account-
   receipt's currency. A POS collection is bound to its gross, so bank net + commission on the debit side still total it. The amount
   therefore joins the preparation fingerprint: a receipt preparation read before this change answers a version conflict and must be
   opened again. Drafts already created keep their own lines.
+- Approval reads the source again through the same provider, as the approver: a draft that no longer totals the exact source amount is
+  refused with `accounting_normal_journal_source_amount_mismatch`, and an unreadable or reversed source answers unavailable. The
+  approver therefore needs the owner's read permission for that source. Drafts without a source route are not affected.
 - FNS-D25 bank fees and paid loan interest remain the single Expense source with its mandatory description. No
   classification is inferred from that text. FX differences (FNS-D63) and unresolved credit-account mappings (TK-30)
   are not assigned invented rules by this path. Dispatcher activation and historical event backfill are not included.

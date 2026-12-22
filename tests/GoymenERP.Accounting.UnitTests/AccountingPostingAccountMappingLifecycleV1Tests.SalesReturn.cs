@@ -141,6 +141,32 @@ public sealed partial class AccountingPostingAccountMappingLifecycleV1Tests
         Assert.Single(await scope.Db.SourceDocumentVoucherDrafts.AsNoTracking().ToListAsync());
     }
 
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("Scrap", "scrap")]
+    [InlineData("Steel", "general")]
+    public async Task A_return_of_an_unknown_item_type_waits_when_the_company_maps_a_type_separately(string? itemType, string? expected)
+    {
+        var book = await Book.CreateAsync();
+        await book.PrepareAndActivateAsync(new(0, EffectiveFrom,
+            [.. ReturnRows, new(Sales, "revenue", "Scrap", ReturnPurpose, null, Revenue600)]), "scrap");
+
+        if (expected is null)
+        {
+            var error = await Assert.ThrowsAsync<AccountingInvoiceJournalRetryException>(() => DeliverReturnAsync(book, itemType: itemType));
+            Assert.Equal(AccountingSourceDocumentAdmissionReasonsV1.MappingPending, error.Reason);
+        }
+        else
+        {
+            await DeliverReturnAsync(book, itemType: itemType);
+        }
+
+        await using var scope = book.Open(Preparer);
+        Assert.Equal(expected switch { null => [], "scrap" => [Revenue600], _ => [Export601] },
+            await scope.Db.SourceDocumentVoucherDraftLines.AsNoTracking().Where(line => line.MappingKey == "revenue")
+                .Select(line => line.AccountId).ToArrayAsync());
+    }
+
     [Fact]
     public async Task A_return_of_another_company_has_no_effect()
     {
@@ -185,7 +211,7 @@ public sealed partial class AccountingPostingAccountMappingLifecycleV1Tests
 
     /// <summary>One delivery in its own scope: 100 TL + 20 TL VAT returned of a 1,000 TL invoice.</summary>
     private static async Task DeliverReturnAsync(Book book, Guid? eventCompany = null, decimal lineTotal = 120m,
-        bool withLines = true)
+        bool withLines = true, string? itemType = null)
     {
         var company = eventCompany ?? book.Company;
         await using var scope = book.Open(Preparer);
@@ -202,7 +228,7 @@ public sealed partial class AccountingPostingAccountMappingLifecycleV1Tests
             partyId = Guid.Parse("b0670000-0000-4000-8000-000000000003"),
             currencyId = Guid.Parse("b0670000-0000-4000-8000-000000000004"),
             net = 100m, vat = 20m, withholding = 0m, lineTotal, finalizedBy = Checker.ToString("D"),
-            lines = withLines ? new[] { new { lineNo = 1, vatPercent = 20m, net = 100m, vat = 20m, withholding = 0m } } : null,
+            lines = withLines ? new[] { new { lineNo = 1, vatPercent = 20m, net = 100m, vat = 20m, withholding = 0m, itemType } } : null,
         });
         await new AccountingSalesReturnInvoiceFinalizedInboxConsumer(service, context).HandleAsync(
             new WorkInboxEventV1(AccountingSalesReturnInvoiceFinalizedInboxV1.SourceName,
