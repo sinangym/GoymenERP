@@ -270,10 +270,10 @@ public sealed partial class ManufacturingSqlServerRelationalAcceptanceTests
         Assert.Equal(1, await run.ScalarAsync<int>(
             "SELECT COUNT(*) FROM manufacturing.OrderClosureDecisions WHERE CompanyId = @c AND OrderId = @o "
             + "AND OrderVersion = 6 AND PolicyId = @p AND PolicyVersion = 7 AND MaximumFirePercent = '5' "
-            + "AND Process = 1 AND IsActive = 1 AND ApprovedByUserId = @a AND ApprovalReason = @r "
+            + "AND Process = @process AND IsActive = 1 AND ApprovedByUserId = @a AND ApprovalReason = @r "
             + "AND ApprovalOrderVersion = 6 AND ApprovalPolicyId = @p AND ApprovalPolicyVersion = 7 "
             + "AND ApprovedAtUtc IS NOT NULL",
-            ("@c", CompanyA), ("@o", orderId), ("@p", policy.PolicyId), ("@a", run.Actor),
+            ("@c", CompanyA), ("@o", orderId), ("@p", policy.PolicyId), ("@process", (int)policy.Process), ("@a", run.Actor),
             ("@r", approvalReason)));
         Assert.Equal(1, await run.ScalarAsync<int>(
             "SELECT COUNT(*) FROM audit.AuditEvents WHERE EventType = N'manufacturing.order.closed.v2' "
