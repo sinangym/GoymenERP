@@ -132,7 +132,8 @@ public sealed partial class LogisticsSubcontractDeliveryHost
             return new LogisticsSubcontractLineV1(line.Id, source, line.AllocationId ?? throw Error(503, Unavailable),
                 Kg(line.InstructedQuantity.Value), Kg(line.LoadedQuantity.Value), Kg(line.ShippedQuantity.Value), Kg(line.DeliveredQuantity.Value),
                 allocation?.Version, label?.LabelVersion,
-                line.ApprovedPlanExcessQuantity.IsZero ? null : Kg(line.ApprovedPlanExcessQuantity.Value));
+                line.ApprovedPlanExcessQuantity.IsZero ? null : Kg(line.ApprovedPlanExcessQuantity.Value),
+                LabelPieces: label?.PieceCount);
         }).ToArray();
         var correction = instruction.WeighingCorrections.LastOrDefault();
         var weighing = instruction.Weighing is { } w ? new LogisticsSubcontractWeighingV1(w.WeighingId, instruction.WeighingRevision,

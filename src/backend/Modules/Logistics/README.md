@@ -202,5 +202,6 @@ of the product card: stock without piece tracking ships and returns as before. `
 adds nullable `PieceCount` to `LoadingShares`, `DispatchNoteLines` and `CustomerReturns`; Down first refuses with **THROW 52650**
 while any count exists (forward fix).
 
-Known limit: the subcontract (fason) delivery path sends no piece count, so Inventory refuses the delivery of a subcontract
-product whose label is tracked in pieces (read from the source; no test drives it).
+The subcontract (fason) delivery takes the same `pieceCount` per shipped line, decided by whether the delivered label is
+tracked in pieces: required then, refused otherwise (422 on `pieceCount`). The kilograms billed come from the instruction and
+are not touched by it.

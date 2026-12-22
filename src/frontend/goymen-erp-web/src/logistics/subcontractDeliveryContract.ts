@@ -25,6 +25,7 @@ export interface SubcontractSource {
 }
 export interface SubcontractLine { readonly lineId: string; readonly source: SubcontractSource; readonly allocationId: string; readonly instructedKg: string
   readonly loadedKg: string; readonly shippedKg: string; readonly deliveredKg: string; readonly allocationVersion: string | null; readonly labelVersion: string | null
+  readonly labelPieces?: number
   readonly approvedPlanExcess?: string; readonly additionalAllocations?: readonly SubcontractAdditionalAllocation[] }
 export interface SubcontractAdditionalAllocation { readonly allocationId: string; readonly exceptionId: string; readonly version: string; readonly remainingKg: string; readonly allocatedKg: string }
 export interface SubcontractAdditionalAllocationUse { readonly allocationId: string; readonly expectedVersion: string; readonly quantityKg: string }
@@ -108,10 +109,11 @@ export function decodeSubcontractInstruction(v: unknown, company: string, id?: s
     || typeof v.originalCorrelationId !== 'string' || v.isReplay && !text(v.originalCorrelationId) || !(v.recordedLoadId === null || guid(v.recordedLoadId))) return null
   for (const x of v.lines) {
     if (!obj(x) || !exact(x, ['lineId', 'source', 'allocationId', 'instructedKg', 'loadedKg', 'shippedKg', 'deliveredKg', 'allocationVersion', 'labelVersion',
-      ...(Object.hasOwn(x, 'approvedPlanExcess') ? ['approvedPlanExcess'] : []), ...(Object.hasOwn(x, 'additionalAllocations') ? ['additionalAllocations'] : [])])
+      ...(Object.hasOwn(x, 'labelPieces') ? ['labelPieces'] : []), ...(Object.hasOwn(x, 'approvedPlanExcess') ? ['approvedPlanExcess'] : []), ...(Object.hasOwn(x, 'additionalAllocations') ? ['additionalAllocations'] : [])])
       || !guid(x.lineId) || !guid(x.allocationId) || !source(x.source, company) || x.source.customerPartyId !== v.customerPartyId || x.source.customerAccountId !== v.customerAccountId
       || !fields(x, ['instructedKg', 'loadedKg', 'shippedKg', 'deliveredKg'], subcontractKg)
       || !(x.allocationVersion === null || subcontractVersion(x.allocationVersion)) || !(x.labelVersion === null || subcontractVersion(x.labelVersion))
+      || Object.hasOwn(x, 'labelPieces') && !(typeof x.labelPieces === 'number' && Number.isInteger(x.labelPieces) && x.labelPieces >= 0)
       || Object.hasOwn(x, 'approvedPlanExcess') && (!subcontractKg(x.approvedPlanExcess) || x.approvedPlanExcess === '0')) return null
     if (Object.hasOwn(x, 'additionalAllocations')) {
       if (!Array.isArray(x.additionalAllocations) || x.additionalAllocations.length > 500 || x.additionalAllocations.some(a => !obj(a)

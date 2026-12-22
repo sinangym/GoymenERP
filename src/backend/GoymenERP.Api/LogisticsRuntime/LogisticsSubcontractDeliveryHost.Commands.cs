@@ -144,17 +144,34 @@ public sealed partial class LogisticsSubcontractDeliveryHost
                     || uses.Count != usedByException.Count || uses.Any(use => !usedByException.TryGetValue(use.ExceptionId, out var amount)
                         || amount != Quantity(use.Quantity))) throw Error(409, LogisticsPlanExcessV1.Conflict);
             }
+            // KIM-D66: a label tracked in pieces leaves with its pieces; Inventory stays the authority over the stock.
+            var pieceLabels = await LabelsAsync(stock, current.Values, ct);
+            foreach (var input in request.Lines)
+            {
+                var held = pieceLabels[input.LabelId].PieceCount;
+                var code = (held, input.PieceCount) switch
+                {
+                    (null, null) => null,
+                    (null, _) => LogisticsRuleCodes.PieceCountNotTrackedOnShipment,
+                    (_, null) => LogisticsRuleCodes.PieceCountRequiredOnShipment,
+                    ({ } has, { } sent) when sent <= 0 || sent > has => LogisticsRuleCodes.PieceCountInvalidOnShipment,
+                    _ => null,
+                };
+                if (code is not null) throw new LogisticsInstructionServiceException(422, Invalid, [new("pieceCount", code)]);
+            }
             var lines = request.Lines.Select(line => new InventorySubcontractShipmentLineV1(line.ShipmentId, line.LineId,
                 instruction.Lines.Single(l => l.Id == line.LineId).AllocationId!.Value, line.ExpectedAllocationVersion, line.LabelId,
                 line.ExpectedLabelVersion, line.MovementId, Kg(instruction.Lines.Single(l => l.Id == line.LineId).LoadedNotShipped.Value),
                 InventorySource(current[line.LineId]), line.AdditionalAllocations?.Select(extra =>
-                    new InventorySubcontractAdditionalAllocationV1(extra.AllocationId, extra.ExpectedVersion, extra.QuantityKg)).ToArray())).ToArray();
+                    new InventorySubcontractAdditionalAllocationV1(extra.AllocationId, extra.ExpectedVersion, extra.QuantityKg)).ToArray(),
+                line.PieceCount)).ToArray();
             await stock.ShipAsync(new(scope.CompanyId, instructionId, instruction.CustomerPartyId, request.OccurredAtUtc, lines),
                 InventoryMetadata(scope, envelope), cancellation => StillAsync(scope, cancellation), ct);
             var labels = await LabelsAsync(stock, current.Values, ct);
             var result = await store.ShipSubcontractInstructionAsync(envelope, hash, instructionId, expected,
                 request.Lines.ToDictionary(line => line.LineId, line => line.ShipmentId), gates, request.OccurredAtUtc, ct,
-                request.Lines.ToDictionary(line => line.LineId, line => line.PlanExcessUses)) ?? throw Error(404, "not_found");
+                request.Lines.ToDictionary(line => line.LineId, line => line.PlanExcessUses),
+                request.Lines.ToDictionary(line => line.LineId, line => line.PieceCount)) ?? throw Error(404, "not_found");
             var response = await ViewWithReservationsAsync(result.Instruction.Instruction, original, labels, false, envelope.CorrelationId, ct);
             await store.CompleteSubcontractResultAsync(envelope, hash, ShipCommand, response, ct); return response;
         }, token);

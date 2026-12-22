@@ -78,7 +78,8 @@ public sealed partial class LogisticsStore : ILogisticsSubcontractDeliverySource
     public async Task<LogisticsStoreResult?> ShipSubcontractInstructionAsync(LogisticsWriteEnvelope envelope, string requestHash,
         Guid instructionId, long expectedVersion, IReadOnlyDictionary<Guid, Guid> shipmentIds,
         IReadOnlyList<LogisticsShipmentRiskGateFactsV1> gates, DateTimeOffset occurredAt, CancellationToken token = default,
-        IReadOnlyDictionary<Guid, IReadOnlyList<LogisticsPlanExcessUseV1>?>? planExcessUses = null)
+        IReadOnlyDictionary<Guid, IReadOnlyList<LogisticsPlanExcessUseV1>?>? planExcessUses = null,
+        IReadOnlyDictionary<Guid, int?>? pieceCounts = null)
     {
         RequireSubcontractTransaction();
         return await MutateInstructionCoreAsync(envelope, requestHash, LogisticsSubcontractDeliveryV1.ShipCommand, instructionId, (instruction, _) =>
@@ -89,7 +90,8 @@ public sealed partial class LogisticsStore : ILogisticsSubcontractDeliverySource
             if (loaded.Length == 0 || loaded.Length != instruction.Lines.Count || loaded.Length != shipmentIds.Count || loaded.Any(line => !shipmentIds.ContainsKey(line.Id)))
                 throw new LogisticsInstructionServiceException(422, LogisticsSubcontractDeliveryV1.Invalid);
             foreach (var line in loaded)
-                instruction.MarkShipped(instruction.Version, shipmentIds[line.Id], line.Id, line.LoadedNotShipped, occurredAt);
+                instruction.MarkShipped(instruction.Version, shipmentIds[line.Id], line.Id, line.LoadedNotShipped, occurredAt,
+                    pieceCount: pieceCounts?.GetValueOrDefault(line.Id));
         }, new("logistics.subcontract-delivery.shipped.v1", "ShipSubcontract", "Müşterinin fason malı tüm talimatla sevk edildi"),
             null, null, token, gates, shipmentIds.Count, planExcessUses);
     }
