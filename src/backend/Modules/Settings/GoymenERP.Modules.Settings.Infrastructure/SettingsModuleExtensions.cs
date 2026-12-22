@@ -89,6 +89,10 @@ public static class SettingsModuleExtensions
         services.AddScoped<SettingsPurchaseInvoiceVariancePolicy>();
         services.AddScoped<ISettingsPurchaseInvoiceVariancePolicyProviderV1>(sp => sp.GetRequiredService<SettingsPurchaseInvoiceVariancePolicy>());
         services.AddScoped<ISettingsPurchaseInvoiceVariancePolicyAdministrationV1>(sp => sp.GetRequiredService<SettingsPurchaseInvoiceVariancePolicy>());
+        // ALS-D114 (AG-177): the overdelivery thresholds; explicit publication only, no seeded value.
+        services.AddScoped<SettingsGoodsReceiptOverdeliveryPolicy>();
+        services.AddScoped<ISettingsGoodsReceiptOverdeliveryPolicyProviderV1>(sp => sp.GetRequiredService<SettingsGoodsReceiptOverdeliveryPolicy>());
+        services.AddScoped<ISettingsGoodsReceiptOverdeliveryPolicyAdministrationV1>(sp => sp.GetRequiredService<SettingsGoodsReceiptOverdeliveryPolicy>());
         services.AddScoped<SettingsWarehouseTransferScalePolicy>();
         services.AddScoped<ISettingsWarehouseTransferScaleProviderV1>(sp => sp.GetRequiredService<SettingsWarehouseTransferScalePolicy>());
         services.AddScoped<ISettingsWarehouseTransferScaleAdministrationV1>(sp => sp.GetRequiredService<SettingsWarehouseTransferScalePolicy>());

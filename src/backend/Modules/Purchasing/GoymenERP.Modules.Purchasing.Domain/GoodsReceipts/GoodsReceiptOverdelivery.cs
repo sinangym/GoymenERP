@@ -35,7 +35,7 @@ public enum GoodsReceiptExpectationBasis
 /// <summary>The stable refusal codes of the overdelivery and slice-link rules.</summary>
 public static class GoodsReceiptOverdeliveryRuleCodes
 {
-    /// <summary>ALS-D114 (4): the thresholds are not set in Ayarlar, so an excess cannot be judged; refused, never defaulted.</summary>
+    /// <summary>ALS-D114 (4): the thresholds are not set in Ayarlar; a kilogram delivery is refused, never defaulted.</summary>
     public const string PolicyMissing = "purchasing_goods_receipt_overdelivery_policy_missing";
 
     /// <summary>The Ayarlar thresholds are unusable (outside 0..100, too precise, warning above approval, or no version).</summary>
@@ -120,9 +120,27 @@ public static class GoodsReceiptOverdelivery
         GoodsReceiptOverdeliveryPolicy? policy)
     {
         ArgumentNullException.ThrowIfNull(expectation);
-        var basis = Against(expectation.Expected, received, policy);
-        var line = Against(expectation.LineRemaining, received, policy);
+        // Only a kilogram line has thresholds; the smallest excess on any other line needs the approval (ALS-D114 (2)).
+        var thresholds = received.Unit == QuantityUnit.Kilogram ? RequirePolicy(policy) : null;
+        var basis = Against(expectation.Expected, received, thresholds);
+        var line = Against(expectation.LineRemaining, received, thresholds);
         return basis > line ? basis : line;
+    }
+
+    /// <summary>
+    /// ALS-D114 (4): a kilogram delivery is not recorded without usable thresholds, whether or not it is above the expected quantity.
+    /// Another unit uses no threshold, so a missing one does not stop it.
+    /// </summary>
+    private static GoodsReceiptOverdeliveryPolicy RequirePolicy(GoodsReceiptOverdeliveryPolicy? policy)
+    {
+        if (policy is null)
+        {
+            throw new PurchasingRuleException(GoodsReceiptOverdeliveryRuleCodes.PolicyMissing,
+                "Fazla teslim eşikleri Ayarlar'da tanımlı değil; kg satırının teslimi kaydedilemez.");
+        }
+
+        return policy.IsValid ? policy
+            : throw new PurchasingRuleException(GoodsReceiptOverdeliveryRuleCodes.PolicyInvalid, "Ayarlar'daki fazla teslim eşikleri geçersiz.");
     }
 
     private static GoodsReceiptOverdeliveryOutcome Against(Quantity expected, Quantity received, GoodsReceiptOverdeliveryPolicy? policy)
@@ -133,17 +151,6 @@ public static class GoodsReceiptOverdelivery
         }
 
         if (policy is null)
-        {
-            throw new PurchasingRuleException(GoodsReceiptOverdeliveryRuleCodes.PolicyMissing,
-                "Fazla teslim eşikleri Ayarlar'da tanımlı değil; fazla teslim kaydedilemez.");
-        }
-
-        if (!policy.IsValid)
-        {
-            throw new PurchasingRuleException(GoodsReceiptOverdeliveryRuleCodes.PolicyInvalid, "Ayarlar'daki fazla teslim eşikleri geçersiz.");
-        }
-
-        if (expected.Unit != QuantityUnit.Kilogram)
         {
             return GoodsReceiptOverdeliveryOutcome.ApprovalRequired;
         }

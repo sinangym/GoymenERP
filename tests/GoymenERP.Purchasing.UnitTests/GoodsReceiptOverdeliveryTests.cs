@@ -44,18 +44,28 @@ public sealed class GoodsReceiptOverdeliveryTests
             GoodsReceiptOverdelivery.Evaluate(Unlinked(10_000m), Kg(10_250m), new(3m, 5m, 9)));
     }
 
-    [Fact]
-    public void Excess_without_a_usable_policy_is_refused_and_a_shortage_needs_none()
+    [Theory]
+    [InlineData(4_000)]
+    [InlineData(10_000)]
+    [InlineData(10_001)]
+    public void A_kilogram_delivery_without_usable_thresholds_is_refused_even_when_nothing_is_in_excess(double received)
     {
-        Assert.Equal(GoodsReceiptOverdeliveryRuleCodes.PolicyMissing,
-            CodeOf(() => GoodsReceiptOverdelivery.Evaluate(Unlinked(10_000m), Kg(10_001m), null)));
+        string Refusal(GoodsReceiptOverdeliveryPolicy? policy) =>
+            CodeOf(() => GoodsReceiptOverdelivery.Evaluate(Unlinked(10_000m), Kg((decimal)received), policy));
+        Assert.Equal(GoodsReceiptOverdeliveryRuleCodes.PolicyMissing, Refusal(null));
         foreach (var policy in new GoodsReceiptOverdeliveryPolicy[] { new(2m, 1m, 1), new(-1m, 2m, 1), new(1m, 101m, 1), new(1m, 2m, 0) })
         {
-            Assert.Equal(GoodsReceiptOverdeliveryRuleCodes.PolicyInvalid,
-                CodeOf(() => GoodsReceiptOverdelivery.Evaluate(Unlinked(10_000m), Kg(10_001m), policy)));
+            Assert.Equal(GoodsReceiptOverdeliveryRuleCodes.PolicyInvalid, Refusal(policy));
         }
+    }
 
-        Assert.Equal(GoodsReceiptOverdeliveryOutcome.None, GoodsReceiptOverdelivery.Evaluate(Unlinked(10_000m), Kg(4_000m), null));
+    [Fact]
+    public void A_piece_delivery_does_not_need_the_thresholds()
+    {
+        var expectation = GoodsReceiptExpectation.Resolve(Quantity.Of(1_000m, QuantityUnit.Piece), null, null);
+        Assert.Equal(GoodsReceiptOverdeliveryOutcome.None, GoodsReceiptOverdelivery.Evaluate(expectation, Quantity.Of(1_000m, QuantityUnit.Piece), null));
+        Assert.Equal(GoodsReceiptOverdeliveryOutcome.ApprovalRequired,
+            GoodsReceiptOverdelivery.Evaluate(expectation, Quantity.Of(1_001m, QuantityUnit.Piece), null));
     }
 
     [Fact]
