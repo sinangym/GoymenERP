@@ -4,7 +4,8 @@ using GoymenERP.Modules.Manufacturing.Domain.Plans;
 namespace GoymenERP.Manufacturing.UnitTests;
 
 /// <summary>
-/// R12 decision 2 test shorthand: a slitting plan without its bands is no longer approved, but one approved before stands.
+/// Test shorthand: a slitting plan without its bands (R12 decision 2) and a cut-to-length plan without its cut lines (AG-180)
+/// are no longer approved, but one approved before stands.
 /// A case that only needs such an approved plan and is not about its approval restores it as stored; every other plan
 /// is approved by its own rules. Tests about the approval call the plan directly.
 /// </summary>
@@ -14,7 +15,8 @@ internal static class StoredPlanApproval
         SlittingPlanParameters? parameters = null, PlanParameterSnapshotV1? settings = null)
     {
         plan.WithDueDate();
-        if (plan.Process != ManufacturingProcess.Slitting || plan.Spec is not null)
+        if (!(plan.Process == ManufacturingProcess.Slitting && plan.Spec is null
+            || plan.Process == ManufacturingProcess.CutToLength && plan.CutToLengthSpec is null))
         {
             plan.Approve(plan.Version, approvedBy, approvedAt, parameters, settings);
             return plan;

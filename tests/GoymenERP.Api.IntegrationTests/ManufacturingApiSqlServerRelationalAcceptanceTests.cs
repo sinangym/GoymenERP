@@ -195,14 +195,15 @@ public sealed partial class ManufacturingApiSqlServerRelationalAcceptanceTests(X
             await run.EnterTerminAsync(created.PlanId);
             var approval = await approver.PostWithKeyAsync($"{Base}/plans/{created.PlanId:D}/approval",
                 new ApprovePlanRequestV1(created.Version));
-            if (process == ManufacturingProcess.Slitting)
+            if (process is ManufacturingProcess.Slitting or ManufacturingProcess.CutToLength)
             {
-                // AG-179 (R12): a slitting plan without its bands is saved and read, never approved; nothing is allocated.
+                // AG-179 (R12) / AG-180: a slitting plan without its bands and a cut-to-length plan without its cut lines
+                // are saved and read, never approved; nothing is allocated.
                 Assert.Equal(HttpStatusCode.UnprocessableEntity, approval.StatusCode);
                 Assert.Equal(ManufacturingRuleCodes.PlanParametersUnavailable, (await Problem(approval)).Code);
                 Assert.Equal((0, request.Inputs![0].ExpectedLabelVersion), (await run.ScalarAsync<int>(
-                    "SELECT COUNT(*) FROM inventory.Allocations WHERE CompanyId = @c AND LabelId = @l",
-                    ("@c", CompanyA), ("@l", roll.Id)), await run.CurrentLabelVersionAsync(roll.Id)));
+                    "SELECT COUNT(*) FROM inventory.Allocations WHERE CompanyId = @c AND DemandId = @p",
+                    ("@c", CompanyA), ("@p", created.PlanId)), await run.CurrentLabelVersionAsync(roll.Id)));
                 var refusedPlan = (await client.GetFromJsonAsync<PlanViewV1>($"{Base}/plans/{created.PlanId:D}"))!;
                 Assert.Equal(("Draft", created.Version), (refusedPlan.Status, refusedPlan.Version));
                 continue;
@@ -954,6 +955,16 @@ public sealed partial class ManufacturingApiSqlServerRelationalAcceptanceTests(X
                 (await Problem(missingProcess)).Code);
         }
 
+        // U1-b: the line-scoped read serves only a window covering the date; this process's own future version is not one.
+        await run.InsertToleranceAsync(CompanyA, Guid.NewGuid(), ManufacturingProcess.ColdRolling, 1, 9.5m, true,
+            effectiveThrough.AddDays(1), effectiveThrough.AddDays(60));
+        using (var future = await client.PostWithKeyAsync($"{Base}/orders/{orderId}/close",
+                   new CloseOrderRequestV1(balanced.Version), "sql-settings-future"))
+        {
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, future.StatusCode);
+            Assert.Equal(SettingsPrerequisiteCodesV1.ManufacturingToleranceProfileNotFound, (await Problem(future)).Code);
+        }
+
         // The foreign profile has the same process and date but cannot be selected through company A's query filter.
         var foreignProfile = Guid.NewGuid();
         await run.InsertToleranceAsync(CompanyB, foreignProfile, ManufacturingProcess.ColdRolling, 99, 88m, true,
@@ -992,7 +1003,7 @@ public sealed partial class ManufacturingApiSqlServerRelationalAcceptanceTests(X
             Assert.Equal(HttpStatusCode.NotFound, foreignClose.StatusCode);
         }
 
-        // The normal provider returns stored inactive/future profiles unchanged; Manufacturing rejects both.
+        // The normal provider returns a stored inactive profile unchanged; Manufacturing rejects it.
         await run.InsertToleranceAsync(CompanyA, Guid.NewGuid(), ManufacturingProcess.TubeProfile, 1, 3m, false,
             effectiveFrom, effectiveThrough);
         var (inactiveOrder, inactiveBalanced) = await run.BalancedOrderAsync(
@@ -1002,16 +1013,6 @@ public sealed partial class ManufacturingApiSqlServerRelationalAcceptanceTests(X
         {
             Assert.Equal(HttpStatusCode.ServiceUnavailable, inactive.StatusCode);
             Assert.Equal("service_unavailable", (await Problem(inactive)).Code);
-        }
-
-        var (futureOrder, futureBalanced) = await run.BalancedOrderAsync(
-            client, closer, ManufacturingProcess.ColdRolling);
-        using (var future = await client.PostWithKeyAsync($"{Base}/orders/{futureOrder}/close",
-                   new CloseOrderRequestV1(futureBalanced.Version), "sql-settings-future"))
-        {
-            // U1-b: the line-scoped read serves only a window covering the date; a future version is not one.
-            Assert.Equal(HttpStatusCode.UnprocessableEntity, future.StatusCode);
-            Assert.Equal(SettingsPrerequisiteCodesV1.ManufacturingToleranceProfileNotFound, (await Problem(future)).Code);
         }
 
         // Published Settings history is immutable, and an overlapping successor cannot replace the captured source.

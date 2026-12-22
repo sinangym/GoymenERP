@@ -57,7 +57,6 @@ public sealed class SlittingPlanApprovalTests
     }
 
     [Theory]
-    [InlineData(ManufacturingProcess.CutToLength)]
     [InlineData(ManufacturingProcess.TubeProfile)]
     [InlineData(ManufacturingProcess.Paint)]
     [InlineData(ManufacturingProcess.ColdRolling)]

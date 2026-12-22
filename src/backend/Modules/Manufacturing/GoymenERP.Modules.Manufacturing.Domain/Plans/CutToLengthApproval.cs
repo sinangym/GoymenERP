@@ -4,7 +4,7 @@ using GoymenERP.Modules.Manufacturing.Domain.Engines;
 namespace GoymenERP.Modules.Manufacturing.Domain.Plans;
 
 /// <summary>
-/// AG-180 (MRK-235): a plan that carries a <see cref="CutToLengthSpec"/> is approved, and re-approved, only when
+/// AG-180 (MRK-235): a cut-to-length plan is approved, and re-approved, only with its <see cref="CutToLengthSpec"/> and when
 /// CUT-001…006 computes for every planned roll. The answer is <see cref="ProductionPlanCalculatorV1"/>'s own, the one the
 /// preview shows: this gate adds no formula, no tolerance and no default. An engine refusal (more planned kg than the
 /// roll's) is <see cref="ManufacturingRuleCodes.PlanEngineRefused"/> with the engine's code and parameter and wins over
@@ -12,15 +12,25 @@ namespace GoymenERP.Modules.Manufacturing.Domain.Plans;
 /// </summary>
 public static class CutToLengthApprovalGate
 {
+    /// <summary>The name a cut-to-length plan without cut lines is refused with.</summary>
+    public const string SpecParameter = "cutToLengthSpec";
+
     /// <summary>
     /// Throws unless the plan's cut lines fit its rolls. <paramref name="settings"/> is the parameter profile the approval
-    /// captures; a re-approval passes the first approval's capture. A plan without cut lines claims no computation.
+    /// captures; a re-approval passes the first approval's capture.
     /// </summary>
     public static void Require(ProductionPlan plan, PlanParameterSnapshotV1? settings)
     {
         ArgumentNullException.ThrowIfNull(plan);
         if (plan.CutToLengthSpec is null)
         {
+            // Its draft is still saved, read and revised with cut lines, and a stored approval stands.
+            if (plan.Process == ManufacturingProcess.CutToLength)
+            {
+                throw new ManufacturingRuleException(ManufacturingRuleCodes.PlanParametersUnavailable,
+                    "Kesim satırı olmayan boy kesme planı onaylanmaz; plana kesim satırlarını ekleyin.", [SpecParameter]);
+            }
+
             return;
         }
 
