@@ -194,6 +194,39 @@ public sealed partial class WorkOutboxDispatchSqlServerRelationalAcceptanceTests
         });
     }
 
+    /// <summary>
+    /// A delivery poisoned before the migration has no recorded position. Its event stands beyond the first page of the source and is
+    /// still found and delivered once.
+    /// </summary>
+    [SqlServerFact]
+    public async Task Recovery_a_delivery_poisoned_before_positions_were_recorded_is_found_and_delivered_once_in_real_SQL()
+    {
+        await WithDatabaseAsync(async connectionString =>
+        {
+            const int last = RecoveryWorld.BatchSize * 2 + 3;
+            var world = await RecoveryWorld.StartAsync(connectionString);
+            world.Add(A, [.. Enumerable.Range(1, last)]);
+            world.Fails = (_, number) => number == last;
+            for (var run = 0; run < RecoveryWorld.MaxAttempts + 3; run++)
+            {
+                await world.Dispatcher().RunOnceAsync(CancellationToken.None);
+                world.Clock.Advance(TimeSpan.FromSeconds(5));
+            }
+
+            await ExecAsync(connectionString, "UPDATE [work].[OutboxDeliveries] SET [PreviousPosition] = NULL");
+            world.Fails = null;
+            var item = Assert.Single((await world.RequeueServices(A).ListAsync(0, 50)).Items);
+            Assert.Equal(WorkOutboxDeliveryStatesV1.Poisoned, item.State);
+            await world.RequeueServices(A).RequeueAsync(new(item.ConsumerName, item.MessageId, item.Version, "SENTETIK eski kayıt"), new("old", "corr-old", null));
+
+            Assert.Equal(1, (await world.Dispatcher().RunOnceAsync(CancellationToken.None)).Delivered);
+            Assert.Equal(0, (await world.Dispatcher().RunOnceAsync(CancellationToken.None)).Delivered);
+            Assert.Equal(Enumerable.Range(1, last), await world.EffectsAsync(A));
+            Assert.Equal(last.ToString(), await world.CursorAsync(A));
+            Assert.Equal(0, (await world.RequeueServices(A).ListAsync(0, 50)).Total);
+        });
+    }
+
     [SqlServerFact]
     public async Task Recovery_a_retry_needs_the_permission_and_a_reason_keeps_every_attempt_in_the_history_and_repeats_nothing_in_real_SQL()
     {
@@ -353,6 +386,7 @@ public sealed partial class WorkOutboxDispatchSqlServerRelationalAcceptanceTests
     private sealed class RecoveryWorld
     {
         public const int MaxAttempts = 3;
+        public const int BatchSize = 10;
         private readonly string connectionString;
         private readonly Dictionary<Guid, List<OutboxMessageEnvelopeV1>> messages = [];
         private readonly List<(Guid Company, int Number)> handled = [];
@@ -464,7 +498,7 @@ public sealed partial class WorkOutboxDispatchSqlServerRelationalAcceptanceTests
             return new WorkOutboxDispatcher(services.BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(),
                 Options.Create(new WorkOutboxDispatcherOptions
                 {
-                    Enabled = true, BatchSize = 10, MaxAttempts = MaxAttempts, InitialBackoff = TimeSpan.FromSeconds(1),
+                    Enabled = true, BatchSize = BatchSize, MaxAttempts = MaxAttempts, InitialBackoff = TimeSpan.FromSeconds(1),
                     MaxBackoff = TimeSpan.FromSeconds(4), PollInterval = TimeSpan.FromSeconds(1),
                 }), Clock, NullLogger<WorkOutboxDispatcher>.Instance);
         }

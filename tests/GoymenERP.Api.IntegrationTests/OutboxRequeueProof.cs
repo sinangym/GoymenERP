@@ -72,14 +72,14 @@ internal static class OutboxRequeueProof
         return consumer.Handled;
     }
 
-    private sealed class ManualClock : TimeProvider
+    internal sealed class ManualClock : TimeProvider
     {
         private DateTimeOffset now = new(2026, 12, 22, 12, 0, 0, TimeSpan.Zero);
         public override DateTimeOffset GetUtcNow() => now;
         public void Advance(TimeSpan by) => now += by;
     }
 
-    private sealed class OneCompany(Guid company) : IOutboxCompanyDirectoryV1
+    internal sealed class OneCompany(Guid company) : IOutboxCompanyDirectoryV1
     {
         public Task<IReadOnlyList<Guid>> ListCompanyIdsAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<Guid>>([company]);
     }
@@ -110,7 +110,7 @@ internal static class OutboxRequeueProof
         }
     }
 
-    private sealed class Keeper(Guid company) : ICurrentUser, IErpAuthorityRevalidationService
+    internal sealed class Keeper(Guid company) : ICurrentUser, IErpAuthorityRevalidationService
     {
         public bool IsAuthenticated => true;
         public string? UserId => "a1000000-0000-4000-8000-000000000001";

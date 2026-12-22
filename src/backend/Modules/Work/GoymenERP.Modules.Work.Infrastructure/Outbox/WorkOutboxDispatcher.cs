@@ -229,9 +229,8 @@ public sealed class WorkOutboxDispatcher
             {
                 try
                 {
-                    // More than one event is read: an event committed late may now stand between the position and the wanted one.
-                    message = (await source.ReadAfterAsync(key.PreviousPosition, settings.BatchSize, cancellationToken))
-                        .FirstOrDefault(x => x.MessageId == key.MessageId && IsValidEnvelope(x, key.SourceName, companyId));
+                    message = await FindAsync(source, key.PreviousPosition, key.MessageId, cancellationToken) is { } found
+                        && IsValidEnvelope(found, key.SourceName, companyId) ? found : null;
                     refusal = message is null ? RequeueEventMissingCode
                         : consumer.Subscriptions.Any(s => s.SourceName == key.SourceName && s.EventType == message.EventType
                             && s.SchemaVersion == message.SchemaVersion) ? null : RequeueUnregisteredCode;
@@ -272,6 +271,37 @@ public sealed class WorkOutboxDispatcher
                 tally.Poisoned++;
                 WorkOutboxDispatcherMetrics.RecordPoison(key.SourceName, key.ConsumerName, eventType);
             }
+        }
+    }
+
+    /// <summary>
+    /// Walks the source page by page until the event is found or the source ends. The recorded position makes that one page as a rule;
+    /// a delivery recorded before positions existed (or the source's first event) has none and is searched from the start, so an old
+    /// stuck event can be recovered too. Reads only; no cursor is involved.
+    /// </summary>
+    private async Task<OutboxMessageEnvelopeV1?> FindAsync(
+        IOutboxSourceV1 source, string? afterPosition, Guid messageId, CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            var page = await source.ReadAfterAsync(afterPosition, settings.BatchSize, cancellationToken);
+            if (page.FirstOrDefault(x => x.MessageId == messageId) is { } found)
+            {
+                return found;
+            }
+
+            if (page.Count == 0)
+            {
+                return null;
+            }
+
+            var last = page[^1].Position;
+            if (!IsValidPosition(last) || string.Equals(last, afterPosition, StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException("Outbox source did not advance while a requeued event was searched.");
+            }
+
+            afterPosition = last;
         }
     }
 

@@ -86,7 +86,8 @@ internal static class ShellCapabilityRegistryAuthorities
     // H-2 (FNS-D204): Finance 1.36 adds the treasury desk route (existing finance.treasury-balance.read, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // E-35 (FNS-D210, FNS-D214): Finance 1.37 adds the cash receipt Onaylarım purpose (finance.cash-receipt.work-decision, finance.manual-receipt.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // FNS-D208/D210: Finance 1.38 adds the recorded expense payment Onaylarım purpose (finance.recorded-expense-payment.work-decision, finance.expense-payment.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
-    internal const string FullNormalHostWithSettingsPaintMembershipsAndWork = "sha256:2dxlHtaejMe3jmOG3YB4TmqYtVzy_z3heVGzH8WGNrM";
+    // AG-064: Work 1.3 adds the work.outbox.stuck-deliveries route (existing work.outbox.requeue, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+    internal const string FullNormalHostWithSettingsPaintMembershipsAndWork = "sha256:4a4JL7sa_VVeeS48bekqc3o-oJ27RDk4U0cSkBYk3dc";
     // Tren-1 wave 7: Settings 1.11 and Inventory 1.9; active authority rows re-derived in place
     // by ShellCapabilityRegistry.ComputeCandidateRevision over actual providers; historical rows preserved.
     // Tren-1 wave 6: Manufacturing 1.11, Inventory 1.8, Identity 1.2 and Settings 1.9; active authority rows

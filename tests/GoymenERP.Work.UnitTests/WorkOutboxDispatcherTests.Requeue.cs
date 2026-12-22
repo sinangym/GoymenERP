@@ -70,6 +70,36 @@ public sealed partial class WorkOutboxDispatcherTests
         static (int, int, int) Counts(WorkOutboxDispatchSummary run) => (run.Delivered, run.Retrying, run.Poisoned);
     }
 
+    /// <summary>The first attempt was refused for good, so attempts were left: a requeue is still one attempt, not a new series.</summary>
+    [Fact]
+    public async Task A_requeued_attempt_with_attempts_left_is_still_the_only_one_and_a_temporary_failure_poisons_it_again()
+    {
+        var world = new RequeueWorld(new Harness(Defaults));
+        world.Harness.Source.Add(CompanyA, Message(CompanyA, 1));
+        (world.Finance.Permanent, _) = (true, world.Finance.FailOn.Add(Id(1)));
+        Assert.Equal(1, (await world.Harness.RunAsync()).Poisoned);
+        await world.Service().RequeueAsync(new("finance", Id(1), "1", "SENTETIK"), Meta("k1"));
+        world.Finance.Permanent = false;
+
+        var failed = await world.Harness.RunAsync();
+
+        Assert.True(Defaults.MaxAttempts > 2);
+        Assert.Equal((0, 0, 1), (failed.Delivered, failed.Retrying, failed.Poisoned));
+        var item = Assert.Single((await world.Service().ListAsync(0, 50)).Items);
+        Assert.Equal((WorkOutboxDeliveryStatesV1.Poisoned, "2", WorkOutboxDispatcher.ConsumerExceptionCode), (item.State, item.Version, item.LastErrorCode));
+    }
+
+    [Fact]
+    public async Task A_source_that_does_not_advance_ends_the_search_and_is_named_as_the_reason()
+    {
+        var world = await PoisonedAsync(numbers: 2, poisoned: 1);
+        await world.Service().RequeueAsync(new("finance", Id(1), "3", "SENTETIK"), Meta("k1"));
+        world.Harness.Source.Replace(CompanyA, Message(CompanyA, 1) with { MessageId = Id(77) }, Id(1));
+        world.Harness.Source.RawPositions[CompanyA] = "0";
+        await world.Harness.RunAsync();
+        Assert.Equal(WorkOutboxDispatcher.RequeueSourceFailedCode, Assert.Single((await world.Service().ListAsync(0, 50)).Items).LastErrorCode);
+    }
+
     [Theory]
     [InlineData("changed", WorkOutboxDispatcher.PayloadMismatchCode)]
     [InlineData("missing", WorkOutboxDispatcher.RequeueEventMissingCode)]

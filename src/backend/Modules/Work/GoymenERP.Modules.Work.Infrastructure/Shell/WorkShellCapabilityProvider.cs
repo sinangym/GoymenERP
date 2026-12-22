@@ -18,11 +18,13 @@ namespace GoymenERP.Modules.Work.Infrastructure.Shell;
 /// holder of <c>work.approvals.escalate</c>; the page lists Work's own follow-up rows and decides nothing.</item>
 /// <para>1.0 (WP9): first version.</para>
 /// <para>1.1 (WP2): adds <c>work.approvals.follow-up</c>.</para>
+/// <para>1.3 (AG-064): adds <c>work.outbox.stuck-deliveries</c> — "Takılan teslimler" (<c>/takilan-teslimler</c>) for a holder of the
+/// existing <c>work.outbox.requeue</c>: the stopped-dispatcher warning, the waiting events and the stuck deliveries. No permission is new.</para>
 /// </summary>
 public sealed class WorkShellCapabilityProvider : IShellCapabilityProvider
 {
     public const string OwnerId = "WORK";
-    public const string OwnerContractVersion = "1.2";
+    public const string OwnerContractVersion = "1.3";
     public const string MyTasksCapabilityId = "work.tasks.mine";
     public const string MyTasksRouteId = "work.tasks-mine";
     public const string MyTasksRoutePath = "/gorevlerim";
@@ -32,6 +34,10 @@ public sealed class WorkShellCapabilityProvider : IShellCapabilityProvider
     public const string ApprovalFollowUpRouteId = "work.approvals-follow-up";
     public const string ApprovalFollowUpRoutePath = "/onay-takibi";
     public const string ApprovalFollowUpScreenId = "W-APPROVAL-FOLLOW-UP-01";
+    public const string StuckDeliveriesCapabilityId = "work.outbox.stuck-deliveries";
+    public const string StuckDeliveriesRouteId = "work.outbox-stuck-deliveries";
+    public const string StuckDeliveriesRoutePath = "/takilan-teslimler";
+    public const string StuckDeliveriesScreenId = "W-OUTBOX-01";
 
     public string Owner => OwnerId;
 
@@ -71,6 +77,9 @@ public sealed class WorkShellCapabilityProvider : IShellCapabilityProvider
             new ShellCapabilityDeclaration("work.delegations.manage", "work.management", "/calisma-yonetimi", "W-MANAGEMENT-01",
                 ShellCapabilityRoutePrecedence.Static, ShellCapabilityContextRequirement.SingleCompany,
                 ShellCapabilityScopeRequirement.CompanyWide, [WorkPermissionManifestV1.DelegationsManage], ImplementationAvailable: true),
+            new ShellCapabilityDeclaration(StuckDeliveriesCapabilityId, StuckDeliveriesRouteId, StuckDeliveriesRoutePath, StuckDeliveriesScreenId,
+                ShellCapabilityRoutePrecedence.Static, ShellCapabilityContextRequirement.SingleCompany,
+                ShellCapabilityScopeRequirement.CompanyWide, [WorkPermissionManifestV1.OutboxRequeue], ImplementationAvailable: true),
         ];
     }
 }

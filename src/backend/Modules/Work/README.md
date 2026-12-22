@@ -73,6 +73,12 @@ Deneme hakkı biten teslim `Poisoned` olur ve kuyruk ilerler. `GET /api/v1/work/
 kayda bir deneme hakkı daha verir (`work.outbox.requeue`, beklenen sürüm, gerekçe, tekrar anahtarı, denetim). Kaynağın imleci geri alınmaz,
 içerik özeti değişmişse olay teslim edilmez. İzin kayıtlıdır, hiçbir role verilmemiştir.
 
+Olay, teslim kaydındaki konumdan aranır. Konum göçten önce yazılmış kayıtta ve kaynağın ilk olayında boştur; o zaman kaynak baştan sona,
+sayfa sayfa taranır. Eski takılmış kayıt da böyle kurtarılır. Bulunamazsa kayıt `requeue_event_missing` ile `Poisoned` kalır.
+
+Sayfa kabukta `work.outbox.stuck-deliveries` yeteneğidir (`/takilan-teslimler`, Work kabuk 1.3): yalnız `work.outbox.requeue` izni olan kişi
+de sayfaya ulaşır ve "dağıtıcı durdu" bilgisini orada okur. Uçlar izni ayrıca denetler.
+
 `AddWorkOutboxRequeue` Down guard **52640**: kayıtlı konum veya bekleyen istek varken reddeder (forward fix).
 
 ## İş kutusu (W1-A; AI-D31, AI-D32, YOL-D17, YOL-D18)

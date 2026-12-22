@@ -16,6 +16,8 @@ Dağıtıcı **kapalı kaldı**. Senaryolar gerçek SQL Server'da, yalnız sente
 ## Çözüm: yetkili ve kayıtlı "yeniden kuyruğa al" (yazıldı; dağıtıcı kapalı)
 
 1. Teslim kaydı, olaydan önceki kaynak konumunu taşır (`PreviousPosition`; ilk olayda boş). Kaynak sözleşmesi değişmedi.
+   Göçten önce takılmış kayıtta konum yoktur: olay kaynağın başından, bulunana kadar sayfa sayfa aranır
+   (`Recovery_a_delivery_poisoned_before_positions…`).
 2. Komut tek kaydı `Poisoned` durumundan alır: `work.outbox.requeue` izni, beklenen sürüm (o ana kadarki deneme sayısı), tekrar anahtarı,
    zorunlu gerekçe ve denetim olayı. Toplu işlem yok. Kayıt başka hiçbir yoldan açılamaz (`WorkDbContext` yazma koruması).
 3. Dağıtıcı her turda önce bu kayıtları işler: olayı konumundan yeniden okur, kimliğini ve `PayloadSha256` değerini karşılaştırır, yalnız o
@@ -34,15 +36,23 @@ Dağıtıcı **kapalı kaldı**. Senaryolar gerçek SQL Server'da, yalnız sente
 | Tüketici sonradan bağlandı | Bekleyenler bir kez işlenir | aynı test |
 | İmleç olayı daha önce geçti ("Unrouted") | **Geri yol yok:** teslim kaydı yoktur, sonradan bağlanan tüketici görmez. Host bu duruma artık giremez, çünkü tüketicisiz başlamaz | `an_event_the_cursor_already_passed…` |
 
+**Durdur → fark et → düzelt → başlat** (gerçek arka plan hizmeti, gerçek Muhasebe tüketicisi, gerçek SQL):
+`Three_finance_events_wait_for_their_consumer…`. 3 Finans olayı tüketicisiz bekler, imleç yazılmaz, liste `BlockedMissingConsumer` ve 3 gösterir;
+tüketici bağlanıp host yeniden başlayınca 3 kaynak kaydı oluşur; bir başlatma daha 0 ekler.
+
+**Kim fark eder:** `work.outbox.stuck-deliveries` kabuk yeteneği (`/takilan-teslimler`, Work kabuk 1.3), mevcut `work.outbox.requeue` izniyle açılır.
+Tek izni bu olan kişinin sayfaya ve `BlockedMissingConsumer` bilgisine ulaştığı HTTP testindedir (`A_holder_of_the_requeue_permission_alone…`).
+Ekranın kendisi UX hattındadır; ekranda görünme kanıtı onun testidir.
+
 ## Tek mali sonuç (yeniden kuyruğa alma sonrası, gerçek tüketici ve gerçek SQL)
 
 | Olay | Sonuç | Test |
 |---|---|---|
 | Satış faturası kesinleşti → Muhasebe | 1 kabul, 1 taslak fiş, borç = alacak | `A_requeued_sales_invoice_event…` |
-| Finans masraf ödemesi kaydedildi → Muhasebe | 1 kaynak kaydı, aynı tutar, fiş yok | `A_requeued_finance_event…` |
+| Finans masraf ödemesi kaydedildi → Muhasebe | 1 kaynak kaydı, aynı tutar, bugün fiş yok; 52625 ve C hattının kuralları birleşince bu test 1 taslak fiş beklemelidir | `A_requeued_finance_event…` |
 | Üretim maliyet farkı → Muhasebe | 1 öneri, 1 yevmiye | `A_requeued_event_that_was_already_posted…` |
 
-Muhasebe'nin kendi yayımladığı tek olay (eskiyen maliyet önerisi) yalnız bildirim üretir; mali sonucu yoktur.
+Muhasebe'nin kendi yayımladığı tek olay (eskiyen maliyet önerisi) yalnız bildirim üretir; mali sonucu yoktur, mali kanıt aranmaz.
 İzin, gerekçe, geçmiş ve tekrar koruması tek testte: `a_retry_needs_the_permission…`.
 
 **Sınır:** kurtarılan olayın etkisi, kendisinden sonraki olaylardan sonra oluşur. Sıraya duyarlı tüketici bunu reddedebilmelidir
@@ -54,6 +64,6 @@ Migration hiçbir kalıcı veritabanına uygulanmadı.
 ## Ortak dosyalarda kalan (sahibi yazar)
 
 - `work.outbox.requeue` kayıtlıdır (`ErpPermissions`, Work izin bildirimi 5), kimseye verilmedi; uçlar `Program.cs`'te bağlı.
-- OpenAPI, KAPSAM, recovery ve mimari pinleri; `tools/relational_inventory/work.txt` (`Recovery_…` 10 test), `manufacturing.txt` (`A_requeued_event_that_was_already_posted…`), `accounting.txt` (`A_requeued_sales_invoice_event…`, `A_requeued_finance_event…`).
+- OpenAPI, KAPSAM, recovery ve mimari pinleri; `tools/relational_inventory/work.txt` (`Recovery_…` 11 test), `manufacturing.txt` (`A_requeued_event_that_was_already_posted…`), `accounting.txt` (`A_requeued_sales_invoice_event…`, `A_requeued_finance_event…`, `Three_finance_events_wait…`).
 
 K3'tür: migration ve yeni izin içerir, iki bağımsız inceleme ister.
