@@ -34,6 +34,12 @@ public sealed partial class LogisticsInstructionService
                 var stored = await ReadRealizationInstructionAsync(scope, permission, instructionId, token);
                 var line = stored.Instruction.Lines.SingleOrDefault(candidate => candidate.Id == lineId)
                     ?? throw new LogisticsInstructionServiceException(404, "not_found");
+                // P1: before the Sales source, gates and stock are read. The line's sales order line never changes.
+                await GuardedAsync(scope, permission, async () =>
+                {
+                    await stock.LockSalesOrderLineAsync(line.Source.LineId, token);
+                    return true;
+                }, token);
                 var quantity = await VerifyUnitAsync(scope, permission, line.UnitId, request.Quantity, stored.EffectiveOn, "shipment", token);
                 // AK-4 (KLN-D119, SAT-D434): a piece line ships whole pieces (the commercial quantity) and their physical kg; the kg
                 // leaves the stock and the pieces leave the label (Inventory PieceCount). A kg line names no separate kg.

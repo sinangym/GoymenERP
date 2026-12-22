@@ -1,5 +1,6 @@
 using System.Data;
 using System.Data.Common;
+using GoymenERP.BuildingBlocks.Concurrency;
 using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.Modules.Audit.Application.Contracts;
 using GoymenERP.Api.InventoryRuntime;
@@ -198,6 +199,19 @@ internal sealed class LogisticsRealizationTransactionRunner(
     {
         private IInventoryDefiniteShipmentParticipantV1? participant;
         public Exception? PhysicalRefusal { get; private set; }
+
+        public async Task LockSalesOrderLineAsync(Guid salesOrderLineId, CancellationToken cancellationToken = default)
+        {
+            try
+            {
+                await services.GetRequiredService<ISalesOrderLineSerializationLockBinderV1>()
+                    .Bind(connection, transaction).AcquireAsync(salesOrderLineId, cancellationToken);
+            }
+            catch (SalesOrderLineBusyException exception)
+            {
+                throw new LogisticsInstructionServiceException(409, exception.Code, innerException: exception);
+            }
+        }
 
         public async Task<LogisticsShipmentAllocationV1?> FindAllocationAsync(
             Guid salesOrderId,

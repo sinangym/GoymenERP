@@ -105,6 +105,13 @@ public interface ILogisticsRealizationTransactionRunnerV1
 /// </summary>
 public interface ILogisticsShipmentStockV1
 {
+    /// <summary>
+    /// Takes <c>goymen:sales-order-line:{company}:{line}</c> on the shipment's own transaction, before the Sales line is read, so
+    /// an order end (close / cancel) and a definite shipment of the same line never interleave. A refused lock is a 409
+    /// <c>sales_order_line_busy</c> that records nothing.
+    /// </summary>
+    Task LockSalesOrderLineAsync(Guid salesOrderLineId, CancellationToken cancellationToken = default);
+
     Task<LogisticsShipmentAllocationV1?> FindAllocationAsync(Guid salesOrderId, Guid salesOrderLineId, Guid allocationId,
         CancellationToken cancellationToken = default);
 

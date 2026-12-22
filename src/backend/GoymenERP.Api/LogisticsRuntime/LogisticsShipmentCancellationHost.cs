@@ -15,6 +15,7 @@ using GoymenERP.Modules.Logistics.Infrastructure.Persistence;
 using GoymenERP.Modules.Sales.Application.Contracts;
 using GoymenERP.Modules.Sales.Infrastructure.Persistence;
 using GoymenERP.Modules.Settings.Application.Contracts.V1;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -161,6 +162,9 @@ public sealed class LogisticsShipmentCancellationHost(LogisticsDbContext db, Log
                 case LogisticsStoreException refused when refused.Code == LogisticsStoreCodes.SameKeyPayloadMismatch:
                     throw Error(409, LogisticsProblemCodesV1.SameKeyPayloadMismatch);
                 case LogisticsStoreException refused when refused.Code == LogisticsStoreCodes.ConcurrentChange:
+                    throw Error(409, LogisticsProblemCodesV1.ConcurrentChange);
+                // A shipment of the same instruction holds the line lock and waits for the rows this approval read: one retries.
+                case { } deadlock when deadlock.GetBaseException() is SqlException { Number: 1205 }:
                     throw Error(409, LogisticsProblemCodesV1.ConcurrentChange);
                 case SalesOrderLineBusyException: throw Error(409, SalesOrderLineSerializationLockContractV1.BusyCode);
                 case ArgumentException: throw Error(422, Invalid);
