@@ -3,7 +3,7 @@
  "schema": "contracts/ai/release-knowledge-v1.schema.json",
  "generator": "tools/generate_ai_release_knowledge.py",
  "source_root": "docs/release-knowledge",
- "source_set_sha256": "dc82fbbb2c98a8324fa8d24fde674d81de2d612c4d122217297f465c65a531f1",
+ "source_set_sha256": "0b349e7bc41f12c60f20bc140cbef3fe6f35940dba191dac2e6ee86e570b1749",
  "sources": [
   {
    "path": "docs/release-knowledge/RK-AI-BELGEDEN-TASLAK-DIS-MODEL.md",
@@ -22,6 +22,10 @@
    "sha256": "a7613de622a0fb2e7d75c1d4fe4ad9d49078da2928747711d52dc5686027bec3"
   },
   {
+   "path": "docs/release-knowledge/RK-STOK-MUSTERI-MALI-KABULU.md",
+   "sha256": "5bae55362dfba2d68b1b12b95bc60acca61352d151387ed42fb2fbea060999a3"
+  },
+  {
    "path": "docs/release-knowledge/RK-WORK-IS-KUTUSU.md",
    "sha256": "4c4596146da08538ebaf1e6db6aea4ddaac8c62742e7ba7b5dc17f10494875c5"
   },
@@ -34,11 +38,11 @@
  "mask_policy": "ai-d36-person-name-mask-at-generation@1",
  "cloud_eligibility_basis": "AI-D78, AI-D93, AI-D94: kişisel veri üretimde maskelenir; maskeli kayıt ve para tutarı içeren kayıt bulut adayıdır, kapalı veri türünün tanınan değeri dış çıkışta maskelenir; yalnız maskelenmemiş kişisel veri sinyali taşıyan kayıt yerel kalır; belge adı kullanılmaz",
  "statistics": {
-  "note_count": 3,
+  "note_count": 4,
   "excluded_count": 3,
   "masked_note_count": 0,
   "cloud_eligibility_counts": {
-   "bulut_uygun_aday": 3,
+   "bulut_uygun_aday": 4,
    "yerel_kalir": 0
   }
  },
@@ -62,6 +66,35 @@
    ],
    "source": {
     "path": "docs/release-knowledge/RK-FINANS-MASRAF-ODEMESI-DORT-GOZ.md",
+    "line": 9
+   },
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal"
+  },
+  {
+   "id": "RK-STOK-MUSTERI-MALI-KABULU",
+   "title": "Müşteri malı kabulü",
+   "text": "Müşterinin fason işlem için getirdiği kendi malı Stok & Lojistik > Müşteri malı ekranından kabul edilir. Kabulde müşteri, müşterinin irsaliye numarası ve tarihi, kantar fişi numarası, lokasyon ve geliş tarihi yazılır; her parça için ürün, etiket kodu ve kantar kg'ı girilir. Kayıtla birlikte her parça kendi etiketiyle stoğa girer.\n\nMal müşterinindir: şirketin stok değerine girmez, satış siparişine ayrılamaz ve fason siparişte yalnız aynı müşterinin siparişi için seçilebilir. Basılan etikette mal sahibinin adı yazar.\n\nYanlış girilen parça, kabul ayrıntısındaki geri alma ile neden yazılarak stoktan çıkarılır; kayıt silinmez. Parça taşındıysa, bloke edildiyse, kullanıldıysa veya bir siparişe ayrıldıysa kabul geri alınamaz.\n\nKabul ve geri alma ayrı izinlerdir (inventory.customer-goods-receipt.record ve inventory.customer-goods-receipt.reverse).",
+   "required_permissions": [
+    "inventory.balances.read",
+    "inventory.labels.read"
+   ],
+   "evidence": [
+    {
+     "path": "src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Application/InventoryCustomerGoodsReceiptContractsV1.cs",
+     "token": "/api/v1/inventory/customer-goods-receipts"
+    },
+    {
+     "path": "src/frontend/goymen-erp-web/src/inventory/capabilities.ts",
+     "token": "/stok/musteri-mali"
+    }
+   ],
+   "source": {
+    "path": "docs/release-knowledge/RK-STOK-MUSTERI-MALI-KABULU.md",
     "line": 9
    },
    "data_class_candidate": "kisisel_veri_isareti_yok",
