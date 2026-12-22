@@ -12,7 +12,7 @@ namespace GoymenERP.Api.IntegrationTests;
 
 /// <summary>
 /// AG-080 on real SQL: a genuine receipt and purchase invoice, a recorded physical return and the return invoice against them.
-/// The amounts are typed by the test (SENTETIK): the calculator does not exist yet.
+/// The amounts are the calculator's (80 net, 2 VAT, 1 withheld for 4 units).
 /// </summary>
 public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
 {
@@ -27,7 +27,8 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
         var receipt = await SeedReturnInvoiceCostReceiptAsync(run, 5m);
         var original = await StoreReturnCostInvoiceAsync(run, receipt, 4m, 80m);
         var returned = await StoreRecordedReturnAsync(run, receipt, 3m, 3.75m);
-        Assert.Equal(PurchaseSupplierReturnPendingStatesV1.AmountUnavailable, (await PendingAsync(run, original.Id)).State);
+        var waiting = await PendingAsync(run, original.Id);
+        Assert.Equal((PurchaseSupplierReturnPendingStatesV1.Amount, 60.75m), (waiting.State, waiting.PendingPayable)); // 60 + 1.50 - 0.75
 
         var line = new PurchaseSupplierReturnInvoiceLineRequestV1(Guid.NewGuid(), 1, original.Lines[0].Id,
             [new(returned.ReturnId, returned.ReturnLineId, 3m, 3.75m)]);
@@ -43,7 +44,7 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
         var id = Guid.NewGuid();
         var created = await CreateReturnInvoiceAsync(run, id, original.Id, line, "create");
         var replay = await CreateReturnInvoiceAsync(run, id, original.Id, line, "create");
-        Assert.True(replay is { IsReplay: true, Invoice.Version: 1 } && !created.IsReplay);
+        Assert.True(replay is { IsReplay: true, Invoice.Version: 2 } && !created.IsReplay);
         Assert.Equal((1, 1, 1), await ReturnInvoiceCountsAsync(run));
         Assert.Equal(PurchaseSupplierReturnInvoice.SourceMismatch, (await Assert.ThrowsAsync<PurchasingRuleException>(() =>
             CreateReturnInvoiceAsync(run, Guid.NewGuid(), original.Id, line with { LineId = Guid.NewGuid() }, "second-document"))).Code);
@@ -70,29 +71,37 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
 
         // A cancelled document gives its share back.
         await StepAsync(id, PurchaseSupplierReturnInvoiceCommandsV1.Cancel, "cancel", run.Actor,
-            (invoice, now) => invoice.Cancel(1, run.Actor, "SENTETIK yanlış belge", now));
+            (invoice, now) => invoice.Cancel(2, run.Actor, "SENTETIK yanlış belge", now));
         var second = Guid.NewGuid();
         await CreateReturnInvoiceAsync(run, second, original.Id, line with { LineId = Guid.NewGuid() }, "create-2");
-        await StepAsync(second, PurchaseSupplierReturnInvoiceCommandsV1.Price, "price", run.Actor, (invoice, _) => invoice.SetAmounts(1,
-            [new(invoice.Lines[0].Id, PurchaseSupplierReturnInvoicePriceBasis.OriginalInvoiceLine, new PurchaseInvoiceAmounts(60m, 12m, 0m), null)]));
-        Assert.Equal(PurchaseSupplierReturnPendingStatesV1.AmountUnavailable, (await PendingAsync(run, original.Id)).State); // A draft amount is not final.
+        await using (var scope = run.Factory.Services.CreateAsyncScope())
+        {
+            scope.ServiceProvider.GetRequiredService<ICompanyContext>().Set(CompanyA);
+            var repriced = await scope.ServiceProvider.GetRequiredService<IPurchaseSupplierReturnInvoiceStoreV1>().RepriceAsync(second, 2,
+                run.Envelope("return-invoice-price"), Hash("return-invoice-price"), _ => Task.CompletedTask);
+            Assert.Equal((3L, new PurchaseInvoiceAmounts(60m, 1.5m, 0.75m)), (repriced!.Invoice!.Version, Assert.Single(repriced.Invoice.LineAmounts!).Amounts));
+        }
 
         var checker = Guid.NewGuid().ToString("D");
-        await StepAsync(second, PurchaseSupplierReturnInvoiceCommandsV1.Approve, "approve", checker, (invoice, now) => invoice.Approve(2, checker, now));
+        PurchaseSupplierReturnInvoiceOfficialIdentity identity = new("SENTETIK-IADE-1", new(2026, 12, 22), Guid.NewGuid());
+        PurchaseSupplierReturnInvoiceOfficialLine[] Official(PurchaseSupplierReturnInvoice invoice, decimal vat) => [new(invoice.Lines[0].Id, 3m, new(60m, vat, 0.75m))];
+        await StepAsync(second, PurchaseSupplierReturnInvoiceCommandsV1.Approve, "approve", checker, (invoice, now) => invoice.Approve(3, checker, now));
+        await StepAsync(second, PurchaseSupplierReturnInvoiceCommandsV1.RecordDifference, "difference", run.Actor, (invoice, now) =>
+            invoice.RecordDifference(4, identity, Official(invoice, 1.51m), "SENTETIK tedarikçi farklı yuvarladı", run.Actor, now));
         await StepAsync(second, PurchaseSupplierReturnInvoiceCommandsV1.Finalize, "finalize", run.Actor, (invoice, now) =>
-            invoice.Finalize(3, new("SENTETIK-IADE-1", new(2026, 12, 22), Guid.NewGuid()), run.Actor, now));
+            invoice.Finalize(5, identity, Official(invoice, 1.5m), run.Actor, now));
         var pending = await PendingAsync(run, original.Id);
-        Assert.Equal((PurchaseSupplierReturnPendingStatesV1.Amount, 72m), (pending.State, pending.PendingPayable));
+        Assert.Equal((PurchaseSupplierReturnPendingStatesV1.Amount, 60.75m), (pending.State, pending.PendingPayable));
         Assert.Equal((second, 3.75m), (Assert.Single(pending.Returns).ReturnInvoiceId, pending.Returns[0].QuantityKg));
         Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.OutboxMessages WHERE AggregateId = @id AND EventType = 'purchasing.supplier-return-invoice.finalized.v1'"
-            + " AND CAST(JSON_VALUE(PayloadJson, '$.payable') AS decimal(18,2)) = 72", ("@id", second)));
+            + " AND CAST(JSON_VALUE(PayloadJson, '$.payable') AS decimal(18,2)) = 60.75", ("@id", second)));
 
         await StepAsync(second, PurchaseSupplierReturnInvoiceCommandsV1.AcknowledgeFinance, "finance", run.Actor,
-            (invoice, now) => invoice.AcknowledgeFinance(4, second, now));
+            (invoice, now) => invoice.AcknowledgeFinance(6, second, now));
         Assert.Equal(PurchaseSupplierReturnPendingStatesV1.None, (await PendingAsync(run, original.Id)).State);
-        // Seven accepted commands, seven attempts, seven audit events.
-        Assert.Equal((2, 2, 7), await ReturnInvoiceCountsAsync(run));
-        Assert.Equal(7, await run.ScalarAsync<int>("SELECT COUNT(*) FROM audit.AuditEvents WHERE EntityType = 'Purchasing.SupplierReturnInvoice'"));
+        // Eight accepted commands, eight attempts, eight audit events.
+        Assert.Equal((2, 2, 8), await ReturnInvoiceCountsAsync(run));
+        Assert.Equal(8, await run.ScalarAsync<int>("SELECT COUNT(*) FROM audit.AuditEvents WHERE EntityType = 'Purchasing.SupplierReturnInvoice'"));
 
         async Task<int> SqlErrorAsync(string sql) => (await Assert.ThrowsAsync<SqlException>(() =>
             run.ExecuteAsync("SET XACT_ABORT ON; BEGIN TRANSACTION; " + sql + " COMMIT;", ("@id", id), ("@other", Guid.NewGuid())))).Number;
@@ -103,6 +112,54 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
             scope.ServiceProvider.GetRequiredService<ICompanyContext>().Set(CompanyA);
             Assert.NotNull(await scope.ServiceProvider.GetRequiredService<IPurchaseSupplierReturnInvoiceStoreV1>().MutateAsync(document, command,
                 run.Envelope("return-invoice-" + key, actor: actor), Hash("return-invoice-" + key), step, _ => Task.CompletedTask));
+        }
+    }
+
+    [SqlServerFact]
+    public async Task Two_supplier_return_invoices_of_one_line_approved_at_once_never_consume_the_same_kurus()
+    {
+        await using var run = await Run.StartAsync();
+        var receipt = await SeedReturnInvoiceCostReceiptAsync(run, 5m);
+        var original = await StoreReturnCostInvoiceAsync(run, receipt, 4m, 10.01m);
+        await AcknowledgeOriginalAsync(run, original.Id);
+        var documents = new List<Guid>();
+        foreach (var step in new[] { "a", "b" })
+        {
+            var returned = await StoreRecordedReturnAsync(run, receipt, 2m, 2.5m);
+            documents.Add(Guid.NewGuid());
+            var created = await CreateReturnInvoiceAsync(run, documents[^1], original.Id, new(Guid.NewGuid(), 1, original.Lines[0].Id,
+                [new(returned.ReturnId, returned.ReturnLineId, 2m, 2.5m)]), "race-" + step);
+            Assert.Equal(5.01m, created.Invoice!.LineAmounts![0].Amounts.Net); // Both halves round up while neither is approved.
+        }
+
+        var checker = Guid.NewGuid().ToString("D");
+        var approved = await Task.WhenAll(documents.Select(ApproveAsync));
+        var winner = Assert.Single(approved, item => item.Refusal is null).Id;
+        var loser = documents.Single(id => id != winner);
+        if (approved.Single(item => item.Id == loser).Refusal != PurchaseSupplierReturnInvoice.AmountsStale)
+            Assert.Equal(PurchaseSupplierReturnInvoice.AmountsStale, (await ApproveAsync(loser)).Refusal); // It only lost the lock: now it is stale.
+
+        await using var scope = run.Factory.Services.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<ICompanyContext>().Set(CompanyA);
+        var repriced = await scope.ServiceProvider.GetRequiredService<IPurchaseSupplierReturnInvoiceStoreV1>().RepriceAsync(loser, 2,
+            run.Envelope("race-reprice"), Hash("race-reprice"), _ => Task.CompletedTask);
+        Assert.Equal(5.00m, repriced!.Invoice!.LineAmounts![0].Amounts.Net);
+        Assert.Equal(10.01m + 2m - 1m, (await PendingAsync(run, original.Id)).PendingPayable);
+
+        async Task<(Guid Id, string? Refusal)> ApproveAsync(Guid id)
+        {
+            await using var own = run.Factory.Services.CreateAsyncScope();
+            own.ServiceProvider.GetRequiredService<ICompanyContext>().Set(CompanyA);
+            var key = "race-approve-" + Guid.NewGuid().ToString("N");
+            try
+            {
+                await own.ServiceProvider.GetRequiredService<IPurchaseSupplierReturnInvoiceStoreV1>().MutateAsync(id,
+                    PurchaseSupplierReturnInvoiceCommandsV1.Approve, run.Envelope(key, actor: checker), Hash(key),
+                    (invoice, now) => invoice.Approve(2, checker, now), _ => Task.CompletedTask);
+                return (id, null);
+            }
+            catch (PurchasingRuleException exception) { return (id, exception.Code); }
+            catch (PurchasingStoreException exception) { return (id, exception.Code); }
         }
     }
 

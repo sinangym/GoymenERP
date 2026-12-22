@@ -26,10 +26,17 @@ public sealed record PurchaseSupplierReturnInvoiceLineSelection(Guid Id, int Lin
 
 /// <summary>The frozen facts of the original, Finance-accepted purchase invoice.</summary>
 public sealed record PurchaseSupplierReturnInvoiceOriginal(Guid InvoiceId, long Version, Guid AdmissionId, Guid SupplierPartyId,
-    Guid CompanyAccountId, Guid CurrencyId, Guid FunctionalCurrencyId, int MoneyScale, int FunctionalScale, decimal? OfficialRate);
+    Guid CompanyAccountId, Guid CurrencyId, Guid FunctionalCurrencyId, int MoneyScale, int FunctionalScale, decimal? OfficialRate, DateOnly InvoiceDate);
 
 /// <summary>The official document is issued outside the ERP (DEC-FIN-003); its identity is only recorded here.</summary>
 public sealed record PurchaseSupplierReturnInvoiceOfficialIdentity(string DocumentNo, DateOnly DocumentDate, Guid? Ettn);
+
+/// <summary>What the official document says for one line, in the document currency.</summary>
+public sealed record PurchaseSupplierReturnInvoiceOfficialLine(Guid LineId, decimal Quantity, PurchaseInvoiceAmounts Amounts);
+
+/// <summary>An official document that does not match the calculated lines, with the reason; kept for review and never booked.</summary>
+public sealed record PurchaseSupplierReturnInvoiceDifference(PurchaseSupplierReturnInvoiceOfficialIdentity Official,
+    IReadOnlyList<PurchaseSupplierReturnInvoiceOfficialLine> Lines, string Reason, string RecordedBy, DateTimeOffset RecordedAtUtc);
 
 /// <summary>
 /// AG-080 (DEC-FIN-003/004, SAT-D392/D393): the financial document of goods that already went back to the supplier. It moves no
@@ -45,6 +52,10 @@ public sealed class PurchaseSupplierReturnInvoice
     public const string OriginalNotAccepted = "purchasing_supplier_return_invoice_original_not_accepted";
     public const string StateConflict = "purchasing_supplier_return_invoice_state_conflict";
     public const string AmountsUnavailable = "purchasing_supplier_return_invoice_amounts_unavailable";
+    public const string AmountsStale = "purchasing_supplier_return_invoice_amounts_stale";
+    public const string ReviewRequired = "purchasing_supplier_return_invoice_review_required";
+    public const string OfficialMismatch = "purchasing_supplier_return_invoice_official_mismatch";
+    public const int MaximumDifferences = 50;
     public const string MakerChecker = "purchasing_supplier_return_invoice_maker_checker";
 
     private PurchaseSupplierReturnInvoice(Guid id, Guid companyId, PurchaseSupplierReturnInvoiceOriginal original,
@@ -65,6 +76,10 @@ public sealed class PurchaseSupplierReturnInvoice
 
     /// <summary>Null until the calculator priced every line.</summary>
     public IReadOnlyList<PurchaseSupplierReturnInvoiceLineAmounts>? LineAmounts { get; private set; }
+
+    /// <summary>Set instead of amounts when the calculation needs a review; the document then only waits, is priced again or is cancelled.</summary>
+    public IReadOnlyList<PurchaseSupplierReturnInvoiceReviewItem>? Review { get; private set; }
+    public IReadOnlyList<PurchaseSupplierReturnInvoiceDifference> Differences { get; private set; } = [];
     public string? ApprovedBy { get; private set; }
     public DateTimeOffset? ApprovedAtUtc { get; private set; }
     public PurchaseSupplierReturnInvoiceOfficialIdentity? Official { get; private set; }
@@ -111,7 +126,7 @@ public sealed class PurchaseSupplierReturnInvoice
 
         return Create(id, original.CompanyId, new(original.Id, original.Version, admission, original.SupplierPartyId,
             original.CompanyAccountId, original.CurrencyId, original.FunctionalCurrencyId, original.MoneyScale, original.FunctionalScale,
-            original.OfficialRate), lines, preparedBy, now);
+            original.OfficialRate, original.Source.InvoiceDate), lines, preparedBy, now);
     }
 
     internal static PurchaseSupplierReturnInvoice Create(Guid id, Guid companyId, PurchaseSupplierReturnInvoiceOriginal original,
@@ -121,7 +136,7 @@ public sealed class PurchaseSupplierReturnInvoice
         ArgumentNullException.ThrowIfNull(lines);
         foreach (var value in new[] { id, companyId, original.InvoiceId, original.AdmissionId, original.SupplierPartyId,
             original.CompanyAccountId, original.CurrencyId, original.FunctionalCurrencyId }) Identity.Require(value, nameof(id));
-        if (original.Version < 1 || original.MoneyScale is < 0 or > PurchaseIncomingInvoice.MaximumStoredScale
+        if (original.Version < 1 || original.InvoiceDate == default || original.MoneyScale is < 0 or > PurchaseIncomingInvoice.MaximumStoredScale
             || original.FunctionalScale is < 0 or > PurchaseIncomingInvoice.MaximumStoredScale
             || (original.CurrencyId != original.FunctionalCurrencyId) != (original.OfficialRate is > 0)
             || (original.CurrencyId == original.FunctionalCurrencyId && original.OfficialRate is not null))
@@ -173,8 +188,18 @@ public sealed class PurchaseSupplierReturnInvoice
         }
 
         var byLine = frozen.ToDictionary(item => item.LineId);
-        LineAmounts = Array.AsReadOnly(Lines.Select(line => byLine[line.Id]).ToArray());
+        LineAmounts = Array.AsReadOnly(Lines.Select(line => byLine[line.Id]).ToArray()); Review = null;
         Version = checked(Version + 1);
+    }
+
+    /// <summary>The calculation is not usable: the amounts are dropped and the reasons kept.</summary>
+    public void HoldForReview(long expectedVersion, IReadOnlyCollection<PurchaseSupplierReturnInvoiceReviewItem> items)
+    {
+        RequireVersion(expectedVersion); RequireStatus(PurchaseSupplierReturnInvoiceStatus.Draft);
+        ArgumentNullException.ThrowIfNull(items);
+        if (items.Count == 0 || items.Any(item => item is null || string.IsNullOrWhiteSpace(item.Reason) || string.IsNullOrWhiteSpace(item.Component)
+            || Lines.All(line => line.Id != item.LineId))) throw Mismatch("İnceleme nedeni bir iade satırına ait olmalıdır.");
+        LineAmounts = null; Review = Array.AsReadOnly(items.ToArray()); Version = checked(Version + 1);
     }
 
     public void Approve(long expectedVersion, string approvedBy, DateTimeOffset now)
@@ -182,22 +207,58 @@ public sealed class PurchaseSupplierReturnInvoice
         RequireVersion(expectedVersion); RequireStatus(PurchaseSupplierReturnInvoiceStatus.Draft);
         var actor = Actor(approvedBy);
         if (actor == PreparedBy) throw new PurchasingRuleException(MakerChecker, "Hazırlayan kendi iade faturasını onaylayamaz.");
+        if (Review is not null) throw new PurchasingRuleException(ReviewRequired, "Hesap inceleme bekliyor; iade faturası onaylanamaz.");
         if (LineAmounts is null) throw new PurchasingRuleException(AmountsUnavailable, "İade faturasının tutarı hesaplanmadan onaylanamaz.");
         ApprovedBy = actor; ApprovedAtUtc = now.ToUniversalTime();
         Status = PurchaseSupplierReturnInvoiceStatus.Approved; Version = checked(Version + 1);
     }
 
-    /// <summary>Freezes the document with its official identity. The caller stages the one finalised event in the same transaction.</summary>
-    public void Finalize(long expectedVersion, PurchaseSupplierReturnInvoiceOfficialIdentity official, string finalizedBy, DateTimeOffset now)
+    /// <summary>
+    /// Freezes the document with its official identity, only when every official line equals the calculated one. The caller stages the
+    /// one finalised event in the same transaction.
+    /// </summary>
+    public void Finalize(long expectedVersion, PurchaseSupplierReturnInvoiceOfficialIdentity official,
+        IReadOnlyCollection<PurchaseSupplierReturnInvoiceOfficialLine> officialLines, string finalizedBy, DateTimeOffset now)
     {
         RequireVersion(expectedVersion); RequireStatus(PurchaseSupplierReturnInvoiceStatus.Approved);
+        RequireOfficial(official, officialLines);
+        var actor = Actor(finalizedBy);
+        if (!Reconciles(officialLines))
+            throw new PurchasingRuleException(OfficialMismatch, "Resmî iade faturasının satırları hesaplanan tutarlarla uyuşmuyor; fark gerekçesiyle incelemeye alınmalıdır.");
+        Official = official; FinalizedBy = actor; FinalizedAtUtc = now.ToUniversalTime();
+        Status = PurchaseSupplierReturnInvoiceStatus.FinancePending; Version = checked(Version + 1); FinalizedVersion = Version;
+    }
+
+    /// <summary>Keeps a mismatching official document and its reason. The calculated amounts do not change and nothing is booked.</summary>
+    public void RecordDifference(long expectedVersion, PurchaseSupplierReturnInvoiceOfficialIdentity official,
+        IReadOnlyCollection<PurchaseSupplierReturnInvoiceOfficialLine> officialLines, string reason, string recordedBy, DateTimeOffset now)
+    {
+        RequireVersion(expectedVersion); RequireStatus(PurchaseSupplierReturnInvoiceStatus.Approved);
+        RequireOfficial(official, officialLines);
+        if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length > MaximumReasonLength)
+            throw new ArgumentException("Fark gerekçesi zorunludur.", nameof(reason));
+        if (Reconciles(officialLines) || Differences.Count >= MaximumDifferences) throw WrongState();
+        Differences = Array.AsReadOnly(Differences.Append(new(official, Array.AsReadOnly(officialLines.ToArray()), reason.Trim(), Actor(recordedBy),
+            now.ToUniversalTime())).ToArray());
+        Version = checked(Version + 1);
+    }
+
+    private bool Reconciles(IReadOnlyCollection<PurchaseSupplierReturnInvoiceOfficialLine> officialLines) => Lines.Zip(LineAmounts!).All(pair =>
+        officialLines.Single(line => line.LineId == pair.First.Id) is var official
+        && official.Quantity == pair.First.Quantity && official.Amounts == pair.Second.Amounts);
+
+    private void RequireOfficial(PurchaseSupplierReturnInvoiceOfficialIdentity official,
+        IReadOnlyCollection<PurchaseSupplierReturnInvoiceOfficialLine> officialLines)
+    {
         ArgumentNullException.ThrowIfNull(official);
+        ArgumentNullException.ThrowIfNull(officialLines);
         if (string.IsNullOrWhiteSpace(official.DocumentNo) || official.DocumentNo.Length > 128 || official.DocumentNo != official.DocumentNo.Trim()
             || official.DocumentDate == default || official.Ettn == Guid.Empty)
             throw new ArgumentException("Resmî iade faturasının numarası ve tarihi zorunludur.", nameof(official));
-        var actor = Actor(finalizedBy);
-        Official = official; FinalizedBy = actor; FinalizedAtUtc = now.ToUniversalTime();
-        Status = PurchaseSupplierReturnInvoiceStatus.FinancePending; Version = checked(Version + 1); FinalizedVersion = Version;
+        if (officialLines.Count != Lines.Count || officialLines.Any(line => line?.Amounts is null || line.Quantity <= 0m)
+            || !officialLines.Select(line => line.LineId).ToHashSet().SetEquals(Lines.Select(line => line.Id)))
+            throw new ArgumentException("Resmî faturanın her satırı bir kez girilmelidir.", nameof(officialLines));
+        foreach (var line in officialLines) line.Amounts.Validate(Original.MoneyScale);
     }
 
     /// <summary>Finance's answer to the frozen document; its acceptance identity is this document's own id.</summary>
@@ -223,7 +284,7 @@ public sealed class PurchaseSupplierReturnInvoice
 
     public PurchaseSupplierReturnInvoiceSnapshot Capture() => new(1, Id, CompanyId, Original, Lines.ToArray(), PreparedBy, PreparedAtUtc,
         Version, Status, LineAmounts?.ToArray(), ApprovedBy, ApprovedAtUtc, Official, FinalizedBy, FinalizedAtUtc, FinalizedVersion,
-        FinanceAcceptedAtUtc, CancelledBy, CancelledAtUtc, CancellationReason);
+        FinanceAcceptedAtUtc, CancelledBy, CancelledAtUtc, CancellationReason, Review?.ToArray(), Differences.Count == 0 ? null : Differences.ToArray());
 
     /// <summary>Replays the stored facts through the same rules; a history that breaks them never becomes a usable document.</summary>
     public static PurchaseSupplierReturnInvoice Restore(PurchaseSupplierReturnInvoiceSnapshot stored)
@@ -232,10 +293,11 @@ public sealed class PurchaseSupplierReturnInvoice
         if (stored.SchemaVersion != 1 || !Enum.IsDefined(stored.Status) || stored.Lines is null) throw Corrupt();
         var invoice = Create(stored.Id, stored.CompanyId, stored.Original, stored.Lines, stored.PreparedBy, stored.PreparedAtUtc);
         // A draft may have been priced more than once: the replay continues from the last pricing.
-        if (stored.LineAmounts is { } amounts)
+        if (stored.LineAmounts is not null && stored.Review is not null) throw Corrupt();
+        if (stored.LineAmounts is not null || stored.Review is not null)
         {
-            invoice.SetAmounts(1, amounts);
-            var later = (stored.ApprovedBy is null ? 0 : 1) + (stored.Official is null ? 0 : 1)
+            if (stored.LineAmounts is { } amounts) invoice.SetAmounts(1, amounts); else invoice.HoldForReview(1, stored.Review!);
+            var later = (stored.ApprovedBy is null ? 0 : 1) + (stored.Official is null ? 0 : 1) + (stored.Differences?.Length ?? 0)
                 + (stored.FinanceAcceptedAtUtc is null ? 0 : 1) + (stored.CancelledBy is null ? 0 : 1);
             if (stored.Version - later < invoice.Version) throw Corrupt();
             invoice.Version = stored.Version - later;
@@ -243,8 +305,11 @@ public sealed class PurchaseSupplierReturnInvoice
 
         if (stored.ApprovedBy is { } approver)
             invoice.Approve(invoice.Version, approver, stored.ApprovedAtUtc ?? throw Corrupt());
-        if (stored.Official is { } official)
-            invoice.Finalize(invoice.Version, official, stored.FinalizedBy ?? throw Corrupt(), stored.FinalizedAtUtc ?? throw Corrupt());
+        foreach (var item in stored.Differences ?? [])
+            invoice.RecordDifference(invoice.Version, item.Official, item.Lines, item.Reason, item.RecordedBy, item.RecordedAtUtc);
+        if (stored.Official is { } official) // Finalisation proved the official lines equal to the calculated ones.
+            invoice.Finalize(invoice.Version, official, invoice.Lines.Zip(invoice.LineAmounts ?? throw Corrupt(),
+                (line, money) => new PurchaseSupplierReturnInvoiceOfficialLine(line.Id, line.Quantity, money.Amounts)).ToArray(), stored.FinalizedBy ?? throw Corrupt(), stored.FinalizedAtUtc ?? throw Corrupt());
         if (stored.FinanceAcceptedAtUtc is { } acceptedAt) invoice.AcknowledgeFinance(invoice.Version, invoice.Id, acceptedAt);
         if (stored.CancelledBy is { } canceller)
             invoice.Cancel(invoice.Version, canceller, stored.CancellationReason ?? throw Corrupt(), stored.CancelledAtUtc ?? throw Corrupt());
@@ -284,4 +349,5 @@ public sealed record PurchaseSupplierReturnInvoiceSnapshot(int SchemaVersion, Gu
     PurchaseSupplierReturnInvoiceOriginal Original, PurchaseSupplierReturnInvoiceLine[] Lines, string PreparedBy, DateTimeOffset PreparedAtUtc,
     long Version, PurchaseSupplierReturnInvoiceStatus Status, PurchaseSupplierReturnInvoiceLineAmounts[]? LineAmounts, string? ApprovedBy,
     DateTimeOffset? ApprovedAtUtc, PurchaseSupplierReturnInvoiceOfficialIdentity? Official, string? FinalizedBy, DateTimeOffset? FinalizedAtUtc,
-    long? FinalizedVersion, DateTimeOffset? FinanceAcceptedAtUtc, string? CancelledBy, DateTimeOffset? CancelledAtUtc, string? CancellationReason);
+    long? FinalizedVersion, DateTimeOffset? FinanceAcceptedAtUtc, string? CancelledBy, DateTimeOffset? CancelledAtUtc, string? CancellationReason,
+    PurchaseSupplierReturnInvoiceReviewItem[]? Review = null, PurchaseSupplierReturnInvoiceDifference[]? Differences = null);

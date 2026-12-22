@@ -6,7 +6,7 @@ using GoymenERP.Modules.Purchasing.Domain.Returns;
 
 namespace GoymenERP.Purchasing.UnitTests;
 
-/// <summary>AG-080: the supplier return invoice document and its finalised event. SENTETIK amounts; no calculator exists yet.</summary>
+/// <summary>AG-080: the supplier return invoice document and its finalised event. SENTETIK amounts; the calculator has its own tests.</summary>
 public sealed class PurchaseSupplierReturnInvoiceTests
 {
     private static readonly DateTimeOffset Now = new(2026, 12, 22, 9, 0, 0, TimeSpan.Zero);
@@ -49,12 +49,14 @@ public sealed class PurchaseSupplierReturnInvoiceTests
         PurchaseSupplierReturnInvoicePriceBasis.OriginalInvoiceLine, new(80_000m, 16_000m, 0m),
         functionalRate is { } rate ? new(80_000m * rate, 16_000m * rate, 0m) : null);
 
+    private static PurchaseSupplierReturnInvoiceOfficialLine[] Official(decimal vat = 16_000m) => [new(Line, 2_000m, new(80_000m, vat, 0m))];
+
     private static PurchaseSupplierReturnInvoice Finalized(PurchaseIncomingInvoice? original = null, decimal? rate = null)
     {
         var invoice = Draft(original);
         invoice.SetAmounts(1, [Priced(rate)]);
         invoice.Approve(2, "checker", Now);
-        invoice.Finalize(3, new("SENTETIK-IADE-1", new(2026, 12, 22), null), "finalizer", Now);
+        invoice.Finalize(3, new("SENTETIK-IADE-1", new(2026, 12, 22), null), Official(), "finalizer", Now);
         return invoice;
     }
 
@@ -105,7 +107,7 @@ public sealed class PurchaseSupplierReturnInvoiceTests
         Assert.Equal(PurchaseSupplierReturnInvoice.AmountsUnavailable,
             Assert.Throws<PurchasingRuleException>(() => draft.Approve(1, "checker", Now)).Code);
         Assert.Equal(PurchaseSupplierReturnInvoice.StateConflict, Assert.Throws<PurchasingRuleException>(() =>
-            draft.Finalize(1, new("SENTETIK-IADE-1", new(2026, 12, 22), null), "finalizer", Now)).Code);
+            draft.Finalize(1, new("SENTETIK-IADE-1", new(2026, 12, 22), null), Official(), "finalizer", Now)).Code);
         Assert.Equal(1, draft.Version);
     }
 
@@ -140,13 +142,47 @@ public sealed class PurchaseSupplierReturnInvoiceTests
         var invoice = Draft();
         invoice.SetAmounts(1, [Priced()]);
         invoice.Approve(2, "checker", Now);
-        Assert.Throws<ArgumentException>(() => invoice.Finalize(3, new(" ", new(2026, 12, 22), null), "finalizer", Now));
-        Assert.Throws<ArgumentException>(() => invoice.Finalize(3, new("X", default, null), "finalizer", Now));
-        Assert.Throws<ArgumentException>(() => invoice.Finalize(3, new("X", new(2026, 12, 22), Guid.Empty), "finalizer", Now));
-        invoice.Finalize(3, new("X", new(2026, 12, 22), Guid.NewGuid()), "finalizer", Now);
+        Assert.Throws<ArgumentException>(() => invoice.Finalize(3, new(" ", new(2026, 12, 22), null), Official(), "finalizer", Now));
+        Assert.Throws<ArgumentException>(() => invoice.Finalize(3, new("X", default, null), Official(), "finalizer", Now));
+        Assert.Throws<ArgumentException>(() => invoice.Finalize(3, new("X", new(2026, 12, 22), Guid.Empty), Official(), "finalizer", Now));
+        invoice.Finalize(3, new("X", new(2026, 12, 22), Guid.NewGuid()), Official(), "finalizer", Now);
         Assert.Equal((PurchaseSupplierReturnInvoiceStatus.FinancePending, 4L), (invoice.Status, invoice.FinalizedVersion!.Value));
         Assert.Equal(PurchaseSupplierReturnInvoice.StateConflict,
             Assert.Throws<PurchasingRuleException>(() => invoice.Cancel(4, "maker", "gerekçe", Now)).Code);
+    }
+
+    private static readonly PurchaseSupplierReturnInvoiceReviewItem Review = new(Line,
+        PurchaseSupplierReturnInvoiceReviewReasons.ComponentExceedsOriginal, "Vat", 0.05m, 0.05m, 0.01m);
+
+    [Fact]
+    public void A_calculation_under_review_has_no_amounts_and_is_not_approved()
+    {
+        var draft = Draft();
+        draft.SetAmounts(1, [Priced()]);
+        draft.HoldForReview(2, [Review]);
+        Assert.Null(draft.Amounts);
+        Assert.Equal(PurchaseSupplierReturnInvoice.ReviewRequired, Assert.Throws<PurchasingRuleException>(() => draft.Approve(3, "checker", Now)).Code);
+        Assert.Throws<PurchasingRuleException>(() => draft.HoldForReview(3, [Review with { LineId = Guid.NewGuid() }]));
+    }
+
+    [Fact]
+    public void An_official_document_that_differs_on_a_line_is_kept_with_its_reason_and_never_booked()
+    {
+        var invoice = Draft();
+        invoice.SetAmounts(1, [Priced()]);
+        invoice.Approve(2, "checker", Now);
+        PurchaseSupplierReturnInvoiceOfficialIdentity identity = new("X", new(2026, 12, 22), null);
+        foreach (var lines in new[] { Official(15_999.99m), [Official()[0] with { Quantity = 1_999m }] })
+            Assert.Equal(PurchaseSupplierReturnInvoice.OfficialMismatch,
+                Assert.Throws<PurchasingRuleException>(() => invoice.Finalize(3, identity, lines, "finalizer", Now)).Code);
+        Assert.Throws<ArgumentException>(() => invoice.Finalize(3, identity, [], "finalizer", Now));
+        Assert.Throws<ArgumentException>(() => invoice.RecordDifference(3, identity, Official(15_999.99m), " ", "finalizer", Now));
+        Assert.Throws<PurchasingRuleException>(() => invoice.RecordDifference(3, identity, Official(), "fark yok", "finalizer", Now));
+        invoice.RecordDifference(3, identity, Official(15_999.99m), "tedarikçi farklı yuvarladı", "finalizer", Now);
+        Assert.Equal((PurchaseSupplierReturnInvoiceStatus.Approved, 96_000m, 4L), (invoice.Status, invoice.Amounts!.Payable, invoice.Version));
+        Assert.Null(invoice.Official);
+        invoice.Finalize(4, identity, Official(), "finalizer", Now);
+        Assert.Equal(PurchaseSupplierReturnInvoiceStatus.FinancePending, invoice.Status);
     }
 
     [Fact]
@@ -184,7 +220,13 @@ public sealed class PurchaseSupplierReturnInvoiceTests
         var cancelledUnpriced = Draft(); cancelledUnpriced.Cancel(1, "maker", "gerekçe", Now);
         var cancelledApproved = Draft(); cancelledApproved.SetAmounts(1, [Priced()]); cancelledApproved.Approve(2, "checker", Now);
         cancelledApproved.Cancel(3, "maker", "gerekçe", Now);
-        foreach (var invoice in new[] { draft, repriced, approved, final, accepted, cancelledUnpriced, cancelledApproved })
+        var held = Draft(); held.HoldForReview(1, [Review]);
+        var pricedAfterReview = Draft(); pricedAfterReview.HoldForReview(1, [Review]); pricedAfterReview.SetAmounts(2, [Priced()]);
+        var disputed = Draft(); disputed.SetAmounts(1, [Priced()]); disputed.Approve(2, "checker", Now);
+        disputed.RecordDifference(3, new("X", new(2026, 12, 22), null), Official(16_000.01m), "gerekçe", "finalizer", Now);
+        var settled = PurchaseSupplierReturnInvoice.Restore(disputed.Capture());
+        settled.Finalize(4, new("Y", new(2026, 12, 22), null), Official(), "finalizer", Now);
+        foreach (var invoice in new[] { draft, repriced, approved, final, accepted, cancelledUnpriced, cancelledApproved, held, pricedAfterReview, disputed, settled })
         {
             var stored = JsonSerializer.Serialize(invoice.Capture(), Json);
             var restored = PurchaseSupplierReturnInvoice.Restore(JsonSerializer.Deserialize<PurchaseSupplierReturnInvoiceSnapshot>(stored, Json)!);
@@ -210,11 +252,12 @@ public sealed class PurchaseSupplierReturnInvoiceTests
 
         using var document = JsonDocument.Parse(JsonSerializer.Serialize(payload, Json));
         Assert.Equal(["returnInvoiceId", "version", "companyId", "financeAcceptanceId", "originalInvoiceId", "originalInvoiceVersion",
-            "originalAdmissionId", "partyId", "companyAccountId", "currencyId", "functionalCurrencyId", "net", "vat", "withholding", "payable",
+            "originalAdmissionId", "partyId", "companyAccountId", "currencyId", "functionalCurrencyId", "originalInvoiceDate", "net", "vat",
+            "withholding", "vatToCorrect", "payable",
             "officialDocumentNo", "officialDocumentDate", "preparedBy", "approvedBy", "finalizedBy", "finalizedAtUtc", "lines"], Names(document.RootElement));
         var line = document.RootElement.GetProperty("lines")[0];
         Assert.Equal(["lineId", "lineNo", "originalInvoiceLineId", "productId", "unitId", "itemType", "linePurpose", "quantity", "vatPercent",
-            "net", "vat", "withholding", "priceBasis", "sources"], Names(line));
+            "net", "vat", "withholding", "vatToCorrect", "priceBasis", "sources"], Names(line));
         Assert.Equal("OriginalInvoiceLine", line.GetProperty("priceBasis").GetString());
         Assert.Equal(["supplierReturnId", "supplierReturnLineId", "goodsAcceptanceId", "orderId", "orderLineId", "inventoryMovementId",
             "quantity", "quantityKg"], Names(line.GetProperty("sources")[0]));

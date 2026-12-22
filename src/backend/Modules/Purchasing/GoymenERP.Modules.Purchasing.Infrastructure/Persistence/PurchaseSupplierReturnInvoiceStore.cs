@@ -6,6 +6,7 @@ using GoymenERP.Modules.Audit.Application.Contracts;
 using GoymenERP.Modules.Purchasing.Application;
 using GoymenERP.Modules.Purchasing.Application.Contracts;
 using GoymenERP.Modules.Purchasing.Domain;
+using GoymenERP.Modules.Purchasing.Domain.Invoices;
 using GoymenERP.Modules.Purchasing.Domain.Returns;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -16,7 +17,7 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence;
 /// <summary>
 /// AG-080: the supplier return invoice records. Each command owns one serializable transaction. The shares are proven against the
 /// recorded physical returns, the original invoice and the other living documents while the order lines are locked. No stock and
-/// no order remainder is touched here, and no amount is computed.
+/// no order remainder is touched here. Every amount is <see cref="PurchaseSupplierReturnInvoiceCalculator"/>'s, never a caller's.
 /// </summary>
 public sealed class PurchaseSupplierReturnInvoiceStore(PurchasingDbContext dbContext, ICompanyContext companyContext,
     IAuditEventCollector auditEvents, TimeProvider timeProvider, IAuditTransactionWriterV1? auditWriter = null) : IPurchaseSupplierReturnInvoiceStoreV1
@@ -57,10 +58,10 @@ public sealed class PurchaseSupplierReturnInvoiceStore(PurchasingDbContext dbCon
         {
             var now = timeProvider.GetUtcNow();
             var selections = await ProveSharesAsync(company, originalInvoiceId, lines, transaction, cancellationToken);
-            var original = (await PurchaseSupplierReturnPendingReadPort.ReadInvoicesAsync(dbContext, company, [originalInvoiceId], cancellationToken))
-                .GetValueOrDefault(originalInvoiceId) ?? throw Mismatch("Orijinal alış faturası bulunamadı.");
+            var original = await ReadOriginalAsync(company, originalInvoiceId, cancellationToken);
             var invoice = PurchaseSupplierReturnInvoice.Draft(returnInvoiceId, original.Restore(), selections, envelope.ActorId, now);
             await RequireBillableAsync(original, invoice, cancellationToken);
+            await PriceAsync(original, invoice, cancellationToken);
             var row = new PurchaseSupplierReturnInvoiceRow
             {
                 CompanyId = company, ReturnInvoiceId = invoice.Id, OriginalInvoiceId = originalInvoiceId,
@@ -85,15 +86,42 @@ public sealed class PurchaseSupplierReturnInvoiceStore(PurchasingDbContext dbCon
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(mutate);
-        if (command == PurchaseSupplierReturnInvoiceCommandsV1.Create) throw new ArgumentException("Hazırlama komutu ayrı uygulanır.", nameof(command));
-        return ExecuteAsync(command, envelope, requestHash, requireStillAuthorized, async (company, _) =>
+        if (command is PurchaseSupplierReturnInvoiceCommandsV1.Create or PurchaseSupplierReturnInvoiceCommandsV1.Price)
+            throw new ArgumentException("Hazırlama ve hesaplama komutları ayrı uygulanır.", nameof(command));
+        return StepAsync(returnInvoiceId, command, envelope, requestHash, (invoice, now, _) => { mutate(invoice, now); return Task.CompletedTask; },
+            requireStillAuthorized, cancellationToken);
+    }
+
+    public Task<PurchaseSupplierReturnInvoiceWriteResultV1?> RepriceAsync(Guid returnInvoiceId, long expectedVersion, PurchasingWriteEnvelope envelope,
+        string requestHash, Func<CancellationToken, Task> requireStillAuthorized, CancellationToken cancellationToken = default) =>
+        StepAsync(returnInvoiceId, PurchaseSupplierReturnInvoiceCommandsV1.Price, envelope, requestHash, async (invoice, _, original) =>
+        {
+            if (invoice.Version != expectedVersion) throw new PurchasingVersionConflictException(expectedVersion, invoice.Version);
+            await PriceAsync(original!, invoice, cancellationToken);
+        }, requireStillAuthorized, cancellationToken);
+
+    private Task<PurchaseSupplierReturnInvoiceWriteResultV1?> StepAsync(Guid returnInvoiceId, string command, PurchasingWriteEnvelope envelope,
+        string requestHash, Func<PurchaseSupplierReturnInvoice, DateTimeOffset, PurchaseIncomingInvoiceSnapshot?, Task> step,
+        Func<CancellationToken, Task> requireStillAuthorized, CancellationToken cancellationToken) =>
+        ExecuteAsync(command, envelope, requestHash, requireStillAuthorized, async (company, transaction) =>
         {
             var row = await dbContext.SupplierReturnInvoices.SingleOrDefaultAsync(item => item.ReturnInvoiceId == returnInvoiceId, cancellationToken);
             if (row is null) return null;
             var invoice = Read(row, company);
             var before = invoice.Capture();
             var now = timeProvider.GetUtcNow();
-            mutate(invoice, now);
+            PurchaseIncomingInvoiceSnapshot? original = null;
+            if (command is PurchaseSupplierReturnInvoiceCommandsV1.Price or PurchaseSupplierReturnInvoiceCommandsV1.Approve
+                or PurchaseSupplierReturnInvoiceCommandsV1.Finalize)
+            {
+                await LockAsync(company, invoice.Lines.SelectMany(line => line.Sources).Select(source => source.OrderLineId), transaction, cancellationToken);
+                original = await ReadOriginalAsync(company, invoice.Original.InvoiceId, cancellationToken);
+            }
+
+            await step(invoice, now, original);
+            // Checked after the step: a wrong version or state is the clearer answer, and nothing is saved before this point.
+            if (command != PurchaseSupplierReturnInvoiceCommandsV1.Price && original is not null)
+                await RequireFreshAmountsAsync(original, invoice, cancellationToken);
             if (invoice.Version != before.Version + 1 || !ValidTransition(command, before.Status, invoice.Status))
                 throw new InvalidOperationException("İade faturası komutu tek bir geçerli sürüm adımı yazmalıdır.");
             var after = Write(row, invoice, now);
@@ -115,7 +143,6 @@ public sealed class PurchaseSupplierReturnInvoiceStore(PurchasingDbContext dbCon
 
             return Accept(company, command, envelope, requestHash, before, after, now);
         }, cancellationToken);
-    }
 
     public Task<PurchaseSupplierReturnInvoiceWriteResultV1> RecordRefusalAsync(string command, PurchasingWriteEnvelope envelope, string requestHash,
         PurchasingTerminalRefusal refusal, Func<CancellationToken, Task> requireStillAuthorized, CancellationToken cancellationToken = default)
@@ -141,14 +168,7 @@ public sealed class PurchaseSupplierReturnInvoiceStore(PurchasingDbContext dbCon
         // A recorded return never changes again, so it is read before the lock that needs its order lines.
         var rows = await dbContext.SupplierReturns.AsNoTracking().Where(row => returnIds.Contains(row.ReturnId)).ToArrayAsync(token);
         var portions = await PurchaseSupplierReturnPendingReadPort.PortionsAsync(dbContext, rows, token);
-        try
-        {
-            await PurchaseLineSerializationLock.Bind(dbContext.Database.GetDbConnection(), transaction.GetDbTransaction(), company)
-                .AcquireAllAsync(portions.Select(portion => portion.OrderLineId).Distinct(), token);
-        }
-        catch (PurchaseLineBusyException exception)
-        { throw Refused(PurchasingStoreCodes.LineBusy, "Sipariş satırı başka bir işlem tarafından kilitli; hiçbir şey kaydedilmedi.", exception); }
-
+        await LockAsync(company, portions.Select(portion => portion.OrderLineId), transaction, token);
         var living = await dbContext.SupplierReturnInvoiceShares.AsNoTracking()
             .Where(row => returnIds.Contains(row.SupplierReturnId) && !row.Released).ToArrayAsync(token);
         foreach (var group in lines.SelectMany(line => line.Shares).GroupBy(share => (share.SupplierReturnId, share.SupplierReturnLineId)))
@@ -172,8 +192,68 @@ public sealed class PurchaseSupplierReturnInvoiceStore(PurchasingDbContext dbCon
             }).ToArray())).ToArray();
     }
 
+    private async Task LockAsync(Guid company, IEnumerable<Guid> orderLines, IDbContextTransaction transaction, CancellationToken token)
+    {
+        try
+        {
+            await PurchaseLineSerializationLock.Bind(dbContext.Database.GetDbConnection(), transaction.GetDbTransaction(), company)
+                .AcquireAllAsync(orderLines.Distinct(), token);
+        }
+        catch (PurchaseLineBusyException exception)
+        { throw Refused(PurchasingStoreCodes.LineBusy, "Sipariş satırı başka bir işlem tarafından kilitli; hiçbir şey kaydedilmedi.", exception); }
+    }
+
+    private async Task<PurchaseIncomingInvoiceSnapshot> ReadOriginalAsync(Guid company, Guid invoiceId, CancellationToken token) =>
+        (await PurchaseSupplierReturnPendingReadPort.ReadInvoicesAsync(dbContext, company, [invoiceId], token)).GetValueOrDefault(invoiceId)
+            ?? throw Mismatch("Orijinal alış faturası bulunamadı.");
+
+    private async Task PriceAsync(PurchaseIncomingInvoiceSnapshot original, PurchaseSupplierReturnInvoice invoice, CancellationToken token)
+    {
+        var lines = await CalculateAsync(original, invoice, token);
+        var review = lines.SelectMany(line => line.Calculated.Review).ToList();
+        var returnIds = invoice.Lines.SelectMany(line => line.Sources).Select(source => source.SupplierReturnId).Distinct().ToArray();
+        var quantityReturns = await dbContext.SupplierReturns.AsNoTracking().Where(row => returnIds.Contains(row.ReturnId)
+            && row.LineageMode == (int)PurchaseSupplierReturnLineageModeV1.Quantity).Select(row => row.ReturnId).ToArrayAsync(token);
+        // SAT-D451 prices such a return from the selected order; the calculator does not guess which rule wins.
+        review.AddRange(lines.Where(line => line.Line.Sources.Any(source => quantityReturns.Contains(source.SupplierReturnId)))
+            .Select(line => new PurchaseSupplierReturnInvoiceReviewItem(line.Line.Id, PurchaseSupplierReturnInvoiceReviewReasons.QuantityReturnPriceUndecided,
+                "Net", original.Lines.Single(item => item.Id == line.Line.OriginalInvoiceLineId).Amounts.Net, 0m, line.Calculated.Amounts.Net)));
+        if (review.Count != 0) invoice.HoldForReview(invoice.Version, review);
+        else invoice.SetAmounts(invoice.Version, lines.Select(line => new PurchaseSupplierReturnInvoiceLineAmounts(line.Line.Id,
+            PurchaseSupplierReturnInvoicePriceBasis.OriginalInvoiceLine, line.Calculated.Amounts, line.Calculated.FunctionalAmounts)));
+    }
+
+    /// <summary>Another document may have been approved or cancelled since the pricing: stale kuruş never becomes final.</summary>
+    private async Task RequireFreshAmountsAsync(PurchaseIncomingInvoiceSnapshot original, PurchaseSupplierReturnInvoice invoice, CancellationToken token)
+    {
+        var lines = await CalculateAsync(original, invoice, token);
+        if (lines.Any(line => line.Calculated.Review.Count != 0 || invoice.LineAmounts!.Single(item => item.LineId == line.Line.Id) is var stored
+            && (stored.Amounts != line.Calculated.Amounts || stored.FunctionalAmounts != line.Calculated.FunctionalAmounts)))
+            throw new PurchasingRuleException(PurchaseSupplierReturnInvoice.AmountsStale, "Aynı satırın başka bir iadesi değişti; tutarlar yeniden hesaplanmalıdır.");
+    }
+
+    private async Task<(PurchaseSupplierReturnInvoiceLine Line, PurchaseSupplierReturnInvoiceCalculatedLine Calculated)[]> CalculateAsync(
+        PurchaseIncomingInvoiceSnapshot original, PurchaseSupplierReturnInvoice invoice, CancellationToken token)
+    {
+        var rows = await dbContext.SupplierReturnInvoices.AsNoTracking().Where(row => row.OriginalInvoiceId == original.Id
+            && row.ReturnInvoiceId != invoice.Id).ToArrayAsync(token);
+        var priors = Priors(rows, original.CompanyId);
+        return invoice.Lines.Select(line => (line, PurchaseSupplierReturnInvoiceCalculator.Calculate(
+            original.Lines.Single(item => item.Id == line.OriginalInvoiceLineId), invoice.Original, priors[line.OriginalInvoiceLineId].ToArray(),
+            line.Quantity))).ToArray();
+    }
+
+    /// <summary>The approved and final documents of one original invoice, by original line. Drafts and cancelled ones do not count.</summary>
+    internal static ILookup<Guid, PurchaseSupplierReturnInvoicePrior> Priors(IEnumerable<PurchaseSupplierReturnInvoiceRow> rows, Guid company) =>
+        rows.Where(row => row.Status is (int)PurchaseSupplierReturnInvoiceStatus.Approved or (int)PurchaseSupplierReturnInvoiceStatus.FinancePending
+                or (int)PurchaseSupplierReturnInvoiceStatus.FinanceAccepted)
+            .Select(row => Read(row, company))
+            .SelectMany(document => document.Lines.Zip(document.LineAmounts!))
+            .ToLookup(pair => pair.First.OriginalInvoiceLineId,
+                pair => new PurchaseSupplierReturnInvoicePrior(pair.First.Quantity, pair.Second.Amounts, pair.Second.FunctionalAmounts));
+
     /// <summary>The original invoice really billed the returned goods, and no more of its share is returned than it billed.</summary>
-    private async Task RequireBillableAsync(Domain.Invoices.PurchaseIncomingInvoiceSnapshot original, PurchaseSupplierReturnInvoice invoice, CancellationToken token)
+    private async Task RequireBillableAsync(PurchaseIncomingInvoiceSnapshot original, PurchaseSupplierReturnInvoice invoice, CancellationToken token)
     {
         var sources = invoice.Lines.SelectMany(line => line.Sources).ToArray();
         var returnIds = sources.Select(source => source.SupplierReturnId).Distinct().ToArray();
@@ -258,7 +338,7 @@ public sealed class PurchaseSupplierReturnInvoiceStore(PurchasingDbContext dbCon
         auditEvents.Enqueue(new AuditEventDraft(company, command.Replace(".v1", ".recorded.v1", StringComparison.Ordinal), EntityType,
             after.Id.ToString("D"), command, before?.Version, after.Version, AuditActorTypes.User, envelope.ActorId, envelope.PermissionCode,
             envelope.RoleCodes, before is null ? "{}" : JsonSerializer.Serialize(before, Json), json,
-            after.CancellationReason ?? "Tedarikçi iade faturası işlem geçmişi", ApprovalContextJson: null, AuditAiInvolvement.None, AiContextJson: null,
+            after.CancellationReason ?? (command == PurchaseSupplierReturnInvoiceCommandsV1.RecordDifference ? after.Differences![^1].Reason : null) ?? "Tedarikçi iade faturası işlem geçmişi", ApprovalContextJson: null, AuditAiInvolvement.None, AiContextJson: null,
             envelope.SourceChannel, envelope.ClientIpAddress, envelope.UserAgent, envelope.CorrelationId, envelope.CausationId, envelope.IdempotencyKey));
         return new(after, null, false, envelope.CorrelationId.Trim());
     }
@@ -291,6 +371,7 @@ public sealed class PurchaseSupplierReturnInvoiceStore(PurchasingDbContext dbCon
     private static bool ValidTransition(string command, PurchaseSupplierReturnInvoiceStatus before, PurchaseSupplierReturnInvoiceStatus after) => command switch
     {
         PurchaseSupplierReturnInvoiceCommandsV1.Price => before == PurchaseSupplierReturnInvoiceStatus.Draft && after == before,
+        PurchaseSupplierReturnInvoiceCommandsV1.RecordDifference => before == PurchaseSupplierReturnInvoiceStatus.Approved && after == before,
         PurchaseSupplierReturnInvoiceCommandsV1.Approve => after == PurchaseSupplierReturnInvoiceStatus.Approved,
         PurchaseSupplierReturnInvoiceCommandsV1.Finalize => after == PurchaseSupplierReturnInvoiceStatus.FinancePending,
         PurchaseSupplierReturnInvoiceCommandsV1.AcknowledgeFinance => after == PurchaseSupplierReturnInvoiceStatus.FinanceAccepted,

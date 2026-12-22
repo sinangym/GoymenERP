@@ -29,6 +29,8 @@ public sealed class PurchaseSupplierReturnPendingTests
         invoice.Match(1, [new(Company, line, Acceptance, Order, OrderLine, 1, supplier, account, currency, unit, quantity, amounts.Net, null,
             new(2026, 11, 30), AcceptedQuantity: accepted ?? quantity,
             ReceiptAdjustments: deductedReturn is { } id ? [new(id, 2m, true)] : [])], new(Guid.NewGuid(), 1, 0m, 0m), "matcher");
+        invoice.Finalize(2, Guid.NewGuid(), "finalizer", Now);
+        invoice.AcknowledgeFinance(3, invoice.AdmissionId!.Value, Now);
         return PurchaseIncomingInvoiceSnapshot.Capture(invoice);
     }
 
@@ -42,14 +44,37 @@ public sealed class PurchaseSupplierReturnPendingTests
     private static PurchaseSupplierReturnPortion Portion(PurchaseSupplierReturnRow row, bool kilogram = true) =>
         Assert.Single(PurchaseSupplierReturnPortion.Of(row, _ => kilogram));
 
-    private static PurchaseSupplierReturnInvoiceShareRow Share(PurchaseSupplierReturnPortion portion, Guid document, Guid original, decimal kg) => new()
+    private static PurchaseSupplierReturnInvoiceShareRow Share(PurchaseSupplierReturnPortion portion, Guid document,
+        PurchaseIncomingInvoiceSnapshot original, decimal kg) => new()
     {
         CompanyId = Company, ReturnInvoiceId = document, SupplierReturnId = portion.SupplierReturnId, SupplierReturnLineId = portion.SupplierReturnLineId,
-        OriginalInvoiceId = original, GoodsAcceptanceId = portion.GoodsAcceptanceId, Quantity = kg, QuantityKg = kg,
+        OriginalInvoiceId = original.Id, OriginalInvoiceLineId = original.Lines[0].Id, GoodsAcceptanceId = portion.GoodsAcceptanceId, Quantity = kg, QuantityKg = kg,
     };
 
-    private static Dictionary<Guid, PurchaseSupplierReturnInvoiceRow> Documents(params (Guid Id, PurchaseSupplierReturnInvoiceStatus Status, decimal? Payable)[] rows) =>
-        rows.ToDictionary(row => row.Id, row => new PurchaseSupplierReturnInvoiceRow { ReturnInvoiceId = row.Id, Status = (int)row.Status, PayableAmount = row.Payable });
+    private static Dictionary<Guid, PurchaseSupplierReturnInvoiceRow> Documents(params PurchaseSupplierReturnInvoiceRow[] rows) =>
+        rows.ToDictionary(row => row.ReturnInvoiceId);
+
+    // A real document against the original invoice; the calculator priced it (10 per kg, no VAT).
+    private static PurchaseSupplierReturnInvoiceRow Document(PurchaseIncomingInvoiceSnapshot original, PurchaseSupplierReturnPortion portion,
+        decimal quantity, PurchaseSupplierReturnInvoiceStatus status)
+    {
+        var line = Guid.NewGuid();
+        var invoice = PurchaseSupplierReturnInvoice.Draft(Guid.NewGuid(), original.Restore(), [new(line, 1, original.Lines[0].Id,
+            [new(portion.SupplierReturnId, portion.SupplierReturnLineId, portion.GoodsAcceptanceId, Order, OrderLine, portion.InventoryMovementId,
+                quantity, quantity)])], "maker", Now);
+        PurchaseInvoiceAmounts amounts = new(quantity * 10m, 0m, 0m);
+        invoice.SetAmounts(1, [new(line, PurchaseSupplierReturnInvoicePriceBasis.OriginalInvoiceLine, amounts, null)]);
+        if (status > PurchaseSupplierReturnInvoiceStatus.Draft) invoice.Approve(2, "checker", Now);
+        if (status > PurchaseSupplierReturnInvoiceStatus.Approved)
+            invoice.Finalize(3, new("SENTETIK-IADE", new(2026, 12, 22), null), [new(line, quantity, amounts)], "finalizer", Now);
+        if (status > PurchaseSupplierReturnInvoiceStatus.FinancePending) invoice.AcknowledgeFinance(4, invoice.Id, Now);
+        return new()
+        {
+            CompanyId = Company, ReturnInvoiceId = invoice.Id, OriginalInvoiceId = original.Id, Status = (int)invoice.Status, Version = invoice.Version,
+            PayableAmount = invoice.Amounts!.Payable, PreparedBy = invoice.PreparedBy, ApprovedBy = invoice.ApprovedBy,
+            OfficialDocumentNo = invoice.Official?.DocumentNo, SnapshotJson = JsonSerializer.Serialize(invoice.Capture(), Json),
+        };
+    }
 
     private static string Allocation(string pendingKg, params (Guid Event, Guid Invoice, Guid Line, string Kg)[] sources) => JsonSerializer.Serialize(new
     {
@@ -59,13 +84,36 @@ public sealed class PurchaseSupplierReturnPendingTests
     }, Json);
 
     [Fact]
-    public void An_uninvoiced_return_makes_the_amount_unavailable_and_never_zero()
+    public void An_uninvoiced_return_is_held_back_at_the_original_lines_amount()
     {
         var invoice = Invoice();
         var answer = PurchaseSupplierReturnPendingReadPort.Answer(invoice, [invoice], [Portion(Return())], [], Documents());
-        Assert.Equal((PurchaseSupplierReturnPendingStatesV1.AmountUnavailable, null), (answer.State, answer.PendingPayable));
+        Assert.Equal((PurchaseSupplierReturnPendingStatesV1.Amount, 20m), (answer.State, answer.PendingPayable));
         var waiting = Assert.Single(answer.Returns);
         Assert.Equal((2m, null, false), (waiting.QuantityKg, waiting.ReturnInvoiceId, waiting.SharedWithOtherInvoices));
+    }
+
+    [Fact]
+    public void What_the_calculator_cannot_price_is_unavailable_and_never_zero()
+    {
+        var invoice = Invoice();
+        var row = Return();
+        foreach (var portion in new[] { Portion(row, kilogram: false), Portion(row) with { IsQuantityReturn = true }, Portion(row) with { Quantity = 0m } })
+        {
+            var answer = PurchaseSupplierReturnPendingReadPort.Answer(invoice, [invoice], [portion], [], Documents());
+            Assert.Equal((PurchaseSupplierReturnPendingStatesV1.AmountUnavailable, null), (answer.State, answer.PendingPayable));
+        }
+
+        row.LineageMode = (int)PurchaseSupplierReturnLineageModeV1.Quantity;
+        Assert.True(Portion(row).IsQuantityReturn);
+    }
+
+    [Fact]
+    public void Several_returns_of_one_receipt_never_hold_more_than_the_invoice_billed()
+    {
+        var invoice = Invoice(3m, accepted: 10m); // The other 7 of the receipt are on another invoice.
+        var answer = PurchaseSupplierReturnPendingReadPort.Answer(invoice, [invoice], [Portion(Return()), Portion(Return())], [], Documents());
+        Assert.Equal((PurchaseSupplierReturnPendingStatesV1.Amount, 30m), (answer.State, answer.PendingPayable));
     }
 
     [Theory]
@@ -91,9 +139,9 @@ public sealed class PurchaseSupplierReturnPendingTests
         foreach (var invoice in new[] { first, second })
             Assert.True(Assert.Single(PurchaseSupplierReturnPendingReadPort.Answer(invoice, [first, second], [portion], [], Documents()).Returns).SharedWithOtherInvoices);
 
-        var document = Guid.NewGuid();
-        var documents = Documents((document, PurchaseSupplierReturnInvoiceStatus.Approved, 20m));
-        var shares = new[] { Share(portion, document, first.Id, 2m) };
+        var document = Document(first, portion, 2m, PurchaseSupplierReturnInvoiceStatus.Approved);
+        var documents = Documents(document);
+        var shares = new[] { Share(portion, document.ReturnInvoiceId, first, 2m) };
         var chosen = PurchaseSupplierReturnPendingReadPort.Answer(first, [first, second], [portion], shares, documents);
         Assert.Equal((PurchaseSupplierReturnPendingStatesV1.Amount, 20m), (chosen.State, chosen.PendingPayable));
         Assert.Equal(PurchaseSupplierReturnPendingStatesV1.None,
@@ -101,31 +149,32 @@ public sealed class PurchaseSupplierReturnPendingTests
     }
 
     [Theory]
-    [InlineData(PurchaseSupplierReturnInvoiceStatus.Draft, PurchaseSupplierReturnPendingStatesV1.AmountUnavailable)]
+    [InlineData(PurchaseSupplierReturnInvoiceStatus.Draft, PurchaseSupplierReturnPendingStatesV1.Amount)]
     [InlineData(PurchaseSupplierReturnInvoiceStatus.Approved, PurchaseSupplierReturnPendingStatesV1.Amount)]
     [InlineData(PurchaseSupplierReturnInvoiceStatus.FinancePending, PurchaseSupplierReturnPendingStatesV1.Amount)]
     [InlineData(PurchaseSupplierReturnInvoiceStatus.FinanceAccepted, PurchaseSupplierReturnPendingStatesV1.None)]
-    public void Only_an_approved_amount_is_answered_and_the_Finance_acceptance_ends_the_wait(PurchaseSupplierReturnInvoiceStatus status, string expected)
+    public void The_amount_waits_in_every_state_until_the_Finance_acceptance_ends_it(PurchaseSupplierReturnInvoiceStatus status, string expected)
     {
         var invoice = Invoice();
         var portion = Portion(Return());
-        var document = Guid.NewGuid();
-        Assert.Equal(expected, PurchaseSupplierReturnPendingReadPort.Answer(invoice, [invoice], [portion], [Share(portion, document, invoice.Id, 2m)],
-            Documents((document, status, 20m))).State);
+        var document = Document(invoice, portion, 2m, status);
+        var answer = PurchaseSupplierReturnPendingReadPort.Answer(invoice, [invoice], [portion], [Share(portion, document.ReturnInvoiceId, invoice, 2m)],
+            Documents(document));
+        Assert.Equal((expected, expected == PurchaseSupplierReturnPendingStatesV1.None ? null : 20m), (answer.State, answer.PendingPayable));
     }
 
     [Fact]
-    public void A_partly_invoiced_return_keeps_the_rest_waiting_without_an_amount()
+    public void A_partly_invoiced_return_holds_the_document_and_the_rest_without_counting_either_twice()
     {
         var invoice = Invoice();
         var portion = Portion(Return());
-        var document = Guid.NewGuid();
-        var answer = PurchaseSupplierReturnPendingReadPort.Answer(invoice, [invoice], [portion], [Share(portion, document, invoice.Id, 1.5m)],
-            Documents((document, PurchaseSupplierReturnInvoiceStatus.Approved, 15m)));
-        Assert.Equal((PurchaseSupplierReturnPendingStatesV1.AmountUnavailable, null), (answer.State, answer.PendingPayable));
+        var document = Document(invoice, portion, 1.5m, PurchaseSupplierReturnInvoiceStatus.Approved);
+        var answer = PurchaseSupplierReturnPendingReadPort.Answer(invoice, [invoice], [portion], [Share(portion, document.ReturnInvoiceId, invoice, 1.5m)],
+            Documents(document));
+        Assert.Equal((PurchaseSupplierReturnPendingStatesV1.Amount, 20m), (answer.State, answer.PendingPayable));
         Assert.Equal([1.5m, 0.5m], answer.Returns.Select(item => item.QuantityKg));
         Assert.Throws<InvalidOperationException>(() => PurchaseSupplierReturnPendingReadPort.Answer(invoice, [invoice], [portion],
-            [Share(portion, document, invoice.Id, 3m)], Documents((document, PurchaseSupplierReturnInvoiceStatus.Approved, 15m))));
+            [Share(portion, document.ReturnInvoiceId, invoice, 3m)], Documents(document)));
     }
 
     [Fact]

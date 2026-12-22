@@ -12,10 +12,11 @@ internal sealed record PurchaseSupplierReturnNamedInvoice(Guid InvoiceId, Guid I
 /// AG-080: what left with one recorded return from one goods receipt. <see cref="BilledKg"/> is the most that can be billed goods:
 /// kilograms the preparer explicitly took from the not yet invoiced part (K3-B2) are not in it. <see cref="Quantity"/> is the same
 /// in the purchase unit; null when the return recorded none, and it is never derived from kilograms.
-/// <see cref="NamedInvoices"/> is null when Purchasing's record names no invoice.
+/// <see cref="NamedInvoices"/> is null when Purchasing's record names no invoice. <see cref="IsQuantityReturn"/> is SAT-D441.
 /// </summary>
 internal sealed record PurchaseSupplierReturnPortion(Guid SupplierReturnId, Guid SupplierReturnLineId, Guid GoodsAcceptanceId, Guid OrderId,
-    Guid OrderLineId, Guid InventoryMovementId, decimal BilledKg, decimal? Quantity, IReadOnlyList<PurchaseSupplierReturnNamedInvoice>? NamedInvoices)
+    Guid OrderLineId, Guid InventoryMovementId, decimal BilledKg, decimal? Quantity, IReadOnlyList<PurchaseSupplierReturnNamedInvoice>? NamedInvoices,
+    bool IsQuantityReturn = false)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -68,7 +69,8 @@ internal sealed record PurchaseSupplierReturnPortion(Guid SupplierReturnId, Guid
             if (kilograms < 0m || quantity < 0m) throw Unreadable();
         }
 
-        return [new(row.ReturnId, row.ReturnLineId, row.GoodsAcceptanceId, row.OrderId, row.LineId, row.MovementId, kilograms, quantity, named)];
+        return [new(row.ReturnId, row.ReturnLineId, row.GoodsAcceptanceId, row.OrderId, row.LineId, row.MovementId, kilograms, quantity, named,
+            row.LineageMode == (int)PurchaseSupplierReturnLineageModeV1.Quantity)];
     }
 
     /// <summary>

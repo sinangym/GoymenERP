@@ -9,7 +9,8 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence;
 
 /// <summary>
 /// AG-080 / R6: Purchasing's answer to "how much of this invoice waits for a return invoice". Reads Purchasing's own rows only and
-/// writes nothing. An amount is answered only when approved return invoices cover everything that waits; it is never estimated.
+/// writes nothing. Approved documents count with their frozen amounts; the rest is priced by the same calculator as the document itself.
+/// Whatever that calculator cannot answer stays unavailable; it is never taken as zero.
 /// </summary>
 public sealed class PurchaseSupplierReturnPendingReadPort(PurchasingDbContext dbContext, ICompanyContext companyContext)
     : IPurchaseSupplierReturnPendingReadPortV1
@@ -41,7 +42,9 @@ public sealed class PurchaseSupplierReturnPendingReadPort(PurchasingDbContext db
         var shares = await dbContext.SupplierReturnInvoiceShares.AsNoTracking()
             .Where(row => returnIds.Contains(row.SupplierReturnId) && !row.Released).ToArrayAsync(cancellationToken);
         var documentIds = shares.Select(share => share.ReturnInvoiceId).Distinct().ToArray();
-        var documents = await dbContext.SupplierReturnInvoices.AsNoTracking().Where(row => documentIds.Contains(row.ReturnInvoiceId))
+        // The approved returns of the same original lines, also of receipts nobody asked about, decide the last return's remainder.
+        var documents = await dbContext.SupplierReturnInvoices.AsNoTracking()
+            .Where(row => documentIds.Contains(row.ReturnInvoiceId) || asked.Contains(row.OriginalInvoiceId))
             .ToDictionaryAsync(row => row.ReturnInvoiceId, cancellationToken);
         return asked.Select(id => Answer(invoices[id], invoices.Values, portions, shares, documents)).ToArray();
     }
@@ -52,8 +55,10 @@ public sealed class PurchaseSupplierReturnPendingReadPort(PurchasingDbContext db
         IReadOnlyList<PurchaseSupplierReturnInvoiceShareRow> shares, IReadOnlyDictionary<Guid, PurchaseSupplierReturnInvoiceRow> documents)
     {
         var returns = new List<PurchaseSupplierReturnPendingReturnV1>();
-        var waiting = new HashSet<Guid>();
-        var unpriced = false;
+        var frozen = new HashSet<Guid>();
+        var open = new Dictionary<Guid, decimal>(); // Original line -> returned quantity without an approved amount.
+        var billable = new Dictionary<Guid, decimal>(); // Receipt -> its billed quantity that no living document holds.
+        var unavailable = false;
         foreach (var portion in portions)
         {
             var own = shares.Where(share => share.SupplierReturnId == portion.SupplierReturnId
@@ -64,24 +69,48 @@ public sealed class PurchaseSupplierReturnPendingReadPort(PurchasingDbContext db
                 if (document.Status == (int)PurchaseSupplierReturnInvoiceStatus.FinanceAccepted) continue;
                 returns.Add(new(portion.SupplierReturnId, portion.SupplierReturnLineId, portion.GoodsAcceptanceId, share.QuantityKg,
                     share.ReturnInvoiceId, false));
-                waiting.Add(document.ReturnInvoiceId);
+                if (document.Status != (int)PurchaseSupplierReturnInvoiceStatus.Draft) { frozen.Add(document.ReturnInvoiceId); continue; }
+                unavailable |= portion.IsQuantityReturn;
+                open[share.OriginalInvoiceLineId] = open.GetValueOrDefault(share.OriginalInvoiceLineId) + share.Quantity;
             }
 
-            var open = portion.BilledKg - own.Sum(share => share.QuantityKg);
-            if (open < 0m) throw PurchaseSupplierReturnPortion.Unreadable();
-            if (open == 0m || !CanStillBill(invoice, portion, shares)) continue;
-            returns.Add(new(portion.SupplierReturnId, portion.SupplierReturnLineId, portion.GoodsAcceptanceId, open, null,
+            var openKg = portion.BilledKg - own.Sum(share => share.QuantityKg);
+            if (openKg < 0m) throw PurchaseSupplierReturnPortion.Unreadable();
+            if (openKg == 0m || !CanStillBill(invoice, portion, shares)) continue;
+            returns.Add(new(portion.SupplierReturnId, portion.SupplierReturnLineId, portion.GoodsAcceptanceId, openKg, null,
                 related.Any(other => other.Id != invoice.Id && CanStillBill(other, portion, shares))));
-            unpriced = true;
+            if (portion.Quantity is not { } quantity || portion.IsQuantityReturn) { unavailable = true; continue; }
+            var match = portion.BilledBy(invoice)!;
+            var left = billable.TryGetValue(portion.GoodsAcceptanceId, out var known) ? known
+                : match.Quantity - shares.Where(share => share.OriginalInvoiceId == invoice.Id && share.GoodsAcceptanceId == portion.GoodsAcceptanceId)
+                    .Sum(share => share.Quantity);
+            var take = Math.Min(quantity - own.Sum(share => share.Quantity), left); // An invoice never waits for more than it billed.
+            if (take < 0m) throw PurchaseSupplierReturnPortion.Unreadable();
+            billable[portion.GoodsAcceptanceId] = left - take;
+            unavailable |= take == 0m && left > 0m; // Kilograms are open but no purchase quantity is: not zero money.
+            if (take > 0m) open[match.InvoiceLineId] = open.GetValueOrDefault(match.InvoiceLineId) + take;
         }
 
         if (returns.Count == 0) return new(invoice.Id, PurchaseSupplierReturnPendingStatesV1.None, null, invoice.CurrencyId, invoice.Version, []);
-        var pending = waiting.Select(id => documents[id]).ToArray();
-        // A draft's amount may still change; an approved or final one is frozen.
-        return unpriced || pending.Any(document => document.PayableAmount is null || document.Status == (int)PurchaseSupplierReturnInvoiceStatus.Draft)
+        var amount = frozen.Sum(id => documents[id].PayableAmount ?? throw PurchaseSupplierReturnPortion.Unreadable());
+        if (!unavailable && open.Count != 0)
+        {
+            var priors = PurchaseSupplierReturnInvoiceStore.Priors(documents.Values.Where(row => row.OriginalInvoiceId == invoice.Id), invoice.CompanyId);
+            var original = new PurchaseSupplierReturnInvoiceOriginal(invoice.Id, invoice.Version, invoice.AdmissionId ?? Guid.Empty, invoice.SupplierPartyId,
+                invoice.CompanyAccountId, invoice.CurrencyId, invoice.FunctionalCurrencyId, invoice.MoneyScale, invoice.FunctionalScale,
+                invoice.OfficialRate, invoice.Source.InvoiceDate);
+            foreach (var (lineId, quantity) in open)
+            {
+                var line = PurchaseSupplierReturnInvoiceCalculator.Calculate(invoice.Lines.Single(item => item.Id == lineId), original,
+                    priors[lineId].ToArray(), quantity);
+                unavailable |= line.Review.Count != 0;
+                amount += line.Amounts.Payable;
+            }
+        }
+
+        return unavailable
             ? new(invoice.Id, PurchaseSupplierReturnPendingStatesV1.AmountUnavailable, null, invoice.CurrencyId, invoice.Version, returns)
-            : new(invoice.Id, PurchaseSupplierReturnPendingStatesV1.Amount, pending.Sum(document => document.PayableAmount!.Value),
-                invoice.CurrencyId, invoice.Version, returns);
+            : new(invoice.Id, PurchaseSupplierReturnPendingStatesV1.Amount, amount, invoice.CurrencyId, invoice.Version, returns);
     }
 
     /// <summary>The invoice billed this receipt and return invoices do not cover its whole billed share yet.</summary>
