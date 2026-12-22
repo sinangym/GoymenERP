@@ -194,6 +194,20 @@ public sealed partial class LogisticsInstructionServiceTests
         Assert.Single(world.Store.Envelopes);
     }
 
+    [Fact]
+    public async Task A_merged_or_succeeded_card_gets_no_instruction_and_the_refusal_names_the_successor()
+    {
+        var world = new World { Accounts = { Fault = "succeeded-account" } };
+
+        var refusal = await Assert.ThrowsAsync<LogisticsInstructionServiceException>(() =>
+            world.Service().CreateInstructionAsync(Request(), Metadata("k-succeeded")));
+
+        Assert.Equal((409, LogisticsProblemCodesV1.AccountState, LogisticsSucceededAccountV1.ErrorCode),
+            (refusal.Status, refusal.Code, refusal.Errors[0].Code));
+        Assert.Contains("SYN-HALEF", refusal.Detail);
+        Assert.Empty(world.Store.Envelopes);
+    }
+
     [Theory]
     [InlineData("unit-not-found", 422, LogisticsProblemCodesV1.UnsupportedUnit)]
     [InlineData("unit-piece", 422, LogisticsProblemCodesV1.UnsupportedUnit)]
@@ -694,8 +708,9 @@ public sealed partial class LogisticsInstructionServiceTests
                 "denied" => new LogisticsPartyAccountAnswerV1(LogisticsPartyAccountOutcomeV1.Denied, null),
                 "unavailable" => new LogisticsPartyAccountAnswerV1(LogisticsPartyAccountOutcomeV1.Unavailable, null),
                 _ => new LogisticsPartyAccountAnswerV1(LogisticsPartyAccountOutcomeV1.Found, new LogisticsPartyAccountV1(partyId, companyAccountId,
-                    Fault == "other-company" ? Guid.NewGuid() : Company, true, Fault != "passive-account", "3", "2",
-                    "Sentetik Müşteri Anonim Şirketi", Fault == "no-trade-name" ? null : "Sentetik Müşteri")),
+                    Fault == "other-company" ? Guid.NewGuid() : Company, true, Fault is not ("passive-account" or "succeeded-account"), "3", "2",
+                    "Sentetik Müşteri Anonim Şirketi", Fault == "no-trade-name" ? null : "Sentetik Müşteri",
+                    Fault == "succeeded-account" ? "SYN-HALEF" : null)),
             });
         }
     }

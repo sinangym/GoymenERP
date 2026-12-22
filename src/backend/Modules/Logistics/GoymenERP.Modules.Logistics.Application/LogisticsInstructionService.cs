@@ -672,8 +672,15 @@ public sealed partial class LogisticsInstructionService(
                     throw new LogisticsInstructionServiceException(409, LogisticsProblemCodesV1.AccountState, [new("companyAccountId", "company_mismatch")]);
                 }
 
-                // ALS-D99 (3): a passive or merged party's open documents still close. Every instruction line is an approved sales
-                // order line (read below), and Sales opens no order for a passive party, so this is not a new document.
+                // ALS-D99 (3): a passive party's open documents still close: every instruction line is an approved sales order line
+                // (read below) and Sales opens none for a passive party. SAT-D359: a card with a successor cannot be invoiced, so
+                // nothing leaves on it.
+                if (account.SuccessorLabel is { } successor)
+                {
+                    throw new LogisticsInstructionServiceException(409, LogisticsProblemCodesV1.AccountState,
+                        [new("companyAccountId", LogisticsSucceededAccountV1.ErrorCode)], detail: LogisticsSucceededAccountV1.Detail(successor));
+                }
+
 
                 return;
             case LogisticsPartyAccountOutcomeV1.NotFound:

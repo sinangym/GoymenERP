@@ -26,8 +26,17 @@ public sealed record LogisticsPartyAccountAnswerV1(LogisticsPartyAccountOutcomeV
 /// <param name="PartyTradeName">The owner's trade name when it has one; presentation prefers it over the legal name.</param>
 public sealed record LogisticsPartyAccountV1(Guid PartyId, Guid CompanyAccountId, Guid CompanyId,
     bool PartyIsActive, bool AccountIsActive, string PartyVersion, string AccountVersion,
-    string PartyLegalName = "", string? PartyTradeName = null)
+    string PartyLegalName = "", string? PartyTradeName = null, string? SuccessorLabel = null)
 {
     /// <summary>The name a screen shows: the trade name when present, else the legal name.</summary>
     public string DisplayName => string.IsNullOrWhiteSpace(PartyTradeName) ? PartyLegalName : PartyTradeName;
+}
+
+/// <summary>SAT-D359 / KLN-D78: the refusal for a card that a merge or a succession replaced; nothing is redirected.</summary>
+public static class LogisticsSucceededAccountV1
+{
+    public const string ErrorCode = "succeeded_company_account";
+
+    public static string Detail(string successor) =>
+        $"Bu cari {successor} ile birleştirildi ya da ona devredildi; sipariş halef cari üzerine açılmalı.";
 }
