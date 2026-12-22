@@ -106,6 +106,8 @@ public static class InventoryModuleExtensions
         // P2-b (YOL-D51): the opening-count file as a hash-bound batch; approval records through the same opening core.
         services.AddScoped<InventoryOpeningBatchService>();
         services.AddScoped<IInventoryOpeningBatchServiceV1>(provider => provider.GetRequiredService<InventoryOpeningBatchService>());
+        // URT-D38 (AG-042): the customer goods receipt; its owner, location and product ports are the opening's host adapters.
+        services.AddScoped<IInventoryCustomerGoodsReceiptServiceV1, InventoryCustomerGoodsReceiptService>();
         services.AddInventoryStockPositions();
         services.AddInventoryLabelDetails();
         services.AddInventoryMovementTimeline();

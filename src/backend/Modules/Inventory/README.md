@@ -697,6 +697,7 @@ Refs: KLN-D20, KLN-D25 (6)/(7), KLN-D27, LOJ-D10, LOJ-D11.
 | `TransferAccept` | 9 | one accepted INV-R20 line; the captured buckets enter the validated target | In |
 | `ManufacturingOutputReversal` | 10 | the reversal of a manufacturing output receipt (F-009 D1, `AddInventoryManufacturingOutputReversal`); free unallocated kg at the output position only, no cost | one Out |
 | `TransferDispatchCancellation` | 11 | the cancellation of one in-transit INV-R20 dispatch (B-22b, `AddInventoryTransferDispatchCancellation`); every dispatched bucket back to its exact source bucket | In |
+| `CustomerGoodsReceiptReversal` | 18 | the undo of one untouched customer goods receipt line (AG-042, `AddCustomerGoodsReceipts`); free, unallocated, whole piece only, no cost | one Out |
 
 A new kind widens `CK_Movements_Kind` in its own migration and its `Down` narrows it back only when no row of that kind
 exists. An allocation change, a split/merge and a label version bump write NO movement.
@@ -1029,3 +1030,20 @@ contain model/guard/native-command sources; real SQL, full CI and independent K3
 - 20261129150137_BindUnorderedBaseCostSharesToInvoiceLines: existing immutable cost evidence now retains each fiscal invoice line of a shared actual acceptance. No value, quantity, table, trigger or historic row is rewritten. Down first refuses duplicate old-grain evidence with locked THROW 52492. Generated migration; SQL and full K3 pending.
 
 - 20261130092718_BindUnorderedBaseCostSharesToReceiptLines: generated widened native key/index retain existing physical movement and receipt-line cost identity. No column, data backfill, quantity or historic value is changed. Down refuses collapse of distinct physical lines with locked THROW 52539 before DDL. Real SQL and exact-head K3 acceptance pending.
+
+## Customer goods receipt (AG-042, URT-D38)
+
+A customer's own goods arrive for subcontract processing without a purchase order: `POST /api/v1/inventory/customer-goods-receipts`
+records the document and one label per weighed piece in one transaction. Every piece is stocked with the customer as owner and
+the company as keeper by an ordinary `Receipt` movement, so it never enters the company's stock value, a company sale refuses
+it and a subcontract order takes only the same customer's piece (existing ownership guards).
+
+- **Papers.** The customer's document number and date and the weighing ticket are mandatory by default. The rule stands only in
+  `CustomerGoodsReceiptEvidenceRule`; relaxing it waits for Q-20261222-11, the columns are nullable for that reason.
+- **Undo.** `POST …/{receiptId}/lines/{lineId}/reversal` writes one movement of kind 18. The whole piece must still stand free,
+  unallocated and unchanged where it was received; otherwise 409 and nothing is written.
+- **Permissions** (registered, company-wide, not Critical, not granted): `inventory.customer-goods-receipt.record`,
+  `inventory.customer-goods-receipt.reverse`. Lists and details use `inventory.labels.read` + `inventory.balances.read`. The record
+  form also reads the customer list (`counterparty.parties.read`).
+- **Migration** `20261222140154_AddCustomerGoodsReceipts`: three tables and `CK_Movements_Kind` 1–18. `Down` refuses with 52633
+  while a receipt or a movement of kind 17 or 18 exists (forward fix).

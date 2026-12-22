@@ -123,6 +123,18 @@ public static class InventoryPermissionManifestV1
     /// records its counts. Registration/classification and every grant remain central/user-owned.
     /// </summary>
     public const string OpeningStockApprove = "inventory.opening-stock.approve";
+
+    /// <summary>
+    /// URT-D38 (AG-042): record the receipt of a customer's own goods. Company-wide. Registration/classification and every
+    /// grant remain central/user-owned.
+    /// </summary>
+    public const string CustomerGoodsReceiptRecord = "inventory.customer-goods-receipt.record";
+
+    /// <summary>
+    /// URT-D38 (AG-042): undo one line of a customer goods receipt by its reverse movement. A separate name from
+    /// <see cref="CustomerGoodsReceiptRecord"/> so the grant can differ; no second person is required by the service.
+    /// </summary>
+    public const string CustomerGoodsReceiptReverse = "inventory.customer-goods-receipt.reverse";
 }
 
 /// <summary>The opening count as the client sends it: one physical count sheet of one location.</summary>
@@ -309,7 +321,8 @@ public interface IInventoryLocationStatusPort
 }
 
 /// <summary>Product's stock answer for one counted product at one card version and date.</summary>
-public sealed record InventoryProductStockAnswer(bool IsEligible, IReadOnlyList<InventoryFieldIssueV1> Issues);
+public sealed record InventoryProductStockAnswer(bool IsEligible, IReadOnlyList<InventoryFieldIssueV1> Issues,
+    string? ProductCode = null, string? ProductName = null);
 
 /// <summary>
 /// The product port of the opening command: whether a product, at the card version the counter read, may

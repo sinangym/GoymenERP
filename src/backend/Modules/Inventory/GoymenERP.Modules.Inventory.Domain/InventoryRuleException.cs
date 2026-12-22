@@ -60,6 +60,15 @@ public static class InventoryRuleCodes
     /// <summary>A required identity (company, owner, location, product, lot, label, …) is missing.</summary>
     public const string MissingReference = "inventory_missing_reference";
 
+    /// <summary>A customer goods receipt that breaks its own shape (AG-042).</summary>
+    public const string InvalidCustomerReceipt = "inventory_customer_receipt_invalid";
+
+    /// <summary>The customer's document number and date are missing or only half given.</summary>
+    public const string CustomerReceiptDocumentRequired = "inventory_customer_receipt_document_required";
+
+    /// <summary>The weighing ticket number is missing.</summary>
+    public const string CustomerReceiptWeighingRequired = "inventory_customer_receipt_weighing_required";
+
     /// <summary>The movement's lines do not describe a valid movement of its kind.</summary>
     public const string InvalidMovement = "inventory_invalid_movement";
 

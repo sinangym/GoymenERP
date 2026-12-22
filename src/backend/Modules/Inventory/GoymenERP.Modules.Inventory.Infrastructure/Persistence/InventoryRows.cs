@@ -552,6 +552,58 @@ internal sealed class StockScrapRow : IInventoryTenantRow
 }
 
 /// <summary>
+/// URT-D38 (AG-042): the receipt document of a customer's own goods. The document number/date and the weighing ticket are
+/// nullable columns; whether they may be missing is the domain's evidence rule, not the schema's. Append-only.
+/// </summary>
+internal sealed class CustomerGoodsReceiptRow : IInventoryTenantRow
+{
+    public Guid Id { get; set; }
+    public Guid CompanyId { get; set; }
+    public Guid OwnerPartyId { get; set; }
+    public Guid OwnerCompanyAccountId { get; set; }
+    /// <summary>The party and account versions the eligibility was measured at.</summary>
+    public string OwnerPartyVersion { get; set; } = string.Empty;
+    public string OwnerAccountVersion { get; set; } = string.Empty;
+    public Guid LocationId { get; set; }
+    public DateOnly ReceivedOn { get; set; }
+    public string? DocumentNumber { get; set; }
+    public DateOnly? DocumentDate { get; set; }
+    public string? WeighingTicketNumber { get; set; }
+    public string? Note { get; set; }
+    public string PayloadHash { get; set; } = string.Empty;
+    public DateTimeOffset RecordedAtUtc { get; set; }
+    public string RecordedBy { get; set; } = string.Empty;
+    public string CorrelationId { get; set; } = string.Empty;
+}
+
+/// <summary>One received piece. The line id is also the id of its one receipt movement, which the schema requires. Append-only.</summary>
+internal sealed class CustomerGoodsReceiptLineRow : IInventoryTenantRow
+{
+    public Guid CompanyId { get; set; }
+    public Guid LineId { get; set; }
+    public Guid ReceiptId { get; set; }
+    public int LineNumber { get; set; }
+    public Guid LabelId { get; set; }
+    public string ProductCode { get; set; } = string.Empty;
+    public string ProductName { get; set; } = string.Empty;
+    public decimal QuantityKg { get; set; }
+    public int? PieceCount { get; set; }
+}
+
+/// <summary>The one undo of a received line with the reverse movement it posted. The key (company, line) allows one. Append-only.</summary>
+internal sealed class CustomerGoodsReceiptReversalRow : IInventoryTenantRow
+{
+    public Guid CompanyId { get; set; }
+    public Guid LineId { get; set; }
+    public Guid MovementId { get; set; }
+    public string Reason { get; set; } = string.Empty;
+    public string PayloadHash { get; set; } = string.Empty;
+    public DateTimeOffset ReversedAtUtc { get; set; }
+    public string ReversedBy { get; set; } = string.Empty;
+    public string CorrelationId { get; set; } = string.Empty;
+}
+
+/// <summary>
 /// The one decision on a scrap: approved with the scrap movement it posted (the schema requires that movement), or
 /// rejected with none. The key (company, scrap) allows exactly one decision. Append-only.
 /// </summary>

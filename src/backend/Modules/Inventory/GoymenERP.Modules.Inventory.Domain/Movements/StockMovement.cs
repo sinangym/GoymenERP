@@ -101,6 +101,15 @@ public enum StockMovementKind
 
     /// <summary>ALS-D86: a linked physical undo of one original Purchasing acceptance; the original receipt remains immutable.</summary>
     PurchaseAcceptanceReversal = 16,
+
+    // 17 is reserved for another slice of the same train; it is not defined here.
+
+    /// <summary>
+    /// URT-D38 (AG-042): the undo of one line of a customer goods receipt (müşteri malı kabulünün geri alınması). Exactly
+    /// one Out line of the whole received piece from the Free bucket the receipt stocked. The original
+    /// <see cref="Receipt"/> stays as the history; this is the new, linked movement that corrects it.
+    /// </summary>
+    CustomerGoodsReceiptReversal = 18,
 }
 
 public enum StockDirection
@@ -353,6 +362,13 @@ public sealed class StockMovement
                 if (lines.Length != 1 || lines[0].Direction != StockDirection.Out)
                 {
                     throw Invalid("Tedarikçi iadesi çıkışı tek satırdır: iade edilen pozisyondan çıkış.");
+                }
+
+                break;
+            case StockMovementKind.CustomerGoodsReceiptReversal:
+                if (lines.Length != 1 || lines[0].Direction != StockDirection.Out || lines[0].Position.Block != BlockState.Free)
+                {
+                    throw Invalid("Müşteri malı kabulünün geri alınması tek satırdır: kabul edilen serbest pozisyondan çıkış.");
                 }
 
                 break;

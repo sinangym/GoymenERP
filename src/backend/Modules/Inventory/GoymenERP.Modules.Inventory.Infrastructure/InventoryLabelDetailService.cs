@@ -356,7 +356,7 @@ internal sealed partial class InventoryLabelDetailService(
                         && (direction != StockDirection.Out || movement.Lines.Count != 1)
                     || kind == StockMovementKind.TransferReceiptOverage && movement.Lines.Count != 1
                     || kind == StockMovementKind.TransferTransitLoss && movement.Lines.Count % 2 != 0
-                    || kind == StockMovementKind.ManufacturingOutputReversal
+                    || kind is StockMovementKind.ManufacturingOutputReversal or StockMovementKind.CustomerGoodsReceiptReversal
                         && (direction != StockDirection.Out || block == BlockState.Blocked
                             || movement.Lines.Count != 1))
                 {

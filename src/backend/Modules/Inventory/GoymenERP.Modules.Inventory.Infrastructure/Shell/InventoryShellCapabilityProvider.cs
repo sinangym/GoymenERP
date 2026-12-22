@@ -12,7 +12,8 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Shell;
 public sealed class InventoryShellCapabilityProvider : IShellCapabilityProvider
 {
     public const string OwnerId = "INVENTORY";
-    public const string OwnerContractVersion = "1.23";
+    public const string OwnerContractVersion = "1.24";
+    // 1.24 / AG-042 (URT-D38): the customer goods receipt route, its record control and its undo control; no grant is added.
     // 1.23 / P2-b (YOL-D51): the opening batch approver's queue route under the registered approve name; no grant is added.
     // STK-S8: actual Settings/departure owners are registered by the host; their unavailable/legacy fences still apply.
     // 1.8 / STK-S18: future supply allocation read route and separately granted write control; no grant is added.
@@ -67,6 +68,17 @@ public sealed class InventoryShellCapabilityProvider : IShellCapabilityProvider
     public const string OpeningBatchApprovalRoutePath = "/stok/acilis/toplu-onaylar";
     public const string OpeningBatchApprovalScreenId = "INV-OPEN-BATCH-APPROVE";
 
+    /// <summary>
+    /// AG-042 customer goods receipt: the list and detail are a read route (labels + balances); recording and undoing are its
+    /// two CONTROLS under their own names, which the API re-measures on every command. Publishing grants nothing.
+    /// </summary>
+    public const string CustomerGoodsReceiptsCapabilityId = "inventory.customer-goods-receipts.list";
+    public const string CustomerGoodsReceiptsRouteId = "inventory.customer-goods-receipts";
+    public const string CustomerGoodsReceiptsRoutePath = "/stok/musteri-mali";
+    public const string CustomerGoodsReceiptsScreenId = "ST-CUSTOMER-GOODS";
+    public const string CustomerGoodsReceiptRecordCapabilityId = ErpPermissions.InventoryCustomerGoodsReceiptRecord;
+    public const string CustomerGoodsReceiptReverseCapabilityId = ErpPermissions.InventoryCustomerGoodsReceiptReverse;
+
     public string Owner => OwnerId;
     public string ContractVersion => OwnerContractVersion;
 
@@ -91,8 +103,25 @@ public sealed class InventoryShellCapabilityProvider : IShellCapabilityProvider
             FutureAllocationRoutePath, "F017-D", ShellCapabilityRoutePrecedence.ParameterizedAfterStatic,
             ShellCapabilityContextRequirement.SingleCompany, ShellCapabilityScopeRequirement.CompanyWide,
             [InventoryPermissionManifestV1.FutureAllocationRead], ImplementationAvailable: true);
+        var customerGoodsReceipts = new ShellCapabilityDeclaration(CustomerGoodsReceiptsCapabilityId, CustomerGoodsReceiptsRouteId,
+            CustomerGoodsReceiptsRoutePath, CustomerGoodsReceiptsScreenId, ShellCapabilityRoutePrecedence.Static,
+            ShellCapabilityContextRequirement.SingleCompany, ShellCapabilityScopeRequirement.CompanyWide,
+            [ErpPermissions.InventoryLabelsRead, ErpPermissions.InventoryBalancesRead], ImplementationAvailable: true);
         return
         [
+        customerGoodsReceipts,
+        customerGoodsReceipts with
+        {
+            CapabilityId = CustomerGoodsReceiptRecordCapabilityId,
+            ParentCapabilityId = CustomerGoodsReceiptsCapabilityId,
+            RequiredPermissions = [.. customerGoodsReceipts.RequiredPermissions, ErpPermissions.InventoryCustomerGoodsReceiptRecord],
+        },
+        customerGoodsReceipts with
+        {
+            CapabilityId = CustomerGoodsReceiptReverseCapabilityId,
+            ParentCapabilityId = CustomerGoodsReceiptsCapabilityId,
+            RequiredPermissions = [.. customerGoodsReceipts.RequiredPermissions, ErpPermissions.InventoryCustomerGoodsReceiptReverse],
+        },
         new ShellCapabilityDeclaration(SubcontractReleaseCapabilityId, SubcontractReleaseCapabilityId,
             SubcontractReleaseRoutePath, "ST-SUBCONTRACT-UNUSED-RELEASE", ShellCapabilityRoutePrecedence.Static,
             ShellCapabilityContextRequirement.SingleCompany, ShellCapabilityScopeRequirement.CompanyWide,

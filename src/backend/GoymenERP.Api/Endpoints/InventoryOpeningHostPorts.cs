@@ -189,9 +189,9 @@ public sealed class ProductInventoryStockPort(IProductStockEligibilityV1 eligibi
             throw new InventoryOpeningServiceException(StatusCodes.Status403Forbidden, InventoryOpeningCodesV1.Forbidden);
         }
 
-        if (answer.Snapshot is not null)
+        if (answer.Snapshot is { } snapshot)
         {
-            return new InventoryProductStockAnswer(true, []);
+            return new InventoryProductStockAnswer(true, [], snapshot.Code, snapshot.Name);
         }
 
         return new InventoryProductStockAnswer(false, answer.Errors

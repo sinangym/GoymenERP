@@ -434,7 +434,8 @@ internal static class InventoryCostLineageReader
                 or StockMovementKind.TransferDispatchCancellation or StockMovementKind.TransferReceiptOverage => direction == (int)StockDirection.In,
             StockMovementKind.Issue or StockMovementKind.Scrap or StockMovementKind.TransferDispatch
                 or StockMovementKind.ManufacturingOutputReversal or StockMovementKind.TransferReceiptShortage
-                or StockMovementKind.SupplierReturnExit or StockMovementKind.PurchaseAcceptanceReversal => direction == (int)StockDirection.Out,
+                or StockMovementKind.SupplierReturnExit or StockMovementKind.PurchaseAcceptanceReversal
+                or StockMovementKind.CustomerGoodsReceiptReversal => direction == (int)StockDirection.Out,
             _ => true,
         });
     private static InventoryCostLineageSnapshot Failed(InventoryCostLineageOutcome outcome, Guid company, Guid product, Guid root) =>

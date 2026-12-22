@@ -402,6 +402,21 @@ public static class ErpPermissions
     public const string InventoryOpeningStockApprove = "inventory.opening-stock.approve";
 
     /// <summary>
+    /// URT-D38 (AG-042): record the receipt of a customer's own goods brought for processing; the stock stays the customer's
+    /// and outside the company's stock value. Registered, not granted: no role, seed or real user receives it here.
+    /// Company-wide only: the receipt names any location of the company. Not Critical. The recorder also needs
+    /// <c>counterparty.parties.read</c> (the owner check) and <c>product.operational-selection.read</c>, human grant pairings.
+    /// </summary>
+    public const string InventoryCustomerGoodsReceiptRecord = "inventory.customer-goods-receipt.record";
+
+    /// <summary>
+    /// URT-D38 (AG-042): undo one line of a customer goods receipt by a reverse movement. A separate name from
+    /// <see cref="InventoryCustomerGoodsReceiptRecord"/> so the grants can differ. Registered, not granted; company-wide only;
+    /// not Critical: no approved source makes it a second-person duty.
+    /// </summary>
+    public const string InventoryCustomerGoodsReceiptReverse = "inventory.customer-goods-receipt.reverse";
+
+    /// <summary>
     /// AI-D45 (SINAN_KARARLARI_2026-11-22_EK_SORULAR.md, WP-A3b): the "maliyet görme izni" for the Inventory moving-average
     /// purchase cost (SAT-D262 <c>IInventoryAverageCostReadPortV1</c>). It governs DISCLOSURE of the stock cost to its holder;
     /// the first reader is the AI assistant's <c>inventory.average-cost.v1</c> READ tool (CONFIDENTIAL, never sent to a cloud
@@ -2054,6 +2069,8 @@ public static class ErpPermissions
             InventoryOpeningCostSubmit,
             InventoryOpeningCostApprove,
             InventoryOpeningStockApprove,
+            InventoryCustomerGoodsReceiptRecord,
+            InventoryCustomerGoodsReceiptReverse,
             InventoryAverageCostRead,
             LogisticsLoadingInstructionsCreate,
             LogisticsLoadingInstructionsRead,
@@ -2398,6 +2415,8 @@ public static class ErpPermissions
             InventoryOpeningCostSubmit,
             InventoryOpeningCostApprove,
             InventoryOpeningStockApprove,
+            InventoryCustomerGoodsReceiptRecord,
+            InventoryCustomerGoodsReceiptReverse,
             InventoryAverageCostRead,
             LogisticsLoadingInstructionsCreate,
             LogisticsLoadingInstructionsRead,

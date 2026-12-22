@@ -90,6 +90,7 @@ public static partial class InventoryEndpoints
         MapLabelTraceEndpoints(endpoints);
         MapInventoryLabelPdfEndpoint(endpoints);
         endpoints.MapInventoryReferenceEndpoints();
+        MapCustomerGoodsReceiptEndpoints(endpoints);
         MapPhysicalAllocationEndpoints(group);
         MapOpeningCountEndpoints(group);
         MapLabelTransformationEndpoint(endpoints);

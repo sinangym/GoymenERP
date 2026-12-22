@@ -168,7 +168,7 @@ internal sealed class InventoryMovementTimelineService(
                 || kind == StockMovementKind.Scrap && direction != StockDirection.Out
                 || kind == StockMovementKind.TransferReceiptShortage && direction != StockDirection.Out
                 || kind == StockMovementKind.SupplierReturnExit && direction != StockDirection.Out
-                || kind == StockMovementKind.ManufacturingOutputReversal
+                || kind is StockMovementKind.ManufacturingOutputReversal or StockMovementKind.CustomerGoodsReceiptReversal
                     && (direction != StockDirection.Out || block == BlockState.Blocked))
             {
                 return false;
@@ -179,7 +179,8 @@ internal sealed class InventoryMovementTimelineService(
                 movement.Lines.Select(line => line.Sequence).Order())
             || ((kind is StockMovementKind.Scrap or StockMovementKind.CountAdjustment
                     or StockMovementKind.ManufacturingOutputReversal or StockMovementKind.TransferReceiptShortage
-                    or StockMovementKind.TransferReceiptOverage or StockMovementKind.SupplierReturnExit)
+                    or StockMovementKind.TransferReceiptOverage or StockMovementKind.SupplierReturnExit
+                    or StockMovementKind.CustomerGoodsReceiptReversal)
                 && movement.Lines.Count != 1)
             || (kind == StockMovementKind.TransferTransitLoss && movement.Lines.Count % 2 != 0))
         {
