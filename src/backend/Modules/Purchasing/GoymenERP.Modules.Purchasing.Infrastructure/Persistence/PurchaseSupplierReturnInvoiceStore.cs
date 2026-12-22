@@ -225,7 +225,8 @@ public sealed class PurchaseSupplierReturnInvoiceStore(PurchasingDbContext dbCon
     private async Task PriceAsync(PurchaseIncomingInvoiceSnapshot original, PurchaseSupplierReturnInvoice invoice, CancellationToken token)
     {
         var lines = await CalculateAsync(original, invoice, token);
-        var review = lines.SelectMany(line => line.Priced.Calculated.Review).ToList();
+        // The calculator names the original line; the document holds its own line for review.
+        var review = lines.SelectMany(line => line.Priced.Calculated.Review.Select(item => item with { LineId = line.Line.Id })).ToList();
         if (review.Count != 0) invoice.HoldForReview(invoice.Version, review);
         else invoice.SetAmounts(invoice.Version, lines.Select(line => new PurchaseSupplierReturnInvoiceLineAmounts(line.Line.Id,
             line.Priced.Basis, line.Priced.Calculated.Amounts, line.Priced.Calculated.FunctionalAmounts)));

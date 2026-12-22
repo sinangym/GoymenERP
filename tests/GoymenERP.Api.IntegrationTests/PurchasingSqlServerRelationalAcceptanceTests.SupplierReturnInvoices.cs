@@ -185,7 +185,8 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
             [new(returned.ReturnId, returned.ReturnLineId, 0.32m, 0.32m)]), "quantity-return")).Invoice!;
         Assert.Null(created.LineAmounts);
         Assert.Equal([32_000m, 35_000m], created.Review!.Select(item => item.Calculated));
-        Assert.All(created.Review!, item => Assert.Equal(PurchaseSupplierReturnInvoiceReviewReasons.QuantityReturnPriceUndecided, item.Reason));
+        Assert.All(created.Review!, item => Assert.Equal((PurchaseSupplierReturnInvoiceReviewReasons.QuantityReturnPriceUndecided, created.Lines[0].Id),
+            (item.Reason, item.LineId)));
         Assert.Equal(42_000m, (await PendingAsync(run, original.Id)).PendingPayable); // The draft in review holds the same amount, once.
 
         await OrderPriceAsync(100_000m); // Equal prices: nothing is open any more.
