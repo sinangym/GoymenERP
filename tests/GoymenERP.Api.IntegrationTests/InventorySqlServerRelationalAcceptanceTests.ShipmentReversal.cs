@@ -24,7 +24,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             Guid.NewGuid(), At.AddHours(3));
         var metadata = Metadata(run);
         var labelId = shipment.Request.LabelId;
-        Assert.Equal(90m, await LabelKgAsync(run, labelId));
+        Assert.Equal(90m, await ReversalLabelKgAsync(run, labelId));
 
         var result = await ReverseShipmentAsync(run, request, metadata);
         var replay = await ReverseShipmentAsync(run, request with { OccurredAtUtc = At.AddHours(4) }, metadata);
@@ -34,7 +34,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         Assert.False(result.IsReplay);
         Assert.Equal(result with { IsReplay = true }, replay);
         Assert.Equal((409, InventoryDefiniteShipmentReversalCodesV1.AlreadyReversed), (again.Status, again.Code));
-        Assert.Equal(100m, await LabelKgAsync(run, labelId));
+        Assert.Equal(100m, await ReversalLabelKgAsync(run, labelId));
         await using var reads = run.Context(CompanyA);
         var allocation = await reads.Allocations.AsNoTracking().SingleAsync(row => row.Id == shipment.Request.AllocationId);
         Assert.Equal((10m, 10m, 1), (allocation.AllocatedKg, allocation.RemainingKg, allocation.Status));
@@ -71,7 +71,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         var moved = await Assert.ThrowsAsync<InventoryDefiniteShipmentReversalException>(() =>
             ReverseShipmentAsync(run, request, Metadata(run)));
         Assert.Equal((409, InventoryDefiniteShipmentReversalCodesV1.StockMoved), (moved.Status, moved.Code));
-        Assert.Equal(89m, await LabelKgAsync(run, shipment.Request.LabelId));
+        Assert.Equal(89m, await ReversalLabelKgAsync(run, shipment.Request.LabelId));
     }
 
     [SqlServerFact]
@@ -89,7 +89,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         Assert.Equal(52631, refused.Number);
     }
 
-    private static async Task<decimal> LabelKgAsync(Run run, Guid labelId)
+    private static async Task<decimal> ReversalLabelKgAsync(Run run, Guid labelId)
     {
         await using var reads = run.Context(CompanyA);
         return await reads.Balances.AsNoTracking().Where(row => row.LabelId == labelId).SumAsync(row => row.QuantityKg);
