@@ -3031,7 +3031,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // Re-fingerprinted for tren-1 wave 3 (integration): the team slices combined; token counts checked by the guard (26545122… -> 557774c7…).
                 // Source candidate cf039b3eb: measured 557774c7 -> 4643316e; semantic K3 acceptance remains pending.
                         // tren-12 combined tree (AiAskService, #1388 AI-D78 egress gate wiring): re-fingerprinted with guard_fingerprint.py on the train head; the three .Find calls are unchanged in-memory catalog lookups (d2dc3e67 -> 29c9e674).
-                        "29c9e674cc86176764aaafa6ef2f2fbf1126eb009dff0b39c8017e1eaeee6c7e",
+                        // tren-13 (#1465 AI-D87, 507943f1: the planner's tool list is filtered by the user's company-wide permissions;
+                        // RevalidatePermissionScopeAsync only): the three .Find calls are unchanged AiToolCatalog dictionary lookups (29c9e674 -> b1612c8f).
+                        "b1612c8f09d03d930e5115fbe3665728b6956245867edf8892e64bb6700c671b",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             [".Find"] = 3 // All three are in-memory tool catalog lookups, never DbSet.Find.
