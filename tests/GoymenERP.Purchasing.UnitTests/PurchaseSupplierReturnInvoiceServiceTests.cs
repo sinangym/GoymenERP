@@ -124,6 +124,19 @@ public sealed partial class PurchaseSupplierReturnInvoiceTests
     }
 
     [Fact]
+    public async Task A_shape_refusal_that_Finance_gives_before_it_looks_for_an_acceptance_does_not_open_another_choice()
+    {
+        var world = new ServiceWorld(Approved());
+        var id = world.Store.Current.Id;
+        const string reason = PurchaseSupplierReturnFinanceAnswerV1.InstallmentRefusalPrefix + "invalid";
+        world.Finance.Answer = new(PurchaseInvoiceFinanceAdmissionOutcomeV1.Refused, reason);
+        var refused = await world.Service().FinalizeAsync(id, new("3", Printed(), [new(Guid.NewGuid(), "96000.00")]), Meta("finish"));
+        Assert.Equal(("FinancePending", "4", "refused", reason, null),
+            (refused.Invoice.Status, refused.Invoice.Version, refused.FinanceOutcome, refused.FinanceReason, refused.Invoice.AllocationsRefusedReason));
+        Assert.Null(Assert.Single(world.Store.Current.InstallmentChoices!).RefusalReason);
+    }
+
+    [Fact]
     public async Task An_acceptance_written_after_a_refusal_of_the_same_choice_hides_the_refusal_and_keeps_it_in_the_history()
     {
         var world = new ServiceWorld(Approved());

@@ -120,9 +120,7 @@ public sealed record PurchaseSupplierReturnFinanceOfferV1(Guid CompanyId, string
 /// <summary><see cref="Reason"/> of a refusal is Finance's own first issue code.</summary>
 public sealed record PurchaseSupplierReturnFinanceAnswerV1(PurchaseInvoiceFinanceAdmissionOutcomeV1 Outcome, string Reason)
 {
-    /// <summary>The one place these Finance codes are named here; a contract test holds them to Finance's own constants.
-    /// Finance looks for an earlier acceptance of the document before it judges the installments, so a refusal with one of these
-    /// codes also proves that the document was not accepted. No other refusal opens the choice.</summary>
+    /// <summary>The one place these Finance codes are named here; a contract test holds them to Finance's own constants.</summary>
     public const string InstallmentRefusalPrefix = "finance_customer_return_allocation_";
 
     /// <summary>Finance already accepted this document with other content; nothing new can be accepted for it.</summary>
@@ -131,9 +129,15 @@ public sealed record PurchaseSupplierReturnFinanceAnswerV1(PurchaseInvoiceFinanc
     /// <summary>Reported, never silent: Finance had accepted an earlier installment choice of the document, not the latest one.</summary>
     public const string EarlierInstallmentsAccepted = "purchasing_supplier_return_invoice_earlier_installments_accepted";
 
+    /// <summary>Finance's judgements of the installment plan. It looks for an earlier acceptance of the document before it judges the
+    /// plan, so each of these also proves that the document was not accepted. Its shape refusal (<c>…allocation_invalid</c>) comes
+    /// before that look and proves nothing; a stored choice has already passed the same shape rules. No other refusal opens the choice.</summary>
+    private static readonly string[] InstallmentPlanRefusals = [.. new[] { "required", "not_applicable", "item_unknown", "exceeds_open_amount", "total_mismatch" }
+        .Select(code => InstallmentRefusalPrefix + code)];
+
     [JsonIgnore]
     public bool RefusesInstallments => Outcome == PurchaseInvoiceFinanceAdmissionOutcomeV1.Refused
-        && Reason is not null && Reason.StartsWith(InstallmentRefusalPrefix, StringComparison.Ordinal);
+        && InstallmentPlanRefusals.Contains(Reason, StringComparer.Ordinal);
 
     public static PurchaseSupplierReturnFinanceAnswerV1 Unavailable { get; } =
         new(PurchaseInvoiceFinanceAdmissionOutcomeV1.Unavailable, "finance_admission_unavailable");

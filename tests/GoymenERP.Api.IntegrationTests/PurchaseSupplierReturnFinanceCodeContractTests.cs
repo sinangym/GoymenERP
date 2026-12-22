@@ -17,19 +17,15 @@ public sealed class PurchaseSupplierReturnFinanceCodeContractTests
         .Select(field => (string)field.GetRawConstantValue()!).ToArray();
 
     [Fact]
-    public void Exactly_Finances_installment_refusals_open_another_choice()
+    public void Exactly_Finances_judgements_of_the_installment_plan_open_another_choice()
     {
+        // The shape refusal comes before Finance looks for an earlier acceptance, so it is no proof that there is none.
+        Assert.Equal(PurchaseSupplierReturnFinanceAnswerV1.InstallmentRefusalPrefix + "invalid", FinanceInvoiceAcceptanceService.AllocationInvalidCode);
         var opening = FinanceCodes.Where(code => new PurchaseSupplierReturnFinanceAnswerV1(PurchaseInvoiceFinanceAdmissionOutcomeV1.Refused, code).RefusesInstallments);
 
-        Assert.Equal(
-        [
-            "finance_customer_return_allocation_exceeds_open_amount",
-            "finance_customer_return_allocation_invalid",
-            "finance_customer_return_allocation_item_unknown",
-            "finance_customer_return_allocation_not_applicable",
-            "finance_customer_return_allocation_required",
-            "finance_customer_return_allocation_total_mismatch",
-        ], opening.Order(StringComparer.Ordinal));
+        Assert.Equal(FinanceCodes.Where(code => code.StartsWith(PurchaseSupplierReturnFinanceAnswerV1.InstallmentRefusalPrefix, StringComparison.Ordinal)
+            && code != FinanceInvoiceAcceptanceService.AllocationInvalidCode).Order(StringComparer.Ordinal), opening.Order(StringComparer.Ordinal));
+        Assert.Equal(5, opening.Count());
     }
 
     [Fact]

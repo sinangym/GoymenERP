@@ -48,6 +48,25 @@ public sealed class PurchaseSupplierReturnInvoiceCalculatorTests
     }
 
     [Fact]
+    public void Whichever_return_comes_last_takes_the_odd_kurus_and_the_line_closes_exactly()
+    {
+        // 316,12 on three equal shares: two of 105,37 and one of 105,38, in the order in which the documents count.
+        var line = Line(3m, new(316.12m, 0m, 0m));
+        var priors = new List<PurchaseSupplierReturnInvoicePrior>();
+        foreach (var expected in new[] { 105.37m, 105.37m, 105.38m })
+        {
+            var result = Calculate(line, 1m, [.. priors]);
+            Assert.Equal((0, expected), (result.Review.Count, result.Amounts.Net));
+            priors.Insert(0, Prior(1m, result)); // The order in which the earlier ones are read changes nothing.
+        }
+
+        Assert.Equal(316.12m, priors.Sum(prior => prior.Amounts.Net));
+        // Two shares on the first document leave the same remainder for the last one.
+        var pair = Calculate(line, 2m);
+        Assert.Equal((210.75m, 105.37m), (pair.Amounts.Net, Calculate(line, 1m, Prior(2m, pair)).Amounts.Net));
+    }
+
+    [Fact]
     public void Five_kurus_of_VAT_on_seven_pieces_is_caught_at_the_sixth_return()
     {
         var line = Line(7m, new(700m, 0.05m, 0m));
