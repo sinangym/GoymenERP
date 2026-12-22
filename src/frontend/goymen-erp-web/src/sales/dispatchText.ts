@@ -73,6 +73,7 @@ export const DISPATCH_TEXT = {
     rateUnresolved: (shipmentDate: string) => `${shipmentDate} sevk gününden önceki iş günü TCMB kuru — kur kaydı henüz yok`,
     rateResolved: (bulletinDate: string, rate: string) => `${rate} (${bulletinDate} TCMB)`,
     dueDate: 'Vade tarihi',
+    firstInstallment: (count: number) => `İlk taksit (${count} taksit)`,
     dueDateMissing: 'Vade eksik — siparişte vade bilgisi yok; bu grup faturalanamaz.',
     invoiceType: 'Fatura tipi',
     sourceMissing: 'Kaynak yok',
