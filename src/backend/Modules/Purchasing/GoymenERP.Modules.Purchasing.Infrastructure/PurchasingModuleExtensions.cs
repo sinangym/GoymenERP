@@ -91,6 +91,7 @@ public static class PurchasingModuleExtensions
         services.TryAddSingleton(new PurchasingServiceBindings());
         services.AddScoped<PurchasingService>(CreatePurchasingService);
         services.AddScoped<IPurchasingService>(provider => provider.GetRequiredService<PurchasingService>());
+        services.AddScoped<IPurchaseRequestSourcingServiceV1>(provider => provider.GetRequiredService<PurchasingService>());
         services.AddScoped<IPurchaseMixedOrderMembershipServiceV1>(provider => provider.GetRequiredService<PurchasingService>());
         services.AddScoped<IPurchaseMixedOrderApprovalPreviewV1>(provider => provider.GetRequiredService<PurchasingService>());
         services.AddScoped<IPurchaseMixedServicePriceRevisionServiceV1>(provider => provider.GetRequiredService<PurchasingService>());

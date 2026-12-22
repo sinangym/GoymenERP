@@ -980,6 +980,7 @@ public static class PurchasingApiV1
 {
     public const string RequestsPath = "/api/v1/purchasing/requests";
     public const string RequestDetailPath = "/api/v1/purchasing/requests/{id}";
+    public const string RequestSourcingPath = "/api/v1/purchasing/requests/{id}/sourcing";
     public const string RequestSubmissionPath = "/api/v1/purchasing/requests/{id}/submission";
     public const string RequestApprovalPath = "/api/v1/purchasing/requests/{id}/approval";
     public const string RequestRejectionPath = "/api/v1/purchasing/requests/{id}/rejection";
