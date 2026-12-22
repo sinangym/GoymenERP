@@ -215,3 +215,11 @@ are not touched by it.
 - Desteklenmiyor (açık ret): kesinleşip resmen iptal edilmiş faturadaki sevk, kantar farkı kaydı olan sevk, plan üstü kullanan sevk, teslim kaydı olan sevk.
 - P1: kesin sevk, Satış kaynağı ve stok okunmadan önce `goymen:sales-order-line:{id}` kilidini alır; alınamazsa 409 `sales_order_line_busy`, anahtar altında kayıt yok.
 - Migration `AddShipmentCancellation`: Down, iptal kaydı ya da iptal edilmiş pay varken `THROW 52632`.
+
+## Kantar farkı toleransı (SAT-D16, SAT-D319)
+
+Kilogram satırında yükleme, talimatı ve sipariş satırının birikimli miktarını Ayarlar teslim toleransının **onay eşiğinden az** (başlangıç %2) aşarsa plan üstü onayı istenmez; fazla miktar satırda `ToleratedWeighingExcess` olarak tutulur ve uyarı eşiğinden (%1) itibaren denetim kaydına uyarı yazılır (uyarı şimdilik yalnız talimat ölçüsüne bakar). Eşik ve üstü bugünkü onay yolundadır. Onaylı istisnası olan satırda, adet satırında ve fason teslimde tolerans yoktur. Sipariş birikimi aşımı onayla da geçilmez (bugünkü üst sınır davranışı). Sevkte Envanter, fazlayı yalnız aynı etiketin aynı konumdaki serbest kg'ından alır.
+
+**SAT-D319 dilimi eksik:** serbest kg yetmezse sevk `inventory_definite_shipment_weighing_stock_short` ile durur ve hiçbir şey yazılmaz. Karardaki "kantar farkı" stok girişi (%0,5 altı kendiliğinden, %0,5 ve üstü Satış Müdürü onayı) henüz yazılmadı.
+
+Göç `AddToleratedWeighingExcess`: bir satırda tolere edilmiş fazla varken `Down` **THROW 52657** ile durur (forward fix).
