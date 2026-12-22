@@ -989,7 +989,7 @@ copied as stored (nothing is recomputed, re-rounded or split from the document t
 
 | Field | Meaning |
 |---|---|
-| `lines[]` | One entry per return line, ordered by `lineNo`: `lineNo`, `itemType`, `buyerSituation` (both as frozen on the original invoice line, same names as the invoice event; null = unknown; an export is `buyerSituation` `ExportRegistered`), `vatPercent`, `net`, `vat`, `withholding`, `lineTotal`, `drift`, `functionalNet`, `functionalVat`, `functionalWithholding`, `functionalLineTotal`, `functionalDrift`. The `functional*` values are the TL ones of a foreign-currency return, null for TL. |
+| `lines[]` | One entry per return line, ordered by `lineNo`: `lineNo`, `itemType`, `buyerSituation` (both as frozen on the original invoice line, same names as the invoice event; null = unknown; `ExportRegistered` is an export-registered (ihraç kayıtlı) domestic sale, not an export — no recorded field states an export), `vatPercent`, `net`, `vat`, `withholding`, `lineTotal`, `drift`, `functionalNet`, `functionalVat`, `functionalWithholding`, `functionalLineTotal`, `functionalDrift`. The `functional*` values are the TL ones of a foreign-currency return, null for TL. |
 | `drift`, `functionalDrift` | `lineTotal − (net + vat − withholding)`: the kuruş difference of the proportioned line total. Shown, never corrected. |
 | Sums | Each line amount summed over `lines` equals the document field of the same name. |
 | Older rows | A row written before these fields has no `lines`: the consumer reads that as "lines unknown", never as an empty list or zero amounts. |

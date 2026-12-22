@@ -126,7 +126,7 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
             ("@id", fixture.LabelId)));
 
         var protectedRows = await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(guard));
-        Assert.Equal(52633, protectedRows.Number);
+        Assert.Equal(52650, protectedRows.Number);
     }
 
     [SqlServerFact]

@@ -193,3 +193,14 @@ Down first refuses with **THROW 52052** while any piece-line kg exists (forward 
 EF Core 10.0.8 generated `20261127091944_AddCustomerReturnWeighing` adds seven nullable measured facts on the company-scoped return and a filtered company/weighing identity index. Historical rows stay null; Up is DDL only, without a conversion or backfill. The existing weighbridge calculator supplies net kilograms from the two manual weighings; only Piece returns use this new command. A weighing appends once and advances Pending v1 to Pending v2 in the same owned transaction as its command receipt and audit. A measured decision advances v2 to v3; the existing unweighed kilogram decision stays v1 to v2. Inventory receives actual kilograms and pieces together.
 
 Down first refuses with **THROW 52353** while any weighing fact or weighing-command receipt remains (forward fix), before any constraint, column or index is removed. Unweighed history can roll back. Reserved 52352 is unused because Up has no data preflight or rewrite. SQL regression sources cover the guard, immutable facts and native rollback; actual SQL and full cross-owner end-to-end acceptance remain separate and pending.
+
+## KIM-D66 — pieces of a kg-priced line
+
+A kg line whose allocation is tracked in pieces also records the shipped and the returned pieces (`pieceCount`); the commercial
+quantity and the invoice stay in kg, and no count is ever derived from kg. The rule follows the allocation / shipment, not the units
+of the product card: stock without piece tracking ships and returns as before. `20261222133217_AddKilogramLineShipmentPieceCount`
+adds nullable `PieceCount` to `LoadingShares`, `DispatchNoteLines` and `CustomerReturns`; Down first refuses with **THROW 52650**
+while any count exists (forward fix).
+
+Known limit: the subcontract (fason) delivery path sends no piece count, so Inventory refuses the delivery of a subcontract
+product whose label is tracked in pieces (read from the source; no test drives it).
