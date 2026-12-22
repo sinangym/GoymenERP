@@ -1232,7 +1232,7 @@ describe('fact forms', () => {
     await fillFact(user)
     await user.click(screen.getByRole('button', { name: 'Kaydet' }))
 
-    expect(await screen.findByText('Ana ruloda istenen kütle kadar serbest fiziksel stok yok.')).toBeTruthy()
+    expect(await screen.findByText('Ana ruloda istenen kadar serbest stok yok. Kütle yetiyorsa satışa ayrılan adet, geriye kalacak adetten fazladır.')).toBeTruthy()
     expect(screen.queryByText(/fiziksel stok sıfırın altına düşürülemez/)).toBeNull()
   })
 
