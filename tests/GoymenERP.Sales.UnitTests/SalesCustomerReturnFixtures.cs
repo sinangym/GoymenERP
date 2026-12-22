@@ -23,7 +23,7 @@ internal static class SalesCustomerReturnFixtures
 
     /// <summary>One stored invoice line: quantity, the invoice-currency net/VAT/withholding and optionally the stored TL ones.</summary>
     public sealed record StoredLine(decimal Quantity, decimal Net, decimal Vat, decimal Withholding, decimal NetUnitPrice = 1m,
-        decimal VatPercent = 20m, decimal? WithholdingShare = null, Guid? ShipmentId = null, (decimal Net, decimal Vat, decimal Withholding)? Tl = null, string ItemType = "Steel");
+        decimal VatPercent = 20m, decimal? WithholdingShare = null, Guid? ShipmentId = null, (decimal Net, decimal Vat, decimal Withholding)? Tl = null, string ItemType = "Steel", string? ExemptionCode = null);
 
     public static Money M(decimal amount, Guid? currency = null) => Money.Of(amount, currency ?? Try, 2);
 
@@ -48,7 +48,7 @@ internal static class SalesCustomerReturnFixtures
                 Guid.Parse($"cccccccc-cccc-4ccc-8ccc-{index + 1:D12}"), $"IRS-SENTETIK-{index + 1}", 1, Day,
                 Guid.Parse("dddddddd-dddd-4ddd-8ddd-dddddddddddd"), Guid.Parse($"eeeeeeee-eeee-4eee-8eee-{index + 1:D12}"), 0, Product, Kg,
                 line.Quantity, line.Quantity.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                new CommercialDraftFields("1", Kg, null), tax with { ItemType = line.ItemType });
+                new CommercialDraftFields("1", Kg, null), tax with { ItemType = line.ItemType, ExemptionCode = line.ExemptionCode });
             var amounts = SalesInvoiceCalculator.Set(M(line.Net, currency), M(line.Vat, currency), M(line.Withholding, currency));
             SalesInvoiceFunctionalLine? functional = line.Tl is { } tl
                 ? new SalesInvoiceFunctionalLine(SalesInvoiceCalculator.Set(M(tl.Net), M(tl.Vat), M(tl.Withholding)), [], false)

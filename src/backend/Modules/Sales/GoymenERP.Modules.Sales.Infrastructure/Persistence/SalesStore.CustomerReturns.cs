@@ -464,6 +464,7 @@ public sealed partial class SalesStore : ISalesCustomerReturnStore
                 line.LineNo,
                 originalTax.GetValueOrDefault(line.OriginalInvoiceLineId)?.ItemType,
                 originalTax.GetValueOrDefault(line.OriginalInvoiceLineId)?.BuyerSituation,
+                originalTax.GetValueOrDefault(line.OriginalInvoiceLineId)?.ExemptionCode,
                 line.VatPercent,
                 net = line.Amounts.Net.Amount,
                 vat = line.Amounts.Vat.Amount,
