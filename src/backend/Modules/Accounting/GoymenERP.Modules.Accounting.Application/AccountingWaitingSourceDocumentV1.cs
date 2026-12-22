@@ -37,7 +37,7 @@ public static class AccountingWaitingSourceDocumentV1
 public interface IAccountingWaitingSourceDocumentReadV1
 {
     /// <summary>The frozen content; null when the document is not waiting or holds none.</summary>
-    Task<string?> FindAsync(Guid sourceDocumentId, CancellationToken cancellationToken = default);
+    Task<string?> ReadHeldRequestAsync(Guid sourceDocumentId, CancellationToken cancellationToken = default);
 
     /// <summary>The waiting documents, oldest first.</summary>
     Task<IReadOnlyList<Guid>> ListAsync(CancellationToken cancellationToken = default);
@@ -64,7 +64,7 @@ public sealed class AccountingWaitingSourceDocumentRetryServiceV1(
         }
 
         var request = AccountingWaitingSourceDocumentV1.Thaw(
-            await waiting.FindAsync(sourceDocumentId, cancellationToken), company, sourceDocumentId);
+            await waiting.ReadHeldRequestAsync(sourceDocumentId, cancellationToken), company, sourceDocumentId);
         if (!await AllowedAsync(company, actor, cancellationToken))
         {
             return Denied;

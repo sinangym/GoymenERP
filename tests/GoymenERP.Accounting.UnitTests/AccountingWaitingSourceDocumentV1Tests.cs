@@ -108,7 +108,7 @@ public sealed class AccountingWaitingSourceDocumentV1Tests
 
         public bool CanAccessCompany(Guid companyId) => companyId == Company;
 
-        public Task<string?> FindAsync(Guid sourceDocumentId, CancellationToken cancellationToken = default) =>
+        public Task<string?> ReadHeldRequestAsync(Guid sourceDocumentId, CancellationToken cancellationToken = default) =>
             Task.FromResult(stored.GetValueOrDefault(sourceDocumentId));
 
         public Task<IReadOnlyList<Guid>> ListAsync(CancellationToken cancellationToken = default) =>
