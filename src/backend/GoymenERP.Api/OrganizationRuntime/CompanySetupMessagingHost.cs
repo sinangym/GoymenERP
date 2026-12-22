@@ -1,3 +1,4 @@
+using GoymenERP.Api.WorkRuntime;
 using GoymenERP.BuildingBlocks.Messaging;
 using GoymenERP.Modules.Identity.Infrastructure.Persistence;
 using GoymenERP.Modules.Identity.Infrastructure.Services;
@@ -15,6 +16,7 @@ internal static class CompanySetupMessagingHost
             new WorkOutboxEventTypeV1(OrganizationCompanyOpenedV1.EventType, 1));
         services.AddWorkOutboxEventSource<IdentityCompanySetupOutboxSource>(IdentityCompanyFirstAdminAssignedV1.SourceName,
             new WorkOutboxEventTypeV1(IdentityCompanyFirstAdminAssignedV1.EventType, 1));
+        services.AddIdentityOutboxEventsWithoutConsumer();
         services.AddWorkInboxConsumer<IdentityCompanySetupService>(IdentityCompanySetupService.ConsumerName,
             new WorkInboxSubscriptionV1(OrganizationCompanyOpenedV1.SourceName, OrganizationCompanyOpenedV1.EventType, 1));
         services.AddWorkInboxConsumer<OrganizationCompanySetupInboxConsumer>(OrganizationCompanySetupInboxConsumer.ConsumerName,

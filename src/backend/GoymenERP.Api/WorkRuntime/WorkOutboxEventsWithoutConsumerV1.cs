@@ -14,7 +14,8 @@ internal static class WorkOutboxEventsWithoutConsumerV1
 {
     private const string Reason = "The contract leaves publication and consumers outside the writing command; no module asks for it.";
 
-    public static IServiceCollection AddWorkOutboxEventsWithoutConsumer(this IServiceCollection services)
+    /// <summary>Called where the Inventory source is registered.</summary>
+    public static IServiceCollection AddInventoryOutboxEventsWithoutConsumer(this IServiceCollection services)
     {
         foreach (var (eventType, version) in new[]
         {
@@ -30,7 +31,11 @@ internal static class WorkOutboxEventsWithoutConsumerV1
             services.AllowWorkOutboxEventWithoutConsumer(InventoryOutboxContractV1.SourceName, new WorkOutboxEventTypeV1(eventType, version), Reason);
         }
 
-        return services.AllowWorkOutboxEventWithoutConsumer(IdentityCompanyFirstAdminAssignedV1.SourceName,
-            new WorkOutboxEventTypeV1(IdentityPermissionChangedV1.EventType, IdentityPermissionChangedV1.SchemaVersion), Reason);
+        return services;
     }
+
+    /// <summary>Called where the Identity source is registered.</summary>
+    public static IServiceCollection AddIdentityOutboxEventsWithoutConsumer(this IServiceCollection services) =>
+        services.AllowWorkOutboxEventWithoutConsumer(IdentityCompanyFirstAdminAssignedV1.SourceName,
+            new WorkOutboxEventTypeV1(IdentityPermissionChangedV1.EventType, IdentityPermissionChangedV1.SchemaVersion), Reason);
 }
