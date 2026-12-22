@@ -12,6 +12,7 @@ using GoymenERP.Modules.Inventory.Application;
 using GoymenERP.Modules.Product.Application;
 using GoymenERP.Modules.Product.Application.Contracts;
 using GoymenERP.Modules.Purchasing.Application.Contracts;
+using GoymenERP.Modules.Purchasing.Domain.Invoices;
 using GoymenERP.Modules.Sales.Application.Contracts;
 using GoymenERP.Modules.Settings.Application.Contracts.V1;
 using Microsoft.Data.SqlClient;
@@ -169,6 +170,8 @@ public sealed partial class PurchasingGenuineProductReceiptJourneySqlServerRelat
                 "SELECT SUM([Quantity]) FROM [purchasing].[PurchaseAcceptanceShares] WHERE [AcceptanceId] IN (@id, @other)",
                 batch.Labels[0].AcceptanceId, batch.Labels[1].AcceptanceId));
 
+            await AssertInvoiceIsPricedByKilogramsAsync(factory, client, approver, supplier, counted, locationId);
+
             // A label older than the count (its stock row has none) is undone in kilograms alone, although the card now has the unit.
             await ExecuteAsync(databaseConnection, "UPDATE [inventory].[Balances] SET [PieceCount] = NULL WHERE [LabelId] = @id; "
                 + "UPDATE [inventory].[MovementLines] SET [PieceCount] = NULL WHERE [LabelId] = @id;", batch.Labels[0].LabelId);
@@ -242,7 +245,7 @@ public sealed partial class PurchasingGenuineProductReceiptJourneySqlServerRelat
     }
 
     private static async Task<(Guid OrderId, Guid LineId, string Version)> ApprovedKilogramOrderAsync(HttpClient client, HttpClient approver,
-        (Guid PartyId, Guid AccountId) supplier, (Guid Id, string Version) product, string quantity, string key)
+        (Guid PartyId, Guid AccountId) supplier, (Guid Id, string Version) product, string quantity, string key, string? kilogramPrice = null)
     {
         var effectiveOn = new DateOnly(2026, 10, 7);
         var requestLineId = Guid.NewGuid();
@@ -256,7 +259,8 @@ public sealed partial class PurchasingGenuineProductReceiptJourneySqlServerRelat
         var lineId = Guid.NewGuid();
         var order = await DetailAsync<PurchaseOrderResponse>(client, PurchasingApiV1.OrdersPath, new CreatePurchaseOrderRequest(supplier.PartyId,
             supplier.AccountId, request.Detail.Request.Id, effectiveOn,
-            [new(lineId, product.Id, product.Version, SettingsUnitIdentitiesV1.Kilogram, quantity, requestLineId)]), $"{key}-order-create");
+            [new(lineId, product.Id, product.Version, SettingsUnitIdentitiesV1.Kilogram, quantity, requestLineId,
+                kilogramPrice is null ? null : new(kilogramPrice))], kilogramPrice is null ? null : SettingsCurrencyIdentitiesV1.TurkishLira), $"{key}-order-create");
         order = await DetailAsync<PurchaseOrderResponse>(approver, $"{PurchasingApiV1.OrdersPath}/{order.Detail.Order.Id:D}/approval",
             new ApprovePurchaseOrderRequest(order.Detail.Order.Version), $"{key}-order-approve");
         return (order.Detail.Order.Id, lineId, order.Detail.Order.Version);
@@ -269,13 +273,60 @@ public sealed partial class PurchasingGenuineProductReceiptJourneySqlServerRelat
         return (await response.Content.ReadFromJsonAsync<T>())!;
     }
 
+    /// <summary>
+    /// The real supplier invoice of a counted receipt: 100 pieces, 2,400 kg at 42.50 TL. It is matched over HTTP by the real owner with a
+    /// zero tolerance, so any use of the pieces in the expected amount would leave a variance.
+    /// </summary>
+    private static async Task AssertInvoiceIsPricedByKilogramsAsync(SqlServerRelationalApiFactory factory, HttpClient client, HttpClient approver,
+        (Guid PartyId, Guid AccountId) supplier, (Guid Id, string Version) product, Guid locationId)
+    {
+        await ExecuteAsync(factory.DatabaseConnectionString, "INSERT INTO [settings].[PurchaseInvoiceVariancePolicies] ([CompanyId],[Version],[PolicyId],[AmountTolerance],[RateTolerance],[PublishedBy],[PublishedAtUtc],[Reason]) "
+            + "VALUES (@id, 1, NEWID(), 0, 0, N'SENTETIK', SYSUTCDATETIME(), N'SENTETIK');", CompanyA);
+        var order = await ApprovedKilogramOrderAsync(client, approver, supplier, product, "2400", "invoiced", "42.5");
+        var receipt = Receipt(order.Version, product.Version, locationId, "2400", "SENTETIK-BORU-FATURA", 100);
+        using (var received = await SendCommandAsync(client, HttpMethod.Post,
+                   $"/api/v1/purchasing/orders/{order.OrderId:D}/lines/{order.LineId:D}/goods-receipts", receipt, "invoiced-receipt"))
+            Assert.True(received.StatusCode == HttpStatusCode.Created, await received.Content.ReadAsStringAsync());
+        Assert.Equal((2400m, 100), await StockAsync(factory.DatabaseConnectionString, receipt.LabelId));
+
+        // The e-invoice file is a boundary of this journey; its recorded facts are what the import writes.
+        Guid invoiceId = Guid.NewGuid(), lineId = Guid.NewGuid();
+        var amounts = new PurchaseInvoiceAmounts(102000m, 20400m, 0m);
+        var day = new DateOnly(2026, 10, 8);
+        var invoice = PurchaseIncomingInvoice.Record(invoiceId, CompanyA, supplier.PartyId, supplier.AccountId, SettingsCurrencyIdentitiesV1.TurkishLira,
+            SettingsCurrencyIdentitiesV1.TurkishLira, 2, 2, null, new(Guid.NewGuid(), 1, new string('a', 64), "SENTETIK-PIECES-1", Guid.NewGuid(), day), amounts, null,
+            [new(lineId, 1, product.Id, SettingsUnitIdentitiesV1.Kilogram, 2400m, "material", "resale", 20m, amounts, null)],
+            [new(Guid.NewGuid(), Guid.NewGuid(), 1, day.AddDays(30), amounts.Payable, null)], ActorId.ToString("D"), DateTimeOffset.UtcNow);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            scope.ServiceProvider.GetRequiredService<ICompanyContext>().Set(CompanyA);
+            await scope.ServiceProvider.GetRequiredService<IPurchasingIncomingInvoiceStoreV1>().RecordIncomingInvoiceAsync(invoice,
+                new(ActorId.ToString("D"), PurchaseIncomingInvoicePermissionNamesV1.Import, ["SENTETIK"], "SENTETIK-pieces-invoice", null, "pieces-invoice-record", "api"),
+                new string('b', 64), _ => Task.CompletedTask);
+        }
+
+        var path = $"{PurchaseIncomingInvoiceWireV1.Path}/{invoiceId:D}";
+        var matched = await DetailAsync<PurchaseIncomingInvoiceCommandResponseV1>(client, $"{path}/matching",
+            new PurchaseIncomingInvoiceMatchRequestV1("1", [new(lineId, order.OrderId, receipt.AcceptanceId, "2400")]), "invoiced-match");
+        foreach (var view in new[] { matched.Invoice, (await client.GetFromJsonAsync<PurchaseIncomingInvoiceViewV1>(path))! })
+        {
+            Assert.Equal((nameof(PurchaseIncomingInvoiceStatus.Matched), "102000.00", "20400.00", "122400.00"),
+                (view.Status, view.Amounts.Net, view.Amounts.Vat, view.Amounts.Payable));
+            Assert.Equal((SettingsUnitIdentitiesV1.Kilogram, "2400"), (Assert.Single(view.Lines).UnitId, view.Lines[0].Quantity));
+            Assert.Empty(view.Variances);
+        }
+        Assert.Equal((2400m, 100), await StockAsync(factory.DatabaseConnectionString, receipt.LabelId));
+    }
+
     private static async Task GrantDisposableReservationAuthorityAsync(SqlServerRelationalApiFactory factory)
     {
         await using var scope = factory.Services.CreateAsyncScope();
         var identity = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
         var roleId = Guid.NewGuid();
         var role = new RoleDefinition(roleId, $"PURCHASE-PIECES-{roleId:N}", "Disposable reservation actor; not a production grant", true);
-        role.AddPermission(ErpPermissions.InventoryPhysicalAllocationWrite);
+        foreach (var permission in new[] { ErpPermissions.InventoryPhysicalAllocationWrite, PurchasingPermissionManifestV1.OrdersPriceRead,
+                     PurchaseIncomingInvoicePermissionNamesV1.Read, PurchaseIncomingInvoicePermissionNamesV1.Match })
+            role.AddPermission(permission);
         var assignment = new RoleAssignment(Guid.NewGuid(), ActorId, roleId, CompanyA, DateTimeOffset.UtcNow.AddMinutes(-1), null, approvedByUserId: null);
         assignment.AddScope(AccessScopeType.Company, CompanyA);
         identity.Roles.Add(role);
