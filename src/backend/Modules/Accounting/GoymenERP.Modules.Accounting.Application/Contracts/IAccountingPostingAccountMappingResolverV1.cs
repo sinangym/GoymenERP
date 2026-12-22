@@ -74,4 +74,19 @@ public interface IAccountingPostingAccountMappingResolverV1
         bool? isExport = null,
         string? vatRateCode = null,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// AG-067: the same rule as <see cref="ResolveAsync"/>, asked only of the rows that name exactly <paramref name="linePurpose"/>. A
+    /// row that names no line purpose never answers, so a missing specific row is Unmapped, not a silent general account.
+    /// </summary>
+    Task<AccountingPostingAccountMappingResolutionV1> ResolveForLinePurposeAsync(
+        Guid companyId,
+        string purpose,
+        DateOnly businessDate,
+        string mappingKey,
+        string linePurpose,
+        string? itemType,
+        bool? isExport,
+        string? vatRateCode,
+        CancellationToken cancellationToken = default);
 }

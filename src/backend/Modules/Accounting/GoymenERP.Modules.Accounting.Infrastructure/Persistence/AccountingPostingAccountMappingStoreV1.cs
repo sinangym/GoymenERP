@@ -272,7 +272,7 @@ public sealed partial class AccountingPostingAccountMappingStoreV1(
         }
     }
 
-    public async Task<AccountingPostingAccountMappingResolutionV1> ResolveAsync(
+    public Task<AccountingPostingAccountMappingResolutionV1> ResolveAsync(
         Guid companyId,
         string purpose,
         DateOnly businessDate,
@@ -281,7 +281,37 @@ public sealed partial class AccountingPostingAccountMappingStoreV1(
         string? linePurpose = null,
         bool? isExport = null,
         string? vatRateCode = null,
+        CancellationToken cancellationToken = default) =>
+        ResolveCoreAsync(companyId, purpose, businessDate, mappingKey, itemType, linePurpose, isExport, vatRateCode,
+            onlyRowsNamingLinePurpose: false, cancellationToken);
+
+    public Task<AccountingPostingAccountMappingResolutionV1> ResolveForLinePurposeAsync(
+        Guid companyId,
+        string purpose,
+        DateOnly businessDate,
+        string mappingKey,
+        string linePurpose,
+        string? itemType,
+        bool? isExport,
+        string? vatRateCode,
         CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(linePurpose);
+        return ResolveCoreAsync(companyId, purpose, businessDate, mappingKey, itemType, linePurpose, isExport, vatRateCode,
+            onlyRowsNamingLinePurpose: true, cancellationToken);
+    }
+
+    private async Task<AccountingPostingAccountMappingResolutionV1> ResolveCoreAsync(
+        Guid companyId,
+        string purpose,
+        DateOnly businessDate,
+        string mappingKey,
+        string? itemType,
+        string? linePurpose,
+        bool? isExport,
+        string? vatRateCode,
+        bool onlyRowsNamingLinePurpose,
+        CancellationToken cancellationToken)
     {
         if (!companyContext.IsResolved || companyContext.CompanyId == Guid.Empty
             || companyId != companyContext.CompanyId)
@@ -321,7 +351,8 @@ public sealed partial class AccountingPostingAccountMappingStoreV1(
                 && candidate.Purpose == purpose && candidate.MappingKey == mappingKey)
             .ToListAsync(cancellationToken);
         var (kind, entry) = AccountingPostingAccountMappingMatcherV1.Match(
-            candidates.Select(Entry), purpose, mappingKey, itemType, linePurpose, isExport, vatRateCode);
+            candidates.Select(Entry).Where(row => !onlyRowsNamingLinePurpose || row.LinePurpose is not null),
+            purpose, mappingKey, itemType, linePurpose, isExport, vatRateCode);
         switch (kind)
         {
             case AccountingPostingAccountMappingMatchKindV1.Unmapped:

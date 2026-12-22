@@ -74,6 +74,8 @@ public sealed class AccountingInvoiceJournalHostTests
         Assert.Equal(ServiceLifetime.Scoped, authority.Lifetime);
         var consumer = Assert.Single(services, descriptor => descriptor.ServiceType == typeof(AccountingSalesInvoiceFinalizedInboxConsumer));
         Assert.Equal(ServiceLifetime.Scoped, consumer.Lifetime);
+        Assert.Equal(ServiceLifetime.Scoped, Assert.Single(services,
+            descriptor => descriptor.ServiceType == typeof(AccountingSalesReturnInvoiceFinalizedInboxConsumer)).Lifetime);
         var cancellation = Assert.Single(services, descriptor => descriptor.ServiceType == typeof(IAccountingSourceInvoiceCancellationAuthorityV1));
         Assert.Equal(typeof(AccountingInvoiceJournalCancellationAuthorityV1), cancellation.ImplementationType);
         Assert.Equal(ServiceLifetime.Scoped, cancellation.Lifetime);
@@ -94,6 +96,25 @@ public sealed class AccountingInvoiceJournalHostTests
             AccountingSourceDocumentKindsV1.SalesInvoice, SourceDocumentId, CancellationToken.None);
         Assert.Equal(AccountingSourceDocumentAuthorityAnswerV1.Unavailable, off);
         Assert.Equal(AccountingSourceDocumentAuthorityAnswerV1.Unavailable, swapped);
+    }
+
+    [Fact]
+    public async Task Customer_return_inbox_identity_is_allowed_only_for_its_own_kind_and_only_when_the_existing_switch_is_enabled()
+    {
+        const string actor = AccountingSalesReturnInvoiceFinalizedInboxV1.ActorId;
+        var allowed = await Authority("true").CheckAsync(CompanyA, actor,
+            AccountingSourceDocumentKindsV1.SalesReturnInvoice, SourceDocumentId, CancellationToken.None);
+        Assert.Equal(AccountingSourceDocumentAuthorityDecisionV1.Allowed, allowed.Decision);
+        Assert.Equal(AccountingSalesReturnInvoiceFinalizedInboxV1.AuditPermissionCode, allowed.PermissionCode);
+        Assert.Empty(allowed.RoleCodes);
+
+        Assert.Equal(AccountingSourceDocumentAuthorityAnswerV1.Unavailable, await Authority(null).CheckAsync(CompanyA, actor,
+            AccountingSourceDocumentKindsV1.SalesReturnInvoice, SourceDocumentId, CancellationToken.None));
+        Assert.Equal(AccountingSourceDocumentAuthorityAnswerV1.Unavailable, await Authority("true").CheckAsync(CompanyA, actor,
+            AccountingSourceDocumentKindsV1.SalesInvoice, SourceDocumentId, CancellationToken.None));
+        Assert.Equal(AccountingSourceDocumentAuthorityAnswerV1.Unavailable, await Authority("true").CheckAsync(CompanyA,
+            AccountingSalesInvoiceFinalizedInboxV1.ActorId, AccountingSourceDocumentKindsV1.SalesReturnInvoice, SourceDocumentId,
+            CancellationToken.None));
     }
 
     [Theory]

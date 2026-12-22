@@ -596,6 +596,10 @@ public sealed partial class AccountingSourceDocumentAdmissionV1Tests
                 : AccountingPostingAccountMappingResolutionV1.Mapped(
                     account, SplitVersions && mappingKey == VatOutputKey ? Version + 1 : Version));
         }
+
+        public Task<AccountingPostingAccountMappingResolutionV1> ResolveForLinePurposeAsync(Guid companyId, string purpose, DateOnly businessDate,
+            string mappingKey, string linePurpose, string? itemType, bool? isExport, string? vatRateCode,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException("Only a customer return asks this question.");
     }
 
     private sealed class SyntheticAuthority : IAccountingSourceDocumentAdmissionAuthorityV1

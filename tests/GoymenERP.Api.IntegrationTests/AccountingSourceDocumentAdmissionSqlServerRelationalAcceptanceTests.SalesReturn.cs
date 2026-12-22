@@ -1,0 +1,101 @@
+using System.Text.Json;
+using GoymenERP.BuildingBlocks.Messaging;
+using GoymenERP.BuildingBlocks.Multitenancy;
+using GoymenERP.Modules.Accounting.Application;
+using GoymenERP.Modules.Accounting.Application.Contracts;
+using GoymenERP.Modules.Accounting.Application.Inbox;
+
+namespace GoymenERP.Api.IntegrationTests;
+
+/// <summary>AG-067: a finalised customer return over the real admission store, mapping store and voucher approval (SENTETIK facts).</summary>
+public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelationalAcceptanceTests
+{
+    [SqlServerFact]
+    public async Task Customer_returns_get_one_mirrored_draft_each_on_return_accounts_and_leave_the_original_voucher_unchanged()
+    {
+        await using var run = await Run.StartAsync(withMapping: false);
+        await run.ConfigureMappingAsync(customerReturn: true);
+        var sale = await run.AdmitAsync(CompanyA, Request(CompanyA));
+        Assert.Equal(1440m, await Amount(run, sale, Receivable120, AccountingSourceDocumentSidesV1.Debit));
+        Assert.Equal(1200m, await Amount(run, sale, Revenue600, AccountingSourceDocumentSidesV1.Credit));
+        Assert.Equal(240m, await Amount(run, sale, VatOutput391, AccountingSourceDocumentSidesV1.Credit));
+
+        // Partial return, delivered twice at the same time and once more later: one draft of 100 + 20.
+        var partial = CustomerReturn(CompanyA, 1, 100m, 20m);
+        var racing = await Task.WhenAll(run.AdmitAsync(CompanyA, partial), run.AdmitAsync(CompanyA, partial));
+        Assert.All(racing, answer => Assert.NotEqual(AccountingSourceDocumentAdmissionOutcomeV1.Refused, answer.Outcome));
+        var admitted = await run.AdmitAsync(CompanyA, partial);
+        Assert.True(admitted.IsReplay);
+        Assert.Equal(120m, await Amount(run, admitted, Receivable120, AccountingSourceDocumentSidesV1.Credit));
+        Assert.Equal(100m, await Amount(run, admitted, Export601, AccountingSourceDocumentSidesV1.Debit));
+        Assert.Equal(20m, await Amount(run, admitted, VatInput191, AccountingSourceDocumentSidesV1.Debit));
+        Assert.Equal(new Counts(2, 2, 7, 2), await run.CountsAsync(CompanyA));
+
+        // The rest of the invoice and a foreign-currency return booked in TL at its own rate are documents of their own.
+        var rest = await run.AdmitAsync(CompanyA, CustomerReturn(CompanyA, 2, 1100m, 220m));
+        Assert.Equal(1320m, await Amount(run, rest, Receivable120, AccountingSourceDocumentSidesV1.Credit));
+        var foreign = await run.AdmitAsync(CompanyA, CustomerReturn(CompanyA, 3, 100m, 20m, rate: 40m));
+        Assert.Equal(4800m, await Amount(run, foreign, Receivable120, AccountingSourceDocumentSidesV1.Credit));
+        Assert.Equal(new Counts(4, 4, 13, 4), await run.CountsAsync(CompanyA));
+
+        // Another person's approval posts the return once and does not touch the original draft.
+        await OpenVoucherPeriod(run);
+        var posted = await ApproveVoucher(run, admitted.VoucherDraftId!.Value, _ => Task.CompletedTask);
+        Assert.Equal("Posted", posted.Status);
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM accounting.Journals WHERE CompanyId = @c", ("@c", CompanyA)));
+        Assert.Equal(120m, await run.ScalarAsync<decimal>(
+            "SELECT Credit FROM accounting.JournalLines WHERE CompanyId = @c AND AccountId = @a", ("@c", CompanyA), ("@a", Receivable120)));
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT Status FROM accounting.SourceDocumentVoucherDrafts WHERE CompanyId = @c AND Id = @i",
+            ("@c", CompanyA), ("@i", sale.VoucherDraftId!.Value)));
+        Assert.Equal(new Counts(0, 0, 0, 0), await run.CountsAsync(CompanyB));
+    }
+
+    [SqlServerFact]
+    public async Task A_customer_return_without_its_own_mapping_rows_waits_and_never_uses_the_general_sales_accounts()
+    {
+        await using var run = await Run.StartAsync(withMapping: true);
+
+        var waiting = await run.AdmitAsync(CompanyA, CustomerReturn(CompanyA, 1, 100m, 20m));
+
+        Assert.Equal(AccountingSourceDocumentAdmissionReasonsV1.MappingPending, waiting.Reason);
+        Assert.True(waiting.Retryable);
+        Assert.Equal(new Counts(1, 0, 0, 1), await run.CountsAsync(CompanyA));
+        Assert.Equal(new Counts(0, 0, 0, 0), await run.CountsAsync(CompanyB));
+    }
+
+    private static Task<decimal> Amount(Run run, AccountingSourceDocumentAdmissionAnswerV1 answer, Guid account, int side) =>
+        run.ScalarAsync<decimal>("SELECT SUM(Amount) FROM accounting.SourceDocumentVoucherDraftLines "
+            + "WHERE CompanyId = @c AND DraftId = @d AND AccountId = @a AND Side = @s",
+            ("@c", CompanyA), ("@d", answer.VoucherDraftId!.Value), ("@a", account), ("@s", side));
+
+    /// <summary>The admission offer the real consumer decodes from one Sales return event.</summary>
+    private static AccountingSourceDocumentAdmissionRequestV1 CustomerReturn(Guid companyId, int number, decimal net, decimal vat,
+        decimal? rate = null)
+    {
+        var context = new CompanyContext();
+        context.Set(companyId);
+        decimal? Functional(decimal value) => rate is { } factor ? value * factor : null;
+        var payload = JsonSerializer.Serialize(new
+        {
+            customerReturnId = Guid.Parse($"e0670000-0000-4000-8000-{number:D12}"), companyId, version = 1,
+            originalInvoiceId = Invoice, customerDocumentNo = $"SENTETIK-IADE-{number}", customerDocumentDate = DocumentDate,
+            partyId = Guid.Parse("e0420000-0000-4000-8000-000000000004"),
+            currencyId = Guid.Parse("e0420000-0000-4000-8000-000000000005"), rate,
+            net, vat, withholding = 0m, lineTotal = net + vat,
+            functionalNet = Functional(net), functionalVat = Functional(vat), functionalWithholding = Functional(0m),
+            functionalLineTotal = Functional(net + vat), finalizedBy = "e0420000-0000-4000-8000-000000000003",
+            lines = new[]
+            {
+                new
+                {
+                    lineNo = 1, vatPercent = 20m, net, vat, withholding = 0m, functionalNet = Functional(net),
+                    functionalVat = Functional(vat), functionalWithholding = Functional(0m),
+                },
+            },
+        });
+        return AccountingSalesReturnInvoiceFinalizedInboxConsumer.Read(new WorkInboxEventV1(
+            AccountingSalesReturnInvoiceFinalizedInboxV1.SourceName, Guid.NewGuid(), companyId,
+            AccountingSalesReturnInvoiceFinalizedInboxV1.EventType, AccountingSalesReturnInvoiceFinalizedInboxV1.Version, payload,
+            DateTimeOffset.UtcNow, "SENTETIK-ag-067", null), context);
+    }
+}

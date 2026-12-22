@@ -370,6 +370,16 @@ DRAFT voucher in Accounting's own tables. The port is `IAccountingSourceDocument
   role or grant is added.
 - The consumer is not registered with the dispatcher: Sales does not register its outbox as a Work source yet.
 
+### AG-067: customer return invoice
+
+- `sales.return-invoice.finalized.v1` becomes its own source document (`sales-return-invoice`), never a new version of the sales
+  invoice: one mirrored draft per return and version (credit receivable, debit revenue and VAT) at the return's own frozen amounts.
+- Only `sales-invoice` mapping rows that name line purpose `sales-return` answer a return. Without one it waits as
+  `mapping_pending`; it never falls back to the general sales accounts.
+- A return whose reported total differs from its own net + VAT - withholding waits as `return_total_difference_pending` and stays
+  retryable. No voucher is made and no account is chosen for the difference until its rule is decided.
+- The dispatcher subscription is not composed yet and the web client does not know this document kind yet.
+
 ### Not decided yet (FIN-S13)
 
 - NEEDS-SINAN: which permission or policy measures the system (inbox) admission; turning the switch on is a human gate.

@@ -97,12 +97,16 @@ public sealed class AccountingSourceDocumentAdmissionServiceV1(
         }
 
         var expectedVersion = prior?.Version ?? 0;
-        var plan = AccountingSourceDocumentVoucherPlanV1.Plan(request);
+        var plan = request.DocumentKind == AccountingSourceDocumentKindsV1.SalesReturnInvoice
+            ? AccountingSalesReturnVoucherPlanV1.Plan(request)
+            : AccountingSourceDocumentVoucherPlanV1.Plan(request);
         if (plan.RefusalReason is not null)
         {
             return await WriteAsync(request, keyHash, requestHash,
-                AccountingSourceDocumentAdmissionStatusV1.Refused, plan.RefusalReason, expectedVersion, null,
-                cancellationToken);
+                plan.RefusalReason == AccountingSourceDocumentAdmissionReasonsV1.ReturnTotalDifferencePending
+                    ? AccountingSourceDocumentAdmissionStatusV1.Waiting
+                    : AccountingSourceDocumentAdmissionStatusV1.Refused,
+                plan.RefusalReason, expectedVersion, null, cancellationToken);
         }
 
         var resolved = await ResolveAsync(request, plan, cancellationToken);
@@ -138,15 +142,22 @@ public sealed class AccountingSourceDocumentAdmissionServiceV1(
             return AccountingSourceDocumentAdmissionReasonsV1.RequestInvalid;
         }
 
-        if (request.DocumentKind is not (AccountingSourceDocumentKindsV1.SalesInvoice or AccountingSourceDocumentKindsV1.PurchaseInvoice))
+        var expectedKey = request.DocumentKind switch
+        {
+            AccountingSourceDocumentKindsV1.SalesInvoice =>
+                AccountingSourceDocumentKindsV1.SalesInvoiceKey(request.InvoiceId, request.FinalizedVersion),
+            AccountingSourceDocumentKindsV1.PurchaseInvoice =>
+                AccountingSourceDocumentKindsV1.PurchaseInvoiceKey(request.InvoiceId, request.FinalizedVersion),
+            AccountingSourceDocumentKindsV1.SalesReturnInvoice =>
+                AccountingSourceDocumentKindsV1.SalesReturnInvoiceKey(request.InvoiceId, request.FinalizedVersion),
+            _ => null,
+        };
+        if (expectedKey is null)
         {
             return AccountingSourceDocumentAdmissionReasonsV1.DocumentKindUnsupported;
         }
 
-        return string.Equals(request.IdempotencyKey,
-            request.DocumentKind == AccountingSourceDocumentKindsV1.PurchaseInvoice
-                ? AccountingSourceDocumentKindsV1.PurchaseInvoiceKey(request.InvoiceId, request.FinalizedVersion)
-                : AccountingSourceDocumentKindsV1.SalesInvoiceKey(request.InvoiceId, request.FinalizedVersion), StringComparison.Ordinal)
+        return string.Equals(request.IdempotencyKey, expectedKey, StringComparison.Ordinal)
             ? null
             : AccountingSourceDocumentAdmissionReasonsV1.IdempotencyKeyInvalid;
     }
@@ -221,11 +232,17 @@ public sealed class AccountingSourceDocumentAdmissionServiceV1(
             {
                 try
                 {
-                    resolution = await mappings.ResolveAsync(request.CompanyId,
-                        request.DocumentKind == AccountingSourceDocumentKindsV1.PurchaseInvoice
-                            ? AccountingPostingAccountMappingPurposesV1.PurchaseInvoice
-                            : AccountingPostingAccountMappingPurposesV1.SalesInvoice, request.DocumentDate, line.MappingKey,
-                        line.ItemType, line.LinePurpose, line.IsExport, line.VatRateCode, cancellationToken);
+                    // A return is answered only by a row that names the return; a general sales row never answers it.
+                    resolution = request.DocumentKind == AccountingSourceDocumentKindsV1.SalesReturnInvoice
+                        ? await mappings.ResolveForLinePurposeAsync(request.CompanyId,
+                            AccountingPostingAccountMappingPurposesV1.SalesInvoice, request.DocumentDate, line.MappingKey,
+                            AccountingSalesReturnVoucherPlanV1.LinePurpose, line.ItemType, line.IsExport, line.VatRateCode,
+                            cancellationToken)
+                        : await mappings.ResolveAsync(request.CompanyId,
+                            request.DocumentKind == AccountingSourceDocumentKindsV1.PurchaseInvoice
+                                ? AccountingPostingAccountMappingPurposesV1.PurchaseInvoice
+                                : AccountingPostingAccountMappingPurposesV1.SalesInvoice, request.DocumentDate, line.MappingKey,
+                            line.ItemType, line.LinePurpose, line.IsExport, line.VatRateCode, cancellationToken);
                 }
                 catch (AccountingStoreException)
                 {

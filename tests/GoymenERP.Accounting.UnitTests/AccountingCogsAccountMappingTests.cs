@@ -88,5 +88,8 @@ public sealed class AccountingCogsAccountMappingTests
             Assert.Null(itemType); Assert.Null(linePurpose); Assert.Null(isExport); Assert.Null(vatRateCode);
             AfterRead?.Invoke(); return Task.FromResult(Answer);
         }
+        public Task<AccountingPostingAccountMappingResolutionV1> ResolveForLinePurposeAsync(Guid companyId, string purpose, DateOnly businessDate,
+            string mappingKey, string linePurpose, string? itemType, bool? isExport, string? vatRateCode,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException("Only a customer return asks this question.");
     }
 }

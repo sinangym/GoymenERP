@@ -6,7 +6,7 @@ using Microsoft.Extensions.Options;
 namespace GoymenERP.Api.AccountingRuntime;
 
 /// <summary>
-/// FIN-S13 (B-04): the host composition of Accounting's sales and purchase invoice journal consumers. It registers scoped
+/// FIN-S13 (B-04): the host composition of Accounting's sales, purchase and customer return invoice journal consumers. It registers scoped
 /// consumers; dispatcher subscriptions are composed separately after their owning source registrations. It also registers the
 /// host-owned admission authority for the inbox caller. The authority is fail-closed: unless
 /// <c>Accounting:InvoiceJournal:InboxAdmissionEnabled</c> is explicitly true it answers Unavailable for every caller, exactly like the
@@ -23,6 +23,7 @@ internal static class AccountingInvoiceJournalHost
             .Bind(configuration.GetSection(AccountingInvoiceJournalHostOptions.SectionName));
         services.AddScoped<AccountingSalesInvoiceFinalizedInboxConsumer>();
         services.AddScoped<AccountingPurchaseInvoiceFinalizedInboxConsumer>();
+        services.AddScoped<AccountingSalesReturnInvoiceFinalizedInboxConsumer>();
         services.AddScoped<AccountingSalesInvoiceCancelledInboxConsumerV1>();
         // Replaces the module's fail-closed default (registered with TryAdd); with the switch off it answers the same.
         services.Replace(ServiceDescriptor.Scoped<IAccountingSourceDocumentAdmissionAuthorityV1, AccountingInvoiceJournalInboxAuthorityV1>());
@@ -73,20 +74,25 @@ internal sealed class AccountingInvoiceJournalInboxAuthorityV1(IOptionsMonitor<A
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        var auditPermission = (actorId, documentKind) switch
+        {
+            (AccountingSalesInvoiceFinalizedInboxV1.ActorId, AccountingSourceDocumentKindsV1.SalesInvoice) =>
+                AccountingSalesInvoiceFinalizedInboxV1.AuditPermissionCode,
+            (AccountingPurchaseInvoiceFinalizedInboxV1.ActorId, AccountingSourceDocumentKindsV1.PurchaseInvoice) =>
+                AccountingPurchaseInvoiceFinalizedInboxV1.AuditPermissionCode,
+            (AccountingSalesReturnInvoiceFinalizedInboxV1.ActorId, AccountingSourceDocumentKindsV1.SalesReturnInvoice) =>
+                AccountingSalesReturnInvoiceFinalizedInboxV1.AuditPermissionCode,
+            _ => null,
+        };
         if (!options.CurrentValue.InboxAdmissionEnabled || companyId == Guid.Empty || sourceDocumentId == Guid.Empty
-            || !((string.Equals(actorId, AccountingSalesInvoiceFinalizedInboxV1.ActorId, StringComparison.Ordinal)
-                    && string.Equals(documentKind, AccountingSourceDocumentKindsV1.SalesInvoice, StringComparison.Ordinal))
-                || (string.Equals(actorId, AccountingPurchaseInvoiceFinalizedInboxV1.ActorId, StringComparison.Ordinal)
-                    && string.Equals(documentKind, AccountingSourceDocumentKindsV1.PurchaseInvoice, StringComparison.Ordinal))))
+            || auditPermission is null)
         {
             return Task.FromResult(AccountingSourceDocumentAuthorityAnswerV1.Unavailable);
         }
 
         return Task.FromResult(new AccountingSourceDocumentAuthorityAnswerV1(
             AccountingSourceDocumentAuthorityDecisionV1.Allowed,
-            actorId == AccountingPurchaseInvoiceFinalizedInboxV1.ActorId
-                ? AccountingPurchaseInvoiceFinalizedInboxV1.AuditPermissionCode
-                : AccountingSalesInvoiceFinalizedInboxV1.AuditPermissionCode,
+            auditPermission,
             []));
     }
 }

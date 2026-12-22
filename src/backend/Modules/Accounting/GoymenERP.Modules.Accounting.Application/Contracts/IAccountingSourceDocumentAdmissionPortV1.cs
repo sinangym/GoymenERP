@@ -16,12 +16,18 @@ public static class AccountingSourceDocumentKindsV1
     /// <summary>FNS-D105 / KLN-D6..D19: a finalised supplier invoice, never a goods receipt.</summary>
     public const string PurchaseInvoice = "purchase-invoice";
 
+    /// <summary>AG-067: a finalised customer return invoice; its own document, never a new version of the returned sales invoice.</summary>
+    public const string SalesReturnInvoice = "sales-return-invoice";
+
     /// <summary>The idempotency key a producer must use for one finalised sales invoice version.</summary>
     public static string SalesInvoiceKey(Guid invoiceId, long finalizedVersion) =>
         FormattableString.Invariant($"sales-invoice-accounting:{invoiceId:D}:{finalizedVersion}");
 
     public static string PurchaseInvoiceKey(Guid invoiceId, long finalizedVersion) =>
         FormattableString.Invariant($"purchase-invoice-accounting:{invoiceId:D}:{finalizedVersion}");
+
+    public static string SalesReturnInvoiceKey(Guid customerReturnId, long finalizedVersion) =>
+        FormattableString.Invariant($"sales-return-invoice-accounting:{customerReturnId:D}:{finalizedVersion}");
 }
 
 /// <summary>KLN-D11: explicit source-line purpose; neither the account nor the purpose is inferred from a product name.</summary>
@@ -163,6 +169,12 @@ public static class AccountingSourceDocumentAdmissionReasonsV1
 
     /// <summary>Two mapping rows answer equally specifically (eşleme bekliyor until configuration is fixed). Retryable.</summary>
     public const string MappingAmbiguous = "mapping_ambiguous";
+
+    /// <summary>
+    /// AG-067: a return's reported total differs from its own net + VAT - withholding (SAT-D292 (5) prorates each amount separately) and
+    /// the rule for that difference is not decided. No voucher is made; retryable, so the same event can be admitted once it is.
+    /// </summary>
+    public const string ReturnTotalDifferencePending = "return_total_difference_pending";
 }
 
 public enum AccountingSourceDocumentAuthorityDecisionV1

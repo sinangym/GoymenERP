@@ -6,8 +6,8 @@ namespace GoymenERP.Modules.Accounting.Application;
 /// AG-067: the voucher plan of a customer return invoice: the sales plan of the returned amounts with its sides swapped (credit
 /// receivable, debit revenue per line, debit VAT per rate). Content checks stay in the one sales plan. Every planned line carries
 /// <see cref="LinePurpose"/>, so the company maps the accounts of a return itself.
-/// The mapping matcher falls back to a row that names no purpose; the admission must therefore refuse an answer from such a row
-/// ("eşleme bekliyor") instead of silently posting a return to the general sales account. Not wired yet.
+/// The admission asks only the rows that name this purpose (<c>ResolveForLinePurposeAsync</c>): without one the return waits
+/// ("eşleme bekliyor") instead of silently posting to the general sales account.
 /// </summary>
 internal static class AccountingSalesReturnVoucherPlanV1
 {
@@ -23,6 +23,11 @@ internal static class AccountingSalesReturnVoucherPlanV1
         }
 
         var sale = AccountingSourceDocumentVoucherPlanV1.Plan(request);
+        if (sale.RefusalReason == AccountingSourceDocumentAdmissionReasonsV1.TotalsMismatch && OnlyTheReportedTotalDiffers(request))
+        {
+            return AccountingSourceDocumentPlanV1.Refuse(AccountingSourceDocumentAdmissionReasonsV1.ReturnTotalDifferencePending);
+        }
+
         return sale.RefusalReason is not null
             ? sale
             : sale with
@@ -36,4 +41,19 @@ internal static class AccountingSalesReturnVoucherPlanV1
                 }).ToArray(),
             };
     }
+
+    /// <summary>
+    /// True when every line and component agrees and only the reported total does not. The difference is neither judged against a
+    /// tolerance nor booked here; any other disagreement stays a content fault.
+    /// </summary>
+    private static bool OnlyTheReportedTotalDiffers(AccountingSourceDocumentAdmissionRequestV1 request) =>
+        WithComponentTotal(request.DocumentTotals) is { } document && WithComponentTotal(request.FunctionalTotals) is { } functional
+        && AccountingSourceDocumentVoucherPlanV1.Plan(request with { DocumentTotals = document, FunctionalTotals = functional })
+            .RefusalReason is null;
+
+    private static AccountingSourceDocumentTotalsV1? WithComponentTotal(AccountingSourceDocumentTotalsV1 totals) =>
+        AccountingSourceDocumentAmountsV1.TryParse(totals.Net, out var net) && AccountingSourceDocumentAmountsV1.TryParse(totals.Vat, out var vat)
+        && AccountingSourceDocumentAmountsV1.TryParse(totals.Withholding, out var withholding) && withholding <= vat
+            ? totals with { Payable = Inbox.AccountingSalesInvoiceFinalizedInboxConsumer.Text(net + vat - withholding) }
+            : null;
 }

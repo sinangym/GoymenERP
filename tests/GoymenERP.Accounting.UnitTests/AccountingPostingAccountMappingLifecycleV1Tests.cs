@@ -543,9 +543,11 @@ public sealed partial class AccountingPostingAccountMappingLifecycleV1Tests
     {
         public AccountingPostingAccountMappingServiceV1 Service { get; } = service;
 
+        public AccountingDbContext Db { get; } = dbContext;
+
         public IAccountingPostingAccountMappingResolverV1 Resolver { get; } = store;
 
-        public ValueTask DisposeAsync() => dbContext.DisposeAsync();
+        public ValueTask DisposeAsync() => Db.DisposeAsync();
     }
 
     private sealed class GrantingAuthority(string[] granted) : IErpAuthorityRevalidationService

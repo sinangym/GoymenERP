@@ -1,0 +1,193 @@
+using System.Text.Json;
+using GoymenERP.BuildingBlocks.Messaging;
+using GoymenERP.BuildingBlocks.Multitenancy;
+using GoymenERP.Modules.Accounting.Application;
+using GoymenERP.Modules.Accounting.Application.Contracts;
+using GoymenERP.Modules.Accounting.Application.Inbox;
+using GoymenERP.Modules.Accounting.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+
+namespace GoymenERP.Accounting.UnitTests;
+
+/// <summary>
+/// AG-067: a finalised customer return through the real consumer, admission service, admission store and mapping store on one
+/// in-memory database. A return is posted only with rows that name it; the sales and purchase answers stay as they were.
+/// </summary>
+public sealed partial class AccountingPostingAccountMappingLifecycleV1Tests
+{
+    private const string Sales = AccountingPostingAccountMappingPurposesV1.SalesInvoice;
+    private const string ReturnPurpose = "sales-return";
+    private static readonly Guid CustomerReturn = Guid.Parse("b0670000-0000-4000-8000-000000000001");
+    private static readonly DateOnly ReturnDate = new(2026, 11, 20);
+
+    private static readonly AccountingPostingAccountMappingRowRequestV1[] GeneralSalesRows =
+    [
+        new(Sales, "receivable", null, null, null, Receivable120),
+        new(Sales, "revenue", null, null, null, Revenue600),
+        new(Sales, "vat-output", null, null, null, Inventory153),
+    ];
+
+    private static readonly AccountingPostingAccountMappingRowRequestV1[] ReturnRows =
+    [
+        new(Sales, "receivable", null, ReturnPurpose, null, Receivable120),
+        new(Sales, "revenue", null, ReturnPurpose, null, Export601),
+        new(Sales, "vat-output", null, ReturnPurpose, null, Inventory150),
+    ];
+
+    [Fact]
+    public async Task A_partial_return_delivered_twice_yields_one_mirrored_draft_of_the_returned_amount_on_the_return_accounts()
+    {
+        var book = await Book.CreateAsync();
+        await book.PrepareAndActivateAsync(new(0, EffectiveFrom, [.. GeneralSalesRows, .. ReturnRows]), "return");
+
+        await DeliverReturnAsync(book);
+        await DeliverReturnAsync(book);
+
+        await using var scope = book.Open(Preparer);
+        var draft = Assert.Single(await scope.Db.SourceDocumentVoucherDrafts.AsNoTracking().ToListAsync());
+        Assert.Equal((AccountingSourceDocumentKindsV1.SalesReturnInvoice, CustomerReturn, 100m, 120m),
+            (draft.DocumentKind, draft.SourceDocumentId, draft.FunctionalNet, draft.FunctionalPayable));
+        var lines = await scope.Db.SourceDocumentVoucherDraftLines.AsNoTracking().OrderBy(line => line.LineNumber).ToListAsync();
+        Assert.Equal(
+            [
+                (Receivable120, AccountingSourceDocumentSidesV1.Credit, 120m),
+                (Export601, AccountingSourceDocumentSidesV1.Debit, 100m),
+                (Inventory150, AccountingSourceDocumentSidesV1.Debit, 20m),
+            ],
+            lines.Select(line => (line.AccountId, line.Side, line.Amount)));
+    }
+
+    [Theory]
+    [InlineData("receivable")]
+    [InlineData("revenue")]
+    [InlineData("vat-output")]
+    public async Task A_missing_return_row_waits_visibly_and_never_uses_the_general_sales_account_until_it_is_mapped(string missing)
+    {
+        var book = await Book.CreateAsync();
+        await book.PrepareAndActivateAsync(new(0, EffectiveFrom,
+            [.. GeneralSalesRows, .. ReturnRows.Where(row => row.MappingKey != missing)]), "partial");
+
+        var error = await Assert.ThrowsAsync<AccountingInvoiceJournalRetryException>(() => DeliverReturnAsync(book));
+
+        Assert.Equal(AccountingSourceDocumentAdmissionReasonsV1.MappingPending, error.Reason);
+        await using (var waiting = book.Open(Preparer))
+        {
+            var admission = Assert.Single(await waiting.Db.SourceDocumentAdmissions.AsNoTracking().ToListAsync());
+            Assert.Equal((int)AccountingSourceDocumentAdmissionStatusV1.Waiting, admission.Status);
+            Assert.Empty(await waiting.Db.SourceDocumentVoucherDrafts.AsNoTracking().ToListAsync());
+        }
+
+        await using (var maker = book.Open(Preparer))
+        {
+            Assert.Equal(AccountingApiStatus.Created, (await maker.Service.PrepareAsync(
+                new(1, EffectiveFrom, [.. GeneralSalesRows, .. ReturnRows]), "complete-prepare")).Status);
+        }
+
+        await using (var checker = book.Open(Checker))
+        {
+            Assert.Equal(AccountingApiStatus.Ok, (await checker.Service.ActivateAsync(2, new(1, 1), "complete-activate")).Status);
+        }
+
+        await DeliverReturnAsync(book);
+
+        await using var admitted = book.Open(Preparer);
+        Assert.Single(await admitted.Db.SourceDocumentVoucherDrafts.AsNoTracking().ToListAsync());
+    }
+
+    [Fact]
+    public async Task A_return_whose_total_differs_from_its_parts_waits_visibly_and_the_same_event_stays_retryable()
+    {
+        var book = await Book.CreateAsync();
+        await book.PrepareAndActivateAsync(new(0, EffectiveFrom, ReturnRows), "drift");
+
+        foreach (var attempt in new[] { 1, 2 })
+        {
+            var error = await Assert.ThrowsAsync<AccountingInvoiceJournalRetryException>(() => DeliverReturnAsync(book, lineTotal: 119.99m));
+
+            Assert.Equal(AccountingSourceDocumentAdmissionReasonsV1.ReturnTotalDifferencePending, error.Reason);
+            await using var scope = book.Open(Preparer);
+            var admission = Assert.Single(await scope.Db.SourceDocumentAdmissions.AsNoTracking().ToListAsync());
+            Assert.Equal((int)AccountingSourceDocumentAdmissionStatusV1.Waiting, admission.Status);
+            Assert.Equal(attempt, admission.AttemptCount);
+            Assert.Empty(await scope.Db.SourceDocumentVoucherDrafts.AsNoTracking().ToListAsync());
+        }
+    }
+
+    [Fact]
+    public async Task A_return_of_another_company_has_no_effect()
+    {
+        var a = await Book.CreateAsync();
+        var b = await a.AddCompanyAsync();
+        await a.PrepareAndActivateAsync(new(0, EffectiveFrom, ReturnRows), "a");
+        await b.PrepareAndActivateAsync(new(0, EffectiveFrom, ReturnRows), "b");
+
+        await Assert.ThrowsAsync<OutboxPermanentFailureException>(() => DeliverReturnAsync(b, eventCompany: a.Company));
+        await DeliverReturnAsync(a);
+
+        await using var openB = b.Open(Preparer);
+        Assert.Empty(await openB.Db.SourceDocumentAdmissions.AsNoTracking().ToListAsync());
+        Assert.Empty(await openB.Db.SourceDocumentVoucherDrafts.AsNoTracking().ToListAsync());
+    }
+
+    [Fact]
+    public async Task Return_rows_do_not_change_a_sales_answer_and_a_general_item_row_does_not_make_a_return_ambiguous()
+    {
+        var before = await Book.CreateAsync();
+        var after = await Book.CreateAsync();
+        AccountingPostingAccountMappingRowRequestV1[] sales = [.. GeneralSalesRows, new(Sales, "revenue", "Steel", null, null, Inventory150)];
+        await before.PrepareAndActivateAsync(new(0, EffectiveFrom, sales), "before");
+        await after.PrepareAndActivateAsync(new(0, EffectiveFrom, [.. sales, .. ReturnRows]), "after");
+        await using var openBefore = before.Open(Preparer);
+        await using var openAfter = after.Open(Preparer);
+
+        foreach (var (key, itemType) in new (string, string?)[]
+                 { ("receivable", null), ("revenue", null), ("revenue", "Steel"), ("vat-output", null) })
+        {
+            Assert.Equal(await openBefore.Resolver.ResolveAsync(before.Company, Sales, ReturnDate, key, itemType),
+                await openAfter.Resolver.ResolveAsync(after.Company, Sales, ReturnDate, key, itemType));
+        }
+
+        Assert.Equal(AccountingPostingAccountMappingResolutionV1.Mapped(Export601, 1),
+            await openAfter.Resolver.ResolveForLinePurposeAsync(after.Company, Sales, ReturnDate, "revenue", ReturnPurpose,
+                "Steel", null, null));
+        Assert.Equal(AccountingPostingAccountMappingResolutionV1.Unmapped(1),
+            await openBefore.Resolver.ResolveForLinePurposeAsync(before.Company, Sales, ReturnDate, "revenue", ReturnPurpose,
+                "Steel", null, null));
+    }
+
+    /// <summary>One delivery in its own scope: 100 TL + 20 TL VAT returned of a 1,000 TL invoice.</summary>
+    private static async Task DeliverReturnAsync(Book book, Guid? eventCompany = null, decimal lineTotal = 120m)
+    {
+        var company = eventCompany ?? book.Company;
+        await using var scope = book.Open(Preparer);
+        var context = new CompanyContext();
+        context.Set(book.Company);
+        var service = new AccountingSourceDocumentAdmissionServiceV1(
+            new AccountingSourceDocumentAdmissionStoreV1(scope.Db, context, new NullAuditCollector(), new FixedTimeProvider(Now)),
+            scope.Resolver, new ReturnAuthority(), context, new FixedCorrelation("synthetic-ag-067"));
+        var payload = JsonSerializer.Serialize(new
+        {
+            customerReturnId = CustomerReturn, companyId = company, version = 4,
+            originalInvoiceId = Guid.Parse("b0670000-0000-4000-8000-000000000002"),
+            customerDocumentNo = "SENTETIK-IADE-1", customerDocumentDate = ReturnDate,
+            partyId = Guid.Parse("b0670000-0000-4000-8000-000000000003"),
+            currencyId = Guid.Parse("b0670000-0000-4000-8000-000000000004"),
+            net = 100m, vat = 20m, withholding = 0m, lineTotal, finalizedBy = Checker.ToString("D"),
+            lines = new[] { new { lineNo = 1, vatPercent = 20m, net = 100m, vat = 20m, withholding = 0m } },
+        });
+        await new AccountingSalesReturnInvoiceFinalizedInboxConsumer(service, context).HandleAsync(
+            new WorkInboxEventV1(AccountingSalesReturnInvoiceFinalizedInboxV1.SourceName,
+                Guid.Parse("b0670000-0000-4000-8000-000000000005"), company, AccountingSalesReturnInvoiceFinalizedInboxV1.EventType,
+                AccountingSalesReturnInvoiceFinalizedInboxV1.Version, payload, Now, "synthetic-ag-067", null), CancellationToken.None);
+    }
+
+    private sealed class ReturnAuthority : IAccountingSourceDocumentAdmissionAuthorityV1
+    {
+        public Task<AccountingSourceDocumentAuthorityAnswerV1> CheckAsync(Guid companyId, string actorId, string documentKind,
+            Guid sourceDocumentId, CancellationToken cancellationToken) =>
+            Task.FromResult(actorId == AccountingSalesReturnInvoiceFinalizedInboxV1.ActorId
+                && documentKind == AccountingSourceDocumentKindsV1.SalesReturnInvoice
+                    ? new(AccountingSourceDocumentAuthorityDecisionV1.Allowed, actorId, [])
+                    : AccountingSourceDocumentAuthorityAnswerV1.Unavailable);
+    }
+}

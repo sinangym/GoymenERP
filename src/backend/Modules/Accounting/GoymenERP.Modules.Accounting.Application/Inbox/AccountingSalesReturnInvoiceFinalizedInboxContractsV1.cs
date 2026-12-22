@@ -1,11 +1,12 @@
 using GoymenERP.BuildingBlocks.Messaging;
+using GoymenERP.Modules.Accounting.Application.Contracts;
 
 namespace GoymenERP.Modules.Accounting.Application.Inbox;
 
 // AG-067 (KLN-D6, D8, D10, D14, D17; SAT-D288..D294): the Accounting side of a finalised customer return invoice. It is its own
 // source document with its own kind and key, never a new version of the original sales invoice, so a partial return yields one
 // draft for the returned amounts and leaves the original voucher untouched.
-// NOT registered: the admission port does not accept the kind yet and Sales does not publish the lines yet.
+// The dispatcher subscription is composed by the host separately; until Sales publishes the lines every event is refused visibly.
 
 /// <summary>The Accounting side of <c>sales.return-invoice.finalized.v1</c> (consumer name, source, event type, document identity).</summary>
 public static class AccountingSalesReturnInvoiceFinalizedInboxV1
@@ -25,12 +26,15 @@ public static class AccountingSalesReturnInvoiceFinalizedInboxV1
     /// <summary>The consumer's own caller identity; not a grantable permission name.</summary>
     public const string ActorId = "inbox." + ConsumerName;
 
+    /// <summary>The audit envelope's permission field for this caller; it names the consumer, outside the grantable names.</summary>
+    public const string AuditPermissionCode = ActorId;
+
     /// <summary>The source document kind of a finalised customer return invoice.</summary>
-    public const string DocumentKind = "sales-return-invoice";
+    public const string DocumentKind = AccountingSourceDocumentKindsV1.SalesReturnInvoice;
 
     /// <summary>One finalised return version has one key, so a second delivery can only replay the first answer.</summary>
     public static string DocumentKey(Guid customerReturnId, long finalizedVersion) =>
-        FormattableString.Invariant($"sales-return-invoice-accounting:{customerReturnId:D}:{finalizedVersion}");
+        AccountingSourceDocumentKindsV1.SalesReturnInvoiceKey(customerReturnId, finalizedVersion);
 }
 
 /// <summary>One return line with the return calculator's frozen amounts (SAT-D289, SAT-D292).</summary>

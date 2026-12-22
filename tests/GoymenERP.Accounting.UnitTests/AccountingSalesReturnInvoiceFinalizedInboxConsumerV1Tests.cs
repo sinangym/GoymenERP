@@ -102,12 +102,12 @@ public sealed class AccountingSalesReturnInvoiceFinalizedInboxConsumerV1Tests
     }
 
     [Fact]
-    public void A_kurus_drift_between_the_line_total_and_its_parts_is_refused_and_not_booked_to_a_guessed_account()
+    public void A_kurus_drift_between_the_line_total_and_its_parts_waits_for_a_rule_and_is_not_booked_to_a_guessed_account()
     {
         // SAT-D292 (5) prorates every amount type separately, so a return total may differ from net + VAT - withholding.
         var plan = AccountingSalesReturnVoucherPlanV1.Plan(Read(Payload(node => node["lineTotal"] = 120.01m)));
 
-        Assert.Equal(AccountingSourceDocumentAdmissionReasonsV1.TotalsMismatch, plan.RefusalReason);
+        Assert.Equal(AccountingSourceDocumentAdmissionReasonsV1.ReturnTotalDifferencePending, plan.RefusalReason);
         Assert.Empty(plan.Lines);
     }
 
@@ -164,6 +164,7 @@ public sealed class AccountingSalesReturnInvoiceFinalizedInboxConsumerV1Tests
 
     [Theory]
     [InlineData(AccountingSourceDocumentAdmissionReasonsV1.MappingPending, true)]
+    [InlineData(AccountingSourceDocumentAdmissionReasonsV1.ReturnTotalDifferencePending, true)]
     [InlineData(AccountingSourceDocumentAdmissionReasonsV1.AuthorityDenied, false)]
     [InlineData(AccountingSourceDocumentAdmissionReasonsV1.DocumentKindUnsupported, false)]
     public async Task A_configuration_gap_is_retried_and_not_dropped(string reason, bool retryable)
