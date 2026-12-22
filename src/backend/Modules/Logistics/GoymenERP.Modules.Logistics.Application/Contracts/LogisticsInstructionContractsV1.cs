@@ -124,7 +124,9 @@ public sealed record LoadingShareView(
     Guid ShareId, Guid LineId, string Kind, string Quantity, string? Measurement, Guid? SourceShipmentId, DateTimeOffset RecordedAtUtc,
     string? RecordedBy,
     // AK-4: a piece line's load / shipment physical kg; omitted on a kg line and on deliveries.
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? QuantityKg = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? QuantityKg = null,
+    // KIM-D66: a kg line's shipped pieces when its stock is tracked in pieces.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? PieceCount = null);
 
 /// <summary>
 /// The instruction's manual weighbridge record (AT-053) as exact kilogram text: the two weighings as entered, the
@@ -154,7 +156,9 @@ public sealed record LoadingInstructionUnloadWeighingView(
 public sealed record DispatchNoteLineView(
     int LineNo, Guid ShipmentId, Guid InstructionLineId, Guid SourceOrderId, Guid SourceOrderLineId, Guid ProductId, Guid UnitId, string Quantity,
     // AK-4: a piece line's shipped physical kg; omitted on a kg line.
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? QuantityKg = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? QuantityKg = null,
+    // KIM-D66: a kg line's shipped pieces when its stock is tracked in pieces.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? PieceCount = null);
 
 /// <summary>
 /// A dispatch note of the instruction (AT-055). <paramref name="Status"/> is "Draft" | "Approved" | "Cancelled".

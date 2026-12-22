@@ -304,7 +304,7 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
                 name: "CK_Movements_Kind",
                 schema: "inventory",
                 table: "Movements",
-                sql: "[Kind] BETWEEN 1 AND 16");
+                sql: "[Kind] BETWEEN 1 AND 17");
         }
     }
 }

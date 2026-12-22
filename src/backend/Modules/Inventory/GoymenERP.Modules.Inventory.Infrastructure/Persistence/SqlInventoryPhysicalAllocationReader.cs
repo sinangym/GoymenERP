@@ -18,10 +18,54 @@ internal sealed partial class SqlInventoryPhysicalAllocationReader(InventoryDbCo
         Guid salesOrderId,
         Guid salesOrderLineId,
         int limit,
+        bool activeOnly,
+        Guid? afterAllocationId,
         CancellationToken cancellationToken)
     {
         await RequireNoBaseDemandAsync(companyId, salesOrderId, salesOrderLineId, cancellationToken);
-        var rows = await Query(companyId, salesOrderId, salesOrderLineId)
+        var source = Query(companyId, salesOrderId, salesOrderLineId);
+        if (activeOnly)
+        {
+            source = source.Where(row => row.Status == (int)StockAllocationStatus.Active);
+        }
+
+        if (afterAllocationId is { } anchorId)
+        {
+            // The anchor may have been closed meanwhile; its place in (created, id) order does not change.
+            var anchor = await Query(companyId, salesOrderId, salesOrderLineId)
+                .Where(row => row.Id == anchorId)
+                .Select(row => (DateTimeOffset?)row.CreatedAtUtc)
+                .SingleOrDefaultAsync(cancellationToken)
+                ?? throw Error(400, InventoryPhysicalAllocationReadCodesV1.InvalidQuery);
+            source = source.Where(row => row.CreatedAtUtc > anchor
+                || row.CreatedAtUtc == anchor && row.Id.CompareTo(anchorId) > 0);
+        }
+
+        return await CaptureWindowAsync(companyId, salesOrderId, salesOrderLineId, source, limit, cancellationToken);
+    }
+
+    public async Task<InventoryPhysicalAllocationReadRecord?> FindAsync(
+        Guid companyId,
+        Guid salesOrderId,
+        Guid salesOrderLineId,
+        Guid allocationId,
+        CancellationToken cancellationToken)
+    {
+        await RequireNoBaseDemandAsync(companyId, salesOrderId, salesOrderLineId, cancellationToken);
+        var window = await CaptureWindowAsync(companyId, salesOrderId, salesOrderLineId,
+            Query(companyId, salesOrderId, salesOrderLineId).Where(row => row.Id == allocationId), 1, cancellationToken);
+        return window.Records.SingleOrDefault();
+    }
+
+    private async Task<InventoryPhysicalAllocationReadWindow> CaptureWindowAsync(
+        Guid companyId,
+        Guid salesOrderId,
+        Guid salesOrderLineId,
+        IQueryable<AllocationRow> source,
+        int limit,
+        CancellationToken cancellationToken)
+    {
+        var rows = await source
             .OrderBy(row => row.CreatedAtUtc)
             .ThenBy(row => row.Id)
             .Take(limit + 1)
@@ -43,7 +87,7 @@ internal sealed partial class SqlInventoryPhysicalAllocationReader(InventoryDbCo
             throw Error(503, InventoryPhysicalAllocationReadCodesV1.Unavailable);
         }
 
-        var verification = await Query(companyId, salesOrderId, salesOrderLineId)
+        var verification = await source
             .OrderBy(row => row.CreatedAtUtc)
             .ThenBy(row => row.Id)
             .Take(limit + 1)

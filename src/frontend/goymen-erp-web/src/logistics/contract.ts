@@ -270,6 +270,7 @@ export interface LoadingShare {
   readonly recordedBy: string | null
   /** AK-4: the physical kg of a piece line's load or shipment; absent on a kg line and on a delivery. */
   readonly quantityKg?: string
+  readonly pieceCount?: number
 }
 
 /**
@@ -330,6 +331,7 @@ export interface DispatchNoteLine {
   readonly quantity: string
   /** AK-4: the physical kg of a piece line's shipment (the share's own kg); absent on a kg line. */
   readonly quantityKg?: string
+  readonly pieceCount?: number
 }
 
 /**
@@ -695,7 +697,9 @@ const SHARE_KEYS = [
 
 function decodeShare(value: unknown): LoadingShare | null {
   const hasKg = presentOptional(value, ['quantityKg']).length > 0
-  const o = exact(value, hasKg ? [...SHARE_KEYS, 'quantityKg'] : SHARE_KEYS)
+  // KIM-D66: a kg line's shipped pieces.
+  const hasPieces = presentOptional(value, ['pieceCount']).length > 0
+  const o = exact(value, [...SHARE_KEYS, ...(hasKg ? ['quantityKg'] : []), ...(hasPieces ? ['pieceCount'] : [])])
   if (
     o === null ||
     !isReferenceId(o.shareId) ||
@@ -707,7 +711,8 @@ function decodeShare(value: unknown): LoadingShare | null {
     !isNullable(o.sourceShipmentId, isReferenceId) ||
     !isInstant(o.recordedAtUtc) ||
     !isNullable(o.recordedBy, isActor) ||
-    hasKg && !isPositiveQuantityText(o.quantityKg)
+    hasKg && !isPositiveQuantityText(o.quantityKg) ||
+    hasPieces && (hasKg || !isPositiveInt(o.pieceCount, 2147483647))
   ) {
     return null
   }
@@ -718,6 +723,7 @@ function decodeShare(value: unknown): LoadingShare | null {
   if (kind === SHARE_KIND.delivered && (o.measurement !== null || o.sourceShipmentId === null)) return null
   // AK-4: only a load or a shipment carries physical kg; a delivery never does.
   if (hasKg && kind === SHARE_KIND.delivered) return null
+  if (hasPieces && kind !== SHARE_KIND.shipped) return null
   return {
     shareId: o.shareId,
     lineId: o.lineId,
@@ -728,6 +734,7 @@ function decodeShare(value: unknown): LoadingShare | null {
     recordedAtUtc: o.recordedAtUtc,
     recordedBy: o.recordedBy,
     ...(hasKg ? { quantityKg: o.quantityKg as string } : {}),
+    ...(hasPieces ? { pieceCount: o.pieceCount as number } : {}),
   }
 }
 
@@ -843,7 +850,9 @@ const DISPATCH_NOTE_LINE_KEYS = [
 
 function decodeDispatchNoteLine(value: unknown): DispatchNoteLine | null {
   const hasKg = presentOptional(value, ['quantityKg']).length > 0
-  const o = exact(value, hasKg ? [...DISPATCH_NOTE_LINE_KEYS, 'quantityKg'] : DISPATCH_NOTE_LINE_KEYS)
+  // KIM-D66: a kg line's shipped pieces.
+  const hasPieces = presentOptional(value, ['pieceCount']).length > 0
+  const o = exact(value, [...DISPATCH_NOTE_LINE_KEYS, ...(hasKg ? ['quantityKg'] : []), ...(hasPieces ? ['pieceCount'] : [])])
   if (
     o === null ||
     !isPositiveInt(o.lineNo, LIMITS.lines) ||
@@ -854,7 +863,8 @@ function decodeDispatchNoteLine(value: unknown): DispatchNoteLine | null {
     !isReferenceId(o.productId) ||
     !isReferenceId(o.unitId) ||
     !isPositiveQuantityText(o.quantity) ||
-    hasKg && !isPositiveQuantityText(o.quantityKg)
+    hasKg && !isPositiveQuantityText(o.quantityKg) ||
+    hasPieces && (hasKg || !isPositiveInt(o.pieceCount, 2147483647))
   ) {
     return null
   }
@@ -868,6 +878,7 @@ function decodeDispatchNoteLine(value: unknown): DispatchNoteLine | null {
     unitId: o.unitId,
     quantity: o.quantity,
     ...(hasKg ? { quantityKg: o.quantityKg as string } : {}),
+    ...(hasPieces ? { pieceCount: o.pieceCount as number } : {}),
   }
 }
 
@@ -974,6 +985,7 @@ function decodeDispatchNotes(value: unknown, lines: readonly InstructionLine[], 
         shipment.quantity !== line.quantity ||
         // AK-4: the note line carries the shipment's own physical kg, nothing else.
         shipment.quantityKg !== line.quantityKg ||
+        shipment.pieceCount !== line.pieceCount ||
         source === undefined ||
         source.sourceOrderId !== line.sourceOrderId ||
         source.sourceOrderLineId !== line.sourceOrderLineId ||

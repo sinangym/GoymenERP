@@ -982,6 +982,21 @@ the answer; the gate rule (plan L-1..L-8) is the consumer's. No amount, limit or
 | Fail-closed | No resolved company throws; a lost authority propagates. Another company's or an unknown order and any other failure of the evaluation answer `Unavailable` / `SourceUnavailable`, never a 403 (another company's order also reads its exception as `None` under the tenant filter). A self-contradicting decision is answered as `SourceUnavailable`. |
 | Writes | None: no attempt, audit, warning or version effect (the S1 warning is the order command's). |
 
+## Customer return finalised event: line list (`sales.return-invoice.finalized.v1`)
+
+Additive fields within v1; every earlier field keeps its name and meaning. All values are the return calculator's frozen ones,
+copied as stored (nothing is recomputed, re-rounded or split from the document totals).
+
+| Field | Meaning |
+|---|---|
+| `lines[]` | One entry per return line, ordered by `lineNo`: `lineNo`, `itemType`, `buyerSituation` (both as frozen on the original invoice line, same names as the invoice event; null = unknown; an export is `buyerSituation` `ExportRegistered`), `vatPercent`, `net`, `vat`, `withholding`, `lineTotal`, `drift`, `functionalNet`, `functionalVat`, `functionalWithholding`, `functionalLineTotal`, `functionalDrift`. The `functional*` values are the TL ones of a foreign-currency return, null for TL. |
+| `drift`, `functionalDrift` | `lineTotal − (net + vat − withholding)`: the kuruş difference of the proportioned line total. Shown, never corrected. |
+| Sums | Each line amount summed over `lines` equals the document field of the same name. |
+| Older rows | A row written before these fields has no `lines`: the consumer reads that as "lines unknown", never as an empty list or zero amounts. |
+
+Example: a partial return of net 100.00 + VAT 20.00 (20 %) is one line with `lineTotal` 120.00; two VAT rates are two lines.
+Test: `SalesCustomerReturnFinalizedPayloadTests`.
+
 ## Customer return rejection and cancellation (API-40; SAT-D290 (2, 3), EK57)
 
 SAT-D290: the return is recorded by Muhasebe and moves submit → approve → finalize; the preparer never approves. This

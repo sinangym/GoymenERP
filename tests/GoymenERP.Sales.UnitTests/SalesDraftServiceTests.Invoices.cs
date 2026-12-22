@@ -1,3 +1,7 @@
+using GoymenERP.Modules.Sales.Domain.Drafts;
+using Microsoft.Extensions.DependencyInjection;
+using GoymenERP.Modules.Sales.Infrastructure;
+using System.Reflection;
 using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Sales.Application;
@@ -344,6 +348,99 @@ public sealed partial class SalesDraftServiceTests
         Assert.Empty(invoicing.Shipments.Asked);
     }
 
+    [Theory]
+    [InlineData(false, "SATIS")]
+    [InlineData(true, "TEVKIFAT")]
+    public async Task A_shipped_share_with_order_due_terms_and_tax_is_an_invoiceable_candidate_until_an_invoice_holds_it(
+        bool withholding, string invoiceType)
+    {
+        var invoicing = await InvoiceWorld.CreateAsync(withholding, withholding ? "625" : null);
+
+        var group = Assert.Single((await invoicing.Candidates().GetInvoiceCandidatesAsync(new SalesInvoiceCandidateQuery(Account))).Groups);
+
+        Assert.True(group.Invoiceable);
+        Assert.False(group.DueDateMissing);
+        Assert.Empty(group.UnresolvedKeyParts);
+        Assert.Equal(invoiceType, group.Key.InvoiceType);
+        var created = await invoicing.Service().CreateInvoiceAsync(
+            new CreateSalesInvoiceRequest(Account, [.. group.Shares.Select(share => new SalesInvoiceShareRequest(share.ShipmentId))]),
+            Metadata("k-ag062"));
+        // The candidate shows the same due date the invoice is created with (one calculator).
+        Assert.Equal(Assert.Single(created.Invoice.Instalments).DueDate, group.Key.DueDate);
+
+        Assert.Empty((await invoicing.Candidates().GetInvoiceCandidatesAsync(new SalesInvoiceCandidateQuery(Account))).Groups);
+        var again = await Assert.ThrowsAsync<SalesDraftServiceException>(() =>
+            invoicing.Service().CreateInvoiceAsync(invoicing.Request(), Metadata("k-ag062-again")));
+        Assert.Contains(again.Errors, error => error.Code == SalesInvoiceReasonCodesV1.ShareAlreadyInvoiced);
+    }
+
+    [Theory]
+    [InlineData("no-invoice-store")] [InlineData("invoice-store-unreadable")]
+    [InlineData("no-order-store")] [InlineData("order-store-unreadable")] [InlineData("order-not-visible-to-company")]
+    public async Task A_candidate_whose_own_stores_cannot_be_read_stays_unresolved_and_cannot_be_drafted(string fault)
+    {
+        var invoicing = await InvoiceWorld.CreateAsync();
+        var failure = new SalesDraftStoreException("unavailable", "SENTETIK");
+
+        var service = invoicing.Candidates(
+            drafts: store => fault switch
+            {
+                "no-order-store" => null,
+                "order-store-unreadable" => Answering<ISalesOrderDraftStore>(() => Task.FromException<SalesOrderDraft?>(failure)),
+                "order-not-visible-to-company" => Answering<ISalesOrderDraftStore>(() => Task.FromResult<SalesOrderDraft?>(null)),
+                _ => store,
+            },
+            invoices: store => fault switch
+            {
+                "no-invoice-store" => null,
+                "invoice-store-unreadable" => Answering<ISalesInvoiceStore>(() => Task.FromException<IReadOnlySet<Guid>>(failure)),
+                _ => store,
+            });
+        var group = Assert.Single((await service.GetInvoiceCandidatesAsync(new SalesInvoiceCandidateQuery(Account))).Groups);
+
+        Assert.False(group.Invoiceable);
+        Assert.True(group.DueDateMissing);
+        Assert.Null(group.Key.InvoiceType);
+        Assert.Contains(SalesInvoiceGroupKeyPart.InvoiceType, group.UnresolvedKeyParts);
+    }
+
+    [Fact]
+    public void The_composed_dispatch_read_service_holds_both_of_its_own_stores()
+    {
+        var services = new ServiceCollection();
+        services.AddSalesModule(new SalesReadAiToolsTests.ConnectionOnlyConfiguration("Server=(local);Database=SENTETIK;Trusted_Connection=True;"));
+        var company = new CompanyContext();
+        company.Set(Company);
+        services.AddSingleton<ICompanyContext>(company);
+        services.AddSingleton<ICurrentUser>(new FixedUser());
+        services.AddSingleton<IErpAuthorityRevalidationService>(new FixedAuthority());
+        services.AddSingleton<ISalesOrderDispatchReferenceReader>(new FakeOrderReferences());
+        services.AddSingleton(Answering<GoymenERP.Modules.Audit.Application.Contracts.IAuditEventCollector>(() => null!));
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+
+        var composed = scope.ServiceProvider.GetRequiredService<ISalesDispatchReadService>();
+
+        var held = composed.GetType().GetFields(BindingFlags.Instance | BindingFlags.NonPublic)
+            .Select(field => field.GetValue(composed)).ToArray();
+        Assert.Contains(held, value => value is ISalesOrderDraftStore);
+        Assert.Contains(held, value => value is ISalesInvoiceStore);
+    }
+
+    private static T Answering<T>(Func<object> answer) where T : class
+    {
+        var proxy = DispatchProxy.Create<T, AnsweringProxy>();
+        ((AnsweringProxy)(object)proxy).Answer = answer;
+        return proxy;
+    }
+
+    public class AnsweringProxy : DispatchProxy
+    {
+        public Func<object> Answer { get; set; } = null!;
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) => Answer();
+    }
+
     /// <summary>An approved, priced (1.25 kg × 12.50), taxed (Steel 20 %) order and its one approved shipment share, in USD-like currency.</summary>
     private sealed class InvoiceWorld
     {
@@ -409,6 +506,22 @@ public sealed partial class SalesDraftServiceTests
         }
 
         public CreateSalesInvoiceRequest Request() => new(Account, [new SalesInvoiceShareRequest(ShipmentId)]);
+
+        /// <summary>API-31 over this world's own order and invoice stores (AG-062).</summary>
+        public SalesDispatchReadService Candidates(Func<ISalesOrderDraftStore, ISalesOrderDraftStore?>? drafts = null,
+            Func<ISalesInvoiceStore, ISalesInvoiceStore?>? invoices = null)
+        {
+            var company = new CompanyContext();
+            company.Set(Company);
+            var references = new FakeOrderReferences();
+            references.Replace(new SalesOrderDispatchReference(Order.Draft.Id, Company, "SO-AG062", Party, Account, Currency,
+                [.. Order.Lines.Select((line, index) => new SalesOrderDispatchLineReference(line.LineId, index + 1, Product, "P-1",
+                    "Ürün", KgUnit, "kg", true))]));
+            return new SalesDispatchReadService(company, World.User, World.Authority,
+                new SalesDispatchReadBindings(DispatchRead, InvoiceRead), references, new FakePartyDisplays(), null,
+                Shipments, Rates, Weighings,
+                drafts is null ? World.Store : drafts(World.Store), invoices is null ? Invoices : invoices(Invoices));
+        }
 
         public SalesInvoiceService Service()
         {

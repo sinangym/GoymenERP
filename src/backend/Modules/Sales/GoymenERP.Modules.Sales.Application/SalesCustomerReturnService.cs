@@ -200,7 +200,11 @@ public sealed partial class SalesCustomerReturnService(
         }
 
         var invoiceVersion = InvoiceVersion(invoice);
-        if (allocations is null)
+        // AG-176.1: Finance may already hold this return (its answer was lost before Sales recorded it). Then the offer repeats
+        // the FIRST economic day — same content replays, changed content is refused by Finance — and no installment pre-check
+        // runs, because it would count the accepted return a second time.
+        var acceptedOn = await AcceptedOnAsync(scope, port, target.Id, metadata, cancellationToken);
+        if (acceptedOn is null && allocations is null)
         {
             // FNS-D81: Finance's automatic nearest-due order (FNS-D54) is never applied to a Sales return. Without a selection
             // the return is finalised only when Finance answers that no selection applies (the whole outstanding amount).
@@ -216,7 +220,8 @@ public sealed partial class SalesCustomerReturnService(
         SalesCustomerReturnFinanceAnswerV1 answer;
         try
         {
-            answer = await port.OfferAsync(Offer(scope, target, invoiceVersion, allocations, metadata), cancellationToken);
+            var offer = Offer(scope, target, invoiceVersion, allocations, metadata);
+            answer = await port.OfferAsync(acceptedOn is { } first ? offer with { BusinessDate = first } : offer, cancellationToken);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -245,6 +250,33 @@ public sealed partial class SalesCustomerReturnService(
         }
 
         return result is null ? throw new SalesDraftServiceException(404, "not_found") : Result(result);
+    }
+
+    /// <summary>Finance's existing acceptance of the return, read under the fence; an unusable answer is never "not accepted".</summary>
+    private async Task<DateOnly?> AcceptedOnAsync(Scope scope, ISalesCustomerReturnFinancePortV1 port, Guid customerReturnId,
+        SalesCommandMetadata metadata, CancellationToken cancellationToken)
+    {
+        await RequireStillAsync(scope, FinalizePermission, cancellationToken);
+        SalesCustomerReturnFinanceAcceptedV1 answer;
+        try
+        {
+            answer = await port.ReadAcceptedAsync(new SalesCustomerReturnFinanceAcceptedQueryV1(scope.CompanyId, scope.ActorId,
+                metadata.CorrelationId, metadata.CausationId, customerReturnId), cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            throw new SalesDraftServiceException(503, "service_unavailable");
+        }
+
+        await RequireStillAsync(scope, FinalizePermission, cancellationToken);
+        if (answer is null || !Enum.IsDefined(answer.Outcome))
+        {
+            throw new SalesDraftServiceException(503, "service_unavailable");
+        }
+
+        return answer.Outcome == SalesCustomerReturnFinanceOutcomeV1.Admitted
+            ? answer.BusinessDate
+            : throw Finance(answer.Outcome, answer.ReasonCode);
     }
 
     public async Task<SalesCustomerReturnInstallmentsResponse> GetCustomerReturnInstallmentsAsync(Guid customerReturnId,
@@ -602,7 +634,7 @@ public sealed partial class SalesCustomerReturnService(
     /// <summary>
     /// The acceptance offer: the command's own actor, correlation and key (Finance replays the same key, payload and actor), the
     /// return at the version being finalised, the admitted original invoice version and the user's selection. The business date is
-    /// the finalisation's Istanbul day (SAT-D294 as implemented; see the slice notes for the open question on a retry across days).
+    /// the finalisation's Istanbul day (SAT-D294); a retry Finance already holds keeps the first day (AG-176.1).
     /// </summary>
     private SalesCustomerReturnFinanceOfferV1 Offer(Scope scope, SalesCustomerReturn item, string invoiceVersion,
         IReadOnlyList<SalesCustomerReturnFinanceAllocationV1>? allocations, SalesCommandMetadata metadata) => new(

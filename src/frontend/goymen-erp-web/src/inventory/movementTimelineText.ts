@@ -68,6 +68,7 @@ export const MOVEMENT_KIND_TEXT: Readonly<Record<InventoryMovementKind, string>>
   SupplierReturnExit: 'Tedarikçi iadesi çıkışı',
   CustomerGoodsReceiptReversal: 'Müşteri malı kabulü geri alma',
   PurchaseAcceptanceReversal: 'Alış kabulü geri alma',
+  DefiniteShipmentReversal: 'Kesin sevk iptali girişi',
 }
 
 export const MOVEMENT_DIRECTION_TEXT = { In: 'Giriş', Out: 'Çıkış' } as const

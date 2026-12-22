@@ -132,11 +132,14 @@ function ShipmentForm(props: LineProps) {
   const [quantity, setQuantity] = useState(attempt.initialPayload?.quantity ?? '')
   const [quantityKg, setQuantityKg] = useState(attempt.initialPayload?.quantityKg ?? '')
   const piece = isPieceLine(line)
+  const [pieces, setPieces] = useState(attempt.initialPayload?.pieceCount?.toString() ?? '')
   const [planExcessUses, setPlanExcessUses] = useState<readonly PlanExcessUse[]>(attempt.initialPayload?.planExcessUses ?? [])
   const [error, setError] = useState(false)
   const allocations = query.data?.type === 'ok-single' ? query.data.data.items.filter((item) => item.status === 'Active') : []
   const chosen = allocations.find((item) => item.allocationId === allocationId)
   const id = `shipment-${line.lineNo}`
+  // KIM-D66: a kg line whose allocation holds pieces also ships a whole number of them.
+  const tracked = !piece && chosen?.remainingPieces !== undefined
 
   function submit(event: React.FormEvent) {
     event.preventDefault()
@@ -144,17 +147,21 @@ function ShipmentForm(props: LineProps) {
     // AK-4 (KLN-D119): a piece line's shipment sends the physical kg of the pieces leaving; a kg line's never does.
     const parsedKg = piece ? parseQuantityInput(quantityKg) : null
     const exceptionSelection = planExcessUsePayload(planExcessUses)
+    const pieceCount = tracked && /^[1-9]\d{0,8}$/.test(pieces.trim()) ? Number(pieces.trim()) : undefined
+    if (tracked && (pieceCount === undefined || pieceCount > chosen!.remainingPieces!)) { setError(true); return }
     if (!active || chosen === undefined || !parsed.ok || (parsedKg !== null && !parsedKg.ok) || exceptionSelection === null) { setError(true); return }
     setError(false)
     const kg = parsedKg?.ok ? parsedKg.value : undefined
     const live = attempt.live?.payload
     const payload = live !== undefined && live.allocationId === allocationId && live.quantity === parsed.value && live.quantityKg === kg
+      && live.pieceCount === pieceCount
       && JSON.stringify(live.planExcessUses ?? []) === JSON.stringify(exceptionSelection.planExcessUses ?? []) ? live : {
       expectedVersion: detail.instruction.version, shipmentId: generateClientId(), allocationId,
       expectedAllocationVersion: chosen.allocationVersion, expectedLabelVersion: chosen.labelVersion,
       movementId: generateClientId(), quantity: parsed.value, occurredAtUtc: new Date().toISOString(),
       ...exceptionSelection,
       ...(kg === undefined ? {} : { quantityKg: kg }),
+      ...(pieceCount === undefined ? {} : { pieceCount }),
     }
     attempt.submit(payload)
   }
@@ -185,8 +192,13 @@ function ShipmentForm(props: LineProps) {
             <input id={`${id}-quantity-kg`} inputMode="decimal" required aria-required="true" value={quantityKg}
               onChange={(event) => setQuantityKg(event.target.value)} aria-invalid={error || undefined} />
           </> : null}
+          {tracked ? <>
+            <label htmlFor={`${id}-pieces`}>{T.shippedPieces}</label>
+            <input id={`${id}-pieces`} inputMode="numeric" required aria-required="true" value={pieces}
+              onChange={(event) => setPieces(event.target.value)} aria-invalid={error || undefined} />
+          </> : null}
         </div>
-        {error ? <p role="alert">{piece ? T.invalidPieces : T.invalid}</p> : null}
+        {error ? <p role="alert">{piece ? T.invalidPieces : tracked ? T.invalidShippedPieces : T.invalid}</p> : null}
         <PlanExcessUseEditor instructionId={detail.instruction.id} lineId={line.lineId} purpose="ship" value={planExcessUses} onChange={setPlanExcessUses} disabled={!active || attempt.frozen} />
         <button className={styles.primaryButton} type="submit" disabled={chosen === undefined} data-testid={`${id}-submit`}>{T.shipment}</button>
       </fieldset>

@@ -1084,7 +1084,7 @@ public static partial class InventoryEndpoints
                 CancellationToken cancellationToken) =>
             {
                 SetPrivateNoStore(httpContext.Response);
-                if (!TryReadPhysicalAllocationQuery(httpContext.Request.Query, out var query))
+                if (!TryReadPhysicalAllocationQuery(httpContext.Request.Query, out var query, allowPaging: true))
                 {
                     return PhysicalAllocationReadProblem(StatusCodes.Status400BadRequest,
                         InventoryPhysicalAllocationReadCodesV1.InvalidQuery);
@@ -1485,10 +1485,12 @@ public static partial class InventoryEndpoints
 
     private static bool TryReadPhysicalAllocationQuery(
         IQueryCollection query,
-        out InventoryPhysicalAllocationReadQueryV1 parsed)
+        out InventoryPhysicalAllocationReadQueryV1 parsed,
+        bool allowPaging = false)
     {
         parsed = new(Guid.Empty, Guid.Empty);
-        if (query.Keys.Any(name => name is not "salesOrderId" and not "salesOrderLineId" and not "limit")
+        if (query.Keys.Any(name => name is not "salesOrderId" and not "salesOrderLineId" and not "limit"
+                && !(allowPaging && name is "activeOnly" or "after"))
             || query.Any(parameter => parameter.Value.Count != 1)
             || !query.TryGetValue("salesOrderId", out var salesOrderValues)
             || !Guid.TryParseExact(salesOrderValues[0], "D", out var salesOrderId)
@@ -1508,7 +1510,30 @@ public static partial class InventoryEndpoints
             return false;
         }
 
-        parsed = new InventoryPhysicalAllocationReadQueryV1(salesOrderId, salesOrderLineId, limit);
+        // AG-178: v1 only. The exact words "true"/"false" and a "D" format allocation id; anything else is refused.
+        var activeOnly = false;
+        if (query.TryGetValue("activeOnly", out var activeValues))
+        {
+            if (activeValues[0] is not "true" and not "false")
+            {
+                return false;
+            }
+
+            activeOnly = activeValues[0] == "true";
+        }
+
+        Guid? after = null;
+        if (query.TryGetValue("after", out var afterValues))
+        {
+            if (!Guid.TryParseExact(afterValues[0], "D", out var afterId) || afterId == Guid.Empty)
+            {
+                return false;
+            }
+
+            after = afterId;
+        }
+
+        parsed = new InventoryPhysicalAllocationReadQueryV1(salesOrderId, salesOrderLineId, limit, activeOnly, after);
         return true;
     }
 

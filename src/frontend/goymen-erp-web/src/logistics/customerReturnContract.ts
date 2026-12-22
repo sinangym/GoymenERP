@@ -28,6 +28,8 @@ export interface RequestCustomerReturnV1 {
   quantity: string;
   reason: string;
   occurredAtUtc: string;
+  /** KIM-D66: required on a kg line whose shipment carried pieces, refused otherwise. */
+  pieceCount?: number;
 }
 
 export interface ApproveCustomerReturnV1 {
@@ -42,6 +44,7 @@ export interface RejectCustomerReturnV1 {
 }
 
 export interface CustomerReturnViewV1 {
+  readonly pieceCount?: number;
   customerReturnId: string;
   companyId: string;
   loadingInstructionId: string;
@@ -219,7 +222,8 @@ export function decodeCustomerReturnViewV1(
   input: unknown,
   expected: CustomerReturnDecodeExpectation = {},
 ): CustomerReturnDecodeResult<CustomerReturnViewV1> {
-  if (!isObject(input) || !hasExactKeys(input, Object.hasOwn(input, 'weighing') ? [...returnKeys, 'weighing'] : returnKeys)) {
+  if (!isObject(input) || !hasExactKeys(input, [...returnKeys,
+    ...(Object.hasOwn(input, 'weighing') ? ['weighing'] : []), ...(Object.hasOwn(input, 'pieceCount') ? ['pieceCount'] : [])])) {
     return { ok: false, error: "customer-return-shape" };
   }
 
@@ -256,6 +260,9 @@ export function decodeCustomerReturnViewV1(
   ) {
     return { ok: false, error: "customer-return-member" };
   }
+
+  if (Object.hasOwn(input, 'pieceCount') && (!Number.isInteger(input.pieceCount) || (input.pieceCount as number) <= 0
+    || expected.quantityUnit === 'Piece')) return { ok: false, error: "customer-return-member" };
 
   if (Object.hasOwn(input, 'weighing') && (decodeCustomerReturnWeighing(input.weighing) === null || expected.quantityUnit === 'Kilogram'))
     return { ok: false, error: "customer-return-weighing" };

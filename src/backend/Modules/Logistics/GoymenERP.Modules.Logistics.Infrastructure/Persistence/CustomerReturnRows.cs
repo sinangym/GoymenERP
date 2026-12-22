@@ -14,6 +14,7 @@ internal sealed class CustomerReturnRow : ILogisticsTenantRow
     public int QuantityUnit { get; set; }
     public decimal Quantity { get; set; }
     public decimal SourceDeliveredQuantity { get; set; }
+    public int? PieceCount { get; set; }
     public string Reason { get; set; } = string.Empty;
     public string RequestedBy { get; set; } = string.Empty;
     public DateTimeOffset OccurredAtUtc { get; set; }

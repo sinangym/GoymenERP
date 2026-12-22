@@ -315,6 +315,7 @@ function CustomerReturnLine({
       label: `Satır ${line.lineNo}`,
       deliveredQuantity: share.quantity,
       unitId: line.unitId,
+      shippedPieces: detail.shares.find((source) => source.shareId === share.sourceShipmentId)?.pieceCount,
     }))
 
   return (
@@ -551,7 +552,7 @@ export function InstructionView({
                   <tr key={share.shareId} data-testid={`logistics-share-${share.shareId}`}>
                     <td>{SHARE_KIND_TEXT[share.kind]}</td>
                     <td>{lineNo(share.lineId)}</td>
-                    <td className={styles.numeric}>{share.quantity}{share.quantityKg === undefined ? null : T.physicalKg(share.quantityKg)}</td>
+                    <td className={styles.numeric}>{share.quantity}{share.quantityKg === undefined ? null : T.physicalKg(share.quantityKg)}{share.pieceCount === undefined ? null : T.pieces(share.pieceCount)}</td>
                     <td>{share.measurement === null ? T.unknown : MEASUREMENT_TEXT[share.measurement]}</td>
                     <td>{formatInstant(share.recordedAtUtc)}</td>
                     {/* F-020: the stored user id (no name lookup); an older share without one says so instead of guessing. */}

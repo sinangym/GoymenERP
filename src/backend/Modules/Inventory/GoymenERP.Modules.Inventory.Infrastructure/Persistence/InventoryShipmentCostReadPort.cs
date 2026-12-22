@@ -73,8 +73,11 @@ public sealed class InventoryShipmentCostReadPort(InventoryDbContext db, ICompan
             var movement = await db.Movements.AsNoTracking().SingleOrDefaultAsync(row => row.Id == movementId,
                 cancellationToken);
             if (!SameCompany(companyId)) return Failure(InventoryShipmentCostReadOutcomeV1.Unreadable, companyId, shipmentId, movementId);
+            // AG-081: a cancelled shipment has no shipment cost to post.
             if (movement is null || movement.CompanyId != companyId || movement.SourceKind != ShipmentSource
-                || movement.SourceId != shipmentId || movement.Kind != (int)StockMovementKind.Issue)
+                || movement.SourceId != shipmentId || movement.Kind != (int)StockMovementKind.Issue
+                || await db.Movements.AsNoTracking().AnyAsync(row => row.SourceId == movementId
+                    && row.Kind == (int)StockMovementKind.DefiniteShipmentReversal, cancellationToken))
                 return Failure(InventoryShipmentCostReadOutcomeV1.NotFound, companyId, shipmentId, movementId);
             if (movement.SourceGrain != (int)StockSourceGrain.Line || movement.SourceLineId is not { } instructionLineId
                 || instructionLineId == Guid.Empty || movement.OccurredAtUtc.Offset != TimeSpan.Zero)

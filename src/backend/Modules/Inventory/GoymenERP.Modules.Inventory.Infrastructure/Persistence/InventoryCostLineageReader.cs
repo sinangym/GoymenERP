@@ -346,6 +346,12 @@ internal static class InventoryCostLineageReader
             }
         }
         if (referenced.Count != movements.Count) return Fault();
+        // AG-081: a cancelled shipment is not a shipment. Its Issue and reversal both stay in the physical sums above.
+        foreach (var reversal in movements.Values.Where(row => row.Kind == (int)StockMovementKind.DefiniteShipmentReversal))
+        {
+            if (!shipments.Remove(reversal.SourceId, out var cancelled)) return Fault();
+            shippedByLabel[cancelled.LabelId] = shippedByLabel[cancelled.LabelId].Subtract(ExactCostRatio.Of(cancelled.QuantityKg));
+        }
         var returnedByIssue = new Dictionary<Guid, ExactCostRatio>();
         foreach (var returned in returns)
         {
@@ -431,7 +437,8 @@ internal static class InventoryCostLineageReader
         && ((StockMovementKind)kind switch
         {
             StockMovementKind.Receipt or StockMovementKind.Return or StockMovementKind.TransferAccept
-                or StockMovementKind.TransferDispatchCancellation or StockMovementKind.TransferReceiptOverage => direction == (int)StockDirection.In,
+                or StockMovementKind.TransferDispatchCancellation or StockMovementKind.TransferReceiptOverage
+                or StockMovementKind.DefiniteShipmentReversal => direction == (int)StockDirection.In,
             StockMovementKind.Issue or StockMovementKind.Scrap or StockMovementKind.TransferDispatch
                 or StockMovementKind.ManufacturingOutputReversal or StockMovementKind.TransferReceiptShortage
                 or StockMovementKind.SupplierReturnExit or StockMovementKind.PurchaseAcceptanceReversal

@@ -72,7 +72,7 @@ import {
 import type { CommandOutcome } from './instructionAttempt'
 import type { ViewOutcome } from '../shell/uiState'
 import { decodeShipmentAllocations, deliveryPath, shipmentPath, SHIPMENT_ALLOCATIONS_PATH,
-  type RecordDeliveryRequest, type RecordShipmentRequest, type ShipmentAllocationPage } from './realizationContract'
+  type RecordDeliveryRequest, type RecordShipmentRequest, type ShipmentAllocation, type ShipmentAllocationPage } from './realizationContract'
 import type { InstructionLine } from './contract'
 import {
   PURCHASE_WORK_PATH,
@@ -389,13 +389,32 @@ export async function recordLoad(
   return outcome
 }
 
+/** AG-178: at most this many pages of 100 Active allocations are read for one line. */
+const SHIPMENT_ALLOCATION_MAX_PAGES = 50
+
 export async function fetchShipmentAllocations(line: InstructionLine, companyId: string, signal?: AbortSignal): Promise<ViewOutcome<ShipmentAllocationPage>> {
-  const params = new URLSearchParams({ salesOrderId: line.sourceOrderId, salesOrderLineId: line.sourceOrderLineId, limit: '100' })
-  const raw = await request(`${SHIPMENT_ALLOCATIONS_PATH}?${params}`, { headers: headers(companyId) }, signal)
-  if ('failure' in raw) return readFailure(raw.failure)
-  if (raw.status !== 200) return { type: 'http', status: raw.status, body: raw.body }
-  const data = decodeShipmentAllocations(raw.body, companyId, line)
-  return data === null ? { type: 'malformed' } : { type: 'ok-single', data }
+  // AG-178: only Active allocations, page after page, so closed ones never fill the window and the 101st is reachable.
+  const items: ShipmentAllocation[] = []
+  const seen = new Set<string>()
+  let after: string | null = null
+  for (let pages = 0; pages < SHIPMENT_ALLOCATION_MAX_PAGES; pages++) {
+    const params = new URLSearchParams({ salesOrderId: line.sourceOrderId, salesOrderLineId: line.sourceOrderLineId, limit: '100', activeOnly: 'true' })
+    if (after !== null) params.set('after', after)
+    const raw = await request(`${SHIPMENT_ALLOCATIONS_PATH}?${params}`, { headers: headers(companyId) }, signal)
+    if ('failure' in raw) return readFailure(raw.failure)
+    if (raw.status !== 200) return { type: 'http', status: raw.status, body: raw.body }
+    const data = decodeShipmentAllocations(raw.body, companyId, line)
+    if (data === null || data.items.some((item) => seen.has(item.allocationId))
+      || (data.searchWindowFull && data.items.length === 0)) return { type: 'malformed' }
+    for (const item of data.items) {
+      seen.add(item.allocationId)
+      items.push(item)
+    }
+    if (!data.searchWindowFull) return { type: 'ok-single', data: { items, searchWindowFull: false } }
+    after = data.items[data.items.length - 1]!.allocationId
+  }
+  // Bounded on purpose: the screen then says that not every allocation is listed.
+  return { type: 'ok-single', data: { items, searchWindowFull: true } }
 }
 
 export async function recordShipment(lineId: string, payload: RecordShipmentRequest, context: CommandContext,

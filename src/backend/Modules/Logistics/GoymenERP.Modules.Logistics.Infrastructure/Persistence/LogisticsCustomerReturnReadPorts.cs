@@ -54,9 +54,15 @@ public sealed class LogisticsCustomerReturnSourceReader(LogisticsDbContext dbCon
 
         var row = rows[0];
         var unit = row.UnitIsKilogram ? QuantityUnit.Kilogram : QuantityUnit.Piece;
+        // KIM-D66: the pieces the source shipment carried (null when it carried none).
+        var shippedPieces = await dbContext.Shares.AsNoTracking()
+            .Where(share => share.InstructionId == instructionId && share.ShareId == shipmentId
+                && share.Kind == (int)LoadingShareKind.Shipped)
+            .Select(share => share.PieceCount)
+            .SingleOrDefaultAsync(cancellationToken);
         return new LogisticsCustomerReturnSourceV1(row.CompanyId, instructionId, row.Version, lineId,
             deliveryId, shipmentId, row.SourceOrderId, row.SourceOrderLineId, row.UnitId,
-            Quantity.Positive(row.Quantity, unit));
+            Quantity.Positive(row.Quantity, unit), shippedPieces);
     }
 
     private void RequireCompany()

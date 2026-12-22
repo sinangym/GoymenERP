@@ -103,6 +103,32 @@ public sealed class FinanceCustomerReturnAcceptanceSqlServerRelationalAcceptance
     }
 
     [SqlServerFact]
+    public async Task A_lost_producer_record_repeats_the_first_business_date_and_credits_the_return_once()
+    {
+        await using var run = await Run.StartAsync();
+        var invoice = Invoice(Installment(1, "100.00"));
+        Assert.Equal(CommandOutcome.Succeeded, (await run.AdmitAsync("ag176-1", invoice)).Outcome);
+        var acceptance = Return(invoice, "100.00");
+        Assert.Equal(new FinanceCustomerReturnAcceptedV2(CommandOutcome.Succeeded, null),
+            await run.ReadAcceptedAsync(acceptance.DocumentId));
+        Assert.Equal(CommandOutcome.Succeeded, (await run.AcceptAsync("ag176-1", acceptance)).Outcome);
+
+        var read = await run.ReadAcceptedAsync(acceptance.DocumentId);
+        Assert.Equal(new FinanceCustomerReturnAcceptedV2(CommandOutcome.Succeeded, acceptance.BusinessDate), read);
+        // The next Istanbul day with today's date would be another payload; with the first day it is the same acceptance.
+        var nextDay = acceptance with { BusinessDate = acceptance.BusinessDate.AddDays(1) };
+        Assert.Contains((await run.AcceptAsync("ag176-1b", nextDay)).Issues,
+            issue => issue.Code == FinanceInvoiceAcceptanceService.AcceptanceIdentityConflictCode);
+        var replays = await Task.WhenAll(run.AcceptAsync("ag176-1", acceptance), run.AcceptAsync("ag176-1c", acceptance));
+        Assert.All(replays, replay => Assert.True(replay.IsReplay));
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.CustomerReturnCredits"));
+
+        Assert.Null((await run.ReadAcceptedAsync(acceptance.DocumentId, company: CompanyB)).BusinessDate);
+        Assert.Equal(new FinanceCustomerReturnAcceptedV2(CommandOutcome.Denied, null),
+            await run.ReadAcceptedAsync(acceptance.DocumentId, PermissionDecision.Denied));
+    }
+
+    [SqlServerFact]
     public async Task A_return_of_a_partly_transferred_item_reduces_the_original_part_first_then_the_successor_FNS_D115()
     {
         await using var run = await Run.StartAsync();
@@ -612,6 +638,20 @@ public sealed class FinanceCustomerReturnAcceptanceSqlServerRelationalAcceptance
             return await service.ReadAsync(
                 new FinanceContext(contextCompany ?? scopeCompany, Actor, $"f019-{Guid.NewGuid():N}", null), query,
                 CancellationToken.None);
+        }
+
+        public async Task<FinanceCustomerReturnAcceptedV2> ReadAcceptedAsync(Guid documentId,
+            PermissionDecision authority = PermissionDecision.Allowed, Guid? company = null)
+        {
+            var scopeCompany = company ?? CompanyA;
+            var (companyContext, collector) = Scope(scopeCompany);
+            await using var dbContext = new FinanceDbContext(Options(companyContext, collector), companyContext);
+            var service = new FinanceInvoiceAcceptanceService(dbContext, companyContext,
+                new FixedCurrentUser(Actor, scopeCompany), new SyntheticAcceptanceAuthority([authority]), collector,
+                new FinanceAuditEnvelope("synthetic.finance.invoice-acceptances.accept", ["SENTETIK-FINANCE"], "Web"),
+                TimeProvider.System);
+            return await service.ReadAcceptedAsync(
+                new FinanceContext(scopeCompany, Actor, $"f019-{Guid.NewGuid():N}", null), documentId, CancellationToken.None);
         }
 
         /// <summary>Moves Finance's schema to <paramref name="target"/> (null: the latest migration).</summary>

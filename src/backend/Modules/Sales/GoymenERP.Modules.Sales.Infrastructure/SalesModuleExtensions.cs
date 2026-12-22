@@ -291,7 +291,9 @@ public static class SalesModuleExtensions
         // SAT-D90 / SAT-D101: the Settings rate-day port for the invoice-group rate (absent: unresolved, never a guess).
         serviceProvider.GetService<ISettingsExchangeRateResolverV1>(),
         // SAT-S13: the weighing-difference seam (absent: 503, never a zero).
-        serviceProvider.GetService<ISalesDispatchWeighingDifferenceReadPortV1>());
+        serviceProvider.GetService<ISalesDispatchWeighingDifferenceReadPortV1>(),
+        serviceProvider.GetService<ISalesOrderDraftStore>(),
+        serviceProvider.GetService<ISalesInvoiceStore>());
 
     // Built in a named factory so that no registration statement of this module names the company
     // context: the host's scoped ICompanyContext is resolved here, never registered (architecture guard).

@@ -86,10 +86,11 @@ public sealed class InventoryPurchaseInvoiceCostPersistenceModelTests
         using var db = Context();
         Assert.False(db.Database.HasPendingModelChanges());
         var history = db.Database.GetMigrations().ToArray();
-        Assert.Equal(new[] { "20261129150137_BindUnorderedBaseCostSharesToInvoiceLines", "20261129203930_BaseUnitTransferPhysicalLabelSplits" }, history.TakeLast(6).Take(2));
-        Assert.EndsWith("_BindUnorderedBaseCostSharesToReceiptLines", history[^4], StringComparison.Ordinal);
-        Assert.EndsWith("_AddInventoryOpeningBatches", history[^3], StringComparison.Ordinal);
-        Assert.EndsWith("_AddOpeningCountPiecesAndBatchFacts", history[^2], StringComparison.Ordinal);
+        Assert.Equal(new[] { "20261129150137_BindUnorderedBaseCostSharesToInvoiceLines", "20261129203930_BaseUnitTransferPhysicalLabelSplits" }, history.TakeLast(7).Take(2));
+        Assert.EndsWith("_BindUnorderedBaseCostSharesToReceiptLines", history[^5], StringComparison.Ordinal);
+        Assert.EndsWith("_AddInventoryOpeningBatches", history[^4], StringComparison.Ordinal);
+        Assert.EndsWith("_AddOpeningCountPiecesAndBatchFacts", history[^3], StringComparison.Ordinal);
+        Assert.EndsWith("_AddDefiniteShipmentReversalMovementKind", history[^2], StringComparison.Ordinal);
         Assert.EndsWith("_AddCustomerGoodsReceipts", history[^1], StringComparison.Ordinal);
         var migration = new BindUnorderedBaseCostSharesToInvoiceLines();
         Assert.Empty(migration.UpOperations.OfType<SqlOperation>());

@@ -183,6 +183,12 @@ public sealed partial class LogisticsDbContext(DbContextOptions<LogisticsDbConte
     /// <summary>AK-4 (KLN-D119): a piece line's load / shipment physical kg is positive; a delivery never carries one.</summary>
     internal const string ShareQuantityKgCheck = "[QuantityKg] IS NULL OR ([QuantityKg] > 0 AND [Kind] IN (1, 2))";
 
+    /// <summary>KIM-D66: pieces only on a kg line's shipment share (a piece line's quantity is already the pieces).</summary>
+    internal const string SharePieceCountCheck = "[PieceCount] IS NULL OR ([PieceCount] > 0 AND [Kind] = 2 AND [QuantityKg] IS NULL)";
+
+    /// <summary>KIM-D66: a dispatch note line's or a customer return's copied pieces are positive when present.</summary>
+    internal const string CopiedPieceCountCheck = "[PieceCount] IS NULL OR [PieceCount] > 0";
+
     /// <summary>AK-4: a dispatch note line's copied physical kg is positive when present.</summary>
     internal const string DispatchNoteLineQuantityKgCheck = "[QuantityKg] IS NULL OR [QuantityKg] > 0";
 
@@ -202,6 +208,7 @@ public sealed partial class LogisticsDbContext(DbContextOptions<LogisticsDbConte
             table.HasCheckConstraint("CK_LoadingShares_RecordedBy", ShareRecordedByCheck);
             // AK-4 (KLN-D119): a piece line's load / shipment carries positive physical kg; a delivery never does.
             table.HasCheckConstraint("CK_LoadingShares_QuantityKg", ShareQuantityKgCheck);
+            table.HasCheckConstraint("CK_LoadingShares_PieceCount", SharePieceCountCheck);
         });
         entity.HasKey(x => new { x.CompanyId, x.InstructionId, x.ShareNo });
         // SAT-D216: the recording actor, compared ordinally by Sales (binary collation); null only for pre-column shares.
@@ -374,6 +381,7 @@ public sealed partial class LogisticsDbContext(DbContextOptions<LogisticsDbConte
                 + $"AND [SourceOrderLineId] <> {EmptyGuid} AND [ProductId] <> {EmptyGuid} AND [UnitId] <> {EmptyGuid}");
             table.HasCheckConstraint("CK_DispatchNoteLines_Quantity", "[Quantity] > 0");
             table.HasCheckConstraint("CK_DispatchNoteLines_QuantityKg", DispatchNoteLineQuantityKgCheck);
+            table.HasCheckConstraint("CK_DispatchNoteLines_PieceCount", CopiedPieceCountCheck);
         });
         line.HasKey(x => new { x.CompanyId, x.InstructionId, x.DispatchNoteId, x.LineNo });
         // AT-055: "Aynı sevkiyat gerçekleşmesi iki kez irsaliyeye bağlanamaz" — one ACTIVE dispatch-note line per shipment; a
@@ -404,6 +412,7 @@ public sealed partial class LogisticsDbContext(DbContextOptions<LogisticsDbConte
         var item = modelBuilder.Entity<CustomerReturnRow>();
         item.ToTable("CustomerReturns", Schema, table =>
         {
+            table.HasCheckConstraint("CK_CustomerReturns_PieceCount", CopiedPieceCountCheck);
             table.HasCheckConstraint("CK_CustomerReturns_Identity",
                 $"[CustomerReturnId] <> {EmptyGuid} AND [LoadingInstructionId] <> {EmptyGuid} AND [LoadingInstructionLineId] <> {EmptyGuid} "
                 + $"AND [SourceDeliveryId] <> {EmptyGuid} AND [SourceShipmentId] <> {EmptyGuid} AND [SourceOrderId] <> {EmptyGuid} "

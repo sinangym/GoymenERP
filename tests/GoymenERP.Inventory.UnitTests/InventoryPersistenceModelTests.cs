@@ -248,8 +248,9 @@ public sealed partial class InventoryPersistenceModelTests
         Assert.Equal(["AddInventorySubcontractDeliverySources", "AddPurchaseInvoiceCostApplications",
                 "AddInventoryLabelPieceCounts", "AddInventoryMovementPieceCounts", "AddInventoryAllocationPieces", "AddInventoryBaseUnitPhysicalQuantities", "AddInventoryBaseUnitStockScraps", "AddInventoryBaseUnitAllocations", "InventoryBaseUnitTransfersV2", "BindUnorderedBaseCostSharesToInvoiceLines", "BaseUnitTransferPhysicalLabelSplits",
                 "BindUnorderedBaseCostSharesToReceiptLines", "AddInventoryOpeningBatches", "AddOpeningCountPiecesAndBatchFacts",
+                "AddDefiniteShipmentReversalMovementKind",
                 "AddCustomerGoodsReceipts"],
-            context.Database.GetMigrations().TakeLast(15).Select(migration => migration[15..]));
+            context.Database.GetMigrations().TakeLast(16).Select(migration => migration[15..]));
         Assert.False(context.Database.HasPendingModelChanges());
     }
 

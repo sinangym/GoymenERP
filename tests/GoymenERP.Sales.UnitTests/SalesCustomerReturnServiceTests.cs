@@ -158,6 +158,45 @@ public sealed partial class SalesCustomerReturnServiceTests
         Assert.Equal(SalesCustomerReturnState.Approved, store.Stored.State);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public async Task A_retry_of_a_return_finance_already_holds_keeps_the_first_day_and_skips_the_installment_pre_check(int daysAgo)
+    {
+        // AG-176.1: Finance's acceptance survived, the Sales record did not; a pre-check would count the return twice.
+        var first = DateOnly.FromDateTime(Now.UtcDateTime).AddDays(-daysAgo);
+        var port = new FinancePort(SalesCustomerReturnFinanceOutcomeV1.Admitted)
+        {
+            Accepted = new(SalesCustomerReturnFinanceOutcomeV1.Admitted, null, first),
+            Installments = new(SalesCustomerReturnFinanceOutcomeV1.Refused, "finance_customer_return_exceeds_invoice", false, null, null, []),
+        };
+        var (service, store, _, _) = Build("SENTETIK-finalizer", port);
+        store.Stored = ApprovedReturn();
+
+        var result = await service.FinalizeCustomerReturnAsync(ReturnId, new FinalizeSalesCustomerReturnRequest("3"), Metadata);
+
+        Assert.Equal("Finalized", result.CustomerReturn.State);
+        Assert.Equal((0, 1, first), (port.Reads, port.Calls, port.Offer!.BusinessDate));
+        Assert.Equal(1, store.Calls.Count(call => call == "finalize"));
+    }
+
+    [Fact]
+    public async Task An_unreadable_finance_acceptance_stops_the_finalisation_before_any_offer()
+    {
+        var port = new FinancePort(SalesCustomerReturnFinanceOutcomeV1.Admitted)
+        {
+            Accepted = new(SalesCustomerReturnFinanceOutcomeV1.Unavailable, null, null),
+        };
+        var (service, store, _, _) = Build("SENTETIK-finalizer", port);
+        store.Stored = ApprovedReturn();
+
+        var refused = await Refused(() => service.FinalizeCustomerReturnAsync(ReturnId, new FinalizeSalesCustomerReturnRequest("3"), Metadata));
+
+        Assert.Equal(503, refused.Status);
+        Assert.Equal((0, 0), (port.Reads, port.Calls));
+        Assert.DoesNotContain("finalize", store.Calls);
+    }
+
     [Fact]
     public async Task The_users_selection_is_offered_as_it_was_chosen_and_the_prefill_is_never_read_in_its_place_FNS_D81()
     {
@@ -595,6 +634,12 @@ public sealed partial class SalesCustomerReturnServiceTests
         /// <summary>The default prefill is a whole return: no selection applies, the whole amount reduces the open items.</summary>
         public SalesCustomerReturnInstallmentAnswerV1 Installments { get; set; } = new(SalesCustomerReturnFinanceOutcomeV1.Admitted, null,
             false, "40.00", "0", [new SalesCustomerReturnFinanceInstallmentV1(FirstOpenItem, Day.AddDays(30), "40.00", "40.00", "40.00")]);
+
+        /// <summary>What Finance already holds for the return (AG-176.1).</summary>
+        public SalesCustomerReturnFinanceAcceptedV1 Accepted { get; set; } = new(SalesCustomerReturnFinanceOutcomeV1.Admitted, null, null);
+
+        public Task<SalesCustomerReturnFinanceAcceptedV1> ReadAcceptedAsync(SalesCustomerReturnFinanceAcceptedQueryV1 query,
+            CancellationToken cancellationToken = default) => Task.FromResult(Accepted);
 
         public Task<SalesCustomerReturnFinanceAnswerV1> OfferAsync(SalesCustomerReturnFinanceOfferV1 offer,
             CancellationToken cancellationToken = default)

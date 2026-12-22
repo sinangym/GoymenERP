@@ -462,6 +462,10 @@ public sealed partial class SalesCustomerReturnSqlServerRelationalAcceptanceTest
             return Task.FromResult(new SalesCustomerReturnFinanceAnswerV1(offer.CustomerReturnId, SalesCustomerReturnFinanceOutcomeV1.Admitted, null));
         }
 
+        public Task<SalesCustomerReturnFinanceAcceptedV1> ReadAcceptedAsync(SalesCustomerReturnFinanceAcceptedQueryV1 query,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(new SalesCustomerReturnFinanceAcceptedV1(SalesCustomerReturnFinanceOutcomeV1.Admitted, null, null));
+
         public Task<SalesCustomerReturnInstallmentAnswerV1> ReadInstallmentsAsync(SalesCustomerReturnInstallmentQueryV1 query,
             CancellationToken cancellationToken = default) =>
             Task.FromResult(new SalesCustomerReturnInstallmentAnswerV1(SalesCustomerReturnFinanceOutcomeV1.Admitted, null, false,

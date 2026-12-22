@@ -80,6 +80,18 @@ public sealed class SalesCustomerReturnFinanceAdapterV1(
         return Map(prefill);
     }
 
+    public async Task<SalesCustomerReturnFinanceAcceptedV1> ReadAcceptedAsync(SalesCustomerReturnFinanceAcceptedQueryV1 query,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        var accepted = await installments.ReadAcceptedAsync(
+            new FinanceContext(query.CompanyId, query.ActorId, query.CorrelationId, query.CausationId), query.CustomerReturnId,
+            cancellationToken);
+        var (outcome, reason) = Map(accepted.Outcome, null);
+        return new SalesCustomerReturnFinanceAcceptedV1(outcome, reason,
+            outcome == SalesCustomerReturnFinanceOutcomeV1.Admitted ? accepted.BusinessDate : null);
+    }
+
     internal static FinanceInvoiceAcceptanceV2 ToAcceptance(SalesCustomerReturnFinanceOfferV1 offer)
     {
         ArgumentNullException.ThrowIfNull(offer);

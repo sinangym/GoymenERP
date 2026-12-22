@@ -290,6 +290,9 @@ namespace GoymenERP.Modules.Logistics.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("OriginalShipmentMovementId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<int?>("PieceCount")
+                        .HasColumnType("int");
+
                     b.Property<decimal>("Quantity")
                         .HasPrecision(18, 3)
                         .HasColumnType("decimal(18,3)");
@@ -379,6 +382,8 @@ namespace GoymenERP.Modules.Logistics.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("CK_CustomerReturns_Identity", "[CustomerReturnId] <> '00000000-0000-0000-0000-000000000000' AND [LoadingInstructionId] <> '00000000-0000-0000-0000-000000000000' AND [LoadingInstructionLineId] <> '00000000-0000-0000-0000-000000000000' AND [SourceDeliveryId] <> '00000000-0000-0000-0000-000000000000' AND [SourceShipmentId] <> '00000000-0000-0000-0000-000000000000' AND [SourceOrderId] <> '00000000-0000-0000-0000-000000000000' AND [SourceOrderLineId] <> '00000000-0000-0000-0000-000000000000' AND [UnitId] <> '00000000-0000-0000-0000-000000000000'");
 
+                            t.HasCheckConstraint("CK_CustomerReturns_PieceCount", "[PieceCount] IS NULL OR [PieceCount] > 0");
+
                             t.HasCheckConstraint("CK_CustomerReturns_Quantity", "[QuantityUnit] IN (1, 2) AND [Quantity] > 0 AND [SourceDeliveredQuantity] > 0 AND [Quantity] <= [SourceDeliveredQuantity]");
 
                             t.HasCheckConstraint("CK_CustomerReturns_State", "([Status] = 1 AND [Version] = CASE WHEN [WeighingId] IS NULL THEN 1 ELSE 2 END AND [DecidedBy] IS NULL AND [DecidedAtUtc] IS NULL AND [InventoryMovementId] IS NULL AND [OriginalLabelId] IS NULL AND [OriginalShipmentMovementId] IS NULL) OR ([Status] = 2 AND [Version] = CASE WHEN [WeighingId] IS NULL THEN 2 ELSE 3 END AND [DecidedBy] IS NOT NULL AND [DecidedAtUtc] IS NOT NULL AND [InventoryMovementId] IS NOT NULL AND [OriginalLabelId] IS NOT NULL AND [OriginalShipmentMovementId] IS NOT NULL) OR ([Status] = 3 AND [Version] = CASE WHEN [WeighingId] IS NULL THEN 2 ELSE 3 END AND [DecidedBy] IS NOT NULL AND [DecidedAtUtc] IS NOT NULL AND [InventoryMovementId] IS NULL AND [OriginalLabelId] IS NULL AND [OriginalShipmentMovementId] IS NULL)");
@@ -403,6 +408,9 @@ namespace GoymenERP.Modules.Logistics.Infrastructure.Persistence.Migrations
 
                     b.Property<Guid>("InstructionLineId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<int?>("PieceCount")
+                        .HasColumnType("int");
 
                     b.Property<Guid>("ProductId")
                         .HasColumnType("uniqueidentifier");
@@ -445,6 +453,8 @@ namespace GoymenERP.Modules.Logistics.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_DispatchNoteLines_Identity", "[ShipmentId] <> '00000000-0000-0000-0000-000000000000' AND [InstructionLineId] <> '00000000-0000-0000-0000-000000000000' AND [SourceOrderId] <> '00000000-0000-0000-0000-000000000000' AND [SourceOrderLineId] <> '00000000-0000-0000-0000-000000000000' AND [ProductId] <> '00000000-0000-0000-0000-000000000000' AND [UnitId] <> '00000000-0000-0000-0000-000000000000'");
 
                             t.HasCheckConstraint("CK_DispatchNoteLines_LineNo", "[LineNo] >= 1");
+
+                            t.HasCheckConstraint("CK_DispatchNoteLines_PieceCount", "[PieceCount] IS NULL OR [PieceCount] > 0");
 
                             t.HasCheckConstraint("CK_DispatchNoteLines_Quantity", "[Quantity] > 0");
 
@@ -848,6 +858,9 @@ namespace GoymenERP.Modules.Logistics.Infrastructure.Persistence.Migrations
                     b.Property<int?>("Measurement")
                         .HasColumnType("int");
 
+                    b.Property<int?>("PieceCount")
+                        .HasColumnType("int");
+
                     b.Property<decimal>("Quantity")
                         .HasPrecision(18, 3)
                         .HasColumnType("decimal(18,3)");
@@ -885,6 +898,8 @@ namespace GoymenERP.Modules.Logistics.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_LoadingShares_Identity", "[ShareId] <> '00000000-0000-0000-0000-000000000000' AND [LineId] <> '00000000-0000-0000-0000-000000000000'");
 
                             t.HasCheckConstraint("CK_LoadingShares_Kind", "([Kind] = 1 AND [Measurement] IN (1, 2) AND [SourceShipmentId] IS NULL) OR ([Kind] = 2 AND [Measurement] IS NULL AND [SourceShipmentId] IS NULL) OR ([Kind] = 3 AND [Measurement] IS NULL AND [SourceShipmentId] IS NOT NULL AND [SourceShipmentId] <> '00000000-0000-0000-0000-000000000000')");
+
+                            t.HasCheckConstraint("CK_LoadingShares_PieceCount", "[PieceCount] IS NULL OR ([PieceCount] > 0 AND [Kind] = 2 AND [QuantityKg] IS NULL)");
 
                             t.HasCheckConstraint("CK_LoadingShares_Quantity", "[Quantity] > 0");
 

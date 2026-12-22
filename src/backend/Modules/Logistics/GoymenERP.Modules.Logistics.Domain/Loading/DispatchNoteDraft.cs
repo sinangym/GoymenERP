@@ -21,7 +21,8 @@ public enum DispatchNoteStatus
 /// Sales order line binding (D4), product and unit are that line's.
 /// </summary>
 /// <remarks>AK-4 (KLN-D119): <c>Kilograms</c> is the physical kg of a piece line's shipment (null on a kg line).</remarks>
-public sealed record DispatchNoteLine(int LineNo, Guid ShipmentId, Guid InstructionLineId, Quantity Quantity, Quantity? Kilograms = null);
+public sealed record DispatchNoteLine(int LineNo, Guid ShipmentId, Guid InstructionLineId, Quantity Quantity, Quantity? Kilograms = null,
+    int? PieceCount = null);
 
 /// <summary>
 /// The system (ERP) number of an approved dispatch note: the company's series and its gap-free sequence, assigned once on

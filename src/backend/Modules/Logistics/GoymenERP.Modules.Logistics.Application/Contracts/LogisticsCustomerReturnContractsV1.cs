@@ -34,7 +34,9 @@ public sealed record RequestCustomerReturnV1(
     string ExpectedInstructionVersion,
     string Quantity,
     string Reason,
-    DateTimeOffset OccurredAtUtc);
+    DateTimeOffset OccurredAtUtc,
+    // KIM-D66: required on a kg line whose shipment carried pieces, refused otherwise.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? PieceCount = null);
 
 public sealed record ApproveCustomerReturnV1(string ExpectedVersion, Guid InventoryMovementId, string? Note = null);
 
@@ -70,7 +72,8 @@ public sealed record CustomerReturnViewV1(
     Guid? InventoryMovementId,
     Guid? OriginalLabelId,
     Guid? OriginalShipmentMovementId,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] CustomerReturnWeighingViewV1? Weighing = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] CustomerReturnWeighingViewV1? Weighing = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? PieceCount = null);
 
 public sealed record CustomerReturnResponseV1(CustomerReturnViewV1 Return, bool IsReplay, string OriginalCorrelationId,
     [property: System.Text.Json.Serialization.JsonIgnore] bool CommandReceiptProven = false);
@@ -118,7 +121,8 @@ public sealed record LogisticsCustomerReturnSourceV1(
     Guid SourceOrderId,
     Guid SourceOrderLineId,
     Guid UnitId,
-    Quantity DeliveredQuantity);
+    Quantity DeliveredQuantity,
+    int? ShippedPieces = null);
 
 public interface ILogisticsCustomerReturnSourceReadV1
 {

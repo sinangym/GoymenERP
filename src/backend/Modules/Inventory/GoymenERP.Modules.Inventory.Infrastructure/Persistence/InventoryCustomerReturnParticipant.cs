@@ -332,6 +332,13 @@ public sealed class InventoryCustomerReturnParticipant : IInventoryCustomerRetur
         }
 
         var movement = movements[0];
+        // AG-081: a cancelled shipment's goods are already back in stock; a return against it would add them twice.
+        if (await context.Movements.AsNoTracking().AnyAsync(row => row.Kind == (int)StockMovementKind.DefiniteShipmentReversal
+                && row.SourceId == movement.Id, cancellationToken))
+        {
+            throw Refused(409, InventoryCustomerReturnCodesV1.ShipmentNotRecorded);
+        }
+
         var lines = await context.MovementLines.AsNoTracking()
             .Where(row => row.MovementId == movement.Id)
             .ToListAsync(cancellationToken);

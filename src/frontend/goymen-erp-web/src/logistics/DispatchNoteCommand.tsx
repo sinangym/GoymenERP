@@ -181,7 +181,7 @@ function DispatchNoteBlock({ note, lineNo, instructionId, companyId }: { readonl
                 <td>{lineNo(line.instructionLineId)}</td>
                 <td className={styles.identifier}>{line.sourceOrderId} / {line.sourceOrderLineId}</td>
                 <td className={styles.identifier}>{line.shipmentId}</td>
-                <td className={styles.numeric} data-testid={`logistics-dispatch-note-line-${line.lineNo}-quantity`}>{line.quantity}</td>
+                <td className={styles.numeric} data-testid={`logistics-dispatch-note-line-${line.lineNo}-quantity`}>{line.quantity}{line.pieceCount === undefined ? null : INSTRUCTION_DETAIL_TEXT.pieces(line.pieceCount)}</td>
               </tr>
             ))}
           </tbody>
