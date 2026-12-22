@@ -209,6 +209,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         var request = new RecordInventoryCustomerGoodsArrivalV1(Guid.NewGuid(), receipt.OwnerPartyId, receipt.OwnerCompanyAccountId,
             location, DateTimeOffset.UtcNow.AddHours(-2), "GEC-1", DocumentMissing: true, WeighingMissing: false, "SENTETIK Sorumlu", "5000");
 
+        var before = await StockRowsAsync(run);
         var waiting = await service.RecordArrivalAsync(request, CustomerReceiptMetadata(run, "wait-1"));
         Assert.Equal((false, "5000", (Guid?)null), (waiting.IsReplay, waiting.Arrival.DeclaredKg, waiting.Arrival.ReceiptId));
         Assert.True((await service.RecordArrivalAsync(request, CustomerReceiptMetadata(run, "wait-1"))).IsReplay);
@@ -218,11 +219,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             request with { ArrivalId = Guid.NewGuid(), TemporaryReference = "GEC-2", ArrivedAtUtc = DateTimeOffset.UtcNow.AddHours(1) },
             CustomerReceiptMetadata(run, "wait-3")));
         Assert.Equal("GEC-1", Assert.Single((await service.ListArrivalsAsync()).Items).TemporaryReference);
-        foreach (var table in new[] { "Labels", "Lots", "Movements", "Balances", "Allocations", "AverageCostLedger",
-            "CurrencyAverageCostLedger", "PendingMovementCosts", "CustomerGoodsReceipts" })
-        {
-            Assert.Equal((table, 0), (table, await run.ScalarAsync<int>($"SELECT COUNT(*) FROM inventory.{table}")));
-        }
+        Assert.Equal(before, await StockRowsAsync(run));
 
         var complete = receipt with
         {
@@ -380,13 +377,28 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
     }
 
     /// <summary>No cost row, waiting or known, exists for a movement of this owner's goods.</summary>
+    /// <summary>The rows of every stock and stock value table; a run starts with the fixture's own lots.</summary>
+    private static async Task<string> StockRowsAsync(Run run)
+    {
+        var rows = new List<string>();
+        foreach (var table in new[] { "Labels", "Lots", "Movements", "MovementLines", "Balances", "Allocations", "AverageCostLedger",
+            "CurrencyAverageCostLedger", "PendingMovementCosts", "CustomerGoodsReceipts" })
+        {
+            rows.Add($"{table}={await run.ScalarAsync<int>($"SELECT COUNT(*) FROM inventory.{table}")}");
+        }
+
+        return string.Join(' ', rows);
+    }
+
     private static async Task AssertNoCompanyCostAsync(Run run, Guid owner)
     {
         const string movements = "(SELECT l.MovementId FROM inventory.MovementLines l WHERE l.OwnerId = @o)";
         Assert.True(await run.ScalarAsync<int>($"SELECT COUNT(*) FROM {movements} x", ("@o", owner)) > 0);
-        foreach (var table in new[] { "AverageCostLedger", "CurrencyAverageCostLedger", "PendingMovementCosts" })
+        Assert.Equal(0, await run.ScalarAsync<int>($"SELECT COUNT(*) FROM inventory.PendingMovementCosts WHERE MovementId IN {movements}", ("@o", owner)));
+        // The averages are kept per product and location without an owner; these runs stock nothing of the company's own.
+        foreach (var table in new[] { "AverageCostLedger", "CurrencyAverageCostLedger" })
         {
-            Assert.Equal(0, await run.ScalarAsync<int>($"SELECT COUNT(*) FROM inventory.{table} WHERE MovementId IN {movements}", ("@o", owner)));
+            Assert.Equal((table, 0), (table, await run.ScalarAsync<int>($"SELECT COUNT(*) FROM inventory.{table}")));
         }
     }
 
