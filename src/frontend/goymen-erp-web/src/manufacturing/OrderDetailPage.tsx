@@ -54,6 +54,7 @@ import {
   OUTPUT_CLASSES,
   REMNANT_CLASSIFICATIONS,
   calendarDate,
+  countsPieces,
   isKilogramText,
   outputLineKey,
   parsePieceCount,
@@ -1297,11 +1298,9 @@ function FactSection({
     if (outputSelected && selectedProduct === undefined) return setError(OUTPUT_INVENTORY_TEXT.productRequired)
     if (outputSelected && selectedLocation === undefined) return setError(OUTPUT_INVENTORY_TEXT.locationRequired)
     if (outputSelected && form.initialBlock === '') return setError(OUTPUT_INVENTORY_TEXT.blockRequired)
-    // AK-7b (URT-D112): the selector said what the declaration will ask of this product. A product without a
-    // theoretical kg/piece source would be refused: nothing is sent. Only a counted product carries a piece count.
-    if (outputSelected && selectedProduct?.pieceCounting === 'SourceMissing')
-      return setError(OUTPUT_PIECE_TEXT.sourceMissingSubmit)
-    const counted = outputSelected && selectedProduct?.pieceCounting === 'Counted'
+    // AK-7b (URT-D112): the selector said what the declaration will ask of this product. Only a
+    // counted product carries a piece count, with or without a theoretical kg/piece on its card.
+    const counted = outputSelected && countsPieces(selectedProduct?.pieceCounting)
     const inventoryInput = form.kind === 'input-issues' || returnSelected
     const pieceCount = counted ? parsePieceCount(form.pieceCount, 1)
       : inventoryInput ? parsePieceCount(form.pieceCount, 0) : null
@@ -1593,7 +1592,7 @@ function FactSection({
                   ? <span role="alert">{OUTPUT_INVENTORY_TEXT.locationUnavailable}</span> : null}
                 {locations?.searchWindowFull ? <span className={styles.help}>{OUTPUT_INVENTORY_TEXT.moreMatches}</span> : null}
               </div>
-              {selectedProduct?.pieceCounting === 'Counted' ? (
+              {countsPieces(selectedProduct?.pieceCounting) ? (
                 <div className={styles.control}>
                   <label htmlFor="mfg-output-piece-count">{OUTPUT_PIECE_TEXT.pieceCount}</label>
                   <input
@@ -1612,7 +1611,7 @@ function FactSection({
                 </div>
               ) : null}
               {selectedProduct?.pieceCounting === 'SourceMissing' ? (
-                <p role="alert" data-testid="mfg-output-piece-source-missing">{OUTPUT_PIECE_TEXT.sourceMissing}</p>
+                <p role="status" data-testid="mfg-output-piece-source-missing">{OUTPUT_PIECE_TEXT.sourceMissing}</p>
               ) : null}
               {selectedProduct?.pieceCounting === 'Unavailable' ? (
                 <p role="status" data-testid="mfg-output-piece-unavailable">{OUTPUT_PIECE_TEXT.unavailable}</p>

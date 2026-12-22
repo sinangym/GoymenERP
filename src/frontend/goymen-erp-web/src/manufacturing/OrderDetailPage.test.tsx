@@ -1544,7 +1544,7 @@ describe('output piece count (AK-7)', () => {
     expect(posts(recorded)).toHaveLength(0)
   })
 
-  it('warns and blocks the output of a product whose theoretical kg per piece source is missing', async () => {
+  it('takes the pieces of a product without a kg per piece on its card and says the deviation cannot be calculated', async () => {
     const user = userEvent.setup()
     const { recorded } = stub({
       capabilities: INVENTORY_RECORDER_CAPABILITIES,
@@ -1554,12 +1554,17 @@ describe('output piece count (AK-7)', () => {
     renderAt(PATH)
     await screen.findByRole('heading', { name: 'Gerçekleşme kaydı' })
     await fillOutput(user, recorded, '')
-    expect(screen.getByTestId('mfg-output-piece-source-missing').textContent).toBe(OUTPUT_PIECE_TEXT.sourceMissing)
-    expect(screen.queryByLabelText('Adet')).toBeNull()
+    const notice = screen.getByTestId('mfg-output-piece-source-missing')
+    expect(notice.textContent).toBe(OUTPUT_PIECE_TEXT.sourceMissing)
+    expect(notice.getAttribute('role')).toBe('status')
     await user.click(screen.getByRole('button', { name: 'Kaydet' }))
-
-    expect(await screen.findByText(OUTPUT_PIECE_TEXT.sourceMissingSubmit)).toBeTruthy()
+    expect(await screen.findByText(OUTPUT_PIECE_TEXT.pieceCountRequired)).toBeTruthy()
     expect(posts(recorded)).toHaveLength(0)
+
+    await user.type(screen.getByLabelText('Adet'), '50')
+    await user.click(screen.getByRole('button', { name: 'Kaydet' }))
+    await waitFor(() => expect(posts(recorded)).toHaveLength(1))
+    expect(posts(recorded)[0].body).toMatchObject({ pieceCount: 50 })
   })
 
   it('informs, hides the field and lets the server decide when the piece counting could not be read', async () => {
@@ -1615,7 +1620,6 @@ describe('output piece count (AK-7)', () => {
   it.each([
     ['manufacturing_output_pieces_required', 'Bu ürün adetle izleniyor'],
     ['manufacturing_output_pieces_not_applicable', 'adet alanını boş bırakın'],
-    ['manufacturing_output_piece_kg_source_missing', 'teorik kg/adet hesaplanamıyor'],
   ])('tells the server refusal %s in Turkish, never the code', async (code, fragment) => {
     const user = userEvent.setup()
     const { recorded } = stub({
@@ -1643,6 +1647,8 @@ describe('output piece count (AK-7)', () => {
             netKg: '0', realKgPerPiece: null, deviationKgPerPiece: null, deviationPercent: null }),
           pieceView({ outputId: 'e0000000-0000-4000-8000-0000000000a9', realKgPerPiece: '0.39',
             deviationKgPerPiece: '-0.01', deviationPercent: '-2.5' }),
+          pieceView({ outputId: 'e0000000-0000-4000-8000-0000000000aa', theoreticalKgPerPiece: null, realKgPerPiece: '12',
+            deviationKgPerPiece: null, deviationPercent: null }),
         ],
       }))],
     })
@@ -1658,6 +1664,10 @@ describe('output piece count (AK-7)', () => {
     expect(within(empty).getByTestId('no-net-pieces').textContent).toBe('Net adet kalmadı')
     const lighter = within(table).getByRole('row', { name: /0000000000a9/ })
     expect(within(lighter).getByTestId('deviation-percent').textContent).toBe('-2.5')
+    const unsourced = within(table).getByRole('row', { name: /0000000000aa/ })
+    expect(within(unsourced).getByText('12')).toBeTruthy()
+    expect(within(unsourced).getByTestId('deviation-not-calculable').textContent)
+      .toBe('Hesaplanamadı: kartta adet başına kg yok')
   })
 
   it('draws no piece table for an order without a counted output', async () => {

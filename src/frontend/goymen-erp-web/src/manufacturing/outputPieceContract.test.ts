@@ -33,6 +33,11 @@ describe('counted output view decoder (AK-7)', () => {
       deviationPercent: null })])).toHaveLength(1)
   })
 
+  it('accepts a missing theoretical figure with the real one and no deviation', () => {
+    const unsourced = view({ theoreticalKgPerPiece: null, deviationKgPerPiece: null, deviationPercent: null })
+    expect(decodeOutputPieces([unsourced])).toEqual([unsourced])
+  })
+
   it.each([
     ['an extra member', { extra: 1 }],
     ['a threshold claimed applied', { deviationThresholdApplied: true }],
@@ -41,6 +46,8 @@ describe('counted output view decoder (AK-7)', () => {
     ['more net than declared', { netPieceCount: 49 }],
     ['a fractional count', { declaredPieceCount: 4.5 }],
     ['a zero theoretical figure', { theoreticalKgPerPiece: '0' }],
+    ['a deviation without a theoretical figure', { theoreticalKgPerPiece: null }],
+    ['net pieces without a real figure', { realKgPerPiece: null, theoreticalKgPerPiece: null, deviationKgPerPiece: null, deviationPercent: null }],
     ['a formatted kg', { netKg: '18.0' }],
     ['a deviation without net pieces', { netPieceCount: 0 }],
     ['net pieces without a deviation', { deviationPercent: null }],

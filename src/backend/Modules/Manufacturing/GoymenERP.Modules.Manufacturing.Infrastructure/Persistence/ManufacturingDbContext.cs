@@ -148,14 +148,15 @@ public sealed partial class ManufacturingDbContext(DbContextOptions<Manufacturin
     internal const int TheoreticalKgPerPiecePrecision = 28;
 
     /// <summary>
-    /// AK-7 (URT-D112): the piece count and the theoretical kg per piece of a counted output come together, only on an
-    /// output that is not a process loss (class 5), with a positive count and figure and a named source; every other fact
-    /// carries none of them.
+    /// AK-7 (URT-D112): the positive piece count of a counted output, only on an output that is not a process loss
+    /// (class 5). The theoretical kg per piece is a positive figure with its named source, or both are absent when the
+    /// card gives none; every other fact carries none of them.
     /// </summary>
     internal const string FactOutputPiecesCheck =
         "([OutputPieceCount] IS NULL AND [OutputTheoreticalKgPerPiece] IS NULL AND [OutputTheoreticalKgPerPieceSource] IS NULL) "
-        + "OR ([OutputPieceCount] IS NOT NULL AND [OutputTheoreticalKgPerPiece] IS NOT NULL AND [OutputTheoreticalKgPerPieceSource] IS NOT NULL AND [Kind] = 3 AND [OutputClass] IN (1, 2, 3, 4) AND [OutputPieceCount] > 0 "
-        + "AND [OutputTheoreticalKgPerPiece] > 0 AND LEN([OutputTheoreticalKgPerPieceSource]) > 0)";
+        + "OR ([OutputPieceCount] IS NOT NULL AND [Kind] = 3 AND [OutputClass] IN (1, 2, 3, 4) AND [OutputPieceCount] > 0 "
+        + "AND (([OutputTheoreticalKgPerPiece] IS NULL AND [OutputTheoreticalKgPerPieceSource] IS NULL) "
+        + "OR ([OutputTheoreticalKgPerPiece] IS NOT NULL AND [OutputTheoreticalKgPerPieceSource] IS NOT NULL AND [OutputTheoreticalKgPerPiece] > 0 AND LEN([OutputTheoreticalKgPerPieceSource]) > 0)))";
 
     /// <summary>
     /// F-009 D2 (URT-D30): a fact carries no plan output line (every fact but an output, and an output stored before

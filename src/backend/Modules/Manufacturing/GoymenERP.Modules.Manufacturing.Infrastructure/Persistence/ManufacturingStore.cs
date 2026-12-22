@@ -1518,8 +1518,8 @@ public sealed partial class ManufacturingStore(
             OutputLineSequence = outputLine?.SlitLineSequence,
             OutputLineId = outputLine?.CutLineId,
             OutputPieceCount = pieces?.Count.Value,
-            OutputTheoreticalKgPerPiece = pieces?.Theoretical.KilogramsPerPiece,
-            OutputTheoreticalKgPerPieceSource = pieces?.Theoretical.SourceVersion,
+            OutputTheoreticalKgPerPiece = pieces?.Theoretical?.KilogramsPerPiece,
+            OutputTheoreticalKgPerPieceSource = pieces?.Theoretical?.SourceVersion,
             PayloadHash = payloadHash,
             RecordedAtUtc = now,
             RecordedBy = metadata.ActorId.Trim(),
@@ -1546,8 +1546,9 @@ public sealed partial class ManufacturingStore(
                     : new
                     {
                         pieceCount = pieces.Count.Value,
-                        theoreticalKgPerPiece = pieces.Theoretical.KilogramsPerPiece,
-                        theoreticalSource = pieces.Theoretical.SourceVersion,
+                        theoreticalKgPerPiece = pieces.Theoretical?.KilogramsPerPiece,
+                        theoreticalSource = pieces.Theoretical?.SourceVersion,
+                        deviationCalculable = pieces.Theoretical is not null,
                     },
                 payloadHash,
             }, Json),
@@ -1909,8 +1910,8 @@ public sealed partial class ManufacturingStore(
     /// refusal, never repaired.
     /// </summary>
     /// <summary>
-    /// AK-7 (URT-D112): the pieces of a stored counted output, or null for an uncounted one. Columns that do not come
-    /// together, or a value the domain refuses, are a stored-record refusal, never repaired.
+    /// AK-7 (URT-D112): the pieces of a stored counted output, or null for an uncounted one. The figure and its source are
+    /// both absent when the card gave no kg per piece. Columns that do not come together, or a value the domain refuses, are a stored-record refusal, never repaired.
     /// </summary>
     private static OutputPieces? StoredPieces(FactRow fact)
     {
@@ -1922,13 +1923,18 @@ public sealed partial class ManufacturingStore(
 
         try
         {
-            if (fact.OutputPieceCount is not { } count || fact.OutputTheoreticalKgPerPiece is not { } kilogramsPerPiece
-                || fact.OutputTheoreticalKgPerPieceSource is not { } source)
+            var theoretical = (fact.OutputTheoreticalKgPerPiece, fact.OutputTheoreticalKgPerPieceSource) switch
             {
-                throw new ArgumentException("Adet, teorik kg/adet ve kaynağı birlikte kaydedilir.");
+                (null, null) => null,
+                ({ } kilogramsPerPiece, { } source) => new OutputTheoreticalKilogramsPerPiece(kilogramsPerPiece, source),
+                _ => throw new ArgumentException("Teorik kg/adet ve kaynağı birlikte kaydedilir."),
+            };
+            if (fact.OutputPieceCount is not { } count)
+            {
+                throw new ArgumentException("Teorik kg/adet yalnız adetle birlikte kaydedilir.");
             }
 
-            return new OutputPieces(new PieceCount(count), new OutputTheoreticalKilogramsPerPiece(kilogramsPerPiece, source));
+            return new OutputPieces(new PieceCount(count), theoretical);
         }
         catch (ArgumentException exception)
         {
@@ -2258,8 +2264,8 @@ public sealed partial class ManufacturingStore(
         {
             parts.Add("pieces");
             parts.Add(pieces.Count.Value.ToString(CultureInfo.InvariantCulture));
-            parts.Add(Canonical(pieces.Theoretical.KilogramsPerPiece));
-            parts.Add(pieces.Theoretical.SourceVersion);
+            parts.Add(pieces.Theoretical is { } figure ? Canonical(figure.KilogramsPerPiece) : "-");
+            parts.Add(pieces.Theoretical?.SourceVersion ?? "-");
         }
 
         return Hash(string.Join('|', parts));

@@ -2,10 +2,12 @@ using GoymenERP.Api.ManufacturingRuntime;
 using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Inventory.Application;
+using GoymenERP.Modules.Inventory.Domain.Stock;
 using GoymenERP.Modules.Inventory.Infrastructure.Persistence;
 using GoymenERP.Modules.Manufacturing.Application;
 using GoymenERP.Modules.Manufacturing.Domain.Common;
 using GoymenERP.Modules.Manufacturing.Domain.Orders;
+using GoymenERP.Modules.Manufacturing.Domain.Plans;
 
 namespace GoymenERP.Api.IntegrationTests;
 
@@ -125,6 +127,96 @@ public sealed partial class ManufacturingSqlServerRelationalAcceptanceTests
             "SELECT PieceCount FROM inventory.MovementLines WHERE MovementId = @id", ("@id", counted.MovementId)));
         Assert.Equal(42, await run.ScalarAsync<int>(
             "SELECT PieceCount FROM inventory.Balances WHERE LabelId = @id AND QuantityKg = 70", ("@id", declaration.LabelId)));
+    }
+
+    [SqlServerFact]
+    public async Task An_order_with_our_coil_and_a_customers_coil_keeps_each_output_with_the_owner_of_its_own_coil()
+    {
+        // One order cuts our 1,000 kg coil and the customer's 400 kg coil. The owner of an output is the owner of the coil
+        // it is declared on: naming the other owner is refused. What the system cannot know is which coil a piece of scrap
+        // came from; scrap declared on the wrong coil is stored for that coil's owner until it is corrected.
+        await using var run = await StartManufacturingInventoryRunAsync();
+        var customer = Guid.NewGuid();
+        var ours = await SeedManufacturingParentAsync(run, "SYN-MFG-MIXED-OWN", 1000m);
+        var theirs = await SeedManufacturingParentAsync(run, "SYN-MFG-MIXED-CUST", 400m,
+            StockPartyKind.Counterparty, customer, StockPartyKind.Company, CompanyA);
+        var workCenter = await run.ScalarAsync<Guid>(
+            "SELECT TOP (1) Id FROM organization.WorkCenters WHERE CompanyId = @company ORDER BY Id", ("@company", CompanyA));
+        var plan = new ProductionPlan(Guid.NewGuid(), CompanyA, workCenter, ManufacturingProcess.ColdRolling,
+            [
+                new PlannedInput(ours.Label.Id, new Kilograms(1000m), 2),
+                new PlannedInput(theirs.Label.Id, new Kilograms(400m), 2, commercialContext:
+                    new PlanCommercialContextSnapshotV1(customer, Guid.NewGuid(), "party-v1", "account-v1")),
+            ],
+            new ProductionTarget(TargetBasis.InputMass, new Kilograms(1400m)));
+        var orderId = Guid.NewGuid();
+        await using var issues = ManufacturingHostScope.Create(run, CompanyA,
+            new ManufacturingHostAuthority(GrantedManufacturingScope()));
+        await issues.Store.SavePlanAsync(plan, ManufacturingHostMetadata(run, "mixed-plan"));
+        await issues.Store.ChangeDueDateAsync(plan.Id, plan.Version, 0, TerminDay, TerminToday,
+            ManufacturingHostMetadata(run, "mixed-due-date"));
+        await issues.Store.ApprovePlanAsync(plan.Id, plan.Version, Guid.NewGuid(), At,
+            ManufacturingHostMetadata(run, "mixed-approval"));
+        await issues.Store.CreateOrderAsync(orderId, plan.Id, ManufacturingHostMetadata(run, "mixed-order"));
+        var ourIssue = await issues.Host.IssueAsync(new ManufacturingInventoryInputIssueCommand(orderId, 1, Guid.NewGuid(),
+            ours.Label.Id, Guid.NewGuid(), new Kilograms(1000m), At.AddMinutes(1)), ManufacturingHostMetadata(run, "mixed-issue-own"));
+        var theirIssue = await issues.Host.IssueAsync(new ManufacturingInventoryInputIssueCommand(orderId,
+            ourIssue.OrderVersion, Guid.NewGuid(), theirs.Label.Id, Guid.NewGuid(), new Kilograms(400m), At.AddMinutes(1)),
+            ManufacturingHostMetadata(run, "mixed-issue-customer"));
+        var ourSeed = new ReturnOutputSeed(orderId, ours.Label.Id, theirIssue.OrderVersion, ourIssue.ParentLabelVersion,
+            StockPartyKind.Company, CompanyA, StockPartyKind.Company, CompanyA, ourIssue.ParentPosition.LocationId,
+            At.AddMinutes(1));
+        var theirSeed = ourSeed with
+        {
+            ParentLabelId = theirs.Label.Id, ParentLabelVersion = theirIssue.ParentLabelVersion,
+            OwnerKind = StockPartyKind.Counterparty, OwnerId = customer,
+        };
+
+        await using var inventory = InventoryHostContext(run, CompanyA);
+        var company = new CompanyContext(); company.Set(CompanyA);
+        await using var scope = ReturnOutputHostScope.Create(run, new CorrectionHostAuthority(), new ManufacturingOutputAdmission(),
+            labelDispositions: new InventoryLabelDispositionReadPort(inventory, company));
+        ManufacturingInventoryOutputCommand Scrap(ReturnOutputSeed seed, long orderVersion) =>
+            OutputCommand(seed, orderVersion, seed.ParentLabelVersion, 20m) with
+            {
+                OutputClass = OutputClass.Scrap, OutputLine = PlanOutputLineReference.ClassLine,
+                Pieces = new OutputPieces(new PieceCount(4), theoretical: null),
+            };
+
+        foreach (var (coil, owner) in new[] { (ourSeed, theirSeed), (theirSeed, ourSeed) })
+        {
+            var crossed = Scrap(coil, coil.OrderVersion) with { OwnerKind = owner.OwnerKind, OwnerId = owner.OwnerId };
+            var metadata = ManufacturingHostMetadata(run, "mixed-crossed-" + owner.OwnerKind);
+            var refused = await Assert.ThrowsAsync<InventoryManufacturingRealizationException>(() =>
+                scope.Host.DeclareOutputAsync(crossed, metadata));
+            Assert.Equal((409, InventoryManufacturingRealizationCodesV1.ParentLabelContextConflict), (refused.Status, refused.Code));
+            await AssertNoOutputEffectAsync(run, coil, crossed, metadata.CorrelationId);
+        }
+
+        var customerScrap = Scrap(theirSeed, theirSeed.OrderVersion);
+        var right = await scope.Host.DeclareOutputAsync(customerScrap, ManufacturingHostMetadata(run, "mixed-right"));
+        Assert.Equal(1, await OwnedAsync(customerScrap.LabelId, StockPartyKind.Counterparty, customer));
+
+        // The customer's scrap declared on OUR coil: accepted, and ours on paper.
+        var wrong = Scrap(ourSeed, right.OrderVersion);
+        var misplaced = await scope.Host.DeclareOutputAsync(wrong, ManufacturingHostMetadata(run, "mixed-wrong-coil"));
+        Assert.Equal(1, await OwnedAsync(wrong.LabelId, StockPartyKind.Company, CompanyA));
+        var order = (await scope.Store.FindOrderAsync(orderId))!;
+        Assert.Equal((980m, 380m), (order.BalanceOf(ours.Label.Id).Unexplained, order.BalanceOf(theirs.Label.Id).Unexplained));
+
+        // The correction takes it off our coil and it is declared on the customer's.
+        var corrected = await scope.Host.CorrectOutputAsync(new ManufacturingInventoryOutputCorrectionPortCommandV1(orderId,
+            misplaced.OrderVersion, wrong.OutputId, Guid.NewGuid(), wrong.LabelId, misplaced.LabelVersion, Guid.NewGuid(),
+            new Kilograms(20m), "SENTETIK yanlis rulo", At.AddMinutes(9), new PieceCount(4)),
+            ManufacturingHostMetadata(run, "mixed-correct") with { PermissionCode = ErpPermissions.ManufacturingFactsCorrect });
+        var again = Scrap(theirSeed, corrected.OrderVersion) with { OccurredAtUtc = At.AddMinutes(10) };
+        await scope.Host.DeclareOutputAsync(again, ManufacturingHostMetadata(run, "mixed-again"));
+        Assert.Equal((0, 1), (await OwnedAsync(wrong.LabelId, StockPartyKind.Company, CompanyA),
+            await OwnedAsync(again.LabelId, StockPartyKind.Counterparty, customer)));
+
+        Task<int> OwnedAsync(Guid labelId, StockPartyKind kind, Guid owner) => run.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM inventory.Balances WHERE LabelId = @l AND OwnerKind = @k AND OwnerId = @o "
+            + "AND QuantityKg = 20 AND PieceCount = 4", ("@l", labelId), ("@k", (int)kind), ("@o", owner));
     }
 
     private sealed class CorrectionHostAuthority : IErpAuthorityRevalidationService
