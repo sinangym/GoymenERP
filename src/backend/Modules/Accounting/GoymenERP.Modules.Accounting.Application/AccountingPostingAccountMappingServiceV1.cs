@@ -125,14 +125,7 @@ public sealed partial class AccountingPostingAccountMappingServiceV1(
         var answer = await ActivateCoreAsync(mappingVersion, request, idempotencyKey, cancellationToken);
         if (answer.Status == AccountingApiStatus.Ok && waitingDocuments is not null)
         {
-            try
-            {
-                await waitingDocuments.ResumeAfterActivationAsync(cancellationToken);
-            }
-            catch (Exception exception) when (exception is AccountingStoreException or System.Data.Common.DbException or OperationCanceledException)
-            {
-                // The documents stay visible as waiting; the committed activation is still the answer.
-            }
+            await waitingDocuments.ResumeAfterActivationAsync(cancellationToken);
         }
 
         return answer;

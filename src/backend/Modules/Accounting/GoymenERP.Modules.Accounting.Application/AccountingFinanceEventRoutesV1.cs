@@ -3,7 +3,7 @@ namespace GoymenERP.Modules.Accounting.Application;
 /// <summary>How one Finance or supplier-return event reaches the ledger, or why it never does.</summary>
 internal enum AccountingFinanceEventRouteKindV1
 {
-    /// <summary>A voucher plan exists here; the host subscription is composed separately.</summary>
+    /// <summary>A voucher plan exists here and the host subscribes its consumer.</summary>
     VoucherPlan = 1,
 
     /// <summary>A person prepares the draft from the source list; an event consumer must not book it as well.</summary>
@@ -41,7 +41,10 @@ internal static class AccountingFinanceEventRoutesV1
             ["finance.employee-advance.payment-recorded.v1"] = Plan("Çalışan avansı ödemesi."),
             ["finance.employee-advance.refund-recorded.v1"] = Plan("Çalışan avansı iadesi."),
             ["finance.employee-advance.movement-rejection-reversed.v1"] = Plan("Avans ödemesinin ya da iadesinin reddi."),
-            ["purchasing.supplier-return-invoice.finalized.v1"] = Plan("Tedarikçi iade faturası; tevkifatlı olan müşavir cevabını bekler."),
+            ["purchasing.supplier-return-invoice.finalized.v1"] = Pending("Tedarikçi iade faturası içeriğiyle tutulur; fiş kuralı onaylanana kadar bekler."),
+            ["finance.company-card.spend-recorded.v1"] = Pending("Kart harcaması içeriğiyle tutulur; fiş kuralı bekleniyor."),
+            ["finance.company-card.payable-spend-recorded.v1"] = Pending("Kartla ödenen borç içeriğiyle tutulur; fiş kuralı bekleniyor."),
+            ["finance.company-card.spend-cancelled.v1"] = Pending("Kart harcamasının iptali içeriğiyle tutulur; fiş kuralı bekleniyor."),
             ["finance.employee-advance.claim-offset.v1"] = Pending("Masraf belgesinin KDV ayrımı yok; brüt tutar gidere yazılmaz."),
             ["finance.expense-claim.payment-recorded.v1"] = Pending("Masraf belgesinin KDV ayrımı yok; brüt tutar gidere yazılmaz."),
             ["finance.expense-claim.payment-rejection-reversed.v1"] = Pending("Masraf ödemesi fişlenmeden ters fişi olmaz."),

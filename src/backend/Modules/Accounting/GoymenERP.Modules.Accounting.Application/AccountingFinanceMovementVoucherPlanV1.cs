@@ -32,6 +32,7 @@ internal sealed record AccountingFinanceMovementVoucherPlanV1(
     internal const string EmployeeAdvanceKey = "employee-advance";
     internal const string CashKey = "cash";
     internal const string BankKey = "bank";
+    internal const string CardKey = "card";
     internal const string PartyKey = "party";
     internal const string CashReceiptPurpose = "party-cash-receipt";
     internal const string PaymentPurpose = "party-payment";

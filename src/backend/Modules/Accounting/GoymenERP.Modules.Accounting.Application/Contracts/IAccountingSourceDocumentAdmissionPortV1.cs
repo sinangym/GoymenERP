@@ -27,8 +27,19 @@ public static class AccountingSourceDocumentKindsV1
     public const string PartyOffset = "party-offset";
     public const string PartyOffsetReversal = "party-offset-reversal";
 
+    public const string CompanyCardSpend = "company-card-spend";
+
+    /// <summary>AG-080: a finalised supplier return invoice; its own document, never a new version of the returned purchase invoice.</summary>
+    public const string SupplierReturnInvoice = "supplier-return-invoice";
+
     public static bool IsFinanceMovement(string? kind) => kind is PartyCashReceipt or PartyPayment or CustomerInstrument or GivenInstrument
-        or PartyOffset or PartyOffsetReversal;
+        or PartyOffset or PartyOffsetReversal or CompanyCardSpend;
+
+    /// <summary>These are received and held with their content, but no side or account is chosen until their rule is decided.</summary>
+    public static bool AwaitsPostingRule(string? kind) => kind is CompanyCardSpend or SupplierReturnInvoice;
+
+    public static string SupplierReturnInvoiceKey(Guid returnInvoiceId, long finalizedVersion) =>
+        FormattableString.Invariant($"{SupplierReturnInvoice}-accounting:{returnInvoiceId:D}:{finalizedVersion}");
 
     /// <summary>The source record names the key, not its event: a movement published again under a new event id is the same document.</summary>
     public static string FinanceMovementKey(string kind, Guid sourceId, long sourceVersion) =>
@@ -82,7 +93,7 @@ public sealed record AccountingSourceDocumentLineV1(
 
 /// <summary>
 /// AG-078: what only a Finance movement carries. <paramref name="TreasuryKind"/> is <c>cash</c> or <c>bank</c> with its exact account for
-/// a receipt or payment; <paramref name="Step"/> is an instrument's status step. <paramref name="ReversesSourceId"/> names the source a
+/// a receipt or payment and <c>card</c> for a card spend; <paramref name="Step"/> is an instrument's status step. <paramref name="ReversesSourceId"/> names the source a
 /// counter record takes back. The owner profile is audit evidence only, never a mapping key.
 /// </summary>
 public sealed record AccountingFinanceDocumentV1(
@@ -92,7 +103,12 @@ public sealed record AccountingFinanceDocumentV1(
     Guid? ReversesSourceId,
     string? ReversesSourceVersion,
     string? OwnerProfileId,
-    string? OwnerProfileVersion);
+    string? OwnerProfileVersion,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    AccountingFinanceCardSpendV1? Card = null);
+
+/// <summary>AG-078: what a company card paid: an expense item, or a supplier's payable. Kept so its rule can be applied later.</summary>
+public sealed record AccountingFinanceCardSpendV1(string Kind, Guid? ExpenseItemId, Guid? PayablePartyId, Guid? PayableOpenItemId);
 
 /// <summary>
 /// One admission offer. <paramref name="CompanyId"/> and <paramref name="ActorId"/> are the caller's server context (the owner
@@ -241,6 +257,9 @@ public static class AccountingSourceDocumentAdmissionReasonsV1
     /// made here; the record stays visible. Retryable.
     /// </summary>
     public const string FinanceReversalPending = "finance_reversal_pending";
+
+    /// <summary>AG-078/AG-080: the sides and accounts of this document kind are not decided. Held with its content; retryable.</summary>
+    public const string PostingRulePending = "posting_rule_pending";
 }
 
 public enum AccountingSourceDocumentAuthorityDecisionV1

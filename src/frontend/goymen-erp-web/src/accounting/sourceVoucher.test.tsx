@@ -29,7 +29,7 @@ describe('documents waiting for a voucher', () => {
   const waiting = (reasonCode: string, sourceDocumentId = id, documentKind = 'sales-invoice') => ({ sourceDocumentId, documentKind, invoiceId: id,
     finalizedVersion: 1, reasonCode, attemptCount: 2, firstAttemptedAtUtc: '2026-12-22T09:00:00Z', lastAttemptedAtUtc: '2026-12-22T10:00:00Z' })
   const answer = (list: unknown) => vi.stubGlobal('fetch', vi.fn(async () => json({ companyId: state.company, items: [], waiting: list })))
-  it.each([['mapping_pending', 'Hesap eşlemesi eksik.'], ['finance_reversal_pending', 'burada ikinci fiş açılmaz'], ['mapping_ambiguous', 'birden çok hesap eşlemesi'],
+  it.each([['mapping_pending', 'Hesap eşlemesi eksik.'], ['finance_reversal_pending', 'burada ikinci fiş açılmaz'], ['posting_rule_pending', 'fiş kuralı henüz belirlenmedi'], ['mapping_ambiguous', 'birden çok hesap eşlemesi'],
     ['export_unknown_pending', 'ihracat olup olmadığı'], ['withholding_counter_pending', 'Tevkif edilen KDV için karşı hesap'],
     ['return_total_difference_pending', 'İade toplamı'], ['return_lines_pending', 'satırları olmadan'], ['return_residue_pending', 'eksi yuvarlama farkı'],
     ['SENTETIK-new-reason', 'Tanınmayan bekleme nedeni (SENTETIK-new-reason)'], ['constructor', 'Tanınmayan bekleme nedeni (constructor)']])(
@@ -71,7 +71,8 @@ describe('invoice source voucher approval', () => {
     expect(fetch.mock.calls).toHaveLength(1)
   })
   it.each([['sales-return-invoice', 'Satış iadesi'], ['customer-instrument', 'Alınan çek/senet'], ['given-instrument', 'Verilen çek/senet'],
-    ['party-cash-receipt', 'Kasa tahsilatı'], ['party-payment', 'Cari ödeme'], ['party-offset', 'Cari mahsup'], ['party-offset-reversal', 'Cari mahsup ters kaydı'], ['purchase-invoice', 'Alış'], ['sales-invoice', 'Satış']])(
+    ['party-cash-receipt', 'Kasa tahsilatı'], ['party-payment', 'Cari ödeme'], ['company-card-spend', 'Şirket kartı harcaması'],
+    ['supplier-return-invoice', 'Tedarikçi iadesi'], ['party-offset', 'Cari mahsup'], ['party-offset-reversal', 'Cari mahsup ters kaydı'], ['purchase-invoice', 'Alış'], ['sales-invoice', 'Satış']])(
     'names the %s kind and offers its approval', async (documentKind, label) => {
       vi.stubGlobal('fetch', vi.fn(async () => json({ companyId: state.company, items: [fixture({ documentKind })], waiting: [] })))
       mount(); fireEvent.click(await screen.findByRole('button', { name: 'Fişi aç' }))

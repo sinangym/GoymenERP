@@ -37,24 +37,7 @@ public sealed class AccountingFinancePartyMovementInboxConsumerV1(
             return;
         }
 
-        var answer = await admission.AdmitAsync(request, cancellationToken);
-        switch (answer.Outcome)
-        {
-            case AccountingSourceDocumentAdmissionOutcomeV1.Admitted:
-            case AccountingSourceDocumentAdmissionOutcomeV1.Refused when answer.Parked:
-                return;
-            case AccountingSourceDocumentAdmissionOutcomeV1.Unavailable:
-            case AccountingSourceDocumentAdmissionOutcomeV1.Refused
-                when answer.Retryable || answer.Reason == AccountingSourceDocumentAdmissionReasonsV1.AuthorityDenied:
-                throw new AccountingInvoiceJournalRetryException(answer.Reason,
-                    "Muhasebe Finans hareketini henüz kabul edemedi; aynı anahtarla yeniden denenecek.");
-            case AccountingSourceDocumentAdmissionOutcomeV1.Refused:
-                throw new OutboxPermanentFailureException(
-                    OutboxPermanentFailureException.IsValidCode(answer.Reason) ? answer.Reason : "accounting_admission_refused",
-                    "Muhasebe bu Finans hareketini kesin olarak reddetti; aynı anahtar yeniden denenmez.");
-            default:
-                throw new InvalidOperationException("Muhasebe Finans hareketi kabulünün bilinmeyen sonucu.");
-        }
+        AccountingInboxAdmissionAnswersV1.Complete(await admission.AdmitAsync(request, cancellationToken));
     }
 
     /// <summary>The admission offer, or null for a movement whose voucher a person prepares; every refusal here is permanent.</summary>

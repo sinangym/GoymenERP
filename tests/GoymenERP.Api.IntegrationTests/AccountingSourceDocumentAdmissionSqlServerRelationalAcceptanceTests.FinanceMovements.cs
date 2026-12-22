@@ -75,6 +75,50 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         Assert.Equal(new Counts(0, 0, 0, 0), await run.CountsAsync(CompanyB));
     }
 
+    /// <summary>
+    /// AG-078: the draft is committed but its answer is lost, so the delivery fails. The same event and the same movement under another
+    /// event id then add nothing. A card spend and a supplier return are held once, without a draft.
+    /// </summary>
+    [SqlServerFact]
+    public async Task A_lost_answer_after_the_commit_never_makes_a_second_draft_and_documents_without_a_rule_are_held_once()
+    {
+        await using var run = await Run.StartAsync(withMapping: true);
+        await ActivateMovementMappingAsync(run);
+        var lost = Guid.NewGuid();
+        await Assert.ThrowsAsync<TimeoutException>(() =>
+            DeliverMovementAsync(run, "receipt", "Cash", MovementCash, "1000.00", eventId: lost, loseAnswer: true));
+        Assert.Equal(new Counts(1, 1, 2, 1), await run.CountsAsync(CompanyA));
+
+        await DeliverMovementAsync(run, "receipt", "Cash", MovementCash, "1000.00", eventId: lost);
+        await DeliverMovementAsync(run, "receipt", "Cash", MovementCash, "1000.00");
+        Assert.Equal(new Counts(1, 1, 2, 1), await run.CountsAsync(CompanyA));
+
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            await WithAdmissionAsync(run, loseAnswer: false, (admission, company) => new AccountingCompanyCardSpendInboxConsumerV1(admission, company).HandleAsync(
+                new(AccountingFinancePartyMovementEventV1.SourceName, lost, CompanyA, AccountingCompanyCardSpendInboxV1.SpendRecorded, 1, $$"""
+                    {"eventId":"{{lost}}","companyId":"{{CompanyA}}","sourceKind":"company-card-spend","spendId":"{{MovementBank}}","spendVersion":"1",
+                    "cardId":"{{MovementBank}}","cardBankPartyId":"{{MovementBank}}","cardBankCompanyAccountId":"{{MovementBank}}","kind":"Expense",
+                    "expenseItemId":"{{MovementBank}}","payable":null,"money":{"amount":"250.00","currencyId":"9e60dcf0-f4bd-5bca-b464-f9a2db98e31a"},
+                    "tlEquivalent":{"state":"NotApplicable","amount":"250.00"},"economicDay":"2026-11-08","recordedBy":"a7800000-0000-4000-8000-0000000000aa",
+                    "cancelsSpendVersion":null}
+                    """, DateTimeOffset.UnixEpoch, "SENTETIK-card", null), CancellationToken.None));
+            await WithAdmissionAsync(run, loseAnswer: false, (admission, company) => new AccountingSupplierReturnInvoiceFinalizedInboxConsumerV1(admission, company).HandleAsync(
+                new(AccountingSupplierReturnInvoiceFinalizedInboxV1.SourceName, lost, CompanyA, AccountingSupplierReturnInvoiceFinalizedInboxV1.EventType, 1, $$"""
+                    {"returnInvoiceId":"{{MovementBank}}","version":1,"companyId":"{{CompanyA}}","partyId":"{{MovementBank}}",
+                    "currencyId":"9e60dcf0-f4bd-5bca-b464-f9a2db98e31a","net":100,"vat":20,"withholding":0,"payable":120,"officialDocumentNo":"SENTETIK-IADE-1",
+                    "officialDocumentDate":"2026-11-08","finalizedBy":"a7800000-0000-4000-8000-0000000000aa",
+                    "lines":[{"lineNo":1,"itemType":"RawMaterial","linePurpose":"Stock","vatPercent":20,"net":100,"vat":20,"withholding":0}]}
+                    """, DateTimeOffset.UnixEpoch, "SENTETIK-return", null), CancellationToken.None));
+        }
+
+        Assert.Equal(2, await run.ScalarAsync<int>("""
+            SELECT COUNT(*) FROM accounting.SourceDocumentAdmissions WHERE Status = 1 AND ReasonCode = N'posting_rule_pending'
+                AND RequestJson IS NOT NULL AND DocumentKind IN (N'company-card-spend', N'supplier-return-invoice')
+            """));
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM accounting.SourceDocumentVoucherDrafts"));
+    }
+
     private static async Task ActivateMovementMappingAsync(Run run)
     {
         using var preparer = run.Client(Preparer);
@@ -104,9 +148,9 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
     }
 
     private static async Task DeliverMovementAsync(Run run, string kind, string treasury, Guid account, string amount, Guid? source = null,
-        bool tl = true, bool reversed = false)
+        bool tl = true, bool reversed = false, Guid? eventId = null, bool loseAnswer = false)
     {
-        var id = Guid.NewGuid();
+        var id = eventId ?? Guid.NewGuid();
         var sourceId = source ?? (kind == "receipt" ? MovementCash : MovementBank);
         var json = $$"""
             {"eventId":"{{id}}","companyId":"{{CompanyA}}","sourceKind":"{{kind}}","sourceId":"{{sourceId}}","sourceVersion":"1",
@@ -117,16 +161,32 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
             "profile":{"profileId":"SENTETIK-profile","version":"4"},
             "reversesSourceId":{{(reversed ? $"\"{MovementCash}\"" : "null")}},"reversesSourceVersion":{{(reversed ? "\"1\"" : "null")}}}
             """;
+        await WithAdmissionAsync(run, loseAnswer, (admission, company) => new AccountingFinancePartyMovementInboxConsumerV1(admission, company).HandleAsync(
+            new(AccountingFinancePartyMovementEventV1.SourceName, id, CompanyA, $"finance.party-{kind}.{(reversed ? "reversed" : "recorded")}.v1", 1,
+                json, DateTimeOffset.UnixEpoch, "SENTETIK-movement", null), CancellationToken.None));
+    }
+
+    private static async Task WithAdmissionAsync(Run run, bool loseAnswer, Func<IAccountingSourceDocumentAdmissionPortV1, ICompanyContext, Task> deliver)
+    {
         await using var scope = run.Factory.Services.CreateAsyncScope();
         var company = scope.ServiceProvider.GetRequiredService<ICompanyContext>();
         company.Set(CompanyA);
-        var admission = new AccountingSourceDocumentAdmissionServiceV1(
+        IAccountingSourceDocumentAdmissionPortV1 admission = new AccountingSourceDocumentAdmissionServiceV1(
             scope.ServiceProvider.GetRequiredService<IAccountingSourceDocumentAdmissionStoreV1>(),
             scope.ServiceProvider.GetRequiredService<IAccountingPostingAccountMappingResolverV1>(), new HostAuthority(), company,
             scope.ServiceProvider.GetRequiredService<ICorrelationContext>(),
             financeAccounts: scope.ServiceProvider.GetRequiredService<IAccountingFinanceDocumentAccountReaderV1>());
-        await new AccountingFinancePartyMovementInboxConsumerV1(admission, company).HandleAsync(
-            new(AccountingFinancePartyMovementEventV1.SourceName, id, CompanyA, $"finance.party-{kind}.{(reversed ? "reversed" : "recorded")}.v1", 1,
-                json, DateTimeOffset.UnixEpoch, "SENTETIK-movement", null), CancellationToken.None);
+        await deliver(loseAnswer ? new LostAnswer(admission) : admission, company);
+    }
+
+    /// <summary>The admission commits, then its answer never arrives.</summary>
+    private sealed class LostAnswer(IAccountingSourceDocumentAdmissionPortV1 inner) : IAccountingSourceDocumentAdmissionPortV1
+    {
+        public async Task<AccountingSourceDocumentAdmissionAnswerV1> AdmitAsync(AccountingSourceDocumentAdmissionRequestV1 request,
+            CancellationToken cancellationToken = default)
+        {
+            await inner.AdmitAsync(request, cancellationToken);
+            throw new TimeoutException("SENTETIK lost answer");
+        }
     }
 }

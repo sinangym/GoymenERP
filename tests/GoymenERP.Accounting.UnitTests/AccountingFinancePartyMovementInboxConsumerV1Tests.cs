@@ -8,7 +8,7 @@ using GoymenERP.Modules.Accounting.Application.Inbox;
 namespace GoymenERP.Accounting.UnitTests;
 
 /// <summary>AG-078: a Finance movement event becomes one draft on exactly mapped accounts, or a visible waiting document. All data is SENTETIK.</summary>
-public sealed class AccountingFinancePartyMovementInboxConsumerV1Tests
+public sealed partial class AccountingFinancePartyMovementInboxConsumerV1Tests
 {
     private const string Receipt = "finance.party-receipt.recorded.v1";
     private const string Payment = "finance.party-payment.recorded.v1";

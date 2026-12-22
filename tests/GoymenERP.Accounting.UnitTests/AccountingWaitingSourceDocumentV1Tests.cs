@@ -54,6 +54,16 @@ public sealed class AccountingWaitingSourceDocumentV1Tests
     }
 
     [Fact]
+    public async Task After_an_activation_a_document_that_fails_neither_stops_the_next_one_nor_the_activation()
+    {
+        var rig = new Rig(false, Request(1), Request(2)) { Failing = Request(1).SourceDocumentId };
+
+        await rig.Service.ResumeAfterActivationAsync();
+
+        Assert.Equal([Request(1).IdempotencyKey, Request(2).IdempotencyKey], rig.Offers.Select(offer => offer.IdempotencyKey));
+    }
+
+    [Fact]
     public async Task Without_the_draft_permission_or_without_a_waiting_document_nothing_is_offered()
     {
         var denied = new Rig(false, Request(1));
@@ -100,6 +110,8 @@ public sealed class AccountingWaitingSourceDocumentV1Tests
 
         public Guid StillWaiting { get; init; }
 
+        public Guid Failing { get; init; }
+
         public bool IsAuthenticated => true;
 
         public string UserId => Actor.ToString("D");
@@ -118,6 +130,7 @@ public sealed class AccountingWaitingSourceDocumentV1Tests
             CancellationToken cancellationToken = default)
         {
             Offers.Add(request);
+            if (request.SourceDocumentId == Failing) throw new InvalidOperationException("SENTETIK store failure");
             return Task.FromResult(request.SourceDocumentId == StillWaiting
                 ? AccountingSourceDocumentAdmissionAnswerV1.Refused(AccountingSourceDocumentAdmissionReasonsV1.MappingPending, retryable: true)
                 : AccountingSourceDocumentAdmissionAnswerV1.Admitted(Guid.NewGuid(), false));

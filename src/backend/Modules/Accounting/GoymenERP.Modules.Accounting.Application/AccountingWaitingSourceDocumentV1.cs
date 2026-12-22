@@ -97,7 +97,8 @@ public sealed class AccountingWaitingSourceDocumentRetryServiceV1(
     /// <summary>
     /// Offers every held document again after a mapping was activated. The activation passed its own fences and answers what these
     /// documents wait for, so no draft permission is asked of the activator: each offer still passes the admission authority under the
-    /// identity that delivered it and yields at most a draft.
+    /// identity that delivered it and yields at most a draft. The activation is already committed: a document that fails stays visible
+    /// as waiting, never stops the next one and never changes the activation's answer.
     /// </summary>
     public async Task ResumeAfterActivationAsync(CancellationToken cancellationToken = default)
     {
@@ -106,13 +107,32 @@ public sealed class AccountingWaitingSourceDocumentRetryServiceV1(
             return;
         }
 
-        foreach (var id in await waiting.ListAsync(cancellationToken))
+        IReadOnlyList<Guid> held = [];
+        await ContainAsync(async () => held = await waiting.ListAsync(cancellationToken));
+        foreach (var id in held)
+        {
+            await ContainAsync(() => OfferHeldAsync(id));
+        }
+
+        async Task OfferHeldAsync(Guid id)
         {
             if (AccountingWaitingSourceDocumentV1.Thaw(await waiting.ReadHeldRequestAsync(id, cancellationToken), company, id) is { } request)
             {
                 await admission.AdmitAsync(request with { CorrelationId = correlation.CorrelationId, CausationId = request.CorrelationId },
                     cancellationToken);
             }
+        }
+    }
+
+    private static async Task ContainAsync(Func<Task> step)
+    {
+        try
+        {
+            await step();
+        }
+        catch (Exception)
+        {
+            // Not lost: the document keeps its waiting row and content, and the next activation or retry offers it again.
         }
     }
 

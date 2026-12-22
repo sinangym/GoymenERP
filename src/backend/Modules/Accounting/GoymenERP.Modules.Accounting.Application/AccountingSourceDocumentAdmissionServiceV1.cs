@@ -105,6 +105,12 @@ public sealed partial class AccountingSourceDocumentAdmissionServiceV1(
 
         var expectedVersion = prior?.Version ?? 0;
         var replacedHash = continuesWithLines ? prior!.RequestHash : null;
+        if (AccountingSourceDocumentKindsV1.AwaitsPostingRule(request.DocumentKind))
+        {
+            return await WriteAsync(request, keyHash, requestHash, AccountingSourceDocumentAdmissionStatusV1.Waiting,
+                AccountingSourceDocumentAdmissionReasonsV1.PostingRulePending, expectedVersion, null, null, cancellationToken);
+        }
+
         if (request.Finance is { } finance)
         {
             var (draft, reason) = await ResolveFinanceAsync(request, finance, cancellationToken);
@@ -180,6 +186,8 @@ public sealed partial class AccountingSourceDocumentAdmissionServiceV1(
                 AccountingSourceDocumentKindsV1.PurchaseInvoiceKey(request.InvoiceId, request.FinalizedVersion),
             AccountingSourceDocumentKindsV1.SalesReturnInvoice =>
                 AccountingSourceDocumentKindsV1.SalesReturnInvoiceKey(request.InvoiceId, request.FinalizedVersion),
+            AccountingSourceDocumentKindsV1.SupplierReturnInvoice =>
+                AccountingSourceDocumentKindsV1.SupplierReturnInvoiceKey(request.InvoiceId, request.FinalizedVersion),
             _ when request.Finance is not null =>
                 AccountingSourceDocumentKindsV1.FinanceMovementKey(request.DocumentKind, request.InvoiceId, request.FinalizedVersion),
             _ => null,

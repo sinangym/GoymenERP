@@ -28,7 +28,8 @@ export interface SourceVoucherList { readonly items: readonly SourceVoucher[]; r
   readonly hasMoreWaiting?: true }
 /** Kinds this client explains. A kind the server adds later stays readable, is named as unknown and is never decided here. */
 export const SOURCE_VOUCHER_KINDS = ['sales-invoice', 'purchase-invoice', 'sales-return-invoice', 'customer-instrument', 'given-instrument',
-  'party-offset', 'party-offset-reversal', 'party-cash-receipt', 'party-payment'] as const
+  'party-offset', 'party-offset-reversal', 'party-cash-receipt', 'party-payment',
+  'company-card-spend', 'supplier-return-invoice'] as const
 export const isKnownSourceVoucherKind = (kind: string): kind is typeof SOURCE_VOUCHER_KINDS[number] =>
   (SOURCE_VOUCHER_KINDS as readonly string[]).includes(kind)
 export interface SourceVoucherAttempt { readonly id: string; readonly key: string; readonly expectedVersion: number }

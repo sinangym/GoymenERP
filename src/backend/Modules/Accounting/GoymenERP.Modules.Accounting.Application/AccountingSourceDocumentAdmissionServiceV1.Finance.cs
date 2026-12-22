@@ -27,6 +27,7 @@ public sealed partial class AccountingSourceDocumentAdmissionServiceV1
         }
 
         var treasury = request.DocumentKind is AccountingSourceDocumentKindsV1.PartyCashReceipt or AccountingSourceDocumentKindsV1.PartyPayment;
+        var card = request.DocumentKind == AccountingSourceDocumentKindsV1.CompanyCardSpend;
         var instrument = request.DocumentKind is AccountingSourceDocumentKindsV1.CustomerInstrument or AccountingSourceDocumentKindsV1.GivenInstrument;
         return AccountingSourceDocumentKindsV1.IsFinanceMovement(request.DocumentKind)
             && request.PartyId != Guid.Empty && request.CurrencyId != Guid.Empty && request.SourceActorId != Guid.Empty && request.DocumentDate != default
@@ -34,7 +35,8 @@ public sealed partial class AccountingSourceDocumentAdmissionServiceV1
             && request.SourceDocumentId == AccountingFinanceMovementVoucherPlanV1.DocumentId(request.DocumentKind, request.InvoiceId,
                 request.FinalizedVersion.ToString(CultureInfo.InvariantCulture))
             && treasury == (finance.TreasuryKind is AccountingFinanceMovementVoucherPlanV1.CashKey or AccountingFinanceMovementVoucherPlanV1.BankKey)
-            && treasury == (finance.TreasuryAccountId is { } account && account != Guid.Empty)
+            && card == (finance.TreasuryKind == AccountingFinanceMovementVoucherPlanV1.CardKey) && card == (finance.Card is not null)
+            && (treasury || card) == (finance.TreasuryAccountId is { } account && account != Guid.Empty)
             && (request.DocumentKind != AccountingSourceDocumentKindsV1.PartyCashReceipt
                 || finance.TreasuryKind == AccountingFinanceMovementVoucherPlanV1.CashKey)
             && instrument == !string.IsNullOrWhiteSpace(finance.Step)

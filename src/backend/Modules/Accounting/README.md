@@ -539,8 +539,10 @@ mapping row, a finance document, frozen waiting content or a received bank recei
 `AccountingFinancePartyMovementInboxConsumerV1` turns a recorded cash receipt, party payment, instrument step or offset into one draft
 (document key: kind, source id, source version; never the event id). A bank receipt is only acknowledged: a person prepares it. A missing exact
 account waits as `mapping_pending`, a foreign amount as `finance_tl_pending`. A reversal or rejection waits as `finance_reversal_pending`: its
-counter voucher belongs to the original's own reversal path. **The host does not subscribe it yet**; without a subscriber the dispatcher
-passes these events over, so keep it closed until the subscription is composed.
+counter voucher belongs to the original's own reversal path. `AccountingCompanyCardSpendInboxConsumerV1` and
+`AccountingSupplierReturnInvoiceFinalizedInboxConsumerV1` hold every event as `posting_rule_pending` with its content: no side, account or
+draft is chosen before the rule is decided. The host declares all
+twelve event types on their sources and subscribes the three consumers; the dispatcher and the admission gate stay closed by default.
 
 The received-source list answers `waitingReason` for a source without a rule and `hasDraft` while a draft waits for it; both are absent otherwise.
 The voucher list shows at most 200 waiting documents, oldest first, and answers `hasMoreWaiting` when others exist.

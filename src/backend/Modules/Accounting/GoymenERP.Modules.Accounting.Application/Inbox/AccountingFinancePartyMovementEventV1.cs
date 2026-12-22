@@ -43,20 +43,28 @@ public sealed record AccountingFinancePartyMovementEventV1(
 {
     public const string SourceName = "finance.outbox.v1";
     public const int Version = 1;
+    public const string ReceiptRecorded = "finance.party-receipt.recorded.v1";
+    public const string ReceiptReversed = "finance.party-receipt.reversed.v1";
+    public const string PaymentRecorded = "finance.party-payment.recorded.v1";
+    public const string PaymentReversed = "finance.party-payment.reversed.v1";
+    public const string CustomerInstrumentMoved = "finance.customer-instrument.moved.v1";
+    public const string GivenInstrumentMoved = "finance.given-instrument.moved.v1";
+    public const string OffsetApproved = "finance.party-offset.approved.v1";
+    public const string OffsetReversalApproved = "finance.party-offset.reversal-approved.v1";
     public const string TlNotApplicable = "NotApplicable";
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     private static readonly Dictionary<string, (string SourceKind, bool Reversal)> Events = new(StringComparer.Ordinal)
     {
-        ["finance.party-receipt.recorded.v1"] = ("receipt", false),
-        ["finance.party-receipt.reversed.v1"] = ("receipt", true),
-        ["finance.party-payment.recorded.v1"] = ("payment", false),
-        ["finance.party-payment.reversed.v1"] = ("payment", true),
-        ["finance.customer-instrument.moved.v1"] = ("customer-instrument", false),
-        ["finance.given-instrument.moved.v1"] = ("given-instrument", false),
-        ["finance.party-offset.approved.v1"] = ("party-offset", false),
-        ["finance.party-offset.reversal-approved.v1"] = ("party-offset-reversal", true),
+        [ReceiptRecorded] = ("receipt", false),
+        [ReceiptReversed] = ("receipt", true),
+        [PaymentRecorded] = ("payment", false),
+        [PaymentReversed] = ("payment", true),
+        [CustomerInstrumentMoved] = ("customer-instrument", false),
+        [GivenInstrumentMoved] = ("given-instrument", false),
+        [OffsetApproved] = ("party-offset", false),
+        [OffsetReversalApproved] = ("party-offset-reversal", true),
     };
 
     internal static IReadOnlyCollection<string> EventTypes => Events.Keys;

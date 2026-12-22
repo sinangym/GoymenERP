@@ -1,9 +1,13 @@
 using GoymenERP.BuildingBlocks.Ai;
+using GoymenERP.BuildingBlocks.Multitenancy;
+using GoymenERP.BuildingBlocks.Observability;
+using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.BuildingBlocks.Work;
 using GoymenERP.Modules.Accounting.Application;
 using GoymenERP.Modules.Accounting.Application.Ai;
 using GoymenERP.Modules.Accounting.Application.Contracts;
 using GoymenERP.Modules.Accounting.Infrastructure.Persistence;
+using GoymenERP.Modules.Finance.Contracts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -73,8 +77,11 @@ public static class AccountingModuleExtensions
         services.AddScoped(serviceProvider =>
         {
             var packages = serviceProvider.GetRequiredService<ApprovedAccountingSourceCatalogStoreV1>();
-            return ActivatorUtilities.CreateInstance<FinanceNormalJournalRuleResolverV1>(serviceProvider,
-                (IApprovedNormalJournalSourceBindingCatalogV1)packages, (IApprovedNormalJournalSourceKindCatalogV1)packages);
+            return new FinanceNormalJournalRuleResolverV1(serviceProvider.GetRequiredService<AccountingDbContext>(), packages, packages,
+                serviceProvider.GetRequiredService<IFinanceNormalJournalAccountReaderV1>(),
+                serviceProvider.GetRequiredService<IManualReceiptService>(), serviceProvider.GetRequiredService<IExpensePaymentService>(),
+                serviceProvider.GetRequiredService<ICashTransferService>(), serviceProvider.GetRequiredService<ICompanyContext>(),
+                serviceProvider.GetRequiredService<ICurrentUser>(), serviceProvider.GetRequiredService<ICorrelationContext>());
         });
         services.AddScoped<IApprovedNormalJournalSourceBindingCatalogV1>(serviceProvider =>
             serviceProvider.GetRequiredService<FinanceNormalJournalRuleResolverV1>());

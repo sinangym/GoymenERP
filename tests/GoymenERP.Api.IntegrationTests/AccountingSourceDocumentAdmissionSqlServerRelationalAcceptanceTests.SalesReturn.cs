@@ -305,25 +305,13 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
             scope.ServiceProvider.GetRequiredService<ICompanyContext>().Set(CompanyA);
             await scope.ServiceProvider.GetRequiredService<SalesDbContext>().Database.MigrateAsync();
             await scope.ServiceProvider.GetRequiredService<WorkDbContext>().Database.MigrateAsync();
-            var sales = scope.ServiceProvider.GetRequiredService<SalesDbContext>();
-            sales.OutboxMessages.Add(new SalesOutboxRow
-            {
-                Id = Guid.NewGuid(), CompanyId = CompanyA, EventType = AccountingSalesReturnInvoiceFinalizedInboxV1.EventType, SchemaVersion = 1,
-                SourceOperation = "SENTETIK", AggregateType = "SENTETIK", AggregateId = Guid.NewGuid(), AggregateVersion = 1, Sequence = 1,
-                PayloadJson = CustomerReturnPayload(CompanyA, 1, 100m, 20m), OccurredAtUtc = DateTimeOffset.UtcNow,
-                CorrelationId = "SENTETIK-ag-067-host", RecordedAtUtc = DateTimeOffset.UtcNow,
-            });
-            await sales.SaveChangesAsync();
         }
+
+        await PublishSalesAsync(run, 1, AccountingSalesReturnInvoiceFinalizedInboxV1.EventType, CustomerReturnPayload(CompanyA, 1, 100m, 20m));
 
         // Called by hand: the host starts no dispatcher.
         Assert.Empty(run.Factory.Services.GetServices<IHostedService>().OfType<WorkOutboxDispatcherHostedService>());
-        var backoff = TimeSpan.FromMilliseconds(1);
-        var dispatcher = new WorkOutboxDispatcher(run.Factory.Services.GetRequiredService<IServiceScopeFactory>(),
-            Options.Create(new WorkOutboxDispatcherOptions
-            {
-                Enabled = false, BatchSize = 10, MaxAttempts = 5, InitialBackoff = backoff, MaxBackoff = backoff, PollInterval = backoff,
-            }), TimeProvider.System, NullLogger<WorkOutboxDispatcher>.Instance);
+        var dispatcher = SalesDispatcher(run);
 
         // The host's admission switch is a second gate, closed by default: the event is retried and nothing is stored.
         var closed = await dispatcher.RunOnceAsync(default);
@@ -344,6 +332,78 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         Assert.Equal(120m, await run.ScalarAsync<decimal>("SELECT SUM(Amount) FROM accounting.SourceDocumentVoucherDraftLines "
             + "WHERE CompanyId = @c AND AccountId = @a AND Side = 2", ("@c", CompanyA), ("@a", Receivable120)));
     }
+
+    /// <summary>
+    /// AG-067: a return event without lines is held, the sales invoice behind it is booked in the same round, and the return's lines then
+    /// make exactly one draft.
+    /// </summary>
+    [SqlServerFact]
+    public async Task A_return_without_lines_is_held_and_the_sales_invoice_behind_it_is_booked_in_the_same_round()
+    {
+        await using var run = await Run.StartAsync(withMapping: false);
+        await using (var scope = run.Factory.Services.CreateAsyncScope())
+        {
+            scope.ServiceProvider.GetRequiredService<ICompanyContext>().Set(CompanyA);
+            await scope.ServiceProvider.GetRequiredService<SalesDbContext>().Database.MigrateAsync();
+            await scope.ServiceProvider.GetRequiredService<WorkDbContext>().Database.MigrateAsync();
+        }
+
+        await run.ConfigureMappingAsync(customerReturn: true);
+        run.Factory.Services.GetRequiredService<IOptionsMonitor<AccountingInvoiceJournalHostOptions>>().CurrentValue.InboxAdmissionEnabled = true;
+        await PublishSalesAsync(run, 1, AccountingSalesReturnInvoiceFinalizedInboxV1.EventType, CustomerReturnPayload(CompanyA, 1, 100m, 20m, withLines: false));
+        await PublishSalesAsync(run, 2, AccountingSalesInvoiceFinalizedInboxV1.EventType, SalesInvoicePayload());
+        var dispatcher = SalesDispatcher(run);
+
+        var round = await dispatcher.RunOnceAsync(default);
+        // The third delivery is the stock cost consumer's: this synthetic sale has no shipment to take a cost from.
+        Assert.Equal((2, 0, 1), (round.Delivered, round.Retrying, round.Poisoned));
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM work.OutboxDeliveries WHERE Status = 3 AND ConsumerName = @n",
+            ("@n", AccountingInventoryCostInboxV1.ConsumerName)));
+        Assert.Equal(new Counts(2, 1, 3, 2), await run.CountsAsync(CompanyA));
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM accounting.SourceDocumentAdmissions WHERE CompanyId = @c AND Status = 1 "
+            + "AND DocumentKind = N'sales-return-invoice' AND ReasonCode = N'return_lines_pending' AND RequestJson IS NOT NULL", ("@c", CompanyA)));
+
+        foreach (var sequence in new[] { 3, 4 })
+        {
+            await PublishSalesAsync(run, sequence, AccountingSalesReturnInvoiceFinalizedInboxV1.EventType, CustomerReturnPayload(CompanyA, 1, 100m, 20m));
+            Assert.Equal(1, (await dispatcher.RunOnceAsync(default)).Delivered);
+            Assert.Equal(new Counts(2, 2, 6, 3), await run.CountsAsync(CompanyA));
+        }
+    }
+
+    private static WorkOutboxDispatcher SalesDispatcher(Run run)
+    {
+        var backoff = TimeSpan.FromMilliseconds(1);
+        return new(run.Factory.Services.GetRequiredService<IServiceScopeFactory>(),
+            Options.Create(new WorkOutboxDispatcherOptions
+            {
+                Enabled = false, BatchSize = 10, MaxAttempts = 5, InitialBackoff = backoff, MaxBackoff = backoff, PollInterval = backoff,
+            }), TimeProvider.System, NullLogger<WorkOutboxDispatcher>.Instance);
+    }
+
+    private static async Task PublishSalesAsync(Run run, int sequence, string eventType, string payload)
+    {
+        await using var scope = run.Factory.Services.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<ICompanyContext>().Set(CompanyA);
+        var sales = scope.ServiceProvider.GetRequiredService<SalesDbContext>();
+        sales.OutboxMessages.Add(new SalesOutboxRow
+        {
+            Id = Guid.NewGuid(), CompanyId = CompanyA, EventType = eventType, SchemaVersion = 1,
+            SourceOperation = "SENTETIK", AggregateType = "SENTETIK", AggregateId = Guid.NewGuid(), AggregateVersion = 1, Sequence = sequence,
+            PayloadJson = payload, OccurredAtUtc = DateTimeOffset.UtcNow, CorrelationId = "SENTETIK-ag-067-host", RecordedAtUtc = DateTimeOffset.UtcNow,
+        });
+        await sales.SaveChangesAsync();
+    }
+
+    private static string SalesInvoicePayload() => JsonSerializer.Serialize(new
+    {
+        invoiceId = Guid.Parse("e0670000-0000-4000-8000-0000000000f1"), documentNo = "SENTETIK-SATIS-1", version = 1,
+        admissionId = Guid.Parse("e0670000-0000-4000-8000-0000000000f2"), partyId = Guid.Parse("e0420000-0000-4000-8000-000000000004"),
+        companyAccountId = Guid.Parse("e0670000-0000-4000-8000-0000000000f3"), currencyId = Guid.Parse("e0420000-0000-4000-8000-000000000005"),
+        rate = (decimal?)null, payable = 120m, companyId = CompanyA, businessDate = DocumentDate, net = 100m, vat = 20m, withholding = 0m,
+        invoiceDate = DocumentDate, finalizedBy = "e0420000-0000-4000-8000-000000000003",
+        lines = new[] { new { lineNo = 1, itemType = "Goods", buyerSituation = "Normal", vatPercent = 20m, net = 100m, vat = 20m, withholding = 0m } },
+    });
 
     private static async Task<IReadOnlyList<AccountingWaitingSourceDocumentViewV1>> Waiting(Run run, Guid company)
     {
@@ -370,7 +430,7 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
     }
 
     private static string CustomerReturnPayload(Guid companyId, int number, decimal net, decimal vat,
-        decimal? rate = null, string? itemType = null, bool? isExport = null)
+        decimal? rate = null, string? itemType = null, bool? isExport = null, bool withLines = true)
     {
         decimal? Functional(decimal value) => rate is { } factor ? value * factor : null;
         return JsonSerializer.Serialize(new
@@ -382,7 +442,7 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
             net, vat, withholding = 0m, lineTotal = net + vat,
             functionalNet = Functional(net), functionalVat = Functional(vat), functionalWithholding = Functional(0m),
             functionalLineTotal = Functional(net + vat), finalizedBy = "e0420000-0000-4000-8000-000000000003",
-            lines = new[]
+            lines = !withLines ? null : new[]
             {
                 new
                 {

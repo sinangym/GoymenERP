@@ -60,6 +60,23 @@ public sealed class AccountingInvoiceJournalHostTests
             answer => Assert.Equal(AccountingSourceDocumentAuthorityAnswerV1.Unavailable, answer));
     }
 
+    [Theory]
+    [InlineData(AccountingFinancePartyMovementInboxV1.ActorId, AccountingSourceDocumentKindsV1.PartyCashReceipt, AccountingSourceDocumentKindsV1.CompanyCardSpend)]
+    [InlineData(AccountingCompanyCardSpendInboxV1.ActorId, AccountingSourceDocumentKindsV1.CompanyCardSpend, AccountingSourceDocumentKindsV1.PartyPayment)]
+    [InlineData(AccountingSupplierReturnInvoiceFinalizedInboxV1.ActorId, AccountingSourceDocumentKindsV1.SupplierReturnInvoice, AccountingSourceDocumentKindsV1.PurchaseInvoice)]
+    public async Task A_movement_card_or_supplier_return_identity_is_allowed_only_for_its_own_kind_and_only_with_the_switch_on(string actor, string kind, string foreign)
+    {
+        Assert.Equal((AccountingSourceDocumentAuthorityDecisionV1.Allowed, actor), await Check("true", kind));
+        Assert.Equal(AccountingSourceDocumentAuthorityDecisionV1.Unavailable, (await Check("true", foreign)).Item1);
+        Assert.Equal(AccountingSourceDocumentAuthorityDecisionV1.Unavailable, (await Check(null, kind)).Item1);
+
+        async Task<(AccountingSourceDocumentAuthorityDecisionV1, string?)> Check(string? enabled, string asked)
+        {
+            var answer = await Authority(enabled: enabled).CheckAsync(CompanyA, actor, asked, SourceDocumentId, CancellationToken.None);
+            return (answer.Decision, answer.PermissionCode);
+        }
+    }
+
     [Fact]
     public void The_host_replaces_the_module_default_authority_and_registers_the_consumer()
     {
