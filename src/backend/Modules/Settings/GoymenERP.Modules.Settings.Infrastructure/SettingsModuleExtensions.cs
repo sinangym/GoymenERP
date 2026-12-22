@@ -93,6 +93,10 @@ public static class SettingsModuleExtensions
         services.AddScoped<SettingsGoodsReceiptOverdeliveryPolicy>();
         services.AddScoped<ISettingsGoodsReceiptOverdeliveryPolicyProviderV1>(sp => sp.GetRequiredService<SettingsGoodsReceiptOverdeliveryPolicy>());
         services.AddScoped<ISettingsGoodsReceiptOverdeliveryPolicyAdministrationV1>(sp => sp.GetRequiredService<SettingsGoodsReceiptOverdeliveryPolicy>());
+        // SAT-D344 (AG-058-19): the sales weighing-difference rate; explicit publication only, no seeded value.
+        services.AddScoped<SettingsWeighingDifferencePolicy>();
+        services.AddScoped<ISettingsWeighingDifferencePolicyProviderV1>(sp => sp.GetRequiredService<SettingsWeighingDifferencePolicy>());
+        services.AddScoped<ISettingsWeighingDifferencePolicyAdministrationV1>(sp => sp.GetRequiredService<SettingsWeighingDifferencePolicy>());
         services.AddScoped<SettingsWarehouseTransferScalePolicy>();
         services.AddScoped<ISettingsWarehouseTransferScaleProviderV1>(sp => sp.GetRequiredService<SettingsWarehouseTransferScalePolicy>());
         services.AddScoped<ISettingsWarehouseTransferScaleAdministrationV1>(sp => sp.GetRequiredService<SettingsWarehouseTransferScalePolicy>());

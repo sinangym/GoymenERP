@@ -136,10 +136,12 @@ export const OUTPUT_INVENTORY_TEXT = {
   moreMatches: 'Daha fazla eşleşme var; aramayı daraltın.',
   locationSearch: 'Lokasyon ara',
   location: 'Lokasyon',
-  labelCode: 'Yeni etiket kodu (opsiyonel)',
+  // URT-D62/D98: no output label number format can be entered in Ayarlar yet, so a blank code is refused. When the format is
+  // published these two lines change together: the code then comes only from the format.
+  labelCode: 'Yeni etiket kodu (zorunlu)',
   labelCodeHelp:
-    "Boş bırakılırsa çıktı etiketinin numarası Ayarlar'daki çıktı etiket biçiminden verilir. Girdi rulosunun " +
-    'numarası çıktı etiketine yazılmaz; girdi yalnız soy bağı olarak kalır.',
+    'Şu an sistem çıktı etiketine numara üretmiyor; şirkette kullanılmayan bir kod yazın. Girdi rulosunun numarasını ' +
+    'çıktı etiketine yazmayın; girdi yalnız soy bağı olarak kalır.',
   heatNumber: 'Döküm no (opsiyonel)',
   coilNumber: 'Rulo no (opsiyonel)',
   documents: 'Belge referansları (satır başına)',
@@ -357,6 +359,8 @@ export const REPLAYED_DETAIL =
 
 const RULE_TEXT: Record<string, string> = {
   manufacturing_order_closed: CLOSED_ORDER_TEXT,
+  manufacturing_output_label_code_required:
+    'Çıktı kaydedilmedi: etiket kodu zorunlu. Şu an sistem numara üretmiyor; şirkette kullanılmayan bir etiket kodu yazın.',
   manufacturing_output_label_code_conflict:
     'Bu çıktı etiket kodu şirkette zaten kullanılıyor; kod kendiliğinden değiştirilmez. Başka bir etiket kodu girin.',
   manufacturing_unexplained_difference:
