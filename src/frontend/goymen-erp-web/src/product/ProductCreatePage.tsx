@@ -91,7 +91,7 @@ import styles from './ProductCreatePage.module.css'
 import { DuplicateCandidatesPanel } from './DuplicateCandidates'
 import { useDuplicateCandidates } from './duplicateQuery'
 import { ProductTechnicalFields } from './ProductTechnicalFields'
-import { technicalDraft } from './technicalForm'
+import { technicalDraft, withDefaultSalesUnit, type TechnicalDraft } from './technicalForm'
 
 type CreateAttempt = AttemptState<CreateProductDraftPayload, ProductMutationResult>
 
@@ -494,6 +494,9 @@ function ProductCreateForm({
     setChosenClass(null)
     setReferenceHold(false)
   }
+  /** KIM-D94: a chosen family means a stocked card; a service (HZM) card has none and keeps its unit empty. */
+  const withDefaultFor = (familyId: string, technical: TechnicalDraft) =>
+    familyId === '' ? technical : withDefaultSalesUnit(technical, options)
   function chooseClass(classId: string) {
     setValues((current) => ({ ...current, classId, familyId: '', technical: technicalDraft() }))
     setChosenClass(shownClasses.find((entry) => entry.id === classId) ?? null)
@@ -1005,7 +1008,8 @@ function ProductCreateForm({
               fieldRefs.current[CREATE_FIELD.familyId] = el
             }}
             onChange={(event) => setValues((v) => ({ ...v, familyId: event.target.value,
-              technical: { ...(v.technical ?? technicalDraft()), attributes: {}, attributesChanged: event.target.value !== '' } }))}
+              technical: withDefaultFor(event.target.value, { ...(v.technical ?? technicalDraft()), attributes: {},
+                attributesChanged: event.target.value !== '' }) }))}
           >
             <option value="">{PRODUCT_CREATE_TEXT.chooseNone}</option>
             {(classStale ? [] : (options?.families ?? [])).map((entry) => (
