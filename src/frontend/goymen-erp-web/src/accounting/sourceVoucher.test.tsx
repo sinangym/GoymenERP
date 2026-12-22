@@ -42,6 +42,25 @@ describe('invoice source voucher approval', () => {
     expect(screen.queryByRole('button', { name: 'Onayla ve yevmiyeye geçir' })).toBeNull()
     expect(fetch.mock.calls).toHaveLength(1)
   })
+  it.each([['sales-return-invoice', 'Satış iadesi'], ['customer-instrument', 'Alınan çek/senet'], ['given-instrument', 'Verilen çek/senet'],
+    ['party-offset', 'Cari mahsup'], ['party-offset-reversal', 'Cari mahsup ters kaydı'], ['purchase-invoice', 'Alış'], ['sales-invoice', 'Satış']])(
+    'names the %s kind and offers its approval', async (documentKind, label) => {
+      vi.stubGlobal('fetch', vi.fn(async () => json({ companyId: state.company, items: [fixture({ documentKind })] })))
+      mount(); fireEvent.click(await screen.findByRole('button', { name: 'Fişi aç' }))
+      expect(screen.getByRole('cell', { name: label })).toBeTruthy()
+      expect(screen.getByRole('button', { name: 'Onayla ve yevmiyeye geçir' })).toBeTruthy()
+    })
+  it('keeps the list readable with an unknown kind, names it as unknown and does not offer its approval', async () => {
+    const other = 'b0438000-0000-4000-8000-000000000009'
+    vi.stubGlobal('fetch', vi.fn(async () => json({ companyId: state.company, items: [fixture({ documentKind: 'SENTETIK-new-kind' }), fixture({ id: other })] })))
+    mount(); const open = await screen.findAllByRole('button', { name: 'Fişi aç' }); expect(open).toHaveLength(2)
+    expect(screen.getByRole('cell', { name: 'Satış' })).toBeTruthy()
+    fireEvent.click(open[0])
+    expect(screen.getByRole('cell', { name: 'Tanınmayan tür (SENTETIK-new-kind)' })).toBeTruthy()
+    expect(screen.getByRole('note').textContent).toContain('tanınmıyor')
+    expect(screen.queryByRole('button', { name: 'Onayla ve yevmiyeye geçir' })).toBeNull()
+    for (const documentKind of ['', ' ', 7, null, 'x'.repeat(33)]) expect(decodeSourceVoucher(fixture({ documentKind }), state.company)).toBeNull()
+  })
   it('holds an unknown command and retries its original payload and key', async () => {
     const calls: RequestInit[] = []
     vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {

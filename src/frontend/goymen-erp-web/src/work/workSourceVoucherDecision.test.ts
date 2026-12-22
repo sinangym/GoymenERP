@@ -51,6 +51,12 @@ describe('staged source voucher Work decoder',()=>{
   for(const bad of ['2026-02-30T09:00:00Z','2026-11-28T24:00:00Z','2026-11-28T09:00:00+03:00','2026-11-28T09:00:00Z\n']){
    const h=sourceVoucherHuman(COMPANY_A);put(h,field==='createdAtUtc'?[field]:['voucher',field],bad);expect(decode(h)).toBeNull()}
  })
+ it.each(['sales-return-invoice','customer-instrument','given-instrument','party-offset','party-offset-reversal'])('reads the known kind %s',kind=>{
+  const h=sourceVoucherHuman(COMPANY_A);put(h,['voucher','documentKind'],kind);expect(decode(h)).toEqual(h)
+ })
+ it.each(['SENTETIK-new-kind','',null,7])('keeps the unknown kind %s undecidable',kind=>{
+  const h=sourceVoucherHuman(COMPANY_A);put(h,['voucher','documentKind'],kind);expect(decode(h)).toBeNull()
+ })
  it.each(['0001-01-01','0001-01-02','9999-12-31'])('keeps actual DateOnly calendar without new chronology %s',day=>{
   const h=sourceVoucherHuman(COMPANY_A);h.voucher={...h.voucher,documentDate:day,dueDate:day};expect(decode(h)).toEqual(h)
  })

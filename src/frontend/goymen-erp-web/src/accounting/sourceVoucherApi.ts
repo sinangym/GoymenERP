@@ -5,7 +5,7 @@ import { exactKeys } from './exactKeys'
 import { decodeJournalReversalProposal, type JournalReversalProposal } from './journalReversalContract'
 
 export interface SourceVoucher {
-  readonly id: string; readonly companyId: string; readonly documentKind: 'sales-invoice' | 'purchase-invoice'
+  readonly id: string; readonly companyId: string; readonly documentKind: string
   readonly sourceDocumentId: string; readonly invoiceId: string; readonly finalizedVersion: number
   readonly sourceActorId: string; readonly partyId: string; readonly documentCurrencyId: string
   readonly exchangeRate: string | null; readonly documentDate: string; readonly dueDate: string | null
@@ -18,6 +18,11 @@ export interface SourceVoucher {
     readonly accountId: string; readonly functionalAmount: string; readonly sourceLineNumber: number | null
     readonly vatRateCode: string | null; readonly accountCode: string | null; readonly accountName: string | null }[]
 }
+/** Kinds this client explains. A kind the server adds later stays readable, is named as unknown and is never decided here. */
+export const SOURCE_VOUCHER_KINDS = ['sales-invoice', 'purchase-invoice', 'sales-return-invoice', 'customer-instrument', 'given-instrument',
+  'party-offset', 'party-offset-reversal'] as const
+export const isKnownSourceVoucherKind = (kind: string): kind is typeof SOURCE_VOUCHER_KINDS[number] =>
+  (SOURCE_VOUCHER_KINDS as readonly string[]).includes(kind)
 export interface SourceVoucherAttempt { readonly id: string; readonly key: string; readonly expectedVersion: number }
 export type SourceVoucherOutcome = { readonly type: 'applied'; readonly value: SourceVoucher }
   | { readonly type: 'refused'; readonly status: number; readonly code: string | null } | { readonly type: 'unknown' }
@@ -44,7 +49,7 @@ export function decodeSourceVoucher(body: unknown, company: string): SourceVouch
   if (!rec(body) || !exactKeys(body, VOUCHER_KEYS, VOUCHER_OPTIONAL_KEYS) || !guid(body.companyId) || body.companyId.toLowerCase() !== company.toLowerCase()
     || !['id', 'sourceDocumentId', 'invoiceId', 'sourceActorId', 'partyId', 'documentCurrencyId'].every(key => guid(body[key]))
     || !['finalizedVersion', 'version', 'mappingVersion'].every(key => positive(body[key]))
-    || !['sales-invoice', 'purchase-invoice'].includes(body.documentKind as string)
+    || !text(body.documentKind) || body.documentKind.length > 32
     || !['AwaitingApproval', 'PeriodWaiting', 'Posted', 'Cancelled', 'CancellationReversalPending', 'CancelledByReversal'].includes(body.status as string)
     || typeof body.documentDate !== 'string' || !isDateOnly(body.documentDate)
     || body.dueDate !== null && (typeof body.dueDate !== 'string' || !isDateOnly(body.dueDate))

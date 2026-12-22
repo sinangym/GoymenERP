@@ -29,6 +29,10 @@ describe('staged source voucher human facts and existing frozen command protocol
   expect(within(region).queryByRole('textbox')).toBeNull();expect(within(region).queryByRole('combobox')).toBeNull()
   for(const privateKey of ['sourceFactsDigest','previewDigest','approvalReceipt','sourceVoucherProof'])expect(region.textContent).not.toContain(privateKey)
  })
+ it('names a customer return as a return, not as a purchase',()=>{
+  const h=sourceVoucherHuman(COMPANY_A);render(<WorkSourceVoucherFacts human={{...h,voucher:{...h.voucher,documentKind:'sales-return-invoice'}}}/>)
+  expect(screen.getByText('Satış iadesi')).toBeTruthy();expect(screen.queryByText('Alış')).toBeNull()
+ })
  it('shows native period waiting without selecting another period or replacing the full source reason',()=>{
   const h=sourceVoucherHuman(COMPANY_A,false);render(<WorkSourceVoucherFacts human={h}/>)
   expect(screen.getByRole('note').textContent).toBe(N.period);expect(screen.getByText(N.statuses.PeriodWaiting)).toBeTruthy()

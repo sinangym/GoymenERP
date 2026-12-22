@@ -1,6 +1,6 @@
 import type { WorkSourceVoucherPreview } from './workSourceVoucherDecision'
 import { SOURCE_VOUCHER_WORK_TEXT as T } from './workSourceVoucherDecision'
-import { SOURCE_VOUCHER_TEXT as N } from '../accounting/sourceVoucherText'
+import { SOURCE_VOUCHER_TEXT as N, sourceVoucherKindLabel } from '../accounting/sourceVoucherText'
 import { REVERSAL_STATUS_LABEL } from '../accounting/accountingText'
 import styles from './Work.module.css'
 import {instantNode,isInstantField} from './factInstant'
@@ -14,7 +14,7 @@ const reversalFields=['proposalId','companyId','sourceJournalId','reversalJourna
 export function WorkSourceVoucherFacts({human}:{readonly human:WorkSourceVoucherPreview}) {
   const v=human.voucher,reversal=v.reversalProposal
   return <section aria-label={T.title}><h3>{T.title}</h3><p>{T.readOnly}</p><dl className={styles.facts}>
-    {headerFields.map(key=><div key={key}><dt>{T.fields[key]}</dt><dd>{key==='status'?N.statuses[v.status]:key==='documentKind'?v.documentKind==='sales-invoice'?N.sale:N.purchase:isInstantField(key)?instantNode(v[key])??T.absent:v[key]??T.absent}</dd></div>)}
+    {headerFields.map(key=><div key={key}><dt>{T.fields[key]}</dt><dd>{key==='status'?N.statuses[v.status]:key==='documentKind'?sourceVoucherKindLabel(v.documentKind):isInstantField(key)?instantNode(v[key])??T.absent:v[key]??T.absent}</dd></div>)}
     <div><dt>{T.fields.createdAtUtc}</dt><dd>{instantNode(human.createdAtUtc)}</dd></div>
     <div><dt>{T.fields.sourceCancelled}</dt><dd>{human.sourceCancelled?T.yes:T.no}</dd></div>
     <div><dt>{T.fields.periodOpen}</dt><dd>{human.periodOpen?T.yes:T.no}</dd></div>

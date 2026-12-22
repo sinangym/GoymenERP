@@ -5,8 +5,8 @@ import { useShellState } from '../shell/shellContext'
 import { contextKey, contextKeyString } from '../shell/shellState'
 import { classifyOutcome, type RemoteViewState } from '../shell/uiState'
 import { useAuthBoundary } from '../shell/useAuthBoundary'
-import { SOURCE_VOUCHER_TEXT as T } from './sourceVoucherText'
-import { approveSourceVoucher, fetchSourceVouchers, type SourceVoucher, type SourceVoucherAttempt, type SourceVoucherOutcome } from './sourceVoucherApi'
+import { SOURCE_VOUCHER_TEXT as T, sourceVoucherKindLabel } from './sourceVoucherText'
+import { approveSourceVoucher, fetchSourceVouchers, isKnownSourceVoucherKind, type SourceVoucher, type SourceVoucherAttempt, type SourceVoucherOutcome } from './sourceVoucherApi'
 import styles from './Accounting.module.css'
 import { SourceVoucherReversalPanel } from './SourceVoucherReversalPanel'
 
@@ -47,7 +47,7 @@ function Page({ namespace, mode }: { readonly namespace: string | null; readonly
         <button type="button" disabled={frozen} onClick={() => void query.refetch()}>{T.refresh}</button>
         {state.data.length === 0 ? <p>{T.empty}</p> : <div className={styles.tableWrap}><table aria-labelledby="source-voucher-title" className={styles.table}>
           <thead><tr><th scope="col">{T.source}</th><th scope="col">{T.invoice}</th><th scope="col">{T.date}</th><th scope="col">{T.amount}</th><th scope="col">{T.status}</th><th scope="col">{T.select}</th></tr></thead>
-          <tbody>{state.data.map(item => <tr key={item.id}><td>{item.documentKind === 'sales-invoice' ? T.sale : T.purchase}</td>
+          <tbody>{state.data.map(item => <tr key={item.id}><td>{sourceVoucherKindLabel(item.documentKind)}</td>
             <td>{item.officialInvoiceNo ?? T.missingNumber}</td><td>{item.documentDate}</td><td>{item.functionalPayable}</td><td>{T.statuses[item.status]}</td>
             <td><button type="button" disabled={frozen} onClick={() => { setSelected(item.id); setOutcome(null); setAttempt(null) }}>{T.select}</button></td></tr>)}</tbody>
         </table></div>}
@@ -56,12 +56,13 @@ function Page({ namespace, mode }: { readonly namespace: string | null; readonly
           <div className={styles.tableWrap}><table aria-label={`${T.title} · ${row.officialInvoiceNo ?? T.missingNumber}`} className={styles.table}><thead><tr><th scope="col">{T.account}</th><th scope="col">{T.side}</th><th scope="col">{T.lineAmount}</th></tr></thead>
             <tbody>{row.lines.map(line => <tr key={line.lineNumber}><td>{line.accountCode === null ? T.accountMissing : `${line.accountCode} · ${line.accountName}`}</td>
               <td>{line.side === 1 ? T.debit : T.credit}</td><td>{line.functionalAmount}</td></tr>)}</tbody></table></div>
+          {isKnownSourceVoucherKind(row.documentKind) ? null : <p role="note">{T.unknownKindNote}</p>}
           {row.status === 'PeriodWaiting' ? <p role="note">{T.period}</p> : null}
           {row.cancellationReason !== null ? <p>{row.cancellationReason}</p> : null}
           {['CancellationReversalPending', 'CancelledByReversal'].includes(row.status) && namespace !== null
             ? <SourceVoucherReversalPanel key={row.id} row={row} namespace={namespace}
               onFrozenChange={setReversalFrozen} onChanged={() => void query.refetch()} /> : null}
-          {mode === 'approve' && row.status === 'AwaitingApproval' ? row.sourceActorId.toLowerCase() === actor.toLowerCase()
+          {mode === 'approve' && row.status === 'AwaitingApproval' && isKnownSourceVoucherKind(row.documentKind) ? row.sourceActorId.toLowerCase() === actor.toLowerCase()
             ? <p>{T.own}</p> : <button type="button" disabled={frozen} onClick={() => void send({ id: row.id, key: crypto.randomUUID(), expectedVersion: row.version })}>{T.approve}</button> : null}
         </>}
       </>}

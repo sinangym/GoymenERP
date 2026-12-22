@@ -1,4 +1,4 @@
-import type { SourceVoucher } from '../accounting/sourceVoucherApi'
+import { isKnownSourceVoucherKind, type SourceVoucher } from '../accounting/sourceVoucherApi'
 import { decodeJournalReversalProposal, type JournalReversalProposal } from '../accounting/journalReversalContract'
 import { isBoundUuid } from '../finance/contract'
 import { hasExactKeys } from '../finance/wireShape'
@@ -55,7 +55,8 @@ export function decodeWorkSourceVoucherPreview(value:unknown,company:string,id:s
   if(!hasExactKeys(v,voucherKeys,['cancellationId','reversalProposal'])||!guid(v.companyId)||!same(v.companyId,company)||!guid(v.id)||!same(v.id,id)
     ||!['sourceDocumentId','invoiceId','sourceActorId','partyId','documentCurrencyId'].every(k=>guid(v[k]))
     ||!['finalizedVersion','version','mappingVersion'].every(k=>catalogVersion(v[k]))
-    ||v.documentKind!=='sales-invoice'&&v.documentKind!=='purchase-invoice'
+    // One record is decided here: an unknown kind stays undecidable instead of being approved under a wrong name.
+    ||typeof v.documentKind!=='string'||!isKnownSourceVoucherKind(v.documentKind)
     ||typeof v.status!=='string'||!['AwaitingApproval','PeriodWaiting','Posted','Cancelled','CancellationReversalPending','CancelledByReversal'].includes(v.status)
     ||!date(v.documentDate)||v.dueDate!==null&&!date(v.dueDate)||v.exchangeRate!==null&&(typeof v.exchangeRate!=='string'||v.exchangeRate!==v.exchangeRate.trim()||!/^(?:0|[1-9][0-9]{0,17})(?:\.[0-9]{1,8})?$/.test(v.exchangeRate)||/^0(?:\.0+)?$/.test(v.exchangeRate)||!nativeAmount(v.exchangeRate))
     ||!['periodId','journalId','approvedBy'].every(k=>nullableGuid(v[k]))||!nullableUtc(v.approvedAtUtc)
