@@ -2496,6 +2496,184 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseSupplierReturnInvoiceAttemptRow", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("CommandName")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("IdempotencyKeyHash")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("ActorId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("CorrelationId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<DateTimeOffset>("RecordedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("RefusalJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("RequestHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("SnapshotJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("CompanyId", "CommandName", "IdempotencyKeyHash");
+
+                    b.ToTable("SupplierReturnInvoiceAttempts", "purchasing", t =>
+                        {
+                            t.HasCheckConstraint("CK_SupplierReturnInvoiceAttempts_Result", "([SnapshotJson] IS NOT NULL AND ISJSON([SnapshotJson]) = 1 AND [RefusalJson] IS NULL) OR ([SnapshotJson] IS NULL AND [RefusalJson] IS NOT NULL AND ISJSON([RefusalJson]) = 1)");
+                        });
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseSupplierReturnInvoiceRow", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ReturnInvoiceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ApprovedBy")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<Guid>("CurrencyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("Ettn")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("OfficialDocumentNo")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<Guid>("OriginalInvoiceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal?>("PayableAmount")
+                        .HasPrecision(24, 6)
+                        .HasColumnType("decimal(24,6)");
+
+                    b.Property<string>("PreparedBy")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<DateTimeOffset>("RecordedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("SnapshotJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("SupplierPartyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("CompanyId", "ReturnInvoiceId");
+
+                    b.HasIndex("CompanyId", "Ettn")
+                        .IsUnique()
+                        .HasDatabaseName("UX_SupplierReturnInvoices_Ettn")
+                        .HasFilter("[Ettn] IS NOT NULL");
+
+                    b.HasIndex("CompanyId", "OfficialDocumentNo")
+                        .IsUnique()
+                        .HasDatabaseName("UX_SupplierReturnInvoices_OfficialDocumentNo")
+                        .HasFilter("[OfficialDocumentNo] IS NOT NULL");
+
+                    b.HasIndex("CompanyId", "OriginalInvoiceId")
+                        .HasDatabaseName("IX_SupplierReturnInvoices_OriginalInvoice");
+
+                    b.ToTable("SupplierReturnInvoices", "purchasing", t =>
+                        {
+                            t.HasCheckConstraint("CK_SupplierReturnInvoices_Identity", "[CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [ReturnInvoiceId] <> '00000000-0000-0000-0000-000000000000' AND [SupplierPartyId] <> '00000000-0000-0000-0000-000000000000' AND [CurrencyId] <> '00000000-0000-0000-0000-000000000000' AND [Version] > 0 AND LEN([PreparedBy]) > 0 AND ISJSON([SnapshotJson]) = 1");
+
+                            t.HasCheckConstraint("CK_SupplierReturnInvoices_State", "[Status] IN (1,2,3,4,5) AND ([PayableAmount] IS NULL OR [PayableAmount] > 0) AND ([ApprovedBy] IS NULL OR (LEN([ApprovedBy]) > 0 AND [ApprovedBy] COLLATE Latin1_General_100_BIN2 <> [PreparedBy] COLLATE Latin1_General_100_BIN2)) AND ([Status] <> 1 OR [ApprovedBy] IS NULL) AND ([Status] NOT IN (2,3,4) OR ([ApprovedBy] IS NOT NULL AND [PayableAmount] IS NOT NULL)) AND (([Status] IN (3,4) AND [OfficialDocumentNo] IS NOT NULL AND LEN([OfficialDocumentNo]) > 0) OR ([Status] NOT IN (3,4) AND [OfficialDocumentNo] IS NULL AND [Ettn] IS NULL)) AND ([Ettn] IS NULL OR [Ettn] <> '00000000-0000-0000-0000-000000000000')");
+                        });
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseSupplierReturnInvoiceShareRow", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ReturnInvoiceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("SupplierReturnLineId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("OriginalInvoiceLineId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("GoodsAcceptanceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("OriginalInvoiceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(24, 6)
+                        .HasColumnType("decimal(24,6)");
+
+                    b.Property<decimal>("QuantityKg")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<bool>("Released")
+                        .HasColumnType("bit");
+
+                    b.Property<Guid>("SupplierReturnId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("CompanyId", "ReturnInvoiceId", "SupplierReturnLineId", "OriginalInvoiceLineId");
+
+                    b.HasIndex("CompanyId", "GoodsAcceptanceId")
+                        .HasDatabaseName("IX_SupplierReturnInvoiceShares_GoodsAcceptance");
+
+                    b.HasIndex("CompanyId", "OriginalInvoiceId");
+
+                    b.HasIndex("CompanyId", "SupplierReturnId", "SupplierReturnLineId", "OriginalInvoiceLineId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_SupplierReturnInvoiceShares_LivingShare")
+                        .HasFilter("[Released] = 0");
+
+                    b.ToTable("SupplierReturnInvoiceShares", "purchasing", t =>
+                        {
+                            t.HasCheckConstraint("CK_SupplierReturnInvoiceShares_Share", "[SupplierReturnLineId] <> '00000000-0000-0000-0000-000000000000' AND [OriginalInvoiceLineId] <> '00000000-0000-0000-0000-000000000000' AND [GoodsAcceptanceId] <> '00000000-0000-0000-0000-000000000000' AND [Quantity] > 0 AND [QuantityKg] > 0");
+                        });
+                });
+
             modelBuilder.Entity("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseSupplierReturnRow", b =>
                 {
                     b.Property<Guid>("ReturnId")
@@ -3050,7 +3228,7 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("CK_OutboxMessages_Envelope", "LEN([EventType]) > 0 AND [SchemaVersion] >= 1 AND LEN([SourceOperation]) > 0 AND LEN([AggregateType]) > 0 AND [AggregateVersion] >= 1 AND [Sequence] >= 1 AND LEN([CorrelationId]) > 0 AND ISJSON([PayloadJson]) = 1");
 
-                            t.HasCheckConstraint("CK_OutboxMessages_EventType", "[EventType] IN ('purchasing.order-line.closed.v1', 'purchasing.order-line.revived.v1', 'purchasing.invoice.finalized.v1')");
+                            t.HasCheckConstraint("CK_OutboxMessages_EventType", "[EventType] IN ('purchasing.order-line.closed.v1', 'purchasing.order-line.revived.v1', 'purchasing.invoice.finalized.v1', 'purchasing.supplier-return-invoice.finalized.v1')");
 
                             t.HasCheckConstraint("CK_OutboxMessages_Identity", "[Id] <> '00000000-0000-0000-0000-000000000000' AND [CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [AggregateId] <> '00000000-0000-0000-0000-000000000000'");
                         });
@@ -3570,6 +3748,46 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations
                         .HasForeignKey("CompanyId", "ReturnId")
                         .HasPrincipalKey("CompanyId", "ReturnId")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseSupplierReturnInvoiceAttemptRow", b =>
+                {
+                    b.HasOne("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.OrganizationCompanyReference", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseSupplierReturnInvoiceRow", b =>
+                {
+                    b.HasOne("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseIncomingInvoiceRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "OriginalInvoiceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseSupplierReturnInvoiceShareRow", b =>
+                {
+                    b.HasOne("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseIncomingInvoiceRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "OriginalInvoiceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseSupplierReturnInvoiceRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "ReturnInvoiceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseSupplierReturnRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "SupplierReturnId")
+                        .HasPrincipalKey("CompanyId", "ReturnId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseSupplierReturnRow", b =>

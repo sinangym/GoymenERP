@@ -382,8 +382,8 @@ public sealed class PurchasingPersistenceModelTests
                 "20261130014746_RetainPurchaseSupplierConfirmations",
                 "20261209225330_AddPurchaseServiceProductLines",
                 "20261210132011_RecordInvoicedServiceQuantitiesOnClosureAndCancel",
-                "20261214125451_AddPurchaseOrderRejection", "20261222125825_AddGoodsReceiptOverdelivery"],
-            context.Database.GetMigrations().TakeLast(37));
+                "20261214125451_AddPurchaseOrderRejection", "20261222125825_AddGoodsReceiptOverdelivery", "20261222145746_AddSupplierReturnInvoices"],
+            context.Database.GetMigrations().TakeLast(38));
         Assert.False(context.Database.HasPendingModelChanges());
 
         var requests = context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(PurchaseRequestRow))!;
@@ -607,11 +607,12 @@ public sealed class PurchasingPersistenceModelTests
         Assert.Equal([nameof(PurchasingOutboxRow.Id)], outbox.FindPrimaryKey()!.Properties.Select(property => property.Name));
         var outboxChecks = outbox.GetCheckConstraints().ToDictionary(check => check.Name!, check => check.Sql);
         Assert.Equal(PurchasingDbContext.OutboxEventTypeCheck, outboxChecks["CK_OutboxMessages_EventType"]);
-        Assert.Equal("[EventType] IN ('purchasing.order-line.closed.v1', 'purchasing.order-line.revived.v1', 'purchasing.invoice.finalized.v1')", outboxChecks["CK_OutboxMessages_EventType"]);
+        Assert.Equal("[EventType] IN ('purchasing.order-line.closed.v1', 'purchasing.order-line.revived.v1', 'purchasing.invoice.finalized.v1', 'purchasing.supplier-return-invoice.finalized.v1')", outboxChecks["CK_OutboxMessages_EventType"]);
         var invoiceOutboxMigration = new GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations.AllowPurchaseIncomingInvoiceFinalizedOutboxEvents();
         var upEventCheck = Assert.Single(invoiceOutboxMigration.UpOperations
             .OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.AddCheckConstraintOperation>());
-        Assert.Equal(("purchasing", "OutboxMessages", "CK_OutboxMessages_EventType", PurchasingDbContext.OutboxEventTypeCheck),
+        Assert.Equal(("purchasing", "OutboxMessages", "CK_OutboxMessages_EventType",
+                "[EventType] IN ('purchasing.order-line.closed.v1', 'purchasing.order-line.revived.v1', 'purchasing.invoice.finalized.v1')"),
             (upEventCheck.Schema, upEventCheck.Table, upEventCheck.Name, upEventCheck.Sql));
         Assert.Empty(invoiceOutboxMigration.UpOperations.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>());
         var invoiceOutboxGuard = Assert.IsType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>(invoiceOutboxMigration.DownOperations[0]);

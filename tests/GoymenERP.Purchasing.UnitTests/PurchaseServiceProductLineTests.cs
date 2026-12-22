@@ -215,7 +215,7 @@ public sealed class PurchaseServiceProductLineTests
         using var db = Database();
         Assert.False(db.Database.HasPendingModelChanges());
         Assert.Equal(["20261209225330_AddPurchaseServiceProductLines", "20261210132011_RecordInvoicedServiceQuantitiesOnClosureAndCancel",
-            "20261214125451_AddPurchaseOrderRejection", "20261222125825_AddGoodsReceiptOverdelivery"], db.Database.GetMigrations().TakeLast(4));
+            "20261214125451_AddPurchaseOrderRejection", "20261222125825_AddGoodsReceiptOverdelivery", "20261222145746_AddSupplierReturnInvoices"], db.Database.GetMigrations().TakeLast(5));
         var model = db.GetService<IDesignTimeModel>().Model;
         var requestLines = model.FindEntityType(typeof(PurchaseRequestLineRow))!;
         var orderLines = model.FindEntityType(typeof(PurchaseOrderLineRow))!;

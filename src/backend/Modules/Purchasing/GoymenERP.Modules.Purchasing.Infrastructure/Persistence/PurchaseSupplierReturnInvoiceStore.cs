@@ -1,0 +1,319 @@
+using System.Data;
+using System.Text.Json;
+using GoymenERP.BuildingBlocks.Concurrency;
+using GoymenERP.BuildingBlocks.Multitenancy;
+using GoymenERP.Modules.Audit.Application.Contracts;
+using GoymenERP.Modules.Purchasing.Application;
+using GoymenERP.Modules.Purchasing.Application.Contracts;
+using GoymenERP.Modules.Purchasing.Domain;
+using GoymenERP.Modules.Purchasing.Domain.Returns;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
+
+namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence;
+
+/// <summary>
+/// AG-080: the supplier return invoice records. Each command owns one serializable transaction. The shares are proven against the
+/// recorded physical returns, the original invoice and the other living documents while the order lines are locked. No stock and
+/// no order remainder is touched here, and no amount is computed.
+/// </summary>
+public sealed class PurchaseSupplierReturnInvoiceStore(PurchasingDbContext dbContext, ICompanyContext companyContext,
+    IAuditEventCollector auditEvents, TimeProvider timeProvider, IAuditTransactionWriterV1? auditWriter = null) : IPurchaseSupplierReturnInvoiceStoreV1
+{
+    private const string EntityType = "Purchasing.SupplierReturnInvoice";
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    public async Task<PurchaseSupplierReturnInvoiceSnapshot?> FindAsync(Guid returnInvoiceId, CancellationToken cancellationToken = default)
+    {
+        var company = RequireCompany();
+        var row = await dbContext.SupplierReturnInvoices.AsNoTracking().SingleOrDefaultAsync(item => item.ReturnInvoiceId == returnInvoiceId, cancellationToken);
+        return row is null ? null : Read(row, company).Capture();
+    }
+
+    public async Task<PurchaseSupplierReturnInvoiceWriteResultV1?> FindAttemptAsync(string command, PurchasingWriteEnvelope envelope,
+        string requestHash, CancellationToken cancellationToken = default)
+    {
+        RequireRequest(command, envelope, requestHash);
+        var company = RequireCompany();
+        var key = PurchasingStore.IdempotencyKeyHash(envelope.IdempotencyKey);
+        var row = await dbContext.SupplierReturnInvoiceAttempts.AsNoTracking()
+            .SingleOrDefaultAsync(item => item.CommandName == command && item.IdempotencyKeyHash == key, cancellationToken);
+        if (row is null) return null;
+        if (row.CompanyId != company || row.ActorId != envelope.ActorId.Trim() || row.RequestHash != requestHash)
+            throw Refused(PurchasingStoreCodes.SameKeyPayloadMismatch, "Aynı işlem anahtarı farklı içerik veya aktörle kullanılamaz.");
+        return new(row.SnapshotJson is { } snapshot ? Snapshot(snapshot, company).Capture() : null,
+            row.RefusalJson is { } refusal ? JsonSerializer.Deserialize<PurchasingTerminalRefusal>(refusal, Json)
+                ?? throw new InvalidOperationException("İade faturası ret kaydı okunamadı.") : null, true, row.CorrelationId);
+    }
+
+    public Task<PurchaseSupplierReturnInvoiceWriteResultV1> CreateAsync(Guid returnInvoiceId, Guid originalInvoiceId,
+        IReadOnlyList<PurchaseSupplierReturnInvoiceLineRequestV1> lines, PurchasingWriteEnvelope envelope, string requestHash,
+        Func<CancellationToken, Task> requireStillAuthorized, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(lines);
+        const string command = PurchaseSupplierReturnInvoiceCommandsV1.Create;
+        return ExecuteAsync(command, envelope, requestHash, requireStillAuthorized, async (company, transaction) =>
+        {
+            var now = timeProvider.GetUtcNow();
+            var selections = await ProveSharesAsync(company, originalInvoiceId, lines, transaction, cancellationToken);
+            var original = (await PurchaseSupplierReturnPendingReadPort.ReadInvoicesAsync(dbContext, company, [originalInvoiceId], cancellationToken))
+                .GetValueOrDefault(originalInvoiceId) ?? throw Mismatch("Orijinal alış faturası bulunamadı.");
+            var invoice = PurchaseSupplierReturnInvoice.Draft(returnInvoiceId, original.Restore(), selections, envelope.ActorId, now);
+            await RequireBillableAsync(original, invoice, cancellationToken);
+            var row = new PurchaseSupplierReturnInvoiceRow
+            {
+                CompanyId = company, ReturnInvoiceId = invoice.Id, OriginalInvoiceId = originalInvoiceId,
+                SupplierPartyId = invoice.Original.SupplierPartyId, CurrencyId = invoice.Original.CurrencyId, PreparedBy = invoice.PreparedBy,
+            };
+            dbContext.SupplierReturnInvoices.Add(row);
+            var after = Write(row, invoice, now);
+            dbContext.SupplierReturnInvoiceShares.AddRange(invoice.Lines.SelectMany(line => line.Sources.Select(source =>
+                new PurchaseSupplierReturnInvoiceShareRow
+                {
+                    CompanyId = company, ReturnInvoiceId = invoice.Id, SupplierReturnId = source.SupplierReturnId,
+                    SupplierReturnLineId = source.SupplierReturnLineId, OriginalInvoiceId = originalInvoiceId,
+                    OriginalInvoiceLineId = line.OriginalInvoiceLineId, GoodsAcceptanceId = source.GoodsAcceptanceId,
+                    Quantity = source.Quantity, QuantityKg = source.QuantityKg,
+                })));
+            return Accept(company, command, envelope, requestHash, null, after, now);
+        }, cancellationToken)!;
+    }
+
+    public Task<PurchaseSupplierReturnInvoiceWriteResultV1?> MutateAsync(Guid returnInvoiceId, string command, PurchasingWriteEnvelope envelope,
+        string requestHash, Action<PurchaseSupplierReturnInvoice, DateTimeOffset> mutate, Func<CancellationToken, Task> requireStillAuthorized,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(mutate);
+        if (command == PurchaseSupplierReturnInvoiceCommandsV1.Create) throw new ArgumentException("Hazırlama komutu ayrı uygulanır.", nameof(command));
+        return ExecuteAsync(command, envelope, requestHash, requireStillAuthorized, async (company, _) =>
+        {
+            var row = await dbContext.SupplierReturnInvoices.SingleOrDefaultAsync(item => item.ReturnInvoiceId == returnInvoiceId, cancellationToken);
+            if (row is null) return null;
+            var invoice = Read(row, company);
+            var before = invoice.Capture();
+            var now = timeProvider.GetUtcNow();
+            mutate(invoice, now);
+            if (invoice.Version != before.Version + 1 || !ValidTransition(command, before.Status, invoice.Status))
+                throw new InvalidOperationException("İade faturası komutu tek bir geçerli sürüm adımı yazmalıdır.");
+            var after = Write(row, invoice, now);
+            if (command == PurchaseSupplierReturnInvoiceCommandsV1.Cancel)
+                foreach (var share in await dbContext.SupplierReturnInvoiceShares.Where(item => item.ReturnInvoiceId == returnInvoiceId).ToArrayAsync(cancellationToken))
+                    share.Released = true;
+            if (command == PurchaseSupplierReturnInvoiceCommandsV1.Finalize)
+            {
+                var payload = PurchaseSupplierReturnInvoiceFinalizedEventV1.From(invoice);
+                dbContext.OutboxMessages.Add(new()
+                {
+                    Id = Guid.NewGuid(), CompanyId = company, EventType = PurchaseSupplierReturnInvoiceFinalizedEventV1.EventType,
+                    SchemaVersion = PurchaseSupplierReturnInvoiceFinalizedEventV1.SchemaVersion, SourceOperation = command,
+                    AggregateType = EntityType, AggregateId = invoice.Id, AggregateVersion = payload.Version, Sequence = 1,
+                    PayloadJson = JsonSerializer.Serialize(payload, Json), OccurredAtUtc = payload.FinalizedAtUtc,
+                    CorrelationId = envelope.CorrelationId.Trim(), CausationId = envelope.CausationId, RecordedAtUtc = now,
+                });
+            }
+
+            return Accept(company, command, envelope, requestHash, before, after, now);
+        }, cancellationToken);
+    }
+
+    public Task<PurchaseSupplierReturnInvoiceWriteResultV1> RecordRefusalAsync(string command, PurchasingWriteEnvelope envelope, string requestHash,
+        PurchasingTerminalRefusal refusal, Func<CancellationToken, Task> requireStillAuthorized, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(refusal);
+        if (refusal.Status is not (409 or 422) || string.IsNullOrWhiteSpace(refusal.Code) || refusal.Errors is null)
+            throw new ArgumentException("Yalnız kalıcı iş kuralı retleri kaydedilir.", nameof(refusal));
+        return ExecuteAsync(command, envelope, requestHash, requireStillAuthorized, (company, _) =>
+        {
+            AddAttempt(company, command, envelope, requestHash, null, JsonSerializer.Serialize(refusal, Json), timeProvider.GetUtcNow());
+            return Task.FromResult<PurchaseSupplierReturnInvoiceWriteResultV1?>(new(null, refusal, false, envelope.CorrelationId.Trim()));
+        }, cancellationToken)!;
+    }
+
+    /// <summary>Resolves the posted shares to recorded returns and refuses more than what left or what other living documents leave open.</summary>
+    private async Task<IReadOnlyList<PurchaseSupplierReturnInvoiceLineSelection>> ProveSharesAsync(Guid company, Guid originalInvoiceId,
+        IReadOnlyList<PurchaseSupplierReturnInvoiceLineRequestV1> lines, IDbContextTransaction transaction, CancellationToken token)
+    {
+        if (originalInvoiceId == Guid.Empty || lines.Count is 0 or > PurchaseSupplierReturnInvoice.MaximumLines
+            || lines.Any(line => line?.Shares is not { Count: > 0 } || line.Shares.Any(share => share is null))
+            || lines.Sum(line => line.Shares.Count) > PurchaseSupplierReturnInvoice.MaximumSources) throw Mismatch("İade faturası satırları geçersiz.");
+        var returnIds = lines.SelectMany(line => line.Shares).Select(share => share.SupplierReturnId).Distinct().ToArray();
+        // A recorded return never changes again, so it is read before the lock that needs its order lines.
+        var rows = await dbContext.SupplierReturns.AsNoTracking().Where(row => returnIds.Contains(row.ReturnId)).ToArrayAsync(token);
+        var portions = await PurchaseSupplierReturnPendingReadPort.PortionsAsync(dbContext, rows, token);
+        try
+        {
+            await PurchaseLineSerializationLock.Bind(dbContext.Database.GetDbConnection(), transaction.GetDbTransaction(), company)
+                .AcquireAllAsync(portions.Select(portion => portion.OrderLineId).Distinct(), token);
+        }
+        catch (PurchaseLineBusyException exception)
+        { throw Refused(PurchasingStoreCodes.LineBusy, "Sipariş satırı başka bir işlem tarafından kilitli; hiçbir şey kaydedilmedi.", exception); }
+
+        var living = await dbContext.SupplierReturnInvoiceShares.AsNoTracking()
+            .Where(row => returnIds.Contains(row.SupplierReturnId) && !row.Released).ToArrayAsync(token);
+        foreach (var group in lines.SelectMany(line => line.Shares).GroupBy(share => (share.SupplierReturnId, share.SupplierReturnLineId)))
+        {
+            var portion = portions.SingleOrDefault(item => item.SupplierReturnId == group.Key.SupplierReturnId
+                && item.SupplierReturnLineId == group.Key.SupplierReturnLineId) ?? throw Mismatch("Kaydedilmiş fiziksel iade satırı bulunamadı.");
+            if (portion.Quantity is not { } quantity) throw Mismatch("Fiziksel iadenin alış birimindeki miktarı kayıtlı değil.");
+            var used = living.Where(row => row.SupplierReturnId == group.Key.SupplierReturnId && row.SupplierReturnLineId == group.Key.SupplierReturnLineId).ToArray();
+            var openKg = portion.BilledKg - used.Sum(row => row.QuantityKg) - group.Sum(share => share.QuantityKg);
+            var openQuantity = quantity - used.Sum(row => row.Quantity) - group.Sum(share => share.Quantity);
+            if (group.Any(share => share.Quantity <= 0m || share.QuantityKg <= 0m) || openKg < 0m || openQuantity < 0m || (openKg == 0m) != (openQuantity == 0m))
+                throw Mismatch("İade payı, geri giden maldan veya başka belgelerden kalan miktarı aşıyor.");
+        }
+
+        return lines.Select(line => new PurchaseSupplierReturnInvoiceLineSelection(line.LineId, line.LineNo, line.OriginalInvoiceLineId,
+            line.Shares.Select(share =>
+            {
+                var portion = portions.Single(item => item.SupplierReturnId == share.SupplierReturnId && item.SupplierReturnLineId == share.SupplierReturnLineId);
+                return new PurchaseSupplierReturnInvoiceSource(portion.SupplierReturnId, portion.SupplierReturnLineId, portion.GoodsAcceptanceId,
+                    portion.OrderId, portion.OrderLineId, portion.InventoryMovementId, share.Quantity, share.QuantityKg);
+            }).ToArray())).ToArray();
+    }
+
+    /// <summary>The original invoice really billed the returned goods, and no more of its share is returned than it billed.</summary>
+    private async Task RequireBillableAsync(Domain.Invoices.PurchaseIncomingInvoiceSnapshot original, PurchaseSupplierReturnInvoice invoice, CancellationToken token)
+    {
+        var sources = invoice.Lines.SelectMany(line => line.Sources).ToArray();
+        var returnIds = sources.Select(source => source.SupplierReturnId).Distinct().ToArray();
+        var rows = await dbContext.SupplierReturns.AsNoTracking().Where(row => returnIds.Contains(row.ReturnId)).ToArrayAsync(token);
+        var portions = await PurchaseSupplierReturnPendingReadPort.PortionsAsync(dbContext, rows, token);
+        var living = await dbContext.SupplierReturnInvoiceShares.AsNoTracking()
+            .Where(row => row.OriginalInvoiceId == original.Id && !row.Released).ToArrayAsync(token);
+        foreach (var group in sources.GroupBy(source => source.GoodsAcceptanceId))
+        {
+            var matches = group.Select(source => portions.Single(portion => portion.SupplierReturnId == source.SupplierReturnId
+                && portion.SupplierReturnLineId == source.SupplierReturnLineId).BilledBy(original)).ToArray();
+            if (matches.Any(match => match is null)) throw Mismatch("Geri giden mal bu faturada faturalanmamış.");
+            if (group.Sum(source => source.Quantity) + living.Where(row => row.GoodsAcceptanceId == group.Key).Sum(row => row.Quantity) > matches[0]!.Quantity)
+                throw Mismatch("İade payı, faturalanan kabul payını aşıyor.");
+        }
+    }
+
+    private async Task<PurchaseSupplierReturnInvoiceWriteResultV1?> ExecuteAsync(string command, PurchasingWriteEnvelope envelope, string requestHash,
+        Func<CancellationToken, Task> requireStillAuthorized, Func<Guid, IDbContextTransaction, Task<PurchaseSupplierReturnInvoiceWriteResultV1?>> write,
+        CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(requireStillAuthorized);
+        RequireRequest(command, envelope, requestHash);
+        if (!dbContext.Database.IsRelational() || dbContext.Database.CurrentTransaction is not null
+            || System.Transactions.Transaction.Current is not null || dbContext.ChangeTracker.HasChanges()
+            || auditWriter?.HasPendingDrafts == true)
+            throw new InvalidOperationException("İade faturası komutu kendi temiz işlemini gerektirir.");
+        try
+        {
+            await requireStillAuthorized(token);
+            if (await FindAttemptAsync(command, envelope, requestHash, token) is { } replay)
+            {
+                await requireStillAuthorized(token);
+                return replay;
+            }
+
+            var company = RequireCompany();
+            await using var owned = await dbContext.Database.BeginTransactionAsync(IsolationLevel.Serializable, token);
+            var result = await write(company, owned);
+            if (result is null) return null;
+            await requireStillAuthorized(token);
+            await dbContext.SaveChangesAsync(token);
+            // A permission revoked while SQL saved is still a refusal: the owned transaction rolls everything back.
+            await requireStillAuthorized(token);
+            if (RequireCompany() != company) throw Refused(PurchasingStoreCodes.CompanyContextMismatch, "Aktif şirket işlem sırasında değişti.");
+            await owned.CommitAsync(token);
+            return result;
+        }
+        catch (Exception failure) when (failure is DbUpdateConcurrencyException || PurchasingStore.MixedDeadlock(failure)
+            || failure is DbUpdateException { InnerException: SqlException { Number: 2601 or 2627 } })
+        {
+            dbContext.ChangeTracker.Clear();
+            throw Refused(PurchasingStoreCodes.ConcurrentChange, "İade faturası veya iade payı başka bir işlemle yarıştı; hiçbir şey kaydedilmedi.", failure);
+        }
+        catch
+        {
+            dbContext.ChangeTracker.Clear();
+            throw;
+        }
+        finally { auditWriter?.DiscardPending(); } // A failed command must not leave its audit draft to the next save.
+    }
+
+    private static PurchaseSupplierReturnInvoiceSnapshot Write(PurchaseSupplierReturnInvoiceRow row, PurchaseSupplierReturnInvoice invoice, DateTimeOffset now)
+    {
+        var snapshot = invoice.Capture();
+        row.Status = (int)invoice.Status;
+        row.Version = invoice.Version;
+        row.PayableAmount = invoice.Amounts?.Payable;
+        row.ApprovedBy = invoice.ApprovedBy;
+        row.OfficialDocumentNo = invoice.Official?.DocumentNo;
+        row.Ettn = invoice.Official?.Ettn;
+        row.SnapshotJson = JsonSerializer.Serialize(snapshot, Json);
+        row.RecordedAtUtc = now;
+        return snapshot;
+    }
+
+    private PurchaseSupplierReturnInvoiceWriteResultV1 Accept(Guid company, string command, PurchasingWriteEnvelope envelope, string requestHash,
+        PurchaseSupplierReturnInvoiceSnapshot? before, PurchaseSupplierReturnInvoiceSnapshot after, DateTimeOffset now)
+    {
+        var json = JsonSerializer.Serialize(after, Json);
+        AddAttempt(company, command, envelope, requestHash, json, null, now);
+        auditEvents.Enqueue(new AuditEventDraft(company, command.Replace(".v1", ".recorded.v1", StringComparison.Ordinal), EntityType,
+            after.Id.ToString("D"), command, before?.Version, after.Version, AuditActorTypes.User, envelope.ActorId, envelope.PermissionCode,
+            envelope.RoleCodes, before is null ? "{}" : JsonSerializer.Serialize(before, Json), json,
+            after.CancellationReason ?? "Tedarikçi iade faturası işlem geçmişi", ApprovalContextJson: null, AuditAiInvolvement.None, AiContextJson: null,
+            envelope.SourceChannel, envelope.ClientIpAddress, envelope.UserAgent, envelope.CorrelationId, envelope.CausationId, envelope.IdempotencyKey));
+        return new(after, null, false, envelope.CorrelationId.Trim());
+    }
+
+    private void AddAttempt(Guid company, string command, PurchasingWriteEnvelope envelope, string requestHash, string? snapshotJson,
+        string? refusalJson, DateTimeOffset now) => dbContext.SupplierReturnInvoiceAttempts.Add(new()
+        {
+            CompanyId = company, CommandName = command, IdempotencyKeyHash = PurchasingStore.IdempotencyKeyHash(envelope.IdempotencyKey),
+            RequestHash = requestHash, ActorId = envelope.ActorId.Trim(), CorrelationId = envelope.CorrelationId.Trim(),
+            SnapshotJson = snapshotJson, RefusalJson = refusalJson, RecordedAtUtc = now,
+        });
+
+    private static PurchaseSupplierReturnInvoice Read(PurchaseSupplierReturnInvoiceRow row, Guid company)
+    {
+        var invoice = Snapshot(row.SnapshotJson, company);
+        if (row.CompanyId != company || invoice.Id != row.ReturnInvoiceId || invoice.Version != row.Version || (int)invoice.Status != row.Status
+            || invoice.Original.InvoiceId != row.OriginalInvoiceId || invoice.PreparedBy != row.PreparedBy || invoice.ApprovedBy != row.ApprovedBy
+            || invoice.Amounts?.Payable != row.PayableAmount || invoice.Official?.DocumentNo != row.OfficialDocumentNo)
+            throw new InvalidOperationException("İade faturası kaydı ve geçmişi uyuşmuyor.");
+        return invoice;
+    }
+
+    private static PurchaseSupplierReturnInvoice Snapshot(string json, Guid company)
+    {
+        var invoice = PurchaseSupplierReturnInvoice.Restore(JsonSerializer.Deserialize<PurchaseSupplierReturnInvoiceSnapshot>(json, Json)
+            ?? throw new InvalidOperationException("İade faturası okunamadı."));
+        return invoice.CompanyId == company ? invoice : throw new InvalidOperationException("İade faturası başka bir şirkete ait.");
+    }
+
+    private static bool ValidTransition(string command, PurchaseSupplierReturnInvoiceStatus before, PurchaseSupplierReturnInvoiceStatus after) => command switch
+    {
+        PurchaseSupplierReturnInvoiceCommandsV1.Price => before == PurchaseSupplierReturnInvoiceStatus.Draft && after == before,
+        PurchaseSupplierReturnInvoiceCommandsV1.Approve => after == PurchaseSupplierReturnInvoiceStatus.Approved,
+        PurchaseSupplierReturnInvoiceCommandsV1.Finalize => after == PurchaseSupplierReturnInvoiceStatus.FinancePending,
+        PurchaseSupplierReturnInvoiceCommandsV1.AcknowledgeFinance => after == PurchaseSupplierReturnInvoiceStatus.FinanceAccepted,
+        PurchaseSupplierReturnInvoiceCommandsV1.Cancel => after == PurchaseSupplierReturnInvoiceStatus.Cancelled,
+        _ => false,
+    };
+
+    private Guid RequireCompany() => companyContext.IsResolved && companyContext.CompanyId != Guid.Empty ? companyContext.CompanyId
+        : throw Refused(PurchasingStoreCodes.CompanyContextMismatch, "Aktif şirket bağlamı olmadan iade faturası işlenmez.");
+
+    private static void RequireRequest(string command, PurchasingWriteEnvelope envelope, string requestHash)
+    {
+        if (!PurchaseSupplierReturnInvoiceCommandsV1.IsKnown(command)) throw new ArgumentException("Bilinmeyen iade faturası komutu.", nameof(command));
+        ArgumentNullException.ThrowIfNull(envelope);
+        if (string.IsNullOrWhiteSpace(envelope.ActorId) || envelope.ActorId.Trim().Length > 128 || string.IsNullOrWhiteSpace(envelope.PermissionCode)
+            || string.IsNullOrWhiteSpace(envelope.CorrelationId) || envelope.CorrelationId.Trim().Length > 128 || envelope.RoleCodes is null
+            || string.IsNullOrWhiteSpace(envelope.SourceChannel) || string.IsNullOrWhiteSpace(envelope.IdempotencyKey)
+            || envelope.IdempotencyKey != envelope.IdempotencyKey.Trim() || envelope.IdempotencyKey.Length > 200)
+            throw new ArgumentException("İade faturası yazması aktör, izin, correlation, idempotency ve kanal bilgisi ister.", nameof(envelope));
+        if (requestHash is not { Length: 64 } || !requestHash.All(Uri.IsHexDigit))
+            throw new ArgumentException("İstek özeti 64 onaltılık karakter olmalıdır.", nameof(requestHash));
+    }
+
+    private static PurchasingRuleException Mismatch(string message) => new(PurchaseSupplierReturnInvoice.SourceMismatch, message);
+    private static PurchasingStoreException Refused(string code, string message, Exception? inner = null) => new(code, message, inner);
+}

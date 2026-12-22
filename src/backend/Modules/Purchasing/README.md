@@ -689,3 +689,19 @@ DDL Up); Down first refuses with `THROW 52555` while any held-back quantity is s
 
 Migration `20261222125825_AddGoodsReceiptOverdelivery` (pure DDL Up; existing rows stay unknown). Down first refuses with
 `THROW 52626` while any accepted excess, slice link, judgement or overdelivery decision exists (forward fix).
+
+## Supplier return invoice records (AG-080)
+
+The financial document of goods that already went back. Contract: `SUPPLIER_RETURN_INVOICE_CONTRACT_DRAFT.md`.
+
+- **Records only.** No endpoint, permission or screen exists, and no amount is calculated (Q-20261222-06 is open). A document without
+  amounts can be prepared or cancelled; it is neither approved nor finalised.
+- **Shares.** Each line bills shares of recorded returns that the original, Finance-accepted invoice billed. One share has one living
+  document (filtered unique index); a cancelled document releases it. A piece quantity is never derived from kilograms.
+- **Finalisation** writes `purchasing.supplier-return-invoice.finalized.v1` to the outbox in the same transaction. It moves no stock
+  and reopens no order remainder.
+- **Pending port** (`IPurchaseSupplierReturnPendingReadPortV1`, read by Finance). `AmountUnavailable` means goods wait and no approved
+  document covers all of them: the invoice is not payable. It is never answered as zero.
+
+Migration `20261222145746_AddSupplierReturnInvoices` (pure DDL Up). Down first refuses with `THROW 52624` while any document, attempt
+or finalised event exists (forward fix).

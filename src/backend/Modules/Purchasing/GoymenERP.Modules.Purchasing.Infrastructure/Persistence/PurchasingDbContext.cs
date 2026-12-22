@@ -124,7 +124,8 @@ public sealed partial class PurchasingDbContext(DbContextOptions<PurchasingDbCon
     /// <summary>The outbox's message types (the store writes nothing else).</summary>
     internal static readonly string OutboxEventTypeCheck =
         "[EventType] IN ('" + PurchasingOrderLineClosedEventV1.EventType + "', '" + PurchasingOrderLineRevivedEventV1.EventType
-        + "', '" + PurchaseInvoiceFinalizedEventV1.EventType + "')";
+        + "', '" + PurchaseInvoiceFinalizedEventV1.EventType
+        + "', '" + PurchaseSupplierReturnInvoiceFinalizedEventV1.EventType + "')";
 
     /// <summary>
     /// A2a-1 (TEK-01): the order's money snapshot is all five facts or none — a non-empty currency and profile, a non-blank code, a
@@ -265,6 +266,7 @@ public sealed partial class PurchasingDbContext(DbContextOptions<PurchasingDbCon
         ConfigureSupplierRevisions(modelBuilder);
         ConfigureOrderRejections(modelBuilder);
         ConfigureIncomingInvoices(modelBuilder);
+        ConfigureSupplierReturnInvoices(modelBuilder);
         ConfigureInvoiceImports(modelBuilder);
         ConfigureServiceOrders(modelBuilder);
         ConfigureServiceMemberships(modelBuilder);
@@ -1068,6 +1070,11 @@ public sealed partial class PurchasingDbContext(DbContextOptions<PurchasingDbCon
                     && (WrittenAgain(entry, nameof(PurchaseOrderLineRow.TheoreticalKilogramsPerUnit))
                         || WrittenAgain(entry, nameof(PurchaseOrderLineRow.TheoreticalKilogramsSourceVersion))))
                     throw new InvalidOperationException("Kayıtlı teorik kg/adet değiştirilemez.");
+                // AG-080: an official number is written once and a released return share is never taken back by the same document.
+                if ((entry.Entity is PurchaseSupplierReturnInvoiceRow && (WrittenAgain(entry, nameof(PurchaseSupplierReturnInvoiceRow.OfficialDocumentNo))
+                        || WrittenAgain(entry, nameof(PurchaseSupplierReturnInvoiceRow.Ettn))))
+                    || entry.Entity is PurchaseSupplierReturnInvoiceShareRow { Released: false })
+                    throw new InvalidOperationException("Satıcı iade faturasının resmî numarası ve bırakılmış payı değiştirilemez.");
                 string[] allowed = entry.Entity switch
                 {
                     PurchaseRequestRow =>
@@ -1115,6 +1122,15 @@ public sealed partial class PurchasingDbContext(DbContextOptions<PurchasingDbCon
                         nameof(PurchaseSupplierReturnRow.Status), nameof(PurchaseSupplierReturnRow.DecidedBy),
                         nameof(PurchaseSupplierReturnRow.DecidedAtUtc), nameof(PurchaseSupplierReturnRow.DecisionReason),
                     ],
+                    // AG-080: the document moves through its lifecycle; its identity, preparer and shares stay. Cancelling only releases a share.
+                    PurchaseSupplierReturnInvoiceRow =>
+                    [
+                        nameof(PurchaseSupplierReturnInvoiceRow.Status), nameof(PurchaseSupplierReturnInvoiceRow.PayableAmount),
+                        nameof(PurchaseSupplierReturnInvoiceRow.OfficialDocumentNo), nameof(PurchaseSupplierReturnInvoiceRow.Ettn),
+                        nameof(PurchaseSupplierReturnInvoiceRow.ApprovedBy), nameof(PurchaseSupplierReturnInvoiceRow.SnapshotJson),
+                        nameof(PurchaseSupplierReturnInvoiceRow.RecordedAtUtc),
+                    ],
+                    PurchaseSupplierReturnInvoiceShareRow => [nameof(PurchaseSupplierReturnInvoiceShareRow.Released)],
                     _ => [],
                 };
                 var changed = entry.Properties

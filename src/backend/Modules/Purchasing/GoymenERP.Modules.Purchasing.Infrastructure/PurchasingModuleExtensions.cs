@@ -108,6 +108,9 @@ public static class PurchasingModuleExtensions
         services.AddScoped<IPurchaseGoodsReceiptBatchStore, PurchaseGoodsReceiptBatchStore>();
         services.AddScoped<IPurchaseGoodsReceiptBatchServiceV1>(provider => provider.GetRequiredService<PurchasingService>());
         services.AddScoped<IPurchaseSupplierReturnStore, PurchaseSupplierReturnStore>();
+        // AG-080: the supplier return invoice records and the amount Finance holds back until such an invoice is accepted.
+        services.AddScoped<IPurchaseSupplierReturnInvoiceStoreV1, PurchaseSupplierReturnInvoiceStore>();
+        services.AddScoped<IPurchaseSupplierReturnPendingReadPortV1, PurchaseSupplierReturnPendingReadPort>();
         services.AddScoped<PurchaseSupplierReturnPurchaseSourceReader>();
         services.AddScoped<IPurchaseSupplierReturnServiceV1>(provider => provider.GetRequiredService<PurchasingService>());
         services.AddScoped<IPurchaseReceiptReversalServiceV1>(provider => provider.GetRequiredService<PurchasingService>());
