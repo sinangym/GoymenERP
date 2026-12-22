@@ -19,6 +19,54 @@ Kaynak abonelikleri yalnız kayıt edilir. Dispatcher ve production etkinleştir
 insan kapısındadır. Satış sorumlusu ve alış oluşturan/onaylayan kimlikleri ilgili
 modüllerin owner portlarından gelir; rol veya kullanıcı tahmini yapılmaz.
 
+## Dağıtıcı ve yeniden kuyruğa alma (AG-064)
+
+Dağıtıcı varsayılan olarak **kapalıdır** (`Work:OutboxDispatcher:Enabled`); açmak insan kapısıdır. Tüketicisi kayıtlı olmayan olay hata sayılmaz:
+geçilir, imleç ilerler ve sonradan eklenen tüketici o olayı **görmez**. Bu yüzden dağıtıcı açılmadan önce aşağıdaki listede tüketicisi olması
+gereken her olayın tüketicisi kayıtlı olmalıdır.
+
+### Dağıtıcı açılmadan önce: zorunlu tüketiciler kayıtlı mı?
+
+| Kaynak | Olay (v1) | Bugün kayıtlı tüketici | Durum |
+|---|---|---|---|
+| `accounting.cost-proposals` | `accounting.inventory-cost.proposal-stale.v1` | `work.accounting-cost-proposal-stale` | hazır |
+| `ai.scheduled-tasks` | `ai.scheduled-task.authority-stopped.v1` | `work.ai-scheduled-task-stopped` | hazır |
+| `finance.outbox.v1` | `finance.cash-exchange.book-value-approved.v1` | `accounting.finance-journal-source` | hazır |
+| `finance.outbox.v1` | `finance.cash-exchange.recorded.v1` | `accounting.finance-journal-source` | hazır |
+| `finance.outbox.v1` | `finance.cash-transfer.recorded.v1` | `accounting.finance-journal-source` | hazır |
+| `finance.outbox.v1` | `finance.credit-movement.recorded.v1` | `accounting.credit-movement-proposal` | hazır |
+| `finance.outbox.v1` | `finance.expense-payment.recorded.v1` | `accounting.finance-journal-source` | hazır |
+| `finance.outbox.v1` | `finance.expense-payment.rejection-reversed.v1` | yok | **TÜKETİCİ YOK** |
+| `identity.company-setup` | `identity.company.first_admin_assigned.v1` | `organization.company-first-admin` | hazır |
+| `inventory.outbox.v1` | `inventory.future-allocation.released.v1` | `work.allocation-release-notification` | hazır |
+| `inventory.outbox.v1` | `inventory.manufacturing-cost-difference.proposed.v1` | `accounting.manufacturing-cost-difference` | hazır |
+| `inventory.outbox.v1` | `inventory.purchase-invoice-cost-difference.proposed.v1` | `accounting.inventory-cost-proposals` | hazır |
+| `logistics` | `logistics.definite-shipment.cancelled.v1` | `sales.risk-exception-usage` | hazır |
+| `logistics` | `logistics.definite-shipment.recorded.v1` | `sales.risk-exception-usage` | hazır |
+| `organization.company-setup` | `organization.company.opened.v1` | `identity.company-opened` | hazır |
+| `purchasing` | `purchasing.invoice.finalized.v1` | `accounting.purchase-invoice-journal`, `inventory.purchase-invoice-cost` | hazır |
+| `purchasing` | `purchasing.order-line.revived.v1` | `work.purchase-supply-revived-notification` | hazır |
+| `sales` | `sales.invoice.cancelled.v1` | `accounting.sales-invoice-cancellation` | hazır |
+| `sales` | `sales.invoice.finalized.v1` | `accounting.inventory-cost-proposals`, `accounting.invoice-journal` | hazır |
+| `sales` | `sales.return-invoice.finalized.v1` | yok | **TÜKETİCİ YOK** |
+
+Tüketicisi olmayan iki olayın dağıtıcı açıldıktan sonraki etkisi:
+
+- `sales.return-invoice.finalized.v1`: satış iadesinin muhasebe fişi oluşmaz. Beklenen tüketici: Muhasebe.
+- `finance.expense-payment.rejection-reversed.v1`: reddedilen gider ödemesinin ilk fişi kalır, karşı fişi oluşmaz (FNS-D224, FNS-D228). Beklenen
+  tüketici: Muhasebe.
+
+Liste, `WorkOutboxHostEventConsumersTests` ile host kaydına sabitlidir. Alış iadesi faturası olayı (AG-080) birleşince buraya eklenir.
+"Hazır" yalnız kaydın var olduğunu söyler; tüketicinin iş kuralını doğrulamaz.
+
+### Zehirli kayıt
+
+Deneme hakkı biten teslim `Poisoned` olur ve kuyruk ilerler. `GET /api/v1/work/outbox/stuck-deliveries` bu kayıtları listeler; `POST …/requeue` **tek**
+kayda bir deneme hakkı daha verir (`work.outbox.requeue`, beklenen sürüm, gerekçe, tekrar anahtarı, denetim). Kaynağın imleci geri alınmaz,
+içerik özeti değişmişse olay teslim edilmez. İzin adı kataloğa ve uçlar `Program.cs`'e girene kadar ikisi de kapalıdır.
+
+`AddWorkOutboxRequeue` Down guard **52640**: kayıtlı konum veya bekleyen istek varken reddeder (forward fix).
+
 ## İş kutusu (W1-A; AI-D31, AI-D32, YOL-D17, YOL-D18)
 
 `GET /api/v1/work/inbox?view=awaiting-my-decision` "benden karar bekleyen" görünümünü verir.

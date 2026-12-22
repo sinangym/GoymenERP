@@ -1,5 +1,9 @@
 using GoymenERP.BuildingBlocks.Messaging;
 using GoymenERP.BuildingBlocks.Multitenancy;
+using GoymenERP.BuildingBlocks.Observability;
+using GoymenERP.BuildingBlocks.Security;
+using GoymenERP.Modules.Audit.Infrastructure.Persistence;
+using GoymenERP.Modules.Audit.Infrastructure.Services;
 using GoymenERP.Modules.Organization.Infrastructure.Persistence;
 using GoymenERP.Modules.Work.Infrastructure.Outbox;
 using GoymenERP.Modules.Work.Infrastructure.Persistence;
@@ -120,9 +124,8 @@ public sealed partial class WorkOutboxDispatchSqlServerRelationalAcceptanceTests
     }
 
     /// <summary>
-    /// The gap AG-064 reports, pinned as today's behaviour: when the attempts run out the queue moves on, and the effect of the
-    /// poisoned event is not produced afterwards, neither by a healed consumer nor by a restart. When an authorized requeue
-    /// is added, the last part of this test changes with it.
+    /// When the attempts run out the queue moves on, and nobody but an authorized requeue brings the event back: neither a healed
+    /// consumer nor a restart.
     /// </summary>
     [SqlServerFact]
     public async Task Recovery_a_poisoned_event_releases_the_queue_and_its_effect_stays_missing_after_the_consumer_heals_in_real_SQL()
@@ -154,6 +157,75 @@ public sealed partial class WorkOutboxDispatchSqlServerRelationalAcceptanceTests
         });
 
         static (int, int, int) Counts(WorkOutboxDispatchSummary summary) => (summary.Delivered, summary.Retrying, summary.Poisoned);
+    }
+
+    [SqlServerFact]
+    public async Task Recovery_an_authorized_requeue_produces_the_missing_effect_once_and_records_who_and_why_in_real_SQL()
+    {
+        await WithDatabaseAsync(async connectionString =>
+        {
+            var world = await PoisonedFirstEventAsync(connectionString);
+            world.Fails = null;
+
+            var item = Assert.Single((await world.RequeueServices(A).ListAsync(0, 50)).Items);
+            Assert.Equal((WorkOutboxDeliveryStatesV1.Poisoned, "3"), (item.State, item.Version));
+            Assert.Equal(0, (await world.RequeueServices(B).ListAsync(0, 50)).Total);
+            var request = new RequeueWorkOutboxDeliveryRequestV1(item.ConsumerName, item.MessageId, item.Version, "SENTETIK gerekçe");
+            Assert.Equal(404, (await Assert.ThrowsAsync<WorkOutboxRequeueException>(() =>
+                world.RequeueServices(B).RequeueAsync(request, new("other-company", "corr-b", null)))).Status);
+
+            // Two people ask at the same moment: one requeue, one audit event, the other is refused.
+            var both = await Task.WhenAll(Enumerable.Range(1, 2).Select(async number =>
+            {
+                try { return (await world.RequeueServices(A, number).RequeueAsync(request, new("key-" + number, "corr-" + number, null))).Delivery.State; }
+                catch (WorkOutboxRequeueException refusal) when (refusal.Status == 409) { return "refused"; }
+            }));
+            Assert.Equal(new[] { WorkOutboxDeliveryStatesV1.Requeued, "refused" }, both.Order(StringComparer.Ordinal).ToArray());
+            Assert.Equal("1", await ScalarAsync(connectionString,
+                $"SELECT COUNT(*) FROM [audit].[AuditEvents] WHERE [CompanyId] = '{A}' AND [EventType] = 'work.outbox-delivery.requeued.v1' AND [Reason] = N'SENTETIK gerekçe'"));
+
+            var run = await world.Dispatcher().RunOnceAsync(CancellationToken.None);
+            Assert.Equal((1, 0, 0), (run.Delivered, run.Retrying, run.Poisoned));
+            Assert.Equal(new[] { 1, 2 }, await world.EffectsAsync(A));
+            Assert.Equal(new[] { 1, 1, 1, 2, 1 }, world.Handled(A));
+            Assert.Equal("2", await world.CursorAsync(A));
+            Assert.Equal(0, (await world.Dispatcher().RunOnceAsync(CancellationToken.None)).Delivered);
+            Assert.Equal(0, (await world.RequeueServices(A).ListAsync(0, 50)).Total);
+        });
+    }
+
+    [SqlServerFact]
+    public async Task Recovery_the_requeue_columns_refuse_a_bad_state_and_their_migration_Down_refuses_while_they_are_used_in_real_SQL()
+    {
+        await WithDatabaseAsync(async connectionString =>
+        {
+            var guard = Assert.IsType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>(
+                new GoymenERP.Modules.Work.Infrastructure.Persistence.Migrations.AddWorkOutboxRequeue().DownOperations[0]).Sql;
+            await ExecAsync(connectionString, guard);
+            await PoisonedFirstEventAsync(connectionString);
+
+            // Event 1 has no earlier position; event 2 carries event 1's.
+            Assert.Equal("1", await ScalarAsync(connectionString,
+                $"SELECT STRING_AGG(ISNULL([PreviousPosition], ''), '') FROM [work].[OutboxDeliveries] WHERE [CompanyId] = '{A}'"));
+            Assert.Equal(52640, Sql(await Assert.ThrowsAnyAsync<Exception>(() => ExecAsync(connectionString, guard))).Number);
+            Assert.Equal(547, Sql(await Assert.ThrowsAnyAsync<Exception>(() => ExecAsync(connectionString,
+                "UPDATE [work].[OutboxDeliveries] SET [RequeuedAtUtc] = SYSUTCDATETIME() WHERE [Status] = 3"))).Number);
+        });
+    }
+
+    /// <summary>Company A's events 1 and 2; the consumer ran out of attempts on event 1 and took event 2.</summary>
+    private static async Task<RecoveryWorld> PoisonedFirstEventAsync(string connectionString)
+    {
+        var world = await RecoveryWorld.StartAsync(connectionString);
+        world.Add(A, 1, 2);
+        world.Fails = (_, number) => number == 1;
+        for (var attempt = 1; attempt <= RecoveryWorld.MaxAttempts; attempt++)
+        {
+            await world.Dispatcher().RunOnceAsync(CancellationToken.None);
+            world.Clock.Advance(TimeSpan.FromSeconds(5));
+        }
+
+        return world;
     }
 
     private sealed class RecoveryWorld
@@ -207,6 +279,31 @@ public sealed partial class WorkOutboxDispatchSqlServerRelationalAcceptanceTests
             var numbers = new List<int>();
             while (await reader.ReadAsync()) numbers.Add(reader.GetInt32(0));
             return [.. numbers];
+        }
+
+        /// <summary>The requeue service of one person in one company, over a context of its own with the real audit writer.</summary>
+        public WorkOutboxRequeueServiceV1 RequeueServices(Guid company, int person = 1)
+        {
+            var context = new CompanyContext();
+            context.Set(company);
+            var audit = new AuditEventCollector();
+            var keeper = new Keeper($"a1000000-0000-4000-8000-{person:D12}");
+            var db = new WorkDbContext(new DbContextOptionsBuilder<WorkDbContext>()
+                .UseSqlServer(connectionString, sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", WorkDbContext.Schema))
+                .AddInterceptors(new AuditSaveChangesInterceptor(audit, context)).Options, context);
+            return new WorkOutboxRequeueServiceV1(db, context, keeper, keeper, audit, new CorrelationContext(), Clock,
+                new ServiceCollection().BuildServiceProvider()) { Permission = ErpPermissions.OrganizationSitesRead };
+        }
+
+        private sealed class Keeper(string id) : ICurrentUser, IErpAuthorityRevalidationService
+        {
+            public bool IsAuthenticated => true;
+            public string? UserId => id;
+            public IReadOnlySet<Guid> AllowedCompanyIds { get; } = new HashSet<Guid>([A, B]);
+            public bool CanAccessCompany(Guid companyId) => AllowedCompanyIds.Contains(companyId);
+
+            public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken cancellationToken = default) =>
+                Task.FromResult(new PermissionScope(true, true, new HashSet<string>(["SENTETIK_ROLE"]), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>()));
         }
 
         /// <summary>A new dispatcher (a restarted process) over the same database, messages and clock.</summary>

@@ -101,5 +101,11 @@ internal sealed class WorkOutboxDeliveryRow : IWorkTenantRow
     public DateTimeOffset? NextAttemptAtUtc { get; set; }
     public DateTimeOffset? DeliveredAtUtc { get; set; }
     public string? LastErrorCode { get; set; }
+
+    /// <summary>AG-064: the source position before this event (null: it was the first), so a requeue can read it again.</summary>
+    public string? PreviousPosition { get; set; }
+
+    /// <summary>AG-064: set while an authorized requeue waits for its one attempt; cleared by that attempt.</summary>
+    public DateTimeOffset? RequeuedAtUtc { get; set; }
     public byte[] RowVersion { get; set; } = [];
 }

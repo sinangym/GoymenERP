@@ -43,6 +43,7 @@ public static class WorkModuleExtensions
         });
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<WorkDesiredStateStoreV2>();
+        services.AddScoped<IWorkOutboxRequeueServiceV1, WorkOutboxRequeueServiceV1>();
         return services;
     }
 
