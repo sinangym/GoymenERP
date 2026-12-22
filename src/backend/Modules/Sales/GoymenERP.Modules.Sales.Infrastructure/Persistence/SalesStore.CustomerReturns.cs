@@ -415,7 +415,8 @@ public sealed partial class SalesStore : ISalesCustomerReturnStore
     /// its original invoice link, the customer's document, the party / account / currency, the locked rate and functional currency,
     /// the calculator's frozen totals in the invoice currency and in TL (null for a TL return), who finalised it and when, and the
     /// Finance acceptance identity (the return's own id, SAT-D294). Every amount is the ONE return calculator's frozen value; the
-    /// consumer never recomputes it.
+    /// consumer never recomputes it. <c>lines</c> and <c>drift</c> were added later within v1: a row written before them has
+    /// neither, which means "lines unknown" (never "no lines" and never zero amounts).
     /// </summary>
     internal static string CustomerReturnFinalizedPayload(SalesCustomerReturn item)
     {
@@ -450,6 +451,25 @@ public sealed partial class SalesStore : ISalesCustomerReturnStore
             item.Facts.FinalizedBy,
             finalizedAtUtc = item.Facts.FinalizedAtUtc,
             financeAcceptanceId = item.Id,
+            // Additive (v1): the frozen amounts per line, so a consumer never splits or recomputes the document totals. The
+            // kuruş difference between a line total and net + VAT − withholding is carried as drift, never corrected.
+            drift = totals.Drift.Amount,
+            functionalDrift = functionalTotals?.Drift.Amount,
+            lines = item.Lines.OrderBy(line => line.LineNo).Select(line => new
+            {
+                line.LineNo,
+                line.VatPercent,
+                net = line.Amounts.Net.Amount,
+                vat = line.Amounts.Vat.Amount,
+                withholding = line.Amounts.Withholding.Amount,
+                lineTotal = line.Amounts.LineTotal.Amount,
+                drift = line.Amounts.Drift.Amount,
+                functionalNet = line.Functional?.Net.Amount,
+                functionalVat = line.Functional?.Vat.Amount,
+                functionalWithholding = line.Functional?.Withholding.Amount,
+                functionalLineTotal = line.Functional?.LineTotal.Amount,
+                functionalDrift = line.Functional?.Drift.Amount,
+            }).ToArray(),
         }, Json);
     }
 }
