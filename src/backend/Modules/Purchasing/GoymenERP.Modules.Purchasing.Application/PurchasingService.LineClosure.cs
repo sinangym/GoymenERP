@@ -15,8 +15,8 @@ namespace GoymenERP.Modules.Purchasing.Application;
 /// Closing records the line's (and its technical slices') whole not-yet-accepted remainder as <c>closed</c>; the ordered quantity,
 /// the accepted shares and the request binding stay. Nothing physical or financial is recorded and the closed remainder is not
 /// given back to the request line's need. The store writes one <c>purchasing.order-line.closed.v1</c> outbox message per closure
-/// and per reopening (<c>Closed</c> true/false) for the Inventory owner (F-017 §3.6). Releasing Inventory future allocations at
-/// closure (§3.6, the F17-4 port and the second permission) is not part of this slice; the ALS-D10 in-tolerance suggestion waits
+/// and per reopening (<c>Closed</c> true/false; F-017 §3.6); nothing consumes it today, Inventory reads the open quantity live.
+/// Inventory's future allocations of the line are released through its own port in the closing transaction (§3.6, F17-4). The ALS-D10 in-tolerance suggestion waits
 /// on the tolerance band (OPEN-004 / API-95), so every closure asks the actor's reason.
 /// </para>
 /// </summary>

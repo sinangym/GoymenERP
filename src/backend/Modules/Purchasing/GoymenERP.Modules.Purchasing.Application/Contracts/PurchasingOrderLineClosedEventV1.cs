@@ -1,11 +1,12 @@
 namespace GoymenERP.Modules.Purchasing.Application.Contracts;
 
 /// <summary>
-/// API-11 (ALIS_F017 v1 §3.6; board contract "purchase-line-closed", consumer: the Inventory owner): the integration event Purchasing
+/// API-11 (ALIS_F017 v1 §3.6; board contract "purchase-line-closed"): the integration event Purchasing
 /// writes to its transactional outbox (<c>purchasing.OutboxMessages</c>, ADR-009) in the same save as a general line's closure
 /// (<see cref="PurchasingOrderLineClosedPayloadV1.Closed"/> true) or reopening (false). One message per command; the aggregate is
 /// the general line and the sequence is the order version the command produced, so (type, line, sequence) is unique and a consumer
-/// deduplicates by the message id or by (line, version) in its inbox. Technical slices close and reopen with their general line and
+/// deduplicates by the message id or by (line, version) in its inbox. It has no consumer today: Inventory reads the open quantity live
+/// and its allocations are released in the closing transaction itself. Technical slices close and reopen with their general line and
 /// emit nothing of their own. The payload carries identities and the state only: no quantity, price or party.
 /// </summary>
 public static class PurchasingOrderLineClosedEventV1
