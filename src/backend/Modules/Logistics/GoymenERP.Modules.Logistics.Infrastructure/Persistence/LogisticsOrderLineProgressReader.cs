@@ -57,7 +57,8 @@ internal sealed class LogisticsOrderLineProgressReader(LogisticsDbContext dbCont
                 Loaded = group.Sum(line => line.Loaded),
                 Shipped = group.Sum(line => line.Shipped),
                 Delivered = group.Sum(line => line.Delivered),
-                ApprovedPlanExcess = group.Sum(line => line.ApprovedPlanExcess),
+                // Consumers check loaded ≤ instructed + permitted excess: the tolerated weighing excess is permitted too.
+                ApprovedPlanExcess = group.Sum(line => line.ApprovedPlanExcess + line.ToleratedWeighingExcess),
             })
             .ToListAsync(cancellationToken);
 

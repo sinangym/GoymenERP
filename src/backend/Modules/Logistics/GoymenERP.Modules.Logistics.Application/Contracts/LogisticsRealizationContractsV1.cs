@@ -123,10 +123,18 @@ public sealed record LogisticsShipmentAllocationV1(
     Guid CompanyId, Guid AllocationId, Guid LabelId, Guid SalesOrderId, Guid SalesOrderLineId, Guid ProductId,
     string? RemainingKg = null, int? RemainingPieces = null);
 
+/// <summary>SAT-D319: the Settings delivery tolerance as the weighing tolerance reads it; null means no tolerance.</summary>
+public sealed record LogisticsWeighingToleranceV1(decimal WarnPercent, decimal ApprovalPercent);
+
+public interface ILogisticsWeighingTolerancePortV1
+{
+    Task<LogisticsWeighingToleranceV1?> FindAsync(Guid companyId, DateOnly effectiveOn, CancellationToken cancellationToken = default);
+}
+
 public sealed record LogisticsShipmentStockRequestV1(
     Guid CompanyId, Guid ShipmentId, Guid LoadingInstructionId, Guid LoadingInstructionLineId,
     Guid AllocationId, string ExpectedAllocationVersion, Guid LabelId, string ExpectedLabelVersion,
-    Guid MovementId, string QuantityKg, DateTimeOffset OccurredAtUtc, int? PieceCount = null);
+    Guid MovementId, string QuantityKg, DateTimeOffset OccurredAtUtc, int? PieceCount = null, string? WeighingExcessKg = null);
 
 public sealed record LogisticsShipmentStockResultV1(
     Guid CompanyId, Guid ShipmentId, Guid AllocationId, Guid LabelId, Guid MovementId, Guid OutboxMessageId,

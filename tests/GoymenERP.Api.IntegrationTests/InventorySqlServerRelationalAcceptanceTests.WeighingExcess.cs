@@ -67,6 +67,8 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
                 return null;
             }
             catch (InventoryDefiniteShipmentException refused) { return refused.Code; }
+            // Under Serializable the loser may be the deadlock victim instead: its transaction is rolled back whole.
+            catch (Exception exception) when (exception.GetBaseException() is SqlException { Number: 1205 }) { return "deadlock"; }
         }
 
         // The label version is the same for both at the start, so the loser may also be told the label moved.

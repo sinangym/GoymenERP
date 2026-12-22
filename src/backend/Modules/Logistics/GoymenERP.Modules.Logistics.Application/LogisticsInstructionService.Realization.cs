@@ -107,7 +107,7 @@ public sealed partial class LogisticsInstructionService
                 var stockRequest = new LogisticsShipmentStockRequestV1(scope.CompanyId, request.ShipmentId, instructionId, lineId,
                     allocation.AllocationId, request.ExpectedAllocationVersion, allocation.LabelId, request.ExpectedLabelVersion,
                     request.MovementId, piece ? request.QuantityKg! : request.Quantity, request.OccurredAtUtc,
-                    shippedPieces);
+                    shippedPieces, WeighingExcess(line, quantity.Value));
                 var staged = await GuardedAsync(scope, permission, () => stock.StageAsync(stockRequest, envelope, token), token);
                 if (staged is null || staged.CompanyId != scope.CompanyId || staged.ShipmentId != request.ShipmentId
                     || staged.AllocationId != allocation.AllocationId || staged.LabelId != allocation.LabelId
@@ -125,6 +125,18 @@ public sealed partial class LogisticsInstructionService
                 await RequireStillAsync(scope, permission, token);
                 await RequireStillAsync(scope, LogisticsRealizationDependenciesV1.InventoryPhysicalAllocationWritePermission, token);
             }, cancellationToken), cancellationToken);
+    }
+
+    /// <summary>
+    /// SAT-D319: the part of this shipment (before it was marked) that lies in the line's tolerated weighing excess; the
+    /// stock participant may take that much from the label's free kilograms. Null when none of it does.
+    /// </summary>
+    private static string? WeighingExcess(LoadingInstructionLine line, decimal quantity)
+    {
+        var tolerated = line.ToleratedWeighingExcessQuantity.Value;
+        var before = line.ShippedQuantity.Value - line.InstructedQuantity.Value;
+        var excess = Math.Clamp(before + quantity, 0m, tolerated) - Math.Clamp(before, 0m, tolerated);
+        return excess > 0m ? excess.ToString("0.###", CultureInfo.InvariantCulture) : null;
     }
 
     /// <summary>

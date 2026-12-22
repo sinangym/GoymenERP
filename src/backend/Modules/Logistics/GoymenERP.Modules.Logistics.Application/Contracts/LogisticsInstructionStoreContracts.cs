@@ -131,7 +131,8 @@ public sealed record LogisticsOrderLineAggregateLoadLimit(
     string SourceOwner,
     string SourceId,
     string SourceVersion,
-    DateOnly EffectiveOn);
+    DateOnly EffectiveOn,
+    decimal? WeighingApprovalPercent = null);
 
 /// <summary>ADR-011 §7: a terminal refusal recorded under the attempt key (stale version, cap, block, state), answered again on the same key.</summary>
 public sealed record LogisticsTerminalRefusal(int Status, string Code, IReadOnlyList<LogisticsFieldError> Errors, string? Detail = null);

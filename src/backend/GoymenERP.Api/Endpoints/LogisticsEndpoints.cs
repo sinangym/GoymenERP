@@ -1,3 +1,4 @@
+using GoymenERP.Modules.Settings.Application.Contracts.V1;
 using System.Text;
 using System.Text.Json;
 using GoymenERP.Api.Multitenancy;
@@ -702,4 +703,30 @@ public sealed class CounterpartyLogisticsPartyAccountPortV1(ICompanyContext comp
     private bool IsCurrent() =>
         currentUser.IsAuthenticated && !string.IsNullOrWhiteSpace(currentUser.UserId) && companyContext.IsResolved
         && companyContext.CompanyId != Guid.Empty && currentUser.CanAccessCompany(companyContext.CompanyId);
+}
+
+/// <summary>SAT-D319: the Settings delivery tolerance in force on the date; anything unreadable means no tolerance.</summary>
+public sealed class SettingsLogisticsWeighingTolerancePortV1(ISettingsSalesPolicyProviderV1? settings = null) : ILogisticsWeighingTolerancePortV1
+{
+    public async Task<LogisticsWeighingToleranceV1?> FindAsync(Guid companyId, DateOnly effectiveOn, CancellationToken cancellationToken = default)
+    {
+        if (settings is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            var policy = await settings.GetSalesDeliveryToleranceAsync(effectiveOn, cancellationToken);
+            return policy is { IsActive: true } && policy.CompanyId == companyId && policy.EffectiveFrom <= effectiveOn
+                && (policy.EffectiveThrough is not { } through || through >= effectiveOn)
+                && policy.WarnPercent >= 0m && policy.WarnPercent <= policy.ApprovalPercent && policy.ApprovalPercent <= policy.BlockPercent
+                ? new(policy.WarnPercent, policy.ApprovalPercent)
+                : null;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            return null;
+        }
+    }
 }

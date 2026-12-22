@@ -20,8 +20,10 @@ public sealed partial class LogisticsStore : ILogisticsPlanExcessMutationStoreV1
             var own = approvals.Where(row => row.InstructionId == line.InstructionId && row.LineId == line.LineId).ToArray();
             if (own.Sum(row => row.Quantity) != line.ApprovedPlanExcess) throw new InvalidOperationException("Approved exception capacity lacks its actual ledger.");
             var usage = uses.Where(use => use.InstructionId == line.InstructionId && use.LineId == line.LineId).ToArray();
-            if (usage.Where(use => use.Kind == 1).Sum(use => use.Quantity) != Math.Max(0m, line.Loaded - line.Instructed)
-                || usage.Where(use => use.Kind == 2).Sum(use => use.Quantity) != Math.Max(0m, line.Shipped - line.Instructed))
+            // A tolerated weighing excess needs no exception; only what is above it draws on the approved ledger.
+            var planned = line.Instructed + line.ToleratedWeighingExcess;
+            if (usage.Where(use => use.Kind == 1).Sum(use => use.Quantity) != Math.Max(0m, line.Loaded - planned)
+                || usage.Where(use => use.Kind == 2).Sum(use => use.Quantity) != Math.Max(0m, line.Shipped - planned))
                 throw new InvalidOperationException("Actual plan excess usage does not reconcile its physical shares.");
             foreach (var use in usage)
                 if (!own.Any(row => row.ExceptionId == use.ExceptionId) || !shares.Any(share => share.InstructionId == use.InstructionId
@@ -52,7 +54,9 @@ public sealed partial class LogisticsStore : ILogisticsPlanExcessMutationStoreV1
         {
             var old = prior.Single(line => line.LineId == share.LineId);
             var before = share.Kind == LoadingShareKind.Loaded ? old.Loaded : old.Shipped;
-            var required = Math.Max(0m, before + share.Quantity.Value - old.Instructed) - Math.Max(0m, before - old.Instructed);
+            // The line after this command: a load may just have added its tolerated excess.
+            var planned = old.Instructed + instruction.Lines.Single(line => line.Id == share.LineId).ToleratedWeighingExcessQuantity.Value;
+            var required = Math.Max(0m, before + share.Quantity.Value - planned) - Math.Max(0m, before - planned);
             var uses = selections?.GetValueOrDefault(share.LineId);
             if (required == 0m && uses is null or { Count: 0 }) continue;
             if (dbContext.Database.CurrentTransaction?.GetDbTransaction().IsolationLevel != IsolationLevel.Serializable)
