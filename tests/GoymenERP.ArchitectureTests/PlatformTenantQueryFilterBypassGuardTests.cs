@@ -1405,6 +1405,10 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Native owner result DTO constructions, not new DbContext; exact sites and source fingerprint, K3 pending.
                 ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/WorkInbox/PurchaseGoodsReceiptBatchWorkInboxSourceV1.cs"] = ("PurchasingDbContext", 7),
                 // Native owner result DTO constructions, not new DbContext; exact sites and source fingerprint, K3 pending.
+                ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchaseSupplierReturnInvoiceStore.cs"] = ("PurchasingDbContext", 9),
+                // Native owner result DTO constructions, not new DbContext; exact sites and source fingerprint, K3 pending.
+                ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchaseSupplierReturnPendingReadPort.cs"] = ("PurchasingDbContext", 11),
+                // Native owner result DTO constructions, not new DbContext; exact sites and source fingerprint, K3 pending.
                 ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchasingStore.MixedSupplierRevision.cs"] = ("PurchasingDbContext", 1),
                 // Native owner result DTO constructions, not new DbContext; exact sites and source fingerprint, K3 pending.
                 ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchaseUnorderedPhysicalReceiptStoreV1.cs"] = ("PurchasingDbContext", 5),
@@ -3273,6 +3277,18 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         {
                         [".FindAsync"] = 3
                         }),
+                // AG-080: .FindAsync is IPurchaseSupplierReturnInvoiceStoreV1.FindAsync (company-filtered owner store), not an EF DbSet.Find. K3 review pending.
+                ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Application/PurchaseSupplierReturnInvoiceService.cs"] =
+                    new("b497dd43624df877696a4f69b498683ee89d63aad59f58e54b88042325ec5ad5", new Dictionary<string, int>(StringComparer.Ordinal) { [".FindAsync"] = 1 }),
+                // AG-080: SqlClient only classifies 2601/2627 races; GetDbConnection only binds the existing order line lock to the owned transaction. No raw SQL, no filter bypass. K3 review pending.
+                ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchaseSupplierReturnInvoiceStore.cs"] =
+                    new("fcac1e9909c5c09733424b45e6793a0c8dd7788d2d6d29ca47d4f6585b5d102a", new Dictionary<string, int>(StringComparer.Ordinal) { ["GetDbConnection"] = 1, ["Microsoft.Data.SqlClient"] = 1 }),
+                // AG-080: owner target-typed DTO sites only; tracked-free reads through the company filter, no direct database API. K3 review pending.
+                ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchaseSupplierReturnPendingReadPort.cs"] =
+                    new("10ef1cd0dcd2d7aa8f31b0a5424903cc79a57e07f65a4ce341e0eb572fe81465", new Dictionary<string, int>(StringComparer.Ordinal)),
+                // AG-177: SqlClient only classifies 2601/2627 version races; no SQL text, no filter bypass. K3 review pending.
+                ["src/backend/Modules/Settings/GoymenERP.Modules.Settings.Infrastructure/Persistence/SettingsGoodsReceiptOverdeliveryPolicy.cs"] =
+                    new("3c7de598834509f4c69179e27379e2cde5667984d7d32f01026f7da5148de15d", new Dictionary<string, int>(StringComparer.Ordinal) { ["Microsoft.Data.SqlClient"] = 1 }),
                 // tren-1 W5 fix (supplier return): SqlClient classifies 2601/2627 races only. Its cross-company return-id collision probe
                 // (IgnoreQueryFilters) is NOT authorised here; it stays red for the owning team's K3 tenant-isolation review.
                 ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/"
@@ -5234,6 +5250,15 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // #1293 B review 3 P1-1 (SINAN-CEVAP 7581557712): held-back invoiced service quantities on closure events and cancellation history; Down refuses (52555, used by no other migration) while any is stored (forward fix), locked reads. Up is pure DDL. 1 lexical Sql call; real SQL executed locally.
                 ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/Migrations/20261210132011_RecordInvoicedServiceQuantitiesOnClosureAndCancel.cs"] =
                     new("c9db4a00d999109ee821c848c35e16a161622ec0aca5490752c962d4efae71eb", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
+                // AG-177: Down refuses (52626, used by no other migration) while judged, slice-linked or overdelivered receipts exist (forward fix). 1 lexical Sql call. K3 review pending.
+                ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/Migrations/20261222125825_AddGoodsReceiptOverdelivery.cs"] =
+                    new("13dc0c946cda3f73b0b0ef1af815cb1a5038d65a2db8e4fac7d24714cecba9b1", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
+                // AG-080: Down refuses (52624, used by no other migration) while a return invoice, attempt or event exists (forward fix). Up is pure DDL. 1 lexical Sql call. K3 review pending.
+                ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/Migrations/20261222145746_AddSupplierReturnInvoices.cs"] =
+                    new("ff40e735bcb38d0eb35c2d4abfa60b289a7caa2687b21deb83951b401559cb6d", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
+                // AG-177: Down refuses (52627, used by no other migration) while a published threshold policy exists (forward fix). 1 lexical Sql call. K3 review pending.
+                ["src/backend/Modules/Settings/GoymenERP.Modules.Settings.Infrastructure/Persistence/Migrations/20261222122930_AddGoodsReceiptOverdeliveryPolicies.cs"] =
+                    new("69acc82eef6145d885102244ef697c1d6943d9b71b284e2c5183f1f19272ddf1", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // KLN-D130 (SINAN-CEVAP #1189 7698644929): purchase order rejection mark and append-only return history; Down refuses (52557, used by no other migration) while a mark or a history exists (forward fix), locked reads. Up is pure DDL. 1 lexical Sql call.
                 ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/Migrations/20261214125451_AddPurchaseOrderRejection.cs"] =
                     new("7e8f357c32809ee6d78b8ad75375a8fa4ccaab68f64658e65c702bebb98d726e", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
