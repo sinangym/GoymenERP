@@ -491,6 +491,14 @@ belge güncellemesiyle yapılmış sayılmaz; **NOT_RUN / insan kapısı** olara
 - [ ] Eski sistemden veri aktarımı yapılacaksa `docs/migration/CUTOVER_RUNBOOK.md`
       (prova, final delta, mutabakat, geri dönüş zaman sınırı) izlendi.
 
+**İlk mal kabulden önce**
+
+- [ ] Her şirkette fazla teslim eşiği (AG-177) hazır: Sinan'ın kararıyla bir kişiye
+      `settings.goods-receipt-overdelivery-policies.manage` yetkisi verildi ve o kişi uyarı ile onay
+      yüzdelerini **Ayarlar > Satın alma ve depo > Fazla teslim eşikleri** ekranında yayımladı.
+      Eşik yayımlanmadan, fazla teslim olmasa bile kilogramla alınan hiçbir satıra mal kabul
+      yapılamaz; ekran "Fazla teslim eşiği girilmemiş; Ayarlar'dan girilmeli" der. Yüzdeleri kod seçmez.
+
 **Yedek ve operasyon**
 
 - [ ] Veritabanı + belge klasörü yedeği otomatik alınıyor; bir kopya tesis dışında, şifreli.
