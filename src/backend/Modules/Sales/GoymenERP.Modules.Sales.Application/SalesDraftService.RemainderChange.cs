@@ -54,6 +54,7 @@ public sealed partial class SalesDraftService
         const string commandName = SalesDraftCommands.RequestRemainderChangeV1;
         var requestHash = SalesDraftRequestHash.Compute(commandName, draftId, request);
         var envelope = Envelope(scope, metadata, permission!);
+        await RequireVisibleDraftAsync(scope, permission, draftId, cancellationToken);
         var replay = await FindReplayAsync(scope, permission, envelope, requestHash, commandName, cancellationToken);
         if (replay is not null)
         {
@@ -146,6 +147,7 @@ public sealed partial class SalesDraftService
         var commandName = approving ? SalesDraftCommands.ApproveRemainderChangeV1 : SalesDraftCommands.RejectRemainderChangeV1;
         var requestHash = SalesDraftRequestHash.Compute(commandName, draftId, changeNo, request);
         var envelope = Envelope(scope, metadata, permission!);
+        await RequireVisibleDraftAsync(scope, permission, draftId, cancellationToken);
         var replay = await FindReplayAsync(scope, permission, envelope, requestHash, commandName, cancellationToken);
         if (replay is not null)
         {
@@ -231,7 +233,7 @@ public sealed partial class SalesDraftService
         SalesOrderDraft? draft;
         try
         {
-            draft = await GuardedAsync(scope, bindings.ReadPermission, () => store.FindDraftAsync(draftId, cancellationToken), cancellationToken);
+            draft = await GuardedAsync(scope, bindings.ReadPermission, () => FindVisibleDraftAsync(scope, draftId, cancellationToken), cancellationToken);
         }
         catch (SalesDraftStoreException exception)
         {

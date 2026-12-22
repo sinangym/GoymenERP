@@ -14,6 +14,12 @@ namespace GoymenERP.Modules.Sales.Infrastructure.WorkInbox;
 public sealed class SalesOrderWorkDecisionReadV1(SalesDbContext database,ICompanyContext company,ICurrentUser user,
     IErpAuthorityRevalidationService authority)
 {
+    /// <summary>AG-006: the "all sales records" name (see <see cref="SalesDraftServiceBindings.RecordsAllReadPermission"/>).</summary>
+    internal string RecordsAllReadPermission { get; init; } = SalesDraftServiceBindings.ProposedRecordsAllRead;
+
+    private Task<RecordVisibilityV1> VisibilityAsync(WorkInboxSourceContextV1 context,CancellationToken token) =>
+        RecordVisibilityV1.MeasureAsync(authority,RecordsAllReadPermission,context.CompanyId,context.UserId,token);
+
     private bool Same(WorkInboxSourceContextV1 context) => context.CompanyId != Guid.Empty && context.GrantScope is null
         && company.IsResolved && company.CompanyId == context.CompanyId && user.IsAuthenticated && user.UserId == context.UserId
         && user.CanAccessCompany(context.CompanyId);
@@ -27,9 +33,11 @@ public sealed class SalesOrderWorkDecisionReadV1(SalesDbContext database,ICompan
     {
         if(!await Allowed(context,token))return WorkInboxSourceResultV1.Denied();
         var take=Math.Clamp(maxCount,1,NativeApprovalQueueRulesV1.MaxItemsPerSource);
-        var rows=await database.Drafts.AsNoTracking().Where(row=>row.CompanyId==context.CompanyId
+        var visibility=await VisibilityAsync(context,token);
+        var rows=await database.Drafts.AsNoTracking().VisibleTo(visibility).Where(row=>row.CompanyId==context.CompanyId
             &&row.State==(int)SalesDraftState.Draft&&row.ApprovalState==(int)InternalApprovalState.PendingApproval)
             .OrderBy(row=>row.SubmittedAtUtc).ThenBy(row=>row.Id).Take(take+1).ToArrayAsync(token);
+        if(await VisibilityAsync(context,token)!=visibility)return WorkInboxSourceResultV1.Denied();
         if(!await Allowed(context,token))return WorkInboxSourceResultV1.Denied();
         var items=rows.Take(take).Select(Item).ToArray();
         return items.Any(item=>item is null)?WorkInboxSourceResultV1.Unavailable()
@@ -38,7 +46,9 @@ public sealed class SalesOrderWorkDecisionReadV1(SalesDbContext database,ICompan
     public async Task<WorkApprovalDecisionSnapshotV1?> ReadAsync(WorkInboxSourceContextV1 context,Guid id,CancellationToken token)
     {
         if(id==Guid.Empty||!await Allowed(context,token))return null;
-        var row=await database.Drafts.AsNoTracking().SingleOrDefaultAsync(row=>row.CompanyId==context.CompanyId&&row.Id==id,token);
+        var visibility=await VisibilityAsync(context,token);
+        var row=await database.Drafts.AsNoTracking().VisibleTo(visibility).SingleOrDefaultAsync(row=>row.CompanyId==context.CompanyId&&row.Id==id,token);
+        if(await VisibilityAsync(context,token)!=visibility)return null;
         if(!await Allowed(context,token)||row is null||row.Version<1||Item(row) is not {} item)return null;
         return new(context.CompanyId,item,row.Version.ToString(CultureInfo.InvariantCulture),
             row.State==(int)SalesDraftState.Draft&&row.ApprovalState==(int)InternalApprovalState.PendingApproval);

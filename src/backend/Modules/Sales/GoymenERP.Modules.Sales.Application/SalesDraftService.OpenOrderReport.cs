@@ -52,7 +52,8 @@ public sealed partial class SalesDraftService
         RequireRange(query.From, query.To);
         RequireAccount(query.CompanyAccountId);
         var store = reports ?? throw new SalesDraftServiceException(503, "service_unavailable");
-        var filter = new SalesOpenOrderReportFilter(query.From, query.To, query.CompanyAccountId);
+        var filter = new SalesOpenOrderReportFilter(query.From, query.To, query.CompanyAccountId,
+            await RecordVisibilityAsync(scope, cancellationToken));
         var after = query.Cursor is null ? null : OpenOrderCursor.Decode(query.Cursor, scope.CompanyId, filter);
 
         var run = new OpenOrderRun(scope, permission, store, filter);
@@ -129,6 +130,7 @@ public sealed partial class SalesDraftService
             }
         }
 
+        await RequireSameVisibilityAsync(scope, filter.Visibility, cancellationToken);
         var customers = await ReportCustomersAsync(scope, permission, results.Select(result => result.Key.PartyId), cancellationToken);
         var views = results.Select(result => result.View(ReportCustomer(customers, result.Key.PartyId, result.Key.CompanyAccountId)))
             .ToArray();

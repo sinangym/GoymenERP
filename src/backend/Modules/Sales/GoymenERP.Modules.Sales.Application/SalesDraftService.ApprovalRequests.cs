@@ -156,6 +156,7 @@ public sealed partial class SalesDraftService : ISalesApprovalRequestService
         const string commandName = SalesApprovalRequestCommands.ApproveOverDeliveryV1;
         var requestHash = SalesApprovalRequestHash.Compute(commandName, draftId, requestNo, request);
         var envelope = Envelope(scope, metadata, permission!);
+        await RequireVisibleDraftAsync(scope, permission, draftId, cancellationToken);
         var replay = await FindApprovalReplayAsync(scope, permission, envelope, requestHash, commandName, cancellationToken);
         if (replay is not null)
         {
@@ -262,7 +263,7 @@ public sealed partial class SalesDraftService : ISalesApprovalRequestService
             throw new SalesDraftServiceException(404, "not_found");
         }
 
-        var order = await ApprovalStoreAsync(scope, permission, () => store.FindDraftAsync(draftId, cancellationToken), cancellationToken)
+        var order = await ApprovalStoreAsync(scope, permission, () => FindVisibleDraftAsync(scope, draftId, cancellationToken), cancellationToken)
             ?? throw new SalesDraftServiceException(404, "not_found");
         var items = await ApprovalStoreAsync(scope, permission, () => requests.ListApprovalRequestsAsync(
             SalesApprovalRequestKind.OverDelivery, order.Id, SalesApprovalRequestApiV1.MaximumListed, cancellationToken),
@@ -442,6 +443,11 @@ public sealed partial class SalesDraftService : ISalesApprovalRequestService
         var expectedVersion = ExpectedVersion(request.ExpectedVersion);
         var requestHash = SalesApprovalRequestHash.Compute(commandName, subjectId, requestNo, request);
         var envelope = Envelope(scope, metadata, permission!);
+        if (kind == SalesApprovalRequestKind.OverDelivery)
+        {
+            await RequireVisibleDraftAsync(scope, permission, subjectId, cancellationToken);
+        }
+
         var replay = await FindApprovalReplayAsync(scope, permission, envelope, requestHash, commandName, cancellationToken);
         if (replay is not null)
         {

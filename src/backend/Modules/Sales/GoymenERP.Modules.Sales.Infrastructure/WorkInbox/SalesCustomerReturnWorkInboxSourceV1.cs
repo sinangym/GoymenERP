@@ -29,7 +29,7 @@ internal sealed partial class SalesCustomerReturnWorkInboxSourceV1(
     protected override IReadOnlyList<string> DecisionCoPermissions => [SalesPermissionManifestV1.OrdersPriceRead];
 
     protected override async Task<(IReadOnlyList<WorkInboxItemV1> Items, bool HasMore)> ReadAsync(Guid companyId, int take,
-        bool disclosePrices, CancellationToken cancellationToken) =>
+        bool disclosePrices, RecordVisibilityV1 visibility, CancellationToken cancellationToken) =>
         Project(companyId, await store.ListPendingCustomerReturnsAsync(companyId, take + 1, cancellationToken), take);
 
     internal static (IReadOnlyList<WorkInboxItemV1> Items, bool HasMore) Project(Guid companyId,

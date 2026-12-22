@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Sales.Domain;
 using GoymenERP.Modules.Sales.Domain.Requests;
 
@@ -176,7 +177,7 @@ public interface ISalesRequestStore
 
     Task<SalesRequest?> FindRequestAsync(Guid requestId, CancellationToken cancellationToken = default);
 
-    Task<SalesRequestPage> ListRequestsAsync(int pageSize, string? cursor, SalesRequestState? state,
+    Task<SalesRequestPage> ListRequestsAsync(int pageSize, string? cursor, SalesRequestState? state, RecordVisibilityV1 visibility,
         CancellationToken cancellationToken = default);
 }
 

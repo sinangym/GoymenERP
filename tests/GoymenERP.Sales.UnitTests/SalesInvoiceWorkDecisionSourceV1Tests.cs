@@ -1,3 +1,4 @@
+using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.BuildingBlocks.Work;
 using GoymenERP.Modules.Sales.Application.Contracts;
 using GoymenERP.Modules.Sales.Infrastructure.WorkInbox;
@@ -46,12 +47,12 @@ public sealed class SalesInvoiceWorkDecisionSourceV1Tests
             Reads++; Assert.Equal(Company,companyId); Assert.Equal(Id,invoiceId);
             return Task.FromResult<SalesWorkInboxInvoiceDecisionV1?>(new(new(Id,Company,"SENTETIK invoice",Maker,"SENTETIK-submitter",T0),9,pending));
         }
-        public Task<IReadOnlyList<SalesWorkInboxRequestV1>> ListSubmittedRequestsAsync(Guid companyId,int take,CancellationToken cancellationToken)=>throw new NotSupportedException();
+        public Task<IReadOnlyList<SalesWorkInboxRequestV1>> ListSubmittedRequestsAsync(Guid companyId,int take, RecordVisibilityV1 visibility,CancellationToken cancellationToken)=>throw new NotSupportedException();
         public Task<IReadOnlyList<SalesWorkInboxInvoiceV1>> ListPendingInvoicesAsync(Guid companyId,int take,CancellationToken cancellationToken)=>throw new NotSupportedException();
         public Task<IReadOnlyList<SalesWorkInboxInvoiceV1>> ListPendingSubcontractInvoicesAsync(Guid companyId,int take,CancellationToken cancellationToken)=>throw new NotSupportedException();
         public Task<IReadOnlyList<SalesWorkInboxCustomerReturnV1>> ListPendingCustomerReturnsAsync(Guid companyId,int take,CancellationToken cancellationToken)=>throw new NotSupportedException();
-        public Task<IReadOnlyList<SalesWorkInboxContractV1>> ListPendingDiscountContractsAsync(Guid companyId,int take,CancellationToken cancellationToken)=>throw new NotSupportedException();
-        public Task<IReadOnlyList<SalesWorkInboxQuoteConversionRequestV1>> ListPendingQuoteConversionRequestsAsync(Guid companyId,int take,CancellationToken cancellationToken)=>throw new NotSupportedException();
-        public Task<IReadOnlyList<SalesWorkInboxOverDeliveryRequestV1>> ListPendingOverDeliveryRequestsAsync(Guid companyId,int take,CancellationToken cancellationToken)=>throw new NotSupportedException();
+        public Task<IReadOnlyList<SalesWorkInboxContractV1>> ListPendingDiscountContractsAsync(Guid companyId,int take, RecordVisibilityV1 visibility,CancellationToken cancellationToken)=>throw new NotSupportedException();
+        public Task<IReadOnlyList<SalesWorkInboxQuoteConversionRequestV1>> ListPendingQuoteConversionRequestsAsync(Guid companyId,int take, RecordVisibilityV1 visibility,CancellationToken cancellationToken)=>throw new NotSupportedException();
+        public Task<IReadOnlyList<SalesWorkInboxOverDeliveryRequestV1>> ListPendingOverDeliveryRequestsAsync(Guid companyId,int take, RecordVisibilityV1 visibility,CancellationToken cancellationToken)=>throw new NotSupportedException();
     }
 }

@@ -637,7 +637,7 @@ public sealed class SalesOrderSignedApprovalServiceTests
         public List<SalesDraftTerminalRefusal> Refusals { get; } = [];
         public List<SalesOrderSignedApproval> Staged { get; } = [];
         public bool StageFromAcceptance { get; set; }
-        public SalesOrderSignedApprovalOrderFactsV1 Order { get; set; } = new(SalesOrderSignedApprovalServiceTests.Order, 7, 3, true, true);
+        public SalesOrderSignedApprovalOrderFactsV1 Order { get; set; } = new(SalesOrderSignedApprovalServiceTests.Order, 7, 3, true, true, "order-preparer", null);
         public bool OrderVisible { get; set; } = true;
         public Action? AfterWriteOwnerRead { get; set; }
 

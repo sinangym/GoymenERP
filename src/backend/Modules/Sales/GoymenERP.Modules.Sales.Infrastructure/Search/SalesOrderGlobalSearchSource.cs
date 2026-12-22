@@ -19,6 +19,8 @@ namespace GoymenERP.Modules.Sales.Infrastructure.Search;
 /// <item><b>Company fence</b>: Sales's own tenant-filtered rows, and every hit carries its company for the composer to
 /// check; another company's order is never read.</item>
 /// <item><b>Price-free</b>: document number, state and business date only — no line, price, discount or amount.</item>
+/// <item><b>AG-006</b>: only orders the actor's record visibility covers, narrowed in the query, so neither a hit nor "more"
+/// hints at another representative's order.</item>
 /// <item>Reading creates nothing: untracked, no attempt, audit or version effect.</item>
 /// </list>
 /// Newest order first (created time, then id), at most the request's limit, with "more" when another row matched.
@@ -53,11 +55,13 @@ internal sealed class SalesOrderGlobalSearchSource(
         }
 
         var companyId = companyContext.CompanyId;
-        var rows = await Query(dbContext, Normalize(request.Term)).Take(request.Limit + 1).ToListAsync(cancellationToken);
+        var visibility = await VisibilityAsync(companyId, cancellationToken);
+        var rows = await Query(dbContext, Normalize(request.Term), visibility).Take(request.Limit + 1).ToListAsync(cancellationToken);
 
         // Released only under the authority that still holds after the read (the owner reads' fence).
         cancellationToken.ThrowIfCancellationRequested();
-        if (!await HoldsAsync(permission, cancellationToken) || companyContext.CompanyId != companyId)
+        if (await VisibilityAsync(companyId, cancellationToken) != visibility || !await HoldsAsync(permission, cancellationToken)
+            || companyContext.CompanyId != companyId)
         {
             return GlobalSearchSourceAnswerV1.NotAuthorized;
         }
@@ -82,8 +86,8 @@ internal sealed class SalesOrderGlobalSearchSource(
     /// The read, newest first. Document numbers are invariant upper-case ASCII (<c>SO-yyyy-nnnnnn</c>), so the term is compared
     /// upper-cased; SQL Server's LIKE is escaped by the provider for a parameterized <c>Contains</c>.
     /// </summary>
-    internal static IQueryable<SalesOrderSearchRow> Query(SalesDbContext context, string normalizedTerm) =>
-        context.Drafts.AsNoTracking()
+    internal static IQueryable<SalesOrderSearchRow> Query(SalesDbContext context, string normalizedTerm, RecordVisibilityV1 visibility) =>
+        context.Drafts.AsNoTracking().VisibleTo(visibility)
             .Where(draft => draft.DocumentNo.Contains(normalizedTerm))
             .OrderByDescending(draft => draft.CreatedAtUtc)
             .ThenByDescending(draft => draft.Id)
@@ -112,6 +116,10 @@ internal sealed class SalesOrderGlobalSearchSource(
 
         return ((InternalApprovalState)approvalState).ToString();
     }
+
+    private Task<RecordVisibilityV1> VisibilityAsync(Guid companyId, CancellationToken cancellationToken) =>
+        RecordVisibilityV1.MeasureAsync(authority, bindings.RecordsAllReadPermission, companyId, currentUser.UserId ?? string.Empty,
+            cancellationToken);
 
     private async Task<bool> HoldsAsync(string permission, CancellationToken cancellationToken)
     {

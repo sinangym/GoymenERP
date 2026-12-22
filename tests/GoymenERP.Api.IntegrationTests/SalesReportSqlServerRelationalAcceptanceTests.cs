@@ -6,6 +6,7 @@ using System.Text.Json;
 using GoymenERP.Api.Endpoints;
 using GoymenERP.Api.Security;
 using GoymenERP.BuildingBlocks.Multitenancy;
+using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Audit.Infrastructure.Persistence;
 using GoymenERP.Modules.Audit.Infrastructure.Services;
 using GoymenERP.Modules.Counterparty.Application.Contracts;
@@ -44,7 +45,7 @@ namespace GoymenERP.Api.IntegrationTests;
 /// the approved GDC kilogram (Ö1/Ö2); the currency Turkish lira. SENTETIK / NOT_ENV.
 /// </para>
 /// </summary>
-public sealed class SalesReportSqlServerRelationalAcceptanceTests
+public sealed partial class SalesReportSqlServerRelationalAcceptanceTests
 {
     private static readonly Guid CompanyA = TestCompanyIds.CompanyA;
     private static readonly Guid CompanyB = TestCompanyIds.CompanyB;
@@ -253,14 +254,14 @@ public sealed class SalesReportSqlServerRelationalAcceptanceTests
         // The store under each company: each sees only its own open order and lost quote.
         await using (var b = run.SalesStore(CompanyB))
         {
-            var all = new SalesOpenOrderReportFilter(null, null, null);
+            var all = new SalesOpenOrderReportFilter(null, null, null, RecordVisibilityV1.All);
             var scope = Assert.Single(await b.Reports.ListOpenOrderGroupsAsync(all, null, 50));
             Assert.Equal((customerOfB.AccountId, 1), (scope.Key.CompanyAccountId, scope.OrderCount));
             var batch = await b.Reports.ListOpenOrdersOfGroupsAsync(all, scope.Key, scope.Key, null, 10);
             Assert.Equal((orderOfB.Id, false), (Assert.Single(batch.Orders).Id, batch.HasMore));
-            Assert.Equal(quoteOfB.Id, Assert.Single((await b.Reports.ListLostQuotesAsync(new SalesLostQuoteReportFilter(null, null, null, null), 50, null)).Items).Id);
+            Assert.Equal(quoteOfB.Id, Assert.Single((await b.Reports.ListLostQuotesAsync(new SalesLostQuoteReportFilter(null, null, null, null, RecordVisibilityV1.All), 50, null)).Items).Id);
             // A filter naming A's customer finds nothing in B.
-            Assert.Empty(await b.Reports.ListOpenOrderGroupsAsync(new SalesOpenOrderReportFilter(null, null, customerOfA.AccountId), null, 50));
+            Assert.Empty(await b.Reports.ListOpenOrderGroupsAsync(new SalesOpenOrderReportFilter(null, null, customerOfA.AccountId, RecordVisibilityV1.All), null, 50));
         }
 
         var readerOfB = await run.GrantAsync(TestUsers.CompanyB, CompanyB, SalesPermissionManifestV1.ReportsRead);
@@ -428,6 +429,10 @@ public sealed class SalesReportSqlServerRelationalAcceptanceTests
 
         public ISalesReportReadStore Reports => store;
 
+        public ISalesRequestStore Requests => store;
+
+        public ISalesContractStore Contracts => store;
+
         public ValueTask DisposeAsync() => dbContext.DisposeAsync();
     }
 
@@ -452,10 +457,10 @@ public sealed class SalesReportSqlServerRelationalAcceptanceTests
         public string Actor { get; } = "SENTETIK-preparer-" + Guid.NewGuid().ToString("N");
         public string Correlation { get; } = $"sales-api-41-{Guid.NewGuid():N}";
 
-        public static async Task<Run> StartAsync()
+        public static async Task<Run> StartAsync(Action<IServiceCollection>? configureHost = null)
         {
             var baseConnectionString = Environment.GetEnvironmentVariable(SqlServerRelationalAcceptanceTests.ConnectionStringEnvironmentVariable)!;
-            var factory = new SqlServerRelationalApiFactory(baseConnectionString);
+            var factory = new SqlServerRelationalApiFactory(baseConnectionString, configureHost);
             var run = new Run(baseConnectionString, factory);
             using var client = factory.CreateClient();
             using var health = await client.GetAsync("/health/live");

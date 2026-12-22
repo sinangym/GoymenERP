@@ -28,8 +28,8 @@ internal sealed partial class SalesRequestWorkInboxSourceV1(
     public override string ApproverPermission => SalesPermissionManifestV1.RequestsApprove;
 
     protected override async Task<(IReadOnlyList<WorkInboxItemV1> Items, bool HasMore)> ReadAsync(Guid companyId, int take,
-        bool disclosePrices, CancellationToken cancellationToken) =>
-        Project(companyId, await store.ListSubmittedRequestsAsync(companyId, take + 1, cancellationToken), take);
+        bool disclosePrices, RecordVisibilityV1 visibility, CancellationToken cancellationToken) =>
+        Project(companyId, await store.ListSubmittedRequestsAsync(companyId, take + 1, visibility, cancellationToken), take);
 
     internal static (IReadOnlyList<WorkInboxItemV1> Items, bool HasMore) Project(Guid companyId,
         IReadOnlyList<SalesWorkInboxRequestV1> requests, int take)

@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using GoymenERP.BuildingBlocks.Multitenancy;
+using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Audit.Domain.Events;
 using GoymenERP.Modules.Audit.Infrastructure.Services;
 using GoymenERP.Modules.Sales.Application.Contracts;
@@ -1219,8 +1220,8 @@ public sealed partial class SalesPersistenceModelTests
         await Assert.ThrowsAsync<ArgumentException>(() => store.StoreDraftAsync(Envelope("k-1") with { ActorId = " " }, hash, _ => throw new InvalidOperationException("not reached")));
         Assert.Equal(SalesDraftStoreCodes.ValueDoesNotFit, (await Assert.ThrowsAsync<SalesDraftStoreException>(
             () => store.StoreDraftAsync(Envelope(new string('k', 201)), hash, _ => throw new InvalidOperationException("not reached")))).Code);
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => store.ListDraftsAsync(0, null));
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => store.ListDraftsAsync(101, null));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => store.ListDraftsAsync(0, null, RecordVisibilityV1.All));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => store.ListDraftsAsync(101, null, RecordVisibilityV1.All));
 
         using var unresolved = Context(resolved: false);
         var unresolvedStore = Store(unresolved);
@@ -1229,7 +1230,7 @@ public sealed partial class SalesPersistenceModelTests
         Assert.Equal(SalesDraftStoreCodes.CompanyContextMismatch, (await Assert.ThrowsAsync<SalesDraftStoreException>(
             () => unresolvedStore.FindDraftAsync(Guid.NewGuid()))).Code);
         Assert.Equal(SalesDraftStoreCodes.CompanyContextMismatch, (await Assert.ThrowsAsync<SalesDraftStoreException>(
-            () => unresolvedStore.ListDraftsAsync(10, null))).Code);
+            () => unresolvedStore.ListDraftsAsync(10, null, RecordVisibilityV1.All))).Code);
     }
 
     [Fact]

@@ -36,7 +36,7 @@ internal sealed partial class SalesRemainderChangeWorkInboxSourceV1(ICompanyCont
         catch (Exception e) when (e is InvalidOperationException or ArgumentException or System.Data.Common.DbException) { return WorkInboxSourceResultV1.Unavailable(); }
     }
     // A base-typed caller must not accidentally use the base's final permission-only await after the persona-bound owner read.
-    protected override Task<(IReadOnlyList<WorkInboxItemV1> Items, bool HasMore)> ReadAsync(Guid companyId, int take, bool disclosePrices, CancellationToken token) =>
+    protected override Task<(IReadOnlyList<WorkInboxItemV1> Items, bool HasMore)> ReadAsync(Guid companyId, int take, bool disclosePrices, RecordVisibilityV1 visibility, CancellationToken token) =>
         throw new InvalidOperationException("Satır kalanı listesi aynı native karar sahibi üzerinden okunur.");
     private async Task Fence(WorkInboxSourceContextV1 context, CancellationToken token)
     { token.ThrowIfCancellationRequested(); if (!await DecisionAllowedAsync(context, token)) throw new UnauthorizedAccessException(); token.ThrowIfCancellationRequested(); }

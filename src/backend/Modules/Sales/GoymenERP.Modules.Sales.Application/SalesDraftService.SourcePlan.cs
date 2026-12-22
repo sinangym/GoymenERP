@@ -56,7 +56,7 @@ public sealed partial class SalesDraftService
         IReadOnlyList<SourcePlanLineFacts> plan;
         try
         {
-            draft = await GuardedAsync(scope, permission, () => store.FindDraftAsync(draftId, cancellationToken), cancellationToken);
+            draft = await GuardedAsync(scope, permission, () => FindVisibleDraftAsync(scope, draftId, cancellationToken), cancellationToken);
             if (draft is null)
             {
                 throw new SalesDraftServiceException(404, "not_found");
@@ -204,6 +204,7 @@ public sealed partial class SalesDraftService
         const string commandName = SalesDraftCommands.RecordSourcePlanV1;
         var requestHash = SalesDraftRequestHash.Compute(commandName, draftId, request);
         var envelope = Envelope(scope, metadata, permission!);
+        await RequireVisibleDraftAsync(scope, permission, draftId, cancellationToken);
         var replay = await FindReplayAsync(scope, permission, envelope, requestHash, commandName, cancellationToken);
         if (replay is not null)
         {

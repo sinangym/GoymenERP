@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Sales.Domain.Drafts;
 
 namespace GoymenERP.Modules.Sales.Application.Contracts;
@@ -33,7 +34,7 @@ public sealed record SalesRemainderDecisionLineV1(Guid Id, int LineNo, Guid Prod
 public sealed record SalesRemainderDecisionSourceV1([property: JsonIgnore] SalesOrderDraft Order, [property: JsonIgnore] RemainderChangeFacts Change);
 public interface ISalesRemainderDecisionReadStoreV1
 {
-    Task<IReadOnlyList<SalesRemainderPendingV1>> ListPendingRemainderDecisionSourceAsync(int take, Func<CancellationToken, Task> freshFence, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<SalesRemainderPendingV1>> ListPendingRemainderDecisionSourceAsync(int take, RecordVisibilityV1 visibility, Func<CancellationToken, Task> freshFence, CancellationToken cancellationToken = default);
     Task<SalesRemainderDecisionSourceV1?> ReadRemainderDecisionSourceAsync(Guid draftId, Func<CancellationToken, Task> freshFence, CancellationToken cancellationToken = default);
     Task<SalesRemainderOriginalVersionReadResultV1> ReadRemainderOriginalVersionAsync(Guid draftId, long expectedVersion, string actorId, Func<CancellationToken, Task> freshFence, CancellationToken cancellationToken = default);
     Task<SalesOrderDraftResponse> AttachRemainderOriginalReceiptAsync(SalesOrderDraftResponse response, Guid draftId, int changeNo,

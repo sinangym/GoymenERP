@@ -69,7 +69,13 @@ internal abstract class SalesWorkInboxSourceBaseV1(
 
             var disclosePrices = CarriesPriceFigures
                 && await AllowedAsync(context, SalesPermissionManifestV1.OrdersPriceRead, cancellationToken);
-            var (items, hasMore) = await ReadAsync(context.CompanyId, take, disclosePrices, cancellationToken);
+            var visibility = await MeasureVisibilityAsync(context, cancellationToken);
+            var (items, hasMore) = await ReadAsync(context.CompanyId, take, disclosePrices, visibility, cancellationToken);
+            if (await MeasureVisibilityAsync(context, cancellationToken) != visibility)
+            {
+                return WorkInboxSourceResultV1.Denied();
+            }
+
             if (!await ReleaseAllowedAsync(context, disclosePrices, cancellationToken))
             {
                 return WorkInboxSourceResultV1.Denied();
@@ -89,10 +95,17 @@ internal abstract class SalesWorkInboxSourceBaseV1(
 
     /// <summary>
     /// The owner read for <paramref name="companyId"/>: at most <paramref name="take"/> items, oldest first, and whether more
-    /// wait. Price figures go into the rules only when <paramref name="disclosePrices"/> is true.
+    /// wait. Price figures go into the rules only when <paramref name="disclosePrices"/> is true. AG-006: only records
+    /// <paramref name="visibility"/> covers, narrowed in the query before the page is cut.
     /// </summary>
     protected abstract Task<(IReadOnlyList<WorkInboxItemV1> Items, bool HasMore)> ReadAsync(Guid companyId, int take,
-        bool disclosePrices, CancellationToken cancellationToken);
+        bool disclosePrices, RecordVisibilityV1 visibility, CancellationToken cancellationToken);
+
+    /// <summary>AG-006: the "all sales records" name (see <see cref="SalesDraftServiceBindings.RecordsAllReadPermission"/>).</summary>
+    internal string RecordsAllReadPermission { get; init; } = SalesDraftServiceBindings.ProposedRecordsAllRead;
+
+    private Task<RecordVisibilityV1> MeasureVisibilityAsync(WorkInboxSourceContextV1 context, CancellationToken cancellationToken) =>
+        RecordVisibilityV1.MeasureAsync(authority, RecordsAllReadPermission, context.CompanyId, context.UserId, cancellationToken);
 
     protected async Task<bool> DecisionAllowedAsync(WorkInboxSourceContextV1 context, CancellationToken cancellationToken) =>
         context.GrantScope is null && await AllowedAsync(context, ApproverPermission, cancellationToken)

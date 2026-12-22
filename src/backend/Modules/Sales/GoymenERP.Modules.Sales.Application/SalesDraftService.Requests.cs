@@ -132,7 +132,8 @@ public sealed partial class SalesDraftService
         SalesRequestPage page;
         try
         {
-            page = await GuardedAsync(scope, permission, () => store.ListRequestsAsync(pageSize, query.Cursor, state, cancellationToken),
+            page = await VisibleListAsync(scope, visibility => GuardedAsync(scope, permission,
+                () => store.ListRequestsAsync(pageSize, query.Cursor, state, visibility, cancellationToken), cancellationToken),
                 cancellationToken);
         }
         catch (SalesDraftStoreException exception)
@@ -165,7 +166,7 @@ public sealed partial class SalesDraftService
         }
 
         // Another company's request is null under the tenant filter: 404, never 403.
-        return request is null ? throw new SalesDraftServiceException(404, "not_found") : RequestDetail(request);
+        return request is null || !await SeesRequestAsync(scope, request, cancellationToken) ? throw new SalesDraftServiceException(404, "not_found") : RequestDetail(request);
     }
 
     public Task<SalesRequestResponse> ApproveRequestAsync(Guid requestId, SalesDraftStateCommandRequest request, SalesCommandMetadata metadata,
@@ -206,6 +207,7 @@ public sealed partial class SalesDraftService
 
         var requestHash = SalesRequestHash.Compute(commandName, requestId, request);
         var envelope = Envelope(scope, metadata, permission!);
+        await RequireVisibleRequestAsync(scope, permission, requestId, cancellationToken);
         var replay = await FindRequestReplayAsync(scope, permission, envelope, requestHash, commandName, cancellationToken);
         if (replay is not null)
         {

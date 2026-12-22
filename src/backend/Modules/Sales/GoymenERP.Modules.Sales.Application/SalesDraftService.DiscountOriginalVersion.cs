@@ -20,6 +20,7 @@ public sealed partial class SalesDraftService
             var result = await reader.ReadDiscountOriginalVersionAsync(draftId, version, scope.ActorId, Fence, cancellationToken);
             await Fence(cancellationToken);
             if (result is { State: SalesDiscountDecisionReadStateV1.NotFound, Receipt: null }) return result;
+            if (await HidesDraftAsync(scope, permission, draftId, cancellationToken)) return new(SalesDiscountDecisionReadStateV1.NotFound, null);
             if (result is not { State: SalesDiscountDecisionReadStateV1.Found, Receipt: { } receipt }
                 || receipt.CompanyId != scope.CompanyId || receipt.DraftId != draftId || receipt.ActorId != scope.ActorId
                 || receipt.ExpectedVersion != version || receipt.ResultVersion != version + 1

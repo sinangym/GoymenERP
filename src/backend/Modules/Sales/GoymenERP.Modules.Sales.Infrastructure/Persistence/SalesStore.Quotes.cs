@@ -240,12 +240,8 @@ public sealed partial class SalesStore
         }
 
         var query = dbContext.Quotes.AsNoTracking();
-        if (visibility.Kind != RecordVisibilityKindV1.All)
-        {
-            // AG-006: own records only (none for an actor without one); the page and its cursor are cut from the visible rows.
-            var ownerActorId = visibility.ActorId;
-            query = ownerActorId is null ? query.Where(_ => false) : query.Where(row => row.CreatedBy == ownerActorId);
-        }
+        // AG-006: the page and its cursor are cut from the visible rows.
+        query = query.VisibleTo(visibility);
 
         if (state is { } filter)
         {

@@ -372,7 +372,7 @@ public sealed partial class SalesDraftServiceTests
             return Task.FromResult(requests.SingleOrDefault(request => request.Id == requestId));
         }
 
-        public Task<SalesRequestPage> ListRequestsAsync(int pageSize, string? cursor, SalesRequestState? state,
+        public Task<SalesRequestPage> ListRequestsAsync(int pageSize, string? cursor, SalesRequestState? state, RecordVisibilityV1 visibility,
             CancellationToken cancellationToken = default)
         {
             Reads++;

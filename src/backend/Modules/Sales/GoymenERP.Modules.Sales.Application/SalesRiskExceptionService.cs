@@ -40,6 +40,9 @@ public sealed partial class SalesRiskExceptionService(
     TimeProvider timeProvider,
     ISalesOrderRiskOutcomeSource? riskOutcomes = null) : ISalesRiskExceptionService
 {
+    /// <summary>AG-006: the "all sales records" name (see <see cref="SalesDraftServiceBindings.RecordsAllReadPermission"/>).</summary>
+    internal string RecordsAllReadPermission { get; init; } = SalesDraftServiceBindings.ProposedRecordsAllRead;
+
     private const string RequestPermission = SalesPermissionManifestV1.OrdersRiskExceptionRequest;
     private const string ApprovePermission = SalesPermissionManifestV1.OrdersRiskExceptionApprove;
     private const string ReadPermission = SalesPermissionManifestV1.DraftsRead;
@@ -69,6 +72,7 @@ public sealed partial class SalesRiskExceptionService(
 
         var requestHash = SalesRiskExceptionHash.Compute(draftId, request);
         var envelope = Envelope(scope, RequestPermission, metadata);
+        await RequireVisibleOrderAsync(scope, RequestPermission, draftId, cancellationToken);
         var replay = await FindReplayAsync(scope, RequestPermission, envelope, requestHash, SalesRiskExceptionCommands.RequestV1,
             cancellationToken);
         if (replay is not null)
@@ -82,7 +86,7 @@ public sealed partial class SalesRiskExceptionService(
         }
 
         // Another company's order is null under the tenant filter: 404, and nothing is read for it.
-        var order = await StoreAsync(scope, RequestPermission, () => orders.FindDraftAsync(draftId, cancellationToken), cancellationToken)
+        var order = await StoreAsync(scope, RequestPermission, () => FindVisibleOrderAsync(scope, draftId, cancellationToken), cancellationToken)
             ?? throw new SalesDraftServiceException(404, "not_found");
         RequireEligible(order);
         var existing = await StoreAsync(scope, RequestPermission,
@@ -165,7 +169,7 @@ public sealed partial class SalesRiskExceptionService(
             throw new SalesDraftServiceException(404, "not_found");
         }
 
-        var order = await StoreAsync(scope, ReadPermission, () => orders.FindDraftAsync(draftId, cancellationToken), cancellationToken)
+        var order = await StoreAsync(scope, ReadPermission, () => FindVisibleOrderAsync(scope, draftId, cancellationToken), cancellationToken)
             ?? throw new SalesDraftServiceException(404, "not_found");
         var items = await StoreAsync(scope, ReadPermission,
             () => exceptions.ListRiskExceptionsAsync(order.Id, SalesRiskExceptionApiV1.MaximumListed, cancellationToken), cancellationToken);
@@ -197,6 +201,7 @@ public sealed partial class SalesRiskExceptionService(
 
         var requestHash = SalesRiskExceptionHash.Compute(commandName, draftId, exceptionNo, request);
         var envelope = Envelope(scope, permission, metadata);
+        await RequireVisibleOrderAsync(scope, permission, draftId, cancellationToken);
         var replay = await FindReplayAsync(scope, permission, envelope, requestHash, commandName, cancellationToken);
         if (replay is not null)
         {
@@ -208,7 +213,7 @@ public sealed partial class SalesRiskExceptionService(
             throw new SalesDraftServiceException(404, "not_found");
         }
 
-        var order = await StoreAsync(scope, permission, () => orders.FindDraftAsync(draftId, cancellationToken), cancellationToken)
+        var order = await StoreAsync(scope, permission, () => FindVisibleOrderAsync(scope, draftId, cancellationToken), cancellationToken)
             ?? throw new SalesDraftServiceException(404, "not_found");
         if (commandName == SalesRiskExceptionCommands.ApproveV1)
         {
@@ -422,6 +427,37 @@ public sealed partial class SalesRiskExceptionService(
         }
 
         return new Scope(companyId, actorId, [.. measured.RoleCodes.Order(StringComparer.Ordinal)]);
+    }
+
+    /// <summary>AG-006 / ROL-D60: the actor's sales record visibility, measured now.</summary>
+    private async Task<RecordVisibilityV1> RecordVisibilityAsync(Scope scope, CancellationToken cancellationToken)
+    {
+        var visibility = await RecordVisibilityV1.MeasureAsync(authority, RecordsAllReadPermission, scope.CompanyId, scope.ActorId,
+            cancellationToken);
+        return Matches(scope.CompanyId, scope.ActorId) ? visibility : throw new SalesDraftServiceException(403, "forbidden");
+    }
+
+    /// <summary>The order when this actor sees it, else null: a hidden order is answered like a missing one.</summary>
+    private async Task<SalesOrderDraft?> FindVisibleOrderAsync(Scope scope, Guid orderId, CancellationToken cancellationToken)
+    {
+        var order = await orders.FindDraftAsync(orderId, cancellationToken);
+        return order is not null && SalesRecordOwnersV1.SeesOrder(await RecordVisibilityAsync(scope, cancellationToken), order.CreatedBy,
+            order.Header.SalesOwnerUserId) ? order : null;
+    }
+
+    /// <summary>True for a missing or hidden order of an actor who sees only their own; an actor who sees all is never asked further.</summary>
+    private async Task<bool> HidesOrderAsync(Scope scope, string permission, Guid orderId, CancellationToken cancellationToken) =>
+        (await RecordVisibilityAsync(scope, cancellationToken)).Kind != RecordVisibilityKindV1.All
+        && (orderId == Guid.Empty || await StoreAsync(scope, permission, () => FindVisibleOrderAsync(scope, orderId, cancellationToken),
+            cancellationToken) is null);
+
+    /// <summary>The command gate, before the key's replay: neither a stored answer nor a rule of a hidden order is told.</summary>
+    private async Task RequireVisibleOrderAsync(Scope scope, string permission, Guid orderId, CancellationToken cancellationToken)
+    {
+        if (await HidesOrderAsync(scope, permission, orderId, cancellationToken))
+        {
+            throw new SalesDraftServiceException(404, "not_found");
+        }
     }
 
     private async Task RequireStillAsync(Scope scope, string permission, CancellationToken cancellationToken)

@@ -141,14 +141,9 @@ public sealed partial class SalesDraftService
         SalesQuotePage page;
         try
         {
-            var visibility = await RecordVisibilityAsync(scope, cancellationToken);
-            page = await GuardedAsync(scope, permission, () => store.ListQuotesAsync(pageSize, query.Cursor, state, visibility, cancellationToken),
+            page = await VisibleListAsync(scope, visibility => GuardedAsync(scope, permission,
+                () => store.ListQuotesAsync(pageSize, query.Cursor, state, visibility, cancellationToken), cancellationToken),
                 cancellationToken);
-            if (await RecordVisibilityAsync(scope, cancellationToken) != visibility)
-            {
-                // The scope changed while the page was read: nothing read under the old one is released.
-                throw new SalesDraftServiceException(403, "forbidden");
-            }
         }
         catch (SalesDraftStoreException exception)
         {
@@ -460,8 +455,9 @@ public sealed partial class SalesDraftService
             var field = $"requestIds[{index}]";
             var id = requestIds[index];
             var request = await GuardedAsync(scope, permission, () => requestStore.FindRequestAsync(id, cancellationToken), cancellationToken);
-            if (request is null)
+            if (request is null || !await SeesRequestAsync(scope, request, cancellationToken))
             {
+                // AG-006: another representative's request is as unknown as another company's.
                 errors.Add(new(field, SalesQuoteProblemCodesV1.RequestUnknown));
             }
             else if (request.Header.PartyId != partyId || request.Header.CompanyAccountId != companyAccountId)

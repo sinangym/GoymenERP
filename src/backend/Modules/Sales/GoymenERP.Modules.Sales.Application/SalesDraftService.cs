@@ -391,7 +391,7 @@ public sealed partial class SalesDraftService(
         try
         {
             var guarded = await GuardedWithScopeAsync(scope, bindings.ReadPermission,
-                () => store.FindDraftAsync(draftId, cancellationToken), cancellationToken);
+                () => FindVisibleDraftAsync(scope, draftId, cancellationToken), cancellationToken);
             draft = guarded.Result;
             scope = guarded.Scope;
         }
@@ -432,7 +432,7 @@ public sealed partial class SalesDraftService(
         try
         {
             draft = await GuardedAsync(scope, bindings.ReadPermission,
-                () => store.FindDraftAsync(draftId, cancellationToken), cancellationToken);
+                () => FindVisibleDraftAsync(scope, draftId, cancellationToken), cancellationToken);
         }
         catch (SalesDraftStoreException exception)
         {
@@ -477,8 +477,9 @@ public sealed partial class SalesDraftService(
         SalesDraftPage page;
         try
         {
-            page = await GuardedAsync(scope, bindings.ReadPermission,
-                () => store.ListDraftsAsync(pageSize, query.Cursor, cancellationToken, approvalState), cancellationToken);
+            page = await VisibleListAsync(scope, visibility => GuardedAsync(scope, bindings.ReadPermission,
+                () => store.ListDraftsAsync(pageSize, query.Cursor, visibility, cancellationToken, approvalState), cancellationToken),
+                cancellationToken);
         }
         catch (SalesDraftStoreException exception)
         {
@@ -594,6 +595,7 @@ public sealed partial class SalesDraftService(
         const string commandName = SalesDraftCommands.ReviseCommercialV1;
         var requestHash = SalesDraftRequestHash.Compute(commandName, draftId, request);
         var envelope = Envelope(scope, metadata, permission!);
+        await RequireVisibleDraftAsync(scope, permission, draftId, cancellationToken);
         var replay = await FindReplayAsync(scope, permission, envelope, requestHash, commandName, cancellationToken);
         if (replay is not null)
         {
@@ -718,6 +720,7 @@ public sealed partial class SalesDraftService(
         const string commandName = SalesDraftCommands.ApprovePriceFloorExceptionsV1;
         var requestHash = SalesDraftRequestHash.Compute(commandName, draftId, request);
         var envelope = Envelope(scope, metadata, permission!);
+        await RequireVisibleDraftAsync(scope, permission, draftId, cancellationToken);
         var replay = await FindReplayAsync(scope, permission, envelope, requestHash, commandName, cancellationToken);
         if (replay is not null)
         {
@@ -863,6 +866,7 @@ public sealed partial class SalesDraftService(
         const string commandName = SalesDraftCommands.RescheduleDeliveryV1;
         var requestHash = SalesDraftRequestHash.Compute(commandName, draftId, request);
         var envelope = Envelope(scope, metadata, permission!);
+        await RequireVisibleDraftAsync(scope, permission, draftId, cancellationToken);
         var replay = await FindReplayAsync(scope, permission, envelope, requestHash, commandName, cancellationToken);
         if (replay is not null)
         {
@@ -979,7 +983,7 @@ public sealed partial class SalesDraftService(
         try
         {
             draft = await GuardedAsync(scope, bindings.ReadPermission,
-                () => store.FindDraftAsync(draftId, cancellationToken), cancellationToken);
+                () => FindVisibleDraftAsync(scope, draftId, cancellationToken), cancellationToken);
         }
         catch (SalesDraftStoreException exception)
         {
@@ -1015,6 +1019,7 @@ public sealed partial class SalesDraftService(
 
         var requestHash = SalesDraftRequestHash.Compute(commandName, draftId, request);
         var envelope = Envelope(scope, metadata, permission!);
+        await RequireVisibleDraftAsync(scope, permission, draftId, cancellationToken);
         var replay = await FindReplayAsync(scope, permission, envelope, requestHash, commandName, cancellationToken);
         if (replay is not null)
         {
@@ -1044,7 +1049,7 @@ public sealed partial class SalesDraftService(
         SalesOrderDraft? current;
         try
         {
-            current = await GuardedAsync(scope, permission, () => store.FindDraftAsync(draftId, cancellationToken), cancellationToken);
+            current = await GuardedAsync(scope, permission, () => FindVisibleDraftAsync(scope, draftId, cancellationToken), cancellationToken);
         }
         catch (SalesDraftStoreException exception)
         {

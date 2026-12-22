@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Audit.Application.Contracts;
 using GoymenERP.Modules.Sales.Application.Contracts;
 using GoymenERP.Modules.Sales.Domain.SalesContracts;
@@ -181,7 +182,7 @@ public sealed partial class SalesStore : ISalesContractStore
         return row is null ? null : SalesContractRows.Restore(row);
     }
 
-    public async Task<IReadOnlyList<SalesContract>> ListContractsAsync(int limit, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<SalesContract>> ListContractsAsync(int limit, RecordVisibilityV1 visibility, CancellationToken cancellationToken = default)
     {
         RequireResolvedCompany();
         if (limit < 1 || limit > SalesContractApiV1.MaximumListed)
@@ -189,7 +190,7 @@ public sealed partial class SalesStore : ISalesContractStore
             throw new ArgumentOutOfRangeException(nameof(limit));
         }
 
-        var rows = await dbContext.Contracts.AsNoTracking().OrderByDescending(row => row.ContractNo).Take(limit)
+        var rows = await dbContext.Contracts.AsNoTracking().VisibleTo(visibility).OrderByDescending(row => row.ContractNo).Take(limit)
             .ToListAsync(cancellationToken);
         return [.. rows.Select(SalesContractRows.Restore)];
     }

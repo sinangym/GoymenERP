@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using GoymenERP.BuildingBlocks.Multitenancy;
+using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Audit.Application.Contracts;
 using GoymenERP.Modules.Sales.Application.Contracts;
 using GoymenERP.Modules.Sales.Domain;
@@ -2188,7 +2189,7 @@ public sealed partial class SalesStore(
         return row is null ? null : (await RestoreAsync([row], cancellationToken)).Single();
     }
 
-    public async Task<SalesDraftPage> ListDraftsAsync(int pageSize, string? cursor, CancellationToken cancellationToken = default,
+    public async Task<SalesDraftPage> ListDraftsAsync(int pageSize, string? cursor, RecordVisibilityV1 visibility, CancellationToken cancellationToken = default,
         InternalApprovalState? approvalState = null)
     {
         var companyId = RequireResolvedCompany();
@@ -2197,7 +2198,7 @@ public sealed partial class SalesStore(
             throw new ArgumentOutOfRangeException(nameof(pageSize), $"Sayfa boyutu 1–{MaximumPageSize} olmalıdır (varsayılan {DefaultPageSize}).");
         }
 
-        var query = dbContext.Drafts.AsNoTracking();
+        var query = dbContext.Drafts.AsNoTracking().VisibleTo(visibility);
         if (approvalState is { } state)
         {
             if (!Enum.IsDefined(state))

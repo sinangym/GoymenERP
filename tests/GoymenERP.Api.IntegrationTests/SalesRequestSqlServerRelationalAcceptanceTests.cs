@@ -177,7 +177,7 @@ public sealed partial class SalesRequestSqlServerRelationalAcceptanceTests
         await using (var b = run.Store(CompanyB))
         {
             Assert.Null(await b.Requests.FindRequestAsync(stored.Id));
-            Assert.Empty((await b.Requests.ListRequestsAsync(50, null, null)).Items);
+            Assert.Empty((await b.Requests.ListRequestsAsync(50, null, null, RecordVisibilityV1.All)).Items);
             Assert.Null(await b.Requests.DecideRequestAsync(run.Envelope("r-b-approve"), Hash("approve-b"), SalesRequestCommands.ApproveV1, stored.Id,
                 (request, now) => request.Approve(1, "SENTETIK-approver", now), Approved));
             // The key of another company is invisible: the same key is a new attempt here.

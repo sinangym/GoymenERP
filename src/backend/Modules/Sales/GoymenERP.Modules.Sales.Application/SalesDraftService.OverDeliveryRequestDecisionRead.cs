@@ -27,6 +27,7 @@ public sealed partial class SalesDraftService : ISalesOverDeliveryRequestDecisio
             if (selected is null || order is null || selected.Id != requestId || selected.CompanyId != scope!.CompanyId
                 || selected.Kind != SalesApprovalRequestKind.OverDelivery || selected.SubjectId != order.Id || order.CompanyId != scope!.CompanyId)
                 return new(SalesOverDeliveryRequestDecisionReadStateV1.Unavailable, null);
+            if (!Sees(await RecordVisibilityAsync(scope!, cancellationToken), order)) return new(SalesOverDeliveryRequestDecisionReadStateV1.NotFound, null);
             var pending = selected.State == SalesApprovalRequestState.Requested;
             if (pending && selected.RequestedBy == scope!.ActorId) return new(SalesOverDeliveryRequestDecisionReadStateV1.Denied, null);
             var line = order.Lines.SingleOrDefault(x => x.Id == selected.LineId);
@@ -78,6 +79,8 @@ public sealed partial class SalesDraftService : ISalesOverDeliveryRequestDecisio
                 || receipt.ExpectedRequestVersion != version || receipt.ResultRequestVersion != version + 1
                 || receipt.OriginalDecisionDigest != SalesOverDeliveryRequestDecisionDigestsV1.OriginalDecisionDigest(receipt)))
                 return new(SalesOverDeliveryRequestDecisionReadStateV1.Unavailable, null);
+            if (result.Receipt is { } original && await HidesDraftAsync(scope!, permission, original.Target!.OrderId, cancellationToken))
+                return new(SalesOverDeliveryRequestDecisionReadStateV1.NotFound, null);
             return result;
         }
         catch (OperationCanceledException) { throw; }

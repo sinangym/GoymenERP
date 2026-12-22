@@ -19,6 +19,7 @@ public sealed partial class SalesContractService : ISalesContractDiscountDecisio
             await Fence(cancellationToken);
             if (source is null) return new(SalesContractDiscountDecisionReadStateV1.NotFound, null);
             if (!ValidContractDecisionSource(source, scope.CompanyId, contractId)) return new(SalesContractDiscountDecisionReadStateV1.Unavailable, null);
+            if (!(await RecordVisibilityAsync(scope, cancellationToken)).Sees(source.Contract.CreatedBy)) return new(SalesContractDiscountDecisionReadStateV1.NotFound, null);
             if (source.Contract.CreatedBy == scope.ActorId) return new(SalesContractDiscountDecisionReadStateV1.Denied, null);
             var first = await DiscloseAmountsAsync(scope, cancellationToken); await Fence(cancellationToken);
             // Price disclosure is the LAST asynchronous release measurement. A later approve/consumer await could revoke PriceRead.
@@ -63,6 +64,7 @@ public sealed partial class SalesContractService : ISalesContractDiscountDecisio
                 || receipt.ExpectedVersion != expectedVersion || receipt.ResultVersion != (version + 1).ToString(System.Globalization.CultureInfo.InvariantCulture)
                 || receipt.OriginalDecisionDigest != SalesContractDiscountDecisionDigestsV1.OriginalDecisionDigest(receipt))
                 return new(SalesContractDiscountDecisionReadStateV1.Unavailable, null);
+            if (!(await RecordVisibilityAsync(scope, cancellationToken)).Sees(current.Contract.CreatedBy)) return new(SalesContractDiscountDecisionReadStateV1.NotFound, null);
             if (current.Contract.CreatedBy == scope.ActorId) return new(SalesContractDiscountDecisionReadStateV1.Denied, null);
             return result;
         }

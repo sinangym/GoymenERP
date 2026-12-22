@@ -1,3 +1,4 @@
+using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Sales.Infrastructure.WorkInbox;
 
 namespace GoymenERP.Sales.UnitTests;
@@ -24,7 +25,7 @@ internal sealed class SalesWorkInboxApprovalFakeStore : ISalesWorkInboxApprovalS
         return Task.FromResult(SubcontractDecision?.Invoice.Id == invoiceId ? SubcontractDecision : null);
     }
 
-    public Task<IReadOnlyList<SalesWorkInboxRequestV1>> ListSubmittedRequestsAsync(Guid companyId, int take,
+    public Task<IReadOnlyList<SalesWorkInboxRequestV1>> ListSubmittedRequestsAsync(Guid companyId, int take, RecordVisibilityV1 visibility,
         CancellationToken cancellationToken) => Answer(nameof(ListSubmittedRequestsAsync), companyId, take, Requests);
 
     public Task<IReadOnlyList<SalesWorkInboxInvoiceV1>> ListPendingInvoicesAsync(Guid companyId, int take,
@@ -37,13 +38,13 @@ internal sealed class SalesWorkInboxApprovalFakeStore : ISalesWorkInboxApprovalS
     public Task<IReadOnlyList<SalesWorkInboxCustomerReturnV1>> ListPendingCustomerReturnsAsync(Guid companyId, int take,
         CancellationToken cancellationToken) => Answer(nameof(ListPendingCustomerReturnsAsync), companyId, take, Returns);
 
-    public Task<IReadOnlyList<SalesWorkInboxContractV1>> ListPendingDiscountContractsAsync(Guid companyId, int take,
+    public Task<IReadOnlyList<SalesWorkInboxContractV1>> ListPendingDiscountContractsAsync(Guid companyId, int take, RecordVisibilityV1 visibility,
         CancellationToken cancellationToken) => Answer(nameof(ListPendingDiscountContractsAsync), companyId, take, Contracts);
 
-    public Task<IReadOnlyList<SalesWorkInboxQuoteConversionRequestV1>> ListPendingQuoteConversionRequestsAsync(Guid companyId, int take,
+    public Task<IReadOnlyList<SalesWorkInboxQuoteConversionRequestV1>> ListPendingQuoteConversionRequestsAsync(Guid companyId, int take, RecordVisibilityV1 visibility,
         CancellationToken cancellationToken) => Answer(nameof(ListPendingQuoteConversionRequestsAsync), companyId, take, QuoteRequests);
 
-    public Task<IReadOnlyList<SalesWorkInboxOverDeliveryRequestV1>> ListPendingOverDeliveryRequestsAsync(Guid companyId, int take,
+    public Task<IReadOnlyList<SalesWorkInboxOverDeliveryRequestV1>> ListPendingOverDeliveryRequestsAsync(Guid companyId, int take, RecordVisibilityV1 visibility,
         CancellationToken cancellationToken) =>
         Answer(nameof(ListPendingOverDeliveryRequestsAsync), companyId, take, OverDeliveryRequests);
 

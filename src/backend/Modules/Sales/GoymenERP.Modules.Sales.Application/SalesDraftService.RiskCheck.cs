@@ -79,7 +79,7 @@ public sealed partial class SalesDraftService : ISalesOrderRiskOutcomeSource
         try
         {
             draft = await GuardedAsync(scope, bindings.ReadPermission,
-                () => store.FindDraftAsync(draftId, cancellationToken), cancellationToken);
+                () => FindVisibleDraftAsync(scope, draftId, cancellationToken), cancellationToken);
         }
         catch (SalesDraftStoreException exception)
         {

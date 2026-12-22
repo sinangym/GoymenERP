@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Sales.Domain.Drafts;
 
 namespace GoymenERP.Modules.Sales.Application.Contracts;
@@ -505,7 +506,7 @@ public interface ISalesOrderDraftStore
     /// The company's drafts, newest first, by opaque company-bound cursor (#257: pageSize 1–100,
     /// default 50); <paramref name="approvalState"/> narrows to one internal approval state (SALES-A1).
     /// </summary>
-    Task<SalesDraftPage> ListDraftsAsync(int pageSize, string? cursor, CancellationToken cancellationToken = default,
+    Task<SalesDraftPage> ListDraftsAsync(int pageSize, string? cursor, RecordVisibilityV1 visibility, CancellationToken cancellationToken = default,
         InternalApprovalState? approvalState = null);
 
     /// <summary>

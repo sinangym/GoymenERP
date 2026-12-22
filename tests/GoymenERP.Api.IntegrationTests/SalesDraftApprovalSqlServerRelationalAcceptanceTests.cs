@@ -113,8 +113,8 @@ public sealed partial class SalesDraftApprovalSqlServerRelationalAcceptanceTests
             var closed = await Assert.ThrowsAsync<SalesRuleException>(() => a.Store.UpdateDraftStateAsync(run.Envelope("k-approve-again"), Hash("approve-4"),
                 SalesDraftCommands.ApproveV1, draft.Id, (d, now) => d.Approve(4, "SENTETIK-approver", now), Approved));
             Assert.Equal(SalesRuleCodes.StateConflict, closed.Code);
-            Assert.Equal([draft.Id], (await a.Store.ListDraftsAsync(10, null, default, InternalApprovalState.Approved)).Items.Select(item => item.Id));
-            Assert.Empty((await a.Store.ListDraftsAsync(10, null, default, InternalApprovalState.PendingApproval)).Items);
+            Assert.Equal([draft.Id], (await a.Store.ListDraftsAsync(10, null, RecordVisibilityV1.All, default, InternalApprovalState.Approved)).Items.Select(item => item.Id));
+            Assert.Empty((await a.Store.ListDraftsAsync(10, null, RecordVisibilityV1.All, default, InternalApprovalState.PendingApproval)).Items);
         }
 
         // LOG-4b (FİNANS #358 P2): the approved-lines read is a LINE page with a composite, company-bound cursor. A newer

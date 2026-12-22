@@ -45,6 +45,9 @@ public sealed partial class SalesContractService(
     TimeProvider timeProvider,
     ISalesContractDiscountLimitSourceV1? limits = null) : ISalesContractService
 {
+    /// <summary>AG-006: the "all sales records" name (see <see cref="SalesDraftServiceBindings.RecordsAllReadPermission"/>).</summary>
+    internal string RecordsAllReadPermission { get; init; } = SalesDraftServiceBindings.ProposedRecordsAllRead;
+
     private const string WritePermission = SalesPermissionManifestV1.ContractsWrite;
     private const string ApprovePermission = SalesPermissionManifestV1.ContractsDiscountApprove;
     private const string ReadPermission = SalesPermissionManifestV1.ContractsRead;
@@ -156,7 +159,7 @@ public sealed partial class SalesContractService(
         }
 
         // Another company's contract is null under the tenant filter: 404.
-        var contract = await StoreAsync(scope, ReadPermission, () => contracts.FindContractAsync(contractId, cancellationToken),
+        var contract = await StoreAsync(scope, ReadPermission, () => FindVisibleContractAsync(scope, contractId, cancellationToken),
             cancellationToken) ?? throw new SalesDraftServiceException(404, "not_found");
         var disclosure = await DiscloseAmountsAsync(scope, cancellationToken);
         return View(contract, Day(timeProvider.GetUtcNow()), disclosure);
@@ -165,8 +168,14 @@ public sealed partial class SalesContractService(
     public async Task<SalesContractListResponse> GetContractsAsync(CancellationToken cancellationToken = default)
     {
         var scope = await RequireAsync(ReadPermission, cancellationToken);
+        var visibility = await RecordVisibilityAsync(scope, cancellationToken);
         var items = await StoreAsync(scope, ReadPermission,
-            () => contracts.ListContractsAsync(SalesContractApiV1.MaximumListed, cancellationToken), cancellationToken);
+            () => contracts.ListContractsAsync(SalesContractApiV1.MaximumListed, visibility, cancellationToken), cancellationToken);
+        if (await RecordVisibilityAsync(scope, cancellationToken) != visibility)
+        {
+            throw new SalesDraftServiceException(403, "forbidden");
+        }
+
         var today = Day(timeProvider.GetUtcNow());
         var disclosure = await DiscloseAmountsAsync(scope, cancellationToken);
         return new SalesContractListResponse([.. items.Select(item => View(item, today, disclosure))]);
@@ -194,6 +203,14 @@ public sealed partial class SalesContractService(
 
         var requestHash = SalesContractHash.Compute(commandName, contractId, request);
         var envelope = Envelope(scope, ApprovePermission, metadata);
+        if ((await RecordVisibilityAsync(scope, cancellationToken)).Kind != RecordVisibilityKindV1.All
+            && await StoreAsync(scope, ApprovePermission, () => FindVisibleContractAsync(scope, contractId, cancellationToken),
+                cancellationToken) is null)
+        {
+            // Before the key's replay: neither a stored answer nor a rule of a hidden contract is told.
+            throw new SalesDraftServiceException(404, "not_found");
+        }
+
         var replay = await FindReplayAsync(scope, ApprovePermission, envelope, requestHash, commandName, cancellationToken);
         if (replay is not null)
         {
@@ -547,6 +564,21 @@ public sealed partial class SalesContractService(
         }
 
         return new Scope(companyId, actorId, [.. measured.RoleCodes.Order(StringComparer.Ordinal)]);
+    }
+
+    /// <summary>AG-006 / ROL-D60: the actor's sales record visibility, measured now.</summary>
+    private async Task<RecordVisibilityV1> RecordVisibilityAsync(Scope scope, CancellationToken cancellationToken)
+    {
+        var visibility = await RecordVisibilityV1.MeasureAsync(authority, RecordsAllReadPermission, scope.CompanyId, scope.ActorId,
+            cancellationToken);
+        return Matches(scope.CompanyId, scope.ActorId) ? visibility : throw new SalesDraftServiceException(403, "forbidden");
+    }
+
+    /// <summary>AG-006: a contract has one owner, the actor who prepared it; a hidden one is answered like a missing one.</summary>
+    private async Task<SalesContract?> FindVisibleContractAsync(Scope scope, Guid contractId, CancellationToken cancellationToken)
+    {
+        var contract = await contracts.FindContractAsync(contractId, cancellationToken);
+        return contract is not null && (await RecordVisibilityAsync(scope, cancellationToken)).Sees(contract.CreatedBy) ? contract : null;
     }
 
     private async Task RequireStillAsync(Scope scope, string permission, CancellationToken cancellationToken)

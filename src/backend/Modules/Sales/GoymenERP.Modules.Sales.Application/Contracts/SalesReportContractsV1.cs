@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Sales.Domain.Drafts;
 
 namespace GoymenERP.Modules.Sales.Application.Contracts;
@@ -304,7 +305,7 @@ public interface ISalesReportService
 }
 
 /// <summary>API-41 store filter: the order business date range (inclusive) and an optional customer account.</summary>
-public sealed record SalesOpenOrderReportFilter(DateOnly? From, DateOnly? To, Guid? CompanyAccountId);
+public sealed record SalesOpenOrderReportFilter(DateOnly? From, DateOnly? To, Guid? CompanyAccountId, RecordVisibilityV1 Visibility);
 
 /// <summary>API-41: the identity of one group (customer account of its party, product, order unit).</summary>
 public sealed record SalesOpenOrderGroupKey(Guid CompanyAccountId, Guid PartyId, Guid ProductId, Guid UnitId);
@@ -317,7 +318,8 @@ public sealed record SalesOpenOrderBatch(IReadOnlyList<SalesOrderDraft> Orders, 
 
 /// <summary>API-42 store filter: the loss instant range [from, before) in UTC, an optional customer account and SAT-D25 reason.</summary>
 public sealed record SalesLostQuoteReportFilter(DateTimeOffset? LostFromUtc, DateTimeOffset? LostBeforeUtc, Guid? CompanyAccountId,
-    Guid? ReasonId);
+    Guid? ReasonId,
+    RecordVisibilityV1 Visibility);
 
 /// <summary>
 /// The Sales store's read-only report queries, under the tenant filter (another company's rows are invisible). Malformed, foreign or

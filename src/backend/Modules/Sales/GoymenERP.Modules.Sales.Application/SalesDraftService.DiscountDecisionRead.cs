@@ -23,6 +23,7 @@ public sealed partial class SalesDraftService : ISalesDiscountDecisionReadV1
             var source = await reader.ReadDiscountDecisionSourceAsync(draftId, Fence, cancellationToken);
             await Fence(cancellationToken);
             if (source is null) return new(SalesDiscountDecisionReadStateV1.NotFound, null);
+            if (await HidesDraftAsync(scope, permission, draftId, cancellationToken)) return new(SalesDiscountDecisionReadStateV1.NotFound, null);
             if (source.Lines is null) return new(SalesDiscountDecisionReadStateV1.Unavailable, null);
             source = source with { Lines = Array.AsReadOnly(source.Lines.ToArray()) };
             if (!ValidDiscountSource(source, scope.CompanyId, draftId)) return new(SalesDiscountDecisionReadStateV1.Unavailable, null);

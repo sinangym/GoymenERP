@@ -541,28 +541,31 @@ Her modülde kalıp aynıdır: (1) bindings kaydına `RecordsAllReadPermission`;
 sonucu store sorgusuna **zorunlu parametre** olarak ver, sayfa ve sayımdan önce `Where`; (4) tek kayıtta `Sees(...)` yanlışsa mevcut
 `not_found` 404; (5) yazmada kontrolü sürüm ve durum kurallarından önce yap; (6) anahtar tekrarında da kontrol et. Örnek: `SalesDraftService.Quotes.cs`.
 
-### Satış siparişi (A2) — sahip: `CreatedBy` veya `SalesOwnerUserId`
+### Satış — sipariş, talep, sözleşme, rapor, onay kutusu (BAĞLANDI)
 
-Kısaltma: `S` = `SalesDraftService`, hepsi `Sales.Application`.
+Sahip: siparişte `CreatedBy` veya `Header.SalesOwnerUserId`; teklif, talep ve sözleşmede `CreatedBy`. Kural tek yerdedir:
+serviste `SalesRecordOwnersV1`, SQL'de `SalesRecordVisibilityQueries.VisibleTo`. `sales.records.all.read` kataloğa girene kadar
+davranış bugünküyle aynıdır.
 
-| Dosya | Yöntem | Çağrı |
-|---|---|---|
-| `SalesStore.cs` 2191, `ISalesOrderDraftStore.cs` 508 | `ListDraftsAsync` | zorunlu `RecordVisibilityV1`; `CreatedBy == a` veya `SalesOwnerUserId == guid(a)` |
-| `S.cs` 481 | liste | `RecordVisibilityAsync` → `ListDraftsAsync` |
-| `S.LinePricing.cs` 230 | `LoadDraftAsync` | tek kontrol; Tax, SubcontractTax, Totals, Print (PDF), KilogramPrices, MarginExplanation, LinePricing bundan geçer |
-| `S.cs` 394, 435, 982, 1047 | detay ve durum komutları | `FindDraftAsync` yerine `LoadDraftAsync` |
-| `S.Cancellation.cs` 61, 252 · `ForceClosure` 49, 198 · `HeaderRevision` 216 · `RemainderChange` 234 · `UserClosure` 141 · `SourcePlan` 59 | önizleme ve komut | `LoadDraftAsync` |
-| `S.CustomerReturns.cs` 38 · `DeliveryProgress` 41 · `LoadingProgress` 28 · `Status` 48 · `RiskCheck` 82, 612 | okuma | `LoadDraftAsync` |
-| `S.ApprovalRequests.cs` 265 | fazla teslim talepleri | `LoadDraftAsync` |
-| `S.cs` 317, 333 | `ReplayedAsync`, `ReplayedResultAsync` | tekrar cevabında kontrol (tekliften dönüşen sipariş dahil) |
-| `SalesStore` sipariş yazmaları | `mutate` / geçiş | kontrol kuraldan önce; örnek `UpdateQuoteAsync` |
-| `S.ApprovalRequests.cs` 302 · `S.ShipmentRiskGate.cs` 39 | sistem okuması | **dokunma**: `IsSystemRead`, tüketici kendi yetkisini ölçer |
-| `SalesStore.Requests.cs` 236 · `S.Requests.cs` 135 | satış talebi listesi ve detayı | `CreatedBy` |
-| `SalesStore.Contracts.cs` 184 · `SalesContractService.cs` 150, 165 | sözleşme | `CreatedBy` |
-| `SalesStore.Reports.cs` 19, 52, 108 | açık sipariş ve kayıp teklif raporu | gruplama ve toplamdan **önce** süz; Excel aynı servisten gelir |
-| `S.QuoteDecisionRead.cs` 24 | seçili teklif onayı okuması | `Sees(quote.CreatedBy)`, yoksa `NotFound` |
-| `SalesControlCenterService.cs` 148, 191 | fatura ve geciken sevk sayıları | sayımdan önce süz |
-| `WorkInbox/SalesWorkInboxSourceBaseV1.cs` | satış onay kutusu kaynakları | sorguya süzgeç, sayıdan önce |
+| Yer | Nasıl |
+|---|---|
+| Sipariş listesi, talep listesi, sözleşme listesi | store'a zorunlu `RecordVisibilityV1`; sayfa süzgeçten sonra kesilir |
+| Sipariş detayı ve bütün alt okumaları (toplam, vergi, kg fiyatı, PDF fiyatları, durum, iade, teslim, yükleme, risk) | `FindVisibleDraftAsync`; gizli kayıt yok kaydıyla aynı 404 |
+| Siparişe yazan bütün komutlar | `RequireVisibleDraftAsync`, anahtar tekrarından ve iş kuralından önce |
+| Talep onayı, başkasının talebinden teklif | `RequireVisibleRequestAsync`; teklifte gizli talep "bilinmeyen talep" cevabı alır |
+| Risk istisnası, imzalı onay, sözleşme iskontosu | her serviste aynı kapı |
+| Seçili karar okumaları (taban fiyat, iskonto, fazla teslim, kalan, talep, teklif, risk, sözleşme) | gizli kayıt `NotFound` |
+| Açık sipariş ve kayıp teklif raporu | süzgeç gruplama, sayım ve toplamdan önce |
+| Onay kutusu | sorguda süzülür; "daha var" bilgisi de gizli kaydı belli etmez |
+| Genel arama (`SalesOrderGlobalSearchSource`) | ilk listede yoktu, eklendi |
+
+Bilerek süzülmeyen yerler:
+
+- `ApprovalRequests` lojistik kapısı ve `ShipmentRiskGate`: sistem okuması.
+- `RiskCheck` müşteri toplamı: müşterinin **bütün** açık siparişlerini saymak zorunda. Önceki listede "süz" yazması hataydı;
+  süzülürse risk limiti eksik hesaplanır.
+- Zamanında teslim raporu (`ListPromisedDraftsAsync`) ve modüller arası okuma portları: sahibi başka modüldür, kendi yetkisini ölçer.
+- `SalesControlCenterService`: yalnız fatura ve sevkiyat okur, Q-14 ile birlikte yapılır.
 
 ### Sevk, fatura, iade (E)
 

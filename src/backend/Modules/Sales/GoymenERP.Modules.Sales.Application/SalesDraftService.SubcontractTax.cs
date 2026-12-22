@@ -34,6 +34,7 @@ public sealed partial class SalesDraftService : ISalesSubcontractTaxServiceV1
             throw new SalesDraftServiceException(400, "validation_failed");
         const string command = SalesDraftCommands.ReviseSubcontractTaxV1;
         var hash = SalesDraftRequestHash.Compute(command, draftId, request); var envelope = Envelope(scope, metadata, permission!);
+        await RequireVisibleDraftAsync(scope, permission, draftId, token);
         var replay = await FindReplayAsync(scope, permission, envelope, hash, command, token);
         if (replay is not null) return await ReplayedAsync(scope, replay, token);
         var draft = await LoadDraftAsync(scope, permission, draftId, token);

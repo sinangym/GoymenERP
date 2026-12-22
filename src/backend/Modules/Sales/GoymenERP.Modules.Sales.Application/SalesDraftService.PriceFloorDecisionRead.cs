@@ -23,6 +23,7 @@ public sealed partial class SalesDraftService : ISalesPriceFloorDecisionReadV1
             var source = await reader.ReadPriceFloorDecisionSourceAsync(draftId, Fence, cancellationToken);
             await Fence(cancellationToken);
             if (source is null) return new(SalesPriceFloorDecisionReadStateV1.NotFound, null);
+            if (await HidesDraftAsync(scope, permission, draftId, cancellationToken)) return new(SalesPriceFloorDecisionReadStateV1.NotFound, null);
             if (source.Lines is null) return new(SalesPriceFloorDecisionReadStateV1.Unavailable, null);
             source = source with { Lines = Array.AsReadOnly(source.Lines.ToArray()) };
             if (!ValidPriceFloorSource(source, scope.CompanyId, draftId)) return new(SalesPriceFloorDecisionReadStateV1.Unavailable, null);

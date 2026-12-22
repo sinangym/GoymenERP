@@ -1853,6 +1853,8 @@ public sealed partial class SalesDraftServiceTests
         public (string Permission, int AfterCall)? LostLater { get; set; }
         public Action<string, int>? OnRead { get; set; }
         public List<string> Measured { get; } = [];
+        /// <summary>AG-006: whether the actor holds the "all sales records" name (asked only once it is catalogued).</summary>
+        public bool SeesAllRecords { get; set; } = true;
 
         internal Func<string?> BatchActor = () => Actor;
         internal bool BatchUnavailable;
@@ -1875,6 +1877,12 @@ public sealed partial class SalesDraftServiceTests
 
         public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken cancellationToken = default)
         {
+            if (permission == SalesDraftServiceBindings.ProposedRecordsAllRead)
+            {
+                // AG-006: the record visibility is a filter, not the operation's own permission: outside the exact measurement lists.
+                return Task.FromResult(PermissionScope.Denied with { IsGranted = SeesAllRecords, IsCompanyWide = SeesAllRecords });
+            }
+
             Calls++;
             LastPermission = permission;
             Measured.Add(permission);
@@ -2612,7 +2620,7 @@ public sealed partial class SalesDraftServiceTests
             return Task.FromResult(_drafts.SingleOrDefault(draft => draft.Id == draftId));
         }
 
-        public Task<SalesDraftPage> ListDraftsAsync(int pageSize, string? cursor, CancellationToken cancellationToken = default,
+        public Task<SalesDraftPage> ListDraftsAsync(int pageSize, string? cursor, RecordVisibilityV1 visibility, CancellationToken cancellationToken = default,
             InternalApprovalState? approvalState = null)
         {
             if (Fault is not null) throw new SalesDraftStoreException(Fault, "synthetic");

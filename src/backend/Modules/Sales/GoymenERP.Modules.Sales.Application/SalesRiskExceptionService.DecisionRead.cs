@@ -17,6 +17,7 @@ public sealed partial class SalesRiskExceptionService : ISalesRiskExceptionDecis
             var source = await reader.ReadRiskExceptionDecisionSourceAsync(exceptionId, Fence, cancellationToken); await Fence(cancellationToken);
             if (source is null) return new(SalesRiskExceptionDecisionReadStateV1.NotFound, null);
             if (!ValidRiskSource(source, scope.CompanyId, exceptionId)) return new(SalesRiskExceptionDecisionReadStateV1.Unavailable, null);
+            if (await HidesOrderAsync(scope, ApprovePermission, source.Recorded.OrderId, cancellationToken)) return new(SalesRiskExceptionDecisionReadStateV1.NotFound, null);
             if (source.Recorded.RequestedBy == scope.ActorId) return new(SalesRiskExceptionDecisionReadStateV1.Denied, null);
             await Fence(cancellationToken); // final completed consumer must not release facts after permission loss/cancel
             return new(SalesRiskExceptionDecisionReadStateV1.Found, ProjectRiskDecision(source, Day(timeProvider.GetUtcNow())));
@@ -56,6 +57,7 @@ public sealed partial class SalesRiskExceptionService : ISalesRiskExceptionDecis
                 || !ValidRiskSource(current, scope.CompanyId, exceptionId)
                 || receipt.OriginalDecisionDigest != SalesRiskExceptionDecisionDigestsV1.OriginalDecisionDigest(receipt))
                 return new(SalesRiskExceptionDecisionReadStateV1.Unavailable, null);
+            if (await HidesOrderAsync(scope, ApprovePermission, current.Recorded.OrderId, cancellationToken)) return new(SalesRiskExceptionDecisionReadStateV1.NotFound, null);
             return result;
         }
         catch (OperationCanceledException) { throw; }

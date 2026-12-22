@@ -593,7 +593,7 @@ public sealed partial class SalesContractServiceTests
             return Task.FromResult(Stored is not null && Stored.Id == contractId ? Stored : null);
         }
 
-        public Task<IReadOnlyList<SalesContract>> ListContractsAsync(int limit, CancellationToken cancellationToken = default)
+        public Task<IReadOnlyList<SalesContract>> ListContractsAsync(int limit, RecordVisibilityV1 visibility, CancellationToken cancellationToken = default)
         {
             Calls.Add("list");
             return Task.FromResult<IReadOnlyList<SalesContract>>(Stored is null ? [] : [Stored]);

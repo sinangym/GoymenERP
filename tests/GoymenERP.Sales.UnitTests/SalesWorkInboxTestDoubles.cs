@@ -44,7 +44,7 @@ internal static class SalesWorkInboxTestDoubles
         public Action? DuringDraftRead { get; set; }
         public List<(Guid CompanyId, int? Take)> Calls { get; } = [];
 
-        public Task<IReadOnlyList<SalesWorkInboxDraftV1>> ListOpenDraftsWithPricedLinesAsync(Guid companyId,
+        public Task<IReadOnlyList<SalesWorkInboxDraftV1>> ListOpenDraftsWithPricedLinesAsync(Guid companyId, RecordVisibilityV1 visibility,
             CancellationToken cancellationToken)
         {
             Calls.Add((companyId, null));
@@ -52,7 +52,7 @@ internal static class SalesWorkInboxTestDoubles
             return Failure is null ? Task.FromResult(Drafts) : Task.FromException<IReadOnlyList<SalesWorkInboxDraftV1>>(Failure);
         }
 
-        public Task<IReadOnlyList<SalesWorkInboxRiskExceptionV1>> ListPendingRiskExceptionsAsync(Guid companyId, int take,
+        public Task<IReadOnlyList<SalesWorkInboxRiskExceptionV1>> ListPendingRiskExceptionsAsync(Guid companyId, int take, RecordVisibilityV1 visibility,
             CancellationToken cancellationToken)
         {
             Calls.Add((companyId, take));
