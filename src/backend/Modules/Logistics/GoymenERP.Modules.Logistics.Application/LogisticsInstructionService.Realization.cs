@@ -46,7 +46,11 @@ public sealed partial class LogisticsInstructionService
                 if (piece && quantity.Value > int.MaxValue)
                     throw new LogisticsInstructionServiceException(422, "validation_failed",
                         [new("shipment.quantity", LogisticsStoreCodes.ValueDoesNotFit)]);
-                int? shippedPieces = piece ? decimal.ToInt32(quantity.Value) : null;
+                // KIM-D66: a kg line carries its pieces beside the kg; a piece line's quantity IS the pieces.
+                if (piece && request.PieceCount is not null)
+                    throw new LogisticsInstructionServiceException(422, "validation_failed",
+                        [new("pieceCount", LogisticsRuleCodes.PieceCountNotTrackedOnShipment)]);
+                int? shippedPieces = piece ? decimal.ToInt32(quantity.Value) : request.PieceCount;
                 Quantity? shippedKg = piece ? Quantity.Positive(ReadWeighingKg(request.QuantityKg!, "quantityKg"), QuantityUnit.Kilogram) : null;
                 await RequireShipmentSourceAsync(scope, permission, stored, line, quantity.Value, token);
                 var allocation = await GuardedAsync(scope, permission,
@@ -63,6 +67,11 @@ public sealed partial class LogisticsInstructionService
                     throw new LogisticsInstructionServiceException(409, LogisticsRealizationCodesV1.AllocationSourceMismatch);
                 }
 
+                if (!piece)
+                {
+                    RequireKilogramLinePieces(allocation, quantity.Value, request.PieceCount);
+                }
+
                 // STK-S27 (L-1..L-7, FNS-D30, SAT-D310): the Sales risk gate is read on EVERY execution (a new key, or the same
                 // key after a 503), last before the write and never cached. A stop is a terminal 409 recorded under the key, so
                 // its replay (answered above) never reads the gate again; a port failure is a 503 that records nothing.
@@ -77,12 +86,12 @@ public sealed partial class LogisticsInstructionService
                 var expected = long.Parse(request.ExpectedVersion, CultureInfo.InvariantCulture);
                 Task<LogisticsStoreResult?> Mutate(CancellationToken ct) => request.PlanExcessUses is null
                     ? gateStore.MutateInstructionWithShipmentRiskGateAsync(envelope, hash, LogisticsCommands.RecordShipmentV1, instructionId,
-                        (instruction, _) => instruction.MarkShipped(expected, request.ShipmentId, lineId, quantity, request.OccurredAtUtc, shippedKg),
+                        (instruction, _) => instruction.MarkShipped(expected, request.ShipmentId, lineId, quantity, request.OccurredAtUtc, shippedKg, request.PieceCount),
                         new LogisticsMutationAudit("logistics.loading-instruction.shipment-recorded.v1", "RecordShipment", "Definite shipment recorded"),
                         gate, ct)
                     : store is ILogisticsPlanExcessMutationStoreV1 excessStore
                         ? excessStore.MutateWithPlanExcessAsync(envelope, hash, LogisticsCommands.RecordShipmentV1, instructionId,
-                            (instruction, _) => instruction.MarkShipped(expected, request.ShipmentId, lineId, quantity, request.OccurredAtUtc, shippedKg),
+                            (instruction, _) => instruction.MarkShipped(expected, request.ShipmentId, lineId, quantity, request.OccurredAtUtc, shippedKg, request.PieceCount),
                             new("logistics.loading-instruction.shipment-recorded.v1", "RecordShipment", "Definite shipment recorded with approved plan exception"),
                             null, gate, new Dictionary<Guid, IReadOnlyList<LogisticsPlanExcessUseV1>?> { [lineId] = request.PlanExcessUses }, ct)
                         : throw new LogisticsInstructionServiceException(503, LogisticsPlanExcessV1.Unavailable);
@@ -110,6 +119,27 @@ public sealed partial class LogisticsInstructionService
                 await RequireStillAsync(scope, permission, token);
                 await RequireStillAsync(scope, LogisticsRealizationDependenciesV1.InventoryPhysicalAllocationWritePermission, token);
             }, cancellationToken), cancellationToken);
+    }
+
+    /// <summary>
+    /// KIM-D66: an allocation tracked in pieces needs the shipped pieces, one that is not refuses them, and its kg and pieces
+    /// run out together. Inventory stays the authority; this answers with the field instead of a general quantity refusal.
+    /// </summary>
+    private static void RequireKilogramLinePieces(LogisticsShipmentAllocationV1 allocation, decimal kilograms, int? pieces)
+    {
+        var code = (allocation.RemainingPieces, pieces) switch
+        {
+            (null, null) => null,
+            (null, _) => LogisticsRuleCodes.PieceCountNotTrackedOnShipment,
+            (_, null) => LogisticsRuleCodes.PieceCountRequiredOnShipment,
+            ({ } held, { } sent) when sent <= 0 || sent > held => LogisticsRuleCodes.PieceCountInvalidOnShipment,
+            ({ } held, { } sent) when decimal.TryParse(allocation.RemainingKg, NumberStyles.AllowDecimalPoint,
+                CultureInfo.InvariantCulture, out var remaining) && kilograms <= remaining && (sent == held) != (kilograms == remaining)
+                => LogisticsRuleCodes.PieceCountInvalidOnShipment,
+            _ => null,
+        };
+        if (code is not null)
+            throw new LogisticsInstructionServiceException(422, "validation_failed", [new("pieceCount", code)]);
     }
 
     private static Task<T> RunShipmentWithExcessAsync<T>(ILogisticsRealizationTransactionRunnerV1 runner, bool hasExcess, Guid companyId,

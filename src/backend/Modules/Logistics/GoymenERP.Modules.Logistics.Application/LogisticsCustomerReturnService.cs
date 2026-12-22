@@ -1,3 +1,4 @@
+using GoymenERP.Modules.Logistics.Domain;
 using System.Globalization;
 using GoymenERP.BuildingBlocks.Observability;
 using GoymenERP.Modules.Logistics.Application.Contracts;
@@ -46,10 +47,21 @@ public sealed partial class LogisticsCustomerReturnService(
                         () => sources.FindDeliveryAsync(instructionId, lineId, request.SourceDeliveryId, token), token);
                     RequireSource(scope.CompanyId, instructionId, lineId, expectedInstructionVersion, source);
                     var quantity = ParseQuantity(request.Quantity, source!.DeliveredQuantity.Unit);
+                    // KIM-D66: pieces go back only on a kg line whose shipment carried them.
+                    var pieceCode = (quantity.Unit == QuantityUnit.Kilogram ? source.ShippedPieces : null, request.PieceCount) switch
+                    {
+                        (null, null) => null,
+                        (null, _) => LogisticsRuleCodes.PieceCountNotTrackedOnShipment,
+                        (_, null) => LogisticsRuleCodes.PieceCountRequiredOnShipment,
+                        ({ } shipped, { } back) when back <= 0 || back > shipped => LogisticsRuleCodes.PieceCountInvalidOnShipment,
+                        _ => null,
+                    };
+                    if (pieceCode is not null)
+                        throw new LogisticsCustomerReturnServiceException(422, "validation_failed", [new("pieceCount", pieceCode)]);
                     var customerReturn = CustomerReturn.Request(request.CustomerReturnId, scope.CompanyId, instructionId, lineId,
                         source.SourceDeliveryId, source.SourceShipmentId, source.SourceOrderId, source.SourceOrderLineId,
                         source.UnitId, quantity, source.DeliveredQuantity, request.Reason, scope.ActorId, request.OccurredAtUtc,
-                        timeProvider.GetUtcNow());
+                        timeProvider.GetUtcNow(), request.PieceCount);
                     var stored = await store.StoreRequestAsync(envelope, hash, customerReturn, token);
                     return Response(stored.Return, stored.Outcome == LogisticsWriteOutcome.Replayed, stored.OriginalCorrelationId);
                 }, token => scopes.RequireStillAsync(scope, bindings.RequestPermission, token), cancellationToken),
@@ -162,7 +174,7 @@ public sealed partial class LogisticsCustomerReturnService(
                     if (pending.Quantity.Unit == QuantityUnit.Piece && pending.Quantity.Value > int.MaxValue)
                         throw new LogisticsCustomerReturnServiceException(503, LogisticsCustomerReturnCodesV1.InventoryUnavailable);
                     var physicalKg = pending.Weighing?.Net.Value ?? pending.Quantity.Value;
-                    int? pieces = pending.Quantity.Unit == QuantityUnit.Piece ? checked((int)pending.Quantity.Value) : null;
+                    int? pieces = pending.Quantity.Unit == QuantityUnit.Piece ? checked((int)pending.Quantity.Value) : pending.PieceCount;
 
                     var source = await GuardedAsync(scope, bindings.DecisionPermission,
                         () => sources.FindDeliveryAsync(pending.LoadingInstructionId, pending.LoadingInstructionLineId,
@@ -409,7 +421,7 @@ public sealed partial class LogisticsCustomerReturnService(
         item.SourceOrderId, item.SourceOrderLineId, item.UnitId, Text(item.Quantity), Text(item.SourceDeliveredQuantity),
         item.Status.ToString(), item.Version.ToString(CultureInfo.InvariantCulture), item.Reason, item.RequestedBy,
         item.OccurredAtUtc, item.RequestedAtUtc, item.DecidedBy, item.DecidedAtUtc, item.DecisionNote,
-        item.InventoryMovementId, item.OriginalLabelId, item.OriginalShipmentMovementId, WeighingView(item.Weighing));
+        item.InventoryMovementId, item.OriginalLabelId, item.OriginalShipmentMovementId, WeighingView(item.Weighing), item.PieceCount);
 
     private static string Text(Quantity quantity) => quantity.Value.ToString(CultureInfo.InvariantCulture);
 }

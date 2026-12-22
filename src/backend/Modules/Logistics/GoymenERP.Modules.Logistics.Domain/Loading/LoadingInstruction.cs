@@ -301,7 +301,7 @@ public sealed class LoadingInstruction
     /// definite shipment are Inventory's (T11/T12) and belong in the same transaction as this share.
     /// </summary>
     public LoadingShare MarkShipped(long expectedVersion, Guid shipmentId, Guid lineId, Quantity shipped, DateTimeOffset now,
-        Quantity? kilograms = null)
+        Quantity? kilograms = null, int? pieceCount = null)
     {
         RequireVersion(expectedVersion);
         RequireStatus(LoadingInstructionStatus.Issued, LogisticsRuleCodes.InstructionNotIssued, "Sevk yalnız yayımlanmış talimatta kaydedilir.");
@@ -324,9 +324,15 @@ public sealed class LoadingInstruction
                 "Adetli satırda sevk edilen kg yüklenmiş ama sevk edilmemiş kg'yi aşamaz.");
         }
 
+        if (pieceCount is { } pieces && (pieces <= 0 || shipped.Unit != QuantityUnit.Kilogram))
+        {
+            throw new LogisticsRuleException(LogisticsRuleCodes.PieceCountInvalidOnShipment,
+                "Sevk adedi yalnız kg satırında ve sıfırdan büyük tam sayı olarak kaydedilir.");
+        }
+
         line.AddShipped(shipped);
         return Add(new LoadingShare(shipmentId, line.Id, LoadingShareKind.Shipped, shipped, null, null, now.ToUniversalTime(),
-            kilograms), now);
+            kilograms, pieceCount), now);
     }
 
     /// <summary>
@@ -533,7 +539,7 @@ public sealed class LoadingInstruction
 
         var lines = chosen.OrderBy(shipment => IndexOfShare(shipment.ShareId))
             .Select((shipment, index) => new DispatchNoteLine(index + 1, shipment.ShareId, shipment.LineId, shipment.Quantity,
-                shipment.Kilograms))
+                shipment.Kilograms, shipment.PieceCount))
             .ToArray();
         var draft = new DispatchNoteDraft(dispatchNoteId, DispatchNoteStatus.Draft, Array.AsReadOnly(lines), shares.Count, createdBy.Trim(),
             now.ToUniversalTime(), DispatchSteps + 1);
@@ -847,4 +853,5 @@ public enum LoadingShareKind
 /// document, not a stock movement.
 /// </summary>
 public sealed record LoadingShare(Guid ShareId, Guid LineId, LoadingShareKind Kind, Quantity Quantity,
-    MeasurementKind? Measurement, Guid? SourceShipmentId, DateTimeOffset RecordedAtUtc, Quantity? Kilograms = null);
+    MeasurementKind? Measurement, Guid? SourceShipmentId, DateTimeOffset RecordedAtUtc, Quantity? Kilograms = null,
+    int? PieceCount = null);

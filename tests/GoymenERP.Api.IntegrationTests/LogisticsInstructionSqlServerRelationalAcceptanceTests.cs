@@ -641,7 +641,7 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
 
     // ---- helpers --------------------------------------------------------------------------------
 
-    private static async Task<HostedShipmentFixture> SeedHostedShipmentAsync(Run run, string labelCode)
+    private static async Task<HostedShipmentFixture> SeedHostedShipmentAsync(Run run, string labelCode, int? pieces = null)
     {
         var owners = Owners.For(CompanyA);
         var orderLineId = Guid.NewGuid();
@@ -690,7 +690,7 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
             {
                 Id = Guid.NewGuid(), CompanyId = CompanyA, OwnerKind = (int)StockPartyKind.Company, OwnerId = CompanyA,
                 CustodianKind = (int)StockPartyKind.Company, CustodianId = CompanyA, LocationId = locationId,
-                LabelId = labelId, ProductId = productId, Block = (int)BlockState.Free, QuantityKg = 10m,
+                LabelId = labelId, ProductId = productId, Block = (int)BlockState.Free, QuantityKg = 10m, PieceCount = pieces * 2,
             });
             inventory.Allocations.Add(new AllocationRow
             {
@@ -699,7 +699,7 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
                 LabelId = labelId, Block = (int)BlockState.Free,
                 DemandKind = InventoryAllocationDemandKindsV1.SalesOrderLine, DemandId = owners.Order,
                 DemandLineId = orderLineId, DemandProductId = productId, DemandProductVersion = "7",
-                Reason = "Hosted Logistics authority rollback acceptance.", AllocatedKg = 5m, RemainingKg = 5m,
+                Reason = "Hosted Logistics authority rollback acceptance.", AllocatedKg = 5m, RemainingKg = 5m, AllocatedPieces = pieces, RemainingPieces = pieces,
                 Status = (int)StockAllocationStatus.Active, Version = 1, CreatedAtUtc = T0, UpdatedAtUtc = T0,
             });
             await inventory.SaveChangesAsync();
@@ -707,7 +707,7 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
 
         var line = Assert.Single(stored.Instruction.Lines);
         return new(stored.Instruction.Id, line.Id, stored.Instruction.Version, owners, orderLineId, productId,
-            allocationId, labelId, locationId);
+            allocationId, labelId, locationId, pieces);
     }
 
     private static async Task<RealizationGrant> GrantRealizationAsync(Run run, string subject)
@@ -795,7 +795,8 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
         Guid? shipmentId = null,
         Guid? movementId = null,
         string quantity = "2",
-        string? correlationId = null)
+        string? correlationId = null,
+        int? pieceCount = null)
     {
         var shipment = shipmentId ?? Guid.NewGuid();
         var movement = movementId ?? Guid.NewGuid();
@@ -805,7 +806,7 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
         {
             Content = JsonContent.Create(new RecordShipmentRequest(
                 fixture.InstructionVersion.ToString(), shipment, fixture.AllocationId, expectedAllocationVersion,
-                "1", movement, quantity, T0.AddMinutes(10))),
+                "1", movement, quantity, T0.AddMinutes(10), PieceCount: pieceCount)),
         };
         message.Headers.Add("Idempotency-Key", $"SYN-LOG5-{suffix}");
         message.Headers.Add("X-Correlation-Id", correlation);
@@ -899,7 +900,8 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
             var allocation = new InventoryPhysicalAllocationViewV1(
                 fixture.AllocationId, CompanyA, "1", "Active", fixture.LabelId, fixture.ProductId,
                 InventoryAllocationDemandKindsV1.SalesOrderLine, fixture.Owners.Order, fixture.OrderLineId,
-                "7", "5", "5", "Hosted Logistics authority rollback acceptance.", null, T0, T0);
+                "7", "5", "5", "Hosted Logistics authority rollback acceptance.", null, T0, T0,
+                AllocatedPieces: fixture.Pieces, RemainingPieces: fixture.Pieces);
             return new InventoryPhysicalAllocationReadItemV1(allocation, "1");
         }
     }
@@ -1012,7 +1014,8 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
         Guid ProductId,
         Guid AllocationId,
         Guid LabelId,
-        Guid LocationId);
+        Guid LocationId,
+        int? Pieces = null);
     private sealed record HostedShipmentRequest(
         HttpRequestMessage Message,
         Guid ShipmentId,

@@ -33,6 +33,10 @@ public static class LogisticsRuleCodes
     // AK-4 (KLN-D119): a piece line's load / shipment carries its physical kilograms; a kg line carries none beside its quantity.
     public const string PhysicalKilogramsRequired = "logistics_piece_line_kilograms_required";
     public const string PhysicalKilogramsOnKilogramLine = "logistics_kilogram_line_physical_kilograms";
+    // KIM-D66: the pieces of a kg line whose stock is tracked in pieces (physical record only; the commercial quantity stays kg).
+    public const string PieceCountRequiredOnShipment = "logistics_shipment_piece_count_required";
+    public const string PieceCountNotTrackedOnShipment = "logistics_shipment_piece_count_not_tracked";
+    public const string PieceCountInvalidOnShipment = "logistics_shipment_piece_count_invalid";
 
     // F-020 instruction cancel: a cancelled instruction takes no further command; a recorded shipment makes the cancel final-refused.
     public const string InstructionCancelled = "logistics_instruction_cancelled";

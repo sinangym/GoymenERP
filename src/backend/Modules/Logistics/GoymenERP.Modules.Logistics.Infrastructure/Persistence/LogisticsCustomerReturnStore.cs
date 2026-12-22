@@ -257,6 +257,7 @@ public sealed partial class LogisticsCustomerReturnStore(
         QuantityUnit = (int)item.Quantity.Unit,
         Quantity = RequireFits(item.Quantity.Value),
         SourceDeliveredQuantity = RequireFits(item.SourceDeliveredQuantity.Value),
+        PieceCount = item.PieceCount,
         Reason = item.Reason,
         RequestedBy = item.RequestedBy,
         OccurredAtUtc = item.OccurredAtUtc,
@@ -284,7 +285,7 @@ public sealed partial class LogisticsCustomerReturnStore(
             row.LoadingInstructionLineId, row.SourceDeliveryId, row.SourceShipmentId, row.SourceOrderId,
             row.SourceOrderLineId, row.UnitId, Quantity.Positive(row.Quantity, unit),
             Quantity.Positive(row.SourceDeliveredQuantity, unit), row.Reason, row.RequestedBy,
-            row.OccurredAtUtc, row.RequestedAtUtc);
+            row.OccurredAtUtc, row.RequestedAtUtc, row.PieceCount);
         RestoreWeighing(item, ReadWeighing(row));
         if (row.Status == (int)CustomerReturnStatus.Approved)
             item.Approve(item.Version, row.DecidedBy!, row.InventoryMovementId!.Value, row.OriginalLabelId!.Value,
@@ -302,7 +303,7 @@ public sealed partial class LogisticsCustomerReturnStore(
         && left.SourceDeliveryId == right.SourceDeliveryId && left.SourceShipmentId == right.SourceShipmentId
         && left.SourceOrderId == right.SourceOrderId && left.SourceOrderLineId == right.SourceOrderLineId
         && left.UnitId == right.UnitId && left.Quantity == right.Quantity
-        && left.SourceDeliveredQuantity == right.SourceDeliveredQuantity
+        && left.SourceDeliveredQuantity == right.SourceDeliveredQuantity && left.PieceCount == right.PieceCount
         && string.Equals(left.RequestedBy, right.RequestedBy, StringComparison.Ordinal)
         && string.Equals(left.Reason, right.Reason, StringComparison.Ordinal)
         && left.OccurredAtUtc == right.OccurredAtUtc && left.RequestedAtUtc == right.RequestedAtUtc;
@@ -395,7 +396,7 @@ public sealed partial class LogisticsCustomerReturnStore(
         item.SourceDeliveredQuantity.Value.ToString(CultureInfo.InvariantCulture), item.Status.ToString(),
         item.Version.ToString(CultureInfo.InvariantCulture), item.Reason, item.RequestedBy, item.OccurredAtUtc,
         item.RequestedAtUtc, item.DecidedBy, item.DecidedAtUtc, item.DecisionNote, item.InventoryMovementId,
-        item.OriginalLabelId, item.OriginalShipmentMovementId, WeighingView(item.Weighing));
+        item.OriginalLabelId, item.OriginalShipmentMovementId, WeighingView(item.Weighing), item.PieceCount);
 
     private static CustomerReturn Restore(CustomerReturnResultSnapshot snapshot)
     {
@@ -410,7 +411,7 @@ public sealed partial class LogisticsCustomerReturnStore(
             snapshot.LoadingInstructionLineId, snapshot.SourceDeliveryId, snapshot.SourceShipmentId,
             snapshot.SourceOrderId, snapshot.SourceOrderLineId, snapshot.UnitId, Quantity.Positive(quantity, unit),
             Quantity.Positive(delivered, unit), snapshot.Reason, snapshot.RequestedBy, snapshot.OccurredAtUtc,
-            snapshot.RequestedAtUtc);
+            snapshot.RequestedAtUtc, snapshot.PieceCount);
         RestoreWeighing(item, snapshot.Weighing);
         if (status == CustomerReturnStatus.Approved)
             item.Approve(item.Version, snapshot.DecidedBy!, snapshot.InventoryMovementId!.Value, snapshot.OriginalLabelId!.Value,
@@ -447,7 +448,8 @@ public sealed partial class LogisticsCustomerReturnStore(
         Guid? InventoryMovementId,
         Guid? OriginalLabelId,
         Guid? OriginalShipmentMovementId,
-        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] CustomerReturnWeighingViewV1? Weighing = null);
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] CustomerReturnWeighingViewV1? Weighing = null,
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? PieceCount = null);
 
     private void Audit(LogisticsWriteEnvelope envelope, CustomerReturn item, string eventType, string operation,
         long? beforeVersion, long afterVersion, string reason) => auditEvents.Enqueue(new AuditEventDraft(

@@ -11,7 +11,9 @@ public sealed record RecordShipmentRequest(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<LogisticsPlanExcessUseV1>? PlanExcessUses = null,
     // AK-4 (KLN-D119): on a piece line <c>Quantity</c> is whole pieces and this is their physical kg (the label kg leaving);
     // required there, refused on a kg line.
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? QuantityKg = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? QuantityKg = null,
+    // KIM-D66: on a kg line whose allocation is tracked in pieces, the pieces leaving (required there, refused otherwise).
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? PieceCount = null);
 
 public sealed record RecordDeliveryRequest(
     string ExpectedVersion, Guid DeliveryId, Guid SourceShipmentId, string Quantity, DateTimeOffset OccurredAtUtc);
@@ -111,7 +113,8 @@ public interface ILogisticsShipmentStockV1
 }
 
 public sealed record LogisticsShipmentAllocationV1(
-    Guid CompanyId, Guid AllocationId, Guid LabelId, Guid SalesOrderId, Guid SalesOrderLineId, Guid ProductId);
+    Guid CompanyId, Guid AllocationId, Guid LabelId, Guid SalesOrderId, Guid SalesOrderLineId, Guid ProductId,
+    string? RemainingKg = null, int? RemainingPieces = null);
 
 public sealed record LogisticsShipmentStockRequestV1(
     Guid CompanyId, Guid ShipmentId, Guid LoadingInstructionId, Guid LoadingInstructionLineId,

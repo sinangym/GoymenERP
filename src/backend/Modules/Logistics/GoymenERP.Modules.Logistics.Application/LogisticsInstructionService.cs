@@ -1071,7 +1071,7 @@ public sealed partial class LogisticsInstructionService(
                 line.InstructedQuantity.Unit == QuantityUnit.Kilogram ? null : Text(instruction.PhysicalKilograms(line.Id, LoadingShareKind.Shipped))))],
             [.. instruction.Shares.Select(share => new LoadingShareView(share.ShareId, share.LineId, share.Kind.ToString(), Text(share.Quantity),
                 share.Measurement?.ToString(), share.SourceShipmentId, share.RecordedAtUtc, stored.ShareRecordedBy?.GetValueOrDefault(share.ShareId),
-                share.Kilograms is { } kilograms ? Text(kilograms) : null))],
+                share.Kilograms is { } kilograms ? Text(kilograms) : null, share.PieceCount))],
             instruction.Weighing is { } weighing ? WeighingView(weighing) : null,
             [.. instruction.DispatchNotes.Select(note => DispatchNoteView(instruction, note))],
             instruction.UnloadWeighing is { } unload ? UnloadWeighingView(unload) : null);

@@ -71,6 +71,9 @@ internal sealed class LoadingShareRow : ILogisticsTenantRow
     /// <summary>AK-4 (KLN-D119): the physical kg of a piece line's load / shipment; null on a kg line and on every earlier share.</summary>
     public decimal? QuantityKg { get; set; }
 
+    /// <summary>KIM-D66: a kg line's shipped pieces; null on every other share.</summary>
+    public int? PieceCount { get; set; }
+
     public int? Measurement { get; set; }
     public Guid? SourceShipmentId { get; set; }
     public DateTimeOffset RecordedAtUtc { get; set; }
@@ -169,6 +172,8 @@ internal sealed class DispatchNoteLineRow : ILogisticsTenantRow
 
     /// <summary>AK-4 (KLN-D119): the physical kg of a piece line's shipment (copied from the share); null on a kg line.</summary>
     public decimal? QuantityKg { get; set; }
+
+    public int? PieceCount { get; set; }
 
     public bool Released { get; set; }
 }

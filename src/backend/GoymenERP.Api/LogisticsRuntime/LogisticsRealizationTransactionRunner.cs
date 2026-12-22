@@ -248,7 +248,9 @@ internal sealed class LogisticsRealizationTransactionRunner(
                 allocation.LabelId,
                 allocation.DemandId,
                 allocation.DemandLineId,
-                allocation.ProductId);
+                allocation.ProductId,
+                allocation.RemainingKg,
+                allocation.RemainingPieces);
         }
 
         public async Task<LogisticsShipmentStockResultV1> StageAsync(
