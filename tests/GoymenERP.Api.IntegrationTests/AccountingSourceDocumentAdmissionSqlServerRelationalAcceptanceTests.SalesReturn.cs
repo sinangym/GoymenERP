@@ -107,6 +107,46 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         Assert.Equal(new Counts(1, 0, 0, 2), await run.CountsAsync(CompanyA));
     }
 
+    [SqlServerFact]
+    public async Task Normal_scrap_and_export_returns_use_their_own_accounts_and_an_unknown_export_or_type_waits()
+    {
+        await using var run = await Run.StartAsync(withMapping: false);
+        await run.ConfigureMappingAsync(customerReturn: true, separateScrapAndExport: true);
+
+        var number = 0;
+        foreach (var (itemType, isExport, account) in new (string, bool, Guid)[]
+                 { ("Steel", false, Export601), ("Scrap", false, Inventory150), ("Steel", true, Expense770) })
+        {
+            var answer = await run.AdmitAsync(CompanyA, CustomerReturn(CompanyA, ++number, 100m, 20m, itemType: itemType, isExport: isExport));
+            Assert.Equal(AccountingSourceDocumentAdmissionOutcomeV1.Admitted, answer.Outcome);
+            Assert.Equal(100m, await Amount(run, answer, account, AccountingSourceDocumentSidesV1.Debit));
+        }
+
+        foreach (var (itemType, isExport, reason) in new (string?, bool?, string)[]
+                 {
+                     ("Steel", null, AccountingSourceDocumentAdmissionReasonsV1.ExportUnknownPending),
+                     (null, false, AccountingSourceDocumentAdmissionReasonsV1.MappingPending),
+                 })
+        {
+            var waiting = await run.AdmitAsync(CompanyA, CustomerReturn(CompanyA, ++number, 100m, 20m, itemType: itemType, isExport: isExport));
+            Assert.Equal((reason, true), (waiting.Reason, waiting.Retryable));
+        }
+
+        // The same rule on the sale itself; an unknown sale leaves no draft, a stated one books its own account.
+        var sale = Request(CompanyA);
+        sale = sale with { Lines = sale.Lines.Select(line => line with { IsExport = null }).ToArray() };
+        Assert.Equal(AccountingSourceDocumentAdmissionReasonsV1.ExportUnknownPending, (await run.AdmitAsync(CompanyA, sale)).Reason);
+        Assert.Equal(new Counts(6, 3, 9, 6), await run.CountsAsync(CompanyA));
+        var other = Guid.NewGuid();
+        var export = await run.AdmitAsync(CompanyA, sale with
+        {
+            SourceDocumentId = other, InvoiceId = other,
+            IdempotencyKey = AccountingSourceDocumentKindsV1.SalesInvoiceKey(other, sale.FinalizedVersion),
+            Lines = sale.Lines.Select(line => line with { IsExport = true }).ToArray(),
+        });
+        Assert.Equal(1200m, await Amount(run, export, Payable320, AccountingSourceDocumentSidesV1.Credit));
+    }
+
     private static Task<decimal> Amount(Run run, AccountingSourceDocumentAdmissionAnswerV1 answer, Guid account, int side) =>
         run.ScalarAsync<decimal>("SELECT SUM(Amount) FROM accounting.SourceDocumentVoucherDraftLines "
             + "WHERE CompanyId = @c AND DraftId = @d AND AccountId = @a AND Side = @s",
@@ -114,7 +154,7 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
 
     /// <summary>The admission offer the real consumer decodes from one Sales return event.</summary>
     private static AccountingSourceDocumentAdmissionRequestV1 CustomerReturn(Guid companyId, int number, decimal net, decimal vat,
-        decimal? rate = null)
+        decimal? rate = null, string? itemType = null, bool? isExport = null)
     {
         var context = new CompanyContext();
         context.Set(companyId);
@@ -133,7 +173,7 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
                 new
                 {
                     lineNo = 1, vatPercent = 20m, net, vat, withholding = 0m, functionalNet = Functional(net),
-                    functionalVat = Functional(vat), functionalWithholding = Functional(0m),
+                    functionalVat = Functional(vat), functionalWithholding = Functional(0m), itemType, isExport,
                 },
             },
         });

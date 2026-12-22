@@ -280,7 +280,9 @@ public sealed class AccountingSourceDocumentAdmissionServiceV1(
                         line.VatRateCode));
                     break;
                 case AccountingPostingAccountMappingResolutionKindV1.Unmapped:
-                    waiting ??= AccountingSourceDocumentAdmissionReasonsV1.MappingPending;
+                    waiting ??= resolution.UnavailableReason == AccountingPostingAccountMappingUnavailableReasonsV1.ExportUnknown
+                        ? AccountingSourceDocumentAdmissionReasonsV1.ExportUnknownPending
+                        : AccountingSourceDocumentAdmissionReasonsV1.MappingPending;
                     break;
                 case AccountingPostingAccountMappingResolutionKindV1.Ambiguous:
                     waiting = AccountingSourceDocumentAdmissionReasonsV1.MappingAmbiguous;

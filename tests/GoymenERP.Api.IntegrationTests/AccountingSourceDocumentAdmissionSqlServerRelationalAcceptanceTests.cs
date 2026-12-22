@@ -316,7 +316,7 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
                 ("@c", company)));
 
         public async Task ConfigureMappingAsync(bool purchase = false, bool fiscalResale = false, Guid? resaleAccount = null,
-            bool customerReturn = false)
+            bool customerReturn = false, bool separateScrapAndExport = false)
         {
             await GrantAsync(Preparer, AccountingPostingAccountMappingPermissionNamesV1.Prepare);
             await GrantAsync(Checker, AccountingPostingAccountMappingPermissionNamesV1.Activate);
@@ -347,6 +347,11 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
                     new { purpose = "sales-invoice", mappingKey = "receivable", accountId = Receivable120, linePurpose = "sales-return" },
                     new { purpose = "sales-invoice", mappingKey = "revenue", accountId = Export601, linePurpose = "sales-return" },
                     new { purpose = "sales-invoice", mappingKey = "vat-output", accountId = VatInput191, linePurpose = "sales-return" },
+                } : Array.Empty<object>()).Concat(separateScrapAndExport ? new object[]
+                {
+                    new { purpose = "sales-invoice", mappingKey = "revenue", accountId = Inventory150, linePurpose = "sales-return", itemType = "Scrap" },
+                    new { purpose = "sales-invoice", mappingKey = "revenue", accountId = Expense770, linePurpose = "sales-return", isExport = true },
+                    new { purpose = "sales-invoice", mappingKey = "revenue", accountId = Payable320, isExport = true },
                 } : Array.Empty<object>()).ToArray(),
             });
             using (var prepared = await preparerClient.SendAsync(prepare))

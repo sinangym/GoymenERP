@@ -169,6 +169,12 @@ public static class AccountingSourceDocumentAdmissionReasonsV1
     /// <summary>No active, effective or complete account mapping answers a line yet (eşleme bekliyor). Retryable.</summary>
     public const string MappingPending = "mapping_pending";
 
+    /// <summary>
+    /// The mapping separates export revenue and the document does not say whether the line is an export. The general (domestic) account is
+    /// not used in its place. Retryable.
+    /// </summary>
+    public const string ExportUnknownPending = "export_unknown_pending";
+
     /// <summary>Two mapping rows answer equally specifically (eşleme bekliyor until configuration is fixed). Retryable.</summary>
     public const string MappingAmbiguous = "mapping_ambiguous";
 

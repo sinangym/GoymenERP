@@ -358,9 +358,27 @@ public sealed partial class AccountingPostingAccountMappingStoreV1(
             return AccountingPostingAccountMappingResolutionV1.Unmapped(active.MappingVersion);
         }
 
+        // Sales revenue whose export scenario is unknown never falls to the general (domestic) row while a row for the same line names export.
+        var salesRevenue = purpose == AccountingPostingAccountMappingPurposesV1.SalesInvoice
+            && mappingKey == AccountingPostingAccountMappingKeysV1.Revenue;
+        if (salesRevenue && isExport is null && candidates.Any(row => row.IsExport is not null
+            && (row.LinePurpose == linePurpose || row.LinePurpose is null && !onlyRowsNamingLinePurpose)
+            && (row.ItemType is null || itemType is null || row.ItemType == itemType)
+            && (row.VatRateCode is null || row.VatRateCode == vatRateCode)))
+        {
+            return AccountingPostingAccountMappingResolutionV1.ExportUnknown(active.MappingVersion);
+        }
+
         var (kind, entry) = AccountingPostingAccountMappingMatcherV1.Match(
             candidates.Select(Entry).Where(row => !onlyRowsNamingLinePurpose || row.LinePurpose is not null),
             purpose, mappingKey, itemType, linePurpose, isExport, vatRateCode);
+        // An export is answered only by a row that names export; the general (domestic) account never answers it.
+        if (salesRevenue && isExport is true
+            && kind == AccountingPostingAccountMappingMatchKindV1.Mapped && entry!.IsExport is null)
+        {
+            return AccountingPostingAccountMappingResolutionV1.Unmapped(active.MappingVersion);
+        }
+
         switch (kind)
         {
             case AccountingPostingAccountMappingMatchKindV1.Unmapped:

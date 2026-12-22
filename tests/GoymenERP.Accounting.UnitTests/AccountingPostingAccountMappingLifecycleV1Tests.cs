@@ -245,7 +245,7 @@ public sealed partial class AccountingPostingAccountMappingLifecycleV1Tests
 
         Assert.Equal(AccountingPostingAccountMappingResolutionV1.Mapped(Revenue600, 1), domestic);
         Assert.Equal(AccountingPostingAccountMappingResolutionV1.Mapped(Export601, 1), export);
-        Assert.Equal(AccountingPostingAccountMappingResolutionV1.Mapped(Revenue600, 1), unknownExport);
+        Assert.Equal(AccountingPostingAccountMappingResolutionV1.ExportUnknown(1), unknownExport);
         Assert.Equal(AccountingPostingAccountMappingResolutionV1.Ambiguous(1), rawSteel);
         Assert.Equal(AccountingPostingAccountMappingResolutionV1.Unmapped(1), service);
         Assert.Equal(AccountingPostingAccountMappingResolutionV1.Unmapped(1), vat);

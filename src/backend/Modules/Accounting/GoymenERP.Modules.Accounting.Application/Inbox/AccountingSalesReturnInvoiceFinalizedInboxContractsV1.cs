@@ -37,7 +37,10 @@ public static class AccountingSalesReturnInvoiceFinalizedInboxV1
         AccountingSourceDocumentKindsV1.SalesReturnInvoiceKey(customerReturnId, finalizedVersion);
 }
 
-/// <summary>One return line with the return calculator's frozen amounts (SAT-D289, SAT-D292).</summary>
+/// <summary>
+/// One return line with the return calculator's frozen amounts (SAT-D289, SAT-D292). Sales publishes no export scenario today, so
+/// <paramref name="IsExport"/> is unknown (null); an explicit export is never booked as a domestic return.
+/// </summary>
 public sealed record AccountingSalesReturnInvoiceFinalizedLineV1(
     int LineNo,
     string? ItemType,
@@ -47,7 +50,8 @@ public sealed record AccountingSalesReturnInvoiceFinalizedLineV1(
     decimal? Withholding,
     decimal? FunctionalNet,
     decimal? FunctionalVat,
-    decimal? FunctionalWithholding);
+    decimal? FunctionalWithholding,
+    bool? IsExport = null);
 
 /// <summary>
 /// The keys of <c>sales.return-invoice.finalized.v1</c> Accounting reads. <see cref="Lines"/> is not published by Sales yet: without

@@ -167,6 +167,52 @@ public sealed partial class AccountingPostingAccountMappingLifecycleV1Tests
                 .Select(line => line.AccountId).ToArrayAsync());
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_export_return_waits_until_a_return_row_names_export_and_never_uses_the_domestic_return_account(bool mapped)
+    {
+        var book = await Book.CreateAsync();
+        await book.PrepareAndActivateAsync(new(0, EffectiveFrom,
+            mapped ? [.. ReturnRows, new(Sales, "revenue", null, ReturnPurpose, true, Revenue600)] : ReturnRows), "export");
+
+        if (mapped)
+        {
+            await DeliverReturnAsync(book, isExport: true);
+        }
+        else
+        {
+            Assert.Equal(AccountingSourceDocumentAdmissionReasonsV1.MappingPending,
+                (await Assert.ThrowsAsync<AccountingInvoiceJournalRetryException>(() => DeliverReturnAsync(book, isExport: true))).Reason);
+        }
+
+        await using var scope = book.Open(Preparer);
+        Assert.Equal(mapped ? [Revenue600] : [], await scope.Db.SourceDocumentVoucherDraftLines.AsNoTracking()
+            .Where(line => line.MappingKey == "revenue").Select(line => line.AccountId).ToArrayAsync());
+    }
+
+    [Fact]
+    public async Task An_unknown_export_scenario_waits_with_its_own_reason_only_while_a_row_for_the_same_line_names_export()
+    {
+        var book = await Book.CreateAsync();
+        await book.PrepareAndActivateAsync(new(0, EffectiveFrom,
+            [.. GeneralSalesRows, .. ReturnRows, new(Sales, "revenue", "Scrap", ReturnPurpose, true, Revenue600)]), "unknown");
+
+        Assert.Equal(AccountingSourceDocumentAdmissionReasonsV1.ExportUnknownPending,
+            (await Assert.ThrowsAsync<AccountingInvoiceJournalRetryException>(() => DeliverReturnAsync(book, itemType: "Scrap"))).Reason);
+
+        await using var scope = book.Open(Preparer);
+        async Task<AccountingPostingAccountMappingResolutionV1> Return(string? itemType, bool? isExport) =>
+            await scope.Resolver.ResolveForLinePurposeAsync(book.Company, Sales, ReturnDate, "revenue", ReturnPurpose, itemType, isExport, "20");
+        Assert.Equal(AccountingPostingAccountMappingResolutionV1.Mapped(Export601, 1), await Return("Steel", null));
+        Assert.Equal(AccountingPostingAccountMappingResolutionV1.Mapped(Export601, 1), await Return("Scrap", false));
+        Assert.Equal(AccountingPostingAccountMappingResolutionV1.Mapped(Revenue600, 1), await Return("Scrap", true));
+        Assert.Equal(AccountingPostingAccountMappingResolutionV1.Unmapped(1), await Return("Steel", true));
+        // The return's export row does not hold back a sale.
+        Assert.Equal(AccountingPostingAccountMappingResolutionV1.Mapped(Revenue600, 1),
+            await scope.Resolver.ResolveAsync(book.Company, Sales, ReturnDate, "revenue", "Scrap"));
+    }
+
     [Fact]
     public async Task A_return_of_another_company_has_no_effect()
     {
@@ -211,7 +257,7 @@ public sealed partial class AccountingPostingAccountMappingLifecycleV1Tests
 
     /// <summary>One delivery in its own scope: 100 TL + 20 TL VAT returned of a 1,000 TL invoice.</summary>
     private static async Task DeliverReturnAsync(Book book, Guid? eventCompany = null, decimal lineTotal = 120m,
-        bool withLines = true, string? itemType = null)
+        bool withLines = true, string? itemType = null, bool? isExport = null)
     {
         var company = eventCompany ?? book.Company;
         await using var scope = book.Open(Preparer);
@@ -228,7 +274,7 @@ public sealed partial class AccountingPostingAccountMappingLifecycleV1Tests
             partyId = Guid.Parse("b0670000-0000-4000-8000-000000000003"),
             currencyId = Guid.Parse("b0670000-0000-4000-8000-000000000004"),
             net = 100m, vat = 20m, withholding = 0m, lineTotal, finalizedBy = Checker.ToString("D"),
-            lines = withLines ? new[] { new { lineNo = 1, vatPercent = 20m, net = 100m, vat = 20m, withholding = 0m, itemType } } : null,
+            lines = withLines ? new[] { new { lineNo = 1, vatPercent = 20m, net = 100m, vat = 20m, withholding = 0m, itemType, isExport } } : null,
         });
         await new AccountingSalesReturnInvoiceFinalizedInboxConsumer(service, context).HandleAsync(
             new WorkInboxEventV1(AccountingSalesReturnInvoiceFinalizedInboxV1.SourceName,

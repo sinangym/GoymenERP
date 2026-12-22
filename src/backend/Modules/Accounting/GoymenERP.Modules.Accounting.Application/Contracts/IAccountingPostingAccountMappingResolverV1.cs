@@ -24,12 +24,15 @@ public static class AccountingPostingAccountMappingUnavailableReasonsV1
     public const string NotEffectiveForDate = "not_effective_for_date";
     public const string AccountPlanUnavailable = "account_plan_unavailable";
     public const string AccountNotInActivePlan = "account_not_in_active_plan";
+
+    /// <summary>Carried by an <see cref="AccountingPostingAccountMappingResolutionKindV1.Unmapped"/> answer: a row names export and the line does not say.</summary>
+    public const string ExportUnknown = "export_unknown";
 }
 
 /// <param name="Kind">The outcome.</param>
 /// <param name="AccountId">The Accounting account id, only when <see cref="AccountingPostingAccountMappingResolutionKindV1.Mapped"/>.</param>
 /// <param name="MappingVersion">The active version that answered, when one did.</param>
-/// <param name="UnavailableReason">One of <see cref="AccountingPostingAccountMappingUnavailableReasonsV1"/>, when unavailable.</param>
+/// <param name="UnavailableReason">One of <see cref="AccountingPostingAccountMappingUnavailableReasonsV1"/>, when unavailable, or export_unknown when unmapped.</param>
 public sealed record AccountingPostingAccountMappingResolutionV1(
     AccountingPostingAccountMappingResolutionKindV1 Kind,
     Guid? AccountId,
@@ -41,6 +44,10 @@ public sealed record AccountingPostingAccountMappingResolutionV1(
 
     public static AccountingPostingAccountMappingResolutionV1 Unmapped(long mappingVersion) =>
         new(AccountingPostingAccountMappingResolutionKindV1.Unmapped, null, mappingVersion, null);
+
+    public static AccountingPostingAccountMappingResolutionV1 ExportUnknown(long mappingVersion) =>
+        new(AccountingPostingAccountMappingResolutionKindV1.Unmapped, null, mappingVersion,
+            AccountingPostingAccountMappingUnavailableReasonsV1.ExportUnknown);
 
     public static AccountingPostingAccountMappingResolutionV1 Ambiguous(long mappingVersion) =>
         new(AccountingPostingAccountMappingResolutionKindV1.Ambiguous, null, mappingVersion, null);
