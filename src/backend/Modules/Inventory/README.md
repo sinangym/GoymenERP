@@ -48,6 +48,12 @@ release, and the INV-AL-1 change below) with their OpenAPI operations. The host 
 compares the approved line's company/product/version, then revalidates authority/company/actor immediately before
 the single owner save.
 
+MRK-181: an input issue and a stock count approval must also leave the **pieces** the other active allocations hold.
+Limit: a production plan's own allocation (`manufacturing.plan-input`) reserves kilograms only and protects no pieces.
+On a piece-tracking label a Sales reservation may therefore take the pieces the plan needs (100 kg / 10 pieces: plan
+60 kg, then Sales 40 kg / 8 pieces). The plan's later issue of 60 kg / 6 pieces is refused (409), because it would leave
+4 pieces for 8 reserved ones; nothing leaves the stock.
+
 ### INV-AL-1 change — revise an existing allocation (2026-09-28)
 
 Decision basis: Master v3 §25.4 ("Tahsisi görüntüle/revize et/serbest bırak" from the stock row / label), AT-063
