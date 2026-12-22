@@ -594,7 +594,7 @@ teyidi siparişinin sahibiyle görünür. Ad `purchasing.records.all.read`; kata
 | `PurchasingService.RecordVisibility.cs` | bir siparişi veya talebi adıyla isteyen her işlemin başındaki kapı; anahtar tekrarından, sürümden ve durumdan önce; gizli kayıt = olmayan kayıt (404) |
 | `ListOrdersAsync`, `ListRequestsAsync`, `SearchLabelsAsync`, `ListRequestSourcingAsync` | zorunlu `RecordVisibilityV1`; süzgeç SQL'de, sayfadan önce; kapsam okuma sırasında değişirse 403 |
 | Talepten sipariş açma | başkasının talebi, olmayan taleple aynı cevap (409 `invalid_reference`) |
-| Talebin siparişleri | sipariş edilen ve taslak miktar şirketin toplamıdır; yalnız okuyanın kendi siparişleri adıyla listelenir (Q-14'ün dar varsayılanı) |
+| Talebin siparişleri | sipariş edilen ve taslak miktar şirketin toplamıdır; yalnız okuyanın kendi siparişleri adıyla listelenir (ASSUMPTION-AG006-1; Orchestration kabul etti, geri alınabilir) |
 | `PurchaseSupplierConfirmationServiceV1` | önizleme, kayıt ve listede aynı kapı |
 | `PurchasingWorkInboxFence` + sipariş, talep, mal kabul partisi kaynakları | liste, "daha var" ve karar okuması |
 

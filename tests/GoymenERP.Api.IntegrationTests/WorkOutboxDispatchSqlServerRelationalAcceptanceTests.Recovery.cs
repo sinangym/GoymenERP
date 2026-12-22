@@ -292,7 +292,7 @@ public sealed partial class WorkOutboxDispatchSqlServerRelationalAcceptanceTests
                 .UseSqlServer(connectionString, sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", WorkDbContext.Schema))
                 .AddInterceptors(new AuditSaveChangesInterceptor(audit, context)).Options, context);
             return new WorkOutboxRequeueServiceV1(db, context, keeper, keeper, audit, new CorrelationContext(), Clock,
-                new ServiceCollection().BuildServiceProvider()) { Permission = ErpPermissions.OrganizationSitesRead };
+                new ServiceCollection().BuildServiceProvider());
         }
 
         private sealed class Keeper(string id) : ICurrentUser, IErpAuthorityRevalidationService

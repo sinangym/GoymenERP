@@ -56,14 +56,16 @@ Tüketicisi olmayan iki olayın dağıtıcı açıldıktan sonraki etkisi:
 - `finance.expense-payment.rejection-reversed.v1`: reddedilen gider ödemesinin ilk fişi kalır, karşı fişi oluşmaz (FNS-D224, FNS-D228). Beklenen
   tüketici: Muhasebe.
 
-Liste, `WorkOutboxHostEventConsumersTests` ile host kaydına sabitlidir. Alış iadesi faturası olayı (AG-080) birleşince buraya eklenir.
+Kapı: `WorkOutboxHostEventConsumersTests`, tüketicisi olmayan her olayda kırmızı olur. İstisna yalnız testteki listede, adı ve gerekçesiyle yazılır
+(bugün yukarıdaki iki olay); tüketici kaydedilince istisna gereksiz diye test yine kırmızı olur. Kaynağı kayıtlı olmayan outbox bu kapıda görünmez.
+Tablo 22 Aralık 2026 kaydıdır; güncel durumu test söyler.
 "Hazır" yalnız kaydın var olduğunu söyler; tüketicinin iş kuralını doğrulamaz.
 
 ### Zehirli kayıt
 
 Deneme hakkı biten teslim `Poisoned` olur ve kuyruk ilerler. `GET /api/v1/work/outbox/stuck-deliveries` bu kayıtları listeler; `POST …/requeue` **tek**
 kayda bir deneme hakkı daha verir (`work.outbox.requeue`, beklenen sürüm, gerekçe, tekrar anahtarı, denetim). Kaynağın imleci geri alınmaz,
-içerik özeti değişmişse olay teslim edilmez. İzin adı kataloğa ve uçlar `Program.cs`'e girene kadar ikisi de kapalıdır.
+içerik özeti değişmişse olay teslim edilmez. İzin kayıtlıdır, hiçbir role verilmemiştir.
 
 `AddWorkOutboxRequeue` Down guard **52640**: kayıtlı konum veya bekleyen istek varken reddeder (forward fix).
 

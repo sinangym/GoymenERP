@@ -34,12 +34,7 @@ public sealed class WorkOutboxRequeueServiceV1(
 {
     public const string RequeueCommand = "work.outbox-delivery.requeue.v1";
 
-    /// <summary>Proposed name, granted to nobody; until it is catalogued both operations answer 503.</summary>
-    public const string ProposedRequeuePermission = "work.outbox.requeue";
-
     private static readonly JsonSerializerOptions HashJson = new(JsonSerializerDefaults.Web);
-
-    internal string Permission { get; init; } = ProposedRequeuePermission;
 
     public async Task<WorkOutboxStuckDeliveryPageV1> ListAsync(int skip, int pageSize, CancellationToken cancellationToken = default)
     {
@@ -101,7 +96,7 @@ public sealed class WorkOutboxRequeueServiceV1(
         AddAttempt(scope, metadata, requestHash, targetId, 200, null, now);
         audit.Enqueue(new AuditEventDraft(scope.CompanyId, "work.outbox-delivery.requeued.v1", "Work.OutboxDelivery", targetId.ToString("D"),
             "RequeueOutboxDelivery", row.AttemptCount, row.AttemptCount, AuditActorTypes.User, scope.ActorId, scope.Permission, scope.RoleCodes,
-            before, State(row), reason, null, AuditAiInvolvement.None, null, correlation.IsResolved ? correlation.SourceChannel : "api",
+            before, State(row), reason, null, AuditAiInvolvement.None, null, correlation.IsResolved ? correlation.SourceChannel : SourceChannels.Web,
             correlation.IsResolved ? correlation.ClientIpAddress : null, correlation.IsResolved ? correlation.UserAgent : null,
             metadata.CorrelationId, metadata.CausationId, metadata.IdempotencyKey));
         var raced = await SaveAsync(scope, metadata, requestHash, cancellationToken);
@@ -176,15 +171,10 @@ public sealed class WorkOutboxRequeueServiceV1(
             throw new WorkOutboxRequeueException(403, "forbidden");
         }
 
-        if (!ErpPermissions.IsKnown(Permission))
-        {
-            throw new WorkOutboxRequeueException(503, WorkOutboxRequeueProblemCodesV1.PermissionUnregistered);
-        }
-
         var companyId = company.CompanyId;
         var actorId = user.UserId!;
-        var granted = await authority.RevalidatePermissionScopeAsync(Permission, companyId, cancellationToken);
-        var scope = new Scope(companyId, actorId, actorUserId, Permission, [.. granted.RoleCodes.Order(StringComparer.Ordinal)]);
+        var granted = await authority.RevalidatePermissionScopeAsync(WorkPermissionManifestV1.OutboxRequeue, companyId, cancellationToken);
+        var scope = new Scope(companyId, actorId, actorUserId, WorkPermissionManifestV1.OutboxRequeue, [.. granted.RoleCodes.Order(StringComparer.Ordinal)]);
         RequireStill(scope);
         return granted is { IsGranted: true, IsCompanyWide: true } ? scope : throw new WorkOutboxRequeueException(403, "forbidden");
     }

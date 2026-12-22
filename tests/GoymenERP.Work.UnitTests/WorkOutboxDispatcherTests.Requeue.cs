@@ -20,7 +20,7 @@ namespace GoymenERP.Work.UnitTests;
 /// </summary>
 public sealed partial class WorkOutboxDispatcherTests
 {
-    private const string RequeueGrant = ErpPermissions.OrganizationSitesRead;
+    private const string RequeueGrant = ErpPermissions.WorkOutboxRequeue;
     private static readonly Guid Keeper = Guid.Parse("a1000000-0000-4000-8000-000000000001");
 
     [Fact]
@@ -143,14 +143,12 @@ public sealed partial class WorkOutboxDispatcherTests
         foreach (var (service, status) in new[]
         {
             (world.Service(anonymous: true), 401), (world.Service(granted: false), 403), (world.Service(companyWide: false), 403),
-            (world.Service(permission: WorkOutboxRequeueServiceV1.ProposedRequeuePermission), 503),
         })
         {
             Assert.Equal(status, (await Assert.ThrowsAsync<WorkOutboxRequeueException>(() => service.ListAsync(0, 50))).Status);
             Assert.Equal(status, (await RefusedAsync(service, request, "k1")).Status);
         }
 
-        Assert.False(ErpPermissions.IsKnown(WorkOutboxRequeueServiceV1.ProposedRequeuePermission));
         Assert.Equal(0, (await world.Service(company: CompanyB).ListAsync(0, 50)).Total);
         Assert.Equal(404, (await RefusedAsync(world.Service(company: CompanyB), request, "k1")).Status);
         // The grant is lost while the command runs.
@@ -229,13 +227,13 @@ public sealed partial class WorkOutboxDispatcherTests
         public WorkCollaborationServiceTests.CollectingAudit Events { get; } = new();
 
         public WorkOutboxRequeueServiceV1 Service(Guid? company = null, bool anonymous = false, bool granted = true, bool companyWide = true,
-            int grantsLeft = int.MaxValue, string permission = RequeueGrant, IServiceProvider? registrations = null)
+            int grantsLeft = int.MaxValue, IServiceProvider? registrations = null)
         {
             var context = new CompanyContext();
             context.Set(company ?? CompanyA);
             return new WorkOutboxRequeueServiceV1(harness.Db(context.CompanyId), context, new RequeueUser(anonymous ? null : Keeper),
                 new RequeueAuthority(granted, companyWide, grantsLeft), Events, new CorrelationContext(), harness.Time,
-                registrations ?? new ServiceCollection().BuildServiceProvider()) { Permission = permission };
+                registrations ?? new ServiceCollection().BuildServiceProvider());
         }
     }
 

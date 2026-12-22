@@ -48,7 +48,6 @@ public static class WorkOutboxRequeueProblemCodesV1
 {
     public const string ValidationFailed = "work_outbox_validation_failed";
     public const string CommandMetadataInvalid = "work_outbox_command_metadata_invalid";
-    public const string PermissionUnregistered = "work_outbox_permission_unregistered";
     public const string DeliveryUnknown = "work_outbox_delivery_unknown";
     public const string NotPoisoned = "work_outbox_delivery_not_poisoned";
     public const string VersionConflict = "work_outbox_version_conflict";

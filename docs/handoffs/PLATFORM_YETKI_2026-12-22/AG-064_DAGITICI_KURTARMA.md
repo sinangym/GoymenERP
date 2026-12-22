@@ -33,8 +33,7 @@ Migration hiçbir kalıcı veritabanına uygulanmadı.
 
 ## Ortak dosyalarda kalan (sahibi yazar)
 
-- `ErpPermissions` + `WorkPermissionManifestV1`: `work.outbox.requeue` (kimseye verilmez). Ad kataloğa girene kadar iki uç da 503 döner.
-- `Program.cs`: `app.MapWorkOutboxRequeueEndpoints();` Bu satır yokken uçlar yayında değildir ve HTTP düzeyinde denenmemiştir.
-- OpenAPI, KAPSAM, recovery ve mimari pinleri; `tools/relational_inventory/work.txt` (`Recovery_…` 7 test).
+- `work.outbox.requeue` kayıtlıdır (`ErpPermissions`, Work izin bildirimi 5), kimseye verilmedi; uçlar `Program.cs`'te bağlı.
+- OpenAPI, KAPSAM, recovery ve mimari pinleri; `tools/relational_inventory/work.txt` (`Recovery_…` 7 test), `manufacturing.txt` (`A_requeued_event_that_was_already_posted…`).
 
 K3'tür: migration ve yeni izin içerir, iki bağımsız inceleme ister.

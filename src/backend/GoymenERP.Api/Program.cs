@@ -718,6 +718,7 @@ app.MapWorkMorningSummaryEndpoints();
 app.MapWorkApprovalFollowUpEndpoints();
 app.MapWorkOwnerFollowUpEndpoints();
 app.MapWorkAssistantMemoryEndpoints();
+app.MapWorkOutboxRequeueEndpoints();
 app.MapReportingEndpoints();
 app.MapSalesEndpoints();
 app.MapSalesProductCandidateEndpoints();

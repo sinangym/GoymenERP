@@ -1882,6 +1882,12 @@ public static class ErpPermissions
     /// Company-wide only. Registered, not granted; Critical classification and assignments remain human gates.</summary>
     public const string WorkDelegationsManage = "work.delegations.manage";
     /// <summary>
+    /// AG-064: lists the outbox deliveries that ran out of attempts and gives ONE of them one more attempt (expected version,
+    /// reason, audit). It moves no cursor and shows no event content. Company-wide only. Not Critical. Registered, not granted: no
+    /// seeded role holds it; a grant is a human gate.
+    /// </summary>
+    public const string WorkOutboxRequeue = "work.outbox.requeue";
+    /// <summary>
     /// Y-A1 (AI-D12, AI-D32, DALGA_PLANI_v2 A.4 (1)): may use the READ tool <c>decisions.lookup.v1</c> over the decision
     /// index in addition to <see cref="AiPanelUse"/>. AI-D36 recommends it for every user role (consistent with ROL-D16);
     /// registered company-wide only, not critical, and no seeded role holds it: applying the grant is a human gate.
@@ -2262,6 +2268,7 @@ public static class ErpPermissions
             WorkAssistantMemoryOversee,
             WorkApprovalsEscalate,
             WorkDelegationsManage,
+            WorkOutboxRequeue,
             ReportingExport,
             ReportingAuditorPackageExport,
             ReportingIntercompanyRead,
@@ -2603,6 +2610,7 @@ public static class ErpPermissions
             WorkAssistantMemoryOversee,
             WorkApprovalsEscalate,
             WorkDelegationsManage,
+            WorkOutboxRequeue,
             ReportingExport,
             ReportingAuditorPackageExport,
             ReportingIntercompanyRead,
