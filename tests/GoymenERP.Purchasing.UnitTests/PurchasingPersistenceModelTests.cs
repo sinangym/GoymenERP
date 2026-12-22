@@ -265,7 +265,7 @@ public sealed class PurchasingPersistenceModelTests
             Assert.Equal(ShellCapabilityContextRequirement.SingleCompany, declaration.ContextRequirement));
         // ALS-D133 adds purchasing.unordered-service-control.decide and the registered unordered commercial review decide;
         // both are names only (company-wide, not Critical, never automatically granted).
-        Assert.Equal(21, PurchasingPermissionManifestV1.Names.Count);
+        Assert.Equal(24, PurchasingPermissionManifestV1.Names.Count);
         Assert.Contains(PurchasingPermissionManifestV1.UnorderedServiceControlDecide, PurchasingPermissionManifestV1.Names);
         Assert.Contains(PurchasingPermissionManifestV1.UnorderedCommercialReviewDecide, PurchasingPermissionManifestV1.Names);
         // ALC-S3 (ALS-D83/D85): the release name measures the link drop and the drop-and-cancel / drop-and-close commands; no shell
@@ -275,6 +275,8 @@ public sealed class PurchasingPersistenceModelTests
             declaration.RequiredPermissions.Contains(PurchasingPermissionManifestV1.FutureAllocationRelease));
         // ALC-S5 (B-19): supplier return creation is a child control; cost exception uses orders.approve.
         Assert.Contains("purchasing.supplier-returns.record", PurchasingPermissionManifestV1.Names);
+        foreach (var verb in new[] { "prepare", "approve", "finalize" })
+            Assert.Contains("purchasing.supplier-return-invoices." + verb, PurchasingPermissionManifestV1.Names);
         Assert.Equal([PurchasingPermissionManifestV1.OrdersRead, PurchasingPermissionManifestV1.SupplierReturnsRecord],
             byId[PurchasingShellCapabilityProvider.SupplierReturnCapabilityId].RequiredPermissions);
         // WP8: a standalone approval-purpose screen does not grant order browsing or prices.

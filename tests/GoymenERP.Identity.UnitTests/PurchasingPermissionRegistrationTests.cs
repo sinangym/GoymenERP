@@ -36,6 +36,9 @@ public sealed class PurchasingPermissionRegistrationTests
         ErpPermissions.PurchasingGoodsReceiptsApproveVariance,
         ErpPermissions.PurchasingFutureAllocationRelease,
         ErpPermissions.PurchasingSupplierReturnsRecord,
+        ErpPermissions.PurchasingSupplierReturnInvoicesPrepare,
+        ErpPermissions.PurchasingSupplierReturnInvoicesApprove,
+        ErpPermissions.PurchasingSupplierReturnInvoicesFinalize,
     };
 
     [Fact]
@@ -53,6 +56,9 @@ public sealed class PurchasingPermissionRegistrationTests
         Assert.Equal("purchasing.goods-receipts.approve-variance", ErpPermissions.PurchasingGoodsReceiptsApproveVariance);
         Assert.Equal("purchasing.future-allocation.release", ErpPermissions.PurchasingFutureAllocationRelease);
         Assert.Equal("purchasing.supplier-returns.record", ErpPermissions.PurchasingSupplierReturnsRecord);
+        Assert.Equal("purchasing.supplier-return-invoices.prepare", ErpPermissions.PurchasingSupplierReturnInvoicesPrepare);
+        Assert.Equal("purchasing.supplier-return-invoices.approve", ErpPermissions.PurchasingSupplierReturnInvoicesApprove);
+        Assert.Equal("purchasing.supplier-return-invoices.finalize", ErpPermissions.PurchasingSupplierReturnInvoicesFinalize);
     }
 
     [Theory]

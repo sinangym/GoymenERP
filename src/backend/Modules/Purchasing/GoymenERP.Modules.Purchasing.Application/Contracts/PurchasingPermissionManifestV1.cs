@@ -125,5 +125,6 @@ public static class PurchasingPermissionManifestV1
             OrdersRevise, OrdersClose, GoodsReceiptsApproveVariance, GoodsReceiptsApproveOverdelivery, FutureAllocationRelease,
             SupplierReturnsRecord, UnorderedCommercialReviewDecide, UnorderedServiceControlDecide, PurchaseIncomingInvoicePermissionNamesV1.Read, PurchaseIncomingInvoicePermissionNamesV1.Import,
             PurchaseIncomingInvoicePermissionNamesV1.Match, PurchaseIncomingInvoicePermissionNamesV1.ApproveVariance,
-            PurchaseIncomingInvoicePermissionNamesV1.Finalize];
+            PurchaseIncomingInvoicePermissionNamesV1.Finalize, PurchaseSupplierReturnInvoicePermissionNamesV1.Prepare,
+            PurchaseSupplierReturnInvoicePermissionNamesV1.Approve, PurchaseSupplierReturnInvoicePermissionNamesV1.Finalize];
 }

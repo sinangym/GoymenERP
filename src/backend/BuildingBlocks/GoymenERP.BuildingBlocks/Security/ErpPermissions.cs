@@ -1462,6 +1462,19 @@ public static class ErpPermissions
     public const string PurchasingInvoicesFinalize = "purchasing.invoices.finalize";
 
     /// <summary>
+    /// AG-080 (Q-20261222-06): the supplier return invoice — prepare (open, calculate again, cancel), approve, and finalise with the
+    /// official document. Three apart names; none confers another and the preparer never approves its own document. Registered, not
+    /// granted: no role, seed or user receives them here; any real grant stays a human gate. Company-wide only. Not Critical.
+    /// </summary>
+    public const string PurchasingSupplierReturnInvoicesPrepare = "purchasing.supplier-return-invoices.prepare";
+
+    /// <inheritdoc cref="PurchasingSupplierReturnInvoicesPrepare"/>
+    public const string PurchasingSupplierReturnInvoicesApprove = "purchasing.supplier-return-invoices.approve";
+
+    /// <inheritdoc cref="PurchasingSupplierReturnInvoicesPrepare"/>
+    public const string PurchasingSupplierReturnInvoicesFinalize = "purchasing.supplier-return-invoices.finalize";
+
+    /// <summary>
     /// ACC-V0a: the Accounting owner's names (AccountingPermissionManifestV1), the backend owners' technical mapping
     /// (Business #254 5654539215) recorded and confirmed by the coordinator (#66 5743488059). Each read is its own
     /// narrow name and writing is apart from reading (Sinan #66 5738113623 §4); approving a period opening is for a
@@ -2096,6 +2109,9 @@ public static class ErpPermissions
             PurchasingGoodsReceiptsApproveOverdelivery,
             PurchasingFutureAllocationRelease,
             PurchasingSupplierReturnsRecord,
+            PurchasingSupplierReturnInvoicesPrepare,
+            PurchasingSupplierReturnInvoicesApprove,
+            PurchasingSupplierReturnInvoicesFinalize,
             PurchasingInvoicesRead,
             PurchasingInvoicesImport,
             PurchasingInvoicesMatch,
@@ -2441,6 +2457,9 @@ public static class ErpPermissions
             PurchasingGoodsReceiptsApproveOverdelivery,
             PurchasingFutureAllocationRelease,
             PurchasingSupplierReturnsRecord,
+            PurchasingSupplierReturnInvoicesPrepare,
+            PurchasingSupplierReturnInvoicesApprove,
+            PurchasingSupplierReturnInvoicesFinalize,
             PurchasingInvoicesRead,
             PurchasingInvoicesImport,
             PurchasingInvoicesMatch,
