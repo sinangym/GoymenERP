@@ -312,7 +312,7 @@ public sealed class SalesDispatchReadService(
                 : SalesInvoiceService.CandidateKeyFacts(share, orderFacts[share.SalesOrderId]);
             var key = new SalesInvoiceGroupKeyView(scope.CompanyId, order.PartyId, order.CompanyAccountId, order.CurrencyId,
                 InvoiceRate(rates, order.CurrencyId, shipmentDate), facts.DueDates.Count == 0 ? null : facts.DueDates[0].DueDate,
-                facts.InvoiceType);
+                facts.InvoiceType, facts.DueDates.Count > 1 ? facts.DueDates.Count : null);
             DateOnly? usdDay = order.CurrencyId == SettingsCurrencyIdentitiesV1.UnitedStatesDollar ? shipmentDate : null;
             var view = new SalesInvoiceCandidateShareView(share.DispatchNoteId, share.SystemNumber, share.EDispatchNumber,
                 share.ApprovedAtUtc, share.NoteLineNo, share.ShipmentId, share.ShippedAtUtc, shipmentDate, order.OrderId, order.DocumentNo,

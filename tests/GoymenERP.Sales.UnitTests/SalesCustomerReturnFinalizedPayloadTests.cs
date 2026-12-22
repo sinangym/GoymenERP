@@ -9,7 +9,7 @@ namespace GoymenERP.Sales.UnitTests;
 /// <summary>The additive <c>lines</c> and <c>drift</c> fields of the <c>sales.return-invoice.finalized.v1</c> payload.</summary>
 public sealed class SalesCustomerReturnFinalizedPayloadTests
 {
-    private static readonly string[] LineFields = ["lineNo", "itemType", "buyerSituation", "vatPercent", "net", "vat", "withholding", "lineTotal", "drift",
+    private static readonly string[] LineFields = ["lineNo", "itemType", "buyerSituation", "exemptionCode", "vatPercent", "net", "vat", "withholding", "lineTotal", "drift",
         "functionalNet", "functionalVat", "functionalWithholding", "functionalLineTotal", "functionalDrift"];
 
     private static readonly Guid ReturnId = Guid.Parse("acacacac-acac-4cac-8cac-acacacacacac");
@@ -68,7 +68,7 @@ public sealed class SalesCustomerReturnFinalizedPayloadTests
     public void A_scrap_line_and_a_normal_line_of_one_return_keep_their_own_kind_from_the_original_invoice()
     {
         var invoice = TlInvoice(
-            new StoredLine(1m, 100.00m, 20.00m, 0m, NetUnitPrice: 100m, ItemType: "Scrap"),
+            new StoredLine(1m, 100.00m, 20.00m, 0m, NetUnitPrice: 100m, ItemType: "Scrap", ExemptionCode: "SENTETIK-301"),
             new StoredLine(1m, 50.00m, 10.00m, 0m, NetUnitPrice: 50m, ShipmentId: ShipmentOf(1)));
         SalesCustomerReturnLineInput[] returned = [new(LineId(1), 1m), new(LineId(2), 1m)];
 
@@ -78,6 +78,8 @@ public sealed class SalesCustomerReturnFinalizedPayloadTests
         Assert.Equal(["Scrap", "Steel"], lines.Select(line => line.GetProperty("itemType").GetString()));
         Assert.All(lines, line => Assert.Equal("Normal", line.GetProperty("buyerSituation").GetString()));
         Assert.All(unknown, line => Assert.Equal(JsonValueKind.Null, line.GetProperty("itemType").ValueKind));
+        Assert.Equal(["SENTETIK-301", null], lines.Select(line => line.GetProperty("exemptionCode").GetString()));
+        Assert.All(unknown, line => Assert.Equal(JsonValueKind.Null, line.GetProperty("exemptionCode").ValueKind));
     }
 
     [Fact]

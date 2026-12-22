@@ -94,6 +94,18 @@ public sealed class LoadingInstructionLine
         ShippedQuantity = next;
     }
 
+    /// <summary>AG-081: gives back one whole cancelled shipment share.</summary>
+    internal void RemoveShipped(Quantity cancelled)
+    {
+        var next = ShippedQuantity.Subtract(cancelled);
+        if (DeliveredQuantity.IsGreaterThan(next))
+        {
+            throw new LogisticsRuleException(LogisticsRuleCodes.ShipmentCancelDelivered, "Teslimi kaydedilmiş sevk iptal edilemez.");
+        }
+
+        ShippedQuantity = next;
+    }
+
     internal void AddDelivered(Quantity delivered)
     {
         var next = DeliveredQuantity.Add(delivered);

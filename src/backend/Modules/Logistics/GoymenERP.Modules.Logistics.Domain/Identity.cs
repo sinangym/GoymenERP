@@ -50,6 +50,15 @@ public static class LogisticsRuleCodes
     public const string LoadExceedsInstructed = "logistics_load_exceeds_instructed";
     public const string ShipmentExceedsLoaded = "logistics_shipment_exceeds_loaded";
     public const string ShipmentNotFound = "logistics_shipment_not_found";
+    // AG-081: full cancellation of an uninvoiced definite shipment.
+    public const string ShipmentCancelNotSupported = "logistics_shipment_cancel_not_supported";
+    public const string ShipmentCancelDelivered = "logistics_shipment_cancel_delivered";
+    public const string ShipmentCancelDispatchNoteActive = "logistics_shipment_cancel_dispatch_note_active";
+    public const string ShipmentCancelNotPending = "logistics_shipment_cancel_not_pending";
+    public const string ShipmentCancelOwnDecision = "logistics_shipment_cancel_own_decision";
+    public const string ShipmentCancelReturnNotVerified = "logistics_shipment_cancel_return_not_verified";
+    public const string ShipmentCancelOfficialDocumentRequired = "logistics_shipment_cancel_official_document_required";
+
     public const string ShipmentOfAnotherLine = "logistics_shipment_of_another_line";
     public const string DeliveryExceedsShipment = "logistics_delivery_exceeds_shipment";
     public const string UnitMismatch = "logistics_unit_mismatch";

@@ -59,7 +59,7 @@ namespace GoymenERP.Modules.Logistics.Infrastructure.Persistence.Migrations
                     OR EXISTS (SELECT 1 FROM [logistics].[DispatchNoteLines] WHERE [PieceCount] IS NOT NULL)
                     OR EXISTS (SELECT 1 FROM [logistics].[CustomerReturns] WHERE [PieceCount] IS NOT NULL)
                 BEGIN
-                    THROW 52633, 'Kilogram line piece counts exist; AddKilogramLineShipmentPieceCount is not rolled back (forward fix).', 1;
+                    THROW 52650, 'Kilogram line piece counts exist; AddKilogramLineShipmentPieceCount is not rolled back (forward fix).', 1;
                 END;
                 """);
 

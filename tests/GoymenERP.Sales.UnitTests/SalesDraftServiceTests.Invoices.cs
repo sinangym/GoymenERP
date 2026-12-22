@@ -367,6 +367,7 @@ public sealed partial class SalesDraftServiceTests
             Metadata("k-ag062"));
         // The candidate shows the same due date the invoice is created with (one calculator).
         Assert.Equal(Assert.Single(created.Invoice.Instalments).DueDate, group.Key.DueDate);
+        Assert.Null(group.Key.InstallmentCount);
 
         Assert.Empty((await invoicing.Candidates().GetInvoiceCandidatesAsync(new SalesInvoiceCandidateQuery(Account))).Groups);
         var again = await Assert.ThrowsAsync<SalesDraftServiceException>(() =>

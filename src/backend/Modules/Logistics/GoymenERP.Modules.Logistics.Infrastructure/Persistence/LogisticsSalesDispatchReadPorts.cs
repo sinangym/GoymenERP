@@ -106,7 +106,9 @@ internal sealed class LogisticsSalesDispatchReadPorts(LogisticsDbContext dbConte
                 ? DispatchNoteNumber.Of(series, sequence).Text
                 : null;
             if (noteLines.Length == 0 || !Enum.IsDefined(noteState)
-                || noteLines.Any(candidate => candidate.ShipmentKind != (int)LoadingShareKind.Shipped || candidate.ShippedAtUtc is null
+                || noteLines.Any(candidate => candidate.ShipmentKind != (int)LoadingShareKind.Shipped
+                        && !(candidate.ShipmentKind == (int)LoadingShareKind.ShipmentCancelled && noteState == SalesDispatchNoteStateV1.Cancelled)
+                    || candidate.ShippedAtUtc is null
                     || candidate.line.Quantity <= 0m)
                 || noteState == SalesDispatchNoteStateV1.Approved && (number is null || row.note.ApprovedAtUtc is null))
             {

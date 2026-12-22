@@ -161,6 +161,7 @@ function Detail({ company, binding, shell, id }: { readonly company: string; rea
   const commands = useCommands(binding, shell, () => { setError(null); setKg(''); setFirst(''); setSecond(''); setReason(''); void query.refetch() })
   const [loadUses, setLoadUses] = useState<readonly PlanExcessUse[]>([])
   const [shipUses, setShipUses] = useState<Readonly<Record<string, readonly PlanExcessUse[]>>>({})
+  const [pieces, setPieces] = useState<Readonly<Record<string, string>>>({})
   const [extraUses, setExtraUses] = useState<Readonly<Record<string, readonly SubcontractAdditionalAllocationUse[]>>>({})
   const query = useQuery({ queryKey: [binding, shell.routeEntryGeneration, 'subcontract-detail', id], retry: false, queryFn: async ({ signal }) => {
     const fence = boundary.capture(); const result = await fetchSubcontractInstruction(company, id, signal); if (result.type === 'http') boundary.report(result.status, fence); return result
@@ -178,11 +179,14 @@ function Detail({ company, binding, shell, id }: { readonly company: string; rea
     const date = occurred === '' ? null : new Date(occurred); if (date === null || !Number.isFinite(date.getTime())) { setError(T.invalid); return }
     const loaded = view.lines.filter(item => item.loadedKg !== '0' && item.shippedKg === '0')
     if (loaded.length === 0 || loaded.some(item => item.labelVersion === null || item.allocationVersion === null)) { setError(T.sourceMissing); return }
+    const piecesOf = (lineId: string) => Number((pieces[lineId] ?? '').trim())
+    if (loaded.some(item => item.labelPieces !== undefined && !(/^[1-9]\d*$/.test((pieces[item.lineId] ?? '').trim()) && piecesOf(item.lineId) <= item.labelPieces))) { setError(T.piecesRequired); return }
     if (loaded.some(item => planExcessUsePayload(shipUses[item.lineId] ?? []) === null)) { setError(PLAN_EXCESS_TEXT.invalidUse); return }
     if (loaded.some(item => additionalAllocationPayload(extraUses[item.lineId] ?? [], item) === null)) { setError(PLAN_EXCESS_TEXT.invalidUse); return }
     send(`${PATH}/${id}/ship`, 'subcontract', { expectedVersion: view.version, occurredAtUtc: date.toISOString(), lines: loaded.map(item => ({ lineId: item.lineId,
       shipmentId: crypto.randomUUID(), movementId: crypto.randomUUID(), expectedAllocationVersion: item.allocationVersion, expectedLabelVersion: item.labelVersion,
       salesOrderId: item.source.salesOrderId, salesOrderLineId: item.source.salesOrderLineId, manufacturingOrderId: item.source.manufacturingOrderId, outputFactId: item.source.outputFactId, labelId: item.source.labelId,
+      ...(item.labelPieces === undefined ? {} : { pieceCount: piecesOf(item.lineId) }),
       ...planExcessUsePayload(shipUses[item.lineId] ?? []), ...additionalAllocationPayload(extraUses[item.lineId] ?? [], item) })) })
   }
   return <>{commands.notice}{error === null ? null : <p role="alert">{error}</p>}<Button type="button" disabled={commands.frozen} onClick={() => void query.refetch()}>{T.refresh}</Button>
@@ -213,6 +217,8 @@ function Detail({ company, binding, shell, id }: { readonly company: string; rea
       {view.status === 'Issued' && view.weighing !== null && view.lines.every(item => item.shippedKg === '0') && hasCapability(shell, CAP.ship) ? <fieldset disabled={frozen}>
         <legend>{T.ship}</legend>{view.lines.filter(item => item.loadedKg !== '0').map(item => <div key={item.lineId}><PlanExcessUseEditor instructionId={id} lineId={item.lineId} purpose="ship" value={shipUses[item.lineId] ?? []}
           onChange={value => setShipUses(previous => ({ ...previous, [item.lineId]: value }))} disabled={frozen} />
+          {item.labelPieces === undefined ? null : <Field label={T.shipPieces(item.source.labelCode, item.labelPieces)}>{control => <input {...control} inputMode="numeric" value={pieces[item.lineId] ?? ''}
+            onChange={event => { const value = event.currentTarget.value; setPieces(previous => ({ ...previous, [item.lineId]: value })) }} />}</Field>}
           <AdditionalAllocationEditor line={item} value={extraUses[item.lineId] ?? []} onChange={value => setExtraUses(previous => ({ ...previous, [item.lineId]: value }))} disabled={frozen} /></div>)}
         <Field label={T.occurred}>{control => <input {...control} type="datetime-local" step="1" value={occurred} onChange={event => setOccurred(event.currentTarget.value)} />}</Field><Button type="button" onClick={ship}>{T.ship}</Button></fieldset> : null}
       {view.corrections.length === 0 ? null : <><h2>{T.history}</h2><ul>{view.corrections.map(item => <li key={item.correctionId}>{T.original}: {item.previousNetKg} · {T.corrected}: {item.netKg} · {item.reason} · {item.correctedAtUtc}</li>)}</ul></>}

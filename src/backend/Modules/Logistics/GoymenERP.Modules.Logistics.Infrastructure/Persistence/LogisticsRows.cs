@@ -75,6 +75,9 @@ internal sealed class LoadingShareRow : ILogisticsTenantRow
     public int? PieceCount { get; set; }
 
     public int? Measurement { get; set; }
+
+    /// <summary>AG-081: the share count at the moment a cancelled shipment was cancelled; null on every other share.</summary>
+    public int? CancelledSharesBefore { get; set; }
     public Guid? SourceShipmentId { get; set; }
     public DateTimeOffset RecordedAtUtc { get; set; }
 

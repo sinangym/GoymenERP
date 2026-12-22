@@ -173,6 +173,17 @@ describe('S-08 Faturaya Hazır', () => {
     expect(fetch.calls[0].url).toMatch(/\/sales\/invoice-candidates$/)
   })
 
+  it('calls the shown due date the first instalment when the plan has more than one', async () => {
+    const [first, ...rest] = candidatesResponse.groups
+    const planned = { ...candidatesResponse, groups: [{ ...first, dueDateMissing: false,
+      key: { ...first.key, dueDate: '2027-01-15', installmentCount: 3 } }, ...rest] }
+    installPoolFetch((call) => (call.url.includes('/sales/invoice-candidates') ? json(planned) : notFound(call)), BOTH)
+    renderPool('/satis/faturaya-hazir')
+    const group = await screen.findByRole('region', { name: T.candidates.group(1) })
+    expect(within(group).getByText(T.candidates.firstInstallment(3))).toBeTruthy()
+    expect(within(group).queryByText(T.candidates.dueDate)).toBeNull()
+  })
+
   it('narrows to one customer on the server and back to all', async () => {
     const user = userEvent.setup()
     const fetch = installPoolFetch((call) => (call.url.includes('/sales/invoice-candidates') ? json(candidatesResponse) : notFound(call)), BOTH)

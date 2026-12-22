@@ -170,7 +170,10 @@ public sealed record SalesInvoiceGroupKeyView(
     Guid CurrencyId,
     SalesInvoiceGroupRateView ExchangeRate,
     DateOnly? DueDate,
-    string? InvoiceType);
+    string? InvoiceType,
+    // More than one instalment in the due plan: DueDate is then the first one. Omitted otherwise.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    int? InstallmentCount = null);
 
 /// <summary>One unit's total of a group's shipped quantities (units are never added together; Ö2 text) with the order unit's code.</summary>
 public sealed record SalesInvoiceQuantityTotalView(Guid UnitId, string UnitCode, string Quantity);

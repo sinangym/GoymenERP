@@ -387,7 +387,7 @@ function CandidateGroup({
         </dd>
         <dt>{T.exchangeRate}</dt>
         <dd>{rateText(group.key.exchangeRate)}</dd>
-        <dt>{T.dueDate}</dt>
+        <dt>{group.key.installmentCount === undefined ? T.dueDate : T.firstInstallment(group.key.installmentCount)}</dt>
         <dd>{group.key.dueDate === null ? T.sourceMissing : formatBusinessDate(group.key.dueDate)}</dd>
         <dt>{T.invoiceType}</dt>
         <dd>{group.key.invoiceType ?? T.sourceMissing}</dd>

@@ -49,6 +49,8 @@ public sealed partial class LogisticsDbContext(DbContextOptions<LogisticsDbConte
 
     internal DbSet<DispatchNoteSeriesRow> DispatchNoteSeries => Set<DispatchNoteSeriesRow>();
 
+    internal DbSet<ShipmentCancellationRow> ShipmentCancellations => Set<ShipmentCancellationRow>();
+
     internal DbSet<CustomerReturnRow> CustomerReturns => Set<CustomerReturnRow>();
 
     internal DbSet<CustomerReturnAttemptRow> CustomerReturnAttempts => Set<CustomerReturnAttemptRow>();
@@ -87,6 +89,7 @@ public sealed partial class LogisticsDbContext(DbContextOptions<LogisticsDbConte
         ConfigureUnloadWeighings(modelBuilder);
         ConfigureDispatchNotes(modelBuilder);
         ConfigureCustomerReturns(modelBuilder);
+        ConfigureShipmentCancellations(modelBuilder);
         ConfigureTransferOutgoingDocuments(modelBuilder);
         ConfigureTransferDepartures(modelBuilder);
         ConfigureWeighingDifferences(modelBuilder);
@@ -181,10 +184,15 @@ public sealed partial class LogisticsDbContext(DbContextOptions<LogisticsDbConte
     }
 
     /// <summary>AK-4 (KLN-D119): a piece line's load / shipment physical kg is positive; a delivery never carries one.</summary>
-    internal const string ShareQuantityKgCheck = "[QuantityKg] IS NULL OR ([QuantityKg] > 0 AND [Kind] IN (1, 2))";
+    internal const string ShareQuantityKgCheck = "[QuantityKg] IS NULL OR ([QuantityKg] > 0 AND [Kind] IN (1, 2, 4))";
+
+    /// <summary>AG-081: only a cancelled shipment share says when it was cancelled, and never before its own position.</summary>
+    internal const string ShareCancelledCheck =
+        "([Kind] = 4 AND [CancelledSharesBefore] IS NOT NULL AND [CancelledSharesBefore] >= [ShareNo]) "
+        + "OR ([Kind] <> 4 AND [CancelledSharesBefore] IS NULL)";
 
     /// <summary>KIM-D66: pieces only on a kg line's shipment share (a piece line's quantity is already the pieces).</summary>
-    internal const string SharePieceCountCheck = "[PieceCount] IS NULL OR ([PieceCount] > 0 AND [Kind] = 2 AND [QuantityKg] IS NULL)";
+    internal const string SharePieceCountCheck = "[PieceCount] IS NULL OR ([PieceCount] > 0 AND [Kind] IN (2, 4) AND [QuantityKg] IS NULL)";
 
     /// <summary>KIM-D66: a dispatch note line's or a customer return's copied pieces are positive when present.</summary>
     internal const string CopiedPieceCountCheck = "[PieceCount] IS NULL OR [PieceCount] > 0";
@@ -204,7 +212,9 @@ public sealed partial class LogisticsDbContext(DbContextOptions<LogisticsDbConte
             table.HasCheckConstraint("CK_LoadingShares_Kind",
                 "([Kind] = 1 AND [Measurement] IN (1, 2) AND [SourceShipmentId] IS NULL) "
                 + "OR ([Kind] = 2 AND [Measurement] IS NULL AND [SourceShipmentId] IS NULL) "
-                + $"OR ([Kind] = 3 AND [Measurement] IS NULL AND [SourceShipmentId] IS NOT NULL AND [SourceShipmentId] <> {EmptyGuid})");
+                + $"OR ([Kind] = 3 AND [Measurement] IS NULL AND [SourceShipmentId] IS NOT NULL AND [SourceShipmentId] <> {EmptyGuid}) "
+                + "OR ([Kind] = 4 AND [Measurement] IS NULL AND [SourceShipmentId] IS NULL)");
+            table.HasCheckConstraint("CK_LoadingShares_Cancelled", ShareCancelledCheck);
             table.HasCheckConstraint("CK_LoadingShares_RecordedBy", ShareRecordedByCheck);
             // AK-4 (KLN-D119): a piece line's load / shipment carries positive physical kg; a delivery never does.
             table.HasCheckConstraint("CK_LoadingShares_QuantityKg", ShareQuantityKgCheck);
@@ -405,6 +415,49 @@ public sealed partial class LogisticsDbContext(DbContextOptions<LogisticsDbConte
         series.Property(x => x.LastSequenceNo).IsConcurrencyToken();
         series.HasOne<OrganizationCompanyReference>().WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.Restrict);
         series.HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);
+    }
+
+    internal const string ShipmentCancellationStateCheck =
+        "([Status] = 1 AND [DecidedBy] IS NULL AND [DecidedAtUtc] IS NULL AND [InventoryMovementId] IS NULL AND [ReturnVerifiedOn] IS NULL) "
+        + "OR ([Status] = 2 AND [DecidedBy] IS NOT NULL AND [DecidedAtUtc] IS NOT NULL AND [InventoryMovementId] IS NOT NULL "
+        + "AND [ReturnVerifiedOn] IS NOT NULL AND [ReturnReference] IS NOT NULL) "
+        + "OR ([Status] = 3 AND [DecidedBy] IS NOT NULL AND [DecidedAtUtc] IS NOT NULL AND [InventoryMovementId] IS NULL)";
+
+    /// <summary>AG-081: nobody decides their own request (ordinal comparison).</summary>
+    internal const string ShipmentCancellationDeciderCheck =
+        "[DecidedBy] IS NULL OR [DecidedBy] COLLATE Latin1_General_100_BIN2 <> [RequestedBy] COLLATE Latin1_General_100_BIN2";
+
+    private void ConfigureShipmentCancellations(ModelBuilder modelBuilder)
+    {
+        var item = modelBuilder.Entity<ShipmentCancellationRow>();
+        item.ToTable("ShipmentCancellations", Schema, table =>
+        {
+            table.HasCheckConstraint("CK_ShipmentCancellations_Identity",
+                $"[CancellationId] <> {EmptyGuid} AND [InstructionId] <> {EmptyGuid} AND [ShipmentId] <> {EmptyGuid} "
+                + "AND LEN([Reason]) > 0 AND LEN([RequestedBy]) > 0 AND [Version] >= 1");
+            table.HasCheckConstraint("CK_ShipmentCancellations_State", ShipmentCancellationStateCheck);
+            table.HasCheckConstraint("CK_ShipmentCancellations_Decider", ShipmentCancellationDeciderCheck);
+            table.HasCheckConstraint("CK_ShipmentCancellations_Document",
+                "([OfficialDocumentNumber] IS NULL AND [OfficialDocumentIssuedOn] IS NULL) "
+                + "OR ([OfficialDocumentNumber] IS NOT NULL AND [OfficialDocumentIssuedOn] IS NOT NULL)");
+        });
+        item.HasKey(x => new { x.CompanyId, x.CancellationId });
+        item.Property(x => x.Version).IsConcurrencyToken();
+        item.Property(x => x.RowVersion).IsRowVersion();
+        item.Property(x => x.Reason).HasMaxLength(500).IsRequired();
+        item.Property(x => x.RequestedBy).HasMaxLength(128).IsRequired();
+        item.Property(x => x.DecidedBy).HasMaxLength(128);
+        item.Property(x => x.DecisionNote).HasMaxLength(500);
+        item.Property(x => x.ReturnReference).HasMaxLength(128);
+        item.Property(x => x.OfficialDocumentNumber).HasMaxLength(128);
+        // One open or approved cancellation per shipment; a rejected one does not block a new request.
+        item.HasIndex(x => new { x.CompanyId, x.ShipmentId }).IsUnique().HasFilter("[Status] <> 3")
+            .HasDatabaseName("UX_ShipmentCancellations_Shipment");
+        item.HasOne<LoadingInstructionRow>().WithMany()
+            .HasForeignKey(x => new { x.CompanyId, x.InstructionId })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+        item.HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);
     }
 
     private void ConfigureCustomerReturns(ModelBuilder modelBuilder)

@@ -102,6 +102,17 @@ public sealed class InventoryDefiniteShipmentReversalParticipant : IInventoryDef
         // The time is the host's, not the caller's content: a retry of the same cancellation replays its first result.
         var payloadHash = Hash(JsonSerializer.Serialize(
             new { request.CompanyId, request.ShipmentId, request.CancellationId, request.MovementId }, Json));
+        // Two cancellations of one shipment queue here, before either reads anything: the company guard below is read and then
+        // updated, so two Serializable callers that both pass it would deadlock instead of answering.
+        await SerializeShipmentAsync(request.ShipmentId, cancellationToken);
+
+        // Lock first, then read the key: a concurrent attempt with the same key waits here and replays the first result.
+        try { await store.LockPhysicalValidationAsync(cancellationToken); }
+        catch (InventoryStoreException exception) when (exception.Code == InventoryStoreCodes.ConcurrentChange)
+        {
+            throw Refused(409, Codes.ConcurrentChange, exception);
+        }
+
         var existing = await context.Commands.AsNoTracking().SingleOrDefaultAsync(row =>
             row.CommandName == Outbox.SourceOperation && row.IdempotencyKeyHash == keyHash, cancellationToken);
         if (existing is not null)
@@ -115,12 +126,6 @@ public sealed class InventoryDefiniteShipmentReversalParticipant : IInventoryDef
             var replay = JsonSerializer.Deserialize<InventoryDefiniteShipmentReversalResultV1>(existing.ResultJson, Json)
                 ?? throw Refused(503, Codes.Unavailable);
             return replay with { IsReplay = true, OriginalCorrelationId = existing.CorrelationId };
-        }
-
-        try { await store.LockPhysicalValidationAsync(cancellationToken); }
-        catch (InventoryStoreException exception) when (exception.Code == InventoryStoreCodes.ConcurrentChange)
-        {
-            throw Refused(409, Codes.ConcurrentChange, exception);
         }
 
         // The shipment's own stored answer names the movement and the allocation; nothing is taken from the caller.
@@ -161,6 +166,13 @@ public sealed class InventoryDefiniteShipmentReversalParticipant : IInventoryDef
             || row.CustodianKind != line.CustodianKind || row.CustodianId != line.CustodianId || row.LocationId != line.LocationId))
         {
             throw Refused(409, Codes.StockMoved);
+        }
+
+        // The goods come back into the block state they left from. When the rest of the label was blocked (or released)
+        // since, adding to the old state would make quality-blocked goods partly free.
+        if (balances.Any(row => row.Block != line.Block))
+        {
+            throw Refused(409, Codes.LabelBlocked);
         }
 
         var quantity = Kilograms.Positive(line.QuantityKg);
@@ -297,6 +309,23 @@ public sealed class InventoryDefiniteShipmentReversalParticipant : IInventoryDef
         }
 
         return result;
+    }
+
+    private async Task SerializeShipmentAsync(Guid shipmentId, CancellationToken cancellationToken)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "DECLARE @result int; EXEC @result = sp_getapplock @Resource = @resource, @LockMode = N'Exclusive', "
+            + "@LockOwner = N'Transaction', @LockTimeout = 30000; SELECT @result;";
+        var resource = command.CreateParameter();
+        resource.ParameterName = "@resource";
+        resource.Value = $"goymen:inventory:shipment-reversal:{companyId:N}:{shipmentId:N}";
+        command.Parameters.Add(resource);
+        command.CommandTimeout = 35;
+        if (await command.ExecuteScalarAsync(cancellationToken) is not int result || result < 0)
+        {
+            throw Refused(409, Codes.ConcurrentChange);
+        }
     }
 
     /// <summary>

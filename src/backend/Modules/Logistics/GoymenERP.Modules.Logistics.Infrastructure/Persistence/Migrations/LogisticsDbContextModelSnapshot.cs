@@ -849,6 +849,9 @@ namespace GoymenERP.Modules.Logistics.Infrastructure.Persistence.Migrations
                     b.Property<int>("ShareNo")
                         .HasColumnType("int");
 
+                    b.Property<int?>("CancelledSharesBefore")
+                        .HasColumnType("int");
+
                     b.Property<int>("Kind")
                         .HasColumnType("int");
 
@@ -895,15 +898,17 @@ namespace GoymenERP.Modules.Logistics.Infrastructure.Persistence.Migrations
 
                     b.ToTable("LoadingShares", "logistics", t =>
                         {
+                            t.HasCheckConstraint("CK_LoadingShares_Cancelled", "([Kind] = 4 AND [CancelledSharesBefore] IS NOT NULL AND [CancelledSharesBefore] >= [ShareNo]) OR ([Kind] <> 4 AND [CancelledSharesBefore] IS NULL)");
+
                             t.HasCheckConstraint("CK_LoadingShares_Identity", "[ShareId] <> '00000000-0000-0000-0000-000000000000' AND [LineId] <> '00000000-0000-0000-0000-000000000000'");
 
-                            t.HasCheckConstraint("CK_LoadingShares_Kind", "([Kind] = 1 AND [Measurement] IN (1, 2) AND [SourceShipmentId] IS NULL) OR ([Kind] = 2 AND [Measurement] IS NULL AND [SourceShipmentId] IS NULL) OR ([Kind] = 3 AND [Measurement] IS NULL AND [SourceShipmentId] IS NOT NULL AND [SourceShipmentId] <> '00000000-0000-0000-0000-000000000000')");
+                            t.HasCheckConstraint("CK_LoadingShares_Kind", "([Kind] = 1 AND [Measurement] IN (1, 2) AND [SourceShipmentId] IS NULL) OR ([Kind] = 2 AND [Measurement] IS NULL AND [SourceShipmentId] IS NULL) OR ([Kind] = 3 AND [Measurement] IS NULL AND [SourceShipmentId] IS NOT NULL AND [SourceShipmentId] <> '00000000-0000-0000-0000-000000000000') OR ([Kind] = 4 AND [Measurement] IS NULL AND [SourceShipmentId] IS NULL)");
 
-                            t.HasCheckConstraint("CK_LoadingShares_PieceCount", "[PieceCount] IS NULL OR ([PieceCount] > 0 AND [Kind] = 2 AND [QuantityKg] IS NULL)");
+                            t.HasCheckConstraint("CK_LoadingShares_PieceCount", "[PieceCount] IS NULL OR ([PieceCount] > 0 AND [Kind] IN (2, 4) AND [QuantityKg] IS NULL)");
 
                             t.HasCheckConstraint("CK_LoadingShares_Quantity", "[Quantity] > 0");
 
-                            t.HasCheckConstraint("CK_LoadingShares_QuantityKg", "[QuantityKg] IS NULL OR ([QuantityKg] > 0 AND [Kind] IN (1, 2))");
+                            t.HasCheckConstraint("CK_LoadingShares_QuantityKg", "[QuantityKg] IS NULL OR ([QuantityKg] > 0 AND [Kind] IN (1, 2, 4))");
 
                             t.HasCheckConstraint("CK_LoadingShares_RecordedBy", "[RecordedBy] IS NULL OR LEN([RecordedBy]) > 0");
 
@@ -1157,6 +1162,95 @@ namespace GoymenERP.Modules.Logistics.Infrastructure.Persistence.Migrations
                     b.ToTable("Companies", "organization", t =>
                         {
                             t.ExcludeFromMigrations();
+                        });
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Logistics.Infrastructure.Persistence.ShipmentCancellationRow", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CancellationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("DecidedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("DecidedBy")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("DecisionNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<Guid>("InstructionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("InventoryMovementId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateOnly?>("OfficialDocumentIssuedOn")
+                        .HasColumnType("date");
+
+                    b.Property<string>("OfficialDocumentNumber")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTimeOffset>("RequestedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("RequestedBy")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("ReturnReference")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<DateOnly?>("ReturnVerifiedOn")
+                        .HasColumnType("date");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<Guid>("ShipmentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("CompanyId", "CancellationId");
+
+                    b.HasIndex("CompanyId", "InstructionId");
+
+                    b.HasIndex("CompanyId", "ShipmentId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_ShipmentCancellations_Shipment")
+                        .HasFilter("[Status] <> 3");
+
+                    b.ToTable("ShipmentCancellations", "logistics", t =>
+                        {
+                            t.HasCheckConstraint("CK_ShipmentCancellations_Decider", "[DecidedBy] IS NULL OR [DecidedBy] COLLATE Latin1_General_100_BIN2 <> [RequestedBy] COLLATE Latin1_General_100_BIN2");
+
+                            t.HasCheckConstraint("CK_ShipmentCancellations_Document", "([OfficialDocumentNumber] IS NULL AND [OfficialDocumentIssuedOn] IS NULL) OR ([OfficialDocumentNumber] IS NOT NULL AND [OfficialDocumentIssuedOn] IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_ShipmentCancellations_Identity", "[CancellationId] <> '00000000-0000-0000-0000-000000000000' AND [InstructionId] <> '00000000-0000-0000-0000-000000000000' AND [ShipmentId] <> '00000000-0000-0000-0000-000000000000' AND LEN([Reason]) > 0 AND LEN([RequestedBy]) > 0 AND [Version] >= 1");
+
+                            t.HasCheckConstraint("CK_ShipmentCancellations_State", "([Status] = 1 AND [DecidedBy] IS NULL AND [DecidedAtUtc] IS NULL AND [InventoryMovementId] IS NULL AND [ReturnVerifiedOn] IS NULL) OR ([Status] = 2 AND [DecidedBy] IS NOT NULL AND [DecidedAtUtc] IS NOT NULL AND [InventoryMovementId] IS NOT NULL AND [ReturnVerifiedOn] IS NOT NULL AND [ReturnReference] IS NOT NULL) OR ([Status] = 3 AND [DecidedBy] IS NOT NULL AND [DecidedAtUtc] IS NOT NULL AND [InventoryMovementId] IS NULL)");
                         });
                 });
 
@@ -2130,6 +2224,16 @@ namespace GoymenERP.Modules.Logistics.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("CompanyId", "ExceptionId", "InstructionId", "LineId")
                         .HasPrincipalKey("CompanyId", "ExceptionId", "InstructionId", "LineId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Logistics.Infrastructure.Persistence.ShipmentCancellationRow", b =>
+                {
+                    b.HasOne("GoymenERP.Modules.Logistics.Infrastructure.Persistence.LoadingInstructionRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "InstructionId")
+                        .HasPrincipalKey("CompanyId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
