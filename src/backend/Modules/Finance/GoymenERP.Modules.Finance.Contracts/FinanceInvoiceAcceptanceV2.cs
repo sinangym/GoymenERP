@@ -183,4 +183,16 @@ public interface IFinanceCustomerReturnInstallmentReadPortV2
         FinanceContext context,
         FinanceCustomerReturnInstallmentQueryV2 query,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// AG-176.1: the economic day of the return document already accepted, so that a producer whose own record was lost
+    /// repeats the first acceptance unchanged. Same fence as the acceptance; writes nothing.
+    /// </summary>
+    Task<FinanceCustomerReturnAcceptedV2> ReadAcceptedAsync(
+        FinanceContext context,
+        Guid documentId,
+        CancellationToken cancellationToken);
 }
+
+/// <summary><paramref name="BusinessDate"/> is null when the document has no acceptance (or on a refusal).</summary>
+public sealed record FinanceCustomerReturnAcceptedV2(CommandOutcome Outcome, DateOnly? BusinessDate);

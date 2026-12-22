@@ -450,6 +450,37 @@ public sealed class FinanceInvoiceAcceptanceService(
             prefill.SelectionAllowed, prefill.Applied.Text, prefill.Advance.Text, []);
     }
 
+    /// <summary>AG-176.1: the accepted return's business date, fenced like the acceptance; nothing is written.</summary>
+    public async Task<FinanceCustomerReturnAcceptedV2> ReadAcceptedAsync(
+        FinanceContext context,
+        Guid documentId,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!SameContext(context))
+        {
+            return new FinanceCustomerReturnAcceptedV2(CommandOutcome.Denied, null);
+        }
+
+        if (documentId == Guid.Empty)
+        {
+            return new FinanceCustomerReturnAcceptedV2(CommandOutcome.ValidationFailed, null);
+        }
+
+        if (await FenceCoreAsync(context, FinanceInvoiceProducerV1.Sales, FinanceInvoiceAcceptanceKindV2.CustomerReturn,
+                documentId, cancellationToken) is { } fenced)
+        {
+            return new FinanceCustomerReturnAcceptedV2(fenced.Outcome, null);
+        }
+
+        var date = await dbContext.CustomerReturnCredits.AsNoTracking()
+            .Where(row => row.SourceKind == FinanceCustomerReturnCreditRules.SourceKind && row.DocumentId == documentId)
+            .Select(row => (DateOnly?)row.BusinessDate)
+            .SingleOrDefaultAsync(cancellationToken);
+        return new FinanceCustomerReturnAcceptedV2(CommandOutcome.Succeeded, date);
+    }
+
     /// <summary>The prefill question's shape: the same producer, kind, identity, version and amount rules as an acceptance.</summary>
     internal static IReadOnlyList<ValidationIssue> ValidateQuery(FinanceCustomerReturnInstallmentQueryV2 query)
     {

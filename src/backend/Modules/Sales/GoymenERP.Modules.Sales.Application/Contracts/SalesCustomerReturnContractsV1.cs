@@ -568,4 +568,14 @@ public interface ISalesCustomerReturnFinancePortV1
 
     Task<SalesCustomerReturnInstallmentAnswerV1> ReadInstallmentsAsync(SalesCustomerReturnInstallmentQueryV1 query,
         CancellationToken cancellationToken = default);
+
+    /// <summary>AG-176.1: the economic day Finance already holds for this return; null date = not accepted yet.</summary>
+    Task<SalesCustomerReturnFinanceAcceptedV1> ReadAcceptedAsync(SalesCustomerReturnFinanceAcceptedQueryV1 query,
+        CancellationToken cancellationToken = default);
 }
+
+public sealed record SalesCustomerReturnFinanceAcceptedQueryV1(Guid CompanyId, string ActorId, string CorrelationId,
+    string? CausationId, Guid CustomerReturnId);
+
+public sealed record SalesCustomerReturnFinanceAcceptedV1(SalesCustomerReturnFinanceOutcomeV1 Outcome, string? ReasonCode,
+    DateOnly? BusinessDate);
