@@ -48,6 +48,10 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
         Assert.Equal((12_150m, 0m, 150m), await weighed.LineAsync());
     }
 
+    /// <summary>
+    /// GEÇİCİ güvenli durma, kararın tamamı değil: SAT-D319 (4) eksik kg'ın "kantar farkı" girişiyle tamamlanıp satışın
+    /// geçmesini ister (SAT-D322/D342 ayrılmış stok dahil). Tamamlama girişi H diliminde.
+    /// </summary>
     [SqlServerFact]
     public async Task A_weighing_without_free_stock_stops_the_shipment_and_writes_nothing()
     {
