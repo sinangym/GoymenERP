@@ -410,7 +410,9 @@ do not pass this check; they keep the frozen amounts of their event.
   invoice would wait on such a row, so the server refuses to activate a version with a `sales-invoice` export row
   (`accounting_posting_mapping_export_scenario_not_published`, 409). Remove that check in the change that reads the field. `isExport` is a provisional name and
   changes when that field arrives; it is never derived from the exemption code or buyer situation.
-- The dispatcher subscription is not composed yet.
+- The host subscribes the consumer to `sales.return-invoice.finalized.v1`; the dispatcher stays closed, and
+  `Accounting:InvoiceJournal:InboxAdmissionEnabled` (default false) is a second gate. Do not open them before migration 52625:
+  until the waiting content is stored, a waiting return holds back later Sales events and is lost to `Poisoned` at the attempt limit.
 
 ### Not decided yet (FIN-S13)
 

@@ -40,6 +40,11 @@ public sealed class TrainInvoiceOutboxCompositionTests
         Assert.Equal(typeof(AccountingSalesInvoiceFinalizedInboxConsumer), consumer.ImplementationType);
         foreach (var subscription in consumer.Subscriptions)
             Assert.Contains(source.Publishes, item => item.EventType == subscription.EventType && item.Version == subscription.Version);
+        var returnConsumer = Assert.Single(registry.Consumers,
+            item => item.ConsumerName == AccountingSalesReturnInvoiceFinalizedInboxV1.ConsumerName);
+        Assert.Equal(typeof(AccountingSalesReturnInvoiceFinalizedInboxConsumer), returnConsumer.ImplementationType);
+        var returned = Assert.Single(returnConsumer.Subscriptions);
+        Assert.Contains(source.Publishes, item => item.EventType == returned.EventType && item.Version == returned.Version);
         var cancellationConsumer = Assert.Single(registry.Consumers,
             item => item.ConsumerName == AccountingSalesInvoiceCancelledInboxV1.ConsumerName);
         Assert.Equal(typeof(AccountingSalesInvoiceCancelledInboxConsumerV1), cancellationConsumer.ImplementationType);

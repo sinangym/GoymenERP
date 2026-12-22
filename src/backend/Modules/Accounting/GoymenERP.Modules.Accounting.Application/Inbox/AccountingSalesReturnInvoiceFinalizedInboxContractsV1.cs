@@ -6,7 +6,7 @@ namespace GoymenERP.Modules.Accounting.Application.Inbox;
 // AG-067 (KLN-D6, D8, D10, D14, D17; SAT-D288..D294): the Accounting side of a finalised customer return invoice. It is its own
 // source document with its own kind and key, never a new version of the original sales invoice, so a partial return yields one
 // draft for the returned amounts and leaves the original voucher untouched.
-// The dispatcher subscription is composed by the host separately; until Sales publishes the lines every event waits visibly.
+// The host composes the subscription (dispatch itself stays closed); until Sales publishes the lines every event waits visibly.
 
 /// <summary>The Accounting side of <c>sales.return-invoice.finalized.v1</c> (consumer name, source, event type, document identity).</summary>
 public static class AccountingSalesReturnInvoiceFinalizedInboxV1

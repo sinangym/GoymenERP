@@ -2,12 +2,20 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using GoymenERP.Api.AccountingRuntime;
 using GoymenERP.BuildingBlocks.Messaging;
 using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.Modules.Accounting.Application;
 using GoymenERP.Modules.Accounting.Application.Contracts;
 using GoymenERP.Modules.Accounting.Application.Inbox;
+using GoymenERP.Modules.Sales.Infrastructure.Persistence;
+using GoymenERP.Modules.Work.Infrastructure.Outbox;
+using GoymenERP.Modules.Work.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 
 namespace GoymenERP.Api.IntegrationTests;
 
@@ -288,6 +296,55 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         }
     }
 
+    [SqlServerFact]
+    public async Task The_host_delivers_a_finalised_sales_return_to_one_draft_and_retries_it_while_the_mapping_is_missing()
+    {
+        await using var run = await Run.StartAsync(withMapping: false);
+        await using (var scope = run.Factory.Services.CreateAsyncScope())
+        {
+            scope.ServiceProvider.GetRequiredService<ICompanyContext>().Set(CompanyA);
+            await scope.ServiceProvider.GetRequiredService<SalesDbContext>().Database.MigrateAsync();
+            await scope.ServiceProvider.GetRequiredService<WorkDbContext>().Database.MigrateAsync();
+            var sales = scope.ServiceProvider.GetRequiredService<SalesDbContext>();
+            sales.OutboxMessages.Add(new SalesOutboxRow
+            {
+                Id = Guid.NewGuid(), CompanyId = CompanyA, EventType = AccountingSalesReturnInvoiceFinalizedInboxV1.EventType, SchemaVersion = 1,
+                SourceOperation = "SENTETIK", AggregateType = "SENTETIK", AggregateId = Guid.NewGuid(), AggregateVersion = 1, Sequence = 1,
+                PayloadJson = CustomerReturnPayload(CompanyA, 1, 100m, 20m), OccurredAtUtc = DateTimeOffset.UtcNow,
+                CorrelationId = "SENTETIK-ag-067-host", RecordedAtUtc = DateTimeOffset.UtcNow,
+            });
+            await sales.SaveChangesAsync();
+        }
+
+        // Called by hand: the host starts no dispatcher.
+        Assert.Empty(run.Factory.Services.GetServices<IHostedService>().OfType<WorkOutboxDispatcherHostedService>());
+        var backoff = TimeSpan.FromMilliseconds(1);
+        var dispatcher = new WorkOutboxDispatcher(run.Factory.Services.GetRequiredService<IServiceScopeFactory>(),
+            Options.Create(new WorkOutboxDispatcherOptions
+            {
+                Enabled = false, BatchSize = 10, MaxAttempts = 5, InitialBackoff = backoff, MaxBackoff = backoff, PollInterval = backoff,
+            }), TimeProvider.System, NullLogger<WorkOutboxDispatcher>.Instance);
+
+        // The host's admission switch is a second gate, closed by default: the event is retried and nothing is stored.
+        var closed = await dispatcher.RunOnceAsync(default);
+        Assert.Equal((0, 1, 0), (closed.Delivered, closed.Retrying, closed.Poisoned));
+        Assert.Equal(new Counts(0, 0, 0, 0), await run.CountsAsync(CompanyA));
+        run.Factory.Services.GetRequiredService<IOptionsMonitor<AccountingInvoiceJournalHostOptions>>().CurrentValue.InboxAdmissionEnabled = true;
+
+        await Task.Delay(50); // past the 1 ms backoff
+        var waiting = await dispatcher.RunOnceAsync(default);
+        Assert.Equal((0, 1, 0), (waiting.Delivered, waiting.Retrying, waiting.Poisoned));
+        Assert.Equal(new Counts(1, 0, 0, 1), await run.CountsAsync(CompanyA));
+
+        await run.ConfigureMappingAsync(customerReturn: true);
+        var delivered = await dispatcher.RunOnceAsync(default);
+        Assert.Equal((1, 0, 0), (delivered.Delivered, delivered.Retrying, delivered.Poisoned));
+        Assert.Equal(0, (await dispatcher.RunOnceAsync(default)).Delivered);
+        Assert.Equal(new Counts(1, 1, 3, 2), await run.CountsAsync(CompanyA));
+        Assert.Equal(120m, await run.ScalarAsync<decimal>("SELECT SUM(Amount) FROM accounting.SourceDocumentVoucherDraftLines "
+            + "WHERE CompanyId = @c AND AccountId = @a AND Side = 2", ("@c", CompanyA), ("@a", Receivable120)));
+    }
+
     private static async Task<IReadOnlyList<AccountingWaitingSourceDocumentViewV1>> Waiting(Run run, Guid company)
     {
         await using var scope = run.Factory.Services.CreateAsyncScope();
@@ -306,8 +363,17 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
     {
         var context = new CompanyContext();
         context.Set(companyId);
+        return AccountingSalesReturnInvoiceFinalizedInboxConsumer.Read(new WorkInboxEventV1(
+            AccountingSalesReturnInvoiceFinalizedInboxV1.SourceName, Guid.NewGuid(), companyId,
+            AccountingSalesReturnInvoiceFinalizedInboxV1.EventType, AccountingSalesReturnInvoiceFinalizedInboxV1.Version,
+            CustomerReturnPayload(companyId, number, net, vat, rate, itemType, isExport), DateTimeOffset.UtcNow, "SENTETIK-ag-067", null), context);
+    }
+
+    private static string CustomerReturnPayload(Guid companyId, int number, decimal net, decimal vat,
+        decimal? rate = null, string? itemType = null, bool? isExport = null)
+    {
         decimal? Functional(decimal value) => rate is { } factor ? value * factor : null;
-        var payload = JsonSerializer.Serialize(new
+        return JsonSerializer.Serialize(new
         {
             customerReturnId = Guid.Parse($"e0670000-0000-4000-8000-{number:D12}"), companyId, version = 1,
             originalInvoiceId = Invoice, customerDocumentNo = $"SENTETIK-IADE-{number}", customerDocumentDate = DocumentDate,
@@ -325,9 +391,5 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
                 },
             },
         });
-        return AccountingSalesReturnInvoiceFinalizedInboxConsumer.Read(new WorkInboxEventV1(
-            AccountingSalesReturnInvoiceFinalizedInboxV1.SourceName, Guid.NewGuid(), companyId,
-            AccountingSalesReturnInvoiceFinalizedInboxV1.EventType, AccountingSalesReturnInvoiceFinalizedInboxV1.Version, payload,
-            DateTimeOffset.UtcNow, "SENTETIK-ag-067", null), context);
     }
 }
