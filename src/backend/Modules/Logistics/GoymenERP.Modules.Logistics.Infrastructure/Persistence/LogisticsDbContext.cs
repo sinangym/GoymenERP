@@ -1,3 +1,4 @@
+using GoymenERP.Modules.Logistics.Domain.Loading;
 using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.Modules.Audit.Domain.Events;
 using GoymenERP.Modules.Audit.Infrastructure.Persistence;
@@ -825,6 +826,16 @@ public sealed partial class LogisticsDbContext(DbContextOptions<LogisticsDbConte
                         nameof(LoadingInstructionLineRow.ApprovedPlanExcess),
                     ],
                     LoadingAttemptRow => [nameof(LoadingAttemptRow.ResultJson)],
+                    // AG-081: a cancelled definite shipment changes its share's kind (RequireForwardOnly: that one way only).
+                    LoadingShareRow => [nameof(LoadingShareRow.Kind), nameof(LoadingShareRow.CancelledSharesBefore)],
+                    ShipmentCancellationRow =>
+                    [
+                        nameof(ShipmentCancellationRow.Status), nameof(ShipmentCancellationRow.Version),
+                        nameof(ShipmentCancellationRow.DecidedBy), nameof(ShipmentCancellationRow.DecidedAtUtc),
+                        nameof(ShipmentCancellationRow.DecisionNote), nameof(ShipmentCancellationRow.ReturnVerifiedOn),
+                        nameof(ShipmentCancellationRow.ReturnReference), nameof(ShipmentCancellationRow.OfficialDocumentNumber),
+                        nameof(ShipmentCancellationRow.OfficialDocumentIssuedOn), nameof(ShipmentCancellationRow.InventoryMovementId),
+                    ],
                     LogisticsPlanExcessRow => [nameof(LogisticsPlanExcessRow.Status), nameof(LogisticsPlanExcessRow.ApprovedBy), nameof(LogisticsPlanExcessRow.ApprovedAtUtc)],
                     // AT-055 lifecycle: the status and each set-once group (approval + number, cancellation, e-İrsaliye number).
                     DispatchNoteRow => [nameof(DispatchNoteRow.Status), .. DispatchNoteSchema.SetOnceColumns],
@@ -899,6 +910,15 @@ public sealed partial class LogisticsDbContext(DbContextOptions<LogisticsDbConte
                     }
                 }
 
+                break;
+            case LoadingShareRow:
+                var kind = entry.Property(nameof(LoadingShareRow.Kind));
+                if ((int)kind.OriginalValue! != (int)LoadingShareKind.Shipped || (int)kind.CurrentValue! != (int)LoadingShareKind.ShipmentCancelled)
+                    throw new InvalidOperationException("A recorded share changes only when a definite shipment is cancelled.");
+                break;
+            case ShipmentCancellationRow:
+                if ((int)entry.Property(nameof(ShipmentCancellationRow.Status)).OriginalValue! != (int)ShipmentCancellationStatus.Pending)
+                    throw new InvalidOperationException("A shipment cancellation is decided once.");
                 break;
             case LoadingAttemptRow:
                 var result = entry.Property(nameof(LoadingAttemptRow.ResultJson));

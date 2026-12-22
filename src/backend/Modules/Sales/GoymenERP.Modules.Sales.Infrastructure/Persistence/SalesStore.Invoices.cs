@@ -1,3 +1,6 @@
+using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Data.SqlClient;
+using System.Data;
 using System.Text.Json;
 using GoymenERP.Modules.Audit.Application.Contracts;
 using GoymenERP.Modules.Sales.Application.Contracts;
@@ -103,8 +106,52 @@ public sealed partial class SalesStore : ISalesInvoiceStore
             envelope.CorrelationId,
             envelope.CausationId,
             envelope.IdempotencyKey));
-        await SaveAsync(cancellationToken);
+        await SaveInvoiceWithLiveShipmentsAsync(companyId,
+            [.. invoice.Lines.Where(line => !line.Share.IsServiceLine).Select(line => line.Share.ShipmentId!.Value)], cancellationToken);
         return new SalesInvoiceStoreResult(invoice, SalesDraftWriteOutcome.Recorded, envelope.CorrelationId.Trim());
+    }
+
+    /// <summary>
+    /// AG-081: the shipments were read before this write, so a cancellation may have committed since. The invoice lines are
+    /// written first and Logistics is asked again in the same Serializable transaction: either the cancellation sees the lines
+    /// and refuses, or this sees the cancelled share and writes nothing.
+    /// </summary>
+    private async Task SaveInvoiceWithLiveShipmentsAsync(Guid companyId, IReadOnlyCollection<Guid> shipmentIds,
+        CancellationToken cancellationToken)
+    {
+        if (invoiceShipmentCommitRead is not { } owner || shipmentIds.Count == 0)
+        {
+            await SaveAsync(cancellationToken);
+            return;
+        }
+
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        try
+        {
+            await SaveAsync(cancellationToken);
+            if (await owner.AnyCancelledAsync(dbContext.Database.GetDbConnection(), transaction.GetDbTransaction(), companyId,
+                    shipmentIds, cancellationToken))
+            {
+                throw Refused(SalesDraftStoreCodes.ConcurrentChange, "Sevk bu arada iptal edildi; fatura kaydedilmedi.");
+            }
+
+            await transaction.CommitAsync(cancellationToken);
+        }
+        catch (Exception exception) when (IsDeadlockVictim(exception))
+        {
+            dbContext.ChangeTracker.Clear();
+            throw Refused(SalesDraftStoreCodes.ConcurrentChange, "Sevk üzerinde eşzamanlı bir işlem var; fatura kaydedilmedi.", exception);
+        }
+    }
+
+    private static bool IsDeadlockVictim(Exception? exception)
+    {
+        for (; exception is not null; exception = exception.InnerException)
+        {
+            if (exception is SqlException { Number: 1205 }) return true;
+        }
+
+        return false;
     }
 
     public async Task<SalesInvoiceStoreResult?> FindInvoiceReplayAsync(SalesDraftWriteEnvelope envelope, string requestHash,

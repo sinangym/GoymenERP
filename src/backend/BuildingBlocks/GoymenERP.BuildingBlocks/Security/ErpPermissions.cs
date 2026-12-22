@@ -1305,6 +1305,12 @@ public static class ErpPermissions
     /// <summary>Decides a pending customer return. Registered, not granted; company-wide only.</summary>
     public const string LogisticsCustomerReturnsDecision = "logistics.customer-returns.decision";
 
+    /// <summary>AG-081: ask to cancel an uninvoiced definite shipment.</summary>
+    public const string LogisticsShipmentCancellationsRequest = "logistics.shipment-cancellations.request";
+
+    /// <summary>AG-081: approve or reject that request; the domain still requires a different actor.</summary>
+    public const string LogisticsShipmentCancellationsDecision = "logistics.shipment-cancellations.decision";
+
     /// <summary>
     /// STK-S24 (SAT-D319..D325, SAT-D340..D344): record a dispatch note's sales weighing difference (theoretical ↔ scale bands,
     /// physical cover, the excess rule) — LogisticsPermissionManifestV1. Its own name. Registered, not granted (grant is a human
@@ -2072,6 +2078,8 @@ public static class ErpPermissions
             LogisticsCustomerReturnsRead,
             LogisticsCustomerReturnsRequest,
             LogisticsCustomerReturnsDecision,
+            LogisticsShipmentCancellationsRequest,
+            LogisticsShipmentCancellationsDecision,
             LogisticsWeighingDifferencesRecord,
             LogisticsWeighingDifferencesApprove,
             LogisticsWeighingDifferencesRead,
@@ -2416,6 +2424,8 @@ public static class ErpPermissions
             LogisticsCustomerReturnsRead,
             LogisticsCustomerReturnsRequest,
             LogisticsCustomerReturnsDecision,
+            LogisticsShipmentCancellationsRequest,
+            LogisticsShipmentCancellationsDecision,
             LogisticsWeighingDifferencesRecord,
             LogisticsWeighingDifferencesApprove,
             LogisticsWeighingDifferencesRead,

@@ -400,7 +400,9 @@ public sealed partial class LogisticsStore(LogisticsDbContext dbContext, ICompan
         var notesChanged = Enumerable.Range(0, Math.Min(notesBefore.Length, instruction.DispatchNotes.Count))
             .Where(index => !ReferenceEquals(notesBefore[index], instruction.DispatchNotes[index])).ToArray();
         var dispatchStep = noteAdded || notesChanged.Length > 0;
-        var expectedSteps = wholeShipmentCount > 0 ? wholeShipmentCount : 1;
+        // AG-081: asking for or rejecting a shipment cancellation records a decision row and changes nothing in the instruction.
+        var recordOnly = commandName is LogisticsShipmentCancellationV1.RequestCommand or LogisticsShipmentCancellationV1.RejectCommand;
+        var expectedSteps = recordOnly ? 0 : wholeShipmentCount > 0 ? wholeShipmentCount : 1;
         if (instruction.Version != versionBefore + expectedSteps || instruction.Id != row.Id || instruction.CompanyId != companyId
             || instruction.Shares.Count > sharesBefore + expectedSteps || instruction.Lines.Count != lineRows.Count
             || wholeShipmentCount > 0 && (instruction.Shares.Count != sharesBefore + wholeShipmentCount

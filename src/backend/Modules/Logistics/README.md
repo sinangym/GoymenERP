@@ -205,3 +205,11 @@ while any count exists (forward fix).
 The subcontract (fason) delivery takes the same `pieceCount` per shipped line, decided by whether the delivered label is
 tracked in pieces: required then, refused otherwise (422 on `pieceCount`). The kilograms billed come from the instruction and
 are not touched by it.
+
+## AG-081: kesin sevkin tam iptali (sunucu)
+
+- Talep (`logistics.shipment-cancellations.request`) ve karar (`logistics.shipment-cancellations.decision`) ayrı adlardır; karar veren talep edenden farklı olmalıdır. Hiçbir role verilmedi.
+- Onay tek Serializable işlemdir: sipariş satırı kilidi → fatura kontrolü → Inventory tek ters hareket → sevk payı `ShipmentCancelled` (kind 4) → `logistics.definite-shipment.cancelled.v1`. GİB’e hiçbir şey gönderilmez.
+- Ret (fail-closed): canlı fatura satırı; kesinleşip resmen iptal edilmiş fatura (sevk maliyet fişinin ters kaydı buradan okunmaz); teslim; aktif irsaliye; plan üstü kullanım; kantar farkı kaydı; malın döndüğü doğrulanmadıysa; e-İrsaliye numarası varsa resmi iptal belgesi yoksa.
+- Etkinleştirme: `Program.cs` içinde `AddLogisticsShipmentCancellationRuntime()` ve `MapLogisticsShipmentCancellationEndpoints()` birlikte eklenir (tren). İlki fatura kaydındaki commit anı sevk kontrolünü de bağlar.
+- Migration `AddShipmentCancellation`: Down, iptal kaydı ya da iptal edilmiş pay varken `THROW 52632`.

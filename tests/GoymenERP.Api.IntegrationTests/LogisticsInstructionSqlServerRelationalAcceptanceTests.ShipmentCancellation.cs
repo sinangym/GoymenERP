@@ -1,0 +1,131 @@
+using System.Net;
+using System.Net.Http.Json;
+using GoymenERP.Api.Endpoints;
+using GoymenERP.Api.LogisticsRuntime;
+using GoymenERP.BuildingBlocks.Security;
+using GoymenERP.Modules.Inventory.Domain.Movements;
+using GoymenERP.Modules.Logistics.Application.Contracts;
+using GoymenERP.Modules.Logistics.Domain;
+using GoymenERP.Modules.Logistics.Domain.Loading;
+using GoymenERP.Modules.Logistics.Infrastructure.Persistence.Migrations;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore.Migrations.Operations;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace GoymenERP.Api.IntegrationTests;
+
+/// <summary>AG-081 on real SQL over HTTP: request, a different decider, one reversing stock entry. SENTETIK.</summary>
+public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTests
+{
+    [SqlServerFact]
+    public async Task A_definite_shipment_is_cancelled_once_by_a_different_decider_after_the_goods_return_is_verified()
+    {
+        await using var run = await Run.StartAsync();
+        var guard = Assert.IsType<SqlOperation>(new AddShipmentCancellation().DownOperations[0]).Sql;
+        var fixture = await SeedHostedShipmentAsync(run, "SYN-CANCEL");
+        var requester = await run.GrantAsync("SYN-CANCEL-REQUESTER", CompanyA, LogisticsPermissionManifestV1.ShipmentsRecord,
+            LogisticsPermissionManifestV1.InstructionsRead, LogisticsPermissionManifestV1.ShipmentCancellationsRequest,
+            LogisticsPermissionManifestV1.ShipmentCancellationsDecision, ErpPermissions.InventoryPhysicalAllocationWrite);
+        var decider = await run.GrantAsync("SYN-CANCEL-DECIDER", CompanyA, LogisticsPermissionManifestV1.InstructionsRead,
+            LogisticsPermissionManifestV1.ShipmentCancellationsDecision, ErpPermissions.InventoryPhysicalAllocationWrite);
+        await using var host = HostedShipmentHost(run, fixture, new HostedAllocationReads(fixture), requester)
+            .WithWebHostBuilder(builder =>
+            {
+                builder.UseSetting("BootstrapIdentity:Users:8:UserId", decider);
+                builder.UseSetting("BootstrapIdentity:Users:8:DisplayName", "Synthetic cancellation decider");
+                // Program.cs registers these two lines in the train; the test adds them the same way.
+                builder.ConfigureServices(services =>
+                {
+                    services.AddLogisticsShipmentCancellationRuntime();
+                    services.AddSingleton<IStartupFilter, ShipmentCancellationEndpointsFilter>();
+                });
+            });
+        using var client = HostedClientFor(host, requester, CompanyA);
+        using var decisionClient = HostedClientFor(host, decider, CompanyA);
+        await run.ExecuteAsync(guard);
+        var shipment = CreateHostedShipmentRequest(fixture, "1", "cancel-ship");
+        using var shippedResponse = await client.SendAsync(shipment.Message);
+        Assert.True(shippedResponse.StatusCode == HttpStatusCode.OK, await shippedResponse.Content.ReadAsStringAsync());
+        var shipped = (await shippedResponse.Content.ReadFromJsonAsync<LoadingInstructionResponse>(LogisticsJson.Options))!;
+        var version = shipped.Detail.Instruction.Version.ToString();
+        async Task<decimal> FreeKgAsync() => await run.ScalarAsync<decimal>(
+            "SELECT SUM(QuantityKg) FROM inventory.Balances WHERE LabelId = @id", ("@id", fixture.LabelId));
+        async Task<decimal> AllocationKgAsync() => await run.ScalarAsync<decimal>(
+            "SELECT RemainingKg FROM inventory.Allocations WHERE Id = @id", ("@id", fixture.AllocationId));
+        var shippedKg = await FreeKgAsync();
+        var shippedAllocation = await AllocationKgAsync();
+
+        var path = LogisticsShipmentCancellationEndpoints.Path;
+        var cancellationId = Guid.NewGuid();
+        using (var requested = await SendCommandAsync(client, $"{path}/{fixture.InstructionId:D}", "SYN-CANCEL-REQUEST",
+            new RequestShipmentCancellationV1(cancellationId, shipment.ShipmentId, version, "Sentetik iptal.")))
+        {
+            Assert.True(requested.StatusCode == HttpStatusCode.OK, await requested.Content.ReadAsStringAsync());
+            var view = (await requested.Content.ReadFromJsonAsync<ShipmentCancellationViewV1>(LogisticsJson.Options))!;
+            Assert.Equal(("Pending", false), (view.Status, view.OfficialDocumentRequired));
+        }
+
+        var back = new ShipmentReturnEvidenceV1(DateOnly.FromDateTime(DateTime.UtcNow), "SENTETIK-GIRIS-1");
+        var approve = $"{path}/{cancellationId:D}/approve";
+        using (var own = await SendCommandAsync(client, approve, "SYN-CANCEL-OWN",
+            new ApproveShipmentCancellationV1("1", Guid.NewGuid(), back)))
+        {
+            Assert.Equal(HttpStatusCode.Conflict, own.StatusCode);
+            Assert.Contains(LogisticsRuleCodes.ShipmentCancelOwnDecision, await own.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        }
+
+        using (var unverified = await SendCommandAsync(decisionClient, approve, "SYN-CANCEL-NO-RETURN",
+            new ApproveShipmentCancellationV1("1", Guid.NewGuid())))
+        {
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, unverified.StatusCode);
+            Assert.Contains(LogisticsRuleCodes.ShipmentCancelReturnNotVerified, await unverified.Content.ReadAsStringAsync(),
+                StringComparison.Ordinal);
+        }
+
+        // Neither refusal left a stock entry behind.
+        Assert.Equal((shippedKg, shippedAllocation), (await FreeKgAsync(), await AllocationKgAsync()));
+        var body = new ApproveShipmentCancellationV1("1", Guid.NewGuid(), back);
+        using (var approved = await SendCommandAsync(decisionClient, approve, "SYN-CANCEL-APPROVE", body))
+        {
+            Assert.True(approved.StatusCode == HttpStatusCode.OK, await approved.Content.ReadAsStringAsync());
+            var view = (await approved.Content.ReadFromJsonAsync<ShipmentCancellationViewV1>(LogisticsJson.Options))!;
+            Assert.Equal(("Approved", false), (view.Status, view.IsReplay));
+        }
+
+        using (var replayed = await SendCommandAsync(decisionClient, approve, "SYN-CANCEL-APPROVE", body))
+        {
+            Assert.True(replayed.StatusCode == HttpStatusCode.OK, await replayed.Content.ReadAsStringAsync());
+            Assert.True((await replayed.Content.ReadFromJsonAsync<ShipmentCancellationViewV1>(LogisticsJson.Options))!.IsReplay);
+        }
+
+        Assert.True(await FreeKgAsync() > shippedKg);
+        Assert.Equal(await FreeKgAsync() - shippedKg, await AllocationKgAsync() - shippedAllocation);
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.Movements WHERE Kind = @kind",
+            ("@kind", (int)StockMovementKind.DefiniteShipmentReversal)));
+        Assert.Equal(1, await run.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM logistics.OutboxMessages WHERE EventType = 'logistics.definite-shipment.cancelled.v1'"));
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM logistics.LoadingShares WHERE Kind = @kind",
+            ("@kind", (int)LoadingShareKind.ShipmentCancelled)));
+
+        // The stored instruction is rebuilt with the cancelled share, without the shipment.
+        using var read = await client.GetAsync($"{LogisticsEndpoints.InstructionsPath}/{fixture.InstructionId:D}");
+        Assert.True(read.StatusCode == HttpStatusCode.OK, await read.Content.ReadAsStringAsync());
+        var after = (await read.Content.ReadFromJsonAsync<LoadingInstructionDetailView>(LogisticsJson.Options))!;
+        Assert.DoesNotContain(after.Shares, share => share.ShareId == shipment.ShipmentId && share.Kind == "Shipped");
+        Assert.Contains(after.Shares, share => share.ShareId == shipment.ShipmentId && share.Kind == "ShipmentCancelled");
+
+        var protectedRows = await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(guard));
+        Assert.Equal(52632, protectedRows.Number);
+    }
+
+    private sealed class ShipmentCancellationEndpointsFilter : IStartupFilter
+    {
+        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
+        {
+            next(app);
+            app.UseEndpoints(endpoints => endpoints.MapLogisticsShipmentCancellationEndpoints());
+        };
+    }
+}
