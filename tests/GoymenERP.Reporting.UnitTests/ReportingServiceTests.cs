@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
+using GoymenERP.BuildingBlocks.Observability;
 using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Reporting.Domain;
 using GoymenERP.Modules.Reporting.Infrastructure;
@@ -190,6 +191,19 @@ public sealed partial class ReportingServiceTests
         Assert.Equal(("reporting.report.exported.v1", ReportingHarness.Company, ErpPermissions.ReportingExport, file.ExportId.ToString("D")),
             (audit.EventType, audit.CompanyId, audit.PermissionCode, audit.EntityId));
         Assert.Contains(file.ContentSha256, audit.AfterJson);
+    }
+
+    [Fact]
+    public async Task Without_a_resolved_correlation_the_audit_still_names_an_allowed_source_channel()
+    {
+        // "api" is not an allowed audit channel: the audit writer refused it and the export or saved view failed with it.
+        var harness = new ReportingHarness { CorrelationResolved = false };
+        await harness.Service(Reader, InventoryRead).CreateSavedViewAsync(
+            new ReportingSavedViewRequestV1("stock-aging", "Görünüm", new Dictionary<string, string?>(), ["labelCode"], null), Meta("k-channel"));
+        await harness.Service(Reader, [.. InventoryRead, ErpPermissions.ReportingExport])
+            .ExportAsync("stock-aging", new ReportingExportRequestV1("csv", AgingParameters(), 1, 100, ["labelCode"]));
+        Assert.Equal(2, harness.Audit.Events.Count);
+        Assert.All(harness.Audit.Events, audit => Assert.Equal(SourceChannels.Web, audit.SourceChannel));
     }
 
     [Fact]

@@ -28,6 +28,7 @@ internal sealed class ReportingHarness
     public FakeCustomerReturns CustomerReturns { get; } = new();
     public Action? SavingExport { get; set; }
     public Action? SavedExport { get; set; }
+    public bool CorrelationResolved { get; init; } = true;
     public ReportingNotConnectedSourcesV1 NotConnected { get; } = new();
     public FakeAuthority? LastAuthority { get; private set; }
     public FixedCompany? LastCompany { get; private set; }
@@ -43,7 +44,7 @@ internal sealed class ReportingHarness
         var user = new FakeUser(actor, companyId);
         LastCompany = company; LastUser = user;
         return new ReportingServiceV1(Database(company), company, user, authority, StockAging, NotConnected, Recall,
-            Intercompany, TrialBalance, PartyAging, CustomerReturns, Audit, new FakeCorrelation(), new FixedTime());
+            Intercompany, TrialBalance, PartyAging, CustomerReturns, Audit, new FakeCorrelation(CorrelationResolved), new FixedTime());
     }
 
     public ReportingDbContext Database(ICompanyContext? company = null) => new(
@@ -133,9 +134,9 @@ internal sealed class CollectingAudit : IAuditEventCollector
     public void Enqueue(AuditEventDraft auditEvent) => Events.Add(auditEvent);
 }
 
-internal sealed class FakeCorrelation : ICorrelationContext
+internal sealed class FakeCorrelation(bool resolved = true) : ICorrelationContext
 {
-    public bool IsResolved => true;
+    public bool IsResolved => resolved;
     public string CorrelationId => "corr-test";
     public string? CausationId => "cause-test";
     public string SourceChannel => "api";

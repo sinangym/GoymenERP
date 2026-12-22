@@ -491,7 +491,7 @@ public sealed class ReportingServiceV1(
                 : "reporting.report.exported.v1", "Reporting.Export", row.Id.ToString("D"), "Export", null, 1, AuditActorTypes.User,
             scope.ActorId, scope.AuditPermission, scope.RoleCodes, "{}", after,
             kind == ReportingExportKindsV1.AuditorPackage ? "Denetçi paketi dışa aktarıldı." : "Rapor dışa aktarıldı.", null,
-            AuditAiInvolvement.None, null, correlation.IsResolved ? correlation.SourceChannel : "api",
+            AuditAiInvolvement.None, null, correlation.IsResolved ? correlation.SourceChannel : SourceChannels.Web,
             correlation.IsResolved ? correlation.ClientIpAddress : null, correlation.IsResolved ? correlation.UserAgent : null,
             correlationId, causationId, "reporting-export:" + row.Id.ToString("D"));
         RequireStill(scope);
@@ -887,7 +887,7 @@ public sealed class ReportingServiceV1(
         string beforeJson, string afterJson, string reason) =>
         audit.Enqueue(new AuditEventDraft(scope.CompanyId, eventType, "Reporting.SavedView", viewId.ToString("D"), operation, before, after,
             AuditActorTypes.User, scope.ActorId, scope.AuditPermission, scope.RoleCodes, beforeJson, afterJson, reason, null, AuditAiInvolvement.None,
-            null, correlation.IsResolved ? correlation.SourceChannel : "api", correlation.IsResolved ? correlation.ClientIpAddress : null,
+            null, correlation.IsResolved ? correlation.SourceChannel : SourceChannels.Web, correlation.IsResolved ? correlation.ClientIpAddress : null,
             correlation.IsResolved ? correlation.UserAgent : null, metadata.CorrelationId, metadata.CausationId, metadata.IdempotencyKey));
 
     private static SortedDictionary<string, string?>? Sorted(IReadOnlyDictionary<string, string?>? values) =>
