@@ -521,6 +521,10 @@ public sealed partial class CounterpartyDbContext(
         entity.HasIndex(x => new { x.CompanyId, x.PartyId }).IsUnique();
         entity.HasIndex(x => new { x.CompanyId, x.IsActive });
         entity.HasIndex(x => x.PartyId);
+        // AG-046: the "my accounts" list filter; no foreign key, because users belong to the Identity module.
+        entity.HasIndex(x => new { x.CompanyId, x.ResponsibleUserId })
+            .HasFilter("[ResponsibleUserId] IS NOT NULL")
+            .HasDatabaseName("IX_CompanyPartyAccounts_ResponsibleUserId");
         // KIM-D60 (P2-c): the integration program's Cari code is unique within the company.
         entity.HasIndex(x => new { x.CompanyId, x.ExternalIntegrationCode })
             .IsUnique()

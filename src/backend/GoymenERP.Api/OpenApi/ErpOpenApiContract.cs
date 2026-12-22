@@ -1321,6 +1321,11 @@ public static partial class ErpOpenApiContract
             "includeCount",
             new OpenApiSchema { Type = JsonSchemaType.Boolean },
             "Return exact filtered authorized distinct Party count; default false.");
+        AddQueryParameter(
+            operation,
+            "responsibleToMe",
+            new OpenApiSchema { Type = JsonSchemaType.Boolean },
+            "Only parties whose account names the authenticated actor as responsible; a filter, not a visibility rule; default false.");
 
         var querySchema = GetConcreteParameterSchema(
             operation,

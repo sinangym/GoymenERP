@@ -219,6 +219,9 @@ namespace GoymenERP.Modules.Counterparty.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("PartyId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid?>("ResponsibleUserId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<int>("Roles")
                         .HasColumnType("int");
 
@@ -255,6 +258,10 @@ namespace GoymenERP.Modules.Counterparty.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("CompanyId", "PartyId")
                         .IsUnique();
+
+                    b.HasIndex("CompanyId", "ResponsibleUserId")
+                        .HasDatabaseName("IX_CompanyPartyAccounts_ResponsibleUserId")
+                        .HasFilter("[ResponsibleUserId] IS NOT NULL");
 
                     b.ToTable("CompanyPartyAccounts", "counterparty", t =>
                         {

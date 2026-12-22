@@ -24,6 +24,7 @@ internal static class CounterpartyPageQueryParser
             "pageSize",
             "cursor",
             "includeCount",
+            "responsibleToMe",
         ],
         StringComparer.OrdinalIgnoreCase);
 
@@ -54,7 +55,8 @@ internal static class CounterpartyPageQueryParser
             || !TrySingle(raw, "sort", out var rawSort)
             || !TrySingle(raw, "direction", out var rawDirection)
             || !TrySingle(raw, "pageSize", out var rawPageSize)
-            || !TrySingle(raw, "includeCount", out var rawIncludeCount))
+            || !TrySingle(raw, "includeCount", out var rawIncludeCount)
+            || !TrySingle(raw, "responsibleToMe", out var rawResponsibleToMe))
         {
             error = "Tekil Cari listeleme parametreleri birden fazla değer taşıyamaz.";
             return CounterpartyPageQueryParseResult.ValidationFailed;
@@ -83,7 +85,8 @@ internal static class CounterpartyPageQueryParser
             || !TrySort(rawSort, out var sort)
             || !TryDirection(rawDirection, out var direction)
             || !TryPageSize(rawPageSize, out var pageSize)
-            || !TryBoolean(rawIncludeCount, out var includeCount))
+            || !TryBoolean(rawIncludeCount, out var includeCount)
+            || !TryBoolean(rawResponsibleToMe, out var responsibleToMe))
         {
             error = "Cari listeleme filtresi, sıralaması veya sayfa boyutu geçersiz.";
             return CounterpartyPageQueryParseResult.ValidationFailed;
@@ -103,7 +106,8 @@ internal static class CounterpartyPageQueryParser
             direction,
             pageSize,
             cursor,
-            includeCount);
+            includeCount,
+            responsibleToMe);
         return CounterpartyPageQueryParseResult.Succeeded;
     }
 

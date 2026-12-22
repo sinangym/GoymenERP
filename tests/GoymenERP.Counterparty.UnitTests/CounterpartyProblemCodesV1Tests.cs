@@ -52,9 +52,10 @@ public sealed class CounterpartyProblemCodesV1Tests
             CounterpartyProblemCodesV1.ForeignTaxIdentityChangeRequiresApproval,
             CounterpartyProblemCodesV1.TaxIdentityKindConflict,
             CounterpartyProblemCodesV1.ForeignTaxNumberEntryIsDirect,
+            CounterpartyProblemCodesV1.ResponsibleUserNotEligible,
         };
 
-        Assert.Equal(43, codes.Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(44, codes.Distinct(StringComparer.Ordinal).Count());
         Assert.All(codes, code => Assert.Matches("^[a-z]+(?:_[a-z]+)*$", code));
     }
 

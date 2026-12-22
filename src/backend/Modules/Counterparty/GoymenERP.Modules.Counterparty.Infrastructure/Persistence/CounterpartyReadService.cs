@@ -33,6 +33,10 @@ internal sealed class CounterpartyReadService(
     private static readonly CompareInfo TurkishCompare =
         CultureInfo.GetCultureInfo("tr-TR").CompareInfo;
 
+    /// <summary>The server-resolved actor as a user id; the client never names whose accounts are listed.</summary>
+    private Guid? ActorUserId =>
+        Guid.TryParse(currentUser.UserId, out var id) && id != Guid.Empty ? id : null;
+
     public async Task<CounterpartyPageExecution> GetAuthorizedPageAsync(
         CounterpartyReadRequest request,
         CancellationToken cancellationToken = default)
@@ -399,7 +403,7 @@ internal sealed class CounterpartyReadService(
         return rows;
     }
 
-    private static void AppendAccountFilters(
+    private void AppendAccountFilters(
         StringBuilder sql,
         DbCommand command,
         CounterpartyPageQuery query)
@@ -420,6 +424,20 @@ internal sealed class CounterpartyReadService(
                 ? "AND (a.[Roles] & @Roles) = @Roles"
                 : "AND (a.[Roles] & @Roles) <> 0");
             AddParameter(command, "@Roles", (int)query.Roles, DbType.Int32);
+        }
+
+        if (query.ResponsibleToMe)
+        {
+            // AG-046: an actor without a user id is responsible for nothing; the filter never widens to every account.
+            if (ActorUserId is { } responsibleUserId)
+            {
+                sql.AppendLine("AND a.[ResponsibleUserId] = @ResponsibleUserId");
+                AddParameter(command, "@ResponsibleUserId", responsibleUserId, DbType.Guid);
+            }
+            else
+            {
+                sql.AppendLine("AND 1 = 0");
+            }
         }
 
         if (query.AddressCity is not null
@@ -855,6 +873,11 @@ internal sealed class CounterpartyReadService(
         AppendCanonical(canonical, query.Direction.ToString());
         AppendCanonical(canonical, query.PageSize.ToString(CultureInfo.InvariantCulture));
         AppendCanonical(canonical, query.IncludeCount ? "count" : "no-count");
+        if (query.ResponsibleToMe)
+        {
+            // Appended only when used, so a cursor issued before this filter existed stays valid.
+            AppendCanonical(canonical, "responsible-to-me");
+        }
 
         return Convert.ToHexStringLower(
             SHA256.HashData(Encoding.UTF8.GetBytes(canonical.ToString())));
@@ -904,7 +927,7 @@ internal sealed class CounterpartyReadService(
     private static string FormatVersion(long version) =>
         version.ToString(CultureInfo.InvariantCulture);
 
-    private static bool AccountMatches(
+    private bool AccountMatches(
         CompanyPartyAccount account,
         CounterpartyPageQuery query)
     {
@@ -918,6 +941,11 @@ internal sealed class CounterpartyReadService(
             && (query.RoleMatch == CounterpartyRoleMatch.All
                 ? (account.Roles & query.Roles) != query.Roles
                 : (account.Roles & query.Roles) == 0))
+        {
+            return false;
+        }
+
+        if (query.ResponsibleToMe && (ActorUserId is null || account.ResponsibleUserId != ActorUserId))
         {
             return false;
         }

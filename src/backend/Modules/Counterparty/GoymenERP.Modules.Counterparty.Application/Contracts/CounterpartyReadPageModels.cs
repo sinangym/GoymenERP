@@ -17,7 +17,8 @@ public sealed record CounterpartyPageQuery(
     CounterpartySortDirection Direction,
     int PageSize,
     string? Cursor,
-    bool IncludeCount);
+    bool IncludeCount,
+    bool ResponsibleToMe = false);
 
 public sealed record CounterpartyReadRequest(
     CounterpartyPageQuery Query,

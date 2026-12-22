@@ -227,6 +227,9 @@ public enum CounterpartyCommandResult
     /// request (409).
     /// </summary>
     ForeignTaxNumberEntryIsDirect = 40,
+
+    /// <summary>AG-046: the person to assign is not an active member of the active company (422).</summary>
+    ResponsibleUserNotEligible = 41,
 }
 
 public static class CounterpartyProblemCodesV1
@@ -338,6 +341,9 @@ public static class CounterpartyProblemCodesV1
     /// <summary>KIM-D84: the number of the stored lone foreign country is entered directly, not requested.</summary>
     public const string ForeignTaxNumberEntryIsDirect = "foreign_tax_number_entry_is_direct";
 
+    /// <summary>AG-046: the responsible person is not an active member of the company.</summary>
+    public const string ResponsibleUserNotEligible = "responsible_user_not_eligible";
+
     public static string RequiredForProblem(CounterpartyCommandResult result)
     {
         return result switch
@@ -381,6 +387,7 @@ public static class CounterpartyProblemCodesV1
             CounterpartyCommandResult.ForeignTaxIdentityChangeRequiresApproval => ForeignTaxIdentityChangeRequiresApproval,
             CounterpartyCommandResult.TaxIdentityKindConflict => TaxIdentityKindConflict,
             CounterpartyCommandResult.ForeignTaxNumberEntryIsDirect => ForeignTaxNumberEntryIsDirect,
+            CounterpartyCommandResult.ResponsibleUserNotEligible => ResponsibleUserNotEligible,
             _ => throw new InvalidOperationException(
                 $"Cari terminal sonucu stable ProblemDetails koduyla eşleşmiyor: {result}."),
         };
