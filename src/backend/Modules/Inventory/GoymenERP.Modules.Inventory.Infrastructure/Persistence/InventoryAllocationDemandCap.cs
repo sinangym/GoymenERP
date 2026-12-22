@@ -2,6 +2,7 @@ using System.Globalization;
 using GoymenERP.Modules.Inventory.Application;
 using GoymenERP.Modules.Inventory.Domain.Allocations;
 using GoymenERP.Modules.Inventory.Domain.FutureSupply;
+using GoymenERP.Modules.Settings.Application.Contracts.V1;
 using Microsoft.EntityFrameworkCore;
 
 namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence;
@@ -21,10 +22,15 @@ internal enum InventoryAllocationDemandCapOutcome
     Unreadable = 4,
 }
 
-/// <summary>What a create or change adds to the Sales line: physical kilograms, or a quantity in a (purchase or request) unit.</summary>
-internal sealed record InventoryAllocationDemandCapRequest(decimal? PhysicalKilograms, decimal? Quantity, Guid? UnitId)
+/// <summary>
+/// What a create or change adds to the Sales line: physical kilograms (with the pieces of a piece-counting label), or a quantity
+/// in a (purchase or request) unit.
+/// </summary>
+internal sealed record InventoryAllocationDemandCapRequest(decimal? PhysicalKilograms, decimal? Quantity, Guid? UnitId,
+    int? PhysicalPieces = null)
 {
-    public static InventoryAllocationDemandCapRequest Physical(decimal kilograms) => new(kilograms, null, null);
+    public static InventoryAllocationDemandCapRequest Physical(decimal kilograms, int? pieces = null) =>
+        new(kilograms, null, null, pieces);
 
     public static InventoryAllocationDemandCapRequest Future(decimal quantity, Guid unitId) => new(null, quantity, unitId);
 }
@@ -37,7 +43,9 @@ internal sealed record InventoryAllocationDemandCapRequest(decimal? PhysicalKilo
 /// <para>
 /// Σ active physical remaining kilograms + Σ active future remaining + this request ≤ the line's open quantity (KLN-D28 (4)). When
 /// every quantity is already in the Sales order unit (no physical kilograms held or asked, every future unit = the order unit) the
-/// comparison is exact in that unit and needs no conversion. Otherwise every side is brought to kilograms (KLN-D66 (1)) through
+/// comparison is exact in that unit and needs no conversion. KLN-D119 / KIM-D128: a line ordered in pieces whose physical
+/// allocations (held and asked) all count pieces, with every future part in pieces, is compared in pieces: the counts are facts of
+/// the labels, so no weight is converted. A part without pieces leaves the line to the next rule. Otherwise every side is brought to kilograms (KLN-D66 (1)) through
 /// <see cref="IInventoryFutureUnitConverterV1"/> — never re-implemented here — and any missing conversion is
 /// <see cref="InventoryAllocationDemandCapOutcome.ConversionUnavailable"/>.
 /// </para>
@@ -48,13 +56,15 @@ internal static class InventoryAllocationDemandCap
     /// A change replaces the allocation's current remaining kilograms with the request (resize in place, or move: the source is
     /// released in full); that part is taken out of the held physical total. Zero for a create.
     /// </param>
+    /// <param name="replacedAllocationId">The changed allocation itself, left out of the held pieces. Null for a create.</param>
     public static async Task<InventoryAllocationDemandCapOutcome> CheckAsync(
         InventoryDbContext dbContext,
         IInventoryFutureUnitConverterV1 converter,
         InventoryFutureDemandLineV1 demand,
         InventoryAllocationDemandCapRequest request,
         decimal replacedPhysicalKilograms,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Guid? replacedAllocationId = null)
     {
         ArgumentNullException.ThrowIfNull(dbContext);
         ArgumentNullException.ThrowIfNull(converter);
@@ -145,6 +155,27 @@ internal static class InventoryAllocationDemandCap
             return futures.Sum(item => item.Remaining) > open
                 ? InventoryAllocationDemandCapOutcome.Exceeds
                 : InventoryAllocationDemandCapOutcome.Fits;
+        }
+
+        if (demand.UnitId == SettingsUnitIdentitiesV1.Piece
+            && (request.PhysicalKilograms is null || request.PhysicalPieces is not null)
+            && futures.All(item => item.UnitId == demand.UnitId))
+        {
+            var heldPieces = await dbContext.Allocations.AsNoTracking()
+                .Where(row => row.DemandKind == InventoryAllocationDemandKindsV1.SalesOrderLine
+                    && row.DemandId == demand.OrderId && row.DemandLineId == demand.LineId
+                    && row.Status == (int)StockAllocationStatus.Active
+                    && (replacedAllocationId == null || row.Id != replacedAllocationId))
+                .Select(row => row.RemainingPieces)
+                .ToListAsync(cancellationToken);
+            if (heldPieces.All(pieces => pieces is not null))
+            {
+                var totalPieces = heldPieces.Sum(pieces => (decimal)pieces!.Value) + (request.PhysicalPieces ?? 0)
+                    + futures.Sum(item => item.Remaining);
+                return totalPieces > open
+                    ? InventoryAllocationDemandCapOutcome.Exceeds
+                    : InventoryAllocationDemandCapOutcome.Fits;
+            }
         }
 
         var openKilograms = await ToKilogramsAsync(converter, demand, open, demand.UnitId, cancellationToken);

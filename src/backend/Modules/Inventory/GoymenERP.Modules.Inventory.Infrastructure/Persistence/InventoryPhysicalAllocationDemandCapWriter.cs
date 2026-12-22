@@ -1,6 +1,7 @@
 using System.Globalization;
 using GoymenERP.BuildingBlocks.Concurrency;
 using GoymenERP.Modules.Inventory.Application;
+using GoymenERP.Modules.Settings.Application.Contracts.V1;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Engine = GoymenERP.Modules.Inventory.Infrastructure.Persistence.InventoryFutureAllocationEngine;
@@ -22,7 +23,7 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence;
 /// straight to the store (its replay and 400 answers stay first). A release only lowers the total and is not capped.
 /// </para>
 /// <para>
-/// A change that does not grow the allocation (same or fewer kilograms) is never refused by the cap: it can only lower the
+/// A change that does not grow the allocation (same or fewer kilograms; on a line ordered in pieces, pieces) is never refused by the cap: it can only lower the
 /// total, so a line already above its cap (for example after a Sales quantity decrease) can still be brought down.
 /// </para>
 /// </summary>
@@ -49,7 +50,7 @@ public sealed partial class InventoryPhysicalAllocationDemandCapWriter(
 
         await using var transaction = await BeginLockedAsync(request.SalesOrderLineId, cancellationToken);
         await RequireRoomAsync(request.SalesOrderId, request.SalesOrderLineId, request.ProductId,
-            InventoryAllocationDemandCapRequest.Physical(kilograms), 0m, cancellationToken);
+            InventoryAllocationDemandCapRequest.Physical(kilograms, request.PieceCount), null, cancellationToken);
         var result = await inner.CreateAsync(request, metadata, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return result;
@@ -81,16 +82,17 @@ public sealed partial class InventoryPhysicalAllocationDemandCapWriter(
         // Read under the lock: a concurrent change of the same allocation on this line waits for this transaction.
         var current = await dbContext.Allocations.AsNoTracking()
             .Where(row => row.Id == allocationId)
-            .Select(row => new { row.DemandKind, row.DemandId, row.DemandLineId, row.RemainingKg })
+            .Select(row => new { row.Id, row.DemandKind, row.DemandId, row.DemandLineId, row.RemainingKg, row.RemainingPieces })
             .SingleOrDefaultAsync(cancellationToken);
         var servesLine = current is not null
             && string.Equals(current.DemandKind, InventoryAllocationDemandKindsV1.SalesOrderLine, StringComparison.Ordinal)
             && current.DemandId == request.SalesOrderId && current.DemandLineId == request.SalesOrderLineId;
-        if (servesLine && kilograms > current!.RemainingKg)
+        if (servesLine && (kilograms > current!.RemainingKg || request.PieceCount > (current.RemainingPieces ?? 0)))
         {
             // Resize in place and move both replace the allocation's remaining kilograms with the request.
             await RequireRoomAsync(request.SalesOrderId, request.SalesOrderLineId, request.ProductId,
-                InventoryAllocationDemandCapRequest.Physical(kilograms), current.RemainingKg, cancellationToken);
+                InventoryAllocationDemandCapRequest.Physical(kilograms, request.PieceCount),
+                new ReplacedAllocation(current.Id, current.RemainingKg, current.RemainingPieces), cancellationToken);
         }
 
         // A missing allocation (404), another demand (422) and a state or version refusal stay the store's own answers.
@@ -127,12 +129,21 @@ public sealed partial class InventoryPhysicalAllocationDemandCapWriter(
     }
 
     private async Task RequireRoomAsync(Guid salesOrderId, Guid salesOrderLineId, Guid productId,
-        InventoryAllocationDemandCapRequest request, decimal replacedKilograms, CancellationToken cancellationToken)
+        InventoryAllocationDemandCapRequest request, ReplacedAllocation? replaced, CancellationToken cancellationToken)
     {
         var demand = await ReadNativeDemandAsync(salesOrderId, salesOrderLineId, productId, cancellationToken);
+        // Only the quantity the line is ordered in decides whether a change grows it: pieces on a piece line, else kilograms.
+        var grows = replaced is null || (demand.UnitId == SettingsUnitIdentitiesV1.Piece
+                && request.PhysicalPieces is { } asked && replaced.Pieces is { } held
+            ? asked > held
+            : request.PhysicalKilograms > replaced.Kilograms);
+        if (!grows)
+        {
+            return;
+        }
 
         var outcome = await InventoryAllocationDemandCap.CheckAsync(dbContext, unitConverter, demand, request,
-            replacedKilograms, cancellationToken);
+            replaced?.Kilograms ?? 0m, cancellationToken, replaced?.Id);
         switch (outcome)
         {
             case InventoryAllocationDemandCapOutcome.Fits:
@@ -145,6 +156,8 @@ public sealed partial class InventoryPhysicalAllocationDemandCapWriter(
                 throw Engine.Error(503, InventoryAllocationCodesV1.InvalidReference);
         }
     }
+
+    private sealed record ReplacedAllocation(Guid Id, decimal Kilograms, int? Pieces);
 
     private async Task<InventoryFutureDemandLineV1> ReadNativeDemandAsync(Guid salesOrderId, Guid salesOrderLineId,
         Guid productId, CancellationToken cancellationToken)
