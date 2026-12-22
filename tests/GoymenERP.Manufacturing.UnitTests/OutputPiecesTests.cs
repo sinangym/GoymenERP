@@ -32,8 +32,8 @@ public sealed class OutputPiecesTests
     {
         var spec = new CutToLengthSpec([new CutToLengthLine(CutLine, 1, 6000m, 3)]);
         var plan = new ProductionPlan(Guid.NewGuid(), Company, WorkCenter, ManufacturingProcess.CutToLength,
-            [new PlannedInput(Roll, Kg(1_000m))], cutToLengthSpec: spec);
-        plan.WithDueDate().Approve(plan.Version, Planner, DateTimeOffset.UnixEpoch);
+            [CutPlanFacts.Input(Company, Roll, 1_000m)], cutToLengthSpec: spec);
+        plan.WithDueDate().Approve(plan.Version, Planner, DateTimeOffset.UnixEpoch, null, CutPlanFacts.Settings());
         var order = ProductionOrder.FromApprovedPlan(Guid.NewGuid(), plan);
         order.Issue(Roll, Kg(1_000m));
         return order;

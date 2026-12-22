@@ -241,9 +241,9 @@ public sealed partial class ManufacturingCommandServiceTests
     private static (ProductionOrder Order, Guid OutputId) CountedCorrectableOrder(Fixture fixture)
     {
         var plan = new ProductionPlan(Guid.NewGuid(), Company, WorkCenter, ManufacturingProcess.CutToLength,
-            [new PlannedInput(Roll, new Kilograms(1000m))],
+            [CutPlanFacts.Input(Company, Roll, 1000m)],
             cutToLengthSpec: new CutToLengthSpec([new CutToLengthLine(CorrectionCutLine, 1, 6000m, 3)]));
-        plan.WithDueDate().Approve(plan.Version, Actor, At);
+        plan.WithDueDate().Approve(plan.Version, Actor, At, null, CutPlanFacts.Settings());
         var order = ProductionOrder.FromApprovedPlan(Guid.NewGuid(), plan);
         fixture.Store.Orders[order.Id] = order;
         order.IssueInput(order.Version, Guid.NewGuid(), Roll, new Kilograms(20m), At);
