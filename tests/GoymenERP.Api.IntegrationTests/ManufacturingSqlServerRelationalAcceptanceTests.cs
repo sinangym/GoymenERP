@@ -41,7 +41,7 @@ public sealed partial class ManufacturingSqlServerRelationalAcceptanceTests
     {
         await using var run = await Run.StartAsync();
         var workCenter = await run.WorkCenterOfAsync(CompanyA);
-        var plan = new ProductionPlan(Guid.NewGuid(), CompanyA, workCenter, ManufacturingProcess.Slitting,
+        var plan = new ProductionPlan(Guid.NewGuid(), CompanyA, workCenter, ManufacturingProcess.ColdRolling,
             [new PlannedInput(RollA, Kg(10_000m), 17), new PlannedInput(RollB, Kg(5_000m), 23)],
             new ProductionTarget(TargetBasis.InputMass, Kg(15_000m)));
         var orderId = Guid.NewGuid();
@@ -52,7 +52,7 @@ public sealed partial class ManufacturingSqlServerRelationalAcceptanceTests
                 await store.Plans.SavePlanAsync(plan, Metadata(run)));
             Assert.Equal(ManufacturingWriteOutcome.Replayed,
                 await store.Plans.SavePlanAsync(plan, Metadata(run)));
-            var changedVersion = new ProductionPlan(plan.Id, CompanyA, workCenter, ManufacturingProcess.Slitting,
+            var changedVersion = new ProductionPlan(plan.Id, CompanyA, workCenter, ManufacturingProcess.ColdRolling,
                 [new PlannedInput(RollA, Kg(10_000m), 18), new PlannedInput(RollB, Kg(5_000m), 23)],
                 new ProductionTarget(TargetBasis.InputMass, Kg(15_000m)));
             var conflict = await Assert.ThrowsAsync<ManufacturingStoreException>(
@@ -231,7 +231,7 @@ public sealed partial class ManufacturingSqlServerRelationalAcceptanceTests
 
         var (_, orderId) = await run.ApprovedOrderAsync(CompanyA);
         var policy = new ClosureTolerancePolicySnapshotV1(
-            CompanyA, Guid.NewGuid(), 7, ManufacturingProcess.Slitting, 5m, true,
+            CompanyA, Guid.NewGuid(), 7, ManufacturingProcess.ColdRolling, 5m, true,
             new DateOnly(2026, 9, 1), new DateOnly(2026, 9, 30), DateOnly.FromDateTime(At.UtcDateTime));
         var persistenceAuthority = new ManufacturingPersistenceAuthorityFenceV1(
             CompanyA, run.Actor, _ => Task.FromResult(true));
@@ -321,7 +321,7 @@ public sealed partial class ManufacturingSqlServerRelationalAcceptanceTests
                      [ApprovalPolicyVersion], [ApprovedAtUtc])
                 VALUES
                     ({CompanyA}, {invalidOrderId}, {1L}, {policy.PolicyId}, {policy.PolicyVersion},
-                     {(int)ManufacturingProcess.Slitting}, {maximumFirePercent}, {true}, {new DateOnly(2026, 9, 1)},
+                     {(int)ManufacturingProcess.ColdRolling}, {maximumFirePercent}, {true}, {new DateOnly(2026, 9, 1)},
                      {new DateOnly(2026, 9, 30)}, {DateOnly.FromDateTime(At.UtcDateTime)},
                      CASE WHEN {missing} = N'ApprovedByUserId' THEN NULL ELSE {run.Actor} END,
                      CASE WHEN {missing} = N'ApprovalReason' THEN NULL ELSE {approvalReason} END,
@@ -806,7 +806,7 @@ public sealed partial class ManufacturingSqlServerRelationalAcceptanceTests
     private static ProductionPlan NewPlan(
         Guid company,
         Guid workCenter,
-        ManufacturingProcess process = ManufacturingProcess.Slitting) =>
+        ManufacturingProcess process = ManufacturingProcess.ColdRolling) =>
         new(Guid.NewGuid(), company, workCenter, process,
             [new PlannedInput(RollA, Kg(10_000m)), new PlannedInput(RollB, Kg(5_000m))],
             new ProductionTarget(TargetBasis.InputMass, Kg(15_000m)));

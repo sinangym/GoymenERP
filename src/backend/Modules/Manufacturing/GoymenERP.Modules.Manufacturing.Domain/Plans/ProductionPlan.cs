@@ -137,8 +137,8 @@ public sealed class ProductionPlan
 
     /// <summary>
     /// MFG-6: what the plan cuts, or null for a plan that claims no engine computation (the MFG-5 plan:
-    /// inputs and target only). Part of the plan's content: set at creation, never changed. A plan that
-    /// carries one is approved only through <see cref="SlittingApprovalGate"/>.
+    /// inputs and target only). Part of the plan's content: set at creation, never changed. A slitting plan is
+    /// approved only with one, through <see cref="SlittingApprovalGate"/>; an older approval without one stands.
     /// </summary>
     public SlittingSpec? Spec { get; }
 

@@ -33,7 +33,7 @@ public sealed class ProductionCostTraceBuilderTests
                 ? new PlanCommercialContextSnapshotV1(Party, Account, "party-v1", "account-v1")
                 : null),
         ]);
-        plan.WithDueDate().Approve(plan.Version, Planner, DateTimeOffset.UnixEpoch);
+        plan = plan.ApprovedOrStored(Planner, DateTimeOffset.UnixEpoch);
         return ProductionOrder.FromApprovedPlan(Guid.NewGuid(), plan);
     }
 

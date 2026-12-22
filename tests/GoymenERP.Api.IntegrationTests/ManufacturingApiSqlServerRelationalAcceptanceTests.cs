@@ -195,6 +195,19 @@ public sealed partial class ManufacturingApiSqlServerRelationalAcceptanceTests(X
             await run.EnterTerminAsync(created.PlanId);
             var approval = await approver.PostWithKeyAsync($"{Base}/plans/{created.PlanId:D}/approval",
                 new ApprovePlanRequestV1(created.Version));
+            if (process == ManufacturingProcess.Slitting)
+            {
+                // AG-179 (R12): a slitting plan without its bands is saved and read, never approved; nothing is allocated.
+                Assert.Equal(HttpStatusCode.UnprocessableEntity, approval.StatusCode);
+                Assert.Equal(ManufacturingRuleCodes.PlanParametersUnavailable, (await Problem(approval)).Code);
+                Assert.Equal((0, request.Inputs![0].ExpectedLabelVersion), (await run.ScalarAsync<int>(
+                    "SELECT COUNT(*) FROM inventory.Allocations WHERE CompanyId = @c AND LabelId = @l",
+                    ("@c", CompanyA), ("@l", roll.Id)), await run.CurrentLabelVersionAsync(roll.Id)));
+                var refusedPlan = (await client.GetFromJsonAsync<PlanViewV1>($"{Base}/plans/{created.PlanId:D}"))!;
+                Assert.Equal(("Draft", created.Version), (refusedPlan.Status, refusedPlan.Version));
+                continue;
+            }
+
             var approvalProblemCode = approval.StatusCode == HttpStatusCode.OK
                 ? "not_applicable" : await SafeProcessApprovalProblemCodeAsync(approval);
             Assert.True(approval.StatusCode == HttpStatusCode.OK,
@@ -920,10 +933,10 @@ public sealed partial class ManufacturingApiSqlServerRelationalAcceptanceTests(X
         var effectiveFrom = selectedForDate.AddDays(-30);
         var effectiveThrough = selectedForDate.AddDays(30);
 
-        var (orderId, balanced) = await run.BalancedOrderAsync(client, closer, ManufacturingProcess.Slitting);
+        var (orderId, balanced) = await run.BalancedOrderAsync(client, closer, ManufacturingProcess.ColdRolling);
 
         // No company-A Settings row and a date before the reviewed version-0 catalog starts (2026-11-01, URT-D23): the
-        // line-scoped read has nothing covering the date. A row for another process does not manufacture a Slitting answer.
+        // line-scoped read has nothing covering the date. A row for another process does not manufacture this one's answer.
         using (var noSource = await client.PostWithKeyAsync($"{Base}/orders/{orderId}/close",
                    new CloseOrderRequestV1(balanced.Version), "sql-settings-no-source"))
         {
@@ -931,7 +944,7 @@ public sealed partial class ManufacturingApiSqlServerRelationalAcceptanceTests(X
             Assert.Equal(SettingsPrerequisiteCodesV1.ManufacturingToleranceProfileNotFound, (await Problem(noSource)).Code);
         }
 
-        await run.InsertToleranceAsync(CompanyA, Guid.NewGuid(), ManufacturingProcess.ColdRolling, 1, 9.5m, true,
+        await run.InsertToleranceAsync(CompanyA, Guid.NewGuid(), ManufacturingProcess.CutToLength, 1, 9.5m, true,
             selectedForDate.AddDays(1), selectedForDate.AddDays(60));
         using (var missingProcess = await client.PostWithKeyAsync($"{Base}/orders/{orderId}/close",
                    new CloseOrderRequestV1(balanced.Version), "sql-settings-process-missing"))
@@ -943,10 +956,10 @@ public sealed partial class ManufacturingApiSqlServerRelationalAcceptanceTests(X
 
         // The foreign profile has the same process and date but cannot be selected through company A's query filter.
         var foreignProfile = Guid.NewGuid();
-        await run.InsertToleranceAsync(CompanyB, foreignProfile, ManufacturingProcess.Slitting, 99, 88m, true,
+        await run.InsertToleranceAsync(CompanyB, foreignProfile, ManufacturingProcess.ColdRolling, 99, 88m, true,
             effectiveFrom, effectiveThrough);
         var acceptedProfile = Guid.NewGuid();
-        await run.InsertToleranceAsync(CompanyA, acceptedProfile, ManufacturingProcess.Slitting, 7, 1.234567m, true,
+        await run.InsertToleranceAsync(CompanyA, acceptedProfile, ManufacturingProcess.ColdRolling, 7, 1.234567m, true,
             effectiveFrom, effectiveThrough);
 
         using var accepted = await client.PostWithKeyAsync($"{Base}/orders/{orderId}/close",
@@ -956,7 +969,7 @@ public sealed partial class ManufacturingApiSqlServerRelationalAcceptanceTests(X
         Assert.Equal(("Closed", balanced.Version + 1), (closed.Status, closed.Version));
 
         var expectedSnapshot = new ClosureSnapshot(
-            acceptedProfile, 7, nameof(ManufacturingProcess.Slitting), "1.234567", true,
+            acceptedProfile, 7, nameof(ManufacturingProcess.ColdRolling), "1.234567", true,
             effectiveFrom, effectiveThrough, selectedForDate);
         Assert.Equal(expectedSnapshot, await run.ClosureSnapshotAsync(orderId));
 
@@ -1009,7 +1022,7 @@ public sealed partial class ManufacturingApiSqlServerRelationalAcceptanceTests(X
             "DELETE FROM settings.ManufacturingTolerancePolicies WHERE CompanyId = @c AND ProfileId = @p",
             ("@c", CompanyA), ("@p", acceptedProfile)));
         await Assert.ThrowsAsync<SqlException>(() => run.InsertToleranceAsync(
-            CompanyA, Guid.NewGuid(), ManufacturingProcess.Slitting, 8, 2m, true,
+            CompanyA, Guid.NewGuid(), ManufacturingProcess.ColdRolling, 8, 2m, true,
             selectedForDate, selectedForDate.AddDays(90)));
         Assert.Equal(expectedSnapshot, await run.ClosureSnapshotAsync(orderId));
     }
@@ -1040,7 +1053,7 @@ public sealed partial class ManufacturingApiSqlServerRelationalAcceptanceTests(X
             Assert.Equal([secondOrder, firstOrder], page.Orders.Select(row => row.OrderId));
             var summary = page.Orders.Single(row => row.OrderId == firstOrder);
             // The stored snapshot, as text: one planned roll of 1000 kg, no target, open, version 1.
-            Assert.Equal((firstOrder, "Slitting", "Open", 1L, 1, "1000"),
+            Assert.Equal((firstOrder, "ColdRolling", "Open", 1L, 1, "1000"),
                 (summary.OrderId, summary.Process, summary.Status, summary.Version, summary.PlannedRollCount,
                     summary.PlannedInputKg));
             Assert.Null(summary.Target);
@@ -1144,7 +1157,7 @@ public sealed partial class ManufacturingApiSqlServerRelationalAcceptanceTests(X
             Assert.Equal([second.PlanId, first.PlanId], page.Plans.Select(row => row.PlanId));
             var summary = page.Plans.Single(row => row.PlanId == first.PlanId);
             // The stored row as text: one planned roll, the plan read's own kilogram normalisation, its target.
-            Assert.Equal((workCenter, "Slitting", "Draft", 1L, 1, "1000.12"),
+            Assert.Equal((workCenter, "ColdRolling", "Draft", 1L, 1, "1000.12"),
                 (summary.WorkCenterId, summary.Process, summary.Status, summary.Version, summary.PlannedRollCount,
                     summary.PlannedInputKg));
             Assert.Equal(new TargetViewV1("GoodOutputMass", "900"), summary.Target);
@@ -1501,7 +1514,7 @@ public sealed partial class ManufacturingApiSqlServerRelationalAcceptanceTests(X
         }
 
         public Task<Guid> WorkCenterOfAsync(Guid company) =>
-            WorkCenterOfKindAsync(company, "Slitting");
+            WorkCenterOfKindAsync(company, "ColdRolling");
 
         public Task<Guid> WorkCenterOfKindAsync(Guid company, string kind) =>
             ScalarAsync<Guid>(
@@ -1628,7 +1641,7 @@ public sealed partial class ManufacturingApiSqlServerRelationalAcceptanceTests(X
         /// <summary>An approved plan of one roll and its open order in company A, through the API.</summary>
         public async Task<(Guid OrderId, Guid Roll)> OpenOrderAsync(
             string user,
-            ManufacturingProcess process = ManufacturingProcess.Slitting,
+            ManufacturingProcess process = ManufacturingProcess.ColdRolling,
             bool costedInput = false)
         {
             using var client = ClientFor(user, CompanyA);

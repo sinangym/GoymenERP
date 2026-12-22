@@ -21,14 +21,14 @@ public sealed partial class ManufacturingSqlServerRelationalAcceptanceTests
         await using var run = await Run.StartAsync();
         var workCenter = await run.WorkCenterOfAsync(CompanyA);
         var context = CommercialContext();
-        var plan = new ProductionPlan(Guid.NewGuid(), CompanyA, workCenter, ManufacturingProcess.Slitting,
+        var plan = new ProductionPlan(Guid.NewGuid(), CompanyA, workCenter, ManufacturingProcess.ColdRolling,
             [new PlannedInput(RollA, Kg(10_000m), 7, commercialContext: context)]);
         var orderId = Guid.NewGuid();
 
         await using (var store = run.Store(CompanyA))
         {
             await store.Plans.SavePlanAsync(plan, Metadata(run));
-            await store.Revisions.RevisePlanAsync(plan.Id, 1, workCenter, ManufacturingProcess.Slitting,
+            await store.Revisions.RevisePlanAsync(plan.Id, 1, workCenter, ManufacturingProcess.ColdRolling,
                 [new PlannedInput(RollA, Kg(9_000m), 8, commercialContext: context)], null,
                 "ticari bağlam aynı kayıt", Metadata(run));
             await store.DueDates.ChangeDueDateAsync(plan.Id, 2, 0, TerminDay, TerminToday, Metadata(run));
@@ -51,7 +51,7 @@ public sealed partial class ManufacturingSqlServerRelationalAcceptanceTests
              await run.ScalarAsync<string>(
                 "SELECT CommercialAccountVersion FROM manufacturing.OrderInputs WHERE OrderId = @id", ("@id", orderId))));
 
-        var legacy = new ProductionPlan(Guid.NewGuid(), CompanyA, workCenter, ManufacturingProcess.Slitting,
+        var legacy = new ProductionPlan(Guid.NewGuid(), CompanyA, workCenter, ManufacturingProcess.ColdRolling,
             [new PlannedInput(RollB, Kg(1_000m), 1)]);
         await using (var store = run.Store(CompanyA))
         {
@@ -69,13 +69,13 @@ public sealed partial class ManufacturingSqlServerRelationalAcceptanceTests
         await using var run = await Run.StartAsync();
         var workCenter = await run.WorkCenterOfAsync(CompanyA);
         var context = CommercialContext();
-        var plan = new ProductionPlan(Guid.NewGuid(), CompanyA, workCenter, ManufacturingProcess.Slitting,
+        var plan = new ProductionPlan(Guid.NewGuid(), CompanyA, workCenter, ManufacturingProcess.ColdRolling,
             [new PlannedInput(RollA, Kg(10_000m), 7, commercialContext: context)]);
         var orderId = Guid.NewGuid();
         await using (var store = run.Store(CompanyA))
         {
             await store.Plans.SavePlanAsync(plan, Metadata(run));
-            await store.Revisions.RevisePlanAsync(plan.Id, 1, workCenter, ManufacturingProcess.Slitting,
+            await store.Revisions.RevisePlanAsync(plan.Id, 1, workCenter, ManufacturingProcess.ColdRolling,
                 [new PlannedInput(RollA, Kg(9_000m), 8, commercialContext: context)], null,
                 "constraint", Metadata(run));
             await store.DueDates.ChangeDueDateAsync(plan.Id, 2, 0, TerminDay, TerminToday, Metadata(run));
@@ -135,13 +135,13 @@ public sealed partial class ManufacturingSqlServerRelationalAcceptanceTests
         await using var run = await Run.StartAsync();
         var workCenter = await run.WorkCenterOfAsync(CompanyA);
         var snapshot = CommercialContext();
-        var plan = new ProductionPlan(Guid.NewGuid(), CompanyA, workCenter, ManufacturingProcess.Slitting,
+        var plan = new ProductionPlan(Guid.NewGuid(), CompanyA, workCenter, ManufacturingProcess.ColdRolling,
             [new PlannedInput(RollA, Kg(10_000m), 7, commercialContext: snapshot)]);
         var orderId = Guid.NewGuid();
         await using (var store = run.Store(CompanyA))
         {
             await store.Plans.SavePlanAsync(plan, Metadata(run));
-            await store.Revisions.RevisePlanAsync(plan.Id, 1, workCenter, ManufacturingProcess.Slitting,
+            await store.Revisions.RevisePlanAsync(plan.Id, 1, workCenter, ManufacturingProcess.ColdRolling,
                 [new PlannedInput(RollA, Kg(9_000m), 8, commercialContext: snapshot)], null,
                 "downgrade refusal", Metadata(run));
             await store.DueDates.ChangeDueDateAsync(plan.Id, 2, 0, TerminDay, TerminToday, Metadata(run));

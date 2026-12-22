@@ -62,7 +62,7 @@ public sealed partial class ManufacturingSqlServerRelationalAcceptanceTests
     public async Task A_second_policy_close_appends_another_decision_and_fresh_reads_keep_the_first_close_and_reasoned_reopening()
     {
         await using var run = await Run.StartAsync(); var (_, orderId) = await run.ApprovedOrderAsync(CompanyA);
-        var policy = new ClosureTolerancePolicySnapshotV1(CompanyA, Guid.NewGuid(), 7, ManufacturingProcess.Slitting, 5m, true,
+        var policy = new ClosureTolerancePolicySnapshotV1(CompanyA, Guid.NewGuid(), 7, ManufacturingProcess.ColdRolling, 5m, true,
             new DateOnly(2026, 9, 1), new DateOnly(2026, 9, 30), DateOnly.FromDateTime(At.UtcDateTime));
         var authority = new ManufacturingPersistenceAuthorityFenceV1(CompanyA, run.Actor, _ => Task.FromResult(true));
         await using (var scope = run.Store(CompanyA))

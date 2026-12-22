@@ -30,7 +30,7 @@ public sealed class OrderDueDateTests
         var plan = new ProductionPlan(Guid.NewGuid(), Company, WorkCenter, ManufacturingProcess.Slitting,
             [new PlannedInput(Roll, Kg(10_000m))]);
         plan.ChangeDueDate(plan.Version, plan.DueDateRevision, PlanDay, orderClosed: false, Today);
-        plan.Approve(plan.Version, Planner, At);
+        plan = plan.ApprovedOrStored(Planner, At);
         return plan;
     }
 

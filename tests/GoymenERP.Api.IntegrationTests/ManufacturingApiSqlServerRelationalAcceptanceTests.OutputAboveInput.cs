@@ -228,7 +228,7 @@ public sealed partial class ManufacturingApiSqlServerRelationalAcceptanceTests
             foreach (var closure in report.Closures)
             {
                 var (read, roll, accounted, difference, approvedClose) = reads[closure.OrderId];
-                Assert.Equal((read.PlanId, read.WorkCenterId, "Slitting", read.Version, closedBy, CatalogDay, approvedClose),
+                Assert.Equal((read.PlanId, read.WorkCenterId, "ColdRolling", read.Version, closedBy, CatalogDay, approvedClose),
                     (closure.PlanId, closure.WorkCenterId, closure.Process, closure.Version, closure.ClosedByUserId,
                         closure.ClosedAtUtc, closure.ClosedWithExceptionApproval));
                 // URT-D52 (1): the cost of each listed close gives no amount and reads the decided text.

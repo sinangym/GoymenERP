@@ -37,7 +37,7 @@ public sealed partial class ManufacturingApiSqlServerRelationalAcceptanceTests
         Assert.Equal(HttpStatusCode.OK, revised.StatusCode);
         Assert.True(revised.Headers.CacheControl is { Private: true, NoStore: true });
         var view = (await revised.Content.ReadFromJsonAsync<PlanViewV1>())!;
-        Assert.Equal(("Draft", 2L, workCenter, "Slitting"), (view.Status, view.Version, view.WorkCenterId, view.Process));
+        Assert.Equal(("Draft", 2L, workCenter, "ColdRolling"), (view.Status, view.Version, view.WorkCenterId, view.Process));
         Assert.Equal([(rollA.Id, "800.5"), (rollB.Id, "199.5")], view.Inputs.Select(input => (input.ParentRollId, input.PlannedKg)));
         Assert.Equal(new TargetViewV1("GoodOutputMass", "900"), view.Target);
 

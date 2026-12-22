@@ -78,7 +78,7 @@ public sealed record SlittingPlanParameters(
 }
 
 /// <summary>
-/// The MFG-6 approval gate: a plan that carries a <see cref="SlittingSpec"/> is approved only when every
+/// The MFG-6 approval gate: a slitting plan is approved only with its <see cref="SlittingSpec"/>, and only when every
 /// engine it claims computes (master v3 §28.4 / §28.5, the MFG-6 engines, version 1). Nothing is approved
 /// with gaps, and nothing is defaulted.
 /// <list type="number">
@@ -95,12 +95,23 @@ public static class SlittingApprovalGate
 {
     public const string LabelStateParameter = "labelState";
 
+    /// <summary>The name a slitting plan without a spec is refused with.</summary>
+    public const string SpecParameter = "slittingSpec";
+
     /// <summary>Throws <see cref="ManufacturingRuleException"/> unless every engine input of the plan's spec is known and valid.</summary>
     public static void Require(ProductionPlan plan, SlittingPlanParameters? parameters)
     {
         ArgumentNullException.ThrowIfNull(plan);
         if (plan.Spec is not { } spec)
         {
+            // R12 decision 2 (AG-179): a slitting plan without its bands is not approved. Its draft is still saved and
+            // read, and a stored approval stands; the spec is set at creation only, so the way on is a new plan.
+            if (plan.Process == ManufacturingProcess.Slitting)
+            {
+                throw new ManufacturingRuleException(ManufacturingRuleCodes.PlanParametersUnavailable,
+                    "Bant tanımı olmayan dilme planı onaylanmaz; bant tanımıyla yeni plan hazırlayın.", [SpecParameter]);
+            }
+
             return;
         }
 

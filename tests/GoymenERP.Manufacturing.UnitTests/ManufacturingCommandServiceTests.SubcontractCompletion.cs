@@ -15,7 +15,7 @@ public sealed partial class ManufacturingCommandServiceTests
         var linked = await service.ChangePlanSalesOrderLinkAsync(plan.Id, LinkRequest(), "completion-link",
             "manufacturing.plans.write", CancellationToken.None);
         Assert.Equal(ManufacturingApiStatus.Ok, linked.Status);
-        plan.WithDueDate().Approve(plan.Version, Guid.NewGuid(), At);
+        plan = plan.ApprovedOrStored(Guid.NewGuid(), At);
         var order = ProductionOrder.FromApprovedPlan(Guid.NewGuid(), plan);
         order.IssueInput(order.Version, Guid.NewGuid(), Roll, new Kilograms(1000m), At);
         order.DeclareOutput(order.Version, LineageOutputOne, Roll, OutputClass.GoodProduct, new Kilograms(1000m), At);

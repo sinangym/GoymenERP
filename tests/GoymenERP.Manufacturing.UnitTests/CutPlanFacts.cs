@@ -12,12 +12,13 @@ internal static class CutPlanFacts
 {
     private static readonly DateOnly Day = new(2026, 11, 2);
 
-    public static PlannedInput Input(Guid company, Guid roll, decimal kg) => new(roll, new Kilograms(kg), 1,
+    public static PlannedInput Input(Guid company, Guid roll, decimal kg, decimal widthMm = 1000.000m) => new(roll, new Kilograms(kg), 1,
         new PlanTechnicalParameterSnapshotV1(Guid.NewGuid(), "1", Guid.NewGuid(), "SAC", "r1", Guid.NewGuid(), "1", "T",
-            "r1", company, Guid.NewGuid(), "kg", Guid.NewGuid(), "1", Day, 1.000m, 1000.000m), null);
+            "r1", company, Guid.NewGuid(), "kg", Guid.NewGuid(), "1", Day, 1.000m, widthMm), null);
 
-    public static PlanParameterSnapshotV1 Settings(string key = "densityKgPerCubicMetre", decimal value = 7850m) => new(
+    public static PlanParameterSnapshotV1 Settings(string key = "densityKgPerCubicMetre", decimal value = 7850m,
+        ManufacturingProcess process = ManufacturingProcess.CutToLength) => new(
         Guid.Parse("7f400000-0000-4000-8000-000000000001"), "0", PlanParameterSnapshotV1.CatalogSource,
-        ManufacturingProcess.CutToLength, null, new DateOnly(2026, 11, 1), null, Day,
+        process, null, new DateOnly(2026, 11, 1), null, Day,
         [new PlanParameterValueV1(key, "SENTETIK", value, null)]);
 }

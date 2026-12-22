@@ -22,7 +22,7 @@ public sealed partial class ManufacturingApiSqlServerRelationalAcceptanceTests
         var user = await run.GrantAsync(TestUsers.CompanyA, CompanyA,
             [.. AllWrites, ErpPermissions.ManufacturingPlansRead]);
         using var client = run.ClientFor(user, CompanyA);
-        var workCenter = await run.WorkCenterOfAsync(CompanyA);
+        var workCenter = await run.WorkCenterOfKindAsync(CompanyA, "Slitting");
         var roll = await run.StockedLabelAsync("SYN-MFG-SLITTING-SPEC");
         var planId = Guid.NewGuid();
         var inputs = new[] { new PlannedInputRequestV1(roll.Id, "1000", roll.Version) };

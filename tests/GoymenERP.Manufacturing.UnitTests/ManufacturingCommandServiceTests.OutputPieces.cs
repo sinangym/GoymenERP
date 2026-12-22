@@ -243,7 +243,7 @@ public sealed partial class ManufacturingCommandServiceTests
         var plan = new ProductionPlan(Guid.NewGuid(), Company, WorkCenter, ManufacturingProcess.CutToLength,
             [CutPlanFacts.Input(Company, Roll, 1000m)],
             cutToLengthSpec: new CutToLengthSpec([new CutToLengthLine(CorrectionCutLine, 1, 6000m, 3)]));
-        plan.WithDueDate().Approve(plan.Version, Actor, At, null, CutPlanFacts.Settings());
+        plan = plan.ApprovedOrStored(Actor, At, null, CutPlanFacts.Settings());
         var order = ProductionOrder.FromApprovedPlan(Guid.NewGuid(), plan);
         fixture.Store.Orders[order.Id] = order;
         order.IssueInput(order.Version, Guid.NewGuid(), Roll, new Kilograms(20m), At);

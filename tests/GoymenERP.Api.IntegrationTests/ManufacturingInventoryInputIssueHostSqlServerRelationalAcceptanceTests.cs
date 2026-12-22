@@ -365,7 +365,7 @@ public sealed partial class ManufacturingSqlServerRelationalAcceptanceTests
         var workCenterId = await run.ScalarAsync<Guid>(
             "SELECT TOP (1) Id FROM organization.WorkCenters WHERE CompanyId = @company ORDER BY Id",
             ("@company", CompanyA));
-        var plan = new ProductionPlan(Guid.NewGuid(), CompanyA, workCenterId, ManufacturingProcess.Slitting,
+        var plan = new ProductionPlan(Guid.NewGuid(), CompanyA, workCenterId, ManufacturingProcess.ColdRolling,
             [new PlannedInput(parentLabelId, new Kilograms(quantity), expectedLabelVersion,
                 commercialContext: commercialContext)],
             new ProductionTarget(TargetBasis.InputMass, new Kilograms(quantity)));

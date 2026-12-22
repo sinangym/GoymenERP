@@ -19,7 +19,7 @@ public sealed partial class ManufacturingApiSqlServerRelationalAcceptanceTests
         var roll = await run.StockedLabelAsync($"SYN-AT044-PHYSICAL-{Guid.NewGuid():N}");
         await run.BlockAsync(roll.Id, 900m);
         var version = await run.CurrentLabelVersionAsync(roll.Id);
-        var center = await run.WorkCenterOfAsync(CompanyA);
+        var center = await run.WorkCenterOfKindAsync(CompanyA, "Slitting");
         var exact = new SavePlanRequestV1(Guid.NewGuid(), center,
             [new PlannedInputRequestV1(roll.Id, "1000.125", version)], null);
         var excess = exact with { PlanId = Guid.NewGuid(), Inputs = [new PlannedInputRequestV1(roll.Id, "1000.126", version)] };
@@ -78,20 +78,22 @@ public sealed partial class ManufacturingApiSqlServerRelationalAcceptanceTests
     [SqlServerFact]
     public async Task A_slitting_draft_may_exceed_free_stock_but_approval_still_refuses_and_rolls_back_its_allocation()
     {
-        await using var run = await Run.StartAsync();
+        await using var run = await Run.StartAsync(useSqlSettings: true, clockAt: CatalogDay);
         var user = await run.GrantAsync(TestUsers.CompanyA, CompanyA, [.. AllWrites, ErpPermissions.ManufacturingPlansRead]);
         using var client = run.ClientFor(user, CompanyA);
         using var approver = await run.ApproverAsync(CompanyA);
         var roll = await run.StockedLabelAsync($"SYN-AT044-FREE-{Guid.NewGuid():N}");
-        var center = await run.WorkCenterOfAsync(CompanyA);
+        var center = await run.WorkCenterOfKindAsync(CompanyA, "Slitting");
+        // AG-179: only a plan with its bands reaches the allocation; both plans below do.
+        var bands = new SlittingSpecRequestV1([new SlitLineRequestV1("490", 2)], null, "980");
         var first = new SavePlanRequestV1(Guid.NewGuid(), center,
-            [new PlannedInputRequestV1(roll.Id, "600", roll.Version)], null);
+            [new PlannedInputRequestV1(roll.Id, "600", roll.Version)], null, bands, null, "50");
         Assert.Equal(HttpStatusCode.Created, (await client.PostWithKeyAsync($"{Base}/plans", first)).StatusCode);
         await run.EnterTerminAsync(first.PlanId);
         Assert.Equal(HttpStatusCode.OK, (await approver.PostWithKeyAsync($"{Base}/plans/{first.PlanId}/approval", new ApprovePlanRequestV1(1))).StatusCode);
 
         var second = new SavePlanRequestV1(Guid.NewGuid(), center,
-            [new PlannedInputRequestV1(roll.Id, "1000.125", await run.CurrentLabelVersionAsync(roll.Id))], null);
+            [new PlannedInputRequestV1(roll.Id, "1000.125", await run.CurrentLabelVersionAsync(roll.Id))], null, bands, null, "50");
         Assert.Equal(HttpStatusCode.Created, (await client.PostWithKeyAsync($"{Base}/plans", second)).StatusCode);
         await run.EnterTerminAsync(second.PlanId);
         var auditBefore = await run.ScalarAsync<int>("SELECT COUNT(*) FROM audit.AuditEvents");
