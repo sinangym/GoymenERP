@@ -1,7 +1,7 @@
 import { useId, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { fetchGoodsReceiptBatches } from './goodsReceiptBatchApi'
-import type { GoodsReceiptBatch, GoodsReceiptBatchPage } from './goodsReceiptBatchContract'
+import { receivedQuantityOf, type GoodsReceiptBatch, type GoodsReceiptBatchPage } from './goodsReceiptBatchContract'
 import {
   GOODS_RECEIPT_BATCH_STATUS_TEXT,
   GOODS_RECEIPT_BATCH_TEXT as T,
@@ -9,6 +9,8 @@ import {
   GOODS_RECEIPT_PIECE_VARIANCE_TEXT,
   GOODS_RECEIPT_VARIANCE_TEXT,
 } from './goodsReceiptBatchText'
+import { OverdeliveryDecision, OverdeliveryFigures, type OverdeliveryDecisionGate, type OverdeliveryNotice } from './ReceiptOverdelivery'
+import { RECEIPT_OVERDELIVERY_TEXT as O } from './receiptOverdeliveryText'
 import { PieceKilogramsComparison } from './PieceKilogramsComparison'
 import { classifyOutcome, type RemoteViewState } from '../shell/uiState'
 import { StateBlock } from '../shell/StateBlock'
@@ -22,30 +24,43 @@ export interface GoodsReceiptBatchPanelProps {
   readonly companyId: string
   readonly orderId: string
   readonly orderVersion: string
+  /** AG-177: who may give the separate overdelivery decision; null without an actor, then only the facts are shown. */
+  readonly decision?: OverdeliveryDecisionGate | null
+  /** Re-reads the order after an overdelivery decision (an approval may have posted the receipt). */
+  readonly onDecided?: () => void
 }
 
 /**
  * F-027 (ALC-S16; KLN-D41, KLN-D43, KLN-D45): the order's bulk goods receipts, read only and loaded on request — each batch's
  * total kg against the expected kg, the server's variance outcome and Ayarlar tolerance snapshot, the preparer and the decision,
- * and its labels with our code, its source and the supplier's original number. 401/403 go to the auth boundary.
+ * and its labels with our code, its source and the supplier's original number. 401/403 go to the auth boundary. AG-177: a batch
+ * that waits for the overdelivery approval carries that one decision here; the kg variance is decided in Onaylarım.
  */
-export function GoodsReceiptBatchPanel({ fenceKey, companyId, orderId, orderVersion }: GoodsReceiptBatchPanelProps) {
+export function GoodsReceiptBatchPanel({ fenceKey, companyId, orderId, orderVersion, decision = null, onDecided }: GoodsReceiptBatchPanelProps) {
   const headingId = useId()
   const listId = useId()
   const [open, setOpen] = useState(false)
+  // Kept above the list: an approval changes the order version, which reads the list again from its loading state.
+  const [notice, setNotice] = useState<OverdeliveryNotice | null>(null)
   return <section aria-labelledby={headingId} data-testid="purchase-order-goods-receipt-batches">
     <h2 id={headingId}>{T.heading}</h2>
     <p>{T.note}</p>
     <Button type="button" variant="secondary" aria-expanded={open} aria-controls={listId} onClick={() => setOpen((value) => !value)}>
       {open ? T.hide : T.show}
     </Button>
+    {notice !== null ? <p role={notice.tone === 'success' ? 'status' : 'alert'} data-tone={notice.tone}
+      className={notice.tone === 'success' ? styles.success : styles.error}>{notice.text}</p> : null}
     <div id={listId}>
-      {open ? <GoodsReceiptBatchList fenceKey={fenceKey} companyId={companyId} orderId={orderId} orderVersion={orderVersion} /> : null}
+      {open ? <GoodsReceiptBatchList fenceKey={fenceKey} companyId={companyId} orderId={orderId} orderVersion={orderVersion}
+        decision={decision} onSettled={(next) => { setNotice(next); onDecided?.() }} /> : null}
     </div>
   </section>
 }
 
-function GoodsReceiptBatchList({ fenceKey, companyId, orderId, orderVersion }: GoodsReceiptBatchPanelProps) {
+function GoodsReceiptBatchList({ fenceKey, companyId, orderId, orderVersion, decision, onSettled }: Omit<GoodsReceiptBatchPanelProps, 'decision' | 'onDecided'> & {
+  readonly decision: OverdeliveryDecisionGate | null
+  readonly onSettled: (notice: OverdeliveryNotice) => void
+}) {
   const boundary = useAuthBoundary()
   const query = useQuery({
     queryKey: [fenceKey, 'purchase-order-goods-receipt-batches', orderId, orderVersion],
@@ -64,7 +79,7 @@ function GoodsReceiptBatchList({ fenceKey, companyId, orderId, orderVersion }: G
   return <div data-testid="purchase-order-goods-receipt-batch-list">
     {page.searchWindowFull ? <p role="status" className={styles.warning}>{T.windowFull}</p> : null}
     <ol>{page.items.map((batch, index) => <li key={batch.batchId}>
-      <BatchFacts batch={batch} index={index + 1} />
+      <BatchFacts batch={batch} index={index + 1} decision={decision} onSettled={(notice) => { onSettled(notice); void query.refetch() }} />
     </li>)}</ol>
   </div>
 }
@@ -78,9 +93,14 @@ const PIECE_LABEL_COLUMNS = [
   ...LABEL_COLUMNS.slice(0, 4), { name: T.pieceCount, numeric: true }, ...LABEL_COLUMNS.slice(4),
 ] as const
 
-function BatchFacts({ batch, index }: { readonly batch: GoodsReceiptBatch; readonly index: number }) {
-  // AK-3b: the server marks a piece batch by its recorded comparison; its "expected" kg is the theoretical kg of the pieces, its
-  // difference is a warning only and it was never acknowledged or approved.
+function BatchFacts({ batch, index, decision, onSettled }: {
+  readonly batch: GoodsReceiptBatch
+  readonly index: number
+  readonly decision: OverdeliveryDecisionGate | null
+  readonly onSettled: (notice: OverdeliveryNotice) => void
+}) {
+  // AK-3b: the server marks a piece batch by its recorded comparison; its "expected" kg is the theoretical kg of the pieces and
+  // its kg difference a warning nobody decides; only an overdelivery makes it wait (AG-177).
   const piece = batch.pieceKilograms
   const columns = piece === undefined ? LABEL_COLUMNS : PIECE_LABEL_COLUMNS
   return <article data-testid={`purchase-order-goods-receipt-batch-${index}`} data-status={batch.status}>
@@ -101,8 +121,20 @@ function BatchFacts({ batch, index }: { readonly batch: GoodsReceiptBatch; reado
         <div><dt>{T.decidedBy}</dt><dd className={styles.identifier}>{batch.decidedBy}</dd></div>
         <div><dt>{T.decidedAtUtc}</dt><dd><time dateTime={batch.decidedAtUtc}>{batch.decidedAtUtc}</time></dd></div>
       </> : null}
+      {batch.overdeliveryDecision !== undefined ? <>
+        <div><dt>{O.decidedBy}</dt><dd className={styles.identifier}>{batch.overdeliveryDecision.decidedBy}</dd></div>
+        <div><dt>{O.decidedAtUtc}</dt><dd><time dateTime={batch.overdeliveryDecision.decidedAtUtc}>{batch.overdeliveryDecision.decidedAtUtc}</time></dd></div>
+        {batch.overdeliveryDecision.reason !== null ? <div><dt>{O.decisionReason}</dt><dd>{batch.overdeliveryDecision.reason}</dd></div> : null}
+      </> : null}
+      {batch.pendingDecisions !== undefined
+        ? <div><dt>{O.pending}</dt><dd>{batch.pendingDecisions.map((kind) => O.pendingKind[kind]).join(', ')}</dd></div> : null}
       {batch.decisionReason !== null ? <div><dt>{T.decisionReason}</dt><dd>{batch.decisionReason}</dd></div> : null}
     </dl>
+    {batch.overdelivery !== undefined && batch.overdelivery.outcome !== 'None'
+      ? <OverdeliveryFigures judged={batch.overdelivery} received={receivedQuantityOf(batch)}
+          testId={`purchase-order-goods-receipt-batch-${index}-overdelivery`} /> : null}
+    {decision !== null ? <OverdeliveryDecision batch={batch} gate={decision} onSettled={onSettled}
+      testId={`purchase-order-goods-receipt-batch-${index}-overdelivery-decision`} /> : null}
     {piece === undefined ? null : <>
       <p>{T.pieceBatchNote}</p>
       <PieceKilogramsComparison comparison={piece} testId={`purchase-order-goods-receipt-batch-${index}-piece-kilograms`} />
