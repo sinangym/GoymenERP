@@ -68,7 +68,7 @@ public sealed partial class PurchasingGenuineProductReceiptJourneySqlServerRelat
             var counted = await ActiveProductAsync(client, draft with
             {
                 Name = "SENTETIK adet de sayılan ürün",
-                References = draft.References! with { Units = draft.References.Units! with { Package = SettingsUnitIdentitiesV1.Piece } },
+                References = draft.References! with { Units = draft.References.Units! with { Sales = SettingsUnitIdentitiesV1.Piece } },
             }, "counted");
             var order = await ApprovedKilogramOrderAsync(client, approver, supplier, counted, "2400", "counted");
             var linePath = $"/api/v1/purchasing/orders/{order.OrderId:D}/lines/{order.LineId:D}";
