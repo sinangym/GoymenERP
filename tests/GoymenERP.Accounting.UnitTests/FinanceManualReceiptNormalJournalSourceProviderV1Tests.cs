@@ -62,6 +62,32 @@ public sealed class FinanceManualReceiptNormalJournalSourceProviderV1Tests
     }
 
     [Theory]
+    [InlineData("20", "980", true, true)]
+    [InlineData("0", "1000", true, true)]
+    [InlineData("20", "970", true, false)]
+    [InlineData("20", "1000", true, false)]
+    [InlineData("1000", "0", true, false)]
+    [InlineData("-20", "1020", true, false)]
+    [InlineData("20", "980", false, false)]
+    public async Task A_pos_collection_whose_bank_net_and_commission_do_not_total_the_gross_fails_closed(
+        string commission, string bankNet, bool visible, bool posted)
+    {
+        var detail = Detail();
+        AmountView Visible(string amount) => new(AmountDisclosure.Visible, new MoneyText(amount, Currency));
+        var provider = Provider(
+            new FixedReceipt(detail with
+            {
+                Source = detail.Source with { Amount = Visible("1000") },
+                Pos = new PosCollectionView(PosCommissionBearer.Company,
+                    visible ? Visible(commission) : new AmountView(AmountDisclosure.Redacted, null), Visible(bankNet)),
+            }),
+            new SequencePermissions(PermissionDecision.Allowed, PermissionDecision.Allowed),
+            Catalog(Rule()));
+
+        Assert.Equal(posted ? "1000" : null, (await provider.ResolveAsync(Company, Source))?.ExactSourceAmount);
+    }
+
+    [Theory]
     [InlineData(SourceStage.Draft, AmountDisclosure.Visible)]
     [InlineData(SourceStage.Reversed, AmountDisclosure.Visible)]
     [InlineData(SourceStage.Recorded, AmountDisclosure.Redacted)]

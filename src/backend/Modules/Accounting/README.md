@@ -386,7 +386,9 @@ DRAFT voucher in Accounting's own tables. The port is `IAccountingSourceDocument
   `mapping_pending` instead of using the general return account.
 - Export (sales and returns): when a revenue row for the line names export and the event does not say whether the line is an export, it
   waits as `export_unknown_pending`; a line marked as export waits as `mapping_pending` until a row names export. The general account
-  answers neither. Activating an export row therefore holds every sales invoice whose event does not carry `isExport` yet.
+  answers neither. **Do not activate an export
+  (601) row before Sales publishes the KLN-D103 scenario field:** every sales invoice would wait. `isExport` is a provisional name and
+  changes when that field arrives; it is never derived from the exemption code or buyer situation.
 - The dispatcher subscription is not composed yet.
 
 ### Not decided yet (FIN-S13)

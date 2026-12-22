@@ -110,8 +110,21 @@ public sealed class FinanceManualReceiptNormalJournalSourceProviderV1(
             && decimal.TryParse(money.Amount, NumberStyles.AllowDecimalPoint,
                 CultureInfo.InvariantCulture, out var amount)
             && amount > 0m
+            && PosPartsMatch(detail.Pos, money.CurrencyId, amount)
                 ? money.Amount
                 : null;
+    }
+
+    /// <summary>A POS collection is posted only while its bank net and commission are both visible and total the gross exactly.</summary>
+    private static bool PosPartsMatch(PosCollectionView? pos, Guid currencyId, decimal gross)
+    {
+        return pos is null || Part(pos.BankNet) is { } net && net > 0m && Part(pos.Commission) is { } commission && net + commission == gross;
+
+        decimal? Part(AmountView? view) =>
+            view is { Disclosure: AmountDisclosure.Visible, Money: { } money } && money.CurrencyId == currencyId
+                && decimal.TryParse(money.Amount, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value)
+                    ? value
+                    : null;
     }
 }
 
