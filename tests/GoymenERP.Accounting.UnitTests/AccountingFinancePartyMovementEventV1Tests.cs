@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using GoymenERP.BuildingBlocks.Messaging;
 using GoymenERP.BuildingBlocks.Multitenancy;
+using GoymenERP.Modules.Accounting.Application;
 using GoymenERP.Modules.Accounting.Application.Inbox;
 
 namespace GoymenERP.Accounting.UnitTests;
@@ -68,6 +69,62 @@ public sealed class AccountingFinancePartyMovementEventV1Tests
             Read("finance.party-receipt.recorded.v1", node.ToJsonString())).Code);
         Assert.Equal("unsupported_event", Assert.Throws<OutboxPermanentFailureException>(() =>
             Read("finance.party-receipt.recorded.v2", Receipt)).Code);
+    }
+
+    [Fact]
+    public void A_collected_cheque_is_one_document_on_its_own_day_and_its_receipt_event_plans_nothing()
+    {
+        var plan = AccountingFinanceMovementVoucherPlanV1.From(Read("finance.customer-instrument.moved.v1", Cheque))!;
+        var again = AccountingFinanceMovementVoucherPlanV1.From(Read("finance.customer-instrument.moved.v1", Cheque))!;
+
+        Assert.Equal((null, Guid.Parse("aaaaaaaa-0000-4000-8000-000000000031"), "2", new DateOnly(2026, 12, 5), "customer-instrument"),
+            (plan.WaitingReason, plan.SourceDocumentId, plan.SourceVersion, plan.VoucherDate, plan.Purpose));
+        Assert.Equal([("finance-debit", 1, 10000m, "InPortfolio-Collected"), ("finance-credit", 2, 10000m, "InPortfolio-Collected")],
+            plan.Lines.Select(line => (line.MappingKey, line.Side, line.Amount, line.LinePurpose!)));
+        Assert.All(plan.Lines, line => Assert.True(AccountingPostingAccountMappingPayloadV1.IsSelector(line.LinePurpose)));
+        Assert.Equal(plan.SourceDocumentId, again.SourceDocumentId);
+        Assert.Null(AccountingFinanceMovementVoucherPlanV1.From(Read("finance.party-receipt.recorded.v1", Receipt)));
+        Assert.Null(AccountingFinanceMovementVoucherPlanV1.From(Read("finance.party-payment.recorded.v1", Payment)));
+    }
+
+    [Fact]
+    public void Each_status_step_selects_its_own_mapping_and_the_first_one_starts_from_new()
+    {
+        string Purpose(string? from, string to)
+        {
+            var node = JsonNode.Parse(Cheque)!;
+            node["instrument"]!["fromStatus"] = from;
+            node["instrument"]!["toStatus"] = to;
+            return AccountingFinanceMovementVoucherPlanV1.From(Read("finance.customer-instrument.moved.v1", node.ToJsonString()))!
+                .Lines[0].LinePurpose!;
+        }
+
+        Assert.Equal(["New-InPortfolio", "InPortfolio-Endorsed", "Endorsed-Bounced"],
+            new[] { Purpose(null, "InPortfolio"), Purpose("InPortfolio", "Endorsed"), Purpose("Endorsed", "Bounced") });
+    }
+
+    [Fact]
+    public void An_offset_reversal_mirrors_the_offset_on_its_own_day_and_a_pending_TL_amount_waits_without_lines()
+    {
+        var node = JsonNode.Parse(Offset)!;
+        node["tlEquivalent"] = new JsonObject { ["state"] = "NotApplicable", ["amount"] = "40.00" };
+        var offset = AccountingFinanceMovementVoucherPlanV1.From(Read("finance.party-offset.approved.v1", node.ToJsonString()))!;
+        node["sourceKind"] = "party-offset-reversal";
+        node["economicDay"] = "2027-01-04";
+        node["reversesSourceId"] = "aaaaaaaa-0000-4000-8000-000000000040";
+        node["reversesSourceVersion"] = "2";
+        var reversal = AccountingFinanceMovementVoucherPlanV1.From(Read("finance.party-offset.reversal-approved.v1", node.ToJsonString()))!;
+
+        Assert.Equal([("finance-debit", 1, 40m), ("finance-credit", 2, 40m)],
+            offset.Lines.Select(line => (line.MappingKey, line.Side, line.Amount)));
+        Assert.Equal([("finance-debit", 2, 40m), ("finance-credit", 1, 40m)],
+            reversal.Lines.Select(line => (line.MappingKey, line.Side, line.Amount)));
+        Assert.Equal((offset.Purpose, new DateOnly(2027, 1, 4), offset.SourceId),
+            (reversal.Purpose, reversal.VoucherDate, reversal.ReversesSourceId!.Value));
+
+        var foreign = AccountingFinanceMovementVoucherPlanV1.From(Read("finance.party-offset.approved.v1", Offset))!;
+        Assert.Equal("finance_tl_pending", foreign.WaitingReason);
+        Assert.Empty(foreign.Lines);
     }
 
     private static AccountingFinancePartyMovementEventV1 Read(string type, string json)
