@@ -40,14 +40,19 @@ public sealed partial class ManufacturingApiSqlServerRelationalAcceptanceTests
     /// The slitting line end to end (plan approval, order, input issue, outputs, close): a 5,000 kg coil of 1,000 mm is slit
     /// into three bands of 400, 350 and 240 mm (2,000 + 1,750 + 1,200 kg) and 50 kg of edge scrap, 5,000 kg together. Each
     /// band is one label on its own plan line, every command is sent twice with its key, and the stock moves once per fact.
+    /// Cost (URT-D75, URT-D79, URT-D80): the coil is 10 TL/kg = 50,000 TL and the month's scrap price 7.01 TL/kg = 350.50 TL,
+    /// so the bands carry 49,649.50 / 4,950 kg; the one kuruş the rounding leaves goes to the heaviest band.
     /// </summary>
     [SqlServerFact]
     public async Task A_five_ton_coil_is_slit_into_three_bands_and_scrap_and_each_stock_movement_is_written_once()
     {
         await using var run = await Run.StartAsync(useSqlSettings: true, clockAt: CatalogDay);
-        var user = await run.GrantAsync(TestUsers.CompanyA, CompanyA, [.. AllWrites, ErpPermissions.ManufacturingOrdersClose]);
+        var user = await run.GrantAsync(TestUsers.CompanyA, CompanyA, [.. AllWrites, ErpPermissions.ManufacturingOrdersClose,
+            ErpPermissions.ManufacturingReportsRead, ErpPermissions.ManufacturingScrapPricesWrite]);
         using var client = run.ClientFor(user, CompanyA);
-        var roll = await run.StockedLabelAsync($"SYN-MFG-COIL-{Guid.NewGuid():N}", kilograms: 5000m);
+        var roll = await run.StockedLabelAsync($"SYN-MFG-COIL-{Guid.NewGuid():N}", costed: true, kilograms: 5000m);
+        var price = await client.PostWithKeyAsync($"{Base}/scrap-prices", new RecordMonthlyScrapPriceRequestV1(CatalogDay.Year, CatalogDay.Month, "7.01"));
+        Assert.True(price.StatusCode == HttpStatusCode.Created, await price.Content.ReadAsStringAsync());
         var plan = new SavePlanRequestV1(Guid.NewGuid(),
             await run.WorkCenterOfKindAsync(CompanyA, nameof(ManufacturingProcess.Slitting)),
             [new PlannedInputRequestV1(roll.Id, "5000", roll.Version)], null,
@@ -75,7 +80,9 @@ public sealed partial class ManufacturingApiSqlServerRelationalAcceptanceTests
             return first;
         }
 
+        Task<int> LabelsAsync() => run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.Labels WHERE CompanyId = @c", ("@c", CompanyA));
         var before = await MovementsAsync();
+        var labelsBefore = await LabelsAsync();
         var order = await OnceAsync("input-issues", Run.Issue(1, roll.Id, "5000", CatalogDay.AddMinutes(-30)));
         (string Class, string Kg, decimal Mass, int? Line)[] made =
             [("GoodProduct", "2000", 2000m, 1), ("GoodProduct", "1750", 1750m, 2), ("GoodProduct", "1200", 1200m, 3), ("Scrap", "50", 50m, null)];
@@ -107,13 +114,25 @@ public sealed partial class ManufacturingApiSqlServerRelationalAcceptanceTests
         Assert.Equal(nameof(ManufacturingProcess.Slitting), (await run.ClosureSnapshotAsync(orderId)).Process);
         // One issue and one entry per output (three bands and the scrap); neither a repeat nor the close adds another.
         Assert.Equal(before + 5, await MovementsAsync());
-        Assert.Equal(4, labels.Distinct().Count());
+        Assert.Equal((4, labelsBefore + 4), (labels.Distinct().Count(), await LabelsAsync()));
         Assert.Equal(5000m, await run.ScalarAsync<decimal>(
             "SELECT SUM(QuantityKg) FROM inventory.MovementLines WHERE LabelId = @l AND Direction = 2", ("@l", roll.Id)));
         Assert.Equal(0m, await run.ScalarAsync<decimal>(
             "SELECT COALESCE(SUM(QuantityKg), 0) FROM inventory.Balances WHERE LabelId = @l", ("@l", roll.Id)));
         Assert.Equal(5000m, await run.ScalarAsync<decimal>(
             "SELECT SUM(QuantityKg) FROM inventory.Balances WHERE CompanyId = @c", ("@c", CompanyA)));
+
+        // The coil's 50,000 TL is exactly the bands' and the scrap's shares: 20,060.41 + 17,552.85 + 12,036.24 + 350.50.
+        static decimal Tl(string? text) => decimal.Parse(text!, System.Globalization.CultureInfo.InvariantCulture);
+        var generation = Assert.Single((await client.GetFromJsonAsync<ManufacturingCostGenerationHistoryV1>(
+            $"{Base}/orders/{orderId}/cost-generations"))!.Generations);
+        Assert.Equal("Recognized", generation.State);
+        Assert.Equal([20060.41m, 17552.85m, 12036.24m, 350.50m], labels.Select(label =>
+            Tl(generation.Outputs.Single(output => output.LabelId == label).OriginalTlAmount)));
+        Assert.Equal(50000m, generation.Outputs.Sum(output => Tl(output.OriginalTlAmount)));
+        var cost = (await client.GetFromJsonAsync<ProductionCostViewV1>($"{Base}/orders/{orderId}/production-cost"))!;
+        Assert.Equal(("available", 50000m, 50000m, 0.01m, labels[0]),
+            (cost.Status, Tl(cost.InputTotalTl), Tl(cost.DistributedTotalTl), Tl(cost.RemainderTl), cost.RemainderLabelId!.Value));
     }
 
     /// <summary>

@@ -248,6 +248,63 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             .RecordAsync(complete with { ReceiptId = Guid.NewGuid() }, CustomerReceiptMetadata(run, "wait-8")));
     }
 
+    /// <summary>
+    /// Q-20261222-11 = A: with the dispatch document, the weighing ticket or both missing, the arrival is only a waiting record.
+    /// Trying to receive it anyway is refused, and for that customer nothing exists of a label, a movement, a balance, a cost, an
+    /// allocation or an issue to production. With both papers each arrival is received once.
+    /// </summary>
+    [SqlServerFact]
+    public async Task Customer_goods_missing_either_paper_give_no_stock_label_cost_allocation_or_consumption()
+    {
+        await using var run = await Run.StartAsync();
+        var location = await run.LocationOfAsync(CompanyA);
+        await using var scope = run.Store(CompanyA);
+        var service = CustomerReceipts(run, scope, location);
+        var received = 0;
+        foreach (var (document, weighing) in new[] { (true, false), (false, true), (true, true) })
+        {
+            var name = $"SYN-EKSIK-{received}";
+            var receipt = CustomerReceipt(location, name);
+            var arrival = new RecordInventoryCustomerGoodsArrivalV1(Guid.NewGuid(), receipt.OwnerPartyId, receipt.OwnerCompanyAccountId,
+                location, DateTimeOffset.UtcNow.AddHours(-2), name, document, weighing, "SENTETIK Sorumlu", "1250.5");
+            var before = await StockRowsAsync(run);
+            await service.RecordArrivalAsync(arrival, CustomerReceiptMetadata(run, name));
+            var complete = receipt with { ArrivalId = arrival.ArrivalId };
+            var refused = await Assert.ThrowsAsync<InventoryCustomerGoodsReceiptException>(() => service.RecordAsync(complete with
+            {
+                DocumentNumber = document ? null : complete.DocumentNumber,
+                DocumentDate = document ? null : complete.DocumentDate,
+                WeighingTicketNumber = weighing ? null : complete.WeighingTicketNumber,
+            }, CustomerReceiptMetadata(run, name + "-R")));
+            Assert.Equal(400, refused.Status);
+            Assert.Contains(refused.Code, new[] { InventoryRuleCodes.CustomerReceiptDocumentRequired, InventoryRuleCodes.CustomerReceiptWeighingRequired });
+
+            Assert.Equal(before, await StockRowsAsync(run));
+            foreach (var (what, sql) in new[]
+            {
+                ("free label", "SELECT COUNT(*) FROM inventory.Labels WHERE Code = @n"),
+                ("stock", "SELECT COUNT(*) FROM inventory.Balances WHERE OwnerId = @o"),
+                ("movement or issue to production", "SELECT COUNT(*) FROM inventory.MovementLines WHERE OwnerId = @o"),
+                ("sales allocation", "SELECT COUNT(*) FROM inventory.Allocations a JOIN inventory.Labels l ON l.Id = a.LabelId WHERE l.Code = @n"),
+                ("cost", "SELECT COUNT(*) FROM inventory.PendingMovementCosts p JOIN inventory.MovementLines l ON l.MovementId = p.MovementId WHERE l.OwnerId = @o"),
+            })
+            {
+                Assert.Equal((what, 0), (what, await run.ScalarAsync<int>(sql, ("@o", arrival.OwnerPartyId), ("@n", name))));
+            }
+
+            Assert.Equal(name, Assert.Single((await service.ListArrivalsAsync()).Items).TemporaryReference);
+            await service.RecordAsync(complete, CustomerReceiptMetadata(run, name + "-T"));
+            await AssertReceiptRefusedAsync(409, Codes.ArrivalAccepted, () => service.RecordAsync(complete with
+            {
+                ReceiptId = Guid.NewGuid(),
+                Lines = [complete.Lines[0] with { LabelCode = name + "-2" }],
+            }, CustomerReceiptMetadata(run, name + "-T2")));
+            Assert.Empty((await service.ListArrivalsAsync()).Items);
+            Assert.Equal((++received, 1250.5m), (await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.CustomerGoodsReceipts"),
+                await run.ScalarAsync<decimal>("SELECT SUM(QuantityKg) FROM inventory.Balances WHERE OwnerId = @o", ("@o", arrival.OwnerPartyId))));
+        }
+    }
+
     [SqlServerFact]
     public async Task Customer_goods_arrival_race_with_two_keys_is_received_once()
     {
@@ -376,7 +433,6 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         Assert.Equal((status, code), (refused.Status, refused.Code));
     }
 
-    /// <summary>No cost row, waiting or known, exists for a movement of this owner's goods.</summary>
     /// <summary>The rows of every stock and stock value table; a run starts with the fixture's own lots.</summary>
     private static async Task<string> StockRowsAsync(Run run)
     {
@@ -390,6 +446,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         return string.Join(' ', rows);
     }
 
+    /// <summary>No cost row, waiting or known, exists for a movement of this owner's goods.</summary>
     private static async Task AssertNoCompanyCostAsync(Run run, Guid owner)
     {
         const string movements = "(SELECT l.MovementId FROM inventory.MovementLines l WHERE l.OwnerId = @o)";
