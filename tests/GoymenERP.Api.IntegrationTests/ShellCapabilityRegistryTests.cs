@@ -121,7 +121,7 @@ public sealed partial class ShellCapabilityRegistryTests
                 ErpPermissions.CounterpartyPartiesRead,
             ],
             linkRegistration.Declaration.RequiredPermissions);
-        Assert.False(linkRegistration.Declaration.ImplementationAvailable);
+        Assert.True(linkRegistration.Declaration.ImplementationAvailable); // IP-27 (Counterparty 1.12)
 
         var detailRegistration = Assert.Single(
             registry.Registrations,

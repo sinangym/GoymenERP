@@ -184,9 +184,9 @@ export async function sendJournalReversalCommand(
 
 /**
  * `GET /accounting/journal-reversal-proposals/{id}` — the reopen read the approval screen stands on.
- * STAGED: the host does not publish this route yet (see the approval capability in
- * `AccountingShellCapabilityProvider`), so the approval screen stays closed until the Accounting owner's read
- * and its central route land. A success is EXACTLY 200 with a decodable proposal of the bound company.
+ * IP-27: the Accounting owner's read (under the approval screen's own `accounting.journal.reverse.approve`, company-wide)
+ * and the published approval route (`accounting.journal-reversals.approve`). A success is EXACTLY 200 with a decodable
+ * proposal of the bound company.
  */
 export async function fetchJournalReversalProposal(
   companyId: string,

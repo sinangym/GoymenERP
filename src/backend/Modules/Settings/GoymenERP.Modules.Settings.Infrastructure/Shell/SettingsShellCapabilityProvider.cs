@@ -50,7 +50,14 @@ public sealed partial class SettingsShellCapabilityProvider : IShellCapabilityPr
     // 1.22 (WP15, 1.16; the tren-2 merge renumbers WP15's own 1.20 after WP-A1 1.20 and WP-A5 1.21): the legal deadline
     // calendar screen (/ayarlar/yasal-sure-takvimi) on settings.legal-deadline-calendar.manage and the upcoming legal
     // deadlines screen (/ayarlar/yasal-sureler) on settings.legal-deadlines.read. Neither is granted to a role.
-    public const string OwnerContractVersion = "1.22";
+    // 1.23 (IP-27; Sinan, Issue #1189 comments 7739934987 item 3 and 7740303026): every staged Settings declaration is
+    // published: the company branding page, the finance approval policy page and its publish / publish-critical controls,
+    // the cash count difference, bank institution and collateral rate policy pages, and the sales and purchasing
+    // subcontract tax default pages, with ids, routes, permissions, context and scope unchanged. The document template
+    // prepare and publish purposes become separate pages (/ayarlar/belge-sablonlari/<module>/hazirla and /yayimla), each
+    // opened by its own permission alone (item 4, "Her iş ayrı sayfa"); the permission-neutral shared workspace is
+    // removed. No role or user receives any name here.
+    public const string OwnerContractVersion = "1.23";
     public const string AiGatewayCapabilityId = SettingsAiGatewayPermissionsV1.Manage;
     public const string AiGatewayEventsCapabilityId = "settings.ai-gateway.events.read";
     // Technical screen ids, not additional ERP permissions. Latest ALS-D105 authority decision.
@@ -186,11 +193,11 @@ public sealed partial class SettingsShellCapabilityProvider : IShellCapabilityPr
             new ShellCapabilityDeclaration(SalesSubcontractTaxCapabilityId, SalesSubcontractTaxCapabilityId,
                 SalesSubcontractTaxRoutePath, "AY-SFV-01", ShellCapabilityRoutePrecedence.Static,
                 ShellCapabilityContextRequirement.SingleCompany, ShellCapabilityScopeRequirement.CompanyWide,
-                [ErpPermissions.SalesOrdersApprove], ImplementationAvailable: false),
+                [ErpPermissions.SalesOrdersApprove], ImplementationAvailable: true),
             new ShellCapabilityDeclaration(PurchasingSubcontractTaxCapabilityId, PurchasingSubcontractTaxCapabilityId,
                 PurchasingSubcontractTaxRoutePath, "AY-AFV-01", ShellCapabilityRoutePrecedence.Static,
                 ShellCapabilityContextRequirement.SingleCompany, ShellCapabilityScopeRequirement.CompanyWide,
-                [ErpPermissions.PurchasingOrdersApprove], ImplementationAvailable: false),
+                [ErpPermissions.PurchasingOrdersApprove], ImplementationAvailable: true),
             new ShellCapabilityDeclaration(SettingsWarehouseTransferScaleV1.Manage,
                 SettingsWarehouseTransferScaleV1.Manage, "/ayarlar/depo-transfer-tartisi", "STK-S8-SCALE",
                 ShellCapabilityRoutePrecedence.Static, ShellCapabilityContextRequirement.SingleCompany,

@@ -31,7 +31,8 @@ const artifactsDir = required('BROWSER_E2E_ARTIFACTS_DIR')
 
 export default defineConfig({
   testDir: path.join(here, 'manufacturing-mfg', 'specs'),
-  testMatch: /(^|[\\/])mfg-(order|plan)-journey\.spec\.ts$/,
+  // IP-27 (Manufacturing 1.16): the published order reopen control walk runs with the order and plan journeys.
+  testMatch: /(^|[\\/])mfg-((order|plan)-journey|ip27-order-reopen)\.spec\.ts$/,
   fullyParallel: false,
   workers: 1,
   retries: 0,

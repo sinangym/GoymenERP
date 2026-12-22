@@ -1,4 +1,5 @@
 tur,anahtar,not_kimligi,arac
+uc-nokta,GET /api/v1/accounting/journal-reversal-proposals/{proposalId},RK-MUHASEBE-TERS-KAYIT-ONAY,-
 uc-nokta,GET /api/v1/ai/agents,RK-AI-DIJITAL-EKIP,-
 uc-nokta,POST /api/v1/finance/expense-payments/{paymentId}/recorded-approval,RK-FINANS-MASRAF-ODEMESI-DORT-GOZ,-
 uc-nokta,POST /api/v1/finance/expense-payments/{paymentId}/recorded-rejection,RK-FINANS-MASRAF-ODEMESI-DORT-GOZ,-

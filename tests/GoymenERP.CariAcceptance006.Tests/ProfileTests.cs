@@ -66,13 +66,8 @@ public sealed class ProfileTests
             Assert.Equal(source.RequiredPermissions, declaration.RequiredPermissions);
             Assert.Equal(source.ScopeRequirement, declaration.ScopeRequirement);
         }
-        Assert.All(
-            original.Where(x => x.CapabilityId != CounterpartyShellCapabilityProvider.LinkCapabilityId),
-            x => Assert.True(x.ImplementationAvailable));
-        Assert.False(Assert.Single(
-            original,
-            x => x.CapabilityId == CounterpartyShellCapabilityProvider.LinkCapabilityId)
-            .ImplementationAvailable);
+        // IP-27 (Counterparty 1.12): the link workspace is published too; the normal provider has no staged card.
+        Assert.All(original, x => Assert.True(x.ImplementationAvailable));
     }
 
     [Fact]

@@ -34,7 +34,7 @@ namespace GoymenERP.Api.IntegrationTests;
 /// the Ö2 scale check against Settings' REAL approved GDC/TRY money profile. Every identity is synthetic
 /// (SENTETIK) in this test's own database. This is API and SQL evidence, not the browser user outcome.
 /// </summary>
-public sealed class AccountingApiSqlServerRelationalAcceptanceTests
+public sealed partial class AccountingApiSqlServerRelationalAcceptanceTests
 {
     private const string PeriodsPath = "/api/v1/accounting/periods";
     private const string JournalsPath = "/api/v1/accounting/journals";

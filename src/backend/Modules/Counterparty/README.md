@@ -369,3 +369,11 @@ Grup içi işlem dökümü grup şirketini **yalnız** bu bağlantıyla tanır; 
 ## Pasif IBAN kanıtı NULL koruması
 
 `20261129171245_RequireInactivePartyIbanEvidence`, pasifleştiren kişi ve gerekçe için SQL CHECK UNKNOWN boşluğunu kapatır. Up eksik geçmiş kanıtı `THROW 52495` ile reddeder; kayıtları kendiliğinden düzeltmez. Down, pasif IBAN varken güvenceyi zayıflatmamak için `THROW 52496` ile durur. Eski migration korunur; mevcut SQL fact'ı iki NULL reddi, legacy ön kontrolü ve transaction rollback ile geçmişin korunmasını kapsar. Gerçek SQL ve K3 kabulü bekler.
+
+## IP-27: cari hesap bağlama ekranının açılması (Shell 1.12)
+
+Sinan kararı (Issue #1189 yorum 7739934987 madde 3, yorum 7740303026): `cari.accounts.link` bildirimi kimlik, rota,
+izin, bağlam ve kapsam değiştirmeden yayımlanır. İzin verilmez. Windows C006 kabul profilindeki revizyon Counterparty
+1.12 için yeniden türetildi. "Staged yayımlanmaz" kuralı artık sentetik bir test sağlayıcısıyla
+(`StagedCapability_RemainsHiddenAndTracksPermissionRevision`) korunur. Kabul:
+`CounterpartyShellCapabilitySqlServerRelationalAcceptanceTests` ve fin01 `fin01-ip27-settings-and-cari-link.spec.ts`.

@@ -708,3 +708,24 @@ Missing frozen source-line proof, missing mapping or a posted voucher remains cl
 consumption/posting, actual-audit rollback, approval race and a tiny positive NET with zero-money quantity portions; not yet executed here.
 
 CORRECTION-MIN: `20261129111600_AddAccountingFiscalCorrections` adds company-scoped frozen proposals and native journal provenance. Down refuses with **THROW 52420** before any drop while a correction row exists; empty stores may roll back. No automatic Mikro export or verified external reconciliation is inferred. Migration generated locally; actual SQL acceptance is pending.
+
+## İP-27: yayında olmayan Muhasebe bildirimlerinin açılması (Shell 1.24, 1.25) ve ters kayıt önerisi okuma servisi
+
+Sinan kararı (Issue #1189 yorum 7739934987 madde 3, yorum 7740303026): staged ekranlar kabul kanıtıyla normal sunucuda
+yayına alınır; izin verilmez (grant insan kapısı, ROL-D30).
+
+- **1.24:** on stok maliyeti rotası (sevk SMM hazırla/onay/ters kayıt/ters kayıt onay, alış maliyet farkı hazırla/onay,
+  üretim maliyet farkı hazırla/onay, fatura satırı SMM hazırla/onay).
+- **1.25:** hesap planı (M-05), mali sınıflandırma, hesap eşleme (oku/hazırla/etkinleştir), kaynak fişler (liste/onay),
+  fiş detayındaki ters kayıt öner kontrolü ve ters kayıt onay rotası. Kimlik, rota, izin, bağlam ve kapsam değişmez.
+- **Yeni okuma servisi (madde 3, "Eksik servisi yaz"):** `GET /api/v1/accounting/journal-reversal-proposals/{proposalId}`
+  (`GetAccountingJournalReversalProposalV1`, `IAccountingJournalReversalProposalReadV1`). Onay ekranının kendi izniyle
+  (`accounting.journal.reverse.approve`, şirket geneli) yalnız bağlam şirketindeki öneriyi döndürür; okuma öncesi ve
+  sonrası izin yeniden ölçülür; başka şirketin veya bilinmeyen öneri 404'tür; kayıt, audit veya outbox yazmaz;
+  yanıt `private, no-store`. Yeni izin adı yok.
+- Kabul: gerçek SQL `AccountingShellCapabilitySqlServerRelationalAcceptanceTests` (1.24 stok maliyeti matrisi ve 1.25
+  kurulum/ters kayıt matrisi: her AND tarafı tek başına, şirket ayrımı, saha kapsamı) ve
+  `AccountingApiSqlServerRelationalAcceptanceTests.The_reversal_proposal_read_answers_only_the_approver_of_its_company_and_writes_nothing`
+  (saha kapsamlı onay adı da okuyamaz); tarayıcı `acc01-ip27-stock-cost-routes.spec.ts` (kurulum rotaları, eşleme
+  hazırla görünür/etkinleştir yok, yapay öneriyi onaylayan onay ekranında açar) ve `acc01-periods-and-reads.spec.ts`
+  ACC01-09 (yayındaki ters kayıt öner kontrolü hazırlayana görünür).
