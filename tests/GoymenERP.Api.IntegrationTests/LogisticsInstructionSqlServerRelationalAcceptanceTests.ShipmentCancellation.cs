@@ -120,6 +120,54 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
         Assert.Equal(52632, protectedRows.Number);
     }
 
+    [SqlServerFact]
+    public async Task A_cancelled_piece_tracked_shipment_returns_the_kilograms_and_the_pieces_to_stock_and_allocation()
+    {
+        await using var run = await Run.StartAsync();
+        var fixture = await SeedHostedShipmentAsync(run, "SYN-CANCEL-PIECES", pieces: 5);
+        var requester = await run.GrantAsync("SYN-CANCEL-PIECES-REQUESTER", CompanyA, LogisticsPermissionManifestV1.ShipmentsRecord,
+            LogisticsPermissionManifestV1.ShipmentCancellationsRequest, ErpPermissions.InventoryPhysicalAllocationWrite);
+        var decider = await run.GrantAsync("SYN-CANCEL-PIECES-DECIDER", CompanyA,
+            LogisticsPermissionManifestV1.ShipmentCancellationsDecision, ErpPermissions.InventoryPhysicalAllocationWrite);
+        await using var host = HostedShipmentHost(run, fixture, new HostedAllocationReads(fixture), requester)
+            .WithWebHostBuilder(builder =>
+            {
+                builder.UseSetting("BootstrapIdentity:Users:8:UserId", decider);
+                builder.UseSetting("BootstrapIdentity:Users:8:DisplayName", "Synthetic cancellation decider");
+                builder.ConfigureServices(services =>
+                {
+                    services.AddLogisticsShipmentCancellationRuntime();
+                    services.AddSingleton<IStartupFilter, ShipmentCancellationEndpointsFilter>();
+                });
+            });
+        using var client = HostedClientFor(host, requester, CompanyA);
+        using var decisionClient = HostedClientFor(host, decider, CompanyA);
+        async Task<(int Balance, int Allocation)> PiecesAsync() => (
+            await run.ScalarAsync<int>("SELECT SUM(PieceCount) FROM inventory.Balances WHERE LabelId = @id", ("@id", fixture.LabelId)),
+            await run.ScalarAsync<int>("SELECT RemainingPieces FROM inventory.Allocations WHERE Id = @id", ("@id", fixture.AllocationId)));
+        var shipment = CreateHostedShipmentRequest(fixture, "1", "cancel-pieces-ship", pieceCount: 2);
+        using var shippedResponse = await client.SendAsync(shipment.Message);
+        Assert.True(shippedResponse.StatusCode == HttpStatusCode.OK, await shippedResponse.Content.ReadAsStringAsync());
+        var shipped = (await shippedResponse.Content.ReadFromJsonAsync<LoadingInstructionResponse>(LogisticsJson.Options))!;
+        var before = await PiecesAsync();
+
+        var path = LogisticsShipmentCancellationEndpoints.Path;
+        var cancellationId = Guid.NewGuid();
+        using (var requested = await SendCommandAsync(client, $"{path}/{fixture.InstructionId:D}", "SYN-CANCEL-PIECES-REQUEST",
+            new RequestShipmentCancellationV1(cancellationId, shipment.ShipmentId, shipped.Detail.Instruction.Version.ToString(),
+                "Sentetik iptal.")))
+        {
+            Assert.True(requested.StatusCode == HttpStatusCode.OK, await requested.Content.ReadAsStringAsync());
+        }
+
+        using var approved = await SendCommandAsync(decisionClient, $"{path}/{cancellationId:D}/approve", "SYN-CANCEL-PIECES-APPROVE",
+            new ApproveShipmentCancellationV1("1", Guid.NewGuid(),
+                new ShipmentReturnEvidenceV1(DateOnly.FromDateTime(DateTime.UtcNow), "SENTETIK-GIRIS-2")));
+        Assert.True(approved.StatusCode == HttpStatusCode.OK, await approved.Content.ReadAsStringAsync());
+
+        Assert.Equal((before.Balance + 2, before.Allocation + 2), await PiecesAsync());
+    }
+
     private sealed class ShipmentCancellationEndpointsFilter : IStartupFilter
     {
         public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
