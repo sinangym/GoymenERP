@@ -52,7 +52,9 @@ public sealed class WorkOutboxRequeueServiceV1(
         var rows = await stuck.OrderBy(row => row.FirstAttemptAtUtc).ThenBy(row => row.ConsumerName).ThenBy(row => row.MessageId)
             .Skip(skip).Take(pageSize).ToArrayAsync(cancellationToken);
         await RequireStillPermissionAsync(scope, cancellationToken);
-        return new WorkOutboxStuckDeliveryPageV1(scope.CompanyId, total, skip, [.. rows.Select(View)], Unsubscribed());
+        var unsubscribed = services.GetService<WorkOutboxRegistry>()?.EventsWithoutConsumer() ?? [];
+        var state = services.GetService<IWorkOutboxDispatcherStateV1>()?.State ?? WorkOutboxDispatcherStatesV1.Off;
+        return new WorkOutboxStuckDeliveryPageV1(scope.CompanyId, total, skip, [.. rows.Select(View)], unsubscribed, state);
     }
 
     public async Task<WorkOutboxRequeueResultV1> RequeueAsync(RequeueWorkOutboxDeliveryRequestV1 request, WorkCommandMetadataV1 metadata,
@@ -121,21 +123,6 @@ public sealed class WorkOutboxRequeueServiceV1(
     private static WorkOutboxStuckDeliveryV1 View(WorkOutboxDeliveryRow row) => new(row.SourceName, row.ConsumerName, row.MessageId,
         row.EventType, row.SchemaVersion, StateText(row), row.AttemptCount.ToString(CultureInfo.InvariantCulture), row.FirstAttemptAtUtc,
         row.LastAttemptAtUtc, row.LastErrorCode, row.RequeuedAtUtc);
-
-    private IReadOnlyList<WorkOutboxUnsubscribedEventV1> Unsubscribed()
-    {
-        if (services.GetService<WorkOutboxRegistry>() is not { } registry)
-        {
-            return [];
-        }
-
-        var asked = registry.Consumers.SelectMany(consumer => consumer.Subscriptions).ToHashSet();
-        return [.. registry.Sources
-            .SelectMany(source => source.Publishes.Select(item => new WorkInboxSubscriptionV1(source.SourceName, item.EventType, item.Version)))
-            .Where(item => !asked.Contains(item))
-            .OrderBy(item => item.SourceName, StringComparer.Ordinal).ThenBy(item => item.EventType, StringComparer.Ordinal).ThenBy(item => item.Version)
-            .Select(item => new WorkOutboxUnsubscribedEventV1(item.SourceName, item.EventType, item.Version))];
-    }
 
     private async Task<WorkOutboxRequeueResultV1> AnswerAsync(Scope scope, RequeueWorkOutboxDeliveryRequestV1 request, bool replayed,
         string correlationId, CancellationToken cancellationToken)

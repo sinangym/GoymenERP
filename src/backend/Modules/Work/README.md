@@ -61,6 +61,12 @@ Kapı: `WorkOutboxHostEventConsumersTests`, tüketicisi olmayan her olayda kırm
 Tablo 22 Aralık 2026 kaydıdır; güncel durumu test söyler.
 "Hazır" yalnız kaydın var olduğunu söyler; tüketicinin iş kuralını doğrulamaz.
 
+### Tüketici eksikken
+
+Ayar açıkken tüketicisi olmayan tek bir olay bile varsa yalnız dağıtıcı başlamaz: imleç ilerlemez, olay kaybolmaz, uygulama çalışır. Hata
+günlüğüne olay adları yazılır, `/health/live` 200 ile `Degraded` döner ve aşağıdaki liste `dispatcherState = BlockedMissingConsumer` gösterir
+("dağıtıcı kapalı: tüketici eksik"). Testteki istisna listesi bu kuralı gevşetmez. Tüketici eklenip uygulama yeniden başlatılınca dağıtıcı başlar.
+
 ### Zehirli kayıt
 
 Deneme hakkı biten teslim `Poisoned` olur ve kuyruk ilerler. `GET /api/v1/work/outbox/stuck-deliveries` bu kayıtları listeler; `POST …/requeue` **tek**

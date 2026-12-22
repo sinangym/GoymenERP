@@ -63,6 +63,8 @@ public static class WorkModuleExtensions
 
         var section = configuration.GetSection(WorkOutboxDispatcherOptions.SectionName);
         services.Configure<WorkOutboxDispatcherOptions>(section);
+        WorkOutboxRegistry.GetOrAdd(services);
+        services.TryAddSingleton<IWorkOutboxDispatcherStateV1, WorkOutboxDispatcherStateV1>();
         var options = new WorkOutboxDispatcherOptions();
         section.Bind(options);
         if (!options.Enabled)

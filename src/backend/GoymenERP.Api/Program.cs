@@ -139,6 +139,7 @@ builder.Services.AddOpenApi(ErpOpenApiContract.DocumentName, options =>
 });
 builder.Services.AddLocalization(options => options.ResourcesPath = "Resources");
 builder.Services.AddHealthChecks()
+    .AddCheck<GoymenERP.Api.WorkRuntime.WorkOutboxDispatcherHealthCheck>(GoymenERP.Api.WorkRuntime.WorkOutboxDispatcherHealthCheck.Name)
     .AddCheck<DatabaseSchemaCompatibilityHealthCheck>(
         DatabaseSchemaCompatibilityHealthCheck.Name,
         tags: [DatabaseSchemaCompatibilityHealthCheck.ReadinessTag]);

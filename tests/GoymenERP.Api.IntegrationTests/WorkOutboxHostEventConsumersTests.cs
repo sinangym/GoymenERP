@@ -22,11 +22,8 @@ public sealed class WorkOutboxHostEventConsumersTests(GoymenErpApiFactory factor
     {
         var registry = factory.Services.GetRequiredService<WorkOutboxRegistry>();
         Assert.Empty(registry.Validate());
-        var declared = registry.Sources.SelectMany(source => source.Publishes.Select(item => (Source: source.SourceName, item.EventType, item.Version))).ToArray();
-        Assert.NotEmpty(declared);
-        var asked = registry.Consumers.SelectMany(consumer => consumer.Subscriptions)
-            .Select(item => (Source: item.SourceName, item.EventType, item.Version)).ToHashSet();
-        var missing = declared.Where(item => !asked.Contains(item)).Select(item => $"{item.Source}|{item.EventType}|{item.Version}").ToArray();
+        Assert.NotEmpty(registry.Sources);
+        var missing = registry.EventsWithoutConsumer().Select(item => $"{item.SourceName}|{item.EventType}|{item.SchemaVersion}").ToArray();
 
         var unexplained = missing.Except(WithoutConsumer.Keys, StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
         Assert.True(unexplained.Length == 0, "No consumer is registered for: " + string.Join(", ", unexplained));

@@ -12,6 +12,7 @@ using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
@@ -120,6 +121,64 @@ public sealed class WorkOutboxRegistrationTests
 
         Assert.DoesNotContain(services, d => d.ServiceType == typeof(IHostedService));
         Assert.DoesNotContain(services, d => d.ServiceType == typeof(WorkOutboxDispatcher));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task An_enabled_dispatcher_does_not_start_while_an_event_has_no_consumer_and_says_which(bool missing)
+    {
+        const string Lonely = "sales.customer-return.finalized.v1";
+        var directory = new CountingDirectory();
+        var log = new CollectingLog();
+        var services = new ServiceCollection();
+        services.AddLogging(logging => logging.AddProvider(log));
+        services.AddWorkOutboxEventSource<RecordingSource>(SalesSource, missing
+            ? [new(InvoiceFinalized, 1), new(Lonely, 1)] : [new(InvoiceFinalized, 1)]);
+        services.AddWorkInboxConsumer<RecordingConsumer>(FinanceConsumer, new WorkInboxSubscriptionV1(SalesSource, InvoiceFinalized, 1));
+        services.AddSingleton<IOutboxCompanyDirectoryV1>(directory);
+        services.AddWorkOutboxDispatcher(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Work:OutboxDispatcher:Enabled"] = "true", ["Work:OutboxDispatcher:BatchSize"] = "5", ["Work:OutboxDispatcher:MaxAttempts"] = "3",
+            ["Work:OutboxDispatcher:InitialBackoff"] = "00:00:05", ["Work:OutboxDispatcher:MaxBackoff"] = "00:01:00",
+            ["Work:OutboxDispatcher:PollInterval"] = "00:00:01",
+        }).Build());
+        await using var provider = services.BuildServiceProvider();
+        var loop = Assert.Single(provider.GetServices<IHostedService>().OfType<WorkOutboxDispatcherHostedService>());
+        await loop.StartAsync(CancellationToken.None);
+        if (missing) await loop.ExecuteTask!.WaitAsync(TimeSpan.FromSeconds(10));
+        else await directory.Asked.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(!missing, directory.Asked.Task.IsCompleted);
+        Assert.Equal(missing, log.Errors.Any(line => line.Contains($"{SalesSource}/{Lonely} v1", StringComparison.Ordinal)));
+        Assert.Equal(missing ? WorkOutboxDispatcherStatesV1.BlockedMissingConsumer : WorkOutboxDispatcherStatesV1.On,
+            provider.GetRequiredService<IWorkOutboxDispatcherStateV1>().State);
+        await loop.StopAsync(CancellationToken.None);
+    }
+
+    private sealed class CountingDirectory : IOutboxCompanyDirectoryV1
+    {
+        public TaskCompletionSource Asked { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task<IReadOnlyList<Guid>> ListCompanyIdsAsync(CancellationToken cancellationToken)
+        {
+            Asked.TrySetResult();
+            return Task.FromResult<IReadOnlyList<Guid>>([]);
+        }
+    }
+
+    private sealed class CollectingLog : ILoggerProvider, ILogger
+    {
+        public System.Collections.Concurrent.ConcurrentQueue<string> Errors { get; } = new();
+        public ILogger CreateLogger(string categoryName) => this;
+        public void Dispose() { }
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel == LogLevel.Error) Errors.Enqueue(formatter(state, exception));
+        }
     }
 
     [Fact]

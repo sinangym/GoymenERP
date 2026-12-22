@@ -175,6 +175,10 @@ public sealed partial class WorkOutboxDispatcherTests
         var page = await world.Service(registrations: registrations.BuildServiceProvider()).ListAsync(1, 1);
         Assert.Equal((3, 1, Id(2)), (page.Total, page.Skip, Assert.Single(page.Items).MessageId));
         Assert.Equal([new WorkOutboxUnsubscribedEventV1("sales", "sales.customer-return.finalized.v1", 1)], page.UnsubscribedEvents);
+        Assert.Equal(WorkOutboxDispatcherStatesV1.Off, page.DispatcherState);
+        registrations.AddSingleton<IWorkOutboxDispatcherStateV1>(new FixedState());
+        Assert.Equal(WorkOutboxDispatcherStatesV1.BlockedMissingConsumer,
+            (await world.Service(registrations: registrations.BuildServiceProvider()).ListAsync(0, 1)).DispatcherState);
         foreach (var (skip, size) in new[] { (-1, 1), (0, 0), (0, 201) })
         {
             Assert.Equal(400, (await Assert.ThrowsAsync<WorkOutboxRequeueException>(() => world.Service().ListAsync(skip, size))).Status);
@@ -210,6 +214,11 @@ public sealed partial class WorkOutboxDispatcherTests
         }
 
         return world;
+    }
+
+    private sealed class FixedState : IWorkOutboxDispatcherStateV1
+    {
+        public string State => WorkOutboxDispatcherStatesV1.BlockedMissingConsumer;
     }
 
     private static Guid Id(int number) => Message(CompanyA, number).MessageId;

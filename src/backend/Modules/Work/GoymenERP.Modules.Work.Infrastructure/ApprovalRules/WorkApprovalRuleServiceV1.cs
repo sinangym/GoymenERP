@@ -147,7 +147,7 @@ public sealed class WorkApprovalRuleServiceV1(
                 kind = source.Kind, version = row.Version, durationClass = durationClass.ToString(),
                 approverPermission = row.ApproverPermission, escalationPermission = escalation,
             }, HashJson),
-            reason, null, AuditAiInvolvement.None, null, correlation.IsResolved ? correlation.SourceChannel : "api",
+            reason, null, AuditAiInvolvement.None, null, correlation.IsResolved ? correlation.SourceChannel : SourceChannels.Web,
             correlation.IsResolved ? correlation.ClientIpAddress : null, correlation.IsResolved ? correlation.UserAgent : null,
             metadata.CorrelationId, metadata.CausationId, metadata.IdempotencyKey));
         var raced = await SaveAsync(scope, metadata, requestHash, cancellationToken);

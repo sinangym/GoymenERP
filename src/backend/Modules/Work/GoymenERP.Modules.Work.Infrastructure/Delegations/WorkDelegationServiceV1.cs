@@ -305,7 +305,7 @@ public sealed class WorkDelegationServiceV1(WorkDbContext db, ICompanyContext co
         eventType, "Work.ApprovalDelegation", row.Id.ToString("D"), eventType, beforeVersion, row.Version,
         AuditActorTypes.User, access.Actor.Id, access.Permission, access.Roles,
         before is null ? "{}" : JsonSerializer.Serialize(before, Json), JsonSerializer.Serialize(View(row), Json),
-        reason, null, AuditAiInvolvement.None, null, correlation.IsResolved ? correlation.SourceChannel : "api",
+        reason, null, AuditAiInvolvement.None, null, correlation.IsResolved ? correlation.SourceChannel : SourceChannels.Web,
         correlation.IsResolved ? correlation.ClientIpAddress : null, correlation.IsResolved ? correlation.UserAgent : null,
         metadata.CorrelationId, metadata.CausationId, metadata.IdempotencyKey));
 

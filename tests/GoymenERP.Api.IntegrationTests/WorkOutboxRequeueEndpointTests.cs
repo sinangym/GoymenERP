@@ -75,6 +75,23 @@ public sealed class WorkOutboxRequeueEndpointTests(GoymenErpApiFactory factory) 
         Assert.Equal(((int)WorkOutboxDeliveryStatus.Failing, 1), await StoredAsync(host));
     }
 
+    [Theory]
+    [InlineData(WorkOutboxDispatcherStatesV1.Off, "Healthy")]
+    [InlineData(WorkOutboxDispatcherStatesV1.BlockedMissingConsumer, "Degraded")]
+    public async Task A_blocked_dispatcher_is_visible_in_the_health_answer_and_the_list_while_the_application_stays_up(string state, string health)
+    {
+        using var host = await HostAsync(grant: true, state);
+        using var client = Client(host, TestCompanyIds.CompanyA);
+        using var live = await client.GetAsync("/health/live");
+        Assert.Equal((HttpStatusCode.OK, health), (live.StatusCode, await live.Content.ReadAsStringAsync()));
+        Assert.Equal(state, (await client.GetFromJsonAsync<JsonElement>(Path)).GetProperty("dispatcherState").GetString());
+    }
+
+    private sealed record State(string Value) : IWorkOutboxDispatcherStateV1
+    {
+        string IWorkOutboxDispatcherStateV1.State => Value;
+    }
+
     private static async Task<HttpResponseMessage> RequeueAsync(HttpClient client, string key)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, Path + "/requeue")
@@ -96,11 +113,14 @@ public sealed class WorkOutboxRequeueEndpointTests(GoymenErpApiFactory factory) 
     }
 
     /// <summary>A host with databases of its own, one poisoned delivery of company A and, when asked, the grant in both companies.</summary>
-    private async Task<WebApplicationFactory<Program>> HostAsync(bool grant)
+    private async Task<WebApplicationFactory<Program>> HostAsync(bool grant, string state = WorkOutboxDispatcherStatesV1.Off)
     {
         var databaseName = $"outbox-requeue-{Guid.NewGuid():N}";
         var host = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
-            GoymenErpApiFactory.UseInMemoryDatabases(services, databaseName)));
+        {
+            GoymenErpApiFactory.UseInMemoryDatabases(services, databaseName);
+            services.AddSingleton<IWorkOutboxDispatcherStateV1>(new State(state));
+        }));
         using (host.CreateClient()) { }
         await using var scope = host.Services.CreateAsyncScope();
         scope.ServiceProvider.GetRequiredService<ICompanyContext>().Set(TestCompanyIds.CompanyA);

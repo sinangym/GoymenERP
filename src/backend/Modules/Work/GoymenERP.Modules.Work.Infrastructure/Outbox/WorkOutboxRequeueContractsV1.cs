@@ -22,7 +22,19 @@ public sealed record WorkOutboxStuckDeliveryPageV1(
     int Total,
     int Skip,
     IReadOnlyList<WorkOutboxStuckDeliveryV1> Items,
-    IReadOnlyList<WorkOutboxUnsubscribedEventV1> UnsubscribedEvents);
+    IReadOnlyList<WorkOutboxUnsubscribedEventV1> UnsubscribedEvents,
+    string DispatcherState);
+
+public static class WorkOutboxDispatcherStatesV1
+{
+    /// <summary>The setting is off.</summary>
+    public const string Off = "Off";
+
+    public const string On = "On";
+
+    /// <summary>The setting is on, but the dispatcher did not start: an event has no registered consumer.</summary>
+    public const string BlockedMissingConsumer = "BlockedMissingConsumer";
+}
 
 /// <summary><paramref name="ExpectedVersion"/> is the version the list showed (the attempts made so far).</summary>
 public sealed record RequeueWorkOutboxDeliveryRequestV1(string ConsumerName, Guid MessageId, string ExpectedVersion, string Reason);

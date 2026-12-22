@@ -685,7 +685,7 @@ public sealed partial class WorkCollaborationServiceV1(
         long? before, long? after, string beforeJson, string afterJson, string reason) =>
         audit.Enqueue(new AuditEventDraft(scope.CompanyId, eventType, entityType, entityId.ToString("D"), operation, before, after,
             AuditActorTypes.User, scope.ActorId, scope.Permission, scope.RoleCodes, beforeJson, afterJson, reason, null,
-            AuditAiInvolvement.None, null, correlation.IsResolved ? correlation.SourceChannel : "api",
+            AuditAiInvolvement.None, null, correlation.IsResolved ? correlation.SourceChannel : SourceChannels.Web,
             correlation.IsResolved ? correlation.ClientIpAddress : null, correlation.IsResolved ? correlation.UserAgent : null,
             metadata.CorrelationId, metadata.CausationId, metadata.IdempotencyKey));
 

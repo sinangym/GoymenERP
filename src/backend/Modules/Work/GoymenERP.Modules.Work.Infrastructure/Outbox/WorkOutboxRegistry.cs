@@ -130,6 +130,20 @@ internal sealed class WorkOutboxRegistry
         return registration;
     }
 
+    /// <summary>
+    /// AG-064: the declared events no registered consumer asks for. The dispatcher would pass them by for good, so an enabled
+    /// dispatcher does not start while there is one.
+    /// </summary>
+    public IReadOnlyList<WorkOutboxUnsubscribedEventV1> EventsWithoutConsumer()
+    {
+        var asked = consumers.Values.SelectMany(consumer => consumer.Subscriptions).ToHashSet();
+        return [.. sources.Values
+            .SelectMany(source => source.Publishes.Select(item => new WorkInboxSubscriptionV1(source.SourceName, item.EventType, item.Version)))
+            .Where(item => !asked.Contains(item))
+            .OrderBy(item => item.SourceName, StringComparer.Ordinal).ThenBy(item => item.EventType, StringComparer.Ordinal).ThenBy(item => item.Version)
+            .Select(item => new WorkOutboxUnsubscribedEventV1(item.SourceName, item.EventType, item.Version))];
+    }
+
     /// <summary>Cross-reference errors; empty when every subscription names a registered source and a declared event.</summary>
     public IReadOnlyList<string> Validate()
     {
@@ -155,6 +169,18 @@ internal sealed class WorkOutboxRegistry
 
         return errors;
     }
+}
+
+/// <summary>One of <see cref="WorkOutboxDispatcherStatesV1"/>; for the health answer and the authorized list.</summary>
+public interface IWorkOutboxDispatcherStateV1
+{
+    string State { get; }
+}
+
+internal sealed class WorkOutboxDispatcherStateV1(WorkOutboxRegistry registry, IOptions<WorkOutboxDispatcherOptions> options) : IWorkOutboxDispatcherStateV1
+{
+    public string State => !options.Value.Enabled ? WorkOutboxDispatcherStatesV1.Off
+        : registry.EventsWithoutConsumer().Count > 0 ? WorkOutboxDispatcherStatesV1.BlockedMissingConsumer : WorkOutboxDispatcherStatesV1.On;
 }
 
 /// <summary>Marker options whose start-up validation checks the registration cross references.</summary>
