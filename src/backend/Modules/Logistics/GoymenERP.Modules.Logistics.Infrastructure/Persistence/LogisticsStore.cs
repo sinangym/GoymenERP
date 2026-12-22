@@ -504,6 +504,18 @@ public sealed partial class LogisticsStore(LogisticsDbContext dbContext, ICompan
             lineRow.IsBlocked = line.IsBlocked;
         }
 
+        // AG-081: a cancelled shipment is the only change an existing share takes; its quantities are never rewritten.
+        foreach (var share in instruction.Shares.Take(sharesBefore).Where(share => share.Kind == LoadingShareKind.ShipmentCancelled))
+        {
+            var stored = shareRows.Single(candidate => candidate.ShareId == share.ShareId);
+            if (stored.Kind != (int)share.Kind)
+            {
+                dbContext.Shares.Attach(stored);
+                stored.Kind = (int)share.Kind;
+                stored.CancelledSharesBefore = share.CancelledSharesBefore;
+            }
+        }
+
         foreach (var share in instruction.Shares.Skip(sharesBefore))
         {
             dbContext.Shares.Add(new LoadingShareRow
@@ -1146,6 +1158,11 @@ public sealed partial class LogisticsStore(LogisticsDbContext dbContext, ICompan
                     [.. noteLines.Where(line => line.DispatchNoteId == note.DispatchNoteId).OrderBy(line => line.LineNo)]);
             }
 
+            foreach (var cancelled in shares.Where(share => share.CancelledSharesBefore == index))
+            {
+                instruction.CancelShipment(instruction.Version, cancelled.ShareId, row.UpdatedAtUtc);
+            }
+
             if (index == shares.Count)
             {
                 break;
@@ -1155,7 +1172,8 @@ public sealed partial class LogisticsStore(LogisticsDbContext dbContext, ICompan
             var line = lines.Single(candidate => candidate.LineId == share.LineId);
             var quantity = Quantity.Of(share.Quantity, line.UnitIsKilogram ? QuantityUnit.Kilogram : QuantityUnit.Piece);
             Quantity? kilograms = share.QuantityKg is { } storedKg ? Quantity.Of(storedKg, QuantityUnit.Kilogram) : null;
-            if (!line.UnitIsKilogram && kilograms is null && share.Kind is (int)LoadingShareKind.Loaded or (int)LoadingShareKind.Shipped)
+            if (!line.UnitIsKilogram && kilograms is null
+                && share.Kind is (int)LoadingShareKind.Loaded or (int)LoadingShareKind.Shipped or (int)LoadingShareKind.ShipmentCancelled)
             {
                 // AK-4 (KLN-D119): a piece line's load / shipment is rebuilt only with its physical kg. Before AK-4 the unit
                 // verifier refused a piece load before any share was written, so such a row is not a command's record; it is
@@ -1170,6 +1188,7 @@ public sealed partial class LogisticsStore(LogisticsDbContext dbContext, ICompan
                     instruction.RecordLoad(instruction.Version, share.ShareId, share.LineId, quantity, (MeasurementKind)(share.Measurement ?? 0), share.RecordedAtUtc, kilograms);
                     break;
                 case LoadingShareKind.Shipped:
+                case LoadingShareKind.ShipmentCancelled: // AG-081: shipped first; cancelled below at its recorded position.
                     instruction.MarkShipped(instruction.Version, share.ShareId, share.LineId, quantity, share.RecordedAtUtc, kilograms, share.PieceCount);
                     break;
                 case LoadingShareKind.Delivered:

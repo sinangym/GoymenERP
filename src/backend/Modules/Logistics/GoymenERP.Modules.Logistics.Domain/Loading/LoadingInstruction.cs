@@ -738,6 +738,45 @@ public sealed class LoadingInstruction
     /// <summary>What a definite shipment still has undelivered: its quantity minus the deliveries that name it.</summary>
     public Quantity UndeliveredOf(Guid shipmentId) => UndeliveredOf(FindShipment(shipmentId));
 
+    /// <summary>
+    /// AG-081: the definite shipment may be cancelled in full only while nothing built on it exists — no delivery, no active
+    /// dispatch note — and never on a subcontract delivery. Invoice, official document and returned goods are the host's fences.
+    /// </summary>
+    public LoadingShare RequireShipmentCancellable(Guid shipmentId)
+    {
+        RequireNotCancelled();
+        if (IsContractProcessingDelivery)
+        {
+            throw new LogisticsRuleException(LogisticsRuleCodes.ShipmentCancelNotSupported, "Fason teslim sevki iptal edilemez.");
+        }
+
+        var shipment = FindShipment(shipmentId);
+        if (shares.Any(share => share.Kind == LoadingShareKind.Delivered && share.SourceShipmentId == shipmentId))
+        {
+            throw new LogisticsRuleException(LogisticsRuleCodes.ShipmentCancelDelivered, "Teslimi kaydedilmiş sevk iptal edilemez.");
+        }
+
+        if (DispatchNoteOf(shipmentId) is not null)
+        {
+            throw new LogisticsRuleException(LogisticsRuleCodes.ShipmentCancelDispatchNoteActive,
+                "Sevkin etkin irsaliyesi var; önce irsaliye iptal edilmelidir.");
+        }
+
+        return shipment;
+    }
+
+    /// <summary>AG-081: records the full cancellation; the quantity is loaded and not shipped again.</summary>
+    public LoadingShare CancelShipment(long expectedVersion, Guid shipmentId, DateTimeOffset now)
+    {
+        RequireVersion(expectedVersion);
+        var shipment = RequireShipmentCancellable(shipmentId);
+        FindLine(shipment.LineId).RemoveShipped(shipment.Quantity);
+        var cancelled = shipment with { Kind = LoadingShareKind.ShipmentCancelled, CancelledSharesBefore = shares.Count };
+        shares[shares.IndexOf(shipment)] = cancelled;
+        Touch(now);
+        return cancelled;
+    }
+
     private Quantity UndeliveredOf(LoadingShare shipment) =>
         shares.Where(share => share.Kind == LoadingShareKind.Delivered && share.SourceShipmentId == shipment.ShareId)
             .Aggregate(shipment.Quantity, (left, delivery) => left.Subtract(delivery.Quantity));
@@ -845,6 +884,10 @@ public enum LoadingShareKind
     Loaded = 1,
     Shipped = 2,
     Delivered = 3,
+
+    /// <summary>AG-081: a definite shipment cancelled in full. Every reader of definite shipments filters <see cref="Shipped"/>, so a
+    /// cancelled one no longer counts; the row stays, with its cancellation record beside it.</summary>
+    ShipmentCancelled = 4,
 }
 
 /// <summary>
@@ -854,4 +897,4 @@ public enum LoadingShareKind
 /// </summary>
 public sealed record LoadingShare(Guid ShareId, Guid LineId, LoadingShareKind Kind, Quantity Quantity,
     MeasurementKind? Measurement, Guid? SourceShipmentId, DateTimeOffset RecordedAtUtc, Quantity? Kilograms = null,
-    int? PieceCount = null);
+    int? PieceCount = null, int? CancelledSharesBefore = null);
