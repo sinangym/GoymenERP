@@ -295,18 +295,18 @@ Readiness, from the registries at `9ebb9916`: no locked decision forbids editing
 
 Pure, decimal, versioned calculators on the same core and under the same rules as the MFG-6 / MFG-7 engines: no I/O, no rounding, a missing input `Unavailable` and named, a single wrong value refused with a code, Ö2 on kg / nominal mm.
 
-- **`TubeProfileEngineV1` (`GDC-TUB/1`, master v3 §28.6):**
+- **`TubeProfileEngineV1` (`GDC-TUB/2`, master v3 §28.6):**
 
 | ID | Master | Call |
 |---|---|---|
 | TUB-001 pieces | `PaketSayısı × PaketİçiAdet` | `Run` (exact) |
 | TUB-002 metres | `ToplamAdet × Boy(mm) / 1000` | `Run` |
 | TUB-003 running minutes | `ToplamMetre / HatHızı(m/dk)` | `Run` |
-| TUB-004 kg | `BirimKg × ToplamAdet` | `Mass` |
+| TUB-004 kg | `BirimKg × ToplamAdet` | `Mass` (unit kg ≤ 4 decimals; total rounded to 3) |
 
   - **Unit kg** (§28.6: the product / package master's; the geometric estimate is lower priority) is `Unavailable(unitKg)` until Product supplies it. This engine never estimates it.
   - TUB-004 is its own call, so a missing unit mass never hides the length and time.
-  - **Carried (SİPARİŞ #344 INFO-1), for `GDC-TUB/2`:** `Mass` takes the unit kg as an Ö2 kg value (≤ 3 decimals), so 12,3456 is refused. Ö2's rule is for kg **quantities**; §28.1 (not locked) suggests 4–6 decimals for a unit kg, which comes from the Product master. Once Product's unit-kg precision is decided, the unit kg's scale changes with it, as a new version. No precision is chosen here.
+  - **Unit kg precision (AG-182, `GDC-TUB/2`; closes SİPARİŞ #344 INFO-1):** the unit kg carries at most 4 decimals and is never pre-rounded; the total is rounded once to 3 decimals, half away from zero (1,2345 × 3 = 3,7035 → 3,704). A 5th decimal is refused. Kg quantities and nominal mm keep Ö2's 3 decimals in every engine.
   - **TUB-003 is the running time only.** Set-up, die change, planned stops and cleaning are not part of it; the capacity calendar adds them (§28.6).
 - **`PaintingEngineV1` (`GDC-PNT/1`, master v3 §28.7):**
 
