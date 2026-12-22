@@ -494,6 +494,8 @@ builder.Services.AddScoped<IProductPurchaseEligibilityPortV1, ProductPurchaseEli
 builder.Services.AddScoped<IPurchaseUnorderedProductEligibilityPortV1, ProductUnorderedAcceptanceEligibilityPort>();
 // AK-3 (SAT-D437): a piece line's theoretical kg/piece is read from the Product owner at order approval and recorded on the line.
 builder.Services.AddScoped<IPurchaseTheoreticalKilogramsPerUnitPortV1, GoymenERP.Api.PurchasingRuntime.ProductOwnerPurchaseTheoreticalKilogramsPerUnitPort>();
+// AG-020 / KIM-D128: whether the product card has the ADET unit; a kilogram line's receipt then also names its pieces.
+builder.Services.AddScoped<IPurchaseProductPieceUnitPortV1, GoymenERP.Api.PurchasingRuntime.ProductOwnerPurchaseProductPieceUnitPort>();
 // A4 / MOD-03 (SAT-D219/D220): Purchasing's Sales-facing adapters live in the host (Purchasing does not reference Sales): the
 // linked-supply read (SupplyKind Purchasing) with its recorder declaration, and the Sales-sourced request line reader.
 builder.Services.AddScoped<ISalesOrderLinkedSupplyReadPortV1, PurchasingSalesOrderLinkedSupplyReadPort>();
