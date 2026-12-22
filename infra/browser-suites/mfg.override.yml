@@ -94,6 +94,9 @@ services:
       IdentitySeed__Roles__7__Permissions__0: manufacturing.orders.read
       IdentitySeed__Roles__7__Permissions__1: manufacturing.orders.close
       IdentitySeed__Roles__7__Permissions__2: manufacturing.orders.close-exception.approve
+      # IP-27 (Manufacturing 1.16): the reopen control's names, on this disposable closer only (no real role).
+      IdentitySeed__Roles__7__Permissions__3: manufacturing.orders.reopen
+      IdentitySeed__Roles__7__Permissions__4: accounting.periods.read
       IdentitySeed__Assignments__9__Id: b4000000-0000-4000-8000-00000000f003
       IdentitySeed__Assignments__9__UserId: b2000000-0000-4000-8000-00000000f003
       IdentitySeed__Assignments__9__RoleId: b3000000-0000-4000-8000-00000000f003

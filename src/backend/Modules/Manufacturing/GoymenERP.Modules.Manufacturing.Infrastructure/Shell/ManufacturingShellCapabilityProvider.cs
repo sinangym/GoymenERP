@@ -59,7 +59,9 @@ public sealed class ManufacturingShellCapabilityProvider : IShellCapabilityProvi
     // monthly scrap price route and its record control. 1.7 -> 1.8 (URT-S23): the order termin control. 1.8 -> 1.9
     // (URT-S19): the order cost trace control. 1.10 adds correction/cancel; 1.11 stages reorder (URT-D106).
     // 1.15 publishes the approval-only Work purpose alongside the unchanged native plan routes.
-    public const string OwnerContractVersion = "1.15";
+    // 1.16 IP-27 (Sinan, Issue #1189 comments 7739934987 item 3 and 7740303026): the order reopen control is published
+    // with its permissions unchanged (orders read + reopen + Accounting period read); no role or user receives any name.
+    public const string OwnerContractVersion = "1.16";
 
     public const string DetailCapabilityId = "manufacturing.orders.detail";
     public const string OutputCorrectionCapabilityId = "manufacturing.orders.output-correction";
@@ -238,8 +240,9 @@ public sealed class ManufacturingShellCapabilityProvider : IShellCapabilityProvi
                 CapabilityId = ReopenCapabilityId,
                 ParentCapabilityId = DetailCapabilityId,
                 RequiredPermissions = [ErpPermissions.ManufacturingOrdersRead, ErpPermissions.ManufacturingOrdersReopen, ErpPermissions.AccountingPeriodsRead],
-                // Enabled in the integrated source only after the real Inventory generation participant is registered.
-                ImplementationAvailable = false,
+                // IP-27 (1.16): published; the real Inventory generation participant is registered
+                // (ManufacturingCostRuntimeComposition) and the reopen is accepted on real SQL and in the browser.
+                ImplementationAvailable = true,
             },
             list,
             planCreate,

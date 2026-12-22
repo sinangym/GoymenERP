@@ -15,8 +15,8 @@
  *   preparerActor  — Development user who proposes; holds the approve grant too (Ö4 must still refuse it)
  *   approverActor  — another Development user, who approves (Ö4: never the preparer) and closes (Ö5)
  *
- * The Accounting capabilities come from the stack's capability profile: the provider is STAGED on the normal
- * host until this suite is green, so the run needs the disposable staged Accounting profile (central).
+ * IP-27 (Accounting 1.24/1.25): the Accounting declarations this suite exercises are published on the normal host;
+ * the run uses the normal capability profile and only the disposable SENTETIK personas hold the names.
  */
 
 export interface Acc01Seed {

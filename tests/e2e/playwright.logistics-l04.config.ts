@@ -30,7 +30,8 @@ const artifactsDir = required('BROWSER_E2E_ARTIFACTS_DIR')
 
 export default defineConfig({
   testDir: path.join(here, 'logistics-l04', 'specs'),
-  testMatch: /(^|[\\/])l04-loading-journey\.spec\.ts$/,
+  // IP-27 (Logistics 1.18): the published subcontract and plan excess walk runs with the loading journey.
+  testMatch: /(^|[\\/])l04-(loading-journey|ip27-subcontract-and-plan-excess)\.spec\.ts$/,
   fullyParallel: false,
   workers: 1,
   retries: 0,
