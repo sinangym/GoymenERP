@@ -103,6 +103,7 @@ export type CommandOutcome<T> =
       readonly companyId: string | null
       readonly groupCode: string | null
       readonly replayed: boolean
+      readonly detail?: string
     }
   /** The command may or may not have been applied: retry with the SAME key. */
   | { readonly type: 'unknown'; readonly reason: 'offline' | 'network-error' | 'server' | 'unexpected' }

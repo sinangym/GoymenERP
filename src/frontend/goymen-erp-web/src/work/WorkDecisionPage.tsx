@@ -710,7 +710,7 @@ function Decision({ kind, id }: { readonly kind: WorkDecisionKind; readonly id: 
           {preview.rejectionSupported !== false ? <Button type="button" variant="secondary" disabled={invalidContractVersion || invalidRiskVersion || invalidRemainderVersion || invalidOverDeliveryVersion || invalidQuoteRejectionVersion || invalidAccessGrantVersion || invalidSalesRequestVersion || invalidLossTime || useDelegation && !delegationId || invalidReason(false)} onClick={() => void submit(false)}>{T.reject}</Button> : null}</div></fieldset> : <p>{reconciledHistorical ? T.priorDecisionResolved : T.closed}</p>}
     </>}
     {attempt.status.kind === 'unknown' ? <div role="alert"><p>{T.unknown}</p><Button type="button" onClick={() => void retry()}>{T.retry}</Button></div> : null}
-    {attempt.status.kind === 'refused' ? <p role="alert">{T.refused} ({attempt.status.status})</p> : null}
+    {attempt.status.kind === 'refused' ? <p role="alert">{attempt.status.detail ?? `${T.refused} (${attempt.status.status})`}</p> : null}
     {attempt.status.kind === 'applied' ? <p role="status">{T.done}</p> : null}
   </section>
 }

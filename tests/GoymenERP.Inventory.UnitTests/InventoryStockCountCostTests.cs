@@ -26,7 +26,9 @@ public sealed class InventoryStockCountCostTests
         Assert.Equal(legacy, JsonSerializer.Deserialize<InventoryStockCountDecisionViewV1>(json, options));
         var current = legacy with { CostStatus = "NotCalculated" };
         Assert.Equal(current, JsonSerializer.Deserialize<InventoryStockCountDecisionViewV1>(JsonSerializer.Serialize(current, options), options));
-        Assert.Contains(InventoryStockCountCodesV1.CostNotCalculated, InventoryStockCountHttpCodesV1.Status503Codes);
+        Assert.Contains(InventoryStockCountCodesV1.CostNotCalculated, InventoryStockCountHttpCodesV1.DecideStatus409Codes);
+        Assert.DoesNotContain(InventoryStockCountCodesV1.CostNotCalculated, InventoryStockCountHttpCodesV1.Status503Codes);
+        Assert.DoesNotContain(InventoryStockCountCodesV1.CostNotCalculated, InventoryStockCountHttpCodesV1.RecordStatus409Codes);
     }
 
     [Theory]

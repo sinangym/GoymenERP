@@ -30,7 +30,7 @@ import { isRevisionText, type CreditLimitKind } from '../finance/CreditLimitCont
 import { isNonNegativeDecimalText, isPositiveDecimalText } from '../finance/decimalText'
 import { decodeOfficialInvoice, OFFICIAL_AMOUNT_FIELDS, type OfficialInvoice } from '../finance/officialSalesInvoiceApi'
 import { decodeDecisionDetail, type OfficialInvoiceDecisionDetail } from '../finance/officialInvoiceImportApprovalContract'
-import { isCountedKilogramText, isPieceCount } from '../inventory/stockCountContract'
+import { countCostRefusalText, isCountedKilogramText, isPieceCount } from '../inventory/stockCountContract'
 import { KG_TEXT, KG_SIGNED_TEXT, KG_DECIMAL_TEXT, isDispatchKilogramsProduct, type DispatchKilograms } from '../logistics/dispatchKilogramsContract'
 import { checkTaxIdentity, type TaxIdentityKind } from '../cari/taxIdentity'
 import { LEGAL_NAME_MAX, LEGAL_NAME_REASON_MAX } from '../cari/legalName'
@@ -909,6 +909,12 @@ export async function sendWorkDecision(company: string, kind: WorkDecisionKind, 
   const original = response.headers.get('Idempotency-Original-Correlation-Id')
   if (replayed !== null && replayed !== 'true' || replayed === 'true' && (original === null || !original.trim())
     || replayed === null && original !== null) return { type: 'unknown', reason: 'unexpected' }
+  if (kind === 'inventory.stock-count.v1' && response.status === 409) {
+    // Work answers other owner refusals by status alone; this one names what the approver has to do first.
+    const detail = countCostRefusalText(body)
+    if (detail !== null) return { type: 'refused', status: 409, code: 'inventory_stock_count_cost_not_calculated',
+      companyId: null, groupCode: null, replayed: replayed === 'true', detail }
+  }
   if ([400, 401, 403, 404, 409, 415, 422].includes(response.status)) return { type: 'refused', status: response.status, code: null,
     companyId: null, groupCode: null, replayed: response.headers.get('Idempotency-Replayed') === 'true' }
   return { type: 'unknown', reason: 'server' }

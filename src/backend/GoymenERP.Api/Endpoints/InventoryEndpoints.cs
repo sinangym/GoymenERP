@@ -449,7 +449,7 @@ public static partial class InventoryEndpoints
             .ProducesErpBadRequest([.. InventoryStockCountHttpCodesV1.Status400Codes.Order(StringComparer.Ordinal)])
             .ProducesErpUnsupportedMediaType()
             .ProducesErpNotFound([.. InventoryStockCountHttpCodesV1.DecideStatus404Codes.Order(StringComparer.Ordinal)])
-            .ProducesErpConflict([.. InventoryStockCountHttpCodesV1.DecideStatus409Codes.Order(StringComparer.Ordinal)])
+            .ProducesInventoryStockCountDecisionConflict([.. InventoryStockCountHttpCodesV1.DecideStatus409Codes.Order(StringComparer.Ordinal)])
             .ProducesErpServiceUnavailable([.. InventoryStockCountHttpCodesV1.Status503Codes.Order(StringComparer.Ordinal)])
             .ProducesErpAuthenticatedProblems();
 
@@ -569,6 +569,13 @@ public static partial class InventoryEndpoints
 
         return exception.Status is StatusCodes.Status401Unauthorized or StatusCodes.Status403Forbidden
             ? Results.Problem(statusCode: exception.Status)
+            : exception.UnpricedLabels is { } unpriced
+            ? Results.Problem(statusCode: exception.Status, extensions: new Dictionary<string, object?>
+            {
+                ["code"] = exception.Code,
+                ["correlationId"] = correlation.IsResolved ? correlation.CorrelationId : null,
+                ["unpricedLabels"] = unpriced,
+            })
             : LabelTransformationProblem(exception.Status, exception.Code, correlation);
     }
 

@@ -1,6 +1,7 @@
 import type { ViewOutcome } from '../shell/uiState'
 import { API_BASE, inventoryHeaders } from './api'
 import {
+  countCostRefusalText,
   decodeLabelStockCounts,
   decodeStockCountView,
   describesDecision,
@@ -24,7 +25,7 @@ export function inventoryLabelStockCountsPath(labelId: string): string {
 
 export type StockCountCommandOutcome =
   | { readonly type: 'applied'; readonly response: StockCountView; readonly replayed: boolean }
-  | { readonly type: 'failed'; readonly status: number; readonly code: string | null }
+  | { readonly type: 'failed'; readonly status: number; readonly code: string | null; readonly detail?: string }
   | { readonly type: 'unknown'; readonly reason: 'offline' | 'network-error' | 'service-unavailable' | 'undecodable' | 'unexpected-status' }
 
 async function bodyOf(response: Response): Promise<unknown> {
@@ -77,7 +78,8 @@ async function send(
       : { type: 'applied', response: decoded, replayed }
   }
   if ([400, 401, 403, 404, 409, 415, 422].includes(response.status)) {
-    return { type: 'failed', status: response.status, code: problemCode(body) }
+    const detail = response.status === 409 ? countCostRefusalText(body) : null
+    return { type: 'failed', status: response.status, code: problemCode(body), ...(detail === null ? {} : { detail }) }
   }
   const unavailableCode = problemCode(body)
   if (response.status === 503 && unavailableCode !== null && STOCK_COUNT_DEFINITE_UNAVAILABLE_CODES.has(unavailableCode)) {

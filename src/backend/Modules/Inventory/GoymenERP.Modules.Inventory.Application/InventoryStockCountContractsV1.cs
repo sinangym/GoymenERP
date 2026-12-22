@@ -221,6 +221,11 @@ public static class InventoryStockCountCodesV1
 
     public const string ConcurrentChange = "inventory_concurrent_change";
     public const string Unavailable = "inventory_stock_count_unavailable";
+
+    /// <summary>
+    /// A shortage in a location/product pool whose average cost is not known: labels of the pool have no approved cost.
+    /// Nothing is stored; the same decision succeeds once those costs are approved.
+    /// </summary>
     public const string CostNotCalculated = "inventory_stock_count_cost_not_calculated";
 }
 
@@ -255,6 +260,7 @@ public static class InventoryStockCountHttpCodesV1
         InventoryStockCountCodesV1.SelfApproval,
         InventoryStockCountCodesV1.Stale,
         InventoryStockCountCodesV1.AllocationConflict,
+        InventoryStockCountCodesV1.CostNotCalculated,
         InventoryStockCountCodesV1.ConcurrentChange);
 
     /// <summary>
@@ -264,7 +270,6 @@ public static class InventoryStockCountHttpCodesV1
     public static IReadOnlySet<string> Status503Codes { get; } = Set(
         InventoryStockCountCodesV1.PermissionUnregistered,
         InventoryStockCountCodesV1.Unavailable,
-        InventoryStockCountCodesV1.CostNotCalculated,
         InventoryScaleCodes.ProfileUnusable,
         "settings_provider_unavailable",
         SettingsPrerequisiteCodesV1.UnitProfileNotFound,
@@ -283,4 +288,16 @@ public sealed class InventoryStockCountException(
 {
     public int Status { get; } = status;
     public string Code { get; } = code;
+
+    /// <summary>Only with <see cref="InventoryStockCountCodesV1.CostNotCalculated"/>, for a caller who may read labels.</summary>
+    public InventoryStockCountUnpricedLabelsV1? UnpricedLabels { get; init; }
+}
+
+/// <summary>
+/// The labels in the counted location and product that have no approved cost: at most <see cref="MaxCodes"/> codes in
+/// code order, and how many there are in all. It carries no amount.
+/// </summary>
+public sealed record InventoryStockCountUnpricedLabelsV1(IReadOnlyList<string> Codes, int Total)
+{
+    public const int MaxCodes = 20;
 }

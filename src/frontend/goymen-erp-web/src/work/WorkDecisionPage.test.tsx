@@ -1358,6 +1358,15 @@ it('shows zero-book count evidence without invoking the legacy positive-book dec
  expect(screen.getByRole('region',{name:T.countProposal}).textContent).toContain(T.countReadOnly)
  expect(screen.getAllByText('0').length).toBeGreaterThanOrEqual(2);expect(screen.queryByRole('spinbutton')).toBeNull()
 })
+it.each([
+ [problem(409,{code:'inventory_stock_count_cost_not_calculated',unpricedLabels:{codes:['SENTETIK-B'],total:1}}),'Bu depoda bu ürünün ortalama maliyeti hesaplanamıyor; maliyeti eksik etiketler: SENTETIK-B. Önce maliyetlerini onaylayın.'],
+ [problem(409,{code:'inventory_stock_count_cost_not_calculated'}),'Bu depoda bu ürünün ortalama maliyeti hesaplanamıyor; sayım eksiği uygulanmadı. Önce maliyeti eksik etiketlerin maliyetini onaylayın.'],
+ [problem(409,{code:'inventory_stock_count_stale'}),`${T.refused} (409)`],[problem(409),`${T.refused} (409)`],
+])('says which labels wait for a cost only for that refusal of a count shortage',async(answer,text)=>{
+ installFetch({capabilities:[countCap],respond:(url,init)=>url.includes(countPath)?init?.method==='POST'?answer:json(countPreview):undefined})
+ mountCount();await screen.findByRole('heading',{name:T.countProposal});fireEvent.change(screen.getByRole('textbox',{name:T.reason}),{target:{value:'SENTETIK karar notu'}})
+ fireEvent.click(screen.getByRole('button',{name:T.approve}));expect((await screen.findByText(text)).getAttribute('role')).toBe('alert')
+})
 it('renders null piece tracking explicitly without turning it into zero',async()=>{
  installFetch({capabilities:[countCap],respond:url=>url.includes(countPath)?json({...countPreview,inventoryStockCount:{...countHuman,bookPieceCount:null,countedPieceCount:null}}):undefined})
  mountCount();await screen.findByRole('heading',{name:T.countProposal});expect(screen.getAllByText(T.countNoPieces)).toHaveLength(2)

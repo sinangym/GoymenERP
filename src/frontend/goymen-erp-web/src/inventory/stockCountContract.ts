@@ -277,7 +277,6 @@ export function describesDecision(
 export const STOCK_COUNT_DEFINITE_UNAVAILABLE_CODES: ReadonlySet<string> = new Set([
   'inventory_permission_unregistered',
   'inventory_stock_count_unavailable',
-  'inventory_stock_count_cost_not_calculated',
   'inventory_kg_profile_unusable',
   'settings_provider_unavailable',
   'settings_unit_profile_not_found',
@@ -307,7 +306,7 @@ const REFUSAL_TEXT: Readonly<Record<string, string>> = {
   forbidden: 'Bu şirkette bu sayım işlemi için yetkiniz yok.',
   inventory_permission_unregistered: 'Stok sayımı bu sunucuda henüz yayımlanmadı; hiçbir şey kaydedilmedi.',
   inventory_stock_count_unavailable: 'Sayımın kayıtlı durumu okunamadı; hiçbir şey kaydedilmedi.',
-  inventory_stock_count_cost_not_calculated: 'Ortalama maliyet hesaplanamadı; sayım eksiği uygulanmadı.',
+  inventory_stock_count_cost_not_calculated: 'Bu depoda bu ürünün ortalama maliyeti hesaplanamıyor; sayım eksiği uygulanmadı. Önce maliyeti eksik etiketlerin maliyetini onaylayın.',
   inventory_kg_profile_unusable: 'Şirketin onaylı kg profili bu tarih için kullanılamıyor; hiçbir şey kaydedilmedi.',
   unauthenticated: 'Oturum doğrulanamadı.',
 }
@@ -318,6 +317,24 @@ export function stockCountRefusalText(status: number, code: string | null): stri
   if (status === 401) return REFUSAL_TEXT.unauthenticated
   if (status === 503) return `Stok sayımı şu an kullanılamıyor (${code ?? status}); hiçbir şey kaydedilmedi.`
   return `Stok sayımı kaydedilmedi (${code ?? status}).`
+}
+
+/**
+ * The refusal of a shortage whose average cost is not known, from the problem body of Inventory or Work; null for any
+ * other body. The server names the labels only for a viewer who may read labels, and at most the first 20 of them.
+ */
+export function countCostRefusalText(body: unknown): string | null {
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) return null
+  const problem = body as Record<string, unknown>
+  if (problem.code !== 'inventory_stock_count_cost_not_calculated') return null
+  const general = REFUSAL_TEXT.inventory_stock_count_cost_not_calculated
+  const labels = problem.unpricedLabels
+  if (typeof labels !== 'object' || labels === null || Array.isArray(labels)) return general
+  const { codes, total } = labels as Record<string, unknown>
+  if (!Array.isArray(codes) || codes.length === 0 || !codes.every((code) => typeof code === 'string' && code.trim() !== '')
+    || typeof total !== 'number' || !Number.isSafeInteger(total) || total < codes.length) return general
+  const more = total > codes.length ? ` ve ${total - codes.length} etiket daha` : ''
+  return `Bu depoda bu ürünün ortalama maliyeti hesaplanamıyor; maliyeti eksik etiketler: ${codes.join(', ')}${more}. Önce maliyetlerini onaylayın.`
 }
 
 export const STOCK_COUNT_STATUS_TEXT: Readonly<Record<StockCountStatus, string>> = {

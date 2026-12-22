@@ -21,6 +21,8 @@ export type AttemptStatus<T> =
       readonly code: string | null
       readonly companyId: string | null
       readonly groupCode: string | null
+      /** The refusal in the owner's own words, when the caller's API module has them. */
+      readonly detail?: string
     }
   /**
    * The outcome of the pending attempt is unknown. `edited`: the form was submitted with a DIFFERENT body while that
@@ -171,6 +173,7 @@ export function useCommandAttempt<T>(journal?: Journal<T>) {
               code: outcome.code,
               companyId: outcome.companyId,
               groupCode: outcome.groupCode,
+              ...(outcome.detail === undefined ? {} : { detail: outcome.detail }),
             },
       )
       return outcome

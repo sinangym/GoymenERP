@@ -86,7 +86,10 @@ public sealed partial class InventoryStore
                             ? AverageCostPosition.Known(pool.PhysicalKg, known.AverageCostPerKg) : null);
                     if (countCost.Status == StockCountCostStatus.Refused && currency == SettingsCurrencyIdentitiesV1.TurkishLira)
                         throw new InventoryStoreException(InventoryStockCountCodesV1.CostNotCalculated,
-                            "Ortalama maliyet hesaplanamadı; sayım eksiği uygulanmadı.");
+                            "Ortalama maliyet hesaplanamadı; sayım eksiği uygulanmadı.")
+                        {
+                            LabelIds = [.. pool.UnpricedShares.Where(share => share.Value.Sign > 0).Select(share => share.Key)],
+                        };
                     if (countCost.Status == StockCountCostStatus.Known)
                     {
                         unit = countCost.AverageCostPerKg;

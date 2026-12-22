@@ -110,6 +110,7 @@ public static partial class ErpOpenApiContract
             options.AddOperationTransformer(TransformProductOperationAsync);
             options.AddSchemaTransformer(TransformProductSchemaAsync);
             options.AddSchemaTransformer(TransformManufacturingStockShortfallSchemaAsync);
+            options.AddSchemaTransformer(TransformInventoryStockCountConflictSchemaAsync);
             options.AddSchemaTransformer((schema, context, _) =>
             {
                 ApplyContactInformationSchema(schema, context.JsonTypeInfo.Type);
@@ -579,8 +580,11 @@ public static partial class ErpOpenApiContract
     }
 
     public static RouteHandlerBuilder ProducesErpCodeLessConflict(
-        this RouteHandlerBuilder builder)
+        this RouteHandlerBuilder builder,
+        params string[] exceptionalCodes)
     {
+        // The documented body is already "coded or code-less"; an endpoint names the few codes it does pass on.
+        if (exceptionalCodes.Length != 0) AddProblemCodeMetadata(builder, StatusCodes.Status409Conflict, exceptionalCodes);
         // A company-context middleware refusal may carry the setup_pending code before the handler's code-less 409.
         builder.Add(endpointBuilder => endpointBuilder.Metadata.Add(new CodeLessProblemDetailsResponseMetadata(StatusCodes.Status409Conflict)));
         return builder.Produces<ErpCodeLessProblemDetailsContract>(
