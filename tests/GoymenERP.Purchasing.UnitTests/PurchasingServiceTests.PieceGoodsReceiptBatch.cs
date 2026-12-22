@@ -6,7 +6,7 @@ namespace GoymenERP.Purchasing.UnitTests;
 /// <summary>
 /// AK-3b (ALC-S16, KLN-D119, BS-16/BS-17, golden TA4) through the service: a bulk receipt on a piece line takes a whole piece count
 /// and the weighed kg on every label, under the single receipt's rules and problem codes. Each label is accepted in pieces and
-/// carries its weighed kg; the theoretical/weighed comparison is a warning only, so a piece batch always posts. A kilogram line
+/// carries its weighed kg; the theoretical/weighed comparison is a warning only; only an overdelivery waits (AG-177). A kilogram line
 /// keeps KLN-D43/KLN-D45 unchanged. SENTETIK / NOT_ENV.
 /// </summary>
 public sealed partial class PurchasingServiceTests
@@ -87,16 +87,19 @@ public sealed partial class PurchasingServiceTests
     }
 
     [Fact]
-    public async Task A_piece_bulk_receipt_never_exceeds_the_remaining_pieces()
+    public async Task A_piece_bulk_receipt_above_the_remaining_pieces_waits_for_the_overdelivery_approval()
     {
         var (world, runner, orderId, lineId, orderVersion, productVersion) = await BatchWorldAsync(pieceLine: true, tolerance: 1m);
         var request = BatchOf(orderVersion, productVersion, acknowledged: false,
             BatchLabel("SENTETIK-TED-1", "500.16", "40"), BatchLabel("SENTETIK-TED-2", "760", "61"));
 
-        var refusal = await Assert.ThrowsAsync<PurchasingServiceException>(() =>
-            world.Service().SubmitGoodsReceiptBatchAsync(orderId, lineId, request, Metadata("piece-batch-over")));
+        // ALS-D114 (2): one piece too many is enough; a piece line has no threshold and reads none.
+        world.OverdeliveryPolicies = null;
+        var pending = await world.Service().SubmitGoodsReceiptBatchAsync(orderId, lineId, request, Metadata("piece-batch-over"));
 
-        Assert.Equal((409, PurchaseGoodsReceiptBatchCodesV1.ExceedsRemaining), (refusal.Status, refusal.Code));
+        Assert.Equal(nameof(PurchaseGoodsReceiptBatchStatus.PendingApproval), pending.Batch.Status);
+        Assert.Equal(["Overdelivery"], pending.Batch.PendingDecisions);
+        Assert.Equal(new PurchaseReceiptOverdeliveryV1("ApprovalRequired", "OrderLine", "100", "1", "1"), pending.Batch.Overdelivery);
         Assert.Empty(runner.Purchases);
     }
 

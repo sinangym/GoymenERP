@@ -1599,6 +1599,9 @@ public static class ErpPermissions
 
     /// <summary>ALS-D8/D15/D63: explicit company invoice-variance policy publication. Registered only; no grant or new Critical class.</summary>
     public const string SettingsPurchaseInvoiceVariancePoliciesManage = "settings.purchase-invoice-variance-policies.manage";
+
+    /// <summary>AG-177 (ALS-D114): publish the overdelivery thresholds of the goods receipt. Registered, not granted. Company-wide only. Not Critical.</summary>
+    public const string SettingsGoodsReceiptOverdeliveryPoliciesManage = "settings.goods-receipt-overdelivery-policies.manage";
     public const string SettingsWarehouseTransferScaleManage = "settings.warehouse-transfer-scale.manage";
 
     /// <summary>
@@ -2201,6 +2204,7 @@ public static class ErpPermissions
             SettingsSalesApprovalThresholdsManage,
             SettingsSalesQuotePoliciesManage,
             SettingsPurchaseInvoiceVariancePoliciesManage,
+            SettingsGoodsReceiptOverdeliveryPoliciesManage,
             SettingsWarehouseTransferScaleManage,
             SettingsEInvoiceScenariosManage,
             SettingsUnitConversionPoliciesManage,
@@ -2545,6 +2549,7 @@ public static class ErpPermissions
             SettingsSalesApprovalThresholdsManage,
             SettingsSalesQuotePoliciesManage,
             SettingsPurchaseInvoiceVariancePoliciesManage,
+            SettingsGoodsReceiptOverdeliveryPoliciesManage,
             SettingsWarehouseTransferScaleManage,
             SettingsEInvoiceScenariosManage,
             SettingsUnitConversionPoliciesManage,

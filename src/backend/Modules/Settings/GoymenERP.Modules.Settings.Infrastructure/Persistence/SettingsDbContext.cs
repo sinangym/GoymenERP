@@ -112,6 +112,7 @@ public sealed partial class SettingsDbContext(DbContextOptions<SettingsDbContext
         ConfigureCollateralTypes(modelBuilder);
         ConfigureCompanyPolicies(modelBuilder);
         ConfigurePurchaseInvoiceVariancePolicies(modelBuilder);
+        ConfigureGoodsReceiptOverdeliveryPolicies(modelBuilder);
         ConfigureWarehouseTransferScale(modelBuilder);
         ConfigureDocumentNumbers(modelBuilder);
         ConfigureFinancePolicies(modelBuilder);
@@ -683,7 +684,7 @@ public sealed partial class SettingsDbContext(DbContextOptions<SettingsDbContext
             if (entry.State == EntityState.Modified && entry.Entity is CompanyPolicyVersionRow or WorkHolidayCalendarVersionRow or WorkHolidayCalendarDayRow
                 or AiGatewayPolicyVersionRow or AiGatewayFeatureRow or AiGatewayModelRouteRow
                 or LegalDeadlineCalendarVersionRow or LegalDeadlineCalendarEntryRow
-                or PurchaseInvoiceVariancePolicyRow
+                or PurchaseInvoiceVariancePolicyRow or GoodsReceiptOverdeliveryPolicyRow
                 or WarehouseTransferScaleVersionRow
                 or FinanceCreditAccountMappingVersionRow or ReferenceListEntryRow or ReferenceListEntryVersionRow
                 or CollateralTypeRow or CollateralTypeVersionRow

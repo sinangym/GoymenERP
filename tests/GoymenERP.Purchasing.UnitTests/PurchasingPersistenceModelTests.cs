@@ -147,10 +147,16 @@ public sealed class PurchasingPersistenceModelTests
     public void The_request_and_order_screens_and_their_controls_are_published()
     {
         var declarations = new PurchasingShellCapabilityProvider().GetDeclarations();
-        Assert.Equal("1.27", PurchasingShellCapabilityProvider.OwnerContractVersion);
-        Assert.Equal(39, declarations.Count);
+        Assert.Equal("1.28", PurchasingShellCapabilityProvider.OwnerContractVersion);
+        Assert.Equal(40, declarations.Count);
         Assert.All(declarations, declaration => Assert.Equal(!declaration.CapabilityId.StartsWith("purchasing.invoices.", StringComparison.Ordinal) && declaration.CapabilityId != PurchasingShellCapabilityProvider.UnorderedCommercialReviewCapabilityId, declaration.ImplementationAvailable));
         var byId = declarations.ToDictionary(declaration => declaration.CapabilityId, StringComparer.Ordinal);
+        // AG-177 (ALS-D116): its own permission; neither the kg variance approval nor the order approval opens it.
+        var overdelivery = byId[PurchasingShellCapabilityProvider.GoodsReceiptOverdeliveryDecisionCapabilityId];
+        Assert.Equal(PurchasingShellCapabilityProvider.DetailCapabilityId, overdelivery.ParentCapabilityId);
+        Assert.Equal([PurchasingPermissionManifestV1.OrdersRead, PurchasingPermissionManifestV1.GoodsReceiptsApproveOverdelivery],
+            overdelivery.RequiredPermissions);
+        Assert.True(overdelivery.ImplementationAvailable);
         var unordered = byId[PurchasingShellCapabilityProvider.UnorderedAcceptanceRecordCapabilityId];
         Assert.Null(unordered.ParentCapabilityId);
         Assert.Equal("/satinalma/siparissiz-kabul", unordered.RoutePath);
@@ -376,8 +382,8 @@ public sealed class PurchasingPersistenceModelTests
                 "20261130014746_RetainPurchaseSupplierConfirmations",
                 "20261209225330_AddPurchaseServiceProductLines",
                 "20261210132011_RecordInvoicedServiceQuantitiesOnClosureAndCancel",
-                "20261214125451_AddPurchaseOrderRejection"],
-            context.Database.GetMigrations().TakeLast(36));
+                "20261214125451_AddPurchaseOrderRejection", "20261222125825_AddGoodsReceiptOverdelivery"],
+            context.Database.GetMigrations().TakeLast(37));
         Assert.False(context.Database.HasPendingModelChanges());
 
         var requests = context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(PurchaseRequestRow))!;
@@ -653,14 +659,17 @@ public sealed class PurchasingPersistenceModelTests
         using PurchasingDbContext context = Context();
         var model = context.GetService<IDesignTimeModel>().Model;
         // ALC-S16 (KLN-D41/KLN-D43/KLN-D45): one unreleased label code per company, the supplier number in its own searchable
-        // column, a pending batch carries no decision and an outside-tolerance or tolerance-not-set batch posts only with a decider
+        // column, a pending batch still misses a needed decision (AG-177: two separate ones) and an outside-tolerance or tolerance-not-set batch posts only with a decider
         // other than the preparer (binary).
         var batches = model.FindEntityType(typeof(PurchaseGoodsReceiptBatchRow))!;
         var batchChecks = batches.GetCheckConstraints().ToDictionary(check => check.Name!, check => check.Sql);
         Assert.Equal("[Status] IN (1, 2, 3)", batchChecks["CK_PurchaseGoodsReceiptBatches_Status"]);
         Assert.Contains("[DecidedBy] COLLATE Latin1_General_100_BIN2 <> [PreparedBy] COLLATE Latin1_General_100_BIN2",
             batchChecks["CK_PurchaseGoodsReceiptBatches_Decision"], StringComparison.Ordinal);
-        Assert.Contains("[Status] = 1 AND [DecidedBy] IS NULL AND [DecidedAtUtc] IS NULL AND [DecisionReason] IS NULL",
+        Assert.Equal(PurchasingDbContext.GoodsReceiptBatchDecisionCheck, batchChecks["CK_PurchaseGoodsReceiptBatches_Decision"]);
+        Assert.Contains("[Status] = 1 AND [DecisionReason] IS NULL AND [OverdeliveryDecisionReason] IS NULL "
+            + "AND (([DecidedBy] IS NULL AND [KilogramsPerUnit] IS NULL AND [VarianceOutcome] IN (3, 4)) "
+            + "OR ([OverdeliveryDecidedBy] IS NULL AND [OverdeliveryOutcome] IS NOT NULL AND [OverdeliveryOutcome] = 4))",
             batchChecks["CK_PurchaseGoodsReceiptBatches_Decision"], StringComparison.Ordinal);
         Assert.Contains("[Status] <> 2 OR [VarianceOutcome] IN (1, 2) OR [DecidedBy] IS NOT NULL",
             batchChecks["CK_PurchaseGoodsReceiptBatches_Variance"], StringComparison.Ordinal);
@@ -1076,11 +1085,13 @@ public sealed class PurchasingPersistenceModelTests
         Assert.Equal((true, 18, 6), (perUnit.IsNullable, perUnit.GetPrecision(), perUnit.GetScale()));
         Assert.Contains(batches.GetCheckConstraints(), check => check.Name == "CK_PurchaseGoodsReceiptBatches_Variance"
             && check.Sql == PurchasingDbContext.GoodsReceiptBatchVarianceCheck);
-        // A kilogram batch keeps KLN-D45's rule word for word; a piece batch is always posted without a decider (BS-16/BS-17).
+        // A kilogram batch keeps KLN-D45's rule word for word; a piece batch never has a variance decider (BS-16/BS-17) and is
+        // unposted only for the separate overdelivery approval (AG-177).
         Assert.Contains("[KilogramsPerUnit] IS NULL AND ([VarianceOutcome] <> 2 OR [VarianceAcknowledged] = 1) "
             + "AND ([Status] <> 2 OR [VarianceOutcome] IN (1, 2) OR [DecidedBy] IS NOT NULL)",
             PurchasingDbContext.GoodsReceiptBatchVarianceCheck, StringComparison.Ordinal);
-        Assert.Contains("[KilogramsPerUnit] IS NOT NULL AND [KilogramsPerUnit] > 0 AND [Status] = 2 AND [DecidedBy] IS NULL",
+        Assert.Contains("[KilogramsPerUnit] IS NOT NULL AND [KilogramsPerUnit] > 0 AND [DecidedBy] IS NULL "
+            + "AND ([Status] = 2 OR ([OverdeliveryOutcome] IS NOT NULL AND [OverdeliveryOutcome] = 4))",
             PurchasingDbContext.GoodsReceiptBatchVarianceCheck, StringComparison.Ordinal);
 
         var labels = model.FindEntityType(typeof(PurchaseGoodsReceiptBatchLabelRow))!;
@@ -1099,6 +1110,42 @@ public sealed class PurchasingPersistenceModelTests
         var restored = migration.DownOperations.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.AddCheckConstraintOperation>()
             .Single(operation => operation.Name == "CK_PurchaseGoodsReceiptBatches_Variance");
         Assert.Equal(PurchasingDbContext.GoodsReceiptBatchVarianceCheckBeforePieceFacts, restored.Sql);
+    }
+
+    [Fact]
+    public void The_AG_177_overdelivery_facts_are_nullable_checked_columns_and_the_Down_refuses_while_one_is_recorded()
+    {
+        using var context = Context();
+        var model = context.GetService<IDesignTimeModel>().Model;
+        static Dictionary<string, string> Checks(IEntityType entity) => entity.GetCheckConstraints().ToDictionary(check => check.Name!, check => check.Sql);
+        var line = model.FindEntityType(typeof(PurchaseOrderLineRow))!;
+        var excess = line.FindProperty(nameof(PurchaseOrderLineRow.AcceptedExcess))!;
+        Assert.Equal((false, 18, 3), (excess.IsNullable, excess.GetPrecision(), excess.GetScale()));
+        Assert.Equal(PurchasingDbContext.OrderLineSharesCheck, Checks(line)["CK_PurchaseOrderLines_Shares"]);
+
+        var acceptance = model.FindEntityType(typeof(PurchaseAcceptanceRow))!;
+        var batch = model.FindEntityType(typeof(PurchaseGoodsReceiptBatchRow))!;
+        Assert.Equal(PurchasingDbContext.GoodsReceiptSliceLinkCheck, Checks(acceptance)["CK_PurchaseAcceptanceShares_SliceLink"]);
+        Assert.Equal(PurchasingDbContext.AcceptanceOverdeliveryCheck, Checks(acceptance)["CK_PurchaseAcceptanceShares_Overdelivery"]);
+        Assert.Equal(PurchasingDbContext.GoodsReceiptSliceLinkCheck, Checks(batch)["CK_PurchaseGoodsReceiptBatches_SliceLink"]);
+        Assert.Equal(PurchasingDbContext.GoodsReceiptBatchOverdeliveryCheck, Checks(batch)["CK_PurchaseGoodsReceiptBatches_Overdelivery"]);
+        // An older row stays unknown: every fact is nullable and none has a default.
+        foreach (var entity in new[] { acceptance, batch })
+        {
+            Assert.All(entity.GetProperties().Where(property => property.Name.StartsWith("Overdelivery", StringComparison.Ordinal)
+                    || property.Name is "DeliverySliceId" or "DeliveryScheduleVersion" or "LineExcessQuantity"),
+                property => Assert.True(property.IsNullable && property.GetDefaultValue() is null, property.Name));
+        }
+
+        var migration = new GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations.AddGoodsReceiptOverdelivery();
+        Assert.Empty(migration.UpOperations.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>());
+        var guard = Assert.IsType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>(migration.DownOperations[0]);
+        Assert.Single(migration.DownOperations.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>());
+        Assert.Contains("THROW 52626", guard.Sql, StringComparison.Ordinal);
+        foreach (var fact in new[] { "[AcceptedExcess] <> 0", "[DeliverySliceId] IS NOT NULL", "[OverdeliveryOutcome] IS NOT NULL", "[OverdeliveryDecidedBy] IS NOT NULL" })
+        {
+            Assert.Contains(fact, guard.Sql, StringComparison.Ordinal);
+        }
     }
 
     [Fact]

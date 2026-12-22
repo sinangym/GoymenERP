@@ -13,7 +13,8 @@ namespace GoymenERP.Api.Endpoints;
 /// <summary>
 /// ALC-S16 (F-027; KLN-D41, KLN-D43, KLN-D45): the bulk goods receipt routes. POST submit → 201 + Location (posted, or waiting for
 /// an approver when the kg difference is outside the Ayarlar tolerance or no tolerance is set); POST approval / rejection → 200 under
-/// <c>purchasing.goods-receipts.approve-variance</c> (preparer ≠ approver); GET list / detail under the purchasing read permission;
+/// <c>purchasing.goods-receipts.approve-variance</c> (preparer ≠ approver); AG-177: POST overdelivery-approval / overdelivery-rejection
+/// under the separate <c>purchasing.goods-receipts.approve-overdelivery</c>; GET list / detail under the purchasing read permission;
 /// GET label-code availability (the conflict check with the Ayarlar suffix suggestion) and GET label search (our code or the
 /// supplier's original label number). The service decides; the route reads nothing but the server context and the wire.
 /// </summary>
@@ -78,6 +79,48 @@ public static partial class PurchasingEndpoints
             MutateAsync(httpContext, correlation, PurchaseGoodsReceiptBatchJsonV1.ReadDecision,
                 (body, metadata) => service.RejectGoodsReceiptBatchAsync(id, batchId, body, metadata, cancellationToken), cancellationToken))
             .WithName("RejectPurchaseGoodsReceiptBatchV1")
+            .WithIdempotencyContract(PurchasingApiV1.MutationStatus, StatusCodes.Status409Conflict)
+            .Accepts<DecidePurchaseGoodsReceiptBatchV1>("application/json")
+            .Produces<PurchaseGoodsReceiptBatchResponseV1>(PurchasingApiV1.MutationStatus)
+            .ProducesErpBadRequest("validation_failed", PurchasingProblemCodesV1.CommandMetadataInvalid)
+            .AllowsEmptyErpBadRequestBody()
+            .ProducesErpUnsupportedMediaType()
+            .ProducesErpCodeLessNotFound()
+            .ProducesErpConflict(PurchasingProblemCodesV1.VersionConflict, PurchaseGoodsReceiptBatchRuleCodes.NotPending,
+                PurchaseGoodsReceiptBatchRuleCodes.SameActor, PurchaseGoodsReceiptBatchRuleCodes.MakerUnknown,
+                PurchasingProblemCodesV1.SameKeyPayloadMismatch, PurchasingProblemCodesV1.ConcurrentChange)
+            .ProducesErpUnprocessableEntity(PurchaseGoodsReceiptBatchRuleCodes.RejectionReasonRequired,
+                PurchaseGoodsReceiptBatchRuleCodes.RejectionReasonTooLong, "validation_failed")
+            .ProducesErpServiceUnavailable()
+            .ProducesErpAuthenticatedProblems();
+
+        // AG-177 (ALS-D116): the overdelivery decision is separate from the kg variance decision and has its own permission.
+        group.MapPost("/{id:guid}/goods-receipt-batches/{batchId:guid}/overdelivery-approval", (Guid id, Guid batchId, HttpContext httpContext,
+                [FromServices] IPurchaseGoodsReceiptBatchServiceV1 service, ICorrelationContext correlation,
+                CancellationToken cancellationToken) =>
+            MutateAsync(httpContext, correlation, PurchaseGoodsReceiptBatchJsonV1.ReadDecision,
+                (body, metadata) => service.ApproveGoodsReceiptBatchOverdeliveryAsync(id, batchId, body, metadata, cancellationToken), cancellationToken))
+            .WithName("ApprovePurchaseGoodsReceiptBatchOverdeliveryV1")
+            .WithIdempotencyContract(PurchasingApiV1.MutationStatus, StatusCodes.Status409Conflict)
+            .Accepts<DecidePurchaseGoodsReceiptBatchV1>("application/json")
+            .Produces<PurchaseGoodsReceiptBatchResponseV1>(PurchasingApiV1.MutationStatus)
+            .ProducesErpBadRequest("validation_failed", PurchasingProblemCodesV1.CommandMetadataInvalid,
+                InventoryGoodsReceiptCodesV1.InvalidRequest, InventoryGoodsReceiptCodesV1.InvalidVersion,
+                InventoryGoodsReceiptCodesV1.InvalidQuantity)
+            .AllowsEmptyErpBadRequestBody()
+            .ProducesErpUnsupportedMediaType()
+            .ProducesErpCodeLessNotFound()
+            .ProducesErpConflict(ApprovalConflictCodes())
+            .ProducesErpUnprocessableEntity("validation_failed")
+            .ProducesErpServiceUnavailable()
+            .ProducesErpAuthenticatedProblems();
+
+        group.MapPost("/{id:guid}/goods-receipt-batches/{batchId:guid}/overdelivery-rejection", (Guid id, Guid batchId, HttpContext httpContext,
+                [FromServices] IPurchaseGoodsReceiptBatchServiceV1 service, ICorrelationContext correlation,
+                CancellationToken cancellationToken) =>
+            MutateAsync(httpContext, correlation, PurchaseGoodsReceiptBatchJsonV1.ReadDecision,
+                (body, metadata) => service.RejectGoodsReceiptBatchOverdeliveryAsync(id, batchId, body, metadata, cancellationToken), cancellationToken))
+            .WithName("RejectPurchaseGoodsReceiptBatchOverdeliveryV1")
             .WithIdempotencyContract(PurchasingApiV1.MutationStatus, StatusCodes.Status409Conflict)
             .Accepts<DecidePurchaseGoodsReceiptBatchV1>("application/json")
             .Produces<PurchaseGoodsReceiptBatchResponseV1>(PurchasingApiV1.MutationStatus)
@@ -218,6 +261,7 @@ public static partial class PurchasingEndpoints
         PurchaseGoodsReceiptBatchCodesV1.BatchIdTaken,
         // AK-3b: a piece line without its recorded kg per piece takes no receipt (the single receipt's code).
         PurchaseGoodsReceiptCodesV1.TheoreticalKilogramsMissing,
+        .. OverdeliveryConflictCodes(),
         .. ParticipantConflictCodes().Where(code => code != PurchaseAcceptanceParticipantCodes.OrderStateConflict),
     ];
 
@@ -233,7 +277,18 @@ public static partial class PurchasingEndpoints
         PurchaseGoodsReceiptBatchCodesV1.ExceedsRemaining,
         PurchaseGoodsReceiptBatchCodesV1.LabelCodeConflict,
         PurchaseGoodsReceiptBatchCodesV1.DuplicateLabel,
+        PurchaseReceiptOverdeliveryCodesV1.Changed,
+        .. OverdeliveryConflictCodes().Where(code => code != GoodsReceiptOverdeliveryRuleCodes.PolicyMissing),
         .. ParticipantConflictCodes(),
+    ];
+
+    /// <summary>AG-177 (ALS-D114): no thresholds in Ayarlar for a kilogram line, or an unusable delivery slice link.</summary>
+    private static string[] OverdeliveryConflictCodes() =>
+    [
+        GoodsReceiptOverdeliveryRuleCodes.PolicyMissing,
+        GoodsReceiptOverdeliveryRuleCodes.SliceUnknown,
+        GoodsReceiptOverdeliveryRuleCodes.SliceStale,
+        GoodsReceiptOverdeliveryRuleCodes.SliceConsumed,
     ];
 
     /// <summary>The single-label receipt participants' 409s, unchanged (each label posts through them).</summary>

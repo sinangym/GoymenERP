@@ -35,6 +35,7 @@ describe('purchasing capability contract', () => {
       orderCancel: 'purchasing.orders.cancel',
       orderLineScheduleWrite: 'purchasing.orders.line-schedule.write',
       orderSupplierRevise: 'purchasing.orders.supplier-revise',
+      goodsReceiptOverdeliveryDecide: 'purchasing.goods-receipts.approve-overdelivery',
       supplierConfirmationRecord: 'purchasing.supplier-confirmation.record',
     })
     expect(PURCHASING_ROUTE[PURCHASING_CAPABILITY.requestList]).toBe('/satinalma/talepler')

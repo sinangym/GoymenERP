@@ -1,3 +1,4 @@
+using GoymenERP.Modules.Purchasing.Domain.GoodsReceipts;
 using GoymenERP.Modules.Purchasing.Domain.Quantities;
 using GoymenERP.Modules.Purchasing.Domain.Requests;
 
@@ -489,9 +490,14 @@ public sealed partial class PurchaseOrder
     /// Records an accepted SHARE against a line (§13: 100 ton ordered, 40 accepted → 40 accepted +
     /// 60 remaining; 140 never). Share only: no lot, label, location or stock movement is created
     /// here. A duplicate acceptance id is the same receipt twice and is refused.
+    /// <para>
+    /// AG-177 (ALS-D114): <paramref name="permittedExcess"/> is what the overdelivery rule (and, above the approval threshold, its own
+    /// approval) let through above the remainder; without it the share never passes the remainder. A closed line takes no
+    /// excess. <paramref name="sliceLink"/> names the delivery slice the share came for; an unknown or old one is refused.
+    /// </para>
     /// </summary>
     public PurchaseAcceptanceShare RecordAcceptance(long expectedVersion, Guid acceptanceId, Guid lineId,
-        Quantity accepted, DateTimeOffset now)
+        Quantity accepted, DateTimeOffset now, Quantity? permittedExcess = null, GoodsReceiptSliceLink? sliceLink = null)
     {
         RequireVersion(expectedVersion);
         RequireNotCancelled();
@@ -515,14 +521,21 @@ public sealed partial class PurchaseOrder
                 "Hizmet satırına mal kabul yapılmaz; hizmet alışı faturayla kapanır.");
         }
 
-        if (accepted.IsGreaterThan(line.RemainingQuantity))
+        var excess = accepted.IsGreaterThan(line.RemainingQuantity)
+            ? accepted.Subtract(line.RemainingQuantity) : Quantity.Zero(line.Quantity.Unit);
+        if (!excess.IsZero && (permittedExcess is not { } permitted || excess.IsGreaterThan(permitted) || GeneralLineOf(line).IsClosed || line.IsClosed))
         {
             throw new PurchasingRuleException(PurchasingRuleCodes.AcceptanceExceedsRemaining,
                 "Kabul payı satırın kalan taahhüdünü aşamaz.");
         }
 
-        line.AddAcceptedShare(accepted);
-        var share = new PurchaseAcceptanceShare(acceptanceId, line.Id, accepted, now.ToUniversalTime());
+        if (sliceLink is not null)
+        {
+            GoodsReceiptScheduleOf(line.Id).Require(sliceLink);
+        }
+
+        line.AddAcceptedShare(accepted, excess);
+        var share = new PurchaseAcceptanceShare(acceptanceId, line.Id, accepted, now.ToUniversalTime()) { DeliverySliceId = sliceLink?.SliceId };
         acceptances.Add(share);
         Touch(now);
         return share;
@@ -759,10 +772,33 @@ public sealed partial class PurchaseOrder
         }
 
         RequireReceivedPortionKept(line, recorded);
-        line.ReplaceDeliverySchedule(recorded);
+        line.ReplaceDeliverySchedule(recorded, checked(Version + 1));
         Touch(now);
         return line.DeliverySchedule;
     }
+
+    /// <summary>
+    /// AG-177 (R18 decision 5): the current delivery schedule a receipt of this line may be linked to — its general line's — with what
+    /// the linked receipts already took from each slice. An undone share is free again; a definitive supplier return stays
+    /// fulfilled, as it does for the line. A receipt recorded without a link is in no slice's total.
+    /// </summary>
+    public GoodsReceiptSchedule GoodsReceiptScheduleOf(Guid lineId)
+    {
+        var general = GeneralLineOf(FindLine(lineId));
+        var received = new Dictionary<Guid, Quantity>();
+        foreach (var share in acceptances.Where(share => share.DeliverySliceId is not null))
+        {
+            var undone = receiptAdjustments.Where(item => item.AcceptanceId == share.AcceptanceId && !(item.IsSupplierReturn && !item.ReplacementExpected))
+                .Aggregate(Quantity.Zero(share.Quantity.Unit), (sum, item) => sum.Add(item.UndoQuantity));
+            var sliceId = share.DeliverySliceId!.Value;
+            received[sliceId] = received.GetValueOrDefault(sliceId, Quantity.Zero(share.Quantity.Unit)).Add(share.Quantity.Subtract(undone));
+        }
+
+        return new(general.DeliveryScheduleVersion, general.DeliverySchedule, received);
+    }
+
+    private PurchaseOrderLine GeneralLineOf(PurchaseOrderLine line) =>
+        line.Kind == PurchaseOrderLineKind.General ? line : FindLine(line.ParentLineId!.Value);
 
     /// <summary>
     /// A3 API-30, Sinan #66 6816723313 madde 3 (ALS-D81): after a partial goods acceptance the schedule changes only for the remaining
@@ -773,28 +809,38 @@ public sealed partial class PurchaseOrder
     /// Anything else is refused fail-closed (<see cref="PurchasingRuleCodes.ScheduleReceivedPortionLocked"/>). With no acceptance, or
     /// with no earlier schedule (the received part has no termin to lock), nothing is locked.
     /// </summary>
-    private static void RequireReceivedPortionKept(PurchaseOrderLine line, IReadOnlyList<PurchaseOrderDeliverySlice> next)
+    private void RequireReceivedPortionKept(PurchaseOrderLine line, IReadOnlyList<PurchaseOrderDeliverySlice> next)
     {
         // A definitive supplier return remains fulfilled commitment; it does not unlock received schedule portions.
-        var received = line.AcceptedQuantity.Add(line.DefinitiveReturnQuantity);
+        var received = line.AcceptedQuantity.Add(line.DefinitiveReturnQuantity).Value;
         var current = line.DeliverySchedule;
-        var covered = Quantity.Zero(received.Unit);
-        for (var index = 0; index < current.Count && received.IsGreaterThan(covered); index++)
+        // AG-177: a receipt that names its slice locks that slice; only the rest is read as covering the slices in slice order.
+        var linked = GoodsReceiptScheduleOf(line.Id).ReceivedBySlice;
+        decimal LinkedPart(PurchaseOrderDeliverySlice slice) =>
+            linked.TryGetValue(slice.SliceId, out var taken) ? Math.Min(taken.Value, slice.Quantity.Value) : 0m;
+        var unlinked = Math.Max(0m, received - current.Sum(LinkedPart));
+        for (var index = 0; index < current.Count; index++)
         {
             var before = current[index];
-            var locked = received.Subtract(covered);
+            var named = LinkedPart(before);
+            var inOrder = Math.Min(unlinked, before.Quantity.Value - named);
+            unlinked -= inOrder;
+            var locked = named + inOrder;
+            if (locked == 0m)
+            {
+                continue;
+            }
+
             // A slice the share passes over (received whole, with more received after it) is kept exactly; the slice the share
             // ends in keeps at least its received part — its unreceived rest may shrink or grow on the same date.
-            var whole = locked.IsGreaterThan(before.Quantity);
+            var whole = locked == before.Quantity.Value && unlinked > 0m;
             var after = index < next.Count ? next[index] : null;
             if (after is null || after.SliceId != before.SliceId || after.DeliveryDate != before.DeliveryDate
-                || (whole ? after.Quantity.Value != before.Quantity.Value : locked.IsGreaterThan(after.Quantity)))
+                || (whole ? after.Quantity.Value != before.Quantity.Value : locked > after.Quantity.Value))
             {
                 throw new PurchasingRuleException(PurchasingRuleCodes.ScheduleReceivedPortionLocked,
                     "Teslim alınan miktarın termini kilitlidir; yalnız kalan miktarın termini değiştirilebilir.");
             }
-
-            covered = covered.Add(whole ? before.Quantity : locked);
         }
     }
 
@@ -1045,7 +1091,13 @@ public sealed record PurchaseOrderLineClosure(string ClosedBy, DateTimeOffset Cl
 public sealed record PurchaseOrderLineClosureChange(bool Closed, string RecordedBy, DateTimeOffset RecordedAtUtc, string Reason);
 
 /// <summary>One recorded acceptance share. Not a receipt document and not a stock movement.</summary>
-public sealed record PurchaseAcceptanceShare(Guid AcceptanceId, Guid LineId, Quantity Quantity, DateTimeOffset RecordedAtUtc);
+public sealed record PurchaseAcceptanceShare(Guid AcceptanceId, Guid LineId, Quantity Quantity, DateTimeOffset RecordedAtUtc)
+{
+    /// <summary>
+    /// AG-177: the delivery slice the receipt was explicitly linked to; null when it named none or was recorded before links existed.
+    /// </summary>
+    public Guid? DeliverySliceId { get; init; }
+}
 
 /// <summary>A3 API-30 (ALS-D33): one requested delivery slice — its client id, its quantity in the line's unit and its expected delivery date.</summary>
 public sealed record PurchaseOrderDeliverySliceInput(Guid SliceId, Quantity Quantity, DateOnly DeliveryDate);

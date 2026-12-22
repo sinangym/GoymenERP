@@ -494,6 +494,18 @@ public sealed partial class PurchasingServiceTests
     private static PurchasingCommandMetadata Metadata(string key, string correlation = "synthetic-correlation") =>
         new(key, correlation, null, DateTimeOffset.UtcNow);
 
+    private sealed class FixedOverdeliveryPolicies(decimal? warning, decimal approval = 0m, long version = 3) : ISettingsGoodsReceiptOverdeliveryPolicyProviderV1
+    {
+        public int Reads { get; private set; }
+
+        public Task<SettingsGoodsReceiptOverdeliveryPolicyV1?> GetAsync(Guid companyId, CancellationToken cancellationToken = default)
+        {
+            Reads++;
+            return Task.FromResult(warning is { } percent
+                ? new SettingsGoodsReceiptOverdeliveryPolicyV1(companyId, Guid.Parse("a6177000-0000-4000-8000-000000000001"), version, percent, approval) : null);
+        }
+    }
+
     private sealed class World
     {
         public MutableCompanyContext Company { get; } = new();
@@ -526,6 +538,9 @@ public sealed partial class PurchasingServiceTests
         /// <summary>KLN-D45: the Ayarlar receipt policy the service is composed with (null: not composed, every tolerance NotSet).</summary>
         public IPurchaseGoodsReceiptPolicyReadPortV1? ReceiptPolicy { get; set; }
 
+        /// <summary>AG-177 (ALS-D114): the Settings overdelivery thresholds; a kilogram delivery needs them (null: not composed).</summary>
+        public ISettingsGoodsReceiptOverdeliveryPolicyProviderV1? OverdeliveryPolicies { get; set; } = new FixedOverdeliveryPolicies(2m, 5m);
+
         /// <summary>ALC-S16 / AK-3b: the bulk receipt store and transaction host the service is composed with (null: not composed).</summary>
         public IPurchaseGoodsReceiptBatchStore? BatchStore { get; set; }
         public IPurchaseGoodsReceiptBatchTransactionV1? BatchTransactions { get; set; }
@@ -545,7 +560,8 @@ public sealed partial class PurchasingServiceTests
                 allocationLinks: AllocationLinks, receiptReversals: reversals, returnStore: returns, returnInvoiceCosts: returnCosts,
                 receiptReversalBatches: reversalBatches, returnCostSources: returnSources, theoreticalKilograms: TheoreticalKilograms,
                 receiptPolicy: ReceiptPolicy, returnLineage: returnLineage, returnPolicy: returnPolicy, returnTransactions: returnExits,
-                batchStore: BatchStore, batchTransactions: BatchTransactions);
+                batchStore: BatchStore, batchTransactions: BatchTransactions,
+                overdeliveryPolicies: OverdeliveryPolicies);
         }
 
         /// <summary>Runs one call as the synthetic approver (not the request's preparer or submitter) and switches back.</summary>

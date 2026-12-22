@@ -8,7 +8,7 @@ import { buildGoodsReceiptBatchLabels, decodeGoodsReceiptBatch, decodeGoodsRecei
   pieceCountInput, type GoodsReceiptBatchLabelDraft, type SubmitGoodsReceiptBatchRequest } from './goodsReceiptBatchContract'
 import { GOODS_RECEIPT_BATCH_PROBLEM_TEXT, GOODS_RECEIPT_BATCH_TEXT as T, GOODS_RECEIPT_PIECE_VARIANCE_TEXT,
   goodsReceiptBatchProblemMessages } from './goodsReceiptBatchText'
-import { GOODS_RECEIPT_TEXT } from './goodsReceiptText'
+import { GOODS_RECEIPT_PROBLEM_TEXT, GOODS_RECEIPT_TEXT } from './goodsReceiptText'
 
 vi.mock('../shell/useAuthBoundary', () => ({ useAuthBoundary: () => ({ capture: () => ({ token: 1 }), report: vi.fn() }) }))
 
@@ -220,6 +220,9 @@ describe('AK-3b piece bulk receipt submit', () => {
       .toEqual([GOODS_RECEIPT_BATCH_PROBLEM_TEXT.purchasing_goods_receipt_batch_exceeds_remaining])
     expect(goodsReceiptBatchProblemMessages(409, 'purchasing_version_conflict', [])).toEqual([T.submitFailed('purchasing_version_conflict')])
     expect(goodsReceiptBatchProblemMessages(422, null, [])).toEqual([T.submitFailed(422)])
+    // AG-177 (ALS-D114): the missing thresholds are named, on both receipt screens.
+    expect(goodsReceiptBatchProblemMessages(409, 'purchasing_goods_receipt_overdelivery_policy_missing', [])[0]).toContain('Fazla teslim eşiği girilmemiş; Ayarlar\'dan girilmeli')
+    expect(GOODS_RECEIPT_PROBLEM_TEXT.purchasing_goods_receipt_overdelivery_policy_missing).toContain('Fazla teslim eşiği girilmemiş; Ayarlar\'dan girilmeli')
   })
 })
 

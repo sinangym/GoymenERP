@@ -3,7 +3,7 @@
  "schema": "contracts/ai/release-knowledge-v1.schema.json",
  "generator": "tools/generate_ai_release_knowledge.py",
  "source_root": "docs/release-knowledge",
- "source_set_sha256": "dc82fbbb2c98a8324fa8d24fde674d81de2d612c4d122217297f465c65a531f1",
+ "source_set_sha256": "ae4e4cb7626544df7f9cd8a69cdc70de6fbbf92c674266a48da45988b411d9d5",
  "sources": [
   {
    "path": "docs/release-knowledge/RK-AI-BELGEDEN-TASLAK-DIS-MODEL.md",
@@ -18,8 +18,20 @@
    "sha256": "cdba698619e22a314ee62042f06092178f1bcbc23f7cde6333d0ce31ac98bb18"
   },
   {
+   "path": "docs/release-knowledge/RK-AYARLAR-FAZLA-TESLIM-ESIKLERI.md",
+   "sha256": "96aa1830439fde8d6bd63cec13b1e0cffe5f6b6ab88f78419f081fa3c6c39369"
+  },
+  {
    "path": "docs/release-knowledge/RK-FINANS-MASRAF-ODEMESI-DORT-GOZ.md",
    "sha256": "a7613de622a0fb2e7d75c1d4fe4ad9d49078da2928747711d52dc5686027bec3"
+  },
+  {
+   "path": "docs/release-knowledge/RK-SATINALMA-FAZLA-TESLIM.md",
+   "sha256": "1cb88cd34e2ebe13faa40c818642be44c88601d4ea6419f0e5e9251956c7bf0e"
+  },
+  {
+   "path": "docs/release-knowledge/RK-SATINALMA-TALEP-KALAN-PAY.md",
+   "sha256": "89ae6df151382b9dc2eaf901d167f82858b3f91e42bda4cf1e0fe4e75383b4fc"
   },
   {
    "path": "docs/release-knowledge/RK-WORK-IS-KUTUSU.md",
@@ -34,15 +46,43 @@
  "mask_policy": "ai-d36-person-name-mask-at-generation@1",
  "cloud_eligibility_basis": "AI-D78, AI-D93, AI-D94: kişisel veri üretimde maskelenir; maskeli kayıt ve para tutarı içeren kayıt bulut adayıdır, kapalı veri türünün tanınan değeri dış çıkışta maskelenir; yalnız maskelenmemiş kişisel veri sinyali taşıyan kayıt yerel kalır; belge adı kullanılmaz",
  "statistics": {
-  "note_count": 3,
+  "note_count": 6,
   "excluded_count": 3,
   "masked_note_count": 0,
   "cloud_eligibility_counts": {
-   "bulut_uygun_aday": 3,
+   "bulut_uygun_aday": 6,
    "yerel_kalir": 0
   }
  },
  "notes": [
+  {
+   "id": "RK-AYARLAR-FAZLA-TESLIM-ESIKLERI",
+   "title": "Fazla teslim eşiklerini girmek",
+   "text": "Ayarlar > Satın alma ve depo > Fazla teslim eşikleri ekranında şirketin uyarı ve onay yüzdeleri gerekçesiyle yayımlanır. Uyarı eşiği onay eşiğinden büyük olamaz; ikisi de 0 ile 100 arasındadır. Her yayın yeni bir sürümdür, eski sürümler geçmişte görünür.\n\nEşik yalnız kilogramla alınan satırlarda kullanılır. Hiç eşik yayımlanmamışsa kilogramla alınan satıra, fazla olmasa da, mal kabul yapılamaz ve ekran eşiğin girilmediğini söyler. Yeni yayın, kaydedilmiş ya da onay bekleyen mal kabulleri değiştirmez; onlar gönderildikleri andaki sürümle değerlendirilir.",
+   "required_permissions": [
+    "settings.goods-receipt-overdelivery-policies.manage"
+   ],
+   "evidence": [
+    {
+     "path": "src/backend/GoymenERP.Api/Endpoints/SettingsGoodsReceiptOverdeliveryPolicyEndpoints.cs",
+     "token": "/api/v1/settings/goods-receipt-overdelivery-policy"
+    },
+    {
+     "path": "src/frontend/goymen-erp-web/src/settings/capabilities.ts",
+     "token": "/ayarlar/fazla-teslim-esikleri"
+    }
+   ],
+   "source": {
+    "path": "docs/release-knowledge/RK-AYARLAR-FAZLA-TESLIM-ESIKLERI.md",
+    "line": 9
+   },
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal"
+  },
   {
    "id": "RK-FINANS-MASRAF-ODEMESI-DORT-GOZ",
    "title": "Masraf ödemesi: önce kayıt, sonra başka kişinin onayı",
@@ -63,6 +103,58 @@
    "source": {
     "path": "docs/release-knowledge/RK-FINANS-MASRAF-ODEMESI-DORT-GOZ.md",
     "line": 9
+   },
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal"
+  },
+  {
+   "id": "RK-SATINALMA-FAZLA-TESLIM",
+   "title": "Mal kabulde fazla teslim ve ayrı onayı",
+   "text": "Beklenenden fazla gelen mal, satırın kalan miktarına ya da mal kabulün bağlandığı termin dilimine göre ölçülür. Kilogramla alınan satırda fazla, Ayarlar'daki uyarı ve onay yüzdeleriyle değerlendirilir; adet satırında her fazla onay ister. Metre gibi diğer birimlerde de fazla onaysız kaydedilmez, ama bu satırlar için onaya gönderme henüz yoktur.\n\nSatırda tek açık termin dilimi varsa kabul ona bağlanır; birden çoksa kullanıcı dilimi seçer. Mal kabul formu onay isteyen teslimatı kaydetmez; \"Fazla teslim onayına gönder\" düğmesiyle gönderilir. Karar, siparişin \"Toplu mal kabuller\" bölümünde verilir.\n\nOnaya gönderilen fazla, toplu mal kabul kaydında bekler ve stoğa girmez. Fazla teslim onayı kilogram farkı onayından ayrıdır ve ayrı yetki ister. İkisi de gerekiyorsa sırası önemli değildir; stok girişi son onayla bir kez yapılır. Malı kaydeden kişi kendi kaydını onaylayamaz. Ret gerekçe ister, kaydı kapatır ve stok oluşturmaz.\n\nKayıt beklerken satıra başka mal girip fazla büyürse eski onayla stok girişi yapılmaz; kayıt reddedilip yeniden gönderilir.",
+   "required_permissions": [
+    "purchasing.goods-receipts.approve-overdelivery"
+   ],
+   "evidence": [
+    {
+     "path": "src/backend/GoymenERP.Api/Endpoints/PurchasingEndpoints.GoodsReceiptBatches.cs",
+     "token": "ApprovePurchaseGoodsReceiptBatchOverdeliveryV1"
+    },
+    {
+     "path": "src/backend/GoymenERP.Api/Endpoints/PurchasingEndpoints.GoodsReceiptBatches.cs",
+     "token": "RejectPurchaseGoodsReceiptBatchOverdeliveryV1"
+    }
+   ],
+   "source": {
+    "path": "docs/release-knowledge/RK-SATINALMA-FAZLA-TESLIM.md",
+    "line": 9
+   },
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal"
+  },
+  {
+   "id": "RK-SATINALMA-TALEP-KALAN-PAY",
+   "title": "Satın alma talebinin satırında kalan pay",
+   "text": "Bir talebin her satırı için istenen, siparişe bağlanan ve kalan miktar ile satıra bağlı siparişler okunur. Kalan miktar, istenen miktardan onaylı ve iptal edilmiş siparişlerin payı düşülerek bulunur; iptal edilen sipariş talebe miktar geri vermez. Taslak siparişteki miktar yalnız bilgi olarak gösterilir, kalanı azaltmaz.\n\nBu bir okumadır. Talep edilenden fazla sipariş, siparişin onayında ayrıca engellenir.",
+   "required_permissions": [
+    "purchasing.orders.read"
+   ],
+   "evidence": [
+    {
+     "path": "src/backend/GoymenERP.Api/Endpoints/PurchasingEndpoints.RequestSourcing.cs",
+     "token": "GetPurchaseRequestSourcingV1"
+    }
+   ],
+   "source": {
+    "path": "docs/release-knowledge/RK-SATINALMA-TALEP-KALAN-PAY.md",
+    "line": 8
    },
    "data_class_candidate": "kisisel_veri_isareti_yok",
    "personal_data_signals": [],

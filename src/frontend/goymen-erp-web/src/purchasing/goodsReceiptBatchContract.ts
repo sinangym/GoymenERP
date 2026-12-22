@@ -1,6 +1,7 @@
 import { isPurchasingGuid, isPurchasingInstant, isPurchasingVersion } from './contract'
 import { decodeFutureSupplyReleases, type FutureSupplyRelease } from './goodsReceiptContract'
 import { decodePieceKilograms, type PieceKilograms } from './pieceKilogramsContract'
+import { decodeReceiptOverdelivery, overdeliveryAnswersLink, type ReceiptOverdelivery } from './receiptOverdeliveryContract'
 
 /**
  * F-027 (ALC-S16; KLN-D41, KLN-D43, KLN-D45): GET …/orders/{id}/goods-receipt-batches — the order's bulk goods receipts, each
@@ -10,6 +11,15 @@ import { decodePieceKilograms, type PieceKilograms } from './pieceKilogramsContr
 export type GoodsReceiptBatchStatus = 'PendingApproval' | 'Posted' | 'Rejected'
 export type GoodsReceiptVarianceOutcome = 'Exact' | 'WithinTolerance' | 'OutsideTolerance' | 'ToleranceNotSet'
 export type GoodsReceiptLabelCodeSource = 'SupplierLabelNumber' | 'Entered' | 'Generated'
+
+/** AG-177 (ALS-D116/ALS-D117): the two separate decisions of a waiting batch, each with its own permission. */
+export type GoodsReceiptBatchDecisionKind = 'Variance' | 'Overdelivery'
+export interface GoodsReceiptOverdeliveryDecision {
+  readonly decidedBy: string
+  readonly decidedAtUtc: string
+  /** The rejection reason; null on an approval. */
+  readonly reason: string | null
+}
 
 export interface GoodsReceiptBatchLabel {
   readonly lineNo: number
@@ -54,10 +64,16 @@ export interface GoodsReceiptBatch {
   readonly labels: readonly GoodsReceiptBatchLabel[]
   /**
    * AK-3b: present only on a bulk receipt of a piece-unit line — the theoretical vs weighed kilograms over the whole batch as
-   * recorded at submission. Such a batch is always Posted, never acknowledged or approved; `expectedQuantityKg` is then the
-   * THEORETICAL kg of the received pieces, not the line's remainder.
+   * recorded at submission. Its kg difference is a warning nobody decides; only an overdelivery makes such a batch wait (AG-177).
+   * `expectedQuantityKg` is then the THEORETICAL kg of the received pieces, not the line's remainder.
    */
   readonly pieceKilograms?: PieceKilograms
+  /** AG-177: the whole receipt against what was expected, as judged at submission; absent on an older batch. */
+  readonly overdelivery?: ReceiptOverdelivery
+  /** AG-177: the decisions still missing while the batch waits; absent when nothing is pending (and on an older body). */
+  readonly pendingDecisions?: readonly GoodsReceiptBatchDecisionKind[]
+  /** AG-177: the overdelivery decision; `decidedBy` and its members stay the kg variance decision. */
+  readonly overdeliveryDecision?: GoodsReceiptOverdeliveryDecision
 }
 
 export interface GoodsReceiptBatchPage {
@@ -82,10 +98,37 @@ function record(value: unknown): JsonObject | null {
   return typeof value === 'object' && value !== null && !Array.isArray(value) ? value as JsonObject : null
 }
 
-function exact(value: JsonObject, names: readonly string[]): boolean {
-  const actual = Object.keys(value).sort()
-  const expected = [...names].sort()
-  return actual.length === expected.length && actual.every((name, index) => name === expected[index])
+function exact(value: JsonObject, names: readonly string[], optional: readonly string[] = []): boolean {
+  return names.every((name) => Object.hasOwn(value, name)) && Object.keys(value).every((name) => names.includes(name) || optional.includes(name))
+}
+
+function overdeliveryDecision(value: unknown): value is GoodsReceiptOverdeliveryDecision {
+  const source = record(value)
+  return source !== null && exact(source, ['decidedBy', 'decidedAtUtc', 'reason']) && nonBlank(source.decidedBy)
+    && isPurchasingInstant(source.decidedAtUtc) && nullableNonBlank(source.reason)
+}
+
+/**
+ * AG-177: the state of the two separate decisions agrees with the status. The kg variance decision exists only for a kilogram batch
+ * outside its tolerance, the overdelivery decision only for one judged ApprovalRequired. A posted batch has every decision it
+ * needed; a pending one names exactly the missing ones; a rejected one has exactly one reason. The preparer decides neither.
+ */
+function decisionsAgree(source: JsonObject, needsVariance: boolean, needsOverdelivery: boolean): boolean {
+  const decision = source.overdeliveryDecision as GoodsReceiptOverdeliveryDecision | undefined
+  const varianceDecided = source.decidedBy !== null, overdeliveryDecided = decision !== undefined
+  if ((varianceDecided && !needsVariance) || (overdeliveryDecided && !needsOverdelivery)) return false
+  if (source.decidedBy === source.preparedBy || decision?.decidedBy === source.preparedBy) return false
+  const reasons = (source.decisionReason === null ? 0 : 1) + (decision === undefined || decision.reason === null ? 0 : 1)
+  if (source.decisionReason !== null && !varianceDecided) return false
+  const missing = [...(needsVariance && !varianceDecided ? ['Variance'] : []), ...(needsOverdelivery && !overdeliveryDecided ? ['Overdelivery'] : [])]
+  if (source.status !== 'PendingApproval' && Object.hasOwn(source, 'pendingDecisions')) return false
+  if (source.status === 'Rejected') return reasons === 1
+  if (reasons !== 0) return false
+  if (source.status === 'Posted') return missing.length === 0
+  // A body from before AG-177 names nothing; its only decision is the kg variance.
+  if (!Object.hasOwn(source, 'pendingDecisions')) return !Object.hasOwn(source, 'overdelivery') && missing.length > 0
+  const named = source.pendingDecisions
+  return Array.isArray(named) && named.length > 0 && named.length === missing.length && missing.every((kind) => named.includes(kind))
 }
 
 function nonBlank(value: unknown): value is string {
@@ -121,7 +164,7 @@ function label(value: unknown, expectedLineNo: number, piece: boolean): boolean 
 export function decodeGoodsReceiptBatch(value: unknown, companyId: string, orderId: string): GoodsReceiptBatch | null {
   const source = record(value)
   const piece = source !== null && Object.hasOwn(source, 'pieceKilograms')
-  if (source === null || !exact(source, piece ? [...BATCH_FIELDS, 'pieceKilograms'] : BATCH_FIELDS)
+  if (source === null || !exact(source, piece ? [...BATCH_FIELDS, 'pieceKilograms'] : BATCH_FIELDS, ['overdelivery', 'pendingDecisions', 'overdeliveryDecision'])
     || !isPurchasingGuid(source.companyId) || source.companyId.toLowerCase() !== companyId.toLowerCase()
     || !isPurchasingGuid(source.batchId) || !isPurchasingGuid(source.purchaseOrderId)
     || source.purchaseOrderId.toLowerCase() !== orderId.toLowerCase() || !isPurchasingGuid(source.purchaseOrderLineId)
@@ -136,13 +179,16 @@ export function decodeGoodsReceiptBatch(value: unknown, companyId: string, order
     || !nullableNonBlank(source.decisionReason) || !Array.isArray(source.labels) || source.labels.length === 0) return null
   if ((source.varianceOutcome === 'Exact') !== (source.differenceKg === '0')) return null
   if ((source.varianceOutcome === 'ToleranceNotSet') !== (source.tolerancePercent === null && source.differenceKg !== '0')) return null
-  const decided = source.decidedBy !== null
-  if (decided !== (source.decidedAtUtc !== null)) return null
+  if ((source.decidedBy !== null) !== (source.decidedAtUtc !== null)) return null
+  const judged = Object.hasOwn(source, 'overdelivery') ? decodeReceiptOverdelivery(source.overdelivery) : undefined
+  if (judged === null || (Object.hasOwn(source, 'overdeliveryDecision') && !overdeliveryDecision(source.overdeliveryDecision))) return null
+  const needsVariance = !piece && (source.varianceOutcome === 'OutsideTolerance' || source.varianceOutcome === 'ToleranceNotSet')
+  if (!decisionsAgree(source, needsVariance, judged?.outcome === 'ApprovalRequired')) return null
   if (piece) {
-    // AK-3b: a piece batch is posted whatever the outcome and nobody decides it; its comparison is the batch's own figures and
+    // AK-3b: nobody decides a piece batch's kg difference; its comparison is the batch's own figures and
     // its piece count the sum of its labels' (a consistency check of what was received, not a recomputation).
     const comparison = decodePieceKilograms(source.pieceKilograms)
-    if (comparison === null || source.status !== 'Posted' || decided || source.decisionReason !== null
+    if (comparison === null
       || comparison.theoreticalQuantityKg !== source.expectedQuantityKg || comparison.measuredQuantityKg !== source.receivedQuantityKg
       || comparison.differenceKg !== source.differenceKg || comparison.varianceOutcome !== source.varianceOutcome
       || comparison.tolerancePercent !== source.tolerancePercent) return null
@@ -154,11 +200,6 @@ export function decodeGoodsReceiptBatch(value: unknown, companyId: string, order
     return pieces === comparison.pieceCount ? source as unknown as GoodsReceiptBatch : null
   }
   if (source.varianceOutcome === 'WithinTolerance' && !source.varianceAcknowledged) return null
-  if (source.status === 'PendingApproval' && (decided || source.decisionReason !== null)) return null
-  if (source.status === 'Rejected' && (!decided || source.decisionReason === null)) return null
-  const needsApprover = source.varianceOutcome === 'OutsideTolerance' || source.varianceOutcome === 'ToleranceNotSet'
-  if (source.status === 'Posted' && (needsApprover !== decided || source.decisionReason !== null)) return null
-  if (decided && source.decidedBy === source.preparedBy) return null
   for (let index = 0; index < source.labels.length; index++) {
     if (!label(source.labels[index], index + 1, false)) return null
   }
@@ -205,6 +246,9 @@ export interface SubmitGoodsReceiptBatchRequest {
   readonly occurredAtUtc: string
   readonly varianceAcknowledged: boolean
   readonly labels: readonly GoodsReceiptBatchLabelInput[]
+  /** AG-177: the chosen delivery slice and its schedule version — both, or both left out (never null). */
+  readonly deliverySliceId?: string
+  readonly deliveryScheduleVersion?: string
 }
 
 /** One label row as typed; every member is the raw input text. */
@@ -314,7 +358,7 @@ export function decodeGoodsReceiptBatchResponse(value: unknown, companyId: strin
   const futureSupplyReleases = decodeFutureSupplyReleases(source.futureSupplyReleases)
   if (batch === null || futureSupplyReleases === null || batch.batchId.toLowerCase() !== sent.batchId.toLowerCase()
     || batch.purchaseOrderLineId.toLowerCase() !== lineId.toLowerCase() || batch.locationId.toLowerCase() !== sent.locationId.toLowerCase()
-    || batch.labels.length !== sent.labels.length) return null
+    || batch.labels.length !== sent.labels.length || !overdeliveryAnswersLink(batch.overdelivery, sent)) return null
   const pieceRequest = sent.labels.some((item) => item.acceptedQuantity !== undefined)
   if (pieceRequest !== (batch.pieceKilograms !== undefined)) return null
   for (let index = 0; index < sent.labels.length; index++) {
@@ -325,4 +369,25 @@ export function decodeGoodsReceiptBatchResponse(value: unknown, companyId: strin
       || (answered.pieceCount === undefined ? asked.acceptedQuantity !== undefined : String(answered.pieceCount) !== asked.acceptedQuantity)) return null
   }
   return { batch, isReplay: replayHeader, originalCorrelationId: source.originalCorrelationId, futureSupplyReleases }
+}
+
+/**
+ * AG-177: the answer of an overdelivery approval or rejection — the same body as a submission, about the batch that was decided,
+ * one version later and carrying the decision. An approved batch may still wait for the separate kg variance decision.
+ */
+export function decodeGoodsReceiptOverdeliveryDecisionResponse(value: unknown, companyId: string, orderId: string, batchId: string,
+  expectedVersion: string, approve: boolean, replayHeader: boolean): GoodsReceiptBatch | null {
+  const source = record(value)
+  if (source === null || !exact(source, ['batch', 'isReplay', 'originalCorrelationId'], ['futureSupplyReleases'])
+    || source.isReplay !== replayHeader || !nonBlank(source.originalCorrelationId)
+    || decodeFutureSupplyReleases(source.futureSupplyReleases) === null) return null
+  const batch = decodeGoodsReceiptBatch(source.batch, companyId, orderId)
+  if (batch === null || batch.batchId.toLowerCase() !== batchId.toLowerCase() || BigInt(batch.version) <= BigInt(expectedVersion)
+    || batch.overdeliveryDecision === undefined || (batch.overdeliveryDecision.reason === null) !== approve) return null
+  return batch
+}
+
+/** The quantity of a bulk receipt in the order line's unit: pieces on a piece line, the weighed kg otherwise. */
+export function receivedQuantityOf(batch: GoodsReceiptBatch): string {
+  return batch.pieceKilograms === undefined ? batch.receivedQuantityKg : String(batch.pieceKilograms.pieceCount)
 }

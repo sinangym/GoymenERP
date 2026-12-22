@@ -163,6 +163,9 @@ internal sealed class PurchaseOrderLineRow : IPurchasingTenantRow
     public decimal Closed { get; set; }
     public decimal DefinitiveReturned { get; set; }
     public bool ReceiptClosureRevived { get; set; }
+
+    /// <summary>AG-177 (ALS-D114): the accepted quantity above the commitment that the overdelivery rule let through; zero otherwise.</summary>
+    public decimal AcceptedExcess { get; set; }
     public decimal? UnitPrice { get; set; }
     public Guid? PriceUnitId { get; set; }
     public decimal? DiscountPercent { get; set; }

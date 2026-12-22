@@ -75,7 +75,9 @@ internal static class ShellCapabilityRegistryAuthorities
     // H-2 (FNS-D204): Finance 1.36 adds the treasury desk route (existing finance.treasury-balance.read, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // E-35 (FNS-D210, FNS-D214): Finance 1.37 adds the cash receipt Onaylarım purpose (finance.cash-receipt.work-decision, finance.manual-receipt.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // FNS-D208/D210: Finance 1.38 adds the recorded expense payment Onaylarım purpose (finance.recorded-expense-payment.work-decision, finance.expense-payment.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
-    internal const string FullNormalHostWithSettingsAndPaintMemberships = "sha256:pEKcdxDIHhC7Y6j4R2030iUGi9cOjUtr8tE3BGWh9Hs";
+    // AG-177 (ALS-D114, ALS-D116): Settings 1.23 adds the overdelivery threshold screen and Purchasing 1.28 the separate overdelivery decision
+    // control (both registered, ungranted); every current row with either provider re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:").
+    internal const string FullNormalHostWithSettingsAndPaintMemberships = "sha256:AADDPOzSE1Ndc-S8aCPU5s3JGOnbPa-p1ZYbARkcpGo";
     // WP9: the actual host adds Work 1.0 (work.tasks.mine route + work.tasks.assign control); produced by
     // ShellCapabilityRegistry.ComputeCandidateRevision over the actual providers.
     // WP2: Work 1.1 adds the work.approvals.follow-up route; re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
@@ -84,7 +86,7 @@ internal static class ShellCapabilityRegistryAuthorities
     // H-2 (FNS-D204): Finance 1.36 adds the treasury desk route (existing finance.treasury-balance.read, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // E-35 (FNS-D210, FNS-D214): Finance 1.37 adds the cash receipt Onaylarım purpose (finance.cash-receipt.work-decision, finance.manual-receipt.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // FNS-D208/D210: Finance 1.38 adds the recorded expense payment Onaylarım purpose (finance.recorded-expense-payment.work-decision, finance.expense-payment.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
-    internal const string FullNormalHostWithSettingsPaintMembershipsAndWork = "sha256:0mJHtQABps_gdcDAqKfXhW5hZyByVbL20N09JbcU4xY";
+    internal const string FullNormalHostWithSettingsPaintMembershipsAndWork = "sha256:2dxlHtaejMe3jmOG3YB4TmqYtVzy_z3heVGzH8WGNrM";
     // Tren-1 wave 7: Settings 1.11 and Inventory 1.9; active authority rows re-derived in place
     // by ShellCapabilityRegistry.ComputeCandidateRevision over actual providers; historical rows preserved.
     // Tren-1 wave 6: Manufacturing 1.11, Inventory 1.8, Identity 1.2 and Settings 1.9; active authority rows
@@ -641,7 +643,7 @@ internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13
     // E-35 (FNS-D210, FNS-D214): Finance 1.37 adds the cash receipt Onaylarım purpose (finance.cash-receipt.work-decision, finance.manual-receipt.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // FNS-D208/D210: Finance 1.38 adds the recorded expense payment Onaylarım purpose (finance.recorded-expense-payment.work-decision, finance.expense-payment.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
 internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13ProductV12PublishedSalesV21PublishedFinanceV15PublishedManufacturingV15PublishedLogisticsV13AndPublishedPurchasingV14 =
-        "sha256:tPXn0BHT6cvhZy3uUrT-1sDOXn4t2ZPqaW1irzVi_lo";
+        "sha256:r8_ww_0yJSMK8F6Ch2_BHxJuEXl5l3kEZWRgh7C4xDY";
     // API-04 merged over UI-80: Sales 1.12 (the header-revision control of the S-04 detail beside the 1.11 reports screen)
     // re-derived this live row IN PLACE by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:").
     // SAT-D30: Sales 1.14 (the over-delivery approval control of the S-04 detail, beside 1.13 user closure) re-derived this row
@@ -675,7 +677,7 @@ internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13
     // E-35 (FNS-D210, FNS-D214): Finance 1.37 adds the cash receipt Onaylarım purpose (finance.cash-receipt.work-decision, finance.manual-receipt.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // FNS-D208/D210: Finance 1.38 adds the recorded expense payment Onaylarım purpose (finance.recorded-expense-payment.work-decision, finance.expense-payment.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
 internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13ProductV12PublishedSalesV21PublishedFinanceV15PublishedManufacturingV15PublishedLogisticsV13PublishedPurchasingV14AndPublishedAccountingV13 =
-        "sha256:qjeKjCWZY5F2s6aGhu9fS7dz7U4bJUzagavQ8_ujNMQ";
+        "sha256:LJ5Y4OEzsva_76JkYkuXsJYlAbIA3waHwsAJV86rdDo";
     // API-04 merged over UI-80: Sales 1.12 (the header-revision control of the S-04 detail beside the 1.11 reports screen)
     // re-derived this live row IN PLACE by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:").
     // SAT-D30: Sales 1.14 (the over-delivery approval control of the S-04 detail, beside 1.13 user closure) re-derived this row
@@ -709,7 +711,7 @@ internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13
     // E-35 (FNS-D210, FNS-D214): Finance 1.37 adds the cash receipt Onaylarım purpose (finance.cash-receipt.work-decision, finance.manual-receipt.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // FNS-D208/D210: Finance 1.38 adds the recorded expense payment Onaylarım purpose (finance.recorded-expense-payment.work-decision, finance.expense-payment.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
 internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13ProductV12PublishedSalesV21PublishedFinanceV15PublishedManufacturingV15PublishedLogisticsV13PublishedPurchasingV14PublishedAccountingV13AndPublishedInventoryV17 =
-        "sha256:y20Z87zjVacxg_1gs2gW2k74Wp3hEy6t1BBjmqNbp74";
+        "sha256:XtFghb66ZokHqiwpI3kYnwpGp3icGlYk1L9WVce2aZM";
     // API-04 merged over UI-80: Sales 1.12 (the header-revision control of the S-04 detail beside the 1.11 reports screen)
     // re-derived this live row IN PLACE by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:").
     // SAT-D30: Sales 1.14 (the over-delivery approval control of the S-04 detail, beside 1.13 user closure) re-derived this row
@@ -746,7 +748,7 @@ internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13
     // E-35 (FNS-D210, FNS-D214): Finance 1.37 adds the cash receipt Onaylarım purpose (finance.cash-receipt.work-decision, finance.manual-receipt.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // FNS-D208/D210: Finance 1.38 adds the recorded expense payment Onaylarım purpose (finance.recorded-expense-payment.work-decision, finance.expense-payment.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
 internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13ProductV12PublishedSalesV21PublishedFinanceV15PublishedManufacturingV15PublishedLogisticsV13PublishedPurchasingV14PublishedAccountingV13PublishedInventoryV17AndPublishedIdentityV10 =
-        "sha256:3IpG4SN50sh57ES3YOWxet_BpEhsL8mbuRuLzgZ3HrU";
+        "sha256:s3-4uZ385p0VOpJdGlZ4fpA9XU2zDy4e8qp2D6KFk7k";
     // API-04 merged over UI-80: Sales 1.12 (the header-revision control of the S-04 detail beside the 1.11 reports screen)
     // re-derived this live row IN PLACE by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:").
     // SAT-D30: Sales 1.14 (the over-delivery approval control of the S-04 detail, beside 1.13 user closure) re-derived this row
@@ -783,7 +785,7 @@ internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13
     // E-35 (FNS-D210, FNS-D214): Finance 1.37 adds the cash receipt Onaylarım purpose (finance.cash-receipt.work-decision, finance.manual-receipt.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // FNS-D208/D210: Finance 1.38 adds the recorded expense payment Onaylarım purpose (finance.recorded-expense-payment.work-decision, finance.expense-payment.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
 internal const string FullNormalHostWithProductPriceListsAndSalesReports =
-        "sha256:3ZGwb6JGak04Jk3gEArA1fBJyX9hV9Mr5EZ_-aBOwpA";
+        "sha256:5NSrZIl-49gSE5U_zADVcjU35NLRhQUs_3yIH4Se078";
     internal const string FullNormalHostWithProductPriceListsSalesReportsAndSettingsV10 =
         "sha256:CosLQ4Vlzw2OXN6VA89loeIwQJUX0gJR2KITZaVuNMs";
     // Merged over MOD-03 (#866, Settings 1.1): the full normal host with Sales 1.11 and the Settings 1.1 provider, derived by
@@ -833,7 +835,7 @@ internal const string FullNormalHostWithProductPriceListsAndSalesReports =
     // E-35 (FNS-D210, FNS-D214): Finance 1.37 adds the cash receipt Onaylarım purpose (finance.cash-receipt.work-decision, finance.manual-receipt.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // FNS-D208/D210: Finance 1.38 adds the recorded expense payment Onaylarım purpose (finance.recorded-expense-payment.work-decision, finance.expense-payment.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
 internal const string FullNormalHostWithProductPriceListsSalesReportsAndSettingsV11 =
-        "sha256:_5jUq1F0-adBpc2eyv8bVlbqJnrXO3cdqzLXFMlcvG8"; // WP15: Settings 1.22, re-derived in place.
+        "sha256:KVh9u4vdBgrFFPoakqi3Jq0syaN0exxMew_6PS-Wlgg"; // AG-177: Settings 1.23, re-derived in place.
 
     internal const string CounterpartyV15PublishedListCreateAndDetail =
         "sha256:JHrcJa51sixijqN_80MC9HWzUcno2dOVwegxFMuKyvk";

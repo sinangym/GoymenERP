@@ -255,6 +255,10 @@ public interface IPurchasingStore
 
     Task<StoredPurchaseRequest?> FindRequestAsync(Guid requestId, CancellationToken cancellationToken = default);
 
+    /// <summary>AG-010: the company's order shares bound to the request's lines (a line without one is absent). A store that cannot measure them refuses, never answers "none".</summary>
+    Task<IReadOnlyList<StoredRequestLineSourcing>> ListRequestSourcingAsync(Guid requestId, CancellationToken cancellationToken = default) =>
+        Task.FromException<IReadOnlyList<StoredRequestLineSourcing>>(new PurchasingServiceException(503, "service_unavailable"));
+
     /// <summary>The company's requests, newest first, by opaque company-bound cursor; <paramref name="status"/> narrows to one status.</summary>
     Task<PurchasingRequestPage> ListRequestsAsync(int pageSize, string? cursor, PurchaseRequestStatus? status = null,
         CancellationToken cancellationToken = default);

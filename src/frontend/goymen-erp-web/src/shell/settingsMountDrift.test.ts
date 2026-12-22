@@ -56,6 +56,15 @@ describe('shell ↔ Settings discount limit screen contract (SAT-D61…D70)', ()
     expect(SETTINGS_SCREENS).toContain(id)
     expect(matchRoutes(settingsRoutes, '/ayarlar/depo-transfer-tartisi')?.at(-1)?.route.path).toBe('ayarlar/depo-transfer-tartisi')
   })
+  it('mounts the overdelivery thresholds once under Settings authority', () => {
+    const id = CAPABILITY.settingsGoodsReceiptOverdelivery
+    expect(id).toBe(SETTINGS_CAPABILITY.goodsReceiptOverdelivery)
+    expect(CAPABILITY_ROUTE[id]).toBe(SETTINGS_ROUTE[id])
+    expect(CAPABILITY_NAV_LABEL[id]).toBe(SETTINGS_NAV_LABEL[id])
+    expect(NAV_CAPABILITIES.filter(item => item === id)).toHaveLength(1)
+    expect(SETTINGS_SCREENS).toContain(id)
+    expect(matchRoutes(settingsRoutes, '/ayarlar/fazla-teslim-esikleri')?.at(-1)?.route.path).toBe('ayarlar/fazla-teslim-esikleri')
+  })
   it('mounts the company invoice variance policy once under Settings authority', () => {
     const id = CAPABILITY.settingsPurchaseInvoiceVariance
     expect(id).toBe(SETTINGS_CAPABILITY.purchaseInvoiceVariance)

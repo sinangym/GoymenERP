@@ -464,6 +464,7 @@ export const CAPABILITY = {
    */
   settingsPurchasingReferenceLists: 'settings.reference-lists.manage',
   settingsPurchaseInvoiceVariance: 'settings.purchase-invoice-variance-policies.manage',
+  settingsGoodsReceiptOverdelivery: 'settings.goods-receipt-overdelivery-policies.manage',
   settingsWarehouseTransferScale: 'settings.warehouse-transfer-scale.manage',
   settingsSalesSubcontractTax: 'settings.sales-subcontract-tax-default.manage',
   settingsPurchasingSubcontractTax: 'settings.purchasing-subcontract-tax-default.manage',
@@ -751,6 +752,7 @@ export const CAPABILITY_ROUTE: Record<CapabilityId, string> = {
   [CAPABILITY.settingsWorkCenterCapacity]: '/ayarlar/is-merkezi-kapasitesi',
   [CAPABILITY.settingsPurchasingReferenceLists]: '/ayarlar/referans-listeleri',
   [CAPABILITY.settingsPurchaseInvoiceVariance]: '/ayarlar/alis-fatura-fark-toleransi',
+  [CAPABILITY.settingsGoodsReceiptOverdelivery]: '/ayarlar/fazla-teslim-esikleri',
   [CAPABILITY.settingsWarehouseTransferScale]: '/ayarlar/depo-transfer-tartisi',
   [CAPABILITY.settingsSalesSubcontractTax]: '/ayarlar/satis-fason-vergi-varsayilani',
   [CAPABILITY.settingsPurchasingSubcontractTax]: '/ayarlar/alis-fason-vergi-varsayilani',

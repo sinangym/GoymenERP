@@ -1,5 +1,7 @@
 import type { PurchaseOrderDetail, PurchaseOrderLine } from './contract'
 import { decodePieceKilograms, type PieceKilograms } from './pieceKilogramsContract'
+import { decodeReceiptDeliverySlices, decodeReceiptOverdelivery, overdeliveryAnswersLink, type ReceiptDeliverySlice,
+  type ReceiptOverdelivery } from './receiptOverdeliveryContract'
 
 /** Exact server-published capability id used only to fail-closed the receipt control mount. */
 export const PURCHASE_GOODS_RECEIPT_CAPABILITY = 'purchasing.goods-receipts.record'
@@ -18,6 +20,9 @@ export interface GoodsReceiptRequest {
   readonly coilNumber: string | null
   readonly movementId: string
   readonly occurredAtUtc: string
+  /** AG-177: the chosen delivery slice and its schedule version — both, or both left out (never null). */
+  readonly deliverySliceId?: string
+  readonly deliveryScheduleVersion?: string
 }
 
 export interface GoodsReceipt {
@@ -52,7 +57,13 @@ export interface GoodsReceiptOptions {
   readonly searchWindowFull: boolean
   readonly futureSupply: { readonly companyId: string; readonly purchaseOrderId: string; readonly purchaseOrderGeneralLineId: string;
     readonly unitId: string; readonly activeAllocatedQuantity: string }
+  /** AG-177: the current schedule's slices; absent when the line has no schedule. */
+  readonly deliverySlices?: readonly ReceiptDeliverySlice[]
+  /** AG-177: the server's fact about the line's unit; absent in an older answer (then nothing is assumed about it). */
+  readonly lineUnitKind?: ReceiptLineUnitKind
 }
+export const RECEIPT_LINE_UNIT_KINDS = ['Kilogram', 'Piece', 'Measure'] as const
+export type ReceiptLineUnitKind = typeof RECEIPT_LINE_UNIT_KINDS[number]
 /** KLN-D94 link failure codes Inventory reports for a released future supply allocation (F-017 STOK §3.5). */
 export const FUTURE_SUPPLY_RELEASE_CODES = ['label-blocked', 'unit-conversion-unavailable', 'demand-not-approved',
   'product-mismatch', 'insufficient-label-quantity', 'owner-not-company'] as const
@@ -76,6 +87,8 @@ export interface GoodsReceiptResponse {
    * answers that record; it is absent on a kilogram line and on a replay of a receipt older than AK-3b). Never recomputed here.
    */
   readonly pieceKilograms?: PieceKilograms
+  /** AG-177: the recorded overdelivery judgement; absent on a replay of a receipt older than it. Never recomputed here. */
+  readonly overdelivery?: ReceiptOverdelivery
 }
 
 const record = (value: unknown): Record<string, unknown> | null => typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -145,7 +158,7 @@ export function decodeGoodsReceiptOptions(value: unknown, detail: PurchaseOrderD
   const source = record(body?.source)
   const futureSupply = record(body?.futureSupply)
   const generalLineId = line.kind === 'General' ? line.lineId : line.parentLineId
-  if (body === null || !exact(body, ['source', 'locations', 'searchWindowFull', 'futureSupply']) || source === null || !exact(source, SOURCE_FIELDS)
+  if (body === null || !exact(body, ['source', 'locations', 'searchWindowFull', 'futureSupply'], ['deliverySlices', 'lineUnitKind']) || source === null || !exact(source, SOURCE_FIELDS)
     || source.companyId !== detail.order.companyId || source.purchaseOrderId !== detail.order.id
     || source.purchaseOrderLineId !== line.lineId || source.purchaseOrderVersion !== detail.order.version
     || source.productId !== line.productId || source.productVersion !== line.productVersion || source.unitId !== line.unitId
@@ -161,15 +174,20 @@ export function decodeGoodsReceiptOptions(value: unknown, detail: PurchaseOrderD
       || !text(location.siteName) || locations.some((item) => item.locationId === location.locationId)) return null
     locations.push(location as unknown as ReceiptLocation)
   }
+  const deliverySlices = Object.hasOwn(body, 'deliverySlices') ? decodeReceiptDeliverySlices(body.deliverySlices) : undefined
+  if (deliverySlices === null) return null
+  const lineUnitKind = Object.hasOwn(body, 'lineUnitKind') ? RECEIPT_LINE_UNIT_KINDS.find((kind) => kind === body.lineUnitKind) ?? null : undefined
+  if (lineUnitKind === null) return null
   return { source: source as unknown as GoodsReceiptOptions['source'], locations, searchWindowFull: body.searchWindowFull,
-    futureSupply: futureSupply as unknown as GoodsReceiptOptions['futureSupply'] }
+    futureSupply: futureSupply as unknown as GoodsReceiptOptions['futureSupply'],
+    ...(deliverySlices === undefined ? {} : { deliverySlices }), ...(lineUnitKind === undefined ? {} : { lineUnitKind }) }
 }
 
 export function decodeGoodsReceiptResponse(value: unknown, detail: PurchaseOrderDetail, lineId: string,
   sent: GoodsReceiptRequest, replayHeader: boolean): GoodsReceiptResponse | null {
   const body = record(value)
   const receipt = body === null ? null : decodeGoodsReceipt(body.receipt, detail)
-  if (body === null || !exact(body, ['receipt', 'isReplay', 'originalCorrelationId'], ['futureSupplyReleases', 'pieceKilograms'])
+  if (body === null || !exact(body, ['receipt', 'isReplay', 'originalCorrelationId'], ['futureSupplyReleases', 'pieceKilograms', 'overdelivery'])
     || receipt === null || body.isReplay !== replayHeader || !text(body.originalCorrelationId)
     || (!replayHeader && receipt.initialBlock !== 'Free')
     || receipt.purchaseOrderLineId !== lineId || receipt.acceptanceId !== sent.acceptanceId
@@ -181,15 +199,19 @@ export function decodeGoodsReceiptResponse(value: unknown, detail: PurchaseOrder
     || Date.parse(receipt.occurredAtUtc) !== Date.parse(sent.occurredAtUtc)) return null
   const futureSupplyReleases = decodeFutureSupplyReleases(body.futureSupplyReleases)
   if (futureSupplyReleases === null) return null
+  // AG-177: a posted single receipt is never one that needs the overdelivery approval, and its judgement is about the slice sent.
+  const overdelivery = Object.hasOwn(body, 'overdelivery') ? decodeReceiptOverdelivery(body.overdelivery) : undefined
+  if (overdelivery === null || overdelivery?.outcome === 'ApprovalRequired' || !overdeliveryAnswersLink(overdelivery, sent)) return null
+  const judged = overdelivery === undefined ? {} : { overdelivery }
   // AK-3b: absent = no comparison (kilogram line / older receipt). Present = exact, and about THIS receipt: its piece count is
   // the accepted quantity and its weighed kg the receipt's. A malformed comparison refuses the whole answer, never a partial one.
   if (!Object.hasOwn(body, 'pieceKilograms')) {
-    return { receipt, isReplay: replayHeader, originalCorrelationId: body.originalCorrelationId, futureSupplyReleases }
+    return { receipt, isReplay: replayHeader, originalCorrelationId: body.originalCorrelationId, futureSupplyReleases, ...judged }
   }
   const pieceKilograms = decodePieceKilograms(body.pieceKilograms)
   if (pieceKilograms === null || String(pieceKilograms.pieceCount) !== receipt.acceptedQuantity
     || pieceKilograms.measuredQuantityKg !== receipt.measuredQuantityKg) return null
-  return { receipt, isReplay: replayHeader, originalCorrelationId: body.originalCorrelationId, futureSupplyReleases, pieceKilograms }
+  return { receipt, isReplay: replayHeader, originalCorrelationId: body.originalCorrelationId, futureSupplyReleases, pieceKilograms, ...judged }
 }
 
 /**

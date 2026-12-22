@@ -49,7 +49,9 @@ public sealed class PurchasingShellCapabilityProvider : IShellCapabilityProvider
     public const string OwnerId = "PURCHASING";
     public const string SupplierConfirmationCapabilityId = "purchasing.supplier-confirmation.record";
     // WP8 1.19: standalone purpose declarations preserve each native decision permission; invoice variance also requires its existing price read.
-    public const string OwnerContractVersion = "1.27";
+    public const string OwnerContractVersion = "1.28";
+    // 1.28 AG-177 (ALS-D116): the separate overdelivery decision control on the order detail; registration grants nothing.
+    public const string GoodsReceiptOverdeliveryDecisionCapabilityId = "purchasing.goods-receipts.approve-overdelivery";
     // 1.26 ALS-D133: independent service acceptance purpose route; registration grants nothing.
     public const string UnorderedServiceControlCapabilityId = "purchasing.unordered-service-control.decide";
     public const string UnorderedCommercialReviewCapabilityId = "purchasing.unordered-commercial-review.decide";
@@ -272,6 +274,12 @@ public sealed class PurchasingShellCapabilityProvider : IShellCapabilityProvider
                 CapabilityId = LineScheduleCapabilityId,
                 ParentCapabilityId = DetailCapabilityId,
                 RequiredPermissions = [PurchasingPermissionManifestV1.OrdersRead, PurchasingPermissionManifestV1.OrdersRevise],
+            },
+            detail with
+            {
+                CapabilityId = GoodsReceiptOverdeliveryDecisionCapabilityId,
+                ParentCapabilityId = DetailCapabilityId,
+                RequiredPermissions = [PurchasingPermissionManifestV1.OrdersRead, PurchasingPermissionManifestV1.GoodsReceiptsApproveOverdelivery],
             },
             detail with
             {

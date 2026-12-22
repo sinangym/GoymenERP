@@ -156,8 +156,10 @@ public sealed partial class PurchasingServiceTests
             var old = batches[decided.Id]; Assert.Equal(expected, old.Version);
             OwnAuditPending = true;
             if (FailDecisionConcurrency) throw new PurchasingStoreException(PurchasingStoreCodes.ConcurrentChange, "SENTETIK no persisted winner");
-            var next = old with { Batch = old.Batch with { Status = decided.Status }, Version = decided.Version,
-                DecidedBy = decided.DecidedBy, DecisionReason = decided.Reason };
+            var next = old with { Batch = old.Batch with { Status = decided.Status }, Version = decided.Version };
+            next = decided.DecisionKind == PurchaseGoodsReceiptBatchDecisionKind.Overdelivery
+                ? next with { OverdeliveryDecidedBy = decided.DecidedBy, OverdeliveryDecidedAtUtc = DateTimeOffset.UnixEpoch, OverdeliveryDecisionReason = decided.Reason }
+                : next with { DecidedBy = decided.DecidedBy, DecisionReason = decided.Reason };
             batches[decided.Id] = next; DecisionWrites++; DecisionAttempts++;
             decisionReceipts.Add((command, envelope.IdempotencyKey), (hash, new(decided.Id, null, envelope.CorrelationId)));
             AfterDecisionSave?.Invoke(); return next;

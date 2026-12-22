@@ -23,11 +23,16 @@ public sealed record PurchaseGoodsReceiptBatchLabelInputV1(
 
 /// <summary>
 /// KLN-D43: the bulk receipt request. <see cref="VarianceAcknowledged"/> is the user's answer to the inside-tolerance warning;
-/// it never lets an outside-tolerance difference pass without an approver.
+/// it never lets an outside-tolerance difference pass without an approver. AG-177: <see cref="DeliverySliceId"/> and
+/// <see cref="DeliveryScheduleVersion"/> are the delivery slice the user chose, both or neither; absent, the request hashes as before.
 /// </summary>
 public sealed record SubmitPurchaseGoodsReceiptBatchV1(
     string ExpectedPurchaseOrderVersion, string ExpectedProductVersion, Guid BatchId, Guid LocationId,
-    DateTimeOffset OccurredAtUtc, bool VarianceAcknowledged, IReadOnlyList<PurchaseGoodsReceiptBatchLabelInputV1> Labels);
+    DateTimeOffset OccurredAtUtc, bool VarianceAcknowledged, IReadOnlyList<PurchaseGoodsReceiptBatchLabelInputV1> Labels,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    Guid? DeliverySliceId = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? DeliveryScheduleVersion = null);
 
 /// <summary>An approval or a rejection of a pending bulk receipt; a rejection needs a reason.</summary>
 public sealed record DecidePurchaseGoodsReceiptBatchV1(string ExpectedVersion, string? Reason);
@@ -57,7 +62,24 @@ public sealed record PurchaseGoodsReceiptBatchViewV1(
     /// <summary>AK-3b: the piece batch's theoretical/weighed comparison as recorded at submission; absent on a kilogram line.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public PurchaseGoodsReceiptPieceKilogramsV1? PieceKilograms { get; init; }
+
+    /// <summary>AG-177 (ALS-D114): the whole receipt against what was expected, as judged at submission; absent on an older batch.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public PurchaseReceiptOverdeliveryV1? Overdelivery { get; init; }
+
+    /// <summary>
+    /// AG-177 (ALS-D116/ALS-D117): the decisions still missing while the batch waits — <c>Variance</c> (KLN-D45) and/or
+    /// <c>Overdelivery</c>. They are separate permissions; the batch posts, once, with the last one. Absent when nothing is pending.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? PendingDecisions { get; init; }
+
+    /// <summary>AG-177: the overdelivery decision; <c>DecidedBy</c> and its members stay the kg variance decision.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public PurchaseGoodsReceiptOverdeliveryDecisionV1? OverdeliveryDecision { get; init; }
 }
+
+public sealed record PurchaseGoodsReceiptOverdeliveryDecisionV1(string DecidedBy, DateTimeOffset DecidedAtUtc, string? Reason);
 
 public sealed record PurchaseGoodsReceiptBatchResponseV1(PurchaseGoodsReceiptBatchViewV1 Batch, bool IsReplay, string OriginalCorrelationId)
 {
@@ -96,6 +118,11 @@ public interface IPurchaseGoodsReceiptBatchServiceV1
         PurchasingCommandMetadata metadata, CancellationToken cancellationToken = default);
     Task<PurchaseGoodsReceiptBatchResponseV1> RejectGoodsReceiptBatchAsync(Guid orderId, Guid batchId, DecidePurchaseGoodsReceiptBatchV1 request,
         PurchasingCommandMetadata metadata, CancellationToken cancellationToken = default);
+    /// <summary>AG-177 (ALS-D116): the separate overdelivery approval, with its own permission; never by the preparer.</summary>
+    Task<PurchaseGoodsReceiptBatchResponseV1> ApproveGoodsReceiptBatchOverdeliveryAsync(Guid orderId, Guid batchId, DecidePurchaseGoodsReceiptBatchV1 request,
+        PurchasingCommandMetadata metadata, CancellationToken cancellationToken = default);
+    Task<PurchaseGoodsReceiptBatchResponseV1> RejectGoodsReceiptBatchOverdeliveryAsync(Guid orderId, Guid batchId, DecidePurchaseGoodsReceiptBatchV1 request,
+        PurchasingCommandMetadata metadata, CancellationToken cancellationToken = default);
     Task<PurchaseGoodsReceiptBatchDetailV1> GetGoodsReceiptBatchAsync(Guid orderId, Guid batchId, CancellationToken cancellationToken = default);
     Task<PurchaseGoodsReceiptBatchPageV1> GetGoodsReceiptBatchesAsync(Guid orderId, int limit = 50, CancellationToken cancellationToken = default);
     Task<PurchaseGoodsReceiptLabelCodeCheckV1> CheckGoodsReceiptLabelCodesAsync(IReadOnlyList<string> codes, CancellationToken cancellationToken = default);
@@ -109,6 +136,8 @@ public static class PurchaseGoodsReceiptBatchApiV1
     public const string BatchDetailPath = BatchesPath + "/{batchId}";
     public const string ApprovalPath = BatchDetailPath + "/approval";
     public const string RejectionPath = BatchDetailPath + "/rejection";
+    public const string OverdeliveryApprovalPath = BatchDetailPath + "/overdelivery-approval";
+    public const string OverdeliveryRejectionPath = BatchDetailPath + "/overdelivery-rejection";
     public const string LabelCodeAvailabilityPath = "/api/v1/purchasing/goods-receipt-label-codes/availability";
     public const string LabelSearchPath = "/api/v1/purchasing/goods-receipt-labels";
 
@@ -127,6 +156,10 @@ public static class PurchaseGoodsReceiptBatchCommandsV1
     public const string SubmitV1 = "purchasing.goods-receipt-batch.submit.v1";
     public const string ApproveV1 = "purchasing.goods-receipt-batch.approve.v1";
     public const string RejectV1 = "purchasing.goods-receipt-batch.reject.v1";
+
+    /// <summary>AG-177 (ALS-D116): the separate overdelivery decision; never answered by the kg variance commands.</summary>
+    public const string ApproveOverdeliveryV1 = "purchasing.goods-receipt-batch.approve-overdelivery.v1";
+    public const string RejectOverdeliveryV1 = "purchasing.goods-receipt-batch.reject-overdelivery.v1";
 }
 
 public static class PurchaseGoodsReceiptBatchCodesV1
@@ -227,11 +260,29 @@ public sealed record PurchaseGoodsReceiptBatchDraft(
 {
     /// <summary>AK-3b: true for a bulk receipt of a piece-unit order line.</summary>
     public bool IsPieceBatch => KilogramsPerUnit is not null;
+
+    /// <summary>AG-177 (ALS-D114): how the whole receipt was judged at submission; null for a batch older than AG-177.</summary>
+    public GoodsReceiptOverdeliveryJudgement? Overdelivery { get; init; }
+
+    /// <summary>KLN-D45: the kg difference itself needs an approver (a piece batch's comparison is only a warning).</summary>
+    public bool VarianceApprovalRequired => !IsPieceBatch && !GoodsReceiptKgVariance.PostsWithoutApproval(VarianceOutcome);
+
+    /// <summary>AG-177 (ALS-D116): the separate overdelivery approval is needed.</summary>
+    public bool OverdeliveryApprovalRequired => Overdelivery is { ApprovalRequired: true };
 }
 
 public sealed record StoredPurchaseGoodsReceiptBatch(
     Guid CompanyId, PurchaseGoodsReceiptBatchDraft Batch, long Version, string PreparedBy, DateTimeOffset PreparedAtUtc,
-    string? DecidedBy, DateTimeOffset? DecidedAtUtc, string? DecisionReason);
+    string? DecidedBy, DateTimeOffset? DecidedAtUtc, string? DecisionReason)
+{
+    /// <summary>AG-177 (ALS-D116): the separate overdelivery decision; <see cref="DecidedBy"/> stays the KLN-D45 variance decision.</summary>
+    public string? OverdeliveryDecidedBy { get; init; }
+    public DateTimeOffset? OverdeliveryDecidedAtUtc { get; init; }
+    public string? OverdeliveryDecisionReason { get; init; }
+
+    public bool VarianceApprovalPending => Batch.Status == PurchaseGoodsReceiptBatchStatus.PendingApproval && Batch.VarianceApprovalRequired && DecidedBy is null;
+    public bool OverdeliveryApprovalPending => Batch.Status == PurchaseGoodsReceiptBatchStatus.PendingApproval && Batch.OverdeliveryApprovalRequired && OverdeliveryDecidedBy is null;
+}
 
 /// <summary>A same-key attempt already stored: the batch it recorded, or its terminal refusal.</summary>
 public sealed record PurchaseGoodsReceiptBatchReplay(Guid? BatchId, PurchasingTerminalRefusal? Refusal, string OriginalCorrelationId);
@@ -320,6 +371,7 @@ public static class PurchaseGoodsReceiptBatchJsonV1
         ArgumentNullException.ThrowIfNull(request);
         if (!Version(request.ExpectedPurchaseOrderVersion) || !Token(request.ExpectedProductVersion) || request.BatchId == Guid.Empty
             || request.LocationId == Guid.Empty || request.OccurredAtUtc == default || request.OccurredAtUtc.Offset != TimeSpan.Zero
+            || !PurchaseGoodsReceiptJsonV1.SliceLink(request.DeliverySliceId, request.DeliveryScheduleVersion)
             || request.Labels is null || request.Labels.Count is 0 or > PurchaseGoodsReceiptBatchApiV1.MaximumLabels)
         {
             throw new JsonException("Invalid batch shape; versions, identities, UTC time and 1..200 labels are required.");

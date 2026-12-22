@@ -10,6 +10,7 @@ using GoymenERP.Modules.Counterparty.Application.Contracts;
 using GoymenERP.Modules.Counterparty.Domain.Accounts;
 using GoymenERP.Modules.Inventory.Application;
 using GoymenERP.Modules.Purchasing.Application.Contracts;
+using GoymenERP.Modules.Purchasing.Domain.GoodsReceipts;
 using Microsoft.AspNetCore.Mvc;
 
 namespace GoymenERP.Api.Endpoints;
@@ -42,6 +43,7 @@ public static partial class PurchasingEndpoints
     public static IEndpointRouteBuilder MapPurchasingEndpoints(this IEndpointRouteBuilder endpoints)
     {
         MapRequests(endpoints);
+        MapRequestSourcing(endpoints);
         MapOrders(endpoints);
         MapSupplierConfirmations(endpoints);
         MapSupplierRevisions(endpoints);
@@ -698,6 +700,9 @@ public static partial class PurchasingEndpoints
             .ProducesErpUnsupportedMediaType()
             .ProducesErpCodeLessNotFound()
             .ProducesErpConflict(PurchaseGoodsReceiptCodesV1.TheoreticalKilogramsMissing,
+                PurchaseReceiptOverdeliveryCodesV1.ApprovalRequired, GoodsReceiptOverdeliveryRuleCodes.PolicyMissing,
+                GoodsReceiptOverdeliveryRuleCodes.SliceUnknown, GoodsReceiptOverdeliveryRuleCodes.SliceStale,
+                GoodsReceiptOverdeliveryRuleCodes.SliceConsumed,
                 PurchaseAcceptanceParticipantCodes.OrderVersionConflict,
                 PurchaseAcceptanceParticipantCodes.ProductVersionConflict,
                 PurchaseAcceptanceParticipantCodes.OrderStateConflict,

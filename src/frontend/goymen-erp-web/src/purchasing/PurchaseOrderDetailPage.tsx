@@ -388,7 +388,7 @@ function PurchaseOrderDetail({ namespace }: { readonly namespace: string | null 
       editor={canEditSchedule && actorId !== null
         ? { sessionEpoch: shell.sessionEpoch, actorId, onSettled: () => query.refetch() }
         : null} /></div> : null}
-    {/* F-027 (ALC-S16; KLN-D43): the order's bulk goods receipts, read only and loaded only when opened. */}
+    {/* F-027 (ALC-S16; KLN-D43): the order's bulk goods receipts, loaded only when opened; AG-177: the separate overdelivery decision. */}
     {isCurrentDetail && namespace !== null ? <div className={styles.section}><SupplierRevisionPanel
       fenceKey={`${namespace}::${shell.routeEntryGeneration}`} companyId={companyId} order={order} lines={lines} actorId={actorId}
       sessionEpoch={shell.sessionEpoch} canEdit={hasCapability(shell, PURCHASING_CAPABILITY.orderSupplierRevise)}
@@ -399,7 +399,9 @@ function PurchaseOrderDetail({ namespace }: { readonly namespace: string | null 
       onSettled={() => query.refetch()} /></div> : null}
     {isCurrentDetail && namespace !== null ? <div className={styles.section}><GoodsReceiptBatchPanel
       fenceKey={`${namespace}::${shell.routeEntryGeneration}`} companyId={companyId} orderId={order.id}
-      orderVersion={order.version} /></div> : null}
+      orderVersion={order.version} onDecided={() => { void query.refetch() }}
+      decision={actorId === null ? null : { actorId, sessionEpoch: shell.sessionEpoch,
+        canDecide: hasCapability(shell, PURCHASING_CAPABILITY.goodsReceiptOverdeliveryDecide) }} /></div> : null}
     {/* W1-C: notes on this order; the server answers readability, write permission and mentions. */}
     {isCurrentDetail && namespace !== null ? <RecordNotesSection recordType="purchase-order" recordId={order.id} /> : null}
     {/* B-19 (ALC-S5; SAT-D306, SAT-D393): the order's returns to supplier, read only and loaded only when opened. */}

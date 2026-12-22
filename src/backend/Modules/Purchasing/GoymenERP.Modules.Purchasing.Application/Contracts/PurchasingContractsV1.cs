@@ -971,7 +971,8 @@ public sealed record PurchasingServiceBindings(
     string? OrderClosePermission = PurchasingPermissionManifestV1.OrdersClose,
     string? GoodsReceiptVarianceApprovePermission = PurchasingPermissionManifestV1.GoodsReceiptsApproveVariance,
     string? FutureAllocationReleasePermission = PurchasingPermissionManifestV1.FutureAllocationRelease,
-    string? SupplierReturnPermission = PurchasingPermissionManifestV1.SupplierReturnsRecord);
+    string? SupplierReturnPermission = PurchasingPermissionManifestV1.SupplierReturnsRecord,
+    string? GoodsReceiptOverdeliveryApprovePermission = PurchasingPermissionManifestV1.GoodsReceiptsApproveOverdelivery);
 
 /// <summary>Constructed by the server, never bound from the request body.</summary>
 public sealed record PurchasingCommandMetadata(string IdempotencyKey, string CorrelationId, string? CausationId, DateTimeOffset RequestedAtUtc);
@@ -980,6 +981,7 @@ public static class PurchasingApiV1
 {
     public const string RequestsPath = "/api/v1/purchasing/requests";
     public const string RequestDetailPath = "/api/v1/purchasing/requests/{id}";
+    public const string RequestSourcingPath = "/api/v1/purchasing/requests/{id}/sourcing";
     public const string RequestSubmissionPath = "/api/v1/purchasing/requests/{id}/submission";
     public const string RequestApprovalPath = "/api/v1/purchasing/requests/{id}/approval";
     public const string RequestRejectionPath = "/api/v1/purchasing/requests/{id}/rejection";

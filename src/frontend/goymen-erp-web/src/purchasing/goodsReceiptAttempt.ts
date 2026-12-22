@@ -1,3 +1,4 @@
+import type { SubmitGoodsReceiptBatchRequest } from './goodsReceiptBatchContract'
 import type { GoodsReceiptRequest } from './goodsReceiptContract'
 import type { ShellState } from '../shell/shellState'
 
@@ -51,4 +52,33 @@ export function receiptIdentity(): string {
   const value = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
   return `${value.slice(0, 8)}-${value.slice(8, 12)}-${value.slice(12, 16)}-${value.slice(16, 20)}-${value.slice(20)}`
 }
-export function resetReceiptAttemptsForTests(): void { pending.clear() }
+
+/** One unresolved command under its durable binding: the same key and body are resent, never a second key. */
+export interface PendingCommand<P> { readonly binding: string; readonly key: string; readonly payload: P }
+function commandStore<P>() {
+  const attempts = new Map<string, PendingCommand<P>>()
+  return {
+    recall: (binding: string): PendingCommand<P> | null => attempts.get(binding) ?? null,
+    reserve(attempt: PendingCommand<P>): void {
+      const current = attempts.get(attempt.binding)
+      if (current !== undefined && current.key !== attempt.key) throw new Error('An unresolved command cannot be replaced.')
+      attempts.set(attempt.binding, attempt)
+    },
+    settle(attempt: PendingCommand<P>): void {
+      if (attempts.get(attempt.binding)?.key === attempt.key) attempts.delete(attempt.binding)
+    },
+    clear: () => attempts.clear(),
+  }
+}
+/** AG-177: a delivery sent on for the overdelivery approval (a one-label bulk receipt), in memory like the receipt attempt above. */
+export const overdeliverySubmissions = commandStore<SubmitGoodsReceiptBatchRequest>()
+export interface OverdeliveryDecisionPayload { readonly approve: boolean; readonly expectedVersion: string; readonly reason: string | null }
+/** AG-177: an overdelivery approval or rejection whose answer is not known yet. */
+export const overdeliveryDecisions = commandStore<OverdeliveryDecisionPayload>()
+export function overdeliverySubmissionScope(attemptBinding: string, orderId: string, lineId: string): string {
+  return JSON.stringify([attemptBinding, 'overdelivery-submission', orderId, lineId])
+}
+export function overdeliveryDecisionScope(sessionEpoch: number, actorId: string, companyId: string, batchId: string): string {
+  return JSON.stringify(['goymen.purchasing.overdelivery-decision.v1', actorId, String(sessionEpoch), companyId, batchId])
+}
+export function resetReceiptAttemptsForTests(): void { pending.clear(); overdeliverySubmissions.clear(); overdeliveryDecisions.clear() }

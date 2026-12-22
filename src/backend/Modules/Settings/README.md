@@ -1160,3 +1160,7 @@ without the holiday calendar of a needed year nothing is moved and the item says
 `20261122202227_AddLegalDeadlineCalendars`: Down refuses with `THROW 52280` while a calendar version exists (forward fix).
 
 C5 / AI-D53: `20261128203148_AddAiScheduledMorningTaskPolicyLimit` adds an optional positive active morning-task limit to existing AI gateway policy versions. No default or backfill changes historical versions. Down first refuses with `THROW 52374` while any explicit limit remains; null-only history may roll back. No grant, provider, budget or activation is introduced.
+
+AG-177 / ALS-D114: `20261222122930_AddGoodsReceiptOverdeliveryPolicies` adds the company's versioned overdelivery thresholds (warning and approval percent) as their own table. No value is seeded; without a published version the provider answers null and a kilogram delivery is refused. Down refuses with `THROW 52627` while any version exists (forward fix); an empty store rolls back freely. No role or grant is introduced.
+
+`GET /api/v1/settings/goods-receipt-overdelivery-policy` reads the versions and `POST …/publish` publishes the next one, both on `settings.goods-receipt-overdelivery-policies.manage` (company-wide, not Critical, registered only). Shell provider 1.23 declares the screen `/ayarlar/fazla-teslim-esikleri` (AY-FTE-01). The form starts empty: an unpublished threshold is never shown as zero.

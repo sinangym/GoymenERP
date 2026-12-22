@@ -4,6 +4,9 @@ import { fetchGoodsReceiptOptions, fetchGoodsReceiptQuantityComparison, fetchGoo
 import { receiptQuantityInput, type GoodsReceipt, type GoodsReceiptRequest, type GoodsReceiptResponse } from './goodsReceiptContract'
 import { recallReceiptAttempt, receiptAttemptScope, receiptIdentity, reserveReceiptAttempt, settleReceiptAttempt, type ReceiptAttempt } from './goodsReceiptAttempt'
 import { GoodsReceiptQuantityComparison } from './GoodsReceiptQuantityComparison'
+import { OverdeliveryFigures, OverdeliveryRequest } from './ReceiptOverdelivery'
+import { RECEIPT_OVERDELIVERY_TEXT as O } from './receiptOverdeliveryText'
+import { useOverdeliverySubmission } from './useOverdeliverySubmission'
 import { PieceKilogramsComparison } from './PieceKilogramsComparison'
 import { GOODS_RECEIPT_PROBLEM_TEXT, GOODS_RECEIPT_TEXT as T } from './goodsReceiptText'
 import type { PurchaseOrderDetail, PurchaseOrderLine } from './contract'
@@ -12,6 +15,9 @@ import { classifyOutcome } from '../shell/uiState'
 import { useAuthBoundary } from '../shell/useAuthBoundary'
 import { Button } from '../ui/Button'
 import styles from './purchasing.module.css'
+
+/** The single receipt recorded nothing: this delivery goes on as a one-label bulk receipt that waits for the approver. */
+const OVERDELIVERY_APPROVAL_REQUIRED = 'purchasing_goods_receipt_overdelivery_approval_required'
 
 interface Props {
   readonly enabled: boolean
@@ -94,6 +100,12 @@ function ReceiptLine({ binding, attemptBinding, detail, line, onRecorded }: Prop
   const [heat, setHeat] = useState(initial?.payload.heatNumber ?? '')
   const [coil, setCoil] = useState(initial?.payload.coilNumber ?? '')
   const [invalid, setInvalid] = useState(false)
+  const [chosenSlice, setChosenSlice] = useState(initial?.payload.deliverySliceId ?? '')
+  const [sliceMissing, setSliceMissing] = useState(false)
+  // AG-177: the delivery refused because it needs the overdelivery approval; nothing of it was recorded.
+  const [refused, setRefused] = useState<GoodsReceiptRequest | null>(null)
+  const approval = useOverdeliverySubmission({ attemptBinding, companyId: detail.order.companyId, orderId: detail.order.id,
+    lineId: line.lineId, onSettled: () => { onRecorded(); void options.refetch() } })
   const inFlight = useRef(false)
   const generation = useRef(0)
   useLayoutEffect(() => {
@@ -112,6 +124,11 @@ function ReceiptLine({ binding, attemptBinding, detail, line, onRecorded }: Prop
     },
   })
   const locations = options.data?.type === 'ok-single' ? options.data.data.locations : []
+  const slices = options.data?.type === 'ok-single' ? options.data.data.deliverySlices ?? [] : []
+  const openSlices = slices.filter((slice) => slice.remainingQuantity !== '0')
+  // One open slice is taken as it is and shown; with more than one the user chooses. A choice that is no longer open does not count.
+  const slice = openSlices.length === 1 ? openSlices[0] : openSlices.find((candidate) => candidate.sliceId === chosenSlice)
+  const waiting = refused !== null && refused.expectedPurchaseOrderVersion === detail.order.version ? refused : null
   const id = `goods-receipt-line-${line.lineNo}`
 
   async function send(snapshot: ReceiptAttempt) {
@@ -137,6 +154,7 @@ function ReceiptLine({ binding, attemptBinding, detail, line, onRecorded }: Prop
       void options.refetch()
     } else {
       setFailureCode(outcome.code)
+      if (outcome.code === OVERDELIVERY_APPROVAL_REQUIRED) setRefused(snapshot.payload)
       setPhase('failed')
       if (outcome.status === 409) { onRecorded(); void options.refetch() }
     }
@@ -144,7 +162,7 @@ function ReceiptLine({ binding, attemptBinding, detail, line, onRecorded }: Prop
 
   function submit(event: React.FormEvent) {
     event.preventDefault()
-    if (pending !== null || !active || inFlight.current) return
+    if (pending !== null || approval.blocked || !active || inFlight.current) return
     const acceptedQuantity = receiptQuantityInput(accepted)
     const measuredQuantityKg = receiptQuantityInput(measured)
     if (acceptedQuantity === null || measuredQuantityKg === null || !locations.some((location) => location.locationId === locationId)
@@ -152,10 +170,15 @@ function ReceiptLine({ binding, attemptBinding, detail, line, onRecorded }: Prop
       setInvalid(true); return
     }
     setInvalid(false)
+    if (openSlices.length > 0 && slice === undefined) { setSliceMissing(true); return }
+    setSliceMissing(false)
+    setRefused(null)
+    approval.reset()
     const payload: GoodsReceiptRequest = { expectedPurchaseOrderVersion: detail.order.version, expectedProductVersion: line.productVersion,
       acceptanceId: receiptIdentity(), acceptedQuantity, measuredQuantityKg, locationId,
       lotId: receiptIdentity(), labelId: receiptIdentity(), labelCode: labelCode.trim(), heatNumber: heat.trim() || null,
-      coilNumber: coil.trim() || null, movementId: receiptIdentity(), occurredAtUtc: new Date().toISOString() }
+      coilNumber: coil.trim() || null, movementId: receiptIdentity(), occurredAtUtc: new Date().toISOString(),
+      ...(slice === undefined ? {} : { deliverySliceId: slice.sliceId, deliveryScheduleVersion: slice.scheduleVersion }) }
     void send({ binding: scope, key: receiptIdentity(), payload })
   }
 
@@ -169,6 +192,14 @@ function ReceiptLine({ binding, attemptBinding, detail, line, onRecorded }: Prop
     {phase === 'done' && answer !== null ? <p role="status" className={styles.success}>
       {answer.isReplay ? T.replayed : T.saved} {answer.receipt.labelCode}: {answer.receipt.initialBlock === 'Free' ? T.initialFree : T.initialBlocked}
     </p> : null}
+    <OverdeliveryRequest refused={waiting} phase={approval.phase} unit={options.data?.type === 'ok-single' ? options.data.data.lineUnitKind : undefined}
+      slice={slices.find((candidate) => candidate.sliceId === waiting?.deliverySliceId)} lineRemaining={line.remaining}
+      testId={`${id}-overdelivery-request`} onSend={approval.send} onRetry={approval.retry} />
+    {phase === 'done' && answer?.overdelivery !== undefined && answer.overdelivery.outcome !== 'None'
+      ? <div className={answer.overdelivery.outcome === 'Warning' ? styles.warningCard : undefined}>
+        {answer.overdelivery.outcome === 'Warning' ? <p role="alert">{O.warning}</p> : null}
+        <OverdeliveryFigures judged={answer.overdelivery} received={answer.receipt.acceptedQuantity} testId={`${id}-overdelivery`} />
+      </div> : null}
     {phase === 'done' && answer?.pieceKilograms !== undefined
       ? <PieceKilogramsComparison comparison={answer.pieceKilograms} testId={`${id}-piece-kilograms`} /> : null}
     {phase === 'done' && answer !== null && answer.futureSupplyReleases.length > 0
@@ -190,19 +221,31 @@ function ReceiptLine({ binding, attemptBinding, detail, line, onRecorded }: Prop
     </aside> : null}
     {active && options.data?.type === 'ok-single' && locations.length === 0 ? <p>{T.noLocation}</p> : null}
     <form className={styles.createForm} onSubmit={submit} noValidate>
-      <fieldset disabled={!active || pending !== null || phase === 'sending'}><legend>{T.heading}</legend>
+      <fieldset disabled={!active || pending !== null || approval.blocked || phase === 'sending'}><legend>{T.heading}</legend>
         <div className={styles.formGrid}>
           <label htmlFor={`${id}-location`}>{T.location}</label>
           <select id={`${id}-location`} value={locationId} onChange={(event) => setLocationId(event.target.value)}><option value="">{T.choose}</option>
             {locations.map((location) => <option key={location.locationId} value={location.locationId}>
               {location.siteName} / {location.locationCode} {location.locationName}</option>)}
           </select>
+          {openSlices.length > 0 ? <>
+            <label htmlFor={`${id}-slice`}>{O.slice}</label>
+            <select id={`${id}-slice`} value={slice?.sliceId ?? ''} disabled={openSlices.length === 1} aria-describedby={`${id}-slice-note`}
+              onChange={(event) => { setChosenSlice(event.target.value); setSliceMissing(false) }}>
+              {openSlices.length > 1 ? <option value="">{T.choose}</option> : null}
+              {openSlices.map((option) => <option key={option.sliceId} value={option.sliceId}>
+                {O.sliceOption(option.sliceNo, option.deliveryDate, option.remainingQuantity)}</option>)}
+            </select>
+          </> : null}
           <label htmlFor={`${id}-accepted`}>{T.accepted}</label><input id={`${id}-accepted`} inputMode="decimal" value={accepted} onChange={(event) => setAccepted(event.target.value)} />
           <label htmlFor={`${id}-measured`}>{T.measured}</label><input id={`${id}-measured`} inputMode="decimal" value={measured} onChange={(event) => setMeasured(event.target.value)} />
           <label htmlFor={`${id}-label`}>{T.label}</label><input id={`${id}-label`} value={labelCode} maxLength={64} onChange={(event) => setLabelCode(event.target.value)} />
           <label htmlFor={`${id}-heat`}>{T.heat}</label><input id={`${id}-heat`} value={heat} maxLength={64} onChange={(event) => setHeat(event.target.value)} />
           <label htmlFor={`${id}-coil`}>{T.coil}</label><input id={`${id}-coil`} value={coil} maxLength={64} onChange={(event) => setCoil(event.target.value)} />
         </div>
+        {slices.length > 0 ? <p id={`${id}-slice-note`} className={styles.note}>
+          {openSlices.length === 0 ? O.sliceNone : openSlices.length === 1 ? O.sliceSingle : O.sliceChoose}</p> : null}
+        {sliceMissing ? <p role="alert">{O.sliceRequired}</p> : null}
         {invalid ? <p role="alert">{T.invalid}</p> : null}
         <Button type="submit" variant="primary" disabled={!locations.some((location) => location.locationId === locationId)}>{T.save}</Button>
       </fieldset>

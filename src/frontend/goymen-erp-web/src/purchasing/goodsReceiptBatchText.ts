@@ -1,3 +1,5 @@
+import { RECEIPT_OVERDELIVERY_PROBLEM_TEXT } from './receiptOverdeliveryText'
+
 /**
  * F-027 (ALC-S16; KLN-D41, KLN-D43, KLN-D45): Turkish texts of the bulk goods receipt section. The screen shows the server's
  * totals, difference, variance outcome and tolerance snapshot as received; the tolerance itself comes from Ayarlar and the
@@ -40,7 +42,7 @@ export const GOODS_RECEIPT_BATCH_TEXT = {
   // AK-3b (KLN-D119): a bulk receipt of a piece-unit line — pieces per label, theoretical kg instead of the line remainder.
   pieceCount: 'Adet',
   theoreticalKg: 'Teorik (kg)',
-  pieceBatchNote: 'Adetli satır: fark yalnız uyarıdır; bu mal kabul onay beklemeden stoğa alınmıştır.',
+  pieceBatchNote: 'Adetli satır: kg farkı yalnız uyarıdır, onay gerektirmez.',
   submitFailed: (code: string | number) => `Toplu mal kabul kaydedilmedi (${code}).`,
   labelProblem: (labelNo: number, text: string) => `Etiket ${labelNo}: ${text}`,
 } as const
@@ -55,6 +57,7 @@ export const GOODS_RECEIPT_PIECE_VARIANCE_TEXT: Readonly<Record<string, string>>
 
 /** AK-3b: the bulk receipt submit refusals this slice names, in user words; any other code keeps the generic text with the code. */
 export const GOODS_RECEIPT_BATCH_PROBLEM_TEXT: Readonly<Record<string, string>> = {
+  ...RECEIPT_OVERDELIVERY_PROBLEM_TEXT,
   purchasing_receipt_piece_count_invalid: 'Adetli satırda her etiket için tam ve pozitif bir adet girilmelidir.',
   purchasing_acceptance_measured_kg_mismatch: 'Bu satır kilogramla alınır; etiketlere adet gönderilemez.',
   purchasing_receipt_theoretical_kilograms_missing: 'Adetli satırda kayıtlı teorik kg/adet yok; toplu mal kabul yapılamaz. Sipariş satırının kg/adet kaynağı tamamlanmalıdır.',

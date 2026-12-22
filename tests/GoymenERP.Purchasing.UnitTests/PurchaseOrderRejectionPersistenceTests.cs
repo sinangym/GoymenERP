@@ -34,8 +34,8 @@ public sealed class PurchaseOrderRejectionPersistenceTests
     {
         using var db = Database();
         Assert.False(db.Database.HasPendingModelChanges());
-        Assert.Equal(["20261210132011_RecordInvoicedServiceQuantitiesOnClosureAndCancel", "20261214125451_AddPurchaseOrderRejection"],
-            db.Database.GetMigrations().TakeLast(2));
+        Assert.Equal(["20261210132011_RecordInvoicedServiceQuantitiesOnClosureAndCancel", "20261214125451_AddPurchaseOrderRejection", "20261222125825_AddGoodsReceiptOverdelivery"],
+            db.Database.GetMigrations().TakeLast(3));
         var orders = db.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(PurchaseOrderRow))!;
         Assert.All(new[]
             {

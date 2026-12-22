@@ -225,6 +225,7 @@ export const NAV_CAPABILITIES: readonly CapabilityId[] = [
   'settings.bank-institutions.prepare',
   'settings.collateral-rate-policies.prepare',
   'settings.purchase-invoice-variance-policies.manage',
+  'settings.goods-receipt-overdelivery-policies.manage',
   'settings.warehouse-transfer-scale.manage',
   'settings.sales-subcontract-tax-default.manage',
   'settings.purchasing-subcontract-tax-default.manage',
@@ -426,6 +427,7 @@ export const CAPABILITY_NAV_LABEL: Record<CapabilityId, string> = {
   'identity.audit.list': 'Denetim kaydı',
   'settings.sales-discount-limits.manage': 'İskonto limitleri',
   'settings.purchase-invoice-variance-policies.manage': 'Alış faturası fark toleransı',
+  'settings.goods-receipt-overdelivery-policies.manage': 'Fazla teslim eşikleri',
   'settings.warehouse-transfer-scale.manage': 'Depo transfer tartısı',
   'settings.sales-subcontract-tax-default.manage': 'Satış fason vergi varsayılanı',
   'settings.purchasing-subcontract-tax-default.manage': 'Alış fason vergi varsayılanı',
@@ -642,7 +644,7 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
     path: settingsCategoryPath('purchasing-warehouse'),
     label: 'Satın alma ve depo',
     // API-98 (KIM-D49): the company reference lists are the expense and service types.
-    entries: ['settings.purchase-invoice-variance-policies.manage', 'settings.warehouse-transfer-scale.manage', 'settings.reference-lists.manage'],
+    entries: ['settings.purchase-invoice-variance-policies.manage', 'settings.goods-receipt-overdelivery-policies.manage', 'settings.warehouse-transfer-scale.manage', 'settings.reference-lists.manage'],
   },
   {
     id: 'manufacturing',

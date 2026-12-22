@@ -159,7 +159,7 @@ internal sealed class PurchaseSalesOrderObligationReadPortV1(PurchasingDbContext
             if (sourced < source.Quantity || bound.Any(x => orders[x.OrderId].Status == PurchaseOrderStatus.Draft)) open = true;
             var rows = committed.Select(x => new PurchaseSalesLinkedSupplyRow(companyId, x.OrderId, x.LineId, x.LineNo,
                 x.Kind, x.ParentLineId, source.SourceDocumentLineId, x.UnitId, x.UnitIsKilogram,
-                x.Ordered, x.Technical, x.Accepted, x.Cancelled, x.Closed, x.DefinitiveReturned)).ToArray();
+                x.Ordered, x.Technical, x.Accepted, x.Cancelled, x.Closed, x.DefinitiveReturned, x.AcceptedExcess)).ToArray();
             if (PurchaseSalesLinkedSupplyComposer.Compose(rows, companyId).Count != 0) open = true;
         }
         return open ? PurchaseSalesOrderObligationStatusV1.Open : PurchaseSalesOrderObligationStatusV1.Complete;

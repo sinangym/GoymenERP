@@ -1,3 +1,5 @@
+import { RECEIPT_OVERDELIVERY_PROBLEM_TEXT } from './receiptOverdeliveryText'
+
 export const GOODS_RECEIPT_TEXT = {
   heading: 'Mal kabulü',
   history: 'Kaydedilmiş mal kabulleri',
@@ -81,6 +83,7 @@ export const GOODS_RECEIPT_TEXT = {
 
 /** AK-3b: the piece-line refusals of a goods receipt in user words; any other code keeps the generic refusal text. */
 export const GOODS_RECEIPT_PROBLEM_TEXT: Readonly<Record<string, string>> = {
+  ...RECEIPT_OVERDELIVERY_PROBLEM_TEXT,
   purchasing_receipt_piece_count_invalid: 'Adetli satırda kabul miktarı tam ve pozitif bir adet olmalıdır. Mal kabul kaydedilmedi.',
   purchasing_receipt_theoretical_kilograms_missing: 'Adetli satırda kayıtlı teorik kg/adet yok; mal kabul kaydedilemedi. Sipariş satırının kg/adet kaynağı tamamlanmalıdır.',
 }

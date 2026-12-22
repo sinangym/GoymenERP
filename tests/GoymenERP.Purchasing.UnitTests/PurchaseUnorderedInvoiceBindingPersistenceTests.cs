@@ -66,8 +66,8 @@ public sealed class PurchaseUnorderedInvoiceBindingPersistenceTests
             "20261130014746_RetainPurchaseSupplierConfirmations",
             "20261209225330_AddPurchaseServiceProductLines",
             "20261210132011_RecordInvoicedServiceQuantitiesOnClosureAndCancel",
-            "20261214125451_AddPurchaseOrderRejection",
-        }, db.Database.GetMigrations().TakeLast(6));
+            "20261214125451_AddPurchaseOrderRejection", "20261222125825_AddGoodsReceiptOverdelivery",
+        }, db.Database.GetMigrations().TakeLast(7));
     }
 
     [Theory]

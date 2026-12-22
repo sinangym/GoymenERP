@@ -217,12 +217,22 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations
                         .HasMaxLength(128)
                         .HasColumnType("nvarchar(128)");
 
+                    b.Property<long?>("DeliveryScheduleVersion")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid?>("DeliverySliceId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("IdempotencyKeyHash")
                         .IsRequired()
                         .HasMaxLength(64)
                         .IsUnicode(false)
                         .HasColumnType("varchar(64)")
                         .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<decimal?>("LineExcessQuantity")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
 
                     b.Property<Guid>("LineId")
                         .HasColumnType("uniqueidentifier");
@@ -236,6 +246,24 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations
 
                     b.Property<long>("OrderVersionAfter")
                         .HasColumnType("bigint");
+
+                    b.Property<decimal?>("OverdeliveryApprovalPercent")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("decimal(9,6)");
+
+                    b.Property<decimal?>("OverdeliveryExpectedQuantity")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<int?>("OverdeliveryOutcome")
+                        .HasColumnType("int");
+
+                    b.Property<long?>("OverdeliveryPolicyVersion")
+                        .HasColumnType("bigint");
+
+                    b.Property<decimal?>("OverdeliveryWarningPercent")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("decimal(9,6)");
 
                     b.Property<decimal>("Quantity")
                         .HasPrecision(18, 3)
@@ -271,7 +299,11 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("CK_PurchaseAcceptanceShares_MeasuredKg", "[MeasuredQuantityKg] IS NULL OR [MeasuredQuantityKg] > 0");
 
+                            t.HasCheckConstraint("CK_PurchaseAcceptanceShares_Overdelivery", "([OverdeliveryOutcome] IS NULL AND [OverdeliveryExpectedQuantity] IS NULL AND [LineExcessQuantity] IS NULL AND [OverdeliveryWarningPercent] IS NULL AND [OverdeliveryApprovalPercent] IS NULL AND [OverdeliveryPolicyVersion] IS NULL) OR ([OverdeliveryOutcome] IS NOT NULL AND [OverdeliveryOutcome] IN (1, 2, 3, 4) AND [OverdeliveryExpectedQuantity] IS NOT NULL AND [OverdeliveryExpectedQuantity] >= 0 AND [LineExcessQuantity] IS NOT NULL AND [LineExcessQuantity] >= 0 AND [LineExcessQuantity] <= [Quantity] AND ([OverdeliveryOutcome] <> 1 OR [LineExcessQuantity] = 0) AND (([OverdeliveryWarningPercent] IS NULL AND [OverdeliveryApprovalPercent] IS NULL AND [OverdeliveryPolicyVersion] IS NULL) OR ([OverdeliveryWarningPercent] IS NOT NULL AND [OverdeliveryApprovalPercent] IS NOT NULL AND [OverdeliveryPolicyVersion] IS NOT NULL AND [OverdeliveryWarningPercent] >= 0 AND [OverdeliveryWarningPercent] <= [OverdeliveryApprovalPercent] AND [OverdeliveryApprovalPercent] <= 100 AND [OverdeliveryPolicyVersion] >= 1)) AND ([OverdeliveryOutcome] IN (1, 4) OR [OverdeliveryPolicyVersion] IS NOT NULL))");
+
                             t.HasCheckConstraint("CK_PurchaseAcceptanceShares_Quantity", "[Quantity] > 0");
+
+                            t.HasCheckConstraint("CK_PurchaseAcceptanceShares_SliceLink", "([DeliverySliceId] IS NULL AND [DeliveryScheduleVersion] IS NULL) OR ([DeliverySliceId] IS NOT NULL AND [DeliverySliceId] <> '00000000-0000-0000-0000-000000000000' AND [DeliveryScheduleVersion] IS NOT NULL AND [DeliveryScheduleVersion] >= 2)");
 
                             t.HasCheckConstraint("CK_PurchaseAcceptanceShares_Text", "LEN([ActorId]) > 0 AND LEN([CorrelationId]) > 0 AND ISJSON([ResultJson]) = 1");
 
@@ -664,6 +696,12 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
+                    b.Property<long?>("DeliveryScheduleVersion")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid?>("DeliverySliceId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<decimal>("ExpectedQuantityKg")
                         .HasPrecision(18, 3)
                         .HasColumnType("decimal(18,3)");
@@ -671,6 +709,10 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations
                     b.Property<decimal?>("KilogramsPerUnit")
                         .HasPrecision(18, 6)
                         .HasColumnType("decimal(18,6)");
+
+                    b.Property<decimal?>("LineExcessQuantity")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
 
                     b.Property<Guid>("LineId")
                         .HasColumnType("uniqueidentifier");
@@ -683,6 +725,39 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations
 
                     b.Property<Guid>("OrderId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal?>("OverdeliveryApprovalPercent")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("decimal(9,6)");
+
+                    b.Property<DateTimeOffset?>("OverdeliveryDecidedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("OverdeliveryDecidedBy")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("OverdeliveryDecisionReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<decimal?>("OverdeliveryExcessQuantity")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<decimal?>("OverdeliveryExpectedQuantity")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<int?>("OverdeliveryOutcome")
+                        .HasColumnType("int");
+
+                    b.Property<long?>("OverdeliveryPolicyVersion")
+                        .HasColumnType("bigint");
+
+                    b.Property<decimal?>("OverdeliveryWarningPercent")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("decimal(9,6)");
 
                     b.Property<DateTimeOffset>("PreparedAtUtc")
                         .HasColumnType("datetimeoffset");
@@ -742,15 +817,19 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations
 
                     b.ToTable("PurchaseGoodsReceiptBatches", "purchasing", t =>
                         {
-                            t.HasCheckConstraint("CK_PurchaseGoodsReceiptBatches_Decision", "([Status] = 1 AND [DecidedBy] IS NULL AND [DecidedAtUtc] IS NULL AND [DecisionReason] IS NULL) OR ([Status] = 2 AND [DecisionReason] IS NULL AND (([DecidedBy] IS NULL AND [DecidedAtUtc] IS NULL) OR ([DecidedBy] IS NOT NULL AND LEN([DecidedBy]) > 0 AND [DecidedAtUtc] IS NOT NULL AND [DecidedBy] COLLATE Latin1_General_100_BIN2 <> [PreparedBy] COLLATE Latin1_General_100_BIN2))) OR ([Status] = 3 AND [DecidedBy] IS NOT NULL AND LEN([DecidedBy]) > 0 AND [DecidedAtUtc] IS NOT NULL AND [DecisionReason] IS NOT NULL AND LEN([DecisionReason]) > 0 AND [DecidedBy] COLLATE Latin1_General_100_BIN2 <> [PreparedBy] COLLATE Latin1_General_100_BIN2)");
+                            t.HasCheckConstraint("CK_PurchaseGoodsReceiptBatches_Decision", "(([DecidedBy] IS NULL AND [DecidedAtUtc] IS NULL AND [DecisionReason] IS NULL) OR ([DecidedBy] IS NOT NULL AND LEN([DecidedBy]) > 0 AND [DecidedAtUtc] IS NOT NULL AND [DecidedBy] COLLATE Latin1_General_100_BIN2 <> [PreparedBy] COLLATE Latin1_General_100_BIN2)) AND (([OverdeliveryDecidedBy] IS NULL AND [OverdeliveryDecidedAtUtc] IS NULL AND [OverdeliveryDecisionReason] IS NULL) OR ([OverdeliveryDecidedBy] IS NOT NULL AND LEN([OverdeliveryDecidedBy]) > 0 AND [OverdeliveryDecidedAtUtc] IS NOT NULL AND [OverdeliveryOutcome] IS NOT NULL AND [OverdeliveryOutcome] = 4 AND [OverdeliveryDecidedBy] COLLATE Latin1_General_100_BIN2 <> [PreparedBy] COLLATE Latin1_General_100_BIN2)) AND (([Status] = 1 AND [DecisionReason] IS NULL AND [OverdeliveryDecisionReason] IS NULL AND (([DecidedBy] IS NULL AND [KilogramsPerUnit] IS NULL AND [VarianceOutcome] IN (3, 4)) OR ([OverdeliveryDecidedBy] IS NULL AND [OverdeliveryOutcome] IS NOT NULL AND [OverdeliveryOutcome] = 4))) OR ([Status] = 2 AND [DecisionReason] IS NULL AND [OverdeliveryDecisionReason] IS NULL AND ([OverdeliveryOutcome] IS NULL OR [OverdeliveryOutcome] <> 4 OR [OverdeliveryDecidedBy] IS NOT NULL)) OR ([Status] = 3 AND (([DecisionReason] IS NOT NULL AND LEN([DecisionReason]) > 0 AND [OverdeliveryDecisionReason] IS NULL) OR ([DecisionReason] IS NULL AND [OverdeliveryDecisionReason] IS NOT NULL AND LEN([OverdeliveryDecisionReason]) > 0))))");
 
                             t.HasCheckConstraint("CK_PurchaseGoodsReceiptBatches_Identity", "[BatchId] <> '00000000-0000-0000-0000-000000000000' AND [CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [OrderId] <> '00000000-0000-0000-0000-000000000000' AND [LineId] <> '00000000-0000-0000-0000-000000000000' AND [ProductId] <> '00000000-0000-0000-0000-000000000000' AND [UnitId] <> '00000000-0000-0000-0000-000000000000' AND [LocationId] <> '00000000-0000-0000-0000-000000000000' AND LEN([ProductVersion]) > 0");
+
+                            t.HasCheckConstraint("CK_PurchaseGoodsReceiptBatches_Overdelivery", "([OverdeliveryOutcome] IS NULL AND [OverdeliveryExpectedQuantity] IS NULL AND [OverdeliveryExcessQuantity] IS NULL AND [LineExcessQuantity] IS NULL AND [OverdeliveryWarningPercent] IS NULL AND [OverdeliveryApprovalPercent] IS NULL AND [OverdeliveryPolicyVersion] IS NULL) OR ([OverdeliveryOutcome] IS NOT NULL AND [OverdeliveryOutcome] IN (1, 2, 3, 4) AND [OverdeliveryExpectedQuantity] IS NOT NULL AND [OverdeliveryExpectedQuantity] >= 0 AND [OverdeliveryExcessQuantity] IS NOT NULL AND [LineExcessQuantity] IS NOT NULL AND [LineExcessQuantity] >= 0 AND [LineExcessQuantity] <= [OverdeliveryExcessQuantity] AND (([OverdeliveryOutcome] = 1 AND [OverdeliveryExcessQuantity] = 0) OR ([OverdeliveryOutcome] <> 1 AND [OverdeliveryExcessQuantity] > 0)) AND (([OverdeliveryWarningPercent] IS NULL AND [OverdeliveryApprovalPercent] IS NULL AND [OverdeliveryPolicyVersion] IS NULL) OR ([OverdeliveryWarningPercent] IS NOT NULL AND [OverdeliveryApprovalPercent] IS NOT NULL AND [OverdeliveryPolicyVersion] IS NOT NULL AND [OverdeliveryWarningPercent] >= 0 AND [OverdeliveryWarningPercent] <= [OverdeliveryApprovalPercent] AND [OverdeliveryApprovalPercent] <= 100 AND [OverdeliveryPolicyVersion] >= 1)) AND ([OverdeliveryOutcome] IN (1, 4) OR [OverdeliveryPolicyVersion] IS NOT NULL))");
+
+                            t.HasCheckConstraint("CK_PurchaseGoodsReceiptBatches_SliceLink", "([DeliverySliceId] IS NULL AND [DeliveryScheduleVersion] IS NULL) OR ([DeliverySliceId] IS NOT NULL AND [DeliverySliceId] <> '00000000-0000-0000-0000-000000000000' AND [DeliveryScheduleVersion] IS NOT NULL AND [DeliveryScheduleVersion] >= 2)");
 
                             t.HasCheckConstraint("CK_PurchaseGoodsReceiptBatches_Status", "[Status] IN (1, 2, 3)");
 
                             t.HasCheckConstraint("CK_PurchaseGoodsReceiptBatches_Text", "LEN([PreparedBy]) > 0 AND LEN([CorrelationId]) > 0");
 
-                            t.HasCheckConstraint("CK_PurchaseGoodsReceiptBatches_Variance", "[VarianceOutcome] IN (1, 2, 3, 4) AND [ExpectedQuantityKg] > 0 AND [ReceivedQuantityKg] > 0 AND ([TolerancePercent] IS NULL OR ([TolerancePercent] >= 0 AND [TolerancePercent] <= 100)) AND (([VarianceOutcome] = 4 AND [TolerancePercent] IS NULL) OR ([VarianceOutcome] IN (2, 3) AND [TolerancePercent] IS NOT NULL) OR [VarianceOutcome] = 1) AND (([KilogramsPerUnit] IS NULL AND ([VarianceOutcome] <> 2 OR [VarianceAcknowledged] = 1) AND ([Status] <> 2 OR [VarianceOutcome] IN (1, 2) OR [DecidedBy] IS NOT NULL)) OR ([KilogramsPerUnit] IS NOT NULL AND [KilogramsPerUnit] > 0 AND [Status] = 2 AND [DecidedBy] IS NULL))");
+                            t.HasCheckConstraint("CK_PurchaseGoodsReceiptBatches_Variance", "[VarianceOutcome] IN (1, 2, 3, 4) AND [ReceivedQuantityKg] > 0 AND ([ExpectedQuantityKg] > 0 OR ([ExpectedQuantityKg] = 0 AND [OverdeliveryOutcome] IS NOT NULL AND [OverdeliveryOutcome] = 4)) AND ([TolerancePercent] IS NULL OR ([TolerancePercent] >= 0 AND [TolerancePercent] <= 100)) AND (([VarianceOutcome] = 4 AND [TolerancePercent] IS NULL) OR ([VarianceOutcome] IN (2, 3) AND [TolerancePercent] IS NOT NULL) OR [VarianceOutcome] = 1) AND (([KilogramsPerUnit] IS NULL AND ([VarianceOutcome] <> 2 OR [VarianceAcknowledged] = 1) AND ([Status] <> 2 OR [VarianceOutcome] IN (1, 2) OR [DecidedBy] IS NOT NULL)) OR ([KilogramsPerUnit] IS NOT NULL AND [KilogramsPerUnit] > 0 AND [DecidedBy] IS NULL AND ([Status] = 2 OR ([OverdeliveryOutcome] IS NOT NULL AND [OverdeliveryOutcome] = 4))))");
 
                             t.HasCheckConstraint("CK_PurchaseGoodsReceiptBatches_Version", "[Version] >= 1");
                         });
@@ -1445,6 +1524,10 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations
                         .HasPrecision(18, 3)
                         .HasColumnType("decimal(18,3)");
 
+                    b.Property<decimal>("AcceptedExcess")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
                     b.Property<decimal>("Cancelled")
                         .HasPrecision(18, 3)
                         .HasColumnType("decimal(18,3)");
@@ -1559,7 +1642,7 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("CK_PurchaseOrderLines_Service", "[IsService] = 0 OR ([Kind] = 1 AND [Accepted] = 0 AND [DefinitiveReturned] = 0 AND [TheoreticalKilogramsPerUnit] IS NULL)");
 
-                            t.HasCheckConstraint("CK_PurchaseOrderLines_Shares", "[Ordered] > 0 AND [Technical] >= 0 AND [Accepted] >= 0 AND [Cancelled] >= 0 AND [Closed] >= 0 AND [DefinitiveReturned] >= 0 AND [Technical] + [Accepted] + [Cancelled] + [Closed] + [DefinitiveReturned] <= [Ordered]");
+                            t.HasCheckConstraint("CK_PurchaseOrderLines_Shares", "[Ordered] > 0 AND [Technical] >= 0 AND [Accepted] >= 0 AND [Cancelled] >= 0 AND [Closed] >= 0 AND [DefinitiveReturned] >= 0 AND [AcceptedExcess] >= 0 AND [Technical] + [Accepted] + [Cancelled] + [Closed] + [DefinitiveReturned] <= [Ordered] + [AcceptedExcess] AND ([AcceptedExcess] = 0 OR [Technical] + [Accepted] + [Cancelled] + [Closed] + [DefinitiveReturned] = [Ordered] + [AcceptedExcess])");
 
                             t.HasCheckConstraint("CK_PurchaseOrderLines_TheoreticalKilograms", "([TheoreticalKilogramsPerUnit] IS NULL AND [TheoreticalKilogramsSourceVersion] IS NULL) OR ([TheoreticalKilogramsPerUnit] IS NOT NULL AND [TheoreticalKilogramsPerUnit] > 0 AND [TheoreticalKilogramsSourceVersion] IS NOT NULL AND LEN([TheoreticalKilogramsSourceVersion]) > 0 AND [UnitIsKilogram] = 0 AND [Kind] = 1)");
 

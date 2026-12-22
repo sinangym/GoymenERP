@@ -2,3 +2,9 @@ tur,anahtar,not_kimligi,arac
 uc-nokta,GET /api/v1/ai/agents,RK-AI-DIJITAL-EKIP,-
 uc-nokta,POST /api/v1/finance/expense-payments/{paymentId}/recorded-approval,RK-FINANS-MASRAF-ODEMESI-DORT-GOZ,-
 uc-nokta,POST /api/v1/finance/expense-payments/{paymentId}/recorded-rejection,RK-FINANS-MASRAF-ODEMESI-DORT-GOZ,-
+ekran,settings/GoodsReceiptOverdeliveryPolicyPage.tsx,RK-AYARLAR-FAZLA-TESLIM-ESIKLERI,-
+uc-nokta,GET /api/v1/settings/goods-receipt-overdelivery-policy,RK-AYARLAR-FAZLA-TESLIM-ESIKLERI,-
+uc-nokta,POST /api/v1/settings/goods-receipt-overdelivery-policy/publish,RK-AYARLAR-FAZLA-TESLIM-ESIKLERI,-
+uc-nokta,POST /api/v1/purchasing/orders/{id}/goods-receipt-batches/{batchId}/overdelivery-approval,RK-SATINALMA-FAZLA-TESLIM,-
+uc-nokta,POST /api/v1/purchasing/orders/{id}/goods-receipt-batches/{batchId}/overdelivery-rejection,RK-SATINALMA-FAZLA-TESLIM,-
+uc-nokta,GET /api/v1/purchasing/requests/{id}/sourcing,RK-SATINALMA-TALEP-KALAN-PAY,-

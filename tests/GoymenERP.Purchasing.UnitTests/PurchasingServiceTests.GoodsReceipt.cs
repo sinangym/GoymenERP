@@ -14,6 +14,8 @@ public sealed partial class PurchasingServiceTests
         var options = await world.Service(reads: reader).GetGoodsReceiptOptionsAsync(orderId, lineId);
         Assert.Equal(lineId, options.Source.PurchaseOrderGeneralLineId);
         Assert.Equal(new PurchaseReceiptFutureSupplySummaryV1(Company, orderId, lineId, options.Source.UnitId, "2.125"), options.FutureSupply);
+        // AG-177: the unit kind is the order line's own fact; a line without a schedule publishes no slice.
+        Assert.Equal(("Kilogram", null), (options.LineUnitKind, options.DeliverySlices));
     }
 
     [Theory]
@@ -419,6 +421,7 @@ public sealed partial class PurchasingServiceTests
             {
                 // AK-3b: a first attempt records the comparison it is given; a replay answers what was recorded with the acceptance.
                 PieceKilograms = Original is null ? request.PieceKilograms : RecordedPieceKilograms,
+                Overdelivery = Original is null ? PurchaseReceiptOverdeliveryV1.Of(request.Overdelivery) : null,
             });
         }
 
