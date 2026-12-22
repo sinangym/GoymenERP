@@ -21,7 +21,7 @@ public sealed partial class AccountingApiSqlServerRelationalAcceptanceTests
         var debitId = Guid.NewGuid();
         var creditId = Guid.NewGuid();
         var rule = PreparedSource(debitId, creditId, "mirror-v1", 'a', "rule-v1").Rule;
-        await using var run = await Run.StartAsync(services => UseReceipt(services, sourceId, rule, () => ("1000", false)));
+        await using var run = await Run.StartAsync(services => UseReceipt(services, sourceId, rule, () => new ReceiptState("1000")));
         await run.GrantAsync(Preparer, CompanyA, NormalJournalPermissionNamesV1.DraftCreate);
         using var client = run.Client(Preparer, CompanyA);
         using var preparation = await client.GetAsync($"{NormalDraftSourcesPath}/{sourceId:D}");
@@ -53,7 +53,7 @@ public sealed partial class AccountingApiSqlServerRelationalAcceptanceTests
         var debitId = Guid.NewGuid();
         var creditId = Guid.NewGuid();
         var rule = PreparedSource(debitId, creditId, "mirror-v1", 'a', "rule-v1").Rule;
-        var receipt = (Amount: "900", Reversed: false);
+        var receipt = new ReceiptState("900");
         await using var run = await Run.StartAsync(services => UseReceipt(services, sourceId, rule, () => receipt));
         await run.GrantAsync(Preparer, CompanyA, [.. PreparerGrants, NormalJournalPermissionNamesV1.DraftCreate]);
         await run.GrantAsync(Approver, CompanyA, [.. ApproverGrants, NormalJournalPermissionNamesV1.DraftApprove]);
@@ -66,8 +66,9 @@ public sealed partial class AccountingApiSqlServerRelationalAcceptanceTests
 
         // A draft of 900 stands for one stored before the amount rule: the receipt it books is 1,000.
         var old = await CreateAsync("900");
-        receipt = ("1000", false);
+        receipt = new("1000");
         var exact = await CreateAsync("1000");
+        var duplicate = await CreateAsync("1000");
 
         using (var short900 = await ApproveAsync(old))
         {
@@ -75,18 +76,30 @@ public sealed partial class AccountingApiSqlServerRelationalAcceptanceTests
             Assert.Equal(NormalJournalDraftPreparationCodesV1.SourceAmountMismatch, Code(await Json(short900)));
         }
 
-        receipt = ("1000", true);
-        using (var reversed = await ApproveAsync(exact))
+        // Reversed, no longer recorded, another version, currency or company: the approved binding no longer names this source.
+        foreach (var changed in new[]
+                 {
+                     new ReceiptState("1000", Reversed: true), new ReceiptState("1000", Stage: SourceStage.Draft),
+                     new ReceiptState("1000", Version: "3"), new ReceiptState("1000", Currency: Guid.NewGuid()),
+                     new ReceiptState("1000", Company: Guid.NewGuid()),
+                 })
         {
-            Assert.Equal(HttpStatusCode.ServiceUnavailable, reversed.StatusCode);
+            receipt = changed;
+            using var refused = await ApproveAsync(exact);
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, refused.StatusCode);
         }
 
         const string journals = "SELECT COUNT(*) FROM accounting.Journals WHERE CompanyId = @c";
         Assert.Equal(0, await run.ScalarAsync<int>(journals, ("@c", CompanyA)));
-        receipt = ("1000", false);
-        using (var approved = await ApproveAsync(exact))
+        receipt = new("1000");
+
+        // Two exact drafts of one receipt approved at the same time, and the loser again afterwards: one journal.
+        var racing = await Task.WhenAll(ApproveAsync(exact), ApproveAsync(duplicate));
+        Assert.Single(racing, answer => answer.StatusCode == HttpStatusCode.OK);
+        using (var again = await ApproveAsync(racing[0].StatusCode == HttpStatusCode.OK ? duplicate : exact))
         {
-            Assert.Equal(HttpStatusCode.OK, approved.StatusCode);
+            Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
+            Assert.Equal(NormalJournalDraftStoreCodesV1.PostingConflict, Code(await Json(again)));
         }
 
         Assert.Equal(1, await run.ScalarAsync<int>(journals, ("@c", CompanyA)));
@@ -107,7 +120,7 @@ public sealed partial class AccountingApiSqlServerRelationalAcceptanceTests
     }
 
     private static void UseReceipt(IServiceCollection services, Guid sourceId, NormalJournalPostingRuleV1 rule,
-        Func<(string Amount, bool Reversed)> state)
+        Func<ReceiptState> state)
     {
         services.RemoveAll<INormalJournalDraftServerSourceProviderV1>();
         services.AddScoped<INormalJournalDraftServerSourceProviderV1>(provider => new FinanceManualReceiptNormalJournalSourceProviderV1(
@@ -118,24 +131,28 @@ public sealed partial class AccountingApiSqlServerRelationalAcceptanceTests
             provider.GetRequiredService<ICorrelationContext>()));
     }
 
+    private sealed record ReceiptState(string Amount, bool Reversed = false, string Version = "2", SourceStage Stage = SourceStage.Recorded,
+        Guid? Currency = null, Guid? Company = null);
+
     private sealed class AllowedFinance : IFinancePermissionPort
     {
         public Task<PermissionDecision> CheckAsync(FinanceContext context, FinanceAction action, Guid? sourceId,
             CancellationToken cancellationToken) => Task.FromResult(PermissionDecision.Allowed);
     }
 
-    private sealed class RecordedReceipt(Guid sourceId, Func<(string Amount, bool Reversed)> state) : IManualReceiptService
+    private sealed class RecordedReceipt(Guid sourceId, Func<ReceiptState> state) : IManualReceiptService
     {
         public Task<ReadResult<SourceDetail>> DetailAuthorizedAsync(FinanceContext context, SourceDetailRequest request,
             CancellationToken cancellationToken)
         {
-            var (amount, reversed) = state();
-            var money = new AmountView(AmountDisclosure.Visible, new MoneyText(amount, Lira));
-            var source = new SourceSummary(sourceId, CompanyA, "SENTETIK-FIN-1", "2", SourceStage.Recorded, Guid.NewGuid(), Guid.NewGuid(),
-                Guid.NewGuid(), Lira, new DateOnly(2026, 9, 24), null, money);
+            var now = state();
+            var currency = now.Currency ?? Lira;
+            var money = new AmountView(AmountDisclosure.Visible, new MoneyText(now.Amount, currency));
+            var source = new SourceSummary(sourceId, now.Company ?? CompanyA, "SENTETIK-FIN-1", now.Version, now.Stage, Guid.NewGuid(),
+                Guid.NewGuid(), Guid.NewGuid(), currency, new DateOnly(2026, 9, 24), null, money);
             return Task.FromResult(new ReadResult<SourceDetail>(ReadOutcome.Found, new SourceDetail(source,
                 new ProfileReference("finance-profile", "7"), null, null, DateTimeOffset.Parse("2026-09-24T12:00:00Z"),
-                reversed ? Guid.NewGuid() : null, null,
+                now.Reversed ? Guid.NewGuid() : null, null,
                 new UnallocatedView(AllocationKnowledge.Known, money))));
         }
 

@@ -664,6 +664,13 @@ public sealed partial class AccountingApprovedSourceCatalogSqlServerRelationalAc
             Assert.Equal(HttpStatusCode.Forbidden, self.StatusCode);
             await run.GrantAsync(OtherActor, CompanyA, DraftApprovePermission,
                 AccountingPermissionManifestV1.JournalsRead);
+
+            // AG-078: the approval reads the receipt again under the approver's own Finance read; without it nothing is posted.
+            var blind = Track(await SendJsonAsync(Track(run.Client(OtherActor, CompanyA)), $"{NormalDraftsPath}/{draftId:D}/approval",
+                Key("draft-approve-without-finance-read"), approveRequest));
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, blind.StatusCode);
+            Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM accounting.Journals WHERE CompanyId = @c", ("@c", CompanyA)));
+            await run.GrantAsync(OtherActor, CompanyA, FinancePermissionNames.DraftRead, FinancePermissionNames.AmountRead);
         }
         {
             var approveClient = Track(run.Client(OtherActor, CompanyA));
