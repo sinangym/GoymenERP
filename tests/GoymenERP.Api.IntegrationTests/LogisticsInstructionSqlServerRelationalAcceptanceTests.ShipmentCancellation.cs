@@ -109,6 +109,16 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
         Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM logistics.LoadingShares WHERE Kind = @kind",
             ("@kind", (int)LoadingShareKind.ShipmentCancelled)));
 
+        // The invoice's commit-time read sees the cancellation, and only for that shipment.
+        await using (var connection = new SqlConnection(run.Factory.DatabaseConnectionString))
+        {
+            await connection.OpenAsync();
+            await using var transaction = await connection.BeginTransactionAsync();
+            var reader = new SalesInvoiceShipmentCommitReadHost();
+            Assert.True(await reader.AnyCancelledAsync(connection, transaction, CompanyA, [shipment.ShipmentId]));
+            Assert.False(await reader.AnyCancelledAsync(connection, transaction, CompanyA, [Guid.NewGuid()]));
+        }
+
         // The stored instruction is rebuilt with the cancelled share, without the shipment.
         using var read = await client.GetAsync($"{LogisticsEndpoints.InstructionsPath}/{fixture.InstructionId:D}");
         Assert.True(read.StatusCode == HttpStatusCode.OK, await read.Content.ReadAsStringAsync());
