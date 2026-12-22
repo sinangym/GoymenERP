@@ -25,7 +25,7 @@ export const SHIPMENT_CANCELLATION_TEXT = {
   failed: 'İşlem yapılamadı.',
   refusals: {
     logistics_shipment_cancel_invoiced: 'Bu sevk bir faturaya bağlı; iptal edilemez.',
-    logistics_shipment_cancel_cost_recorded: 'Bu sevke maliyet ya da kantar farkı kaydı bağlı; iptal edilemez.',
+    logistics_shipment_cancel_cost_recorded: 'Bu sevke maliyet ya da kantar farkı kaydı bağlı; iptali şu an desteklenmiyor. Muhasebe sorumlusuna bildirin.',
     logistics_shipment_cancel_delivered: 'Teslim kaydı olan sevk iptal edilemez.',
     logistics_shipment_cancel_dispatch_note_active: 'Önce sevkin açık irsaliyesini iptal edin.',
     logistics_shipment_cancel_own_decision: 'Kendi açtığınız talebe karar veremezsiniz.',
