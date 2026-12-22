@@ -2,12 +2,14 @@ using System.Net;
 using System.Net.Http.Json;
 using GoymenERP.Api.Endpoints;
 using GoymenERP.Api.LogisticsRuntime;
+using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Inventory.Domain.Movements;
 using GoymenERP.Modules.Logistics.Application.Contracts;
 using GoymenERP.Modules.Logistics.Domain;
 using GoymenERP.Modules.Logistics.Domain.Loading;
 using GoymenERP.Modules.Logistics.Infrastructure.Persistence.Migrations;
+using GoymenERP.Modules.Sales.Application.Contracts;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Data.SqlClient;
@@ -57,6 +59,18 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
             "SELECT RemainingKg FROM inventory.Allocations WHERE Id = @id", ("@id", fixture.AllocationId));
         var shippedKg = await FreeKgAsync();
         var shippedAllocation = await AllocationKgAsync();
+
+        // What Sales subtracts from the ordered quantity: the owner's definitely shipped total of the order line.
+        async Task<decimal> ShippedOfOrderAsync()
+        {
+            using var scope = host.Services.CreateScope();
+            scope.ServiceProvider.GetRequiredService<ICompanyContext>().Set(CompanyA);
+            var answer = await scope.ServiceProvider.GetRequiredService<ISalesOrderDeliveryReadPortV1>()
+                .ReadOrderDeliveriesAsync(fixture.Owners.Order);
+            return answer.Lines.Where(line => line.OrderLineId == fixture.OrderLineId).Sum(line => line.ShippedQuantity);
+        }
+
+        Assert.Equal(2m, await ShippedOfOrderAsync());
 
         var path = LogisticsShipmentCancellationEndpoints.Path;
         var cancellationId = Guid.NewGuid();
@@ -121,6 +135,8 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
             Assert.True(second.StatusCode == HttpStatusCode.Conflict, await second.Content.ReadAsStringAsync());
         }
 
+        // The whole shipment is open again, and the second approval changed nothing.
+        Assert.Equal(0m, await ShippedOfOrderAsync());
         Assert.True(await FreeKgAsync() > shippedKg);
         Assert.Equal(await FreeKgAsync() - shippedKg, await AllocationKgAsync() - shippedAllocation);
         Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.Movements WHERE Kind = @kind",
