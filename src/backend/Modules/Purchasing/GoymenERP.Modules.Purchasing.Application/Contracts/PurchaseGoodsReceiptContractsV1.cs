@@ -102,6 +102,13 @@ public sealed record PurchaseGoodsReceiptOptionsV1(PurchaseReceiptSourceV1 Sourc
     /// <summary>AG-177: the current schedule's slices the user may link the receipt to; none is ever preselected. Absent without a schedule.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<PurchaseReceiptDeliverySliceOptionV1>? DeliverySlices { get; init; }
+
+    /// <summary>
+    /// AG-177: the kind of the order line's unit — <c>Kilogram</c>, <c>Piece</c> or <c>Measure</c> — so a delivery that needs the
+    /// overdelivery approval is sent on as a one-label bulk receipt in the right shape and the screen never guesses the unit.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? LineUnitKind { get; init; }
 }
 
 public sealed record PurchaseReceiptFutureSupplySummaryV1(Guid CompanyId, Guid PurchaseOrderId,

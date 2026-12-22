@@ -14,6 +14,8 @@ public sealed partial class PurchasingServiceTests
         var options = await world.Service(reads: reader).GetGoodsReceiptOptionsAsync(orderId, lineId);
         Assert.Equal(lineId, options.Source.PurchaseOrderGeneralLineId);
         Assert.Equal(new PurchaseReceiptFutureSupplySummaryV1(Company, orderId, lineId, options.Source.UnitId, "2.125"), options.FutureSupply);
+        // AG-177: the unit kind is the order line's own fact; a line without a schedule publishes no slice.
+        Assert.Equal(("Kilogram", null), (options.LineUnitKind, options.DeliverySlices));
     }
 
     [Theory]

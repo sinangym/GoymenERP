@@ -172,7 +172,11 @@ public sealed partial class PurchasingService
             throw ReceiptSourceInvalid();
         }
         var slices = SliceOptions(order.Order, lineId);
-        return slices.Length == 0 ? answer : answer with { DeliverySlices = slices };
+        return answer with
+        {
+            DeliverySlices = slices.Length == 0 ? null : slices,
+            LineUnitKind = order.Order.Lines.Single(line => line.Id == lineId).Quantity.Unit.ToString(),
+        };
     }
 
     public async Task<PurchaseGoodsReceiptDetailV1> GetGoodsReceiptAsync(Guid orderId, Guid acceptanceId,
