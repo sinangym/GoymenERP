@@ -147,6 +147,24 @@ public sealed partial class AccountingSourceVoucherTests
             AccountingSalesInvoiceCancelledInboxConsumerV1.Read(envelope, foreignCompany));
     }
 
+    [Fact]
+    public async Task The_list_shows_waiting_documents_and_an_unreadable_waiting_list_is_not_an_empty_one()
+    {
+        var fixture = new Fixture();
+        fixture.Authority.ExpectedPermission = "accounting.journals.read";
+        Assert.Equal(AccountingApiStatus.Unavailable, (await fixture.Service.ListAsync()).Status);
+
+        var at = new DateTimeOffset(2026, 12, 22, 9, 0, 0, TimeSpan.Zero);
+        var waiting = new AccountingWaitingSourceDocumentViewV1(Guid.NewGuid(), "sales-invoice", Guid.NewGuid(), 1,
+            "withholding_counter_pending", 2, at, at.AddHours(1));
+        fixture.Store.Waiting = [waiting];
+        var answer = await fixture.Service.ListAsync();
+
+        Assert.Equal(AccountingApiStatus.Ok, answer.Status);
+        Assert.Empty(answer.Resource!.Items);
+        Assert.Same(waiting, Assert.Single(answer.Resource.Waiting));
+    }
+
     private sealed class Fixture
     {
         public MutableCompanyContextForFenceTests Company { get; } = new(AccountingSourceVoucherTests.Company); public User User { get; } = new(); public Authority Authority { get; } = new();
@@ -167,6 +185,10 @@ public sealed partial class AccountingSourceVoucherTests
         {await fence(token);commands.Record=record;}
 
         public Task<IReadOnlyList<AccountingSourceVoucherViewV1>> ListAsync(CancellationToken token) => Task.FromResult<IReadOnlyList<AccountingSourceVoucherViewV1>>([]);
+        public IReadOnlyList<AccountingWaitingSourceDocumentViewV1>? Waiting;
+        public Task<IReadOnlyList<AccountingWaitingSourceDocumentViewV1>> ListWaitingAsync(CancellationToken token) => Waiting is null
+            ? Task.FromException<IReadOnlyList<AccountingWaitingSourceDocumentViewV1>>(new AccountingStoreException("SENTETIK", "SENTETIK"))
+            : Task.FromResult(Waiting);
         public Task<AccountingSourceVoucherViewV1?> FindAsync(Guid id, CancellationToken token) => Task.FromResult<AccountingSourceVoucherViewV1?>(null);
         public Task<AccountingSourceVoucherViewV1> ProposeCancellationReversalAsync(Guid id,
             ProposeAccountingSourceVoucherReversalV1 request, Guid actor, Func<CancellationToken, Task> fence,

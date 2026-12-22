@@ -4,6 +4,7 @@ using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.Modules.Accounting.Application;
 using GoymenERP.Modules.Accounting.Application.Contracts;
 using GoymenERP.Modules.Accounting.Application.Inbox;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace GoymenERP.Api.IntegrationTests;
 
@@ -171,6 +172,10 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         }
 
         Assert.Equal(new Counts(2, 0, 0, 2), await run.CountsAsync(CompanyA));
+        Assert.Equal([sale.SourceDocumentId, returned.SourceDocumentId], (await Waiting(run, CompanyA)).Select(item => item.SourceDocumentId));
+        Assert.All(await Waiting(run, CompanyA), item =>
+            Assert.Equal((AccountingSourceDocumentAdmissionReasonsV1.WithholdingCounterPending, 1), (item.ReasonCode, item.AttemptCount)));
+        Assert.Empty(await Waiting(run, CompanyB));
         await run.ConfigureMappingAsync(customerReturn: true, withholdingCounter: true, previousVersion: 1);
 
         var booked = await run.AdmitAsync(CompanyA, sale);
@@ -188,6 +193,14 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
             await Amount(run, mirrored, Export601, debit), await Amount(run, mirrored, VatInput191, debit),
         });
         Assert.Equal(new Counts(2, 2, 8, 4), await run.CountsAsync(CompanyA));
+        Assert.Empty(await Waiting(run, CompanyA));
+    }
+
+    private static async Task<IReadOnlyList<AccountingWaitingSourceDocumentViewV1>> Waiting(Run run, Guid company)
+    {
+        await using var scope = run.Factory.Services.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<ICompanyContext>().Set(company);
+        return await scope.ServiceProvider.GetRequiredService<IAccountingSourceVoucherStoreV1>().ListWaitingAsync();
     }
 
     private static Task<decimal> Amount(Run run, AccountingSourceDocumentAdmissionAnswerV1 answer, Guid account, int side) =>

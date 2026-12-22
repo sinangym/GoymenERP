@@ -53,6 +53,17 @@ public sealed partial class AccountingSourceVoucherStoreV1(AccountingDbContext d
         return result.AsReadOnly();
     }
 
+    public async Task<IReadOnlyList<AccountingWaitingSourceDocumentViewV1>> ListWaitingAsync(CancellationToken cancellationToken = default)
+    {
+        var companyId = Company();
+        var rows = await db.SourceDocumentAdmissions.AsNoTracking()
+            .Where(x => x.CompanyId == companyId && x.Status == (int)AccountingSourceDocumentAdmissionStatusV1.Waiting)
+            .OrderBy(x => x.FirstAttemptedAtUtc).ThenBy(x => x.SourceDocumentId).ToListAsync(cancellationToken);
+        RequireCompany(companyId);
+        return rows.Select(x => new AccountingWaitingSourceDocumentViewV1(x.SourceDocumentId, x.DocumentKind, x.InvoiceId, x.FinalizedVersion,
+            x.ReasonCode, x.AttemptCount, x.FirstAttemptedAtUtc, x.LastAttemptedAtUtc)).ToArray();
+    }
+
     public async Task<AccountingSourceVoucherViewV1?> FindAsync(Guid id, CancellationToken cancellationToken = default)
     {
         var companyId = Company();

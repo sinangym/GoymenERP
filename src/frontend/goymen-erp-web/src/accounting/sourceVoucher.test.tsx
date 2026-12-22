@@ -25,6 +25,28 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 const mount = () => render(<MemoryRouter><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><SourceVouchersPage mode="approve" /></QueryClientProvider></MemoryRouter>)
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); state.actor = 'b0438000-0000-4000-8000-000000000002'; state.reversal = false })
 
+describe('documents waiting for a voucher', () => {
+  const waiting = (reasonCode: string, sourceDocumentId = id, documentKind = 'sales-invoice') => ({ sourceDocumentId, documentKind, invoiceId: id,
+    finalizedVersion: 1, reasonCode, attemptCount: 2, firstAttemptedAtUtc: '2026-12-22T09:00:00Z', lastAttemptedAtUtc: '2026-12-22T10:00:00Z' })
+  const answer = (list: unknown) => vi.stubGlobal('fetch', vi.fn(async () => json({ companyId: state.company, items: [], waiting: list })))
+  it.each([['mapping_pending', 'Hesap eşlemesi eksik.'], ['mapping_ambiguous', 'birden çok hesap eşlemesi'],
+    ['export_unknown_pending', 'ihracat olup olmadığı'], ['withholding_counter_pending', 'Tevkif edilen KDV için karşı hesap'],
+    ['return_total_difference_pending', 'İade toplamı'], ['return_lines_pending', 'satırları olmadan'], ['return_residue_pending', 'eksi yuvarlama farkı'],
+    ['SENTETIK-new-reason', 'Tanınmayan bekleme nedeni (SENTETIK-new-reason)'], ['constructor', 'Tanınmayan bekleme nedeni (constructor)']])(
+    'explains %s in Turkish without offering an approval', async (code, label) => {
+      answer([waiting(code, id, 'sales-return-invoice')]); mount()
+      const table = await screen.findByRole('table', { name: 'Fişi bekleyen belgeler' })
+      expect(table.textContent).toContain(label); expect(table.textContent).toContain('Satış iadesi')
+      expect(screen.queryByRole('button', { name: 'Fişi aç' })).toBeNull()
+    })
+  it('says so when nothing waits', async () => { answer([]); mount(); expect(await screen.findByText('Fişi bekleyen belge yok.')).toBeTruthy() })
+  it('refuses a missing, incomplete or repeated waiting list instead of showing an empty one', async () => {
+    const { reasonCode: _reason, ...partial } = waiting('mapping_pending')
+    for (const list of [undefined, null, [partial], [{ ...waiting('mapping_pending'), extra: 1 }], [{ ...waiting('mapping_pending'), attemptCount: 0 }],
+      [waiting('mapping_pending'), waiting('mapping_ambiguous')]]) {
+      answer(list); expect((await fetchSourceVouchers(state.company)).type).toBe('malformed') }
+  })
+})
 describe('invoice source voucher approval', () => {
   it('preserves exact source values and rejects incomplete or foreign success', () => {
     expect(decodeSourceVoucher(fixture(), state.company)?.functionalPayable).toBe('120.01')
@@ -34,7 +56,7 @@ describe('invoice source voucher approval', () => {
   })
   it('does not offer the source invoice finalizer approval', async () => {
     state.actor = maker
-    const fetch = vi.fn(async () => json({ companyId: state.company, items: [fixture()] })); vi.stubGlobal('fetch', fetch)
+    const fetch = vi.fn(async () => json({ companyId: state.company, items: [fixture()], waiting: [] })); vi.stubGlobal('fetch', fetch)
     mount(); fireEvent.click(await screen.findByRole('button', { name: 'Fişi aç' }))
     expect(screen.getByRole('table', { name: 'Fatura fişleri' })).toBeTruthy()
     expect(screen.getByRole('table', { name: 'Fatura fişleri · SENTETIK-INV' })).toBeTruthy()
@@ -45,14 +67,14 @@ describe('invoice source voucher approval', () => {
   it.each([['sales-return-invoice', 'Satış iadesi'], ['customer-instrument', 'Alınan çek/senet'], ['given-instrument', 'Verilen çek/senet'],
     ['party-offset', 'Cari mahsup'], ['party-offset-reversal', 'Cari mahsup ters kaydı'], ['purchase-invoice', 'Alış'], ['sales-invoice', 'Satış']])(
     'names the %s kind and offers its approval', async (documentKind, label) => {
-      vi.stubGlobal('fetch', vi.fn(async () => json({ companyId: state.company, items: [fixture({ documentKind })] })))
+      vi.stubGlobal('fetch', vi.fn(async () => json({ companyId: state.company, items: [fixture({ documentKind })], waiting: [] })))
       mount(); fireEvent.click(await screen.findByRole('button', { name: 'Fişi aç' }))
       expect(screen.getByRole('cell', { name: label })).toBeTruthy()
       expect(screen.getByRole('button', { name: 'Onayla ve yevmiyeye geçir' })).toBeTruthy()
     })
   it('keeps the list readable with an unknown kind, names it as unknown and does not offer its approval', async () => {
     const other = 'b0438000-0000-4000-8000-000000000009'
-    vi.stubGlobal('fetch', vi.fn(async () => json({ companyId: state.company, items: [fixture({ documentKind: 'SENTETIK-new-kind' }), fixture({ id: other })] })))
+    vi.stubGlobal('fetch', vi.fn(async () => json({ companyId: state.company, items: [fixture({ documentKind: 'SENTETIK-new-kind' }), fixture({ id: other })], waiting: [] })))
     mount(); const open = await screen.findAllByRole('button', { name: 'Fişi aç' }); expect(open).toHaveLength(2)
     expect(screen.getByRole('cell', { name: 'Satış' })).toBeTruthy()
     fireEvent.click(open[0])
@@ -66,7 +88,7 @@ describe('invoice source voucher approval', () => {
     vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
       if (init?.method === 'POST') { calls.push(init); return calls.length === 1 ? json({}, 503)
         : json(fixture({ status: 'Posted', version: 2, approvedBy: state.actor, approvedAtUtc: '2026-11-17T12:00:00Z', journalId: id })) }
-      return json({ companyId: state.company, items: [fixture()] })
+      return json({ companyId: state.company, items: [fixture()], waiting: [] })
     }))
     mount(); fireEvent.click(await screen.findByRole('button', { name: 'Fişi aç' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Onayla ve yevmiyeye geçir' }))
@@ -96,7 +118,7 @@ describe('source invoice cancellation reversal proposal', () => {
       expect(decodeSourceVoucher(cancellation(patch), state.company)).toBeNull()
   })
   it('never offers a reversal proposal without the existing reversal capability', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => json({ companyId: state.company, items: [cancellation()] })))
+    vi.stubGlobal('fetch', vi.fn(async () => json({ companyId: state.company, items: [cancellation()], waiting: [] })))
     mount(); fireEvent.click(await screen.findByRole('button', { name: 'Fişi aç' }))
     expect(await screen.findByText('Ters kayıt hazırlama yetkisi bulunmuyor.')).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Ters kayıt önerisini kaydet' })).toBeNull()
@@ -110,7 +132,7 @@ describe('source invoice cancellation reversal proposal', () => {
           proposalId: request.proposalId, periodId: request.periodId, transactionDate: request.transactionDate,
           accountingDate: request.accountingDate, valueDate: request.valueDate, reason: request.reason }) }))
       }
-      return json({ companyId: state.company, items: [cancellation()] })
+      return json({ companyId: state.company, items: [cancellation()], waiting: [] })
     }))
     mount(); fireEvent.click(await screen.findByRole('button', { name: 'Fişi aç' }))
     fireEvent.change(await screen.findByLabelText('İşlem tarihi'), { target: { value: '2026-12-02' } })
@@ -139,7 +161,7 @@ describe('source voucher exact key sets', () => {
       expect(decodeSourceVoucher(body, state.company), label).toBeNull()
   })
   it('rejects an unknown or missing key on the list envelope', async () => {
-    const list = { companyId: state.company, items: [fixture()] }
+    const list = { companyId: state.company, items: [fixture()], waiting: [] }
     vi.stubGlobal('fetch', vi.fn(async () => json(list)))
     expect((await fetchSourceVouchers(state.company)).type).toBe('ok-single')
     for (const [label, body] of keyProbes(list, [[[], 'companyId'], [['items', 0], 'mappingVersion']])) {

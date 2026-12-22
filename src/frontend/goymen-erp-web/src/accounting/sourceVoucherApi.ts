@@ -18,6 +18,12 @@ export interface SourceVoucher {
     readonly accountId: string; readonly functionalAmount: string; readonly sourceLineNumber: number | null
     readonly vatRateCode: string | null; readonly accountCode: string | null; readonly accountName: string | null }[]
 }
+/** A source document without a voucher yet; the reason says what is missing. */
+export interface WaitingSourceDocument {
+  readonly sourceDocumentId: string; readonly documentKind: string; readonly invoiceId: string; readonly finalizedVersion: number
+  readonly reasonCode: string; readonly attemptCount: number; readonly firstAttemptedAtUtc: string; readonly lastAttemptedAtUtc: string
+}
+export interface SourceVoucherList { readonly items: readonly SourceVoucher[]; readonly waiting: readonly WaitingSourceDocument[] }
 /** Kinds this client explains. A kind the server adds later stays readable, is named as unknown and is never decided here. */
 export const SOURCE_VOUCHER_KINDS = ['sales-invoice', 'purchase-invoice', 'sales-return-invoice', 'customer-instrument', 'given-instrument',
   'party-offset', 'party-offset-reversal'] as const
@@ -37,7 +43,9 @@ const amount = (v: unknown): v is string => typeof v === 'string' && /^(0|[1-9][
 const base = `${ACCOUNTING_BASE}/source-vouchers`
 // OpenAPI: AccountingSourceVoucherListV1, AccountingSourceVoucherViewV1 (cancellationId, reversalProposal not in `required`),
 // AccountingSourceVoucherLineViewV1 (accountCode, accountName not in `required`).
-const LIST_KEYS = ['companyId', 'items'] as const
+const LIST_KEYS = ['companyId', 'items', 'waiting'] as const
+const WAITING_KEYS = ['sourceDocumentId', 'documentKind', 'invoiceId', 'finalizedVersion', 'reasonCode', 'attemptCount',
+  'firstAttemptedAtUtc', 'lastAttemptedAtUtc'] as const
 const VOUCHER_KEYS = ['id', 'companyId', 'documentKind', 'sourceDocumentId', 'invoiceId', 'finalizedVersion', 'sourceActorId', 'partyId',
   'documentCurrencyId', 'exchangeRate', 'documentDate', 'dueDate', 'status', 'version', 'mappingVersion', 'periodId', 'journalId',
   'approvedBy', 'approvedAtUtc', 'cancellationReason', 'lines', 'officialInvoiceNo', 'functionalPayable'] as const
@@ -111,15 +119,21 @@ export async function proposeSourceVoucherReversal(company: string, attempt: Sou
   } catch { return { type: 'unknown' } }
 }
 
-export async function fetchSourceVouchers(company: string, signal?: AbortSignal): Promise<ViewOutcome<readonly SourceVoucher[]>> {
+const instant = (v: unknown): v is string => typeof v === 'string' && Number.isFinite(Date.parse(v))
+const isWaiting = (v: unknown): v is WaitingSourceDocument => rec(v) && exactKeys(v, WAITING_KEYS) && guid(v.sourceDocumentId)
+  && guid(v.invoiceId) && text(v.documentKind) && text(v.reasonCode) && positive(v.finalizedVersion) && positive(v.attemptCount)
+  && instant(v.firstAttemptedAtUtc) && instant(v.lastAttemptedAtUtc)
+export async function fetchSourceVouchers(company: string, signal?: AbortSignal): Promise<ViewOutcome<SourceVoucherList>> {
   try {
     const response = await fetch(base, { headers: { ...devHeaders(), 'X-Company-Id': company }, signal })
     const body: unknown = await response.json().catch(() => null)
     if (response.status !== 200) return { type: 'http', status: response.status, body }
-    if (!rec(body) || !exactKeys(body, LIST_KEYS) || typeof body.companyId !== 'string' || body.companyId.toLowerCase() !== company.toLowerCase() || !Array.isArray(body.items)) return { type: 'malformed' }
+    if (!rec(body) || !exactKeys(body, LIST_KEYS) || typeof body.companyId !== 'string' || body.companyId.toLowerCase() !== company.toLowerCase() || !Array.isArray(body.items)
+      || !Array.isArray(body.waiting) || !body.waiting.every(isWaiting)
+      || new Set(body.waiting.map(item => item.sourceDocumentId.toLowerCase())).size !== body.waiting.length) return { type: 'malformed' }
     const items = body.items.map(item => decodeSourceVoucher(item, company))
     if (items.some(item => item === null) || new Set(items.map(item => item?.id.toLowerCase())).size !== items.length) return { type: 'malformed' }
-    return { type: 'ok-single', data: items as SourceVoucher[] }
+    return { type: 'ok-single', data: { items: items as SourceVoucher[], waiting: body.waiting } }
   } catch { return signal?.aborted ? { type: 'fence-stale' } : navigator.onLine ? { type: 'network-error' } : { type: 'offline' } }
 }
 

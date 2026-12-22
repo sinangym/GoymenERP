@@ -19,7 +19,11 @@ public sealed record AccountingSourceVoucherViewV1(Guid Id, Guid CompanyId, stri
 
 public sealed record AccountingSourceVoucherLineViewV1(int LineNumber, string MappingKey, int Side,
     Guid AccountId, string FunctionalAmount, int? SourceLineNumber, string? VatRateCode, string? AccountCode = null, string? AccountName = null);
-public sealed record AccountingSourceVoucherListV1(Guid CompanyId, IReadOnlyList<AccountingSourceVoucherViewV1> Items);
+public sealed record AccountingSourceVoucherListV1(Guid CompanyId, IReadOnlyList<AccountingSourceVoucherViewV1> Items,
+    IReadOnlyList<AccountingWaitingSourceDocumentViewV1> Waiting);
+/// <summary>AG-078: a source document without a voucher yet. The reason code says what is missing; no amount is guessed here.</summary>
+public sealed record AccountingWaitingSourceDocumentViewV1(Guid SourceDocumentId, string DocumentKind, Guid InvoiceId,
+    long FinalizedVersion, string ReasonCode, int AttemptCount, DateTimeOffset FirstAttemptedAtUtc, DateTimeOffset LastAttemptedAtUtc);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record ApproveAccountingSourceVoucherV1(long ExpectedVersion);
 public sealed record ProposeAccountingSourceVoucherReversalV1(long ExpectedVersion, Guid ProposalId,
@@ -37,6 +41,9 @@ public interface IAccountingSourceVoucherStoreV1
             "source_voucher_source_unavailable", "Kaynak fiş onay sınırı kullanılamıyor."));
 
     Task<IReadOnlyList<AccountingSourceVoucherViewV1>> ListAsync(CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<AccountingWaitingSourceDocumentViewV1>> ListWaitingAsync(CancellationToken cancellationToken = default) =>
+        Task.FromException<IReadOnlyList<AccountingWaitingSourceDocumentViewV1>>(new AccountingStoreException(
+            "source_voucher_source_unavailable", "Bekleyen kaynak belgeler okunamıyor."));
     Task<AccountingSourceVoucherViewV1?> FindAsync(Guid id, CancellationToken cancellationToken = default);
     Task<AccountingSourceVoucherViewV1> ApproveAsync(Guid id, long expectedVersion, Guid actorId,
         Func<CancellationToken, Task> freshAuthorityFence, AccountingCommandMetadata metadata,

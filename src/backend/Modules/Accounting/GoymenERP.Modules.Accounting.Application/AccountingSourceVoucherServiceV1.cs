@@ -20,12 +20,13 @@ public sealed partial class AccountingSourceVoucherServiceV1(IAccountingSourceVo
         var permission = ErpPermissions.AccountingJournalsRead;
         if (!await Allowed(permission, companyId, actor, actorText, cancellationToken)) return Denied<AccountingSourceVoucherListV1>();
         IReadOnlyList<AccountingSourceVoucherViewV1> items;
-        try { items = await store.ListAsync(cancellationToken); }
+        IReadOnlyList<AccountingWaitingSourceDocumentViewV1> waiting;
+        try { items = await store.ListAsync(cancellationToken); waiting = await store.ListWaitingAsync(cancellationToken); }
         catch (AccountingStoreException) { return new(AccountingApiStatus.Unavailable, null, false, null); }
         catch (SettingsPrerequisiteException) { return new(AccountingApiStatus.Unavailable, null, false, null); }
         if (!await Allowed(permission, companyId, actor, actorText, cancellationToken)) return Denied<AccountingSourceVoucherListV1>();
         if (items.Any(x => x.CompanyId != companyId)) return Denied<AccountingSourceVoucherListV1>();
-        return new(AccountingApiStatus.Ok, new(companyId, items), false, null);
+        return new(AccountingApiStatus.Ok, new(companyId, items, waiting), false, null);
     }
 
     public Task<AccountingApiResult<AccountingSourceVoucherViewV1>> ApproveAsync(Guid id, long version,

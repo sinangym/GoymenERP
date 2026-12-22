@@ -371,6 +371,11 @@ DRAFT voucher in Accounting's own tables. The port is `IAccountingSourceDocument
   role or grant is added.
 - The consumer is not registered with the dispatcher: Sales does not register its outbox as a Work source yet.
 
+### Waiting documents (AG-078)
+
+`GET /api/v1/accounting/source-vouchers` also answers `waiting`: every admission still without a voucher, with its reason code and first and last
+attempt. It uses the same `accounting.journals.read` permission; if the list cannot be read the whole answer is unavailable, never an empty list.
+
 ### AG-067: customer return invoice
 
 - `sales.return-invoice.finalized.v1` becomes its own source document (`sales-return-invoice`), never a new version of the sales

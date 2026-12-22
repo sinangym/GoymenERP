@@ -20,8 +20,23 @@ export const SOURCE_VOUCHER_TEXT = {
   reversalValueDate: 'Valör tarihi (isteğe bağlı)', reversalReason: 'Ters kayıt gerekçesi', reversalInvalid: 'Açık dönem, geçerli tarihler ve gerekçeyi tamamlayın.',
   reversalPeriodRefused: 'Seçilen dönem açık değil veya muhasebe tarihini kapsamıyor. Dönem listesini yeniden okuyup seçiminizi düzeltin.',
   unknown: 'İşlemin sonucu doğrulanamadı. Aynı komut yeniden gönderilmeden yeni onay başlatılamaz.', resend: 'Aynı komutu yeniden gönder',
-  done: 'Fiş onaylandı.', refused: 'İşlem tamamlanamadı. Yetki, güncel sürüm, açık dönem ve hesap planını kontrol edin.',
+  done: 'Fiş onaylandı.', waitingTitle: 'Fişi bekleyen belgeler', waitingEmpty: 'Fişi bekleyen belge yok.',
+  waitingNote: 'Bu belgeler için henüz fiş yok. Hiçbir hesap veya tutar tahmin edilmez; eksik tamamlanınca belge yeniden işlenir.',
+  waitingReason: 'Neden bekliyor', waitingSince: 'İlk deneme', waitingLast: 'Son deneme', waitingRecord: 'Kayıt', waitingUnknown: 'Tanınmayan bekleme nedeni',
+  waitingReasons: {
+    mapping_pending: 'Hesap eşlemesi eksik.',
+    mapping_ambiguous: 'Aynı satıra birden çok hesap eşlemesi uyuyor. Eşlemeyi düzeltin.',
+    export_unknown_pending: 'Satışın ihracat olup olmadığı belgede belirtilmemiş.',
+    withholding_counter_pending: 'Tevkif edilen KDV için karşı hesap eşlenmemiş. Hesabı mali müşavir belirler.',
+    return_total_difference_pending: 'İade toplamı satırlardan hesaplanan toplamla uyuşmuyor.',
+    return_lines_pending: 'İade belgesi satırları olmadan geldi.',
+    return_residue_pending: 'Son iadede eksi yuvarlama farkı kaldı; kaydı için kural belirlenmedi.',
+  } as Record<string, string>,
+  refused: 'İşlem tamamlanamadı. Yetki, güncel sürüm, açık dönem ve hesap planını kontrol edin.',
 } as const
+
+export const waitingReasonLabel = (code: string) => Object.hasOwn(SOURCE_VOUCHER_TEXT.waitingReasons, code)
+  ? SOURCE_VOUCHER_TEXT.waitingReasons[code] : `${SOURCE_VOUCHER_TEXT.waitingUnknown} (${code})`
 
 export const sourceVoucherKindLabel = (kind: string) => isKnownSourceVoucherKind(kind) ? SOURCE_VOUCHER_TEXT.kinds[kind]
   : `${SOURCE_VOUCHER_TEXT.unknownKind} (${kind})`
