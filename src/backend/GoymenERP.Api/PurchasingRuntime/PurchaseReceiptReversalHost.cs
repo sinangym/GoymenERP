@@ -75,6 +75,11 @@ internal sealed partial class PurchaseReceiptReversalHost(PurchasingDbContext pu
                     if (replay is not null)
                     {
                         RequireResult(replay, companyId, write);
+                        // Inventory's request hash holds the pieces that left the label, so the same key must name them again.
+                        var replayed = RequireTarget(await Checked(() => purchase.ReadTargetAsync(write.OrderId, write.AcceptanceId,
+                            cancellationToken)), companyId, write);
+                        stockRequest = stockRequest with
+                            { PieceCount = ReplayPiecesOf(replayed, write.Request.UndoQuantity, write.Request.PieceCount, write.IsSupplierReturn) };
                         var originalStock = await Checked(() => inventory.ReadReplayAsync(stockRequest, metadata, cancellationToken))
                             ?? throw Unavailable();
                         var corrected = await CorrectionAsync(connection, borrowed, purchase, companyId, write, replay, originalStock,
@@ -96,8 +101,10 @@ internal sealed partial class PurchaseReceiptReversalHost(PurchasingDbContext pu
                     var target = RequireTarget(await Checked(() => purchase.ReadTargetAsync(write.OrderId, write.AcceptanceId,
                         cancellationToken)), companyId, write);
                     supplySource.Target = target;
-                    if (PieceCountOf(target.UnitIsKilogram, write.Request.UndoQuantity, write.IsSupplierReturn) is { } pieces)
-                        stockRequest = stockRequest with { PieceCount = pieces };
+                    var received = (await Checked(() => inventory.ReadTargetAsync(write.AcceptanceId, cancellationToken)) ?? throw Unavailable())
+                        .Original.OriginalRequest;
+                    stockRequest = stockRequest with { PieceCount = UndoPiecesOf(target, write.Request.UndoQuantity,
+                        write.Request.MeasuredUndoQuantityKg, write.Request.PieceCount, received.QuantityKg, received.PieceCount, write.IsSupplierReturn) };
                     var next = write.Request.ReplacementReceipt;
                     if (next is not null && next.ExpectedProductVersion != target.ProductVersion)
                         throw new PurchasingServiceException(409, PurchaseAcceptanceParticipantCodes.ProductVersionConflict);
@@ -139,6 +146,8 @@ internal sealed partial class PurchaseReceiptReversalHost(PurchasingDbContext pu
             }
             throw PurchaseGoodsReceiptPrelock.RetryExhausted();
         }
+        catch (InventoryGoodsReceiptReversalException exception) when (IsPieceMismatch(exception, write.Request.PieceCount is not null))
+        { throw PieceRefusal(PurchaseReceiptAdjustmentCodesV1.PieceCountMismatch); }
         catch (InventoryGoodsReceiptReversalException exception) { throw new PurchasingServiceException(exception.Status, exception.Code, innerException: exception,
                 detail: InventoryPhysicalStockRefusalProblem.Apply(exception.Status, exception, new Dictionary<string, object?>())); }
         catch (InventoryGoodsReceiptException exception) { throw new PurchasingServiceException(exception.Status, exception.Code, innerException: exception,

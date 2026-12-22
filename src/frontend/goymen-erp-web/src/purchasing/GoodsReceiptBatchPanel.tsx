@@ -88,7 +88,7 @@ const LABEL_COLUMNS = [
   { name: T.labelNo }, { name: T.labelCode }, { name: T.labelCodeSource }, { name: T.supplierLabelNumber },
   { name: T.measuredKg, numeric: true }, { name: T.heatNumber }, { name: T.coilNumber },
 ] as const
-/** AK-3b: a piece batch shows each label's piece count beside its weighed kg. */
+/** AK-3b / KIM-D128: a batch received with piece counts shows each label's piece count beside its weighed kg. */
 const PIECE_LABEL_COLUMNS = [
   ...LABEL_COLUMNS.slice(0, 4), { name: T.pieceCount, numeric: true }, ...LABEL_COLUMNS.slice(4),
 ] as const
@@ -102,7 +102,8 @@ function BatchFacts({ batch, index, decision, onSettled }: {
   // AK-3b: the server marks a piece batch by its recorded comparison; its "expected" kg is the theoretical kg of the pieces and
   // its kg difference a warning nobody decides; only an overdelivery makes it wait (AG-177).
   const piece = batch.pieceKilograms
-  const columns = piece === undefined ? LABEL_COLUMNS : PIECE_LABEL_COLUMNS
+  const counted = batch.labels.some((label) => label.pieceCount !== undefined)
+  const columns = counted ? PIECE_LABEL_COLUMNS : LABEL_COLUMNS
   return <article data-testid={`purchase-order-goods-receipt-batch-${index}`} data-status={batch.status}>
     <h3>{T.batchHeading(index)}</h3>
     <dl className={styles.facts}>
@@ -148,7 +149,7 @@ function BatchFacts({ batch, index, decision, onSettled }: {
           <td role="cell" data-label={T.labelCode} className={styles.identifier}>{label.labelCode}</td>
           <td role="cell" data-label={T.labelCodeSource}>{GOODS_RECEIPT_LABEL_CODE_SOURCE_TEXT[label.labelCodeSource] ?? label.labelCodeSource}</td>
           <td role="cell" data-label={T.supplierLabelNumber}>{label.supplierLabelNumber ?? T.none}</td>
-          {piece === undefined ? null : <td role="cell" data-label={T.pieceCount} className={styles.number}>{label.pieceCount}</td>}
+          {!counted ? null : <td role="cell" data-label={T.pieceCount} className={styles.number}>{label.pieceCount}</td>}
           <td role="cell" data-label={T.measuredKg} className={styles.number}>{label.measuredQuantityKg}</td>
           <td role="cell" data-label={T.heatNumber}>{label.heatNumber ?? T.none}</td>
           <td role="cell" data-label={T.coilNumber}>{label.coilNumber ?? T.none}</td>

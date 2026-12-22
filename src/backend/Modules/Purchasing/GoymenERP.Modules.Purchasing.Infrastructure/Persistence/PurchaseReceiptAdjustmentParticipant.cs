@@ -113,7 +113,8 @@ public sealed partial class PurchaseReceiptAdjustmentParticipant : IPurchaseRece
             .SumAsync(item => (decimal?)item.UndoQuantity, cancellationToken) ?? 0m;
         if (undone < 0m || undone > original.Quantity || order.Version < 1 || string.IsNullOrWhiteSpace(line.ProductVersion)) throw Unavailable();
         return new PurchaseReceiptAdjustmentTargetV1(company.CompanyId, orderId, acceptanceId, line.LineId, general, line.ProductId, line.ProductVersion,
-            line.UnitId, line.UnitIsKilogram, order.Version.ToString(CultureInfo.InvariantCulture), Text(original.Quantity), Text(undone));
+            line.UnitId, line.UnitIsKilogram, order.Version.ToString(CultureInfo.InvariantCulture), Text(original.Quantity), Text(undone))
+            { UnitIsMeasure = line.UnitIsMeasure };
     }
 
     public async Task<PurchaseReceiptAdjustmentResultV1> StageAsync(PurchaseReceiptAdjustmentStageV1 request,

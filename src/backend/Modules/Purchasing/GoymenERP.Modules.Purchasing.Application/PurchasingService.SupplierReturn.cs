@@ -66,6 +66,15 @@ public sealed partial class PurchasingService
             throw new PurchasingServiceException(422, PurchaseSupplierReturnCodesV1.PieceCountRequired,
                 [new("undoQuantity", PurchaseSupplierReturnCodesV1.PieceCountRequired)]);
         }
+        if (request.SourceLabelId is null && receiptReads is not null
+            && stored.Order.Lines.SingleOrDefault(line => line.Id == lineId) is { Quantity.Unit: QuantityUnit.Kilogram }
+            && await GuardedAsync(scope, permission, () => receiptReads.GetReceiptAsync(orderId, request.GoodsAcceptanceId, cancellationToken),
+                cancellationToken) is { PieceCount: not null })
+        {
+            // KIM-D128: this path cannot take counted pieces out of the label yet, so nothing is recorded that approval could not post.
+            throw new PurchasingServiceException(422, PurchaseSupplierReturnCodesV1.KilogramLinePiecesUnsupported,
+                [new("goodsAcceptanceId", PurchaseSupplierReturnCodesV1.KilogramLinePiecesUnsupported)]);
+        }
         if (await GuardedAsync(scope, permission, () => returns.ReturnIdExistsAsync(request.ReturnId, cancellationToken), cancellationToken))
         {
             return await ReturnTerminalAsync(scope, permission, returns, orderId, envelope, requestHash, command,

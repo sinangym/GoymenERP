@@ -158,6 +158,7 @@ function Facts({ detail, receipt, linked }: {
     <div><dt>{T.detailAccepted}</dt><dd className={styles.quantity}>{receipt.acceptedQuantity}</dd></div>
     <div><dt>{T.detailRemaining}</dt><dd className={styles.quantity}>{receipt.remainingQuantity}</dd></div>
     <div><dt>{T.detailMeasured}</dt><dd className={styles.quantity}>{receipt.measuredQuantityKg} kg</dd></div>
+    {receipt.pieceCount === undefined ? null : <div><dt>{T.countedPieces}</dt><dd className={styles.quantity}>{receipt.pieceCount}</dd></div>}
     <div><dt>{T.detailInitial}</dt><dd>{receipt.initialBlock === 'Free' ? T.detailFree : T.detailBlocked}</dd></div>
   </dl>
 }

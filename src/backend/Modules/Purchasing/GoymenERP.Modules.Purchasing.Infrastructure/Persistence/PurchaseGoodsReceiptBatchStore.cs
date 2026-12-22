@@ -546,13 +546,13 @@ public sealed class PurchaseGoodsReceiptBatchStore(PurchasingDbContext dbContext
     }
 
     /// <summary>
-    /// AK-3b: a kilogram batch has no piece fact at all; a piece batch has a positive kg per piece, a positive whole piece count on
+    /// AK-3b: a kilogram batch has no kg per piece, and its labels carry counted pieces (KIM-D128) all together or not at all; a piece batch has a positive kg per piece, a positive whole piece count on
     /// every label and an expected kg equal to the theoretical kg of its pieces (Σ pieces × kg per piece, URN-D9).
     /// </summary>
     private static bool PieceFactsAgree(decimal? kilogramsPerUnit, decimal expectedQuantityKg,
         IReadOnlyCollection<PurchaseGoodsReceiptBatchLabelRecord> labels)
     {
-        if (kilogramsPerUnit is not { } perUnit) return labels.All(label => label.PieceCount is null);
+        if (kilogramsPerUnit is not { } perUnit) return labels.All(label => label.PieceCount is null) || labels.All(label => label.PieceCount is > 0);
         if (perUnit <= 0m || labels.Any(label => label.PieceCount is not > 0)) return false;
         var pieces = labels.Sum(label => (long)label.PieceCount!.Value);
         return PurchasePieceKilograms.TheoreticalKilograms(pieces, perUnit) == expectedQuantityKg;

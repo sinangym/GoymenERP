@@ -14,12 +14,15 @@ namespace GoymenERP.Modules.Purchasing.Application.Contracts;
 /// One label row of a bulk receipt. Ids are client-made (idempotent posting); kg is the measured fact, never a conversion.
 /// AK-3b (KLN-D119): on a piece-unit order line every row also carries <see cref="AcceptedQuantity"/>, its whole piece count; a
 /// kilogram line sends none (the member is then absent from the request hash, so earlier kilogram requests hash as before).
+/// AG-020 / KIM-D128: on a kilogram line <see cref="PieceCount"/> is the label's counted pieces, under the single receipt's rule.
 /// </summary>
 public sealed record PurchaseGoodsReceiptBatchLabelInputV1(
     Guid AcceptanceId, Guid LotId, Guid LabelId, Guid MovementId,
     string? SupplierLabelNumber, string? LabelCode, string MeasuredQuantityKg, string? HeatNumber, string? CoilNumber,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    string? AcceptedQuantity = null);
+    string? AcceptedQuantity = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    int? PieceCount = null);
 
 /// <summary>
 /// KLN-D43: the bulk receipt request. <see cref="VarianceAcknowledged"/> is the user's answer to the inside-tolerance warning;
@@ -41,7 +44,7 @@ public sealed record PurchaseGoodsReceiptBatchLabelViewV1(
     int LineNo, Guid AcceptanceId, Guid LotId, Guid LabelId, Guid MovementId, string LabelCode, string LabelCodeSource,
     string? SupplierLabelNumber, string MeasuredQuantityKg, string? HeatNumber, string? CoilNumber)
 {
-    /// <summary>AK-3b (KLN-D119): the label's whole piece count on a piece-unit line; absent on a kilogram line.</summary>
+    /// <summary>AK-3b (KLN-D119), KIM-D128: the label's whole piece count; absent when a kilogram line's card has no ADET unit.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public int? PieceCount { get; init; }
 }
@@ -92,6 +95,14 @@ public sealed record PurchaseGoodsReceiptBatchResponseV1(PurchaseGoodsReceiptBat
     /// <c>inventory.future-allocation.released.v1</c> events stay the durable record).
     /// </summary>
     public IReadOnlyList<PurchaseReceiptFutureSupplyReleaseV1> FutureSupplyReleases { get; init; } = [];
+
+    /// <summary>
+    /// AG-020 / KIM-D128: on a kilogram line with counted pieces, the total weighed kilograms against the counted pieces × the
+    /// Product owner's kg per piece. A warning to the person entering the receipt, in this first answer only: the batch keeps the
+    /// pieces and kilograms, not this comparison. Absent on a replay, on a decision and when the card gives no kg per piece.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public PurchaseGoodsReceiptPieceKilogramsV1? PieceKilograms { get; init; }
 }
 public sealed record PurchaseGoodsReceiptBatchDetailV1(PurchaseGoodsReceiptBatchViewV1 Batch);
 public sealed record PurchaseGoodsReceiptBatchPageV1(IReadOnlyList<PurchaseGoodsReceiptBatchViewV1> Items, bool SearchWindowFull);
@@ -250,7 +261,7 @@ public sealed record PurchaseGoodsReceiptBatchLabelRecord(
 /// <summary>
 /// A new bulk receipt as the service decided it (status, variance and tolerance snapshot included). AK-3b: a piece batch carries
 /// <see cref="KilogramsPerUnit"/> (the kg per piece recorded on the order line at approval) and a piece count on every label; a
-/// kilogram batch carries neither.
+/// kilogram batch has no kg per piece, and its labels carry counted pieces all together or not at all (KIM-D128).
 /// </summary>
 public sealed record PurchaseGoodsReceiptBatchDraft(
     Guid BatchId, Guid PurchaseOrderId, Guid PurchaseOrderLineId, Guid ProductId, string ProductVersion, Guid UnitId, Guid LocationId,
@@ -382,7 +393,7 @@ public static class PurchaseGoodsReceiptBatchJsonV1
             if (label is null || label.AcceptanceId == Guid.Empty || label.LotId == Guid.Empty || label.LabelId == Guid.Empty
                 || label.MovementId == Guid.Empty || !OptionalToken(label.SupplierLabelNumber) || !OptionalToken(label.LabelCode)
                 || !OptionalToken(label.HeatNumber) || !OptionalToken(label.CoilNumber) || !Positive(label.MeasuredQuantityKg)
-                || label.AcceptedQuantity is not null && !Positive(label.AcceptedQuantity))
+                || label.AcceptedQuantity is not null && !Positive(label.AcceptedQuantity) || label.PieceCount is < 1)
             {
                 throw new JsonException("Invalid label row; identities, a positive exact kg and bounded texts are required.");
             }

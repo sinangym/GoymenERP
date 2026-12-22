@@ -3,6 +3,8 @@ export const RECEIPT_BATCH_ADJUSTMENT_TEXT = {
   choose: 'Birlikte düzelt', original: 'Asıl kabul etiketi', quantity: 'Geri alınacak alış miktarı', kg: 'Çıkacak ölçülmüş kg',
   block: 'Çıkış bloğu', free: 'Serbest', blocked: 'Bloke', correction: 'Aynı işlemde yeni kabul',
   nextQuantity: 'Yeni alış miktarı', nextKg: 'Yeni ölçülmüş kg', label: 'Yeni etiket kodu',
+  pieces: 'Etiketten çıkacak adet', nextPieces: 'Yeni kabulde sayılan adet (ürün kartında adet birimi varsa)',
+  invalidPieces: 'Adetleri tam ve pozitif sayı olarak girin; adet kilogramdan hesaplanmaz.',
   location: 'Yeni kabul asıl kabulün konumuna yazılır; güncel uygunluğunu sunucu doğrular.',
   reason: 'Ortak gerekçe', save: 'Seçili düzeltmeleri birlikte kaydet', invalid: 'Bir ile yüz arasında kabul seçip miktarları, etiketleri ve ortak gerekçeyi tamamlayın.',
   pending: 'Belirsiz sonuçtaki seçili kabuller ve miktarlar donduruldu.', sending: 'Birlikte düzeltme gönderiliyor…',

@@ -163,7 +163,8 @@ internal sealed class PurchaseGoodsReceiptHost(
                 request.PurchaseOrderLineId, request.PurchaseOrderVersionAfter, request.ProductId,
                 request.ExpectedProductVersion, request.PurchaseUnitId, purchase.AcceptedQuantity,
                 purchase.RemainingQuantity, request.LotId, request.LabelId, request.LabelCode, result.LabelVersion,
-                request.MovementId, request.LocationId, request.QuantityKg, request.InitialBlock.ToString(), request.OccurredAtUtc);
+                request.MovementId, request.LocationId, request.QuantityKg, request.InitialBlock.ToString(), request.OccurredAtUtc)
+                { PieceCount = request.PurchaseUnitId == SettingsUnitIdentitiesV1.Piece ? null : request.PieceCount };
         }
         catch (InventoryGoodsReceiptException exception)
         {

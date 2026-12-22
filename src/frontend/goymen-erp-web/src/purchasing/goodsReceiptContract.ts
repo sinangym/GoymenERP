@@ -23,6 +23,8 @@ export interface GoodsReceiptRequest {
   /** AG-177: the chosen delivery slice and its schedule version — both, or both left out (never null). */
   readonly deliverySliceId?: string
   readonly deliveryScheduleVersion?: string
+  /** KIM-D128: the counted pieces of a kilogram line whose card has the ADET unit; left out (never null) otherwise. */
+  readonly pieceCount?: number
 }
 
 export interface GoodsReceipt {
@@ -46,6 +48,8 @@ export interface GoodsReceipt {
   /** Original receipt state, not today's availability. Historical receipts must not be relabeled. */
   readonly initialBlock: 'Free' | 'Blocked'
   readonly occurredAtUtc: string
+  /** KIM-D128: the pieces a kilogram line's label was received with; absent when it was received without a count. */
+  readonly pieceCount?: number
 }
 
 export interface GoodsReceiptPage { readonly items: readonly GoodsReceipt[]; readonly searchWindowFull: boolean }
@@ -61,6 +65,8 @@ export interface GoodsReceiptOptions {
   readonly deliverySlices?: readonly ReceiptDeliverySlice[]
   /** AG-177: the server's fact about the line's unit; absent in an older answer (then nothing is assumed about it). */
   readonly lineUnitKind?: ReceiptLineUnitKind
+  /** KIM-D128: the server's fact that this kilogram line's receipt also names its counted pieces. */
+  readonly pieceCountRequired?: boolean
 }
 export const RECEIPT_LINE_UNIT_KINDS = ['Kilogram', 'Piece', 'Measure'] as const
 export type ReceiptLineUnitKind = typeof RECEIPT_LINE_UNIT_KINDS[number]
@@ -115,9 +121,15 @@ export function receiptQuantityInput(value: string): string | null {
   return quantity(result) && result !== '0' ? result : null
 }
 
+/** A whole piece count above zero, within the backend's int range. */
+const pieces = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 2147483647
+const RECEIPT_FIELDS = ['companyId', 'acceptanceId', 'purchaseOrderId', 'purchaseOrderLineId', 'purchaseOrderVersion', 'productId',
+  'productVersion', 'unitId', 'acceptedQuantity', 'remainingQuantity', 'lotId', 'labelId', 'labelCode', 'labelVersion', 'movementId',
+  'locationId', 'measuredQuantityKg', 'initialBlock', 'occurredAtUtc'] as const
+
 export function decodeGoodsReceipt(value: unknown, detail: PurchaseOrderDetail): GoodsReceipt | null {
   const item = record(value)
-  if (item === null || Object.keys(item).length !== 19 || item.companyId !== detail.order.companyId || item.purchaseOrderId !== detail.order.id
+  if (item === null || !exact(item, RECEIPT_FIELDS, ['pieceCount']) || (Object.hasOwn(item, 'pieceCount') && !pieces(item.pieceCount)) || item.companyId !== detail.order.companyId || item.purchaseOrderId !== detail.order.id
     || !guid(item.acceptanceId) || !guid(item.purchaseOrderLineId) || !version(item.purchaseOrderVersion)
     || !guid(item.productId) || !text(item.productVersion) || !guid(item.unitId)
     || !quantity(item.acceptedQuantity) || item.acceptedQuantity === '0' || !quantity(item.remainingQuantity)
@@ -158,7 +170,8 @@ export function decodeGoodsReceiptOptions(value: unknown, detail: PurchaseOrderD
   const source = record(body?.source)
   const futureSupply = record(body?.futureSupply)
   const generalLineId = line.kind === 'General' ? line.lineId : line.parentLineId
-  if (body === null || !exact(body, ['source', 'locations', 'searchWindowFull', 'futureSupply'], ['deliverySlices', 'lineUnitKind']) || source === null || !exact(source, SOURCE_FIELDS)
+  if (body === null || !exact(body, ['source', 'locations', 'searchWindowFull', 'futureSupply'], ['deliverySlices', 'lineUnitKind', 'pieceCountRequired'])
+    || (Object.hasOwn(body, 'pieceCountRequired') && typeof body.pieceCountRequired !== 'boolean') || source === null || !exact(source, SOURCE_FIELDS)
     || source.companyId !== detail.order.companyId || source.purchaseOrderId !== detail.order.id
     || source.purchaseOrderLineId !== line.lineId || source.purchaseOrderVersion !== detail.order.version
     || source.productId !== line.productId || source.productVersion !== line.productVersion || source.unitId !== line.unitId
@@ -180,7 +193,8 @@ export function decodeGoodsReceiptOptions(value: unknown, detail: PurchaseOrderD
   if (lineUnitKind === null) return null
   return { source: source as unknown as GoodsReceiptOptions['source'], locations, searchWindowFull: body.searchWindowFull,
     futureSupply: futureSupply as unknown as GoodsReceiptOptions['futureSupply'],
-    ...(deliverySlices === undefined ? {} : { deliverySlices }), ...(lineUnitKind === undefined ? {} : { lineUnitKind }) }
+    ...(deliverySlices === undefined ? {} : { deliverySlices }), ...(lineUnitKind === undefined ? {} : { lineUnitKind }),
+    ...(typeof body.pieceCountRequired === 'boolean' ? { pieceCountRequired: body.pieceCountRequired } : {}) }
 }
 
 export function decodeGoodsReceiptResponse(value: unknown, detail: PurchaseOrderDetail, lineId: string,
@@ -193,7 +207,7 @@ export function decodeGoodsReceiptResponse(value: unknown, detail: PurchaseOrder
     || receipt.purchaseOrderLineId !== lineId || receipt.acceptanceId !== sent.acceptanceId
     || receipt.productVersion !== sent.expectedProductVersion || receipt.acceptedQuantity !== sent.acceptedQuantity
     || receipt.measuredQuantityKg !== sent.measuredQuantityKg || receipt.lotId !== sent.lotId || receipt.labelId !== sent.labelId
-    || receipt.labelCode !== sent.labelCode || receipt.locationId !== sent.locationId || receipt.movementId !== sent.movementId
+    || receipt.pieceCount !== sent.pieceCount || receipt.labelCode !== sent.labelCode || receipt.locationId !== sent.locationId || receipt.movementId !== sent.movementId
     || !version(sent.expectedPurchaseOrderVersion)
     || BigInt(receipt.purchaseOrderVersion) !== BigInt(sent.expectedPurchaseOrderVersion) + 1n
     || Date.parse(receipt.occurredAtUtc) !== Date.parse(sent.occurredAtUtc)) return null
@@ -203,13 +217,13 @@ export function decodeGoodsReceiptResponse(value: unknown, detail: PurchaseOrder
   const overdelivery = Object.hasOwn(body, 'overdelivery') ? decodeReceiptOverdelivery(body.overdelivery) : undefined
   if (overdelivery === null || overdelivery?.outcome === 'ApprovalRequired' || !overdeliveryAnswersLink(overdelivery, sent)) return null
   const judged = overdelivery === undefined ? {} : { overdelivery }
-  // AK-3b: absent = no comparison (kilogram line / older receipt). Present = exact, and about THIS receipt: its piece count is
-  // the accepted quantity and its weighed kg the receipt's. A malformed comparison refuses the whole answer, never a partial one.
+  // AK-3b: absent = no comparison (kilograms only / older receipt). Present = exact, and about THIS receipt: its piece count is
+  // the counted pieces of a kilogram line (KIM-D128) or a piece line's accepted quantity, and its weighed kg the receipt's. A malformed comparison refuses the whole answer, never a partial one.
   if (!Object.hasOwn(body, 'pieceKilograms')) {
     return { receipt, isReplay: replayHeader, originalCorrelationId: body.originalCorrelationId, futureSupplyReleases, ...judged }
   }
   const pieceKilograms = decodePieceKilograms(body.pieceKilograms)
-  if (pieceKilograms === null || String(pieceKilograms.pieceCount) !== receipt.acceptedQuantity
+  if (pieceKilograms === null || String(pieceKilograms.pieceCount) !== (sent.pieceCount === undefined ? receipt.acceptedQuantity : String(sent.pieceCount))
     || pieceKilograms.measuredQuantityKg !== receipt.measuredQuantityKg) return null
   return { receipt, isReplay: replayHeader, originalCorrelationId: body.originalCorrelationId, futureSupplyReleases, pieceKilograms, ...judged }
 }

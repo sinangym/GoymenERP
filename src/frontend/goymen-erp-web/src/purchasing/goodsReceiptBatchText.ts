@@ -59,6 +59,8 @@ export const GOODS_RECEIPT_PIECE_VARIANCE_TEXT: Readonly<Record<string, string>>
 export const GOODS_RECEIPT_BATCH_PROBLEM_TEXT: Readonly<Record<string, string>> = {
   ...RECEIPT_OVERDELIVERY_PROBLEM_TEXT,
   purchasing_receipt_piece_count_invalid: 'Adetli satırda her etiket için tam ve pozitif bir adet girilmelidir.',
+  purchasing_receipt_piece_count_required: 'Ürün kartında adet birimi var; her etiket için sayılan adet girilmelidir.',
+  purchasing_receipt_piece_count_not_expected: 'Bu satırda ayrıca adet girilmez: ürün kartında adet birimi yok ya da satır zaten adetle alınıyor.',
   purchasing_acceptance_measured_kg_mismatch: 'Bu satır kilogramla alınır; etiketlere adet gönderilemez.',
   purchasing_receipt_theoretical_kilograms_missing: 'Adetli satırda kayıtlı teorik kg/adet yok; toplu mal kabul yapılamaz. Sipariş satırının kg/adet kaynağı tamamlanmalıdır.',
   purchasing_goods_receipt_batch_exceeds_remaining: 'Etiketlerin toplamı satırın kalan miktarını aşıyor. Güncel kalanı okuyup yeniden deneyin.',
@@ -66,14 +68,14 @@ export const GOODS_RECEIPT_BATCH_PROBLEM_TEXT: Readonly<Record<string, string>> 
 
 /**
  * The Turkish messages of a refused bulk receipt submit: one per field problem the server named on a label
- * (`labels[i].acceptedQuantity` → "Etiket i+1: …"), otherwise the problem code's own text, otherwise the generic text with the
+ * (`labels[i].acceptedQuantity` or `labels[i].pieceCount` → "Etiket i+1: …"), otherwise the problem code's own text, otherwise the generic text with the
  * code or the status. Nothing is inferred beyond the server's code and field.
  */
 export function goodsReceiptBatchProblemMessages(status: number, code: string | null,
   fields: readonly { readonly field: string; readonly code: string }[]): readonly string[] {
   const messages: string[] = []
   for (const problem of fields) {
-    const match = /^labels\[(0|[1-9][0-9]{0,2})\]\.acceptedQuantity$/.exec(problem.field)
+    const match = /^labels\[(0|[1-9][0-9]{0,2})\]\.(?:acceptedQuantity|pieceCount)$/.exec(problem.field)
     if (match !== null && Object.hasOwn(GOODS_RECEIPT_BATCH_PROBLEM_TEXT, problem.code)) {
       messages.push(GOODS_RECEIPT_BATCH_TEXT.labelProblem(Number(match[1]) + 1, GOODS_RECEIPT_BATCH_PROBLEM_TEXT[problem.code]))
     }

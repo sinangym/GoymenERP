@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { fetchGoodsReceiptOptions, fetchGoodsReceiptQuantityComparison, fetchGoodsReceipts, recordGoodsReceipt } from './goodsReceiptApi'
 import { receiptQuantityInput, type GoodsReceipt, type GoodsReceiptRequest, type GoodsReceiptResponse } from './goodsReceiptContract'
 import { recallReceiptAttempt, receiptAttemptScope, receiptIdentity, reserveReceiptAttempt, settleReceiptAttempt, type ReceiptAttempt } from './goodsReceiptAttempt'
+import { pieceCountInput } from './goodsReceiptBatchContract'
 import { GoodsReceiptQuantityComparison } from './GoodsReceiptQuantityComparison'
 import { OverdeliveryFigures, OverdeliveryRequest } from './ReceiptOverdelivery'
 import { RECEIPT_OVERDELIVERY_TEXT as O } from './receiptOverdeliveryText'
@@ -76,7 +77,7 @@ function ReceiptHistoryItem({ binding, detail, receipt }: {
     },
   })
   return <li data-testid={`goods-receipt-${receipt.acceptanceId}`}>
-    <strong>{receipt.labelCode}</strong>: {T.accepted} {receipt.acceptedQuantity}; {T.measured} {receipt.measuredQuantityKg}. {receipt.initialBlock === 'Free' ? T.initialFree : T.initialBlocked}
+    <strong>{receipt.labelCode}</strong>: {T.accepted} {receipt.acceptedQuantity}; {T.measured} {receipt.measuredQuantityKg}{receipt.pieceCount === undefined ? '' : `; ${T.countedPieces} ${receipt.pieceCount}`}. {receipt.initialBlock === 'Free' ? T.initialFree : T.initialBlocked}
     {comparison.data?.type === 'ok-single'
       ? <GoodsReceiptQuantityComparison comparison={comparison.data.data} />
       : <StateBlock subject={T.comparisonHeading}
@@ -96,6 +97,8 @@ function ReceiptLine({ binding, attemptBinding, detail, line, onRecorded }: Prop
   const [locationId, setLocationId] = useState(initial?.payload.locationId ?? '')
   const [accepted, setAccepted] = useState(initial?.payload.acceptedQuantity ?? '')
   const [measured, setMeasured] = useState(initial?.payload.measuredQuantityKg ?? '')
+  const [pieces, setPieces] = useState(initial?.payload.pieceCount === undefined ? '' : String(initial.payload.pieceCount))
+  const [piecesMissing, setPiecesMissing] = useState(false)
   const [labelCode, setLabelCode] = useState(initial?.payload.labelCode ?? '')
   const [heat, setHeat] = useState(initial?.payload.heatNumber ?? '')
   const [coil, setCoil] = useState(initial?.payload.coilNumber ?? '')
@@ -124,6 +127,8 @@ function ReceiptLine({ binding, attemptBinding, detail, line, onRecorded }: Prop
     },
   })
   const locations = options.data?.type === 'ok-single' ? options.data.data.locations : []
+  // KIM-D128: only the server knows whether this kilogram line's product is also counted in pieces.
+  const countsPieces = options.data?.type === 'ok-single' && options.data.data.pieceCountRequired === true
   const slices = options.data?.type === 'ok-single' ? options.data.data.deliverySlices ?? [] : []
   const openSlices = slices.filter((slice) => slice.remainingQuantity !== '0')
   // One open slice is taken as it is and shown; with more than one the user chooses. A choice that is no longer open does not count.
@@ -170,6 +175,9 @@ function ReceiptLine({ binding, attemptBinding, detail, line, onRecorded }: Prop
       setInvalid(true); return
     }
     setInvalid(false)
+    const pieceCount = countsPieces ? pieceCountInput(pieces) : null
+    if (countsPieces && pieceCount === null) { setPiecesMissing(true); return }
+    setPiecesMissing(false)
     if (openSlices.length > 0 && slice === undefined) { setSliceMissing(true); return }
     setSliceMissing(false)
     setRefused(null)
@@ -178,7 +186,8 @@ function ReceiptLine({ binding, attemptBinding, detail, line, onRecorded }: Prop
       acceptanceId: receiptIdentity(), acceptedQuantity, measuredQuantityKg, locationId,
       lotId: receiptIdentity(), labelId: receiptIdentity(), labelCode: labelCode.trim(), heatNumber: heat.trim() || null,
       coilNumber: coil.trim() || null, movementId: receiptIdentity(), occurredAtUtc: new Date().toISOString(),
-      ...(slice === undefined ? {} : { deliverySliceId: slice.sliceId, deliveryScheduleVersion: slice.scheduleVersion }) }
+      ...(slice === undefined ? {} : { deliverySliceId: slice.sliceId, deliveryScheduleVersion: slice.scheduleVersion }),
+      ...(pieceCount === null ? {} : { pieceCount: Number(pieceCount) }) }
     void send({ binding: scope, key: receiptIdentity(), payload })
   }
 
@@ -239,12 +248,19 @@ function ReceiptLine({ binding, attemptBinding, detail, line, onRecorded }: Prop
           </> : null}
           <label htmlFor={`${id}-accepted`}>{T.accepted}</label><input id={`${id}-accepted`} inputMode="decimal" value={accepted} onChange={(event) => setAccepted(event.target.value)} />
           <label htmlFor={`${id}-measured`}>{T.measured}</label><input id={`${id}-measured`} inputMode="decimal" value={measured} onChange={(event) => setMeasured(event.target.value)} />
+          {countsPieces ? <>
+            <label htmlFor={`${id}-pieces`}>{T.countedPieces}</label><input id={`${id}-pieces`} inputMode="numeric" value={pieces}
+              aria-describedby={`${id}-pieces-note`} aria-invalid={piecesMissing || undefined}
+              onChange={(event) => { setPieces(event.target.value); setPiecesMissing(false) }} />
+          </> : null}
           <label htmlFor={`${id}-label`}>{T.label}</label><input id={`${id}-label`} value={labelCode} maxLength={64} onChange={(event) => setLabelCode(event.target.value)} />
           <label htmlFor={`${id}-heat`}>{T.heat}</label><input id={`${id}-heat`} value={heat} maxLength={64} onChange={(event) => setHeat(event.target.value)} />
           <label htmlFor={`${id}-coil`}>{T.coil}</label><input id={`${id}-coil`} value={coil} maxLength={64} onChange={(event) => setCoil(event.target.value)} />
         </div>
         {slices.length > 0 ? <p id={`${id}-slice-note`} className={styles.note}>
           {openSlices.length === 0 ? O.sliceNone : openSlices.length === 1 ? O.sliceSingle : O.sliceChoose}</p> : null}
+        {countsPieces ? <p id={`${id}-pieces-note`} className={styles.note}>{T.countedPiecesNote}</p> : null}
+        {piecesMissing ? <p role="alert">{T.countedPiecesRequired}</p> : null}
         {sliceMissing ? <p role="alert">{O.sliceRequired}</p> : null}
         {invalid ? <p role="alert">{T.invalid}</p> : null}
         <Button type="submit" variant="primary" disabled={!locations.some((location) => location.locationId === locationId)}>{T.save}</Button>

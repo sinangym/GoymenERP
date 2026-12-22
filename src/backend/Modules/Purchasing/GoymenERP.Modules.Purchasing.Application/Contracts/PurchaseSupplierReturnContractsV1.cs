@@ -101,6 +101,12 @@ public static class PurchaseSupplierReturnCodesV1
     /// </summary>
     public const string PieceCountRequired = "purchasing_supplier_return_piece_count_required";
 
+    /// <summary>
+    /// KIM-D128 422: the receipt's own label of a kilogram line was received with pieces; this return path cannot carry them yet, so
+    /// nothing leaves the stock (the pieces would otherwise stay behind on the label).
+    /// </summary>
+    public const string KilogramLinePiecesUnsupported = "purchasing_supplier_return_kilogram_line_pieces_unsupported";
+
     /// <summary>The return flow is not wired (no store, no transaction host); 503, nothing recorded.</summary>
     public const string Unavailable = "purchasing_supplier_return_unavailable";
 

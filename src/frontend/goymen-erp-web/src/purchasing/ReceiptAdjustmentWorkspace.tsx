@@ -4,13 +4,14 @@ import type { PurchaseOrderDetail } from './contract'
 import { isPurchasingVersion } from './contract'
 import { fetchGoodsReceiptOptions, fetchGoodsReceipts } from './goodsReceiptApi'
 import { receiptQuantityInput, type GoodsReceipt } from './goodsReceiptContract'
+import { pieceCountInput } from './goodsReceiptBatchContract'
 import { fetchSupplierReturns } from './supplierReturnApi'
 import type { SupplierReturn } from './supplierReturnContract'
 import { createSupplierReturn, decideSupplierReturn, reverseReceipt, type AdjustmentOutcome } from './receiptAdjustmentApi'
 import type { ReceiptReversalRequest, ReceiptReversalResponse, SupplierReturnDecision, SupplierReturnRequest, SupplierReturnResponse } from './receiptAdjustmentContract'
 import { useReceiptAdjustmentAttempt } from './useReceiptAdjustmentAttempt'
 import { receiptIdentity } from './goodsReceiptAttempt'
-import { RECEIPT_ADJUSTMENT_TEXT as T } from './receiptAdjustmentText'
+import { RECEIPT_ADJUSTMENT_PIECE_PROBLEM_TEXT, RECEIPT_ADJUSTMENT_TEXT as T } from './receiptAdjustmentText'
 import { useAuthBoundary } from '../shell/useAuthBoundary'
 import { classifyOutcome } from '../shell/uiState'
 import { StateBlock } from '../shell/StateBlock'
@@ -84,6 +85,7 @@ function ReceiptOperation(props: Props & { readonly receipt: GoodsReceipt }) {
   const [reason, setReason] = useState(''), [cost, setCost] = useState(''), [replacement, setReplacement] = useState(false)
   const [nextQuantity, setNextQuantity] = useState(''), [nextKg, setNextKg] = useState(''), [label, setLabel] = useState('')
   const [location, setLocation] = useState(receipt.locationId), [invalid, setInvalid] = useState(false)
+  const [pieces, setPieces] = useState(''), [nextPieces, setNextPieces] = useState(''), [invalidPieces, setInvalidPieces] = useState(false)
   const [costAllocation, setCostAllocation] = useState<SupplierReturnCostAllocation | null>(null)
   const line = detail.lines.find((candidate) => candidate.lineId === receipt.purchaseOrderLineId)
   const options = useQuery({ queryKey: [props.binding, 'receipt-correction-locations', receipt.acceptanceId, detail.order.version],
@@ -93,13 +95,17 @@ function ReceiptOperation(props: Props & { readonly receipt: GoodsReceipt }) {
       return result
     } })
   const locations = options.data?.type === 'ok-single' ? options.data.data.locations : []
+  // KIM-D128: the label was received with a count, so its pieces leave with its kilograms; the new receipt follows the product card.
+  const tracked = receipt.pieceCount !== undefined
+  const countsNext = options.data?.type === 'ok-single' && options.data.data.pieceCountRequired === true
+  const returnUnsupported = mode === 'return' && tracked
   const attempt = useReceiptAdjustmentAttempt<Operation, Answer>(JSON.stringify([props.attemptBinding, 'receipt-adjustment', detail.order.id, receipt.acceptanceId]),
     props.binding, (payload, key) => payload.mode === 'return'
       ? createSupplierReturn(detail.order.companyId, detail.order.id, payload.request, key)
       : reverseReceipt(detail.order.companyId, detail.order.id, receipt.acceptanceId, payload.request, key), props.onSettled)
   function submit(event: React.FormEvent) {
     event.preventDefault()
-    if (attempt.locked || (mode === 'return' ? !props.canReturn : !props.canAdjust)) return
+    if (attempt.locked || returnUnsupported || (mode === 'return' ? !props.canReturn : !props.canAdjust)) return
     const undo = receiptQuantityInput(quantity), measured = receiptQuantityInput(kg)
     const newQuantity = receiptQuantityInput(nextQuantity), newKg = receiptQuantityInput(nextKg)
     const manualCost = cost.trim() === '' ? null : costInput(cost)
@@ -108,6 +114,10 @@ function ReceiptOperation(props: Props & { readonly receipt: GoodsReceipt }) {
       || mode === 'correction' && (newQuantity === null || newKg === null || label.trim() === '' || label.trim().length > 64
         || location !== receipt.locationId && !locations.some((item) => item.locationId === location))) { setInvalid(true); return }
     setInvalid(false)
+    const undoPieces = tracked && mode !== 'return' ? pieceCountInput(pieces) : null
+    const newPieces = countsNext && mode === 'correction' ? pieceCountInput(nextPieces) : null
+    if (tracked && mode !== 'return' && undoPieces === null || countsNext && mode === 'correction' && newPieces === null) { setInvalidPieces(true); return }
+    setInvalidPieces(false)
     const at = new Date().toISOString()
     if (mode === 'return') {
       attempt.submit({ mode, request: { returnId: receiptIdentity(), returnLineId: receiptIdentity(), goodsAcceptanceId: receipt.acceptanceId,
@@ -117,16 +127,17 @@ function ReceiptOperation(props: Props & { readonly receipt: GoodsReceipt }) {
     } else {
       attempt.submit({ mode, request: { expectedPurchaseOrderVersion: detail.order.version, adjustmentId: receiptIdentity(),
         reversalLineId: receiptIdentity(), inventoryMovementId: receiptIdentity(), undoQuantity: undo, measuredUndoQuantityKg: measured,
+        ...(undoPieces === null ? {} : { pieceCount: Number(undoPieces) }),
         sourceBlock: block, reason: reason.trim(), occurredAtUtc: at, replacementReceipt: mode === 'correction' ? {
           expectedPurchaseOrderVersion: detail.order.version, expectedProductVersion: receipt.productVersion,
           acceptanceId: receiptIdentity(), acceptedQuantity: newQuantity!, measuredQuantityKg: newKg!, locationId: location,
           lotId: receiptIdentity(), labelId: receiptIdentity(), labelCode: label.trim(), heatNumber: null, coilNumber: null,
-          movementId: receiptIdentity(), occurredAtUtc: at } : null } })
+          movementId: receiptIdentity(), occurredAtUtc: at, ...(newPieces === null ? {} : { pieceCount: Number(newPieces) }) } : null } })
     }
   }
   return <article className={styles.actionCard} aria-labelledby={`${id}-heading`}>
     <h4 id={`${id}-heading`}>{receipt.labelCode}</h4>
-    <p>{T.originalQuantity}: {receipt.acceptedQuantity}; {T.originalKg}: {receipt.measuredQuantityKg}</p>
+    <p>{T.originalQuantity}: {receipt.acceptedQuantity}; {T.originalKg}: {receipt.measuredQuantityKg}{tracked ? `; ${T.originalPieces}: ${receipt.pieceCount}` : ''}</p>
     <AttemptFeedback attempt={attempt} />
     {attempt.snapshot !== null ? <PendingOperationSummary operation={attempt.snapshot.payload as Operation} /> : null}
     {attempt.outcome?.type === 'applied' ? <AdjustmentResult answer={attempt.outcome.response} /> : null}
@@ -138,6 +149,7 @@ function ReceiptOperation(props: Props & { readonly receipt: GoodsReceipt }) {
         </select>
         <label htmlFor={`${id}-quantity`}>{T.purchaseQuantity}</label><input id={`${id}-quantity`} inputMode="decimal" value={quantity} onChange={(e) => setQuantity(e.target.value)} />
         <label htmlFor={`${id}-kg`}>{T.measuredKg}</label><input id={`${id}-kg`} inputMode="decimal" value={kg} onChange={(e) => setKg(e.target.value)} />
+        {tracked && mode !== 'return' ? <><label htmlFor={`${id}-pieces`}>{T.undoPieces}</label><input id={`${id}-pieces`} inputMode="numeric" value={pieces} onChange={(e) => setPieces(e.target.value)} /></> : null}
         <label htmlFor={`${id}-block`}>{T.block}</label><select id={`${id}-block`} value={block} onChange={(e) => setBlock(e.target.value as typeof block)}>
           <option value="Free">{T.free}</option><option value="Blocked">{T.blocked}</option></select>
         <label htmlFor={`${id}-reason`}>{T.reason}</label><textarea id={`${id}-reason`} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />
@@ -148,6 +160,7 @@ function ReceiptOperation(props: Props & { readonly receipt: GoodsReceipt }) {
         {mode === 'correction' ? <>
           <label htmlFor={`${id}-next-quantity`}>{T.newQuantity}</label><input id={`${id}-next-quantity`} inputMode="decimal" value={nextQuantity} onChange={(e) => setNextQuantity(e.target.value)} />
           <label htmlFor={`${id}-next-kg`}>{T.newKg}</label><input id={`${id}-next-kg`} inputMode="decimal" value={nextKg} onChange={(e) => setNextKg(e.target.value)} />
+          {countsNext ? <><label htmlFor={`${id}-next-pieces`}>{T.newPieces}</label><input id={`${id}-next-pieces`} inputMode="numeric" value={nextPieces} onChange={(e) => setNextPieces(e.target.value)} /></> : null}
           <label htmlFor={`${id}-label`}>{T.newLabel}</label><input id={`${id}-label`} maxLength={64} value={label} onChange={(e) => setLabel(e.target.value)} />
           <label htmlFor={`${id}-location`}>{T.newLocation}</label><select id={`${id}-location`} value={location} onChange={(e) => setLocation(e.target.value)}>
             {!locations.some((item) => item.locationId === receipt.locationId) ? <option value={receipt.locationId}>{T.originalLocation}</option> : null}
@@ -158,7 +171,9 @@ function ReceiptOperation(props: Props & { readonly receipt: GoodsReceipt }) {
       {mode === 'return' ? <SupplierReturnSourceAllocation companyId={detail.order.companyId} orderId={detail.order.id}
         acceptanceId={receipt.acceptanceId} labelId={receipt.labelId} binding={props.binding} onChange={setCostAllocation} /> : null}
       {mode === 'return' ? <p>{T.definitive}</p> : null}
-      {invalid ? <p role="alert">{T.invalid}</p> : null}<Button type="submit">{T.save}</Button>
+      {returnUnsupported ? <p role="alert">{RECEIPT_ADJUSTMENT_PIECE_PROBLEM_TEXT.purchasing_supplier_return_kilogram_line_pieces_unsupported}</p> : null}
+      {invalidPieces ? <p role="alert">{T.invalidPieces}</p> : null}
+      {invalid ? <p role="alert">{T.invalid}</p> : null}<Button type="submit" disabled={returnUnsupported}>{T.save}</Button>
     </fieldset></form>
   </article>
 }
@@ -203,6 +218,8 @@ function AttemptFeedback<TAnswer>({ attempt }: { readonly attempt: { readonly se
     {result?.type === 'failed' && result.code === 'purchasing_supplier_return_cost_allocation_required' ? <p role="alert">{T.sourceAllocationRequired}</p> : null}
     {result?.type === 'failed' && result.code === 'purchasing_supplier_return_cost_allocation_stale' ? <p role="alert">{T.sourceAllocationStale}</p> : null}
     {result?.type === 'failed' && result.code === 'purchasing_supplier_return_cost_allocation_exceeds_source' ? <p role="alert">{T.sourceAllocationExceeds}</p> : null}
+    {result?.type === 'failed' && result.code !== null && Object.hasOwn(RECEIPT_ADJUSTMENT_PIECE_PROBLEM_TEXT, result.code)
+      ? <p role="alert">{RECEIPT_ADJUSTMENT_PIECE_PROBLEM_TEXT[result.code]}</p> : null}
     {result?.type === 'failed' && result.detail !== undefined ? <p role="alert">{result.detail}</p> : null}
     {result?.type === 'unknown' ? <StateBlock subject={T.heading} state={classifyOutcome(result.reason === 'service-unavailable'
       ? { type: 'http', status: result.status ?? 503, body: null } : { type: result.reason })} /> : null}
@@ -223,9 +240,11 @@ function PendingOperationSummary({ operation }: { readonly operation: Operation 
   const kg = operation.mode === 'return' ? operation.request.quantityKg : operation.request.measuredUndoQuantityKg
   return <><p>{operation.mode === 'return' ? T.supplierReturn : operation.mode === 'correction' ? T.correction : T.undo};
     {' '}{T.purchaseQuantity}: {quantity}; {T.measuredKg}: {kg}
+    {operation.mode !== 'return' && operation.request.pieceCount !== undefined ? <>; {T.undoPieces}: {operation.request.pieceCount}</> : null}
     {operation.mode === 'correction' && operation.request.replacementReceipt != null
       ? <>; {T.newLabel}: {operation.request.replacementReceipt.labelCode}; {T.newQuantity}: {operation.request.replacementReceipt.acceptedQuantity};
-          {' '}{T.newKg}: {operation.request.replacementReceipt.measuredQuantityKg}</> : null}
+          {' '}{T.newKg}: {operation.request.replacementReceipt.measuredQuantityKg}
+          {operation.request.replacementReceipt.pieceCount === undefined ? null : <>; {T.newPieces}: {operation.request.replacementReceipt.pieceCount}</>}</> : null}
   </p>{operation.mode === 'return' && operation.request.costAllocation !== undefined
     ? <SupplierReturnSourceSummary allocation={operation.request.costAllocation} /> : null}</>
 }

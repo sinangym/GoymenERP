@@ -1,3 +1,11 @@
+/** KIM-D128 (KLN-D119): the piece refusals of an undo, a correction and a supplier return in user words; nothing was recorded. */
+export const RECEIPT_ADJUSTMENT_PIECE_PROBLEM_TEXT: Readonly<Record<string, string>> = {
+  purchasing_receipt_adjustment_piece_count_required: 'Bu etiket adetle izleniyor ya da yeni kabulün ürün kartında adet birimi var; adet girilmeden işlem kaydedilmez.',
+  purchasing_receipt_adjustment_piece_count_not_expected: 'Ayrıca adet girilmez: etiket adetsiz alınmış, ürün kartında adet birimi yok ya da satır zaten adetle alınıyor. Adet alanını boş bırakın.',
+  purchasing_receipt_adjustment_piece_count_mismatch: 'Adet etiketle uyuşmuyor: tamamı geri alınıyorsa etiketteki bütün adet, bir kısmı geri alınıyorsa ondan az adet girilmelidir.',
+  purchasing_supplier_return_kilogram_line_pieces_unsupported: 'Bu etiket kilogramla alınmış ve adetle izleniyor. Böyle bir etiketin tedarikçiye iadesi henüz kaydedilemiyor; stok ve sipariş değişmedi. Kabul yanlışsa kabulü geri alın.',
+}
+
 export const RECEIPT_ADJUSTMENT_TEXT = {
   heading: 'Kabul düzeltme ve tedarikçiye iade', show: 'Kabul işlemlerini aç', hide: 'Kabul işlemlerini gizle',
   note: 'Asıl kabul kaydı korunur. Geri alınan alış miktarı ve ölçülmüş kg ayrı girilir; stok ve ayırma paylarını sunucu doğrular.',
@@ -10,6 +18,8 @@ export const RECEIPT_ADJUSTMENT_TEXT = {
   newQuantity: 'Yeni kabul miktarı (alış biriminde)', newKg: 'Yeni ölçülmüş kg', newLabel: 'Yeni etiket kodu',
   newLocation: 'Yeni kabul konumu', originalLocation: 'Asıl kabuldeki konum (güncel uygunluğu kayıtta doğrulanır)',
   original: 'Asıl kabul', originalQuantity: 'Kabul edilen miktar', originalKg: 'Ölçülmüş kg',
+  originalPieces: 'Sayılan adet', undoPieces: 'Etiketten çıkacak adet', newPieces: 'Yeni kabulde sayılan adet',
+  invalidPieces: 'Adedi tam ve pozitif sayı olarak girin; adet kilogramdan hesaplanmaz.',
   invalid: 'Miktarları, konumu ve gerekçeyi kontrol edin. Miktarlar pozitif ve en çok üç, birim maliyet en çok dört ondalık olmalıdır.',
   save: 'İşlemi kaydet', sending: 'İşlem gönderiliyor…', saved: 'İşlem kaydedildi.', replayed: 'Önceki işlemin sonucu alındı.',
   unknown: 'İşlemin sonucu henüz doğrulanamadı. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı işlemi yeniden gönderin. Böylece işlem iki kez kaydedilmez.',

@@ -4,10 +4,16 @@ using System.Text.Json;
 
 namespace GoymenERP.Modules.Purchasing.Application.Contracts;
 
-/// <summary>API-44 measured kg and original purchase-unit undo quantity are distinct facts; no receipt-tolerance ratio is inferred.</summary>
+/// <summary>
+/// API-44 measured kg and original purchase-unit undo quantity are distinct facts; no receipt-tolerance ratio is inferred.
+/// KIM-D128: <see cref="PieceCount"/> is the counted pieces leaving a kilogram line's label, needed when that label was received
+/// with pieces and refused when it was not; absent, the request hashes as before.
+/// </summary>
 public sealed record ReversePurchaseReceiptV1(string ExpectedPurchaseOrderVersion, Guid AdjustmentId, Guid ReversalLineId,
     Guid InventoryMovementId, string UndoQuantity, string MeasuredUndoQuantityKg, string SourceBlock, string Reason,
-    DateTimeOffset OccurredAtUtc, RecordPurchaseGoodsReceiptV1? ReplacementReceipt = null);
+    DateTimeOffset OccurredAtUtc, RecordPurchaseGoodsReceiptV1? ReplacementReceipt = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    int? PieceCount = null);
 
 public sealed record PurchaseReceiptReversalConversionV1(Guid ConversionId, Guid FutureAllocationId,
     string UndoneQuantity, string UndoneKg, string ReopenedQuantity, string OverflowReleasedQuantity, string UnheldQuantity);
@@ -81,7 +87,7 @@ public static class PurchaseReceiptReversalJsonV1
             || version < 1 || version.ToString(CultureInfo.InvariantCulture) != request.ExpectedPurchaseOrderVersion
             || request.AdjustmentId == Guid.Empty || request.ReversalLineId == Guid.Empty || request.InventoryMovementId == Guid.Empty
             || !Positive(request.UndoQuantity) || !Positive(request.MeasuredUndoQuantityKg)
-            || request.SourceBlock is not ("Free" or "Blocked") || string.IsNullOrWhiteSpace(request.Reason)
+            || request.PieceCount is < 1 || request.SourceBlock is not ("Free" or "Blocked") || string.IsNullOrWhiteSpace(request.Reason)
             || request.Reason.Length > 1000 || request.Reason != request.Reason.Trim()
             || request.OccurredAtUtc == default || request.OccurredAtUtc.Offset != TimeSpan.Zero) throw new JsonException();
         if (request.ReplacementReceipt is { } next)

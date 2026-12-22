@@ -143,7 +143,7 @@ function positive(value: unknown): value is string {
   return typeof value === 'string' && DECIMAL.test(value) && value !== '0'
 }
 
-/** A label of a piece batch carries its whole piece count above zero; a label of a kilogram batch carries none. */
+/** A label of a piece batch carries its whole piece count above zero; a kilogram batch's labels all carry one (KIM-D128) or none does. */
 function label(value: unknown, expectedLineNo: number, piece: boolean): boolean {
   const source = record(value)
   return source !== null && exact(source, piece ? [...LABEL_FIELDS, 'pieceCount'] : LABEL_FIELDS) && source.lineNo === expectedLineNo
@@ -200,8 +200,9 @@ export function decodeGoodsReceiptBatch(value: unknown, companyId: string, order
     return pieces === comparison.pieceCount ? source as unknown as GoodsReceiptBatch : null
   }
   if (source.varianceOutcome === 'WithinTolerance' && !source.varianceAcknowledged) return null
+  const counted = record(source.labels[0]) !== null && Object.hasOwn(source.labels[0] as object, 'pieceCount')
   for (let index = 0; index < source.labels.length; index++) {
-    if (!label(source.labels[index], index + 1, false)) return null
+    if (!label(source.labels[index], index + 1, counted)) return null
   }
   return source as unknown as GoodsReceiptBatch
 }
@@ -236,6 +237,8 @@ export interface GoodsReceiptBatchLabelInput {
   readonly heatNumber: string | null
   readonly coilNumber: string | null
   readonly acceptedQuantity?: string
+  /** KIM-D128: the label's counted pieces on a kilogram line whose card has the ADET unit; left out otherwise. */
+  readonly pieceCount?: number
 }
 
 export interface SubmitGoodsReceiptBatchRequest {
@@ -351,8 +354,7 @@ export interface GoodsReceiptBatchResponse {
 export function decodeGoodsReceiptBatchResponse(value: unknown, companyId: string, orderId: string, lineId: string,
   sent: SubmitGoodsReceiptBatchRequest, replayHeader: boolean): GoodsReceiptBatchResponse | null {
   const source = record(value)
-  if (source === null || !(exact(source, ['batch', 'isReplay', 'originalCorrelationId'])
-    || exact(source, ['batch', 'isReplay', 'originalCorrelationId', 'futureSupplyReleases']))
+  if (source === null || !exact(source, ['batch', 'isReplay', 'originalCorrelationId'], ['futureSupplyReleases', 'pieceKilograms'])
     || source.isReplay !== replayHeader || !nonBlank(source.originalCorrelationId)) return null
   const batch = decodeGoodsReceiptBatch(source.batch, companyId, orderId)
   const futureSupplyReleases = decodeFutureSupplyReleases(source.futureSupplyReleases)
@@ -361,12 +363,16 @@ export function decodeGoodsReceiptBatchResponse(value: unknown, companyId: strin
     || batch.labels.length !== sent.labels.length || !overdeliveryAnswersLink(batch.overdelivery, sent)) return null
   const pieceRequest = sent.labels.some((item) => item.acceptedQuantity !== undefined)
   if (pieceRequest !== (batch.pieceKilograms !== undefined)) return null
+  // KIM-D128: a kilogram line's own comparison, in the first answer only and only about a request that counted its pieces.
+  if (Object.hasOwn(source, 'pieceKilograms') && (pieceRequest || replayHeader || sent.labels.some((item) => item.pieceCount === undefined)
+    || decodePieceKilograms(source.pieceKilograms) === null)) return null
   for (let index = 0; index < sent.labels.length; index++) {
     const asked = sent.labels[index], answered = batch.labels[index]
     if (answered.acceptanceId.toLowerCase() !== asked.acceptanceId.toLowerCase() || answered.lotId.toLowerCase() !== asked.lotId.toLowerCase()
       || answered.labelId.toLowerCase() !== asked.labelId.toLowerCase() || answered.movementId.toLowerCase() !== asked.movementId.toLowerCase()
       || answered.measuredQuantityKg !== asked.measuredQuantityKg
-      || (answered.pieceCount === undefined ? asked.acceptedQuantity !== undefined : String(answered.pieceCount) !== asked.acceptedQuantity)) return null
+      || (answered.pieceCount === undefined ? asked.acceptedQuantity !== undefined || asked.pieceCount !== undefined
+        : String(answered.pieceCount) !== (asked.acceptedQuantity ?? String(asked.pieceCount)))) return null
   }
   return { batch, isReplay: replayHeader, originalCorrelationId: source.originalCorrelationId, futureSupplyReleases }
 }

@@ -13,6 +13,9 @@ export const GOODS_RECEIPT_TEXT = {
   location: 'Kabul lokasyonu',
   accepted: 'Kabul miktarı (sipariş birimi)',
   measured: 'Tartılan miktar (kg)',
+  countedPieces: 'Sayılan adet',
+  countedPiecesNote: 'Bu ürünün kartında adet birimi var. Malı sayıp adedi girin; adet kilogramdan hesaplanmaz. Fiyat ve fatura kilogramla kalır; adetle teorik kg arasındaki fark yalnız uyarıdır.',
+  countedPiecesRequired: 'Sayılan adedi tam ve pozitif sayı olarak girin. Mal kabul gönderilmedi.',
   label: 'Etiket kodu',
   heat: 'Döküm numarası (isteğe bağlı)',
   coil: 'Rulo numarası (isteğe bağlı)',
@@ -61,7 +64,7 @@ export const GOODS_RECEIPT_TEXT = {
     'owner-not-company': 'etiket şirketin mülkiyetinde ve elinde değil',
   },
   // AK-3b (BS-16/BS-17): a piece receipt's theoretical vs weighed kilograms, exactly as the server recorded them.
-  pieceHeading: 'Teorik ve tartılan kg karşılaştırması (adetli satır)',
+  pieceHeading: 'Teorik ve tartılan kg karşılaştırması (adede göre)',
   pieceCount: 'Kabul edilen adet',
   pieceKilogramsPerUnit: 'Teorik kg/adet',
   pieceTheoreticalKg: 'Teorik kg',
@@ -85,5 +88,7 @@ export const GOODS_RECEIPT_TEXT = {
 export const GOODS_RECEIPT_PROBLEM_TEXT: Readonly<Record<string, string>> = {
   ...RECEIPT_OVERDELIVERY_PROBLEM_TEXT,
   purchasing_receipt_piece_count_invalid: 'Adetli satırda kabul miktarı tam ve pozitif bir adet olmalıdır. Mal kabul kaydedilmedi.',
+  purchasing_receipt_piece_count_required: 'Bu ürünün kartında adet birimi var; sayılan adet girilmeden mal kabul kaydedilmez. Seçenekleri yenileyip adedi girin.',
+  purchasing_receipt_piece_count_not_expected: 'Bu satırda ayrıca adet girilmez: ürün kartında adet birimi yok ya da satır zaten adetle alınıyor. Mal kabul kaydedilmedi.',
   purchasing_receipt_theoretical_kilograms_missing: 'Adetli satırda kayıtlı teorik kg/adet yok; mal kabul kaydedilemedi. Sipariş satırının kg/adet kaynağı tamamlanmalıdır.',
 }

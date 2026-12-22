@@ -65,7 +65,8 @@ public sealed partial class PurchasingService(
     IPurchaseTheoreticalKilogramsPerUnitPortV1? theoreticalKilograms = null,
     IPurchaseSupplierReturnLineageReadPortV1? returnLineage = null,
     IPurchaseServiceOrderApprovalPreparationV1? serviceApprovalPreparation = null,
-    ISettingsGoodsReceiptOverdeliveryPolicyProviderV1? overdeliveryPolicies = null) : IPurchasingService, IPurchasingOrderRecordReadSourceV1,
+    ISettingsGoodsReceiptOverdeliveryPolicyProviderV1? overdeliveryPolicies = null,
+    IPurchaseProductPieceUnitPortV1? productPieceUnits = null) : IPurchasingService, IPurchasingOrderRecordReadSourceV1,
     IPurchaseGoodsReceiptServiceV1, IPurchaseGoodsReceiptQuantityComparisonServiceV1, IPurchaseGoodsReceiptBatchServiceV1,
     IPurchaseSupplierReturnServiceV1, IPurchaseReceiptReversalServiceV1, IPurchaseReceiptReversalBatchServiceV1
 {

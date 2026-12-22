@@ -80,7 +80,9 @@ describe('AK-3b piece bulk receipt decoder', () => {
     ['a fractional piece count', pieceBatch({ labels: [label(1, { pieceCount: 19.5 }), label(2, { pieceCount: 20.5 })] })],
     ['a text piece count', pieceBatch({ labels: [label(1, { pieceCount: '20' }), label(2)] })],
     ['a zero piece count', pieceBatch({ labels: [label(1, { pieceCount: 0 }), label(2, { pieceCount: 40 })] })],
-    ['a kilogram batch whose label carries a piece count', { ...kgBatch(), labels: [label(1), label(2)] }],
+    // KIM-D128: a kilogram batch may carry counted pieces, but on every label or on none.
+    ['a kilogram batch with a count on only one label', { ...kgBatch(), labels: [label(1), (({ pieceCount: _p, ...item }) => item)(label(2))] }],
+    ['a kilogram batch with a zero count', { ...kgBatch(), labels: [label(1, { pieceCount: 0 }), label(2)] }],
   ])('refuses %s as a whole', (_, value) => {
     expect(decodeGoodsReceiptBatch(value, COMPANY, ORDER)).toBeNull()
   })

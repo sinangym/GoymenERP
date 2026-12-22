@@ -72,6 +72,9 @@ public sealed partial class PurchasingService
         // AK-3b (KLN-D119): a piece line takes pieces + weighed kg on every label, under the single receipt's rules and codes
         // (whole pieces 400, a line without its recorded kg per piece 409); a kilogram line takes no piece count.
         PieceReceiptFacts[]? pieceLabels = null;
+        // KIM-D128: on a kilogram line the card decides whether every label also names its counted pieces; a piece line's count is
+        // its accepted quantity.
+        var countRequired = !pieceLine && await PieceCountRequiredAsync(scope, permission, line.ProductId, cancellationToken);
         if (pieceLine)
         {
             _ = PieceReceiptFacts.KilogramsPerUnitOf(stored.Order, line);
@@ -85,6 +88,9 @@ public sealed partial class PurchasingService
             throw new PurchasingServiceException(400, PurchaseAcceptanceParticipantCodes.MeasuredKilogramsMismatch,
                 [.. stray.Select(item => new PurchasingFieldError($"labels[{item.index}].acceptedQuantity", PurchaseAcceptanceParticipantCodes.MeasuredKilogramsMismatch))]);
         }
+
+        if (PieceCountRefusal(countRequired, [.. request.Labels.Select((label, index) => (label.PieceCount, $"labels[{index}].pieceCount"))])
+            is { } countRefusal) throw countRefusal;
 
         var policy = await ReadReceiptPolicyAsync(scope, permission, cancellationToken);
         RequireDistinctIdentities(request.Labels);
@@ -100,7 +106,7 @@ public sealed partial class PurchasingService
         decimal? kilogramsPerUnit = pieceLabels?[0].KilogramsPerUnit;
         var expected = kilogramsPerUnit is { } perUnit ? PurchasePieceKilograms.TheoreticalKilograms(acceptedPieces!.Value, perUnit) : judgement.ExpectedQuantity;
         var labels = await ResolveLabelCodesAsync(scope, permission, batches, request.Labels, quantities, policy, cancellationToken);
-        if (pieceLabels is not null) labels = [.. labels.Select((label, index) => label with { PieceCount = pieceLabels[index].PieceCount })];
+        labels = [.. labels.Select((label, index) => label with { PieceCount = pieceLabels?[index].PieceCount ?? request.Labels[index].PieceCount })];
         if (await GuardedAsync(scope, permission, () => batches.BatchIdExistsAsync(request.BatchId, cancellationToken), cancellationToken))
         {
             throw new PurchasingServiceException(409, PurchaseGoodsReceiptBatchCodesV1.BatchIdTaken, [new("batchId", PurchaseGoodsReceiptBatchCodesV1.BatchIdTaken)]);
@@ -125,6 +131,12 @@ public sealed partial class PurchasingService
             request.LocationId, request.OccurredAtUtc, status, expected, received, outcome, policy.KgTolerancePercent,
             request.VarianceAcknowledged, labels, kilogramsPerUnit) { Overdelivery = judgement };
 
+        // KIM-D128: the kilogram line's own warning for the person entering the receipt; it changes neither the status nor the record.
+        var countComparison = countRequired
+            ? await CompareCountedPiecesAsync(scope, permission, line.ProductId, stored.EffectiveOn, labels.Sum(label => (long)label.PieceCount!.Value),
+                received, cancellationToken)
+            : null;
+
         // KLN-D94/KLN-D110: the future supply allocations Inventory released while posting the labels (only a posting has any).
         IReadOnlyList<PurchaseReceiptFutureSupplyReleaseV1> releases = [];
         try
@@ -145,7 +157,7 @@ public sealed partial class PurchasingService
                 }, token => RequireStillAsync(scope, permission, token), cancellationToken);
             }
 
-            return new(BatchView(saved), IsReplay: false, envelope.CorrelationId) { FutureSupplyReleases = releases };
+            return new(BatchView(saved), IsReplay: false, envelope.CorrelationId) { FutureSupplyReleases = releases, PieceKilograms = countComparison };
         }
         catch (PurchaseAcceptanceParticipantException exception)
         {
@@ -464,9 +476,11 @@ public sealed partial class PurchasingService
             var label = batch.Labels[index];
             var field = $"labels[{index}]";
             var kg = PurchaseAcceptanceParticipantContractV1.FormatQuantity(label.MeasuredQuantityKg);
-            // AK-3b: a piece label is accepted in pieces and carries its weighed kg; a kilogram label's quantity is its kg.
-            var accepted = label.PieceCount is { } pieces ? pieces.ToString(CultureInfo.InvariantCulture) : kg;
-            if (batch.IsPieceBatch != (label.PieceCount is not null)) throw ReceiptSourceInvalid();
+            // AK-3b: a piece label is accepted in pieces and carries its weighed kg; a kilogram label's quantity is its kg, and its
+            // counted pieces (KIM-D128) only travel to the stock label.
+            if (batch.IsPieceBatch && label.PieceCount is null) throw ReceiptSourceInvalid();
+            var acceptedQuantity = batch.IsPieceBatch ? label.PieceCount!.Value : label.MeasuredQuantityKg;
+            var accepted = batch.IsPieceBatch ? label.PieceCount!.Value.ToString(CultureInfo.InvariantCulture) : kg;
             var labelEnvelope = envelope with { IdempotencyKey = LabelIdempotencyKey(batch.BatchId, label.LineNo) };
             var receipt = await participants.EnlistLabelAsync(index, cancellationToken);
             try
@@ -482,7 +496,7 @@ public sealed partial class PurchasingService
                 var purchase = await GuardedAsync(scope, permission, () => receipt.StagePurchaseAsync(
                     new(scope.CompanyId, label.AcceptanceId, batch.PurchaseOrderId, batch.PurchaseOrderLineId, orderVersion,
                         source.ProductId, batch.ProductVersion, source.UnitId, accepted, batch.OccurredAtUtc,
-                        label.PieceCount is null ? null : kg)
+                        batch.IsPieceBatch ? kg : null)
                     {
                         SliceLink = batch.Overdelivery?.SliceLink,
                         Overdelivery = batch.Overdelivery,
@@ -527,9 +541,8 @@ public sealed partial class PurchasingService
                 }
 
                 orderVersion = purchase.PurchaseOrderVersion;
-                var quantity = label.PieceCount ?? label.MeasuredQuantityKg;
-                permittedExcess -= Math.Max(0m, quantity - lineRemaining);
-                lineRemaining = Math.Max(0m, lineRemaining - quantity);
+                permittedExcess -= Math.Max(0m, acceptedQuantity - lineRemaining);
+                lineRemaining = Math.Max(0m, lineRemaining - acceptedQuantity);
             }
             catch (PurchaseAcceptanceParticipantException exception)
             {

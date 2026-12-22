@@ -271,10 +271,12 @@ public sealed class PurchaseAcceptanceParticipant : IPurchaseAcceptanceParticipa
                 "Adetli satırın kabulü tartılan kg ister; kg satırı ayrıca tartılan kg almaz.");
         }
 
-        // AK-3b: the recorded comparison must describe THIS acceptance (same pieces and weighed kg); a kilogram line carries none.
-        if (request.PieceKilograms is { } comparison && (validated.MeasuredQuantityKg is not { } weighedKg
-                || comparison.PieceCount != validated.AcceptedQuantity
-                || !string.Equals(comparison.MeasuredQuantityKg, PurchaseAcceptanceParticipantContractV1.FormatQuantity(weighedKg), StringComparison.Ordinal)
+        // AK-3b: the recorded comparison must describe THIS acceptance (same pieces and weighed kg). KIM-D128: a kilogram line's
+        // acceptance holds no pieces, so its comparison only has to be a whole one; the service matches it with the stock request.
+        if (request.PieceKilograms is { } comparison && ((validated.MeasuredQuantityKg is { } weighedKg
+                    ? comparison.PieceCount != validated.AcceptedQuantity
+                        || !string.Equals(comparison.MeasuredQuantityKg, PurchaseAcceptanceParticipantContractV1.FormatQuantity(weighedKg), StringComparison.Ordinal)
+                    : line.Quantity.Unit != QuantityUnit.Kilogram || comparison.PieceCount < 1 || string.IsNullOrWhiteSpace(comparison.MeasuredQuantityKg))
                 || string.IsNullOrWhiteSpace(comparison.KilogramsPerUnit) || string.IsNullOrWhiteSpace(comparison.TheoreticalQuantityKg)
                 || string.IsNullOrWhiteSpace(comparison.DifferenceKg) || string.IsNullOrWhiteSpace(comparison.VarianceOutcome)))
         {

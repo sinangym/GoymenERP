@@ -506,6 +506,13 @@ public sealed partial class PurchasingServiceTests
         }
     }
 
+    private sealed class FixedPieceUnits(PurchaseProductPieceUnitAnswerV1 answer) : IPurchaseProductPieceUnitPortV1
+    {
+        public PurchaseProductPieceUnitAnswerV1 Answer { get; set; } = answer;
+
+        public Task<PurchaseProductPieceUnitAnswerV1> ReadAsync(Guid productId, CancellationToken cancellationToken = default) => Task.FromResult(Answer);
+    }
+
     private sealed class World
     {
         public MutableCompanyContext Company { get; } = new();
@@ -535,6 +542,9 @@ public sealed partial class PurchasingServiceTests
         /// <summary>AK-3 (SAT-D437): the Product theoretical kg/piece port the service is composed with (null: not composed).</summary>
         public IPurchaseTheoreticalKilogramsPerUnitPortV1? TheoreticalKilograms { get; set; }
 
+        /// <summary>KIM-D128: whether the product card has the ADET unit (null: not composed, a kilogram delivery is 503).</summary>
+        public IPurchaseProductPieceUnitPortV1? ProductPieceUnits { get; set; } = new FixedPieceUnits(PurchaseProductPieceUnitAnswerV1.NotOnCard);
+
         /// <summary>KLN-D45: the Ayarlar receipt policy the service is composed with (null: not composed, every tolerance NotSet).</summary>
         public IPurchaseGoodsReceiptPolicyReadPortV1? ReceiptPolicy { get; set; }
 
@@ -561,7 +571,7 @@ public sealed partial class PurchasingServiceTests
                 receiptReversalBatches: reversalBatches, returnCostSources: returnSources, theoreticalKilograms: TheoreticalKilograms,
                 receiptPolicy: ReceiptPolicy, returnLineage: returnLineage, returnPolicy: returnPolicy, returnTransactions: returnExits,
                 batchStore: BatchStore, batchTransactions: BatchTransactions,
-                overdeliveryPolicies: OverdeliveryPolicies);
+                overdeliveryPolicies: OverdeliveryPolicies, productPieceUnits: ProductPieceUnits);
         }
 
         /// <summary>Runs one call as the synthetic approver (not the request's preparer or submitter) and switches back.</summary>

@@ -200,7 +200,9 @@ public static class PurchasingModuleExtensions
         serviceProvider.GetService<IPurchaseSupplierReturnLineageReadPortV1>(),
         serviceProvider.GetRequiredService<IPurchaseServiceOrderApprovalPreparationV1>(),
         // AG-177 (ALS-D114): the existing Settings overdelivery thresholds; unwired, a kilogram delivery is 503.
-        serviceProvider.GetService<ISettingsGoodsReceiptOverdeliveryPolicyProviderV1>());
+        serviceProvider.GetService<ISettingsGoodsReceiptOverdeliveryPolicyProviderV1>(),
+        // AG-020 / KIM-D128: the host's product-card read "is ADET a unit of this card"; unwired, a kilogram delivery is 503.
+        serviceProvider.GetService<IPurchaseProductPieceUnitPortV1>());
 
     /// <summary>Applies Purchasing's migrations. Its foreign keys need Organization's tables first.</summary>
     public static async Task InitializePurchasingModuleAsync(this IServiceProvider services, CancellationToken cancellationToken = default)

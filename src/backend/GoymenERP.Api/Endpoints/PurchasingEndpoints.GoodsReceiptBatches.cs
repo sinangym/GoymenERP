@@ -43,6 +43,7 @@ public static partial class PurchasingEndpoints
             .ProducesErpBadRequest("validation_failed", PurchasingProblemCodesV1.CommandMetadataInvalid,
                 InventoryGoodsReceiptCodesV1.InvalidRequest, InventoryGoodsReceiptCodesV1.InvalidVersion,
                 InventoryGoodsReceiptCodesV1.InvalidQuantity, PurchaseGoodsReceiptCodesV1.PieceCountInvalid,
+                PurchaseGoodsReceiptCodesV1.PieceCountRequired, PurchaseGoodsReceiptCodesV1.PieceCountNotExpected,
                 PurchaseAcceptanceParticipantCodes.MeasuredKilogramsMismatch)
             .AllowsEmptyErpBadRequestBody()
             .ProducesErpUnsupportedMediaType()

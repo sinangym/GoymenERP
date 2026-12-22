@@ -37,8 +37,10 @@ internal sealed partial class PurchaseReceiptReversalHost
                 || request.MovementId != next.MovementId || request.QuantityKg != next.MeasuredQuantityKg
                 || request.LocationId != next.LocationId || request.HeatNumber != next.HeatNumber || request.CoilNumber != next.CoilNumber
                 || request.OccurredAtUtc != next.OccurredAtUtc
-                // AK-3 (KLN-D119): a stored piece replacement replays the same whole pieces it was received with.
-                || request.PieceCount is { } storedPieces
+                // AK-3 (KLN-D119): a stored piece replacement replays the same whole pieces it was received with; KIM-D128: on a
+                // kilogram line they are the entered count.
+                || next.PieceCount is not null && request.PieceCount != next.PieceCount
+                || next.PieceCount is null && request.PieceCount is { } storedPieces
                     && storedPieces.ToString(System.Globalization.CultureInfo.InvariantCulture) != next.AcceptedQuantity) throw Unavailable();
         }
         else
@@ -60,8 +62,8 @@ internal sealed partial class PurchaseReceiptReversalHost
                     Enum.Parse<BlockState>(PurchaseGoodsReceiptApiV1.InitialBlock), next.MovementId, next.MeasuredQuantityKg, next.OccurredAtUtc)
                 {
                     // AK-3 / AK-8b (KLN-D119): the replacement receipt of a piece purchase line enters the new label with its whole
-                    // pieces, exactly as a new receipt does; a kilogram line sends none.
-                    PieceCount = ReplacementPieceCountOf(owner.UnitIsKilogram, next.AcceptedQuantity),
+                    // pieces, exactly as a new receipt does; a kilogram line's count follows the product card (KIM-D128).
+                    PieceCount = await ReplacementPiecesAsync(owner, next, freshAuthority, token),
                 };
             }
         }

@@ -15,7 +15,8 @@ export type OverdeliverySubmissionPhase =
 
 /**
  * AG-177: the delivery the single receipt refused, as a one-label bulk receipt — the same location, label and time, new
- * identities. A kilogram line is received by its weighed kg; a piece line also carries its piece count.
+ * identities. A kilogram line is received by its weighed kg, with its counted pieces when it has them (KIM-D128); a piece line
+ * also carries its piece count.
  */
 export function overdeliveryBatchRequest(refused: GoodsReceiptRequest, unit: Exclude<ReceiptLineUnitKind, 'Measure'>,
   varianceAcknowledged: boolean): SubmitGoodsReceiptBatchRequest {
@@ -25,7 +26,8 @@ export function overdeliveryBatchRequest(refused: GoodsReceiptRequest, unit: Exc
     labels: [{ acceptanceId: receiptIdentity(), lotId: receiptIdentity(), labelId: receiptIdentity(), movementId: receiptIdentity(),
       supplierLabelNumber: null, labelCode: refused.labelCode, measuredQuantityKg: refused.measuredQuantityKg,
       heatNumber: refused.heatNumber, coilNumber: refused.coilNumber,
-      ...(unit === 'Piece' ? { acceptedQuantity: refused.acceptedQuantity } : {}) }],
+      ...(unit === 'Piece' ? { acceptedQuantity: refused.acceptedQuantity } : {}),
+      ...(refused.pieceCount === undefined ? {} : { pieceCount: refused.pieceCount }) }],
     ...(refused.deliverySliceId === undefined ? {}
       : { deliverySliceId: refused.deliverySliceId, deliveryScheduleVersion: refused.deliveryScheduleVersion }),
   }
