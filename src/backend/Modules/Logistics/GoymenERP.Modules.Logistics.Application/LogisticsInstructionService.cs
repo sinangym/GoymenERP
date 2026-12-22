@@ -672,10 +672,8 @@ public sealed partial class LogisticsInstructionService(
                     throw new LogisticsInstructionServiceException(409, LogisticsProblemCodesV1.AccountState, [new("companyAccountId", "company_mismatch")]);
                 }
 
-                if (!account.PartyIsActive || !account.AccountIsActive)
-                {
-                    throw new LogisticsInstructionServiceException(409, LogisticsProblemCodesV1.AccountState, [new("companyAccountId", "passive_company_account")]);
-                }
+                // ALS-D99 (3): a passive or merged party's open documents still close. Every instruction line is an approved sales
+                // order line (read below), and Sales opens no order for a passive party, so this is not a new document.
 
                 return;
             case LogisticsPartyAccountOutcomeV1.NotFound:

@@ -175,7 +175,8 @@ public sealed partial class ManufacturingSqlServerRelationalAcceptanceTests
     private sealed class S3Customer(Guid party, Guid account) : ILogisticsPartyAccountPortV1
     {
         public Task<LogisticsPartyAccountAnswerV1> GetAuthorizedAsync(Guid partyId, Guid companyAccountId, CancellationToken token = default) =>
-            Task.FromResult(partyId == party && companyAccountId == account ? new LogisticsPartyAccountAnswerV1(LogisticsPartyAccountOutcomeV1.Found, new(party, account, CompanyA, true, true, "SENTETIK1", "SENTETIK1")) : new(LogisticsPartyAccountOutcomeV1.NotFound, null));
+            // ALS-D99 (3): made passive after the order was opened; its deliveries still close.
+            Task.FromResult(partyId == party && companyAccountId == account ? new LogisticsPartyAccountAnswerV1(LogisticsPartyAccountOutcomeV1.Found, new(party, account, CompanyA, false, false, "SENTETIK1", "SENTETIK1")) : new(LogisticsPartyAccountOutcomeV1.NotFound, null));
     }
     private sealed class S3Risk : ISalesShipmentRiskGateReadPortV1
     {

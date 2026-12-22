@@ -169,7 +169,6 @@ public sealed partial class LogisticsInstructionServiceTests
     }
 
     [Theory]
-    [InlineData("passive-account", 409, LogisticsProblemCodesV1.AccountState)]
     [InlineData("not-found", 409, LogisticsProblemCodesV1.AccountState)]
     [InlineData("other-company", 409, LogisticsProblemCodesV1.AccountState)]
     [InlineData("denied", 403, "forbidden")]
@@ -181,6 +180,18 @@ public sealed partial class LogisticsInstructionServiceTests
         var refusal = await Assert.ThrowsAsync<LogisticsInstructionServiceException>(() => world.Service().CreateInstructionAsync(Request(), Metadata("k-1")));
 
         Assert.Equal((status, code, 0, 0), (refusal.Status, refusal.Code, world.OrderLines.Calls, world.Settings.Calls));
+    }
+
+    [Fact]
+    public async Task A_passive_accounts_approved_order_line_still_gets_its_instruction()
+    {
+        // ALS-D99 (3): documents opened before the passivation still close.
+        var world = new World { Accounts = { Fault = "passive-account" } };
+
+        var created = await world.Service().CreateInstructionAsync(Request(), Metadata("k-passive"));
+
+        Assert.NotNull(created);
+        Assert.Single(world.Store.Envelopes);
     }
 
     [Theory]

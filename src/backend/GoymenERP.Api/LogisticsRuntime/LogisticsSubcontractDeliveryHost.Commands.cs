@@ -254,7 +254,7 @@ public sealed partial class LogisticsSubcontractDeliveryHost
         if (answer.Outcome == LogisticsPartyAccountOutcomeV1.Denied) throw Error(403, "forbidden");
         if (answer.Outcome != LogisticsPartyAccountOutcomeV1.Found || answer.Account is not { } account || account.CompanyId != scope.CompanyId
             || account.PartyId != partyId || account.CompanyAccountId != accountId) throw Error(503, Unavailable);
-        if (!account.AccountIsActive || !account.PartyIsActive) throw Error(409, SourceConflict);
+        // ALS-D99 (3): a delivery always serves an approved sales order, so a party made passive since still receives it.
     }
     private static bool SameBinding(LogisticsSubcontractSourceV1 original, LogisticsSubcontractSourceV1 current) =>
         original.CompanyId == current.CompanyId && original.CustomerPartyId == current.CustomerPartyId && original.CustomerAccountId == current.CustomerAccountId
