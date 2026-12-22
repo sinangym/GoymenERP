@@ -9,18 +9,21 @@ namespace GoymenERP.Sales.UnitTests;
 /// <summary>The additive <c>lines</c> and <c>drift</c> fields of the <c>sales.return-invoice.finalized.v1</c> payload.</summary>
 public sealed class SalesCustomerReturnFinalizedPayloadTests
 {
-    private static readonly string[] LineFields = ["lineNo", "vatPercent", "net", "vat", "withholding", "lineTotal", "drift",
+    private static readonly string[] LineFields = ["lineNo", "itemType", "buyerSituation", "vatPercent", "net", "vat", "withholding", "lineTotal", "drift",
         "functionalNet", "functionalVat", "functionalWithholding", "functionalLineTotal", "functionalDrift"];
 
     private static readonly Guid ReturnId = Guid.Parse("acacacac-acac-4cac-8cac-acacacacacac");
     private static readonly IReadOnlyDictionary<Guid, IReadOnlyList<SalesCustomerReturnPrior>> NoPriors =
         new Dictionary<Guid, IReadOnlyList<SalesCustomerReturnPrior>>();
 
-    private static JsonElement Payload(SalesInvoice invoice, params SalesCustomerReturnLineInput[] lines)
+    private static JsonElement Payload(SalesInvoice invoice, params SalesCustomerReturnLineInput[] lines) =>
+        Payload(invoice, true, lines);
+
+    private static JsonElement Payload(SalesInvoice invoice, bool original, params SalesCustomerReturnLineInput[] lines)
     {
         var item = SalesCustomerReturn.Create(ReturnId, Company, invoice, ShipmentOf(1), "IADE-SENTETIK-1", Day, lines, NoPriors,
             Preparer, Now);
-        using var document = JsonDocument.Parse(SalesStore.CustomerReturnFinalizedPayload(item));
+        using var document = JsonDocument.Parse(SalesStore.CustomerReturnFinalizedPayload(item, original ? invoice : null));
         return document.RootElement.Clone();
     }
 
@@ -59,6 +62,22 @@ public sealed class SalesCustomerReturnFinalizedPayloadTests
         {
             Assert.Equal(Number(root, name), lines.Sum(line => Number(line, name)));
         }
+    }
+
+    [Fact]
+    public void A_scrap_line_and_a_normal_line_of_one_return_keep_their_own_kind_from_the_original_invoice()
+    {
+        var invoice = TlInvoice(
+            new StoredLine(1m, 100.00m, 20.00m, 0m, NetUnitPrice: 100m, ItemType: "Scrap"),
+            new StoredLine(1m, 50.00m, 10.00m, 0m, NetUnitPrice: 50m, ShipmentId: ShipmentOf(1)));
+        SalesCustomerReturnLineInput[] returned = [new(LineId(1), 1m), new(LineId(2), 1m)];
+
+        var lines = Payload(invoice, returned).GetProperty("lines").EnumerateArray().ToArray();
+        var unknown = Payload(invoice, false, returned).GetProperty("lines").EnumerateArray().ToArray();
+
+        Assert.Equal(["Scrap", "Steel"], lines.Select(line => line.GetProperty("itemType").GetString()));
+        Assert.All(lines, line => Assert.Equal("Normal", line.GetProperty("buyerSituation").GetString()));
+        Assert.All(unknown, line => Assert.Equal(JsonValueKind.Null, line.GetProperty("itemType").ValueKind));
     }
 
     [Fact]
