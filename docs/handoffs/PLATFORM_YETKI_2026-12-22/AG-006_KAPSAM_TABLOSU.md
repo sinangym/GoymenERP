@@ -1,0 +1,531 @@
+# AG-006 — Kayıt kapsamı ve fiyat görme: uç tablosu ve tasarım önerisi (22 Aralık 2026)
+
+Durum: **öneri; kod yazılmadı.** Taban `7040b66cf6d22e2faa124efeea4e60d0d8696d9d`. Dayanak: ROL-D60, T6, T7, KLN-D150.
+
+## Tablo nasıl çıkarıldı
+
+- Uçlar ve fiyat alanları `contracts/openapi/goymen-erp-v1.json` içindeki 200 yanıtlarından betikle; uç dosyası `WithName` eşlemesiyle;
+  kayıt sahibi alanı ve izin, modül kodundan servis düzeyinde okunarak yazıldı. Hiçbir uç çalıştırılmadı.
+- "doğrulanmadı": uç başına kod okuması yapılmadı. "eşlenmedi": uç adı kaynakta sabitle verildiği için dosya otomatik bulunmadı.
+- `x + y` okuma izninde ikinci izin yalnız tutarın açılması için gerekli olabilir.
+- Ayarlar, kimlik, şirket kurulumu, yapay zekâ, denetim ve ürün tanım uçları (104 GET) ticari kayıt taşımadığı için tabloya alınmadı.
+
+## Bulgular
+
+1. "Kendi / tümü" kapsamı hiçbir listede yok: bugün okuma izni olan herkes şirketin bütün kayıtlarını görür.
+2. Satış ve satın almada fiyat gizleme büyük ölçüde sunucuda **var** (`sales.orders.price.read`, `purchasing.orders.price.read`).
+   Eksik olan, KLN-D150 sipariş listesi tutar sütunu ve alt toplamıdır. Yeni fiyat izni gerekmez.
+3. Finansın bir bölümünde ayrı tutar izni var; banka/masraf ödemesi, virman, kredi, limit ve teminatta tutar okuma izniyle birlikte gelir.
+4. Sorumlu temsilci alanı yalnız satış siparişinde var (`SalesOwnerUserId`). Satın alma siparişinde hazırlayan var, sorumlu yok. Caride ikisi de yok.
+5. Liste dışı sızma yolları da aynı süzgeci ister: PDF, Excel, raporlar, kontrol merkezi, onay kutusu, kayıt yorumları (`WorkCollaborationHostV1`),
+   lojistik iş listeleri, stok tahsisinde sipariş bağlantısı, yapay zekâ okuma araçları (kapalı) ve kayıt kimliğiyle çalışan komutlar.
+
+## Uç tablosu
+
+### Satış (69 GET ucu)
+
+| Uç | Tür | Uç dosyası | Kayıt sahibi | Fiyat/tutar alanı | Fiyat bugün | Okuma izni |
+|---|---|---|---|---|---|---|
+| `/sales/dispatches` | Liste | SalesEndpoints.Dispatches | üst sipariş (irsaliye Lojistik) | — | — | sales.drafts.read |
+| `/sales/invoice-candidates` | Detay | SalesEndpoints.Dispatches | üst sipariş | exchangeRate, rate | doğrulanmadı | sales.invoices.read |
+| `/sales/dispatches/{dispatchNoteId}/weighing-difference` | Detay | SalesEndpoints.Dispatches | üst sipariş (irsaliye Lojistik) | — | — | sales.drafts.read |
+| `/sales/control-center` | Liste | SalesEndpoints.ControlCenter | satırın siparişi/faturası | — | — | sales.invoices.read |
+| `/sales/reports/open-orders` | Liste | SalesEndpoints.Reports | satırın siparişi/teklifi | — | — | sales.reports.read |
+| `/sales/reports/lost-opportunities` | Liste | SalesEndpoints.Reports | satırın siparişi/teklifi | amount, amountScale, netAmount, priceUnitNotOrderUnitLineCount … | sunucuda gizleniyor | sales.reports.read |
+| `/sales/reports/price-variance` | Liste | SalesEndpoints.Reports | satırın siparişi/teklifi | differenceAmount, invoiceNetUnitPrice, orderNetUnitPrice, unitPriceDifference | izin yoksa değer/yanıt verilmiyor | sales.reports.read |
+| `/sales/tax-options` | Detay | SalesEndpoints.Tax | — | vatRates, vatRatesReason, vatRatesState | doğrulanmadı | doğrulanmadı |
+| `/sales/references/products` | Liste | SalesProductCandidateEndpoints | — | — | — | doğrulanmadı |
+| `/sales/quotes/{id}/pdf` | PDF | SalesQuotePdfEndpoints | Quotes.CreatedBy | — | dosyada fiyat izne bağlı | sales.quotes.read |
+| `/sales/references/accounts` | Liste | SalesEndpoints | — | — | — | doğrulanmadı |
+| `/sales/references/currency` | Detay | SalesEndpoints | — | — | — | doğrulanmadı |
+| `/sales/references/product` | Detay | SalesEndpoints | — | — | — | doğrulanmadı |
+| `/sales/references/contact-information` | Detay | SalesEndpoints | — | — | — | doğrulanmadı |
+| `/sales/references/account-default-currency` | Detay | SalesEndpoints | — | — | — | doğrulanmadı |
+| `/sales/references/currencies` | Detay | SalesEndpoints | — | — | — | doğrulanmadı |
+| `/sales/references/sales-owners` | Detay | SalesEndpoints | — | — | — | doğrulanmadı |
+| `/sales/drafts` | Liste | SalesEndpoints | Drafts.CreatedBy + SalesOwnerUserId (sorumlu) | — | — | sales.drafts.read |
+| `/sales/drafts/{id}` | Detay | SalesEndpoints | Drafts.CreatedBy + SalesOwnerUserId (sorumlu) | discountPercent, unitPrice | sunucuda gizleniyor | sales.drafts.read |
+| `/sales/drafts/{id}/revisions` | Liste | SalesEndpoints | Drafts.CreatedBy + SalesOwnerUserId (sorumlu) | discountPercent, unitPrice | sunucuda gizleniyor | sales.drafts.read |
+| `/sales/drafts/{id}/line-pricing` | Detay | SalesEndpoints | Drafts.CreatedBy + SalesOwnerUserId (sorumlu) | amount, costBasis, discountAmount, discountCheck … | sunucuda gizleniyor | sales.drafts.read |
+| `/sales/drafts/{id}/kilogram-prices` | Detay | SalesEndpoints | Drafts.CreatedBy + SalesOwnerUserId (sorumlu) | actualPrice, documentActualPrice, documentTheoreticalPrice, invoicedAmount … | izin yoksa değer/yanıt verilmiyor | sales.drafts.read |
+| `/sales/drafts/{id}/lines/{lineId}/margin-explanation` | Detay | SalesEndpoints | Drafts.CreatedBy + SalesOwnerUserId (sorumlu) | amount, margin | izin yoksa değer/yanıt verilmiyor | sales.drafts.read |
+| `/sales/drafts/{id}/lines/{lineId}/price-references` | Liste | SalesEndpoints | Drafts.CreatedBy + SalesOwnerUserId (sorumlu) | floorUnitPrice, unitPrice | izin yoksa değer/yanıt verilmiyor | sales.drafts.read |
+| `/sales/drafts/{id}/totals` | Detay | SalesEndpoints | Drafts.CreatedBy + SalesOwnerUserId (sorumlu) | amountOutOfRangeLineCount, amountScale, grossAmount, netAmount … | sunucuda gizleniyor | sales.drafts.read |
+| `/sales/drafts/{id}/subcontract-tax-options` | Detay | SalesEndpoints.SubcontractTax | Drafts.CreatedBy + SalesOwnerUserId (sorumlu) | vatRates, vatRatesReason, vatRatesState | doğrulanmadı | sales.drafts.read |
+| `/sales/drafts/{id}/tax` | Detay | SalesEndpoints.Tax | Drafts.CreatedBy + SalesOwnerUserId (sorumlu) | rateState | doğrulanmadı | sales.drafts.read |
+| `/sales/drafts/{id}/pdf` | PDF | eşlenmedi | Drafts.CreatedBy + SalesOwnerUserId (sorumlu) | — | dosyada fiyat izne bağlı | sales.drafts.read |
+| `/sales/drafts/{id}/contract-pdf` | PDF | eşlenmedi | Drafts.CreatedBy + SalesOwnerUserId (sorumlu) | — | dosyada fiyat izne bağlı | sales.drafts.read |
+| `/sales/drafts/{id}/signed-approvals` | Liste | SalesEndpoints.SignedApprovals | Drafts.CreatedBy + SalesOwnerUserId (sorumlu) | — | — | sales.drafts.read |
+| `/sales/drafts/{id}/header` | Detay | SalesEndpoints.HeaderRevision | Drafts.CreatedBy + SalesOwnerUserId (sorumlu) | — | — | sales.drafts.read |
+| `/sales/drafts/{id}/delivery-schedules` | Liste | SalesEndpoints | Drafts.CreatedBy + SalesOwnerUserId (sorumlu) | — | — | sales.drafts.read |
+| `/sales/drafts/{id}/delivery-progress` | Detay | SalesEndpoints | Drafts.CreatedBy + SalesOwnerUserId (sorumlu) | — | — | sales.drafts.read |
+| `/sales/drafts/{id}/loading-progress` | Detay | SalesEndpoints | Drafts.CreatedBy + SalesOwnerUserId (sorumlu) | — | — | sales.drafts.read |
+| `/sales/drafts/{id}/customer-returns` | Detay | SalesEndpoints | Drafts.CreatedBy + SalesOwnerUserId (sorumlu) | — | — | sales.drafts.read |
+| `/sales/drafts/{id}/status` | Detay | SalesEndpoints | Drafts.CreatedBy + SalesOwnerUserId (sorumlu) | priceBasisRevision | doğrulanmadı | sales.drafts.read |
+| `/sales/drafts/{id}/invoices` | Liste | SalesEndpoints.Invoices | Drafts.CreatedBy + SalesOwnerUserId (sorumlu) | — | — | sales.invoices.read + sales.drafts.read |
+| `/sales/drafts/{id}/risk-exceptions` | Liste | SalesEndpoints.RiskExceptions | Drafts.CreatedBy + SalesOwnerUserId (sorumlu) | — | — | sales.drafts.read |
+| `/sales/drafts/{id}/over-delivery-requests` | Liste | SalesEndpoints.ApprovalRequests | Drafts.CreatedBy + SalesOwnerUserId (sorumlu) | requestedTotal | doğrulanmadı | sales.drafts.read |
+| `/sales/drafts/{id}/risk-check` | Detay | SalesEndpoints | Drafts.CreatedBy + SalesOwnerUserId (sorumlu) | amount, amounts, creditLimit, inLimitCurrency … | sunucuda gizleniyor | sales.drafts.read |
+| `/sales/drafts/{id}/risk-warnings` | Detay | SalesEndpoints | Drafts.CreatedBy + SalesOwnerUserId (sorumlu) | — | — | sales.drafts.read |
+| `/sales/drafts/{id}/cancellation-impact` | Detay | SalesEndpoints | Drafts.CreatedBy + SalesOwnerUserId (sorumlu) | — | — | sales.drafts.read |
+| `/sales/drafts/{id}/cancellation` | Detay | SalesEndpoints | Drafts.CreatedBy + SalesOwnerUserId (sorumlu) | — | — | sales.drafts.read |
+| `/sales/drafts/{id}/force-close-impact` | Detay | SalesEndpoints | Drafts.CreatedBy + SalesOwnerUserId (sorumlu) | — | — | sales.drafts.read |
+| `/sales/drafts/{id}/force-close` | Detay | SalesEndpoints | Drafts.CreatedBy + SalesOwnerUserId (sorumlu) | — | — | sales.drafts.read |
+| `/sales/drafts/{id}/source-plan` | Detay | SalesEndpoints | Drafts.CreatedBy + SalesOwnerUserId (sorumlu) | — | — | sales.drafts.read |
+| `/sales/drafts/{id}/close` | Detay | SalesEndpoints.UserClosure | Drafts.CreatedBy + SalesOwnerUserId (sorumlu) | — | — | sales.drafts.read |
+| `/sales/drafts/{id}/remainder-changes` | Liste | SalesEndpoints | Drafts.CreatedBy + SalesOwnerUserId (sorumlu) | — | — | sales.drafts.read |
+| `/sales/requests` | Liste | SalesEndpoints.Requests | Requests.CreatedBy | — | — | sales.requests.read |
+| `/sales/requests/{id}` | Detay | SalesEndpoints.Requests | Requests.CreatedBy | — | — | sales.requests.read |
+| `/sales/quotes/{id}/expired-conversion-requests` | Liste | SalesEndpoints.ApprovalRequests | Quotes.CreatedBy | requestedTotal | doğrulanmadı | sales.quotes.read |
+| `/sales/quotes` | Liste | SalesEndpoints.Quotes | Quotes.CreatedBy | — | — | sales.quotes.read |
+| `/sales/quotes/loss-reasons` | Detay | SalesEndpoints.Quotes | Quotes.CreatedBy | — | — | sales.quotes.read |
+| `/sales/quotes/validity-suggestion` | Detay | SalesEndpoints.Quotes | Quotes.CreatedBy | — | — | sales.quotes.read |
+| `/sales/quotes/{id}` | Detay | SalesEndpoints.Quotes | Quotes.CreatedBy | discountPercent, unitPrice | sunucuda gizleniyor | sales.quotes.read |
+| `/sales/invoices` | Liste | SalesEndpoints.Invoices | Invoices.CreatedBy | functionalPayableAmount, payableAmount | sunucuda gizleniyor | sales.invoices.read |
+| `/sales/invoices/service-line-candidates` | Liste | SalesEndpoints.Invoices | üst sipariş | — | — | sales.invoices.read |
+| `/sales/invoices/export` | Excel | SalesEndpoints.Invoices | Invoices.CreatedBy | — | 403 (fiyat izni şart) | sales.invoices.export + sales.orders.price.read |
+| `/sales/invoices/{id}` | Detay | SalesEndpoints.Invoices | Invoices.CreatedBy | actualPrice, amount, amountScale, amounts … | sunucuda gizleniyor | sales.invoices.read |
+| `/sales/official-cancellations/candidates` | Liste | SalesEndpoints.OfficialCancellation | üst fatura | — | — | doğrulanmadı |
+| `/sales/invoices/{id}/official-cancellation` | Detay | eşlenmedi | Invoices.CreatedBy | — | — | sales.invoices.read |
+| `/sales/subcontract-service-invoices/{id}/official-cancellation` | Detay | eşlenmedi | CreatedBy | — | — | doğrulanmadı |
+| `/sales/subcontract-service-invoices/by-order/{salesOrderId}` | Liste | SalesEndpoints.SubcontractLifecycle | CreatedBy | — | — | doğrulanmadı |
+| `/sales/subcontract-service-invoices/{id}` | Detay | SalesEndpoints.SubcontractServiceInvoices | CreatedBy | amount, amountScale, amounts, exchangeRate … | sunucuda gizleniyor | doğrulanmadı |
+| `/sales/customer-returns` | Liste | SalesEndpoints.CustomerReturns | CreatedBy | lineTotalAmount | izin yoksa değer/yanıt verilmiyor | sales.returns.read + price.read |
+| `/sales/customer-returns/{id}` | Detay | SalesEndpoints.CustomerReturns | CreatedBy | amountScale, amounts, derivedPayableAmount, driftAmount … | sunucuda gizleniyor | sales.returns.read + price.read |
+| `/sales/customer-returns/{id}/installments` | Detay | SalesEndpoints.CustomerReturns | CreatedBy | advanceAmount, amount, appliedAmount, originalAmount … | izin yoksa değer/yanıt verilmiyor | sales.returns.read + price.read |
+| `/sales/contracts` | Liste | SalesEndpoints.Contracts | Contracts.CreatedBy | amount, discountApprovalRequired, discountLimitDefined, discountLimitPercent … | sunucuda gizleniyor | sales.contracts.read |
+| `/sales/contracts/{id}` | Detay | SalesEndpoints.Contracts | Contracts.CreatedBy | amount, discountApprovalRequired, discountLimitDefined, discountLimitPercent … | sunucuda gizleniyor | sales.contracts.read |
+
+### Satın alma (52 GET ucu)
+
+| Uç | Tür | Uç dosyası | Kayıt sahibi | Fiyat/tutar alanı | Fiyat bugün | Okuma izni |
+|---|---|---|---|---|---|---|
+| `/purchasing/orders/{id}/pdf` | PDF | PurchaseOrderPdfEndpoints | PurchaseOrders.CreatedBy + CurrentPreparedBy | — | dosyada fiyat izne bağlı | purchasing.orders.read |
+| `/purchasing/references/currencies` | Liste | PurchasingEndpoints | — | — | — | doğrulanmadı |
+| `/purchasing/goods-receipt-label-codes/availability` | Liste | PurchasingEndpoints.GoodsReceiptBatches | — | — | — | doğrulanmadı |
+| `/purchasing/goods-receipt-labels` | Liste | PurchasingEndpoints.GoodsReceiptBatches | — | — | — | doğrulanmadı |
+| `/purchasing/references/products` | Liste | eşlenmedi | — | — | — | doğrulanmadı |
+| `/purchasing/unordered-acceptances/product-candidates` | Liste | eşlenmedi | ActorId işlem satırında | — | — | doğrulanmadı |
+| `/purchasing/requests` | Liste | PurchasingEndpoints | CreatedBy + SubmittedBy | — | — | doğrulanmadı |
+| `/purchasing/requests/{id}` | Detay | PurchasingEndpoints | CreatedBy + SubmittedBy | — | — | doğrulanmadı |
+| `/purchasing/orders` | Liste | PurchasingEndpoints | PurchaseOrders.CreatedBy + CurrentPreparedBy | pricePending | doğrulanmadı | purchasing.orders.read |
+| `/purchasing/orders/{id}` | Detay | PurchasingEndpoints | PurchaseOrders.CreatedBy + CurrentPreparedBy | deferralAmount, discountAmount, discountPercent, invoicedAmount … | sunucuda gizleniyor | purchasing.orders.read |
+| `/purchasing/orders/{id}/totals` | Detay | PurchasingEndpoints | PurchaseOrders.CreatedBy + CurrentPreparedBy | grossAmount, netAmount, netUnitPrice, payableAmount … | sunucuda gizleniyor | purchasing.orders.read |
+| `/purchasing/orders/{id}/exchange-rate` | Detay | PurchasingEndpoints | PurchaseOrders.CreatedBy + CurrentPreparedBy | rate | doğrulanmadı | purchasing.orders.read |
+| `/purchasing/orders/{id}/cancel-impact` | Detay | PurchasingEndpoints | PurchaseOrders.CreatedBy + CurrentPreparedBy | — | — | purchasing.orders.read |
+| `/purchasing/orders/{id}/future-allocations` | Detay | PurchasingEndpoints | PurchaseOrders.CreatedBy + CurrentPreparedBy | — | — | purchasing.orders.read |
+| `/purchasing/orders/{id}/lines/{lineId}/schedule-history` | Detay | PurchasingEndpoints | PurchaseOrders.CreatedBy + CurrentPreparedBy | — | — | purchasing.orders.read |
+| `/purchasing/orders/{id}/lines/{lineId}/goods-receipt-options` | Detay | PurchasingEndpoints | PurchaseOrders.CreatedBy + CurrentPreparedBy | — | — | purchasing.orders.read |
+| `/purchasing/orders/{id}/goods-receipts/{acceptanceId}/quantity-comparison` | Detay | PurchasingEndpoints | PurchaseOrders.CreatedBy + CurrentPreparedBy | — | — | purchasing.orders.read |
+| `/purchasing/orders/{id}/goods-receipts/{acceptanceId}` | Detay | PurchasingEndpoints | PurchaseOrders.CreatedBy + CurrentPreparedBy | — | — | purchasing.orders.read |
+| `/purchasing/orders/{id}/goods-receipts` | Liste | PurchasingEndpoints | PurchaseOrders.CreatedBy + CurrentPreparedBy | — | — | purchasing.orders.read |
+| `/purchasing/orders/{id}/goods-receipt-batches/{batchId}` | Detay | PurchasingEndpoints.GoodsReceiptBatches | PurchaseOrders.CreatedBy + CurrentPreparedBy | — | — | purchasing.orders.read |
+| `/purchasing/orders/{id}/goods-receipt-batches` | Liste | PurchasingEndpoints.GoodsReceiptBatches | PurchaseOrders.CreatedBy + CurrentPreparedBy | — | — | purchasing.orders.read |
+| `/purchasing/orders/{id}/goods-receipts/{acceptanceId}/supplier-return-cost-sources` | Detay | PurchasingEndpoints.SupplierReturns | PurchaseOrders.CreatedBy + CurrentPreparedBy | — | — | purchasing.orders.read |
+| `/purchasing/orders/{id}/goods-receipts/{acceptanceId}/supplier-return-lineage-preview` | Detay | PurchasingEndpoints.SupplierReturns | PurchaseOrders.CreatedBy + CurrentPreparedBy | costSource | doğrulanmadı | purchasing.orders.read |
+| `/purchasing/orders/{id}/supplier-returns` | Liste | PurchasingEndpoints.SupplierReturns | RequestedBy; üst sipariş | costAllocation, costAllocationSources, costBasis, supplierAmountTry … | sunucuda gizleniyor | purchasing.orders.read |
+| `/purchasing/orders/{id}/supplier-returns/{returnId}` | Detay | PurchasingEndpoints.SupplierReturns | RequestedBy; üst sipariş | costAllocation, costAllocationSources, costBasis, supplierAmountTry … | sunucuda gizleniyor | purchasing.orders.read |
+| `/purchasing/orders/{id}/supplier-confirmations` | Liste | PurchasingEndpoints.SupplierConfirmations | PurchaseOrders.CreatedBy + CurrentPreparedBy | — | — | purchasing.orders.read |
+| `/purchasing/orders/{id}/supplier-revisions` | Detay | PurchasingEndpoints.SupplierRevisions | PurchaseOrders.CreatedBy + CurrentPreparedBy | — | — | purchasing.orders.read |
+| `/purchasing/orders/{id}/mixed-approval-preview` | Detay | PurchasingEndpoints.MixedOrders | PurchaseOrders.CreatedBy + CurrentPreparedBy | amount, deferralAmount, discountAmount, discountPercent … | sunucuda gizleniyor | purchasing.orders.read |
+| `/purchasing/orders/{id}/service-price-revision-preview` | Detay | PurchasingEndpoints.MixedOrders | PurchaseOrders.CreatedBy + CurrentPreparedBy | amount, deferralAmount, discountAmount, discountPercent … | sunucuda gizleniyor | purchasing.orders.read |
+| `/purchasing/invoices` | Liste | PurchasingEndpoints.Invoices | ayrı alan bulunmadı (ActorId işlem satırında) | amounts, functionalAmounts, kgPrice, officialRate … | izin yoksa değer/yanıt verilmiyor | purchasing.invoices.read + orders.price.read |
+| `/purchasing/invoices/{id}/lines/{lineId}/receipt-candidates` | Liste | PurchasingEndpoints.Invoices | ayrı alan bulunmadı (ActorId işlem satırında) | — | — | purchasing.invoices.read + orders.price.read |
+| `/purchasing/invoices/{id}/lines/{lineId}/additional-cost-candidates` | Liste | PurchasingEndpoints.Invoices | ayrı alan bulunmadı (ActorId işlem satırında) | availableNetAmount, netAmount | izin yoksa değer/yanıt verilmiyor | purchasing.invoices.read + orders.price.read |
+| `/purchasing/invoices/{id}` | Detay | PurchasingEndpoints.Invoices | ayrı alan bulunmadı (ActorId işlem satırında) | amounts, functionalAmounts, kgPrice, officialRate … | izin yoksa değer/yanıt verilmiyor | purchasing.invoices.read + orders.price.read |
+| `/purchasing/invoices/{id}/unordered-match-options` | Liste | PurchasingEndpoints.Invoices.UnorderedMatching | ayrı alan bulunmadı (ActorId işlem satırında) | amounts, functionalAmounts | izin yoksa değer/yanıt verilmiyor | purchasing.invoices.read + orders.price.read |
+| `/purchasing/invoices/{id}/unordered-service-match-options` | Liste | PurchasingEndpoints.Invoices.UnorderedMatching | ayrı alan bulunmadı (ActorId işlem satırında) | — | — | purchasing.invoices.read + orders.price.read |
+| `/purchasing/invoices/duplicate-check` | Detay | PurchasingEndpoints.InvoiceDuplicates | ayrı alan bulunmadı (ActorId işlem satırında) | — | — | purchasing.invoices.read + orders.price.read |
+| `/purchasing/invoices/{id}/duplicates` | Detay | PurchasingEndpoints.InvoiceDuplicates | ayrı alan bulunmadı (ActorId işlem satırında) | — | — | purchasing.invoices.read + orders.price.read |
+| `/purchasing/invoice-imports` | Liste | PurchasingEndpoints.InvoiceImports | ActorId | — | — | purchasing.invoices.read + orders.price.read |
+| `/purchasing/invoice-imports/{id}` | Detay | PurchasingEndpoints.InvoiceImports | ActorId | — | — | purchasing.invoices.read + orders.price.read |
+| `/purchasing/unordered-acceptances/{acceptanceId}/lines/{acceptanceLineId}/physical-options` | Detay | PurchasingEndpoints.UnorderedAcceptances.Physical | ActorId işlem satırında | — | — | doğrulanmadı |
+| `/purchasing/unordered-acceptances/form-suppliers` | Liste | eşlenmedi | ActorId işlem satırında | — | — | doğrulanmadı |
+| `/purchasing/unordered-acceptances/form-services` | Liste | eşlenmedi | ActorId işlem satırında | — | — | doğrulanmadı |
+| `/purchasing/unordered-acceptances/form-units` | Liste | eşlenmedi | ActorId işlem satırında | — | — | doğrulanmadı |
+| `/purchasing/unordered-acceptances/{acceptanceId}/lines/{acceptanceLineId}` | Detay | PurchasingEndpoints.UnorderedAcceptances | ActorId işlem satırında | — | — | doğrulanmadı |
+| `/purchasing/unordered-service-controls/{acceptanceId}/{lineId}` | Detay | PurchasingEndpoints.UnorderedServiceControls | ActorId işlem satırında | — | — | doğrulanmadı |
+| `/purchasing/service-orders/references` | Detay | PurchasingEndpoints.ServiceOrders | ayrı alan bulunmadı (ActorId işlem satırında) | — | — | purchasing.orders.read |
+| `/purchasing/service-orders` | Detay | PurchasingEndpoints.ServiceOrders | ayrı alan bulunmadı (ActorId işlem satırında) | amount, unitPrice | sunucuda gizleniyor | purchasing.orders.read |
+| `/purchasing/service-orders/{id}` | Detay | PurchasingEndpoints.ServiceOrders | ayrı alan bulunmadı (ActorId işlem satırında) | amount, unitPrice | sunucuda gizleniyor | purchasing.orders.read |
+| `/purchasing/service-orders/{id}/tax-options` | Detay | PurchasingEndpoints.ServiceOrders | ayrı alan bulunmadı (ActorId işlem satırında) | vatRates | doğrulanmadı | purchasing.orders.read |
+| `/purchasing/additional-costs/sources/{kind}/{orderId}` | Detay | PurchasingEndpoints.AdditionalCosts | üst sipariş | — | — | purchasing.orders.read + orders.price.read |
+| `/purchasing/additional-costs/sources/{kind}/{orderId}/costs` | Detay | PurchasingEndpoints.AdditionalCosts | üst sipariş | grossAmount, netAmount, vatAmount | izin yoksa değer/yanıt verilmiyor | purchasing.orders.read + orders.price.read |
+| `/purchasing/additional-costs/references` | Detay | PurchasingEndpoints.AdditionalCosts | — | vatRates | izin yoksa değer/yanıt verilmiyor | purchasing.orders.read + orders.price.read |
+
+### Finans (96 GET ucu)
+
+| Uç | Tür | Uç dosyası | Kayıt sahibi | Fiyat/tutar alanı | Fiyat bugün | Okuma izni |
+|---|---|---|---|---|---|---|
+| `/finance/collaterals/bank-candidates` | Liste | FinanceEndpoints.CollateralPolicies | — | — | — | finance.collaterals.read |
+| `/finance/manual-receipts/draft-context` | Detay | FinanceEndpoints | CreatedBy | — | — | finance.manual-receipt.draft.read + amount.read |
+| `/finance/manual-receipts/reversal-proposals/pending` | Liste | FinanceEndpoints | CreatedBy | — | — | finance.manual-receipt.draft.read + amount.read |
+| `/finance/manual-receipts/reversal-proposals/{proposalId}` | Detay | FinanceEndpoints | CreatedBy | — | — | finance.manual-receipt.draft.read + amount.read |
+| `/finance/manual-bank-payments/reversal-proposals/pending` | Liste | FinanceEndpoints | PreparedBy | — | — | finance.manual-bank-payment.draft.read |
+| `/finance/manual-bank-payments/reversal-proposals/{proposalId}` | Detay | FinanceEndpoints | PreparedBy | — | — | finance.manual-bank-payment.draft.read |
+| `/finance/manual-receipts` | Liste | FinanceEndpoints | CreatedBy | amount | sunucuda gizleniyor | finance.manual-receipt.draft.read + amount.read |
+| `/finance/manual-receipts/{sourceId}` | Detay | FinanceEndpoints | CreatedBy | amount, availableAmount | sunucuda gizleniyor | finance.manual-receipt.draft.read + amount.read |
+| `/finance/bank-accounts` | Liste | FinanceEndpoints | — | — | — | finance.bank-account.read |
+| `/finance/manual-bank-payments` | Liste | FinanceEndpoints | PreparedBy | amount | okuma izniyle birlikte gelir | finance.manual-bank-payment.draft.read |
+| `/finance/manual-bank-payments/{paymentId}` | Detay | FinanceEndpoints | PreparedBy | amount | okuma izniyle birlikte gelir | finance.manual-bank-payment.draft.read |
+| `/finance/expense-payments` | Liste | FinanceEndpoints | PreparedBy | amount | okuma izniyle birlikte gelir | finance.expense-payment.draft.read |
+| `/finance/expense-payments/expense-items` | Liste | FinanceEndpoints | PreparedBy | — | — | finance.expense-payment.draft.read |
+| `/finance/expense-payments/draft-context` | Detay | FinanceEndpoints | PreparedBy | — | — | finance.expense-payment.draft.read |
+| `/finance/expense-payments/{paymentId}` | Detay | FinanceEndpoints | PreparedBy | amount | okuma izniyle birlikte gelir | finance.expense-payment.draft.read |
+| `/finance/cash-transfers` | Liste | FinanceEndpoints | — | amount, comparisonRate, exactComparisonRate, exactTransactionRate … | okuma izniyle birlikte gelir | finance.cash-transfers.read |
+| `/finance/cash-transfers/account-context` | Detay | FinanceEndpoints | — | — | — | finance.cash-transfers.read |
+| `/finance/cash-transfers/{transferId}` | Detay | FinanceEndpoints | — | amount, comparisonRate, exactComparisonRate, exactTransactionRate … | okuma izniyle birlikte gelir | finance.cash-transfers.read |
+| `/finance/allocations` | Liste | FinanceEndpoints | CreatedBy | amount, exchangeRate, itemAmount | okuma izniyle birlikte gelir | finance.allocation.read |
+| `/finance/allocations/{allocationId}` | Detay | FinanceEndpoints | CreatedBy | amount, exchangeRate, itemAmount | okuma izniyle birlikte gelir | finance.allocation.read |
+| `/finance/payment-allocations` | Liste | FinanceEndpoints | CreatedBy | amount, exchangeRate, itemAmount | okuma izniyle birlikte gelir | finance.allocation.read |
+| `/finance/payment-allocations/{allocationId}` | Detay | FinanceEndpoints | CreatedBy | amount, exchangeRate, itemAmount | okuma izniyle birlikte gelir | finance.allocation.read |
+| `/finance/customer-instruments` | Liste | FinanceEndpoints | — | amount | sunucuda gizleniyor | finance.customer-instrument.read + amount.read |
+| `/finance/customer-instruments/overdue-endorsements` | Liste | FinanceEndpoints | — | amount | sunucuda gizleniyor | finance.customer-instrument.read + amount.read |
+| `/finance/customer-instruments/{instrumentId}/allocations` | Liste | FinanceEndpoints | — | amount, exchangeRate, itemAmount, originalAmount … | sunucuda gizleniyor | finance.customer-instrument.read + amount.read |
+| `/finance/customer-instruments/risk` | Detay | FinanceEndpoints | — | amount | sunucuda gizleniyor | finance.customer-instrument.read + amount.read |
+| `/finance/party-ledger` | Detay | FinanceEndpoints | cari bazlı; sahip yok | amount, closingBalance, creditTotal, debitTotal … | sunucuda gizleniyor | finance.party-ledger.read + amount.read |
+| `/finance/party-balance` | Detay | FinanceEndpoints | cari bazlı; sahip yok | amount, balance, creditTotal, debitTotal | sunucuda gizleniyor | finance.party-ledger.read + amount.read |
+| `/finance/customer-instruments/{instrumentId}` | Detay | FinanceEndpoints | — | amount | sunucuda gizleniyor | finance.customer-instrument.read + amount.read |
+| `/finance/given-instruments` | Liste | FinanceEndpoints.GivenInstruments | — | amount | sunucuda gizleniyor | finance.given-instrument.read + amount.read |
+| `/finance/given-instruments/{instrumentId}` | Detay | FinanceEndpoints.GivenInstruments | — | amount | sunucuda gizleniyor | finance.given-instrument.read + amount.read |
+| `/finance/bank-accounts/master` | Liste | FinanceEndpoints | — | — | — | finance.bank-account.read |
+| `/finance/bank-accounts/currency-candidates` | Liste | FinanceEndpoints | — | — | — | finance.bank-account.read |
+| `/finance/cash-accounts` | Liste | FinanceEndpoints | — | — | — | finance.cash-account.read |
+| `/finance/cash-accounts/{accountId}` | Detay | FinanceEndpoints | — | — | — | finance.cash-account.read |
+| `/finance/cash-accounts/currency-candidates` | Liste | FinanceEndpoints | — | — | — | finance.cash-account.read |
+| `/finance/treasury-balances/{kind}/{accountId}` | Detay | FinanceEndpoints.TreasuryBalances | — | balance | okuma izniyle birlikte gelir | finance.treasury-balance.read |
+| `/finance/credit-limits` | Liste | FinanceEndpoints | — | amount | okuma izniyle birlikte gelir | finance.credit-limits.read |
+| `/finance/credit-limits/accounts/{companyAccountId}` | Detay | FinanceEndpoints | — | amount | okuma izniyle birlikte gelir | finance.credit-limits.read |
+| `/finance/credit-limits/accounts/{companyAccountId}/history` | Liste | FinanceEndpoints | — | amount | okuma izniyle birlikte gelir | finance.credit-limits.read |
+| `/finance/credit-limits/currency-candidates` | Liste | FinanceEndpoints | — | — | — | finance.credit-limits.read |
+| `/finance/collaterals/accounts/{companyAccountId}` | Detay | FinanceEndpoints | — | amount, amounts | okuma izniyle birlikte gelir | finance.collaterals.read |
+| `/finance/collaterals/accounts/{companyAccountId}/history` | Liste | FinanceEndpoints | — | amount | okuma izniyle birlikte gelir | finance.collaterals.read |
+| `/finance/collaterals/type-candidates` | Liste | FinanceEndpoints | — | ratePercent | okuma izniyle birlikte gelir | finance.collaterals.read |
+| `/finance/collaterals/currency-candidates` | Liste | FinanceEndpoints | — | — | — | finance.collaterals.read |
+| `/finance/opening-balances/period` | Detay | FinanceEndpoints | — | — | — | finance.opening-balances.read |
+| `/finance/opening-balances` | Liste | FinanceEndpoints | — | amount | okuma izniyle birlikte gelir | finance.opening-balances.read |
+| `/finance/opening-balances/currency-candidates` | Liste | FinanceEndpoints | — | — | — | finance.opening-balances.read |
+| `/finance/credit-accounts` | Liste | FinanceEndpoints | — | amount, planTotals, principalAmount, purchaseOptionAmount … | okuma izniyle birlikte gelir | finance.credits.read |
+| `/finance/credit-accounts/currency-candidates` | Liste | FinanceEndpoints | — | — | — | finance.credits.read |
+| `/finance/credit-accounts/{creditAccountId}` | Detay | FinanceEndpoints | — | amount, planTotals, principalAmount, purchaseOptionAmount … | okuma izniyle birlikte gelir | finance.credits.read |
+| `/finance/credit-movements` | Liste | FinanceEndpoints.CreditMovements | — | amount, expectedCreditVersion, functionalAmount | okuma izniyle birlikte gelir | finance.credits.read |
+| `/finance/credit-bank-limits` | Liste | FinanceEndpoints.CreditLimits | — | amount, exceedsLimit, expectedCreditVersion, expectedCurrentLimitId … | okuma izniyle birlikte gelir | finance.credits.read |
+| `/finance/party-credit-panel/parties/{partyId}/accounts/{companyAccountId}` | Detay | FinanceEndpoints | cari bazlı; sahip yok | amount, amounts, creditLimit | ayrı amount.read | credit-limits/collaterals/open-items read + amount.read |
+| `/finance/official-invoice-import-batches/pending` | Liste | FinanceEndpoints | — | — | — | doğrulanmadı |
+| `/finance/official-invoice-import-batches/{batchId}` | Detay | FinanceEndpoints | — | amount, differenceFunctionalAmount, expectedPayableFunctionalAmount, payableFunctionalAmount | okuma izniyle birlikte gelir | doğrulanmadı |
+| `/finance/official-invoice-imports/approved-sources` | Liste | FinanceEndpoints | — | amount | okuma izniyle birlikte gelir | doğrulanmadı |
+| `/finance/official-invoice-imports/{batchId}` | Detay | FinanceEndpoints | — | availableAmount, effectivePayableFunctionalAmount, originalAmount, outstandingAmount … | okuma izniyle birlikte gelir | doğrulanmadı |
+| `/finance/official-sales-invoices` | Liste | FinanceEndpoints | — | differenceFunctionalAmount, expectedPayableFunctionalAmount, payableAmount, payableFunctionalAmount … | okuma izniyle birlikte gelir | doğrulanmadı |
+| `/finance/official-sales-invoices/{invoiceId}` | Detay | FinanceEndpoints | — | differenceFunctionalAmount, expectedPayableFunctionalAmount, payableAmount, payableFunctionalAmount … | okuma izniyle birlikte gelir | doğrulanmadı |
+| `/finance/official-sales-invoices/currency-candidates` | Liste | FinanceEndpoints.OfficialInvoiceCandidates | — | — | — | doğrulanmadı |
+| `/finance/credit-limit-opening-batches/review-queue` | Liste | FinanceEndpoints.CreditLimitOpeningBatches | SubmittedBy | totalLimit | okuma izniyle birlikte gelir | finance.credits.read |
+| `/finance/credit-limit-opening-batches/{batchId}/pending-lines` | Liste | FinanceEndpoints.CreditLimitOpeningBatches | SubmittedBy | limitAmount | okuma izniyle birlikte gelir | finance.credits.read |
+| `/finance/credit-limit-opening-batches/{batchId}` | Detay | eşlenmedi | SubmittedBy | totalLimit | okuma izniyle birlikte gelir | finance.credits.read |
+| `/finance/credit-limit-opening-batches/{batchId}/lines` | Liste | eşlenmedi | SubmittedBy | limitAmount, previousLimitAmount, total | okuma izniyle birlikte gelir | finance.credits.read |
+| `/finance/credit-limit-opening-batches/{batchId}/review` | Detay | eşlenmedi | SubmittedBy | totalLimit | okuma izniyle birlikte gelir | finance.credits.read |
+| `/finance/credit-limit-opening-batches/{batchId}/review/lines` | Liste | eşlenmedi | SubmittedBy | limitAmount, previousLimitAmount, total | okuma izniyle birlikte gelir | finance.credits.read |
+| `/finance/open-item-opening-batches/review-queue` | Liste | FinanceEndpoints.OpenItemOpeningBatches | SubmittedBy | totalOutstanding | okuma izniyle birlikte gelir | doğrulanmadı |
+| `/finance/open-item-opening-batches/{batchId}/pending-lines` | Liste | FinanceEndpoints.OpenItemOpeningBatches | SubmittedBy | outstandingAmount | okuma izniyle birlikte gelir | doğrulanmadı |
+| `/finance/open-item-opening-batches/{batchId}` | Detay | eşlenmedi | SubmittedBy | totalOutstanding | okuma izniyle birlikte gelir | doğrulanmadı |
+| `/finance/open-item-opening-batches/{batchId}/lines` | Liste | eşlenmedi | SubmittedBy | exchangeRate, functionalAmount, mikroFunctionalAmount, originalAmount … | okuma izniyle birlikte gelir | doğrulanmadı |
+| `/finance/open-item-opening-batches/{batchId}/review` | Detay | eşlenmedi | SubmittedBy | totalOutstanding | okuma izniyle birlikte gelir | doğrulanmadı |
+| `/finance/open-item-opening-batches/{batchId}/review/lines` | Liste | eşlenmedi | SubmittedBy | exchangeRate, functionalAmount, mikroFunctionalAmount, originalAmount … | okuma izniyle birlikte gelir | doğrulanmadı |
+| `/finance/instrument-opening-batches/review-queue` | Liste | FinanceEndpoints.InstrumentOpeningBatches | SubmittedBy | totalAmount | okuma izniyle birlikte gelir | doğrulanmadı |
+| `/finance/instrument-opening-batches/{batchId}/pending-lines` | Liste | FinanceEndpoints.InstrumentOpeningBatches | SubmittedBy | amount | okuma izniyle birlikte gelir | doğrulanmadı |
+| `/finance/instrument-opening-batches/{batchId}` | Detay | eşlenmedi | SubmittedBy | totalAmount | okuma izniyle birlikte gelir | doğrulanmadı |
+| `/finance/instrument-opening-batches/{batchId}/lines` | Liste | eşlenmedi | SubmittedBy | amount, exchangeRate, functionalAmount, mikroFunctionalAmount … | okuma izniyle birlikte gelir | doğrulanmadı |
+| `/finance/instrument-opening-batches/{batchId}/review` | Detay | eşlenmedi | SubmittedBy | totalAmount | okuma izniyle birlikte gelir | doğrulanmadı |
+| `/finance/instrument-opening-batches/{batchId}/review/lines` | Liste | eşlenmedi | SubmittedBy | amount, exchangeRate, functionalAmount, mikroFunctionalAmount … | okuma izniyle birlikte gelir | doğrulanmadı |
+| `/finance/party-balance-transfers/preview` | Detay | FinanceEndpoints.PartyBalanceTransfers | cari bazlı; sahip yok | amount | ayrı amount.read | finance.party-ledger.read + amount.read |
+| `/finance/party-balance-transfers/{transferId}` | Detay | FinanceEndpoints.PartyBalanceTransfers | cari bazlı; sahip yok | amount | ayrı amount.read | finance.party-ledger.read + amount.read |
+| `/finance/payment-allocations/candidates/{paymentId}` | Detay | FinanceEndpoints.PartyBalanceTransfers | CreatedBy | amount, availableAmount, exchangeRate, itemAmount | ayrı amount.read | allocation.read + bank-payment.read + party-ledger.amount.read |
+| `/finance/party-offsets/pending` | Liste | FinanceEndpoints.PartyOffsets | cari bazlı; sahip yok | amount | ayrı amount.read | finance.party-ledger.read + amount.read |
+| `/finance/party-offsets/{offsetId}` | Liste | FinanceEndpoints.PartyOffsets | cari bazlı; sahip yok | amount | ayrı amount.read | finance.party-ledger.read + amount.read |
+| `/finance/party-offsets/reversals/pending` | Liste | FinanceEndpoints.PartyOffsets | cari bazlı; sahip yok | amount | ayrı amount.read | finance.party-ledger.read + amount.read |
+| `/finance/bank-statement-imports` | Detay | FinanceEndpoints.BankStatements | — | — | — | finance.bank-statements.read |
+| `/finance/bank-statement-imports/{importId}` | Detay | FinanceEndpoints.BankStatements | — | amount, balance | okuma izniyle birlikte gelir | finance.bank-statements.read |
+| `/finance/cash-exchanges/book-values` | Liste | FinanceEndpoints.CashExchangeBookValues | — | amount, comparisonRate, exactComparisonRate, exactTransactionRate … | okuma izniyle birlikte gelir | finance.cash-transfers.read (metot düzeyinde doğrulanmadı) |
+| `/finance/cash-exchanges/book-values/{transferId}` | Detay | FinanceEndpoints.CashExchangeBookValues | — | amount, comparisonRate, exactComparisonRate, exactTransactionRate … | okuma izniyle birlikte gelir | finance.cash-transfers.read (metot düzeyinde doğrulanmadı) |
+| `/finance/open-items` | Liste | FinanceOpenItemReadEndpoints | CreatedBy (sistem kaydı olabilir) | amount, initialAmount, outstandingAmount | sunucuda gizleniyor | finance.open-items.read + amount.read |
+| `/finance/open-items/{openItemId}` | Detay | FinanceOpenItemReadEndpoints | CreatedBy (sistem kaydı olabilir) | amount, initialAmount, outstandingAmount | sunucuda gizleniyor | finance.open-items.read + amount.read |
+| `/finance/party-accounts` | Detay | FinanceOpenItemReadEndpoints | cari bazlı; sahip yok | amount | ayrı amount.read | finance.party-ledger.read + amount.read |
+| `/finance/party-accounts/{partyId}/{companyAccountId}` | Detay | FinanceOpenItemReadEndpoints | cari bazlı; sahip yok | amount, balance, creditTotal, debitTotal … | sunucuda gizleniyor | finance.party-ledger.read + amount.read |
+| `/finance/fx-valuation` | Detay | FinanceOpenItemReadEndpoints | — | amount, invoiceRate, rateUnavailableCount, totalGain … | ayrı amount.read | finance.party-ledger.read + amount.read |
+| `/finance/realized-exchange-differences` | Detay | FinanceRealizedExchangeReportEndpoints | — | amount, invoiceRate, settlementRate | ayrı amount.read | finance.party-ledger.read + amount.read |
+| `/finance/realized-exchange-differences/export` | Excel | FinanceRealizedExchangeReportEndpoints | — | — | — | finance.party-ledger.read + amount.read |
+
+### Lojistik (18 GET ucu)
+
+| Uç | Tür | Uç dosyası | Kayıt sahibi | Fiyat/tutar alanı | Fiyat bugün | Okuma izni |
+|---|---|---|---|---|---|---|
+| `/logistics/dispatch-notes` | Liste | LogisticsEndpoints | üst talimat/sipariş | — | — | logistics.loading-instructions.read |
+| `/logistics/loading-instructions/{instructionId}/dispatch-notes/{dispatchNoteId}/pdf` | PDF | LogisticsDispatchPdfEndpoints | CreatedBy; üst sipariş | — | — | logistics.loading-instructions.read |
+| `/logistics/loading-instructions` | Liste | LogisticsEndpoints | CreatedBy; üst sipariş | — | — | logistics.loading-instructions.read |
+| `/logistics/loading-instructions/approved-order-lines` | Liste | LogisticsEndpoints | CreatedBy; üst sipariş | — | — | logistics.loading-instructions.read |
+| `/logistics/loading-instructions/{id}` | Detay | LogisticsEndpoints | CreatedBy; üst sipariş | — | — | logistics.loading-instructions.read |
+| `/logistics/operations-work/sales` | Liste | LogisticsEndpoints | üst sipariş | — | — | logistics.operations-work.sales.read |
+| `/logistics/operations-work/purchase` | Liste | LogisticsEndpoints | üst sipariş | — | — | logistics.operations-work.purchase.read |
+| `/logistics/subcontract-deliveries` | Liste | LogisticsSubcontractDeliveryEndpoints | üst sipariş | — | — | doğrulanmadı |
+| `/logistics/subcontract-deliveries/sales-lines` | Liste | LogisticsSubcontractDeliveryEndpoints | üst sipariş | — | — | doğrulanmadı |
+| `/logistics/subcontract-deliveries/candidates/{salesOrderId}/{salesOrderLineId}` | Liste | LogisticsSubcontractDeliveryEndpoints | üst sipariş | — | — | doğrulanmadı |
+| `/logistics/subcontract-deliveries/{instructionId}` | Detay | LogisticsSubcontractDeliveryEndpoints | üst sipariş | — | — | doğrulanmadı |
+| `/logistics/plan-excess` | Liste | LogisticsEndpoints.PlanExcess | — | — | — | doğrulanmadı |
+| `/logistics/transfer-departures/candidates` | Liste | LogisticsTransferDepartureEndpoints | — | — | — | doğrulanmadı |
+| `/logistics/transfer-departures/{transferId}` | Detay | LogisticsTransferDepartureEndpoints | — | — | — | doğrulanmadı |
+| `/logistics/transfer-outgoing-documents/by-transfer/{transferId}` | Detay | LogisticsTransferOutgoingDocumentEndpoints | CreatedBy | — | — | doğrulanmadı |
+| `/logistics/dispatch-notes/{dispatchNoteId}/weighing-difference` | Detay | LogisticsWeighingDifferenceEndpoints | üst talimat/sipariş | approvalRatePercent | doğrulanmadı | logistics.weighing-differences.read |
+| `/logistics/customer-returns/{customerReturnId}` | Detay | LogisticsCustomerReturnEndpoints | RequestedBy | — | — | logistics.customer-returns.read |
+| `/logistics/orders/{salesOrderId}/customer-returns` | Detay | LogisticsCustomerReturnEndpoints | RequestedBy; üst sipariş | — | — | logistics.customer-returns.read |
+
+### Cari (22 GET ucu)
+
+| Uç | Tür | Uç dosyası | Kayıt sahibi | Fiyat/tutar alanı | Fiyat bugün | Okuma izni |
+|---|---|---|---|---|---|---|
+| `/counterparties` | Liste | CounterpartyEndpoints | YOK (AG-046 şeması gerekir) | — | — | counterparty.parties.read |
+| `/counterparties/company-account-link-candidates` | Liste | CounterpartyEndpoints | YOK (AG-046 şeması gerekir) | — | — | counterparty.parties.read |
+| `/counterparties/{partyId}` | Detay | CounterpartyEndpoints | YOK (AG-046 şeması gerekir) | — | — | counterparty.parties.read |
+| `/counterparties/{partyId}/company-account/deactivation-warning` | Liste | CounterpartyEndpoints.Deactivation | YOK (AG-046 şeması gerekir) | — | — | counterparty.parties.read |
+| `/counterparties/{partyId}/group-deactivation-preview` | Liste | CounterpartyEndpoints.Deactivation | YOK (AG-046 şeması gerekir) | — | — | counterparty.parties.read |
+| `/counterparties/{partyId}/contact-information` | Detay | CounterpartyEndpoints.ContactInformation | YOK (AG-046 şeması gerekir) | — | — | counterparty.parties.read |
+| `/counterparties/{partyId}/ibans` | Detay | CounterpartyEndpoints.PartyIbans | YOK (AG-046 şeması gerekir) | — | — | counterparty.parties.read |
+| `/counterparties/{partyId}/tax-identity` | Detay | CounterpartyEndpoints.TaxIdentity | YOK (AG-046 şeması gerekir) | — | — | counterparty.parties.read |
+| `/counterparties/{partyId}/trade-name` | Detay | CounterpartyEndpoints.TradeName | YOK (AG-046 şeması gerekir) | — | — | counterparty.parties.read |
+| `/counterparties/{partyId}/group-company-link` | Detay | CounterpartyEndpoints.GroupCompanyLink | YOK (AG-046 şeması gerekir) | — | — | counterparty.parties.read |
+| `/counterparties/{partyId}/legal-name` | Detay | CounterpartyEndpoints.LegalName | YOK (AG-046 şeması gerekir) | — | — | counterparty.parties.read |
+| `/counterparties/{partyId}/merge` | Detay | CounterpartyEndpoints.Merge | YOK (AG-046 şeması gerekir) | — | — | counterparty.parties.read |
+| `/counterparties/customer-groups` | Liste | CounterpartyEndpoints.CustomerGroups | YOK (AG-046 şeması gerekir) | — | — | counterparty.parties.read |
+| `/counterparties/{partyId}/company-account/customer-group` | Detay | CounterpartyEndpoints.CustomerGroups | YOK (AG-046 şeması gerekir) | — | — | counterparty.parties.read |
+| `/counterparties/{partyId}/company-account/e-document` | Detay | CounterpartyEndpoints.EDocumentProfile | YOK (AG-046 şeması gerekir) | — | — | counterparty.parties.read |
+| `/counterparties/{partyId}/identity-history` | Detay | CounterpartyEndpoints.IdentityHistory | YOK (AG-046 şeması gerekir) | — | — | counterparty.parties.read |
+| `/counterparties/opening-batches/review-queue` | Liste | CounterpartyEndpoints.OpeningBatches | YOK (AG-046 şeması gerekir) | — | — | counterparty.parties.read |
+| `/counterparties/opening-batches/{batchId}/pending-lines` | Liste | CounterpartyEndpoints.OpeningBatches | YOK (AG-046 şeması gerekir) | — | — | counterparty.parties.read |
+| `/counterparties/opening-batches/{batchId}` | Detay | eşlenmedi | YOK (AG-046 şeması gerekir) | — | — | counterparty.parties.read |
+| `/counterparties/opening-batches/{batchId}/review` | Detay | eşlenmedi | YOK (AG-046 şeması gerekir) | — | — | counterparty.parties.read |
+| `/counterparties/opening-batches/{batchId}/lines` | Liste | eşlenmedi | YOK (AG-046 şeması gerekir) | total | doğrulanmadı | counterparty.parties.read |
+| `/counterparties/opening-batches/{batchId}/review/lines` | Liste | eşlenmedi | YOK (AG-046 şeması gerekir) | total | doğrulanmadı | counterparty.parties.read |
+
+### Fiyat listesi (3 GET ucu)
+
+| Uç | Tür | Uç dosyası | Kayıt sahibi | Fiyat/tutar alanı | Fiyat bugün | Okuma izni |
+|---|---|---|---|---|---|---|
+| `/price-lists` | Liste | eşlenmedi | CreatedBy | — | — | product.price-lists.read |
+| `/price-lists/product-options` | Liste | eşlenmedi | CreatedBy | — | — | product.price-lists.read |
+| `/price-lists/{priceListId}` | Detay | eşlenmedi | CreatedBy | floorUnitPrice, unitPrice | okuma izniyle birlikte gelir | product.price-lists.read |
+
+### Ürün (6 GET ucu)
+
+| Uç | Tür | Uç dosyası | Kayıt sahibi | Fiyat/tutar alanı | Fiyat bugün | Okuma izni |
+|---|---|---|---|---|---|---|
+| `/products` | Liste | ProductEndpoints | YOK | evaluation | doğrulanmadı | doğrulanmadı |
+| `/products/code-groups` | Detay | ProductEndpoints | YOK | — | — | doğrulanmadı |
+| `/products/reference-options` | Detay | ProductEndpoints | YOK | — | — | doğrulanmadı |
+| `/products/duplicate-candidates` | Detay | ProductEndpoints | YOK | evaluation | doğrulanmadı | doğrulanmadı |
+| `/products/{id}/history` | Detay | ProductEndpoints | YOK | — | — | doğrulanmadı |
+| `/products/{id}` | Detay | ProductEndpoints | YOK | evaluation, price | doğrulanmadı | doğrulanmadı |
+
+### Stok (37 GET ucu)
+
+| Uç | Tür | Uç dosyası | Kayıt sahibi | Fiyat/tutar alanı | Fiyat bugün | Okuma izni |
+|---|---|---|---|---|---|---|
+| `/inventory/labels/{labelId}/detail` | Detay | eşlenmedi | — | balances | doğrulanmadı | inventory.labels.read + balances.read |
+| `/inventory/references/parent-rolls` | Liste | eşlenmedi | — | — | — | doğrulanmadı |
+| `/inventory/positions` | Liste | eşlenmedi | — | — | — | inventory.labels.read + balances.read |
+| `/inventory/movements` | Liste | eşlenmedi | — | — | — | inventory.labels.read + balances.read |
+| `/inventory/negative-stock-attempts` | Liste | eşlenmedi | — | — | — | doğrulanmadı |
+| `/inventory/shortage-warnings` | Liste | eşlenmedi | — | — | — | doğrulanmadı |
+| `/inventory/labels/{labelId}/trace` | Detay | eşlenmedi | — | — | — | inventory.labels.read + balances.read |
+| `/inventory/label-trace/search` | Liste | eşlenmedi | — | — | — | doğrulanmadı |
+| `/inventory/labels/{labelId}/pdf-template` | Detay | InventoryEndpoints.LabelPdf | — | — | — | inventory.labels.read + balances.read |
+| `/inventory/references/products` | Liste | InventoryReferenceEndpoints | — | — | — | doğrulanmadı |
+| `/inventory/references/locations` | Liste | InventoryReferenceEndpoints | — | — | — | doğrulanmadı |
+| `/inventory/references/product-families` | Liste | InventoryReferenceEndpoints | — | — | — | doğrulanmadı |
+| `/inventory/labels/{labelId}/stock-counts` | Liste | eşlenmedi | — | costStatus | doğrulanmadı | inventory.labels.read + balances.read |
+| `/inventory/labels/{labelId}/stock-scraps` | Liste | eşlenmedi | — | — | — | inventory.labels.read + balances.read |
+| `/inventory/opening-batches/review-queue` | Liste | InventoryEndpoints.OpeningBatches | SubmittedBy | — | — | doğrulanmadı |
+| `/inventory/opening-batches/{batchId}/pending-lines` | Liste | InventoryEndpoints.OpeningBatches | SubmittedBy | — | — | doğrulanmadı |
+| `/inventory/opening-batches/{batchId}` | Detay | eşlenmedi | SubmittedBy | — | — | doğrulanmadı |
+| `/inventory/opening-batches/{batchId}/review` | Detay | eşlenmedi | SubmittedBy | — | — | doğrulanmadı |
+| `/inventory/transfers` | Liste | InventoryEndpoints.TransferList | — | — | — | inventory.balances.read |
+| `/inventory/transfers/{transferId}` | Detay | InventoryEndpoints.Transfers | — | — | — | inventory.balances.read |
+| `/inventory/transfers/scale-check-review` | Liste | InventoryEndpoints.Transfers | — | — | — | inventory.balances.read |
+| `/inventory/transfers/{transferId}/receipt-facts` | Detay | InventoryEndpoints.Transfers | — | — | — | inventory.balances.read |
+| `/inventory/transfers/{transferId}/reversal-facts` | Detay | InventoryEndpoints.TransferReverse | — | — | — | inventory.balances.read |
+| `/inventory/sales-orders/{salesOrderId}/lines/{salesOrderLineId}/future-allocations` | Liste | InventoryEndpoints.FutureAllocations | — | — | — | doğrulanmadı |
+| `/inventory/sales-orders/{salesOrderId}/lines/{salesOrderLineId}/future-supply-options` | Liste | InventoryEndpoints.FutureSupplyOptions | — | — | — | doğrulanmadı |
+| `/inventory/transfer-plan-candidates` | Liste | InventoryTransferPlanCandidateEndpoints | — | limit | doğrulanmadı | doğrulanmadı |
+| `/inventory/transfer-plan-candidates/destinations` | Liste | InventoryTransferPlanCandidateEndpoints | — | limit | doğrulanmadı | doğrulanmadı |
+| `/inventory/transfer-receipt-work/candidates` | Liste | InventoryEndpoints.TransferReceiptWorkCandidates | — | limit | doğrulanmadı | doğrulanmadı |
+| `/inventory/transfers/{transferId}/receipt-work` | Detay | InventoryEndpoints.TransferReceiptDocuments | — | — | — | inventory.balances.read |
+| `/inventory/labels/{labelId}` | Detay | InventoryEndpoints | — | — | — | inventory.labels.read + balances.read |
+| `/inventory/labels/{labelId}/balances` | Detay | InventoryEndpoints | — | — | — | inventory.labels.read + balances.read |
+| `/inventory/physical-allocations` | Liste | InventoryEndpoints | — | — | — | doğrulanmadı |
+| `/inventory/physical-allocations/suggestions` | Liste | InventoryEndpoints | — | — | — | doğrulanmadı |
+| `/inventory/labels/{labelId}/physical-allocations` | Liste | InventoryEndpoints | — | — | — | inventory.labels.read + balances.read |
+| `/inventory/opening-counts/{countId}` | Detay | InventoryEndpoints | SubmittedBy | — | — | doğrulanmadı |
+| `/inventory/subcontract-allocations/release-candidates` | Liste | InventorySubcontractAllocationReleaseEndpoints | — | — | — | doğrulanmadı |
+| `/inventory/transfer-receipt-documents/by-transfer/{transferId}` | Liste | InventoryEndpoints.TransferReceiptDocuments | — | — | — | doğrulanmadı |
+
+### Üretim (23 GET ucu)
+
+| Uç | Tür | Uç dosyası | Kayıt sahibi | Fiyat/tutar alanı | Fiyat bugün | Okuma izni |
+|---|---|---|---|---|---|---|
+| `/manufacturing/references/paint-selections` | Detay | ManufacturingEndpoints | — | — | — | doğrulanmadı |
+| `/manufacturing/references/output-products` | Liste | ManufacturingEndpoints | — | — | — | doğrulanmadı |
+| `/manufacturing/references/output-locations` | Liste | ManufacturingEndpoints | — | — | — | doğrulanmadı |
+| `/manufacturing/plans` | Liste | ManufacturingEndpoints | PreparedBy/CreatedBy | — | — | manufacturing.plans.read |
+| `/manufacturing/plans/{planId}/input-availability` | Detay | ManufacturingEndpoints | PreparedBy/CreatedBy | — | — | manufacturing.plans.read |
+| `/manufacturing/plans/{planId}/due-date-suggestion` | Detay | ManufacturingEndpoints | PreparedBy/CreatedBy | safetyMarginDays, safetyMarginHours, totalWorkingMinutes | okuma izniyle birlikte gelir | manufacturing.plans.read |
+| `/manufacturing/plans/{planId}/priority` | Detay | ManufacturingEndpoints | PreparedBy/CreatedBy | — | — | manufacturing.plans.read |
+| `/manufacturing/plans/{planId}/work-center-queue` | Liste | ManufacturingEndpoints | PreparedBy/CreatedBy | — | — | manufacturing.plans.read |
+| `/manufacturing/plans/{planId}/revisions` | Detay | ManufacturingEndpoints | PreparedBy/CreatedBy | — | — | manufacturing.plans.read |
+| `/manufacturing/plans/{planId}` | Detay | ManufacturingEndpoints | PreparedBy/CreatedBy | — | — | manufacturing.plans.read |
+| `/manufacturing/orders` | Liste | ManufacturingEndpoints | — | — | — | doğrulanmadı |
+| `/manufacturing/orders/{orderId}` | Detay | ManufacturingEndpoints | — | costStatus | okuma izniyle birlikte gelir | doğrulanmadı |
+| `/manufacturing/orders/{orderId}/mass-balance` | Detay | ManufacturingEndpoints | — | — | — | doğrulanmadı |
+| `/manufacturing/orders/{orderId}/mass-balance/explanation` | Detay | ManufacturingEndpoints | — | — | — | doğrulanmadı |
+| `/manufacturing/orders/{orderId}/lineage` | Detay | ManufacturingEndpoints | — | — | — | doğrulanmadı |
+| `/manufacturing/orders/{orderId}/cost-trace` | Detay | ManufacturingEndpoints | — | cost, costBasis, costPerKgTl, rawMaterialCostPerKgTl | okuma izniyle birlikte gelir | doğrulanmadı |
+| `/manufacturing/orders/{orderId}/non-kg-inputs` | Detay | ManufacturingEndpoints | — | — | — | doğrulanmadı |
+| `/manufacturing/orders/{orderId}/production-cost-usd` | Detay | ManufacturingEndpoints | — | amountUsd, costPerKgUsd, distributedTotalUsd, inputTotalUsd … | okuma izniyle birlikte gelir | doğrulanmadı |
+| `/manufacturing/orders/{orderId}/cost-generations` | Detay | ManufacturingEndpoints | — | costDifferenceEventId, originalTlAmount, usdUnitCostPerKg | okuma izniyle birlikte gelir | doğrulanmadı |
+| `/manufacturing/orders/{orderId}/production-cost` | Detay | ManufacturingEndpoints | — | amountTl, costBasis, costPerKgTl, distributedTotalTl … | okuma izniyle birlikte gelir | doğrulanmadı |
+| `/manufacturing/orders/{orderId}/production-cost/explanation` | Detay | ManufacturingEndpoints | — | amountTl, costBasis, displayedCostPerKgTl, exchangeRate … | okuma izniyle birlikte gelir | doğrulanmadı |
+| `/manufacturing/reports/output-above-input-closures` | Liste | ManufacturingEndpoints | — | cost | okuma izniyle birlikte gelir | manufacturing.orders.read |
+| `/manufacturing/scrap-prices` | Liste | ManufacturingEndpoints | — | scrapPriceId | okuma izniyle birlikte gelir | manufacturing.scrap-prices.read |
+
+### Muhasebe (28 GET ucu)
+
+| Uç | Tür | Uç dosyası | Kayıt sahibi | Fiyat/tutar alanı | Fiyat bugün | Okuma izni |
+|---|---|---|---|---|---|---|
+| `/accounting/posting-account-mappings/workspace` | Detay | AccountingEndpoints.PostingMappingWorkspace | — | — | — | accounting.posting-mappings.read |
+| `/accounting/fiscal-classifications/workspace` | Detay | AccountingEndpoints.PostingMappingWorkspace | — | — | — | doğrulanmadı |
+| `/accounting/credit-movement-proposals` | Liste | AccountingEndpoints.CostDifferences | — | amount, functionalAmount | okuma izniyle birlikte gelir | accounting.journals.read |
+| `/accounting/manufacturing-cost-differences` | Liste | AccountingEndpoints.CostDifferences | — | credit, debit, originalTlAmount, tlUnitCostPerKg … | okuma izniyle birlikte gelir | doğrulanmadı |
+| `/accounting/finance-journal-sources` | Liste | AccountingEndpoints.FinanceSources | — | amount, sourceAmount, targetAmount | okuma izniyle birlikte gelir | accounting.journals.read |
+| `/accounting/periods/{periodId}/lifecycle` | Detay | AccountingEndpoints.PeriodLifecycle | — | — | — | accounting.periods.read |
+| `/accounting/periods` | Liste | AccountingEndpoints | — | — | — | accounting.periods.read |
+| `/accounting/periods/{periodId}` | Detay | AccountingEndpoints | — | — | — | accounting.periods.read |
+| `/accounting/journals` | Liste | AccountingEndpoints | — | totalCredit, totalDebit | okuma izniyle birlikte gelir | accounting.journals.read |
+| `/accounting/journals/{journalId}` | Detay | AccountingEndpoints | — | credit, debit, totalCredit, totalDebit | okuma izniyle birlikte gelir | accounting.journals.read |
+| `/accounting/trial-balance` | Detay | AccountingEndpoints | — | balance, balanceSide, credit, currencyTotals … | okuma izniyle birlikte gelir | accounting.journals.read |
+| `/accounting/account-plan` | Detay | AccountingEndpoints | — | — | — | doğrulanmadı |
+| `/accounting/approved-source-catalog/packages/{packageId}` | Detay | AccountingEndpoints | — | — | — | doğrulanmadı |
+| `/accounting/posting-account-mappings/active` | Detay | AccountingEndpoints | — | — | — | accounting.posting-mappings.read |
+| `/accounting/posting-account-mappings/{mappingVersion}` | Detay | AccountingEndpoints | — | — | — | accounting.posting-mappings.read |
+| `/accounting/normal-journal-draft-sources/{sourceId}` | Detay | AccountingEndpoints | — | amount | okuma izniyle birlikte gelir | doğrulanmadı |
+| `/accounting/normal-journal-drafts/{draftId}` | Detay | AccountingEndpoints | — | amount | okuma izniyle birlikte gelir | doğrulanmadı |
+| `/accounting/normal-journal-drafts/{draftId}/accounts` | Detay | AccountingEndpoints | — | — | — | doğrulanmadı |
+| `/accounting/posting-queues` | Detay | AccountingEndpoints | — | linesAwaitingAmount | okuma izniyle birlikte gelir | accounting.posting-queues.read |
+| `/accounting/fiscal-corrections/sources` | Liste | AccountingEndpoints.FiscalCorrections | — | — | — | doğrulanmadı |
+| `/accounting/fiscal-corrections/pending` | Liste | AccountingEndpoints.FiscalCorrections | — | — | — | doğrulanmadı |
+| `/accounting/fiscal-corrections/{id}` | Detay | AccountingEndpoints.FiscalCorrections | — | — | — | doğrulanmadı |
+| `/accounting/source-vouchers` | Liste | AccountingEndpoints.SourceVouchers | — | exchangeRate, functionalAmount | okuma izniyle birlikte gelir | accounting.journals.read |
+| `/accounting/invoice-line-cogs/source` | Detay | AccountingEndpoints.InvoiceLineCogs | — | — | — | doğrulanmadı |
+| `/accounting/invoice-line-cogs/options` | Detay | AccountingEndpoints.InvoiceLineCogs | — | — | — | doğrulanmadı |
+| `/accounting/invoice-line-cogs/{invoiceId}/lines/{invoiceLineId}` | Detay | AccountingEndpoints.InvoiceLineCogs | — | amount, currentJournalTotal, exactSignedAmount, exactSignedAmountText … | okuma izniyle birlikte gelir | doğrulanmadı |
+| `/accounting/inventory-cost-proposals/{kind}` | Liste | AccountingEndpoints.InventoryCosts | — | capturedCostFingerprints, exactSignedAmount, exactSignedAmountText, exactTlAmount … | okuma izniyle birlikte gelir | doğrulanmadı |
+| `/accounting/inventory-cost-proposals/{kind}/options` | Detay | AccountingEndpoints.InventoryCosts | — | — | — | doğrulanmadı |
+
+### Rapor (3 GET ucu)
+
+| Uç | Tür | Uç dosyası | Kayıt sahibi | Fiyat/tutar alanı | Fiyat bugün | Okuma izni |
+|---|---|---|---|---|---|---|
+| `/reporting/reports` | Detay | ReportingEndpoints | — | — | — | doğrulanmadı |
+| `/reporting/reports/{reportId}` | Detay | ReportingEndpoints | — | — | — | doğrulanmadı |
+| `/reporting/saved-views` | Liste | ReportingEndpoints | — | — | — | doğrulanmadı |
+
+### Onay/iş (24 GET ucu)
+
+| Uç | Tür | Uç dosyası | Kayıt sahibi | Fiyat/tutar alanı | Fiyat bugün | Okuma izni |
+|---|---|---|---|---|---|---|
+| `/work/approvals` | Liste | WorkApprovalEndpoints | kaynak modülün kaydı | — | — | doğrulanmadı |
+| `/work/approvals/{kind}/{approvalId}` | Detay | WorkApprovalEndpoints | kaynak modülün kaydı | amount, differenceFunctionalAmount, expectedPayableFunctionalAmount, payableFunctionalAmount | doğrulanmadı | doğrulanmadı |
+| `/work/queue` | Liste | WorkQueueEndpoints | kaynak modülün kaydı | — | — | doğrulanmadı |
+| `/work/inbox` | Liste | WorkInboxEndpoints | kaynak modülün kaydı | limit | doğrulanmadı | doğrulanmadı |
+| `/work/exception-home` | Liste | WorkExceptionHomeEndpoints | kaynak modülün kaydı | — | — | doğrulanmadı |
+| `/work/deadlines` | Liste | WorkDeadlineEndpoints | kaynak modülün kaydı | — | — | doğrulanmadı |
+| `/work/notifications` | Liste | WorkNotificationEndpoints | kaynak modülün kaydı | costKind | doğrulanmadı | doğrulanmadı |
+| `/work/morning-summary` | Detay | WorkMorningSummaryEndpoints | kaynak modülün kaydı | — | — | doğrulanmadı |
+| `/work/owner-service-follow-ups` | Liste | WorkOwnerFollowUpEndpoints | kaynak modülün kaydı | — | — | doğrulanmadı |
+| `/work/owner-follow-ups` | Liste | WorkOwnerFollowUpEndpoints | kaynak modülün kaydı | — | — | doğrulanmadı |
+| `/work/accounting-correction-follow-ups` | Liste | WorkOwnerFollowUpEndpoints | kaynak modülün kaydı | — | — | doğrulanmadı |
+| `/work/approval-rules` | Detay | WorkApprovalRuleEndpoints | kaynak modülün kaydı | — | — | doğrulanmadı |
+| `/work/delegations/people` | Liste | WorkDelegationEndpoints | kaynak modülün kaydı | — | — | doğrulanmadı |
+| `/work/delegations` | Liste | WorkDelegationEndpoints | kaynak modülün kaydı | — | — | doğrulanmadı |
+| `/work/decisions/{kind}/{id}` | Detay | WorkDecisionEndpoints | kaynak modülün kaydı | amount, amountScale, amountText, amounts … | sunucuda gizleniyor | doğrulanmadı |
+| `/work/records/{recordType}/{recordId}/notes` | Liste | WorkCollaborationEndpoints | kaynak modülün kaydı | — | — | doğrulanmadı |
+| `/work/tasks/mine` | Liste | WorkCollaborationEndpoints | kaynak modülün kaydı | — | — | doğrulanmadı |
+| `/work/records/{recordType}/{recordId}/tasks` | Liste | WorkCollaborationEndpoints | kaynak modülün kaydı | — | — | doğrulanmadı |
+| `/work/inbox-notifications` | Liste | WorkCollaborationEndpoints | kaynak modülün kaydı | costKind | doğrulanmadı | doğrulanmadı |
+| `/work/people` | Detay | WorkCollaborationEndpoints | kaynak modülün kaydı | — | — | doğrulanmadı |
+| `/work/approval-follow-ups` | Liste | WorkApprovalFollowUpEndpoints | kaynak modülün kaydı | — | — | doğrulanmadı |
+| `/work/assistant-memory/mine/status` | Detay | WorkAssistantMemoryEndpoints | kaynak modülün kaydı | — | — | doğrulanmadı |
+| `/work/assistant-memory/mine/entries` | Liste | WorkAssistantMemoryEndpoints | kaynak modülün kaydı | — | — | doğrulanmadı |
+| `/work/assistant-memory/oversight/users/{userId}/entries` | Liste | WorkAssistantMemoryEndpoints | kaynak modülün kaydı | — | — | doğrulanmadı |
+
+### Arama (1 GET ucu)
+
+| Uç | Tür | Uç dosyası | Kayıt sahibi | Fiyat/tutar alanı | Fiyat bugün | Okuma izni |
+|---|---|---|---|---|---|---|
+| `/search` | Liste | GlobalSearchEndpoints | — | — | — | doğrulanmadı |
+
+### Belge (5 GET ucu)
+
+| Uç | Tür | Uç dosyası | Kayıt sahibi | Fiyat/tutar alanı | Fiyat bugün | Okuma izni |
+|---|---|---|---|---|---|---|
+| `/documents` | Liste | DocumentEndpoints | — | — | — | doğrulanmadı |
+| `/documents/link-candidates` | Liste | DocumentEndpoints | — | — | — | doğrulanmadı |
+| `/documents/{id}/content` | PDF | DocumentEndpoints | — | — | — | doğrulanmadı |
+| `/documents/{id}/versions` | Liste | DocumentEndpoints | — | — | — | doğrulanmadı |
+| `/documents/{id}/versions/{versionNo}/content` | PDF | DocumentEndpoints | — | — | — | doğrulanmadı |
+
+## En küçük tasarım (öneri)
+
+- Ortak çekirdek, tek yeni dosya: `BuildingBlocks/Security/RecordVisibilityV1.cs`. Sonuç üç değerden biridir: `None`, `Own(ActorId)`, `All`.
+  Okuma izni yoksa `None`; okuma izni varsa `Own`; ayrıca modülün "tüm kayıtlar" izni şirket genelinde varsa `All`.
+  İzin adı kayıtlı değilse veya ölçülemezse sonuç `Own` olur, genişlemez. Rol adı içermez, veritabanı ve şema gerektirmez.
+- Süzgeç SQL sorgusunda, sayfalama ve sayımdan **önce** uygulanır. Kimlikle istenen gizli kayıt, olmayan kayıtla aynı 404'ü alır.
+- Kapsam, mevcut okuma çitinde olduğu gibi yanıt verilmeden önce yeniden ölçülür.
+- Kimlikle çalışan komutlar da aynı kontrolü geçer; yoksa 409/422 yanıtı gizli kaydın varlığını sızdırır.
+- Önerilen izin adları (kayıt ve atama yapılmadı): `sales.records.all.read`, `purchasing.records.all.read`, `finance.records.all.read`.
+
+**Devreye alma etkisi:** "tüm kayıtlar" izni atanmadan kod yayına girerse müdür, muhasebe, GM ve admin de yalnız kendi kayıtlarını görür.
+Atama aynı sürümde, insan kapısından geçerek yapılmalıdır.
+
+## Örnek modül: satış teklifi
+
+Açık dallarda ve taranan açık PR'larda teklif dosyalarına dokunan yok; liste, detay, PDF ve fiyat gizleme aynı yerde. `Sales/**` yazma yasağında olduğu için izin gerekir.
+
+| Dosya | Değişiklik |
+|---|---|
+| `BuildingBlocks/Security/RecordVisibilityV1.cs` (yeni) | ortak çekirdek |
+| `Sales.Application/Contracts/SalesDraftServiceContracts.cs` | "tüm kayıtlar" izin bağı |
+| `Sales.Application/Contracts/SalesQuoteContractsV1.cs` | liste süzgeci parametresi |
+| `Sales.Application/SalesDraftService.Quotes.cs` | liste, detay, revizyon, kayıp, siparişe çevirme |
+| `Sales.Application/SalesDraftService.ApprovalRequests.cs` | teklifin süre aşımı talepleri |
+| `Sales.Infrastructure/Persistence/SalesStore.Quotes.cs` | `CreatedBy` süzgeci (şema değişmez) |
+| `tests/GoymenERP.Sales.UnitTests/*Quote*`, `tests/GoymenERP.Api.IntegrationTests/SalesQuoteSqlServer*` | 2 temsilci × 1 müdür × 2 şirket |
+
+## Şema
+
+AG-006 için migration gerekmez. AG-046 için Cari'de `CompanyPartyAccounts.ResponsibleUserId` (boş olabilir) gerekir; dosyalar:
+`Counterparty.Domain/Accounts/CompanyPartyAccount.cs`, `CounterpartyDbContext.cs`, yeni migration + Designer + snapshot, yeni komut dosyası
+`CounterpartyCommandService.Responsible.cs`, `CounterpartyReadService.cs`, yeni uç dosyası, testler. `CounterpartyModuleExtensions.cs` #1469'da kilitli.
+
+## Ortak kayıt ihtiyacı (sahibi oturum yazar)
+
+1. `ErpPermissions.cs` + modül izin bildirimleri: üç yeni ad, `CompanyWideOnly`.
+2. Rol–yetki taslağı satırları (atama yok).
+3. Recovery envanteri, mimari parmak izi ve `tools/relational_inventory/sales.txt` yenilemesi.
+4. Kapsam listeyi değiştirdiği için OpenAPI şeması değişmez; KLN-D150 tutar sütunu şemayı değiştirir.
+
+## Modül bağlama sırası
+
+| Sıra | Modül | İş | Dosyası şu an kimde |
+|---|---|---|---|
+| 1 | Satış siparişi | liste, detay ve bütün `/drafts/{id}/*`; hazırlayan veya sorumlu | A dalları `SalesDraftService.cs`, `SalesStore.cs` |
+| 2 | Satış talebi, sözleşme, fatura, iade, raporlar | hazırlayan; bağlı belge kuralı kararına göre | A ve `satis-sevk-fatura` dalları |
+| 3 | Satın alma siparişi ve talebi | hazırlayan veya son hazırlayan | `satin-alma` dalı `PurchasingService.cs`, `PurchasingStore.cs` |
+| 4 | Satın alma faturası, hizmet siparişi | önce kayıt sahibi netleşmeli | Satın alma oturumu |
+| 5 | Finans listeleri | temsilci bu ekranları okuyorsa | `fns-manual-submit-review` dalı, #1441 |
+| 6 | Kayıt yorumları, onay kutusu, lojistik iş listeleri | üst kaydın görünürlüğü | Host ve `satis-sevk-fatura` dalı |
