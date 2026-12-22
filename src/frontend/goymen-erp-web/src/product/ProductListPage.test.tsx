@@ -101,14 +101,26 @@ describe('honesty about the narrow projection', () => {
     expect(screen.getByTestId(`product-group-${PRODUCT_1}`).textContent).toContain('Sac')
   })
 
-  it('shows Kod · Ad · Grup/aile · Birim · Durum; roles and completeness live on the card', async () => {
+  it('shows Kod · Ad · Grup/aile · Birim · ADET birimi · Durum; roles and completeness live on the card', async () => {
     installFetch({ capabilities: LIST_ONLY })
     renderProductApp('/urun')
 
     await rowsVisible()
     const headers = screen.getAllByRole('columnheader').map((cell) => cell.textContent)
-    expect(headers).toEqual(['Kod', 'Ad', 'Grup / aile', 'Birim', 'Durum'])
+    expect(headers).toEqual(['Kod', 'Ad', 'Grup / aile', 'Birim', 'ADET birimi', 'Durum'])
+    expect(screen.getByTestId(`product-piece-unit-${PRODUCT_1}`).textContent).toBe('—')
     expect(screen.queryByTestId(`product-completeness-${PRODUCT_1}`)).toBeNull()
+  })
+
+  it.each([[true, 'Var'], [false, 'Yok']])('says whether the card has an ADET unit (%s)', async (hasPieceUnit, text) => {
+    installFetch({
+      capabilities: LIST_ONLY,
+      onList: () => json(productPage({ items: [productCore({ labels: { ...productCore().labels, hasPieceUnit } })] })),
+    })
+    renderProductApp('/urun')
+
+    await rowsVisible()
+    expect(screen.getByTestId(`product-piece-unit-${PRODUCT_1}`).textContent).toBe(text)
   })
 
   it('shows no count, because the page publishes none', async () => {

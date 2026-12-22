@@ -340,6 +340,8 @@ export interface ProductReferenceLabels {
   readonly class: string | null
   readonly family: string | null
   readonly primaryStockUnit: string | null
+  /** Whether any unit on the card is the piece (ADET); null where the read did not resolve the units. */
+  readonly hasPieceUnit?: boolean | null
 }
 
 const LABEL_KEYS = ['group', 'class', 'family', 'primaryStockUnit'] as const
@@ -369,8 +371,10 @@ function decodeLabels(raw: unknown): ProductReferenceLabels | null {
   const units = source.units
   if (units != null && (typeof units !== 'object' || Array.isArray(units)
     || !Object.entries(units).every(([key, value]) => (UNIT_ROLE as readonly string[]).includes(key) && isNonEmptyString(value, 200)))) return null
+  const hasPieceUnit = source.hasPieceUnit
+  if (hasPieceUnit != null && typeof hasPieceUnit !== 'boolean') return null
   return { ...out, template: source.template ?? null, familyFacts: facts ?? null,
-    attributes: attributes ?? null, units: units ?? null } as ProductReferenceLabels
+    attributes: attributes ?? null, units: units ?? null, hasPieceUnit: hasPieceUnit ?? null } as ProductReferenceLabels
 }
 
 /* ── Product core (ProductDraftView) ──────────────────────────────────────── */

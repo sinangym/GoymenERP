@@ -299,8 +299,10 @@ export const PRODUCT_LIST_TEXT = {
     name: 'Ad',
     groupFamily: 'Grup / aile',
     stockUnit: 'Birim',
+    pieceUnit: 'ADET birimi',
     lifecycle: 'Durum',
   },
+  pieceUnit: { yes: 'Var', no: 'Yok', unknown: '—' },
   /**
    * A next-page failure keeps the rows already on screen. Discarding them would
    * punish the user for the server's failure.

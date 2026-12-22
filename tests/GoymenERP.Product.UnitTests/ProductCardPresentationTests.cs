@@ -16,12 +16,17 @@ public sealed class ProductCardPresentationTests
     {
         var kilogram = Guid.NewGuid();
         var piece = Guid.NewGuid();
+        var adet = Guid.NewGuid();
         var labels = ProductCardPresentation.WithUnitLabels(new("Group", null, null, null),
             new(Stock: kilogram, Sales: piece, Purchase: Guid.NewGuid()),
-            new Dictionary<Guid, string> { [kilogram] = "kg", [piece] = "piece" });
+            new Dictionary<Guid, string> { [kilogram] = "kg", [piece] = "piece" }, adet);
         Assert.Equal("kg", labels.PrimaryStockUnit);
         Assert.Equal(new Dictionary<string, string> { ["stock"] = "kg", ["sales"] = "piece" }, labels.Units);
-        Assert.Null(ProductCardPresentation.WithUnitLabels(labels, new(), new Dictionary<Guid, string>()).Units);
+        Assert.Null(ProductCardPresentation.WithUnitLabels(labels, new(), new Dictionary<Guid, string>(), adet).Units);
+        // ADET is known by its identity in any role, never by a unit's name.
+        Assert.False(labels.HasPieceUnit);
+        Assert.True(ProductCardPresentation.WithUnitLabels(labels, new(Stock: kilogram, Sales: adet), new Dictionary<Guid, string>(), adet).HasPieceUnit);
+        Assert.False(ProductCardPresentation.WithUnitLabels(labels, null, new Dictionary<Guid, string>(), adet).HasPieceUnit);
     }
 
     private static readonly Guid HotCoil = Guid.Parse("7a2f1c40-0b51-4f8e-9c33-51d0a7e6b001");

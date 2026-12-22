@@ -1,9 +1,12 @@
 using System.Net;
+using System.Net.Http.Json;
 using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Identity.Infrastructure.Seeding;
+using GoymenERP.Modules.Product.Application.Contracts;
 using GoymenERP.Modules.Product.Domain.PriceLists;
 using GoymenERP.Modules.Product.Infrastructure.PriceLists;
+using GoymenERP.Modules.Settings.Application.Contracts.V1;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -25,11 +28,28 @@ public sealed partial class ProductGlobalRuntimeSqlServerRelationalAcceptanceTes
 
         // More rows than one page of the read, then the filter and the sort of the screen.
         var all = await ListExportEvidence.CsvAsync(client, "/api/v1/products/export?format=csv");
-        Assert.Equal((104, "Kod,Ad,Grup,Aile,Durum"), (all.Length, all[0]));
+        Assert.Equal((104, "Kod,Ad,Grup,Aile,Birim,ADET birimi,Durum"), (all.Length, all[0]));
         Assert.Equal(103, all.Skip(1).Distinct(StringComparer.Ordinal).Count());
-        Assert.EndsWith(",Isolated SQL product group,,Taslak", all[1], StringComparison.Ordinal);
+        Assert.EndsWith(",Isolated SQL product group,,,Yok,Taslak", all[1], StringComparison.Ordinal);
         var filtered = await ListExportEvidence.CsvAsync(client, "/api/v1/products/export?format=csv&q=Levha&lifecycle=Draft&sort=name&direction=desc");
         Assert.Equal(["SENTETIK Levha 50", "SENTETIK Levha 100"], filtered.Skip(1).Select(line => line.Split(',')[1]));
+
+        // The list and its file resolve the card's own units: kg in stock, and whether the card has the ADET unit.
+        using (var message = new HttpRequestMessage(HttpMethod.Post, "/api/v1/products")
+        {
+            Content = JsonContent.Create(new CreateProductDraftRequest("SENTETIK Uzun Profil", GroupId, References: new ProductReferences(
+                Units: new ProductUnitReferences(Stock: SettingsUnitIdentitiesV1.Kilogram, Sales: SettingsUnitIdentitiesV1.Piece)))),
+        })
+        {
+            message.Headers.Add("Idempotency-Key", "list-export-unit");
+            using var created = await client.SendAsync(message);
+            Assert.True(created.StatusCode == HttpStatusCode.Created, await created.Content.ReadAsStringAsync());
+        }
+
+        var screen = (await client.GetFromJsonAsync<ProductPage>("/api/v1/products?q=Uzun"))!;
+        Assert.Equal(("kg", true), (Assert.Single(screen.Items).Labels.PrimaryStockUnit, screen.Items[0].Labels.HasPieceUnit));
+        var units = await ListExportEvidence.CsvAsync(client, "/api/v1/products/export?format=csv&q=Uzun");
+        Assert.EndsWith(",kg,Var,Taslak", Assert.Single(units.Skip(1)), StringComparison.Ordinal);
 
         var product = await AnyProductIdAsync(factory.DatabaseConnectionString);
         await SeedPriceListAsync(factory, CompanyA, "SENTETIK Liste A", product);
@@ -59,6 +79,7 @@ public sealed partial class ProductGlobalRuntimeSqlServerRelationalAcceptanceTes
         [
             ("list.urunler", 103, "{}", "product.master.read"),
             ("list.urunler", 2, """{"direction":"desc","lifecycle":"Draft","q":"Levha","sort":"name"}""", "product.master.read"),
+            ("list.urunler", 1, """{"q":"Uzun"}""", "product.master.read"),
             ("list.fiyat-listeleri", 1, "{}", "product.price-lists.read"),
         ], (await ListExportEvidence.RecordsAsync(factory.DatabaseConnectionString)).Select(record => (record.List, record.Rows, record.Filters, record.Right)));
     }, services => services.PostConfigure<IdentitySeedOptions>(options =>

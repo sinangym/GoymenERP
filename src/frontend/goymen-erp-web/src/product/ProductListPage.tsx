@@ -518,6 +518,7 @@ function ProductList({ namespace }: { readonly namespace: string | null }) {
                 <th scope="col">{PRODUCT_LIST_TEXT.columns.name}</th>
                 <th scope="col">{PRODUCT_LIST_TEXT.columns.groupFamily}</th>
                 <th scope="col">{PRODUCT_LIST_TEXT.columns.stockUnit}</th>
+                <th scope="col">{PRODUCT_LIST_TEXT.columns.pieceUnit}</th>
                 <th scope="col">{PRODUCT_LIST_TEXT.columns.lifecycle}</th>
               </tr>
             </thead>
@@ -550,6 +551,10 @@ function ProductList({ namespace }: { readonly namespace: string | null }) {
                       : ''}
                   </td>
                   <td>{item.labels.primaryStockUnit ?? UNASSIGNED}</td>
+                  <td data-testid={`product-piece-unit-${item.id}`}>
+                    {item.labels.hasPieceUnit == null ? PRODUCT_LIST_TEXT.pieceUnit.unknown
+                      : item.labels.hasPieceUnit ? PRODUCT_LIST_TEXT.pieceUnit.yes : PRODUCT_LIST_TEXT.pieceUnit.no}
+                  </td>
                   <td>
                     <span
                       className={styles.badge}

@@ -20,13 +20,14 @@ internal static class ProductListExportEndpoints
 
     private static readonly string[] ProductFilters = ["q", "lifecycle", "groupId", "classId", "familyId", "roles", "roleMatch", "sort", "direction", "completeness"];
 
-    // The list read does not resolve the stock unit (its label is always null there), so no unit column is written.
     private static readonly IReadOnlyList<ListExportColumn<ProductDraftView>> ProductColumns =
     [
         new("code", "Kod", ReportingColumnKindV1.Text, item => item.Code),
         new("name", "Ad", ReportingColumnKindV1.Text, item => item.Name),
         new("group", "Grup", ReportingColumnKindV1.Text, item => item.Labels.Group ?? "ad okunamadı"),
         new("family", "Aile", ReportingColumnKindV1.Text, item => item.Labels.Family ?? (item.FamilyId is null ? null : "ad okunamadı")),
+        new("stockUnit", "Birim", ReportingColumnKindV1.Text, item => item.Labels.PrimaryStockUnit),
+        new("hasPieceUnit", "ADET birimi", ReportingColumnKindV1.Text, item => item.Labels.HasPieceUnit switch { true => "Var", false => "Yok", null => null }),
         new("lifecycle", "Durum", ReportingColumnKindV1.Text, item => item.Lifecycle switch { "Draft" => "Taslak", "Active" => "Aktif", "Inactive" => "Pasif", _ => item.Lifecycle }),
     ];
 
