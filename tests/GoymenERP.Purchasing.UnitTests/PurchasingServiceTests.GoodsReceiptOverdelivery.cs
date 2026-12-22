@@ -181,6 +181,59 @@ public sealed partial class PurchasingServiceTests
     }
 
     [Fact]
+    public async Task Four_tonnes_on_a_three_and_a_half_tonne_slice_is_measured_again_when_another_tonne_arrives_and_enters_stock_once()
+    {
+        var world = new World { Bindings = new(CreatePermission, ReadPermission, ApprovePermission, CreatePermission) };
+        world.ReceiptPolicy = new FixedReceiptPolicy(new PurchaseGoodsReceiptPolicyV1(1m, null, null));
+        var runner = new BatchRunner();
+        world.BatchStore = new FakeBatchStore();
+        world.BatchTransactions = runner;
+        var created = await world.Service().CreateOrderAsync(OrderOf(null, null, "3500"), Metadata("slice-create"));
+        var (orderId, lineId) = (created.Detail.Order.Id, created.Detail.Lines[0].LineId);
+        await world.AsApprover(() => world.Service().ApproveOrderAsync(orderId, new("2"), Metadata("slice-approve")));
+        var order = (await world.Store.FindOrderAsync(orderId))!.Order;
+        var slice = Guid.NewGuid();
+        order.SetLineDeliverySchedule(order.Version, lineId, [new(slice, Quantity.Of(3_500m, QuantityUnit.Kilogram), new DateOnly(2026, 12, 28))],
+            "planner", DateTimeOffset.UtcNow);
+
+        var first = await SubmitAsync("first");
+        Assert.Equal(["Variance", "Overdelivery"], first.Batch.PendingDecisions);
+        Assert.Equal(("DeliverySlice", "3500", "500"), (first.Batch.Overdelivery!.Basis, first.Batch.ExpectedQuantityKg, first.Batch.Overdelivery.ExcessQuantity));
+
+        order.RecordAcceptance(order.Version, Guid.NewGuid(), lineId, Quantity.Of(1_000m, QuantityUnit.Kilogram), DateTimeOffset.UtcNow,
+            sliceLink: new(slice, order.Lines.Single(line => line.Id == lineId).DeliveryScheduleVersion));
+        var stale = await Assert.ThrowsAsync<PurchasingServiceException>(() => DecideAsync(first.Batch.BatchId, "first"));
+        Assert.Equal((409, PurchaseReceiptOverdeliveryCodesV1.Changed), (stale.Status, stale.Code));
+        Assert.Empty(runner.Stocks);
+
+        var second = await SubmitAsync("second");
+        Assert.Equal(["Variance", "Overdelivery"], second.Batch.PendingDecisions);
+        Assert.Equal(("DeliverySlice", "2500", "1500"), (second.Batch.Overdelivery!.Basis, second.Batch.ExpectedQuantityKg, second.Batch.Overdelivery.ExcessQuantity));
+        Assert.Equal("Posted", (await DecideAsync(second.Batch.BatchId, "second")).Batch.Status);
+        Assert.Single(runner.Stocks);
+
+        async Task<PurchaseGoodsReceiptBatchResponseV1> SubmitAsync(string key)
+        {
+            var detail = await world.Service().GetOrderDetailAsync(orderId);
+            return await world.Service().SubmitGoodsReceiptBatchAsync(orderId, lineId, BatchOf(detail.Order.Version,
+                detail.Lines.Single(line => line.LineId == lineId).ProductVersion, true, BatchLabel("SENTETIK-" + key, "4000", null)) with
+            {
+                DeliverySliceId = slice, DeliveryScheduleVersion = order.Lines.Single(line => line.Id == lineId).DeliveryScheduleVersion
+                    .ToString(System.Globalization.CultureInfo.InvariantCulture),
+            }, Metadata(key));
+        }
+
+        // The kg difference first, then the excess: only the last missing decision posts.
+        async Task<PurchaseGoodsReceiptBatchResponseV1> DecideAsync(Guid batch, string key)
+        {
+            var waiting = await world.AsApprover(() => world.Service().ApproveGoodsReceiptBatchAsync(orderId, batch, new("1", null), Metadata(key + "-variance")));
+            Assert.Equal(["Overdelivery"], waiting.Batch.PendingDecisions);
+            Assert.Empty(runner.Stocks);
+            return await world.AsApprover(() => world.Service().ApproveGoodsReceiptBatchOverdeliveryAsync(orderId, batch, new("2", null), Metadata(key + "-excess")));
+        }
+    }
+
+    [Fact]
     public async Task A_delivery_on_a_fully_received_line_needs_both_approvals()
     {
         var (world, _, orderId, lineId, _, product) = await BatchWorldAsync(pieceLine: false, tolerance: 1m);
