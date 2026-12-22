@@ -119,7 +119,12 @@ public static class AccountingModuleExtensions
         // with none composed the port answers Unavailable); no permission and no grant are added.
         services.TryAddScoped<IAccountingSourceDocumentAdmissionAuthorityV1,
             UnavailableAccountingSourceDocumentAdmissionAuthorityV1>();
-        services.AddScoped<IAccountingSourceDocumentAdmissionStoreV1, AccountingSourceDocumentAdmissionStoreV1>();
+        services.AddScoped<AccountingSourceDocumentAdmissionStoreV1>();
+        services.AddScoped<IAccountingSourceDocumentAdmissionStoreV1>(sp => sp.GetRequiredService<AccountingSourceDocumentAdmissionStoreV1>());
+        // AG-078: exact accounts of a Finance document, and the retry of held waiting documents once a mapping is activated.
+        services.AddScoped<IAccountingFinanceDocumentAccountReaderV1>(sp => sp.GetRequiredService<AccountingPostingAccountMappingStoreV1>());
+        services.AddScoped<IAccountingWaitingSourceDocumentReadV1>(sp => sp.GetRequiredService<AccountingSourceDocumentAdmissionStoreV1>());
+        services.AddScoped<AccountingWaitingSourceDocumentRetryServiceV1>();
         services.AddScoped<IAccountingSourceDocumentAdmissionPortV1, AccountingSourceDocumentAdmissionServiceV1>();
         services.AddScoped<IAccountingSourceVoucherStoreV1, AccountingSourceVoucherStoreV1>();
         services.AddScoped<AccountingSourceVoucherServiceV1>();

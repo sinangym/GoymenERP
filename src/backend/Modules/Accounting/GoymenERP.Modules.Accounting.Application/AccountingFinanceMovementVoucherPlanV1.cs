@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using GoymenERP.BuildingBlocks.Messaging;
+using GoymenERP.Modules.Accounting.Application.Contracts;
 using GoymenERP.Modules.Accounting.Application.Inbox;
 
 namespace GoymenERP.Modules.Accounting.Application;
@@ -62,17 +63,29 @@ internal sealed record AccountingFinanceMovementVoucherPlanV1(
         return new(posted ? null : TlPending, DocumentId(movement.SourceKind!, movement.SourceId, movement.SourceVersion!),
             movement.SourceKind!, movement.SourceId, movement.SourceVersion!,
             movement.EconomicDay, reversal ? OffsetPurpose : movement.SourceKind!,
-            posted
-                ?
-                [
-                    Line(DebitKey, reversal ? AccountingSourceDocumentSidesV1.Credit : AccountingSourceDocumentSidesV1.Debit),
-                    Line(CreditKey, reversal ? AccountingSourceDocumentSidesV1.Debit : AccountingSourceDocumentSidesV1.Credit),
-                ]
-                : [],
+            posted ? NamedLines(amount, step, reversal) : [],
             movement.ReversesSourceId);
-
-        AccountingSourceDocumentPlannedLineV1 Line(string key, int side) => new(key, side, amount, null, null, step, null, null);
     }
+
+    private static AccountingSourceDocumentPlannedLineV1[] NamedLines(decimal amount, string? step, bool reversal) =>
+    [
+        new(DebitKey, reversal ? AccountingSourceDocumentSidesV1.Credit : AccountingSourceDocumentSidesV1.Debit, amount, null, null, step, null, null),
+        new(CreditKey, reversal ? AccountingSourceDocumentSidesV1.Debit : AccountingSourceDocumentSidesV1.Credit, amount, null, null, step, null, null),
+    ];
+
+    private static AccountingSourceDocumentPlannedLineV1[] TreasuryLines(decimal amount, bool receipt, bool cash, bool reversal)
+    {
+        var treasurySide = receipt != reversal ? AccountingSourceDocumentSidesV1.Debit : AccountingSourceDocumentSidesV1.Credit;
+        var partySide = treasurySide == AccountingSourceDocumentSidesV1.Debit ? AccountingSourceDocumentSidesV1.Credit : AccountingSourceDocumentSidesV1.Debit;
+        return [new(cash ? CashKey : BankKey, treasurySide, amount, null, null, null, null, null),
+            new(PartyKey, partySide, amount, null, null, null, null, null)];
+    }
+
+    /// <summary>The lines of an admitted offer, from the same rule as its event; the offer itself carries no side.</summary>
+    internal static IReadOnlyList<AccountingSourceDocumentPlannedLineV1> OfferLines(string documentKind, AccountingFinanceDocumentV1 finance, decimal amount) =>
+        documentKind is CashReceiptPurpose or PaymentPurpose
+            ? TreasuryLines(amount, documentKind == CashReceiptPurpose, finance.TreasuryKind == CashKey, reversal: false)
+            : NamedLines(amount, finance.Step, reversal: false);
 
     /// <summary>
     /// Cash and bank grow on the debit side; the party takes the other side. A reversal mirrors its movement on its own day.
@@ -91,15 +104,10 @@ internal sealed record AccountingFinanceMovementVoucherPlanV1(
         }
 
         var posted = AccountingSourceDocumentAmountsV1.TryParse(movement.PostableTlAmount, out var amount) && amount > 0m;
-        var treasurySide = receipt != movement.ReversesSourceId.HasValue ? AccountingSourceDocumentSidesV1.Debit : AccountingSourceDocumentSidesV1.Credit;
-        var partySide = treasurySide == AccountingSourceDocumentSidesV1.Debit ? AccountingSourceDocumentSidesV1.Credit : AccountingSourceDocumentSidesV1.Debit;
         var purpose = receipt ? CashReceiptPurpose : PaymentPurpose;
         return new(posted ? null : TlPending, DocumentId(purpose, movement.SourceId, movement.SourceVersion!), movement.SourceKind!,
             movement.SourceId, movement.SourceVersion!, movement.EconomicDay, purpose,
-            posted
-                ? [new(treasury.Kind == "Cash" ? CashKey : BankKey, treasurySide, amount, null, null, null, null, null),
-                    new(PartyKey, partySide, amount, null, null, null, null, null)]
-                : [],
+            posted ? TreasuryLines(amount, receipt, treasury.Kind == "Cash", movement.ReversesSourceId.HasValue) : [],
             movement.ReversesSourceId, treasury.AccountId);
     }
 

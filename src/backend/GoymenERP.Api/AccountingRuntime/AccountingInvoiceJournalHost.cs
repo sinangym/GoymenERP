@@ -25,6 +25,7 @@ internal static class AccountingInvoiceJournalHost
         services.AddScoped<AccountingPurchaseInvoiceFinalizedInboxConsumer>();
         services.AddScoped<AccountingSalesReturnInvoiceFinalizedInboxConsumer>();
         services.AddScoped<AccountingSalesInvoiceCancelledInboxConsumerV1>();
+        services.AddScoped<AccountingFinancePartyMovementInboxConsumerV1>();
         // Replaces the module's fail-closed default (registered with TryAdd); with the switch off it answers the same.
         services.Replace(ServiceDescriptor.Scoped<IAccountingSourceDocumentAdmissionAuthorityV1, AccountingInvoiceJournalInboxAuthorityV1>());
         services.Replace(ServiceDescriptor.Scoped<IAccountingSourceInvoiceCancellationAuthorityV1, AccountingInvoiceJournalCancellationAuthorityV1>());
@@ -82,6 +83,8 @@ internal sealed class AccountingInvoiceJournalInboxAuthorityV1(IOptionsMonitor<A
                 AccountingPurchaseInvoiceFinalizedInboxV1.AuditPermissionCode,
             (AccountingSalesReturnInvoiceFinalizedInboxV1.ActorId, AccountingSourceDocumentKindsV1.SalesReturnInvoice) =>
                 AccountingSalesReturnInvoiceFinalizedInboxV1.AuditPermissionCode,
+            (AccountingFinancePartyMovementInboxV1.ActorId, _) when AccountingSourceDocumentKindsV1.IsFinanceMovement(documentKind) =>
+                AccountingFinancePartyMovementInboxV1.ActorId,
             _ => null,
         };
         if (!options.CurrentValue.InboxAdmissionEnabled || companyId == Guid.Empty || sourceDocumentId == Guid.Empty

@@ -16,13 +16,14 @@ namespace GoymenERP.Modules.Accounting.Application;
 /// gap is recorded as a retryable waiting row ("eşleme bekliyor") so the same key can still be admitted later.
 /// No permission is registered, no grant is made and no account code is chosen here.
 /// </summary>
-public sealed class AccountingSourceDocumentAdmissionServiceV1(
+public sealed partial class AccountingSourceDocumentAdmissionServiceV1(
     IAccountingSourceDocumentAdmissionStoreV1 store,
     IAccountingPostingAccountMappingResolverV1 mappings,
     IAccountingSourceDocumentAdmissionAuthorityV1 authority,
     ICompanyContext companyContext,
     ICorrelationContext correlation,
-    AccountingFiscalClassificationAdmissionV1? fiscalClassifications = null)
+    AccountingFiscalClassificationAdmissionV1? fiscalClassifications = null,
+    IAccountingFinanceDocumentAccountReaderV1? financeAccounts = null)
     : IAccountingSourceDocumentAdmissionPortV1
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -104,6 +105,16 @@ public sealed class AccountingSourceDocumentAdmissionServiceV1(
 
         var expectedVersion = prior?.Version ?? 0;
         var replacedHash = continuesWithLines ? prior!.RequestHash : null;
+        if (request.Finance is { } finance)
+        {
+            var (draft, reason) = await ResolveFinanceAsync(request, finance, cancellationToken);
+            return reason is null
+                ? AccountingSourceDocumentAdmissionAnswerV1.Unavailable
+                : await WriteAsync(request, keyHash, requestHash,
+                    draft is null ? AccountingSourceDocumentAdmissionStatusV1.Waiting : AccountingSourceDocumentAdmissionStatusV1.Admitted,
+                    reason, expectedVersion, draft, null, cancellationToken);
+        }
+
         var plan = request.DocumentKind == AccountingSourceDocumentKindsV1.SalesReturnInvoice
             ? AccountingSalesReturnVoucherPlanV1.Plan(request)
             : AccountingSourceDocumentVoucherPlanV1.Plan(request);
@@ -139,7 +150,8 @@ public sealed class AccountingSourceDocumentAdmissionServiceV1(
 
     private static string RequestHash(AccountingSourceDocumentAdmissionRequestV1 request) =>
         AccountingApiService.Sha256(JsonSerializer.Serialize(Canonical(request), Json)
-            + (request.OfficialInvoiceNo is null ? "" : "|official-invoice-no:" + JsonSerializer.Serialize(request.OfficialInvoiceNo, Json)));
+            + (request.OfficialInvoiceNo is null ? "" : "|official-invoice-no:" + JsonSerializer.Serialize(request.OfficialInvoiceNo, Json))
+            + (request.Finance is null ? "" : "|finance:" + JsonSerializer.Serialize(request.Finance, Json)));
 
     private static string? ValidateIdentity(AccountingSourceDocumentAdmissionRequestV1 request)
     {
@@ -155,6 +167,11 @@ public sealed class AccountingSourceDocumentAdmissionServiceV1(
             return AccountingSourceDocumentAdmissionReasonsV1.RequestInvalid;
         }
 
+        if (!IsFinanceShapeValid(request))
+        {
+            return AccountingSourceDocumentAdmissionReasonsV1.RequestInvalid;
+        }
+
         var expectedKey = request.DocumentKind switch
         {
             AccountingSourceDocumentKindsV1.SalesInvoice =>
@@ -163,6 +180,8 @@ public sealed class AccountingSourceDocumentAdmissionServiceV1(
                 AccountingSourceDocumentKindsV1.PurchaseInvoiceKey(request.InvoiceId, request.FinalizedVersion),
             AccountingSourceDocumentKindsV1.SalesReturnInvoice =>
                 AccountingSourceDocumentKindsV1.SalesReturnInvoiceKey(request.InvoiceId, request.FinalizedVersion),
+            _ when request.Finance is not null =>
+                AccountingSourceDocumentKindsV1.FinanceMovementKey(request.DocumentKind, request.InvoiceId, request.FinalizedVersion),
             _ => null,
         };
         if (expectedKey is null)

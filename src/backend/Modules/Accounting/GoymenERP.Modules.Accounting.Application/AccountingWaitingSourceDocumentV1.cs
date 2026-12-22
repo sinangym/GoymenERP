@@ -94,6 +94,28 @@ public sealed class AccountingWaitingSourceDocumentRetryServiceV1(
         return answers;
     }
 
+    /// <summary>
+    /// Offers every held document again after a mapping was activated. The activation passed its own fences and answers what these
+    /// documents wait for, so no draft permission is asked of the activator: each offer still passes the admission authority under the
+    /// identity that delivered it and yields at most a draft.
+    /// </summary>
+    public async Task ResumeAfterActivationAsync(CancellationToken cancellationToken = default)
+    {
+        if (!correlation.IsResolved || !TryContext(out var company, out _))
+        {
+            return;
+        }
+
+        foreach (var id in await waiting.ListAsync(cancellationToken))
+        {
+            if (AccountingWaitingSourceDocumentV1.Thaw(await waiting.ReadHeldRequestAsync(id, cancellationToken), company, id) is { } request)
+            {
+                await admission.AdmitAsync(request with { CorrelationId = correlation.CorrelationId, CausationId = request.CorrelationId },
+                    cancellationToken);
+            }
+        }
+    }
+
     private static AccountingSourceDocumentAdmissionAnswerV1 Denied =>
         AccountingSourceDocumentAdmissionAnswerV1.Refused(AccountingSourceDocumentAdmissionReasonsV1.AuthorityDenied);
 

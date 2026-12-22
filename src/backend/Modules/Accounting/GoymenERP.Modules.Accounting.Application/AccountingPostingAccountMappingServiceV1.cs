@@ -30,7 +30,8 @@ public sealed partial class AccountingPostingAccountMappingServiceV1(
     ICorrelationContext correlation,
     TimeProvider timeProvider,
     Contracts.IAccountingFiscalClassificationSourceReaderV1? classificationSources = null,
-    Contracts.IAccountingPostingAccountMappingResolverV1? classificationMappings = null)
+    Contracts.IAccountingPostingAccountMappingResolverV1? classificationMappings = null,
+    AccountingWaitingSourceDocumentRetryServiceV1? waitingDocuments = null)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -111,11 +112,37 @@ public sealed partial class AccountingPostingAccountMappingServiceV1(
             cancellationToken);
     }
 
-    public Task<AccountingApiResult<AccountingPostingAccountMappingViewV1>> ActivateAsync(
+    /// <summary>
+    /// AG-078: once a mapping is active, every held waiting document is offered again. Its own fences decide each one; the activation is
+    /// already committed, so a document that still waits or fails never changes this answer. A replayed activation offers them again.
+    /// </summary>
+    public async Task<AccountingApiResult<AccountingPostingAccountMappingViewV1>> ActivateAsync(
         long mappingVersion,
         ActivateAccountingPostingAccountMappingRequestV1? request,
         string idempotencyKey,
         CancellationToken cancellationToken = default)
+    {
+        var answer = await ActivateCoreAsync(mappingVersion, request, idempotencyKey, cancellationToken);
+        if (answer.Status == AccountingApiStatus.Ok && waitingDocuments is not null)
+        {
+            try
+            {
+                await waitingDocuments.ResumeAfterActivationAsync(cancellationToken);
+            }
+            catch (Exception exception) when (exception is AccountingStoreException or System.Data.Common.DbException or OperationCanceledException)
+            {
+                // The documents stay visible as waiting; the committed activation is still the answer.
+            }
+        }
+
+        return answer;
+    }
+
+    private Task<AccountingApiResult<AccountingPostingAccountMappingViewV1>> ActivateCoreAsync(
+        long mappingVersion,
+        ActivateAccountingPostingAccountMappingRequestV1? request,
+        string idempotencyKey,
+        CancellationToken cancellationToken)
     {
         if (mappingVersion <= 0)
         {

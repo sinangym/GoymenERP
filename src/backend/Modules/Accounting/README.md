@@ -412,7 +412,9 @@ do not pass this check; they keep the frozen amounts of their event.
   changes when that field arrives; it is never derived from the exemption code or buyer situation.
 - The host subscribes the consumer to `sales.return-invoice.finalized.v1`; the dispatcher stays closed, and
   `Accounting:InvoiceJournal:InboxAdmissionEnabled` (default false) is a second gate. Do not open them before migration 52625:
-  until the waiting content is stored, a waiting return holds back later Sales events and is lost to `Poisoned` at the attempt limit.
+  the waiting content is stored there, so a waiting document ends its delivery and does not hold back later events.
+- Activating a posting account mapping offers every held document again under its original key and caller identity. No draft permission is
+  asked of the activator; with the second gate closed nothing is offered. Nothing else retries them.
 
 ### Not decided yet (FIN-S13)
 
@@ -533,6 +535,12 @@ Migration `20261222173848_AddFinanceSourceVouchers` (Down guard **THROW 52625**)
 mapping rows, a nullable `PartyId` with `EmployeeId` to the voucher drafts, and the frozen `RequestJson` with the owner profile to the admissions.
 A cash, bank or expense row without its exact account or item cannot be stored. Up is DDL only. Down refuses before any drop while a finance
 mapping row, a finance document, frozen waiting content or a received bank receipt exists; an empty store and invoice mappings roll back freely.
+
+`AccountingFinancePartyMovementInboxConsumerV1` turns a recorded cash receipt, party payment, instrument step or offset into one draft
+(document key: kind, source id, source version; never the event id). A bank receipt is only acknowledged: a person prepares it. A missing exact
+account waits as `mapping_pending`, a foreign amount as `finance_tl_pending`. A reversal or rejection waits as `finance_reversal_pending`: its
+counter voucher belongs to the original's own reversal path. **The host does not subscribe it yet**; without a subscriber the dispatcher
+passes these events over, so keep it closed until the subscription is composed.
 
 The received-source list answers `waitingReason` for a source without a rule and `hasDraft` while a draft waits for it; both are absent otherwise.
 The voucher list shows at most 200 waiting documents, oldest first, and answers `hasMoreWaiting` when others exist.

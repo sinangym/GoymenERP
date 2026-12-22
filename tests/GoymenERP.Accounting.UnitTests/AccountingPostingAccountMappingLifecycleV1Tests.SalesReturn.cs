@@ -57,6 +57,16 @@ public sealed partial class AccountingPostingAccountMappingLifecycleV1Tests
             lines.Select(line => (line.AccountId, line.Side, line.Amount)));
     }
 
+    /// <summary>The delivery ends and the return is held with its frozen content, so it does not hold back later events.</summary>
+    private static async Task<string> WaitingReasonAsync(Book book)
+    {
+        await using var scope = book.Open(Preparer);
+        var admission = Assert.Single(await scope.Db.SourceDocumentAdmissions.AsNoTracking().ToListAsync());
+        Assert.Equal((int)AccountingSourceDocumentAdmissionStatusV1.Waiting, admission.Status);
+        Assert.NotNull(AccountingWaitingSourceDocumentV1.Thaw(admission.RequestJson, book.Company, admission.SourceDocumentId));
+        return admission.ReasonCode;
+    }
+
     [Theory]
     [InlineData("receivable")]
     [InlineData("revenue")]
@@ -67,9 +77,9 @@ public sealed partial class AccountingPostingAccountMappingLifecycleV1Tests
         await book.PrepareAndActivateAsync(new(0, EffectiveFrom,
             [.. GeneralSalesRows, .. ReturnRows.Where(row => row.MappingKey != missing)]), "partial");
 
-        var error = await Assert.ThrowsAsync<AccountingInvoiceJournalRetryException>(() => DeliverReturnAsync(book));
+        await DeliverReturnAsync(book);
 
-        Assert.Equal(AccountingSourceDocumentAdmissionReasonsV1.MappingPending, error.Reason);
+        Assert.Equal(AccountingSourceDocumentAdmissionReasonsV1.MappingPending, await WaitingReasonAsync(book));
         await using (var waiting = book.Open(Preparer))
         {
             var admission = Assert.Single(await waiting.Db.SourceDocumentAdmissions.AsNoTracking().ToListAsync());
@@ -102,9 +112,9 @@ public sealed partial class AccountingPostingAccountMappingLifecycleV1Tests
 
         foreach (var attempt in new[] { 1, 2 })
         {
-            var error = await Assert.ThrowsAsync<AccountingInvoiceJournalRetryException>(() => DeliverReturnAsync(book, lineTotal: 119.99m));
+            await DeliverReturnAsync(book, lineTotal: 119.99m);
 
-            Assert.Equal(AccountingSourceDocumentAdmissionReasonsV1.ReturnTotalDifferencePending, error.Reason);
+            Assert.Equal(AccountingSourceDocumentAdmissionReasonsV1.ReturnTotalDifferencePending, await WaitingReasonAsync(book));
             await using var scope = book.Open(Preparer);
             var admission = Assert.Single(await scope.Db.SourceDocumentAdmissions.AsNoTracking().ToListAsync());
             Assert.Equal((int)AccountingSourceDocumentAdmissionStatusV1.Waiting, admission.Status);
@@ -119,8 +129,8 @@ public sealed partial class AccountingPostingAccountMappingLifecycleV1Tests
         var book = await Book.CreateAsync();
         await book.PrepareAndActivateAsync(new(0, EffectiveFrom, ReturnRows), "lines");
 
-        var error = await Assert.ThrowsAsync<AccountingInvoiceJournalRetryException>(() => DeliverReturnAsync(book, withLines: false));
-        Assert.Equal(AccountingSourceDocumentAdmissionReasonsV1.ReturnLinesPending, error.Reason);
+        await DeliverReturnAsync(book, withLines: false);
+        Assert.Equal(AccountingSourceDocumentAdmissionReasonsV1.ReturnLinesPending, await WaitingReasonAsync(book));
         await using (var waiting = book.Open(Preparer))
         {
             Assert.Equal((int)AccountingSourceDocumentAdmissionStatusV1.Waiting,
@@ -153,8 +163,8 @@ public sealed partial class AccountingPostingAccountMappingLifecycleV1Tests
 
         if (expected is null)
         {
-            var error = await Assert.ThrowsAsync<AccountingInvoiceJournalRetryException>(() => DeliverReturnAsync(book, itemType: itemType));
-            Assert.Equal(AccountingSourceDocumentAdmissionReasonsV1.MappingPending, error.Reason);
+            await DeliverReturnAsync(book, itemType: itemType);
+            Assert.Equal(AccountingSourceDocumentAdmissionReasonsV1.MappingPending, await WaitingReasonAsync(book));
         }
         else
         {
@@ -182,8 +192,8 @@ public sealed partial class AccountingPostingAccountMappingLifecycleV1Tests
         }
         else
         {
-            Assert.Equal(AccountingSourceDocumentAdmissionReasonsV1.MappingPending,
-                (await Assert.ThrowsAsync<AccountingInvoiceJournalRetryException>(() => DeliverReturnAsync(book, isExport: true))).Reason);
+            await DeliverReturnAsync(book, isExport: true);
+            Assert.Equal(AccountingSourceDocumentAdmissionReasonsV1.MappingPending, await WaitingReasonAsync(book));
         }
 
         await using var scope = book.Open(Preparer);
@@ -218,8 +228,8 @@ public sealed partial class AccountingPostingAccountMappingLifecycleV1Tests
         await book.PrepareAndActivateAsync(new(0, EffectiveFrom,
             [.. GeneralSalesRows, .. ReturnRows, new(Sales, "revenue", "Scrap", ReturnPurpose, true, Revenue600)]), "unknown");
 
-        Assert.Equal(AccountingSourceDocumentAdmissionReasonsV1.ExportUnknownPending,
-            (await Assert.ThrowsAsync<AccountingInvoiceJournalRetryException>(() => DeliverReturnAsync(book, itemType: "Scrap"))).Reason);
+        await DeliverReturnAsync(book, itemType: "Scrap");
+        Assert.Equal(AccountingSourceDocumentAdmissionReasonsV1.ExportUnknownPending, await WaitingReasonAsync(book));
 
         await using var scope = book.Open(Preparer);
         async Task<AccountingPostingAccountMappingResolutionV1> Return(string? itemType, bool? isExport) =>

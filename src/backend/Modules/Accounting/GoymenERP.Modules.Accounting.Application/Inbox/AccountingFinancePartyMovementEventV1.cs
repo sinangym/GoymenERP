@@ -59,6 +59,8 @@ public sealed record AccountingFinancePartyMovementEventV1(
         ["finance.party-offset.reversal-approved.v1"] = ("party-offset-reversal", true),
     };
 
+    internal static IReadOnlyCollection<string> EventTypes => Events.Keys;
+
     /// <summary>
     /// The exact TL amount, or null while Finance has none: any state other than <see cref="TlNotApplicable"/> waits and is never
     /// estimated here.

@@ -3,7 +3,7 @@ namespace GoymenERP.Modules.Accounting.Application;
 /// <summary>How one Finance or supplier-return event reaches the ledger, or why it never does.</summary>
 internal enum AccountingFinanceEventRouteKindV1
 {
-    /// <summary>A voucher plan exists here; its consumer opens with migration 52625.</summary>
+    /// <summary>A voucher plan exists here; the host subscription is composed separately.</summary>
     VoucherPlan = 1,
 
     /// <summary>A person prepares the draft from the source list; an event consumer must not book it as well.</summary>
@@ -31,13 +31,13 @@ internal static class AccountingFinanceEventRoutesV1
         new Dictionary<string, AccountingFinanceEventRouteV1>(StringComparer.Ordinal)
         {
             ["finance.party-receipt.recorded.v1"] = Plan("Kasa tahsilatı fişlenir; banka tahsilatı kişinin hazırladığı taslakta kalır."),
-            ["finance.party-receipt.reversed.v1"] = Plan("Kasa tahsilatının reddi kendi gününde ters fiştir."),
+            ["finance.party-receipt.reversed.v1"] = Plan("Ret görünür biçimde bekler; ters fiş asıl fişin ters kayıt yolundadır, burada ikinci kez üretilmez."),
             ["finance.party-payment.recorded.v1"] = Plan("Kasa ve banka cari ödemesi."),
-            ["finance.party-payment.reversed.v1"] = Plan("Cari ödemenin ters kaydı kendi gününde ters fiştir."),
+            ["finance.party-payment.reversed.v1"] = Plan("Ters kayıt görünür biçimde bekler; ters fiş asıl fişin ters kayıt yolundadır."),
             ["finance.customer-instrument.moved.v1"] = Plan("Her durum adımı bir belgedir; tahsil edilen çekin ayrı tahsilat olayı yoktur."),
             ["finance.given-instrument.moved.v1"] = Plan("Her durum adımı bir belgedir."),
             ["finance.party-offset.approved.v1"] = Plan("Cari mahsup."),
-            ["finance.party-offset.reversal-approved.v1"] = Plan("Mahsubun ters kaydı kendi gününde ters fiştir."),
+            ["finance.party-offset.reversal-approved.v1"] = Plan("Ters kayıt görünür biçimde bekler; ters fiş asıl fişin ters kayıt yolundadır."),
             ["finance.employee-advance.payment-recorded.v1"] = Plan("Çalışan avansı ödemesi."),
             ["finance.employee-advance.refund-recorded.v1"] = Plan("Çalışan avansı iadesi."),
             ["finance.employee-advance.movement-rejection-reversed.v1"] = Plan("Avans ödemesinin ya da iadesinin reddi."),

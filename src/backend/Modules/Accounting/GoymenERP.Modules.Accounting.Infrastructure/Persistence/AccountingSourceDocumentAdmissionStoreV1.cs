@@ -22,7 +22,7 @@ public sealed class AccountingSourceDocumentAdmissionStoreV1(
     ICompanyContext companyContext,
     IAuditEventCollector auditEvents,
     TimeProvider timeProvider)
-    : IAccountingSourceDocumentAdmissionStoreV1
+    : IAccountingSourceDocumentAdmissionStoreV1, IAccountingWaitingSourceDocumentReadV1
 {
     private const int OpenPeriod = 1;
     private const int DraftStatus = 1;
@@ -147,6 +147,9 @@ public sealed class AccountingSourceDocumentAdmissionStoreV1(
                 IdempotencyKeyHash = write.KeyHash,
                 RequestHash = write.RequestHash,
                 SourceActorId = request.SourceActorId,
+                RequestJson = write.WaitingRequestJson,
+                OwnerProfileId = request.Finance?.OwnerProfileId,
+                OwnerProfileVersion = request.Finance?.OwnerProfileVersion,
                 Version = 1,
                 AttemptCount = 1,
                 FirstAttemptedAtUtc = now,
@@ -178,6 +181,11 @@ public sealed class AccountingSourceDocumentAdmissionStoreV1(
 
             before = AuditJson(row);
             versionBefore = row.Version;
+            if (!string.Equals(row.RequestHash, write.RequestHash, StringComparison.Ordinal) && write.WaitingRequestJson is not null)
+            {
+                row.RequestJson = write.WaitingRequestJson;
+            }
+
             row.RequestHash = write.RequestHash;
             row.Version += 1;
             row.AttemptCount = checked(row.AttemptCount + 1);
@@ -326,6 +334,23 @@ public sealed class AccountingSourceDocumentAdmissionStoreV1(
             metadata.CausationId,
             metadata.IdempotencyKey));
 
+    public async Task<string?> ReadHeldRequestAsync(Guid sourceDocumentId, CancellationToken cancellationToken = default)
+    {
+        RequireCompany();
+        return await dbContext.SourceDocumentAdmissions.AsNoTracking()
+            .Where(row => row.SourceDocumentId == sourceDocumentId && row.Status == (int)AccountingSourceDocumentAdmissionStatusV1.Waiting)
+            .Select(row => row.RequestJson).SingleOrDefaultAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<Guid>> ListAsync(CancellationToken cancellationToken = default)
+    {
+        RequireCompany();
+        return await dbContext.SourceDocumentAdmissions.AsNoTracking()
+            .Where(row => row.Status == (int)AccountingSourceDocumentAdmissionStatusV1.Waiting && row.RequestJson != null)
+            .OrderBy(row => row.FirstAttemptedAtUtc).ThenBy(row => row.SourceDocumentId)
+            .Select(row => row.SourceDocumentId).ToListAsync(cancellationToken);
+    }
+
     private void RequireCompany()
     {
         if (!companyContext.IsResolved || companyContext.CompanyId == Guid.Empty)
@@ -350,7 +375,7 @@ public sealed class AccountingSourceDocumentAdmissionStoreV1(
     private static AccountingSourceDocumentAdmissionRecordV1 Restore(AccountingSourceDocumentAdmissionRow row) =>
         new AccountingSourceDocumentAdmissionRecordV1(row.SourceDocumentId, row.DocumentKind, row.InvoiceId, row.FinalizedVersion, row.IdempotencyKeyHash,
             row.RequestHash, (AccountingSourceDocumentAdmissionStatusV1)row.Status, row.ReasonCode, row.VoucherDraftId,
-            row.AttemptCount, row.Version, row.CorrelationId);
+            row.AttemptCount, row.Version, row.CorrelationId, row.RequestJson is not null);
 
     private static string AuditJson(AccountingSourceDocumentAdmissionRow row) =>
         JsonSerializer.Serialize(new

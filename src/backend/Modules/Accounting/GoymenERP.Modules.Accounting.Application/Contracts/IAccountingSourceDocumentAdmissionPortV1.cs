@@ -19,6 +19,21 @@ public static class AccountingSourceDocumentKindsV1
     /// <summary>AG-067: a finalised customer return invoice; its own document, never a new version of the returned sales invoice.</summary>
     public const string SalesReturnInvoice = "sales-return-invoice";
 
+    // AG-078: a recorded Finance movement is one document per source id and version; it carries one amount and no VAT.
+    public const string PartyCashReceipt = "party-cash-receipt";
+    public const string PartyPayment = "party-payment";
+    public const string CustomerInstrument = "customer-instrument";
+    public const string GivenInstrument = "given-instrument";
+    public const string PartyOffset = "party-offset";
+    public const string PartyOffsetReversal = "party-offset-reversal";
+
+    public static bool IsFinanceMovement(string? kind) => kind is PartyCashReceipt or PartyPayment or CustomerInstrument or GivenInstrument
+        or PartyOffset or PartyOffsetReversal;
+
+    /// <summary>The source record names the key, not its event: a movement published again under a new event id is the same document.</summary>
+    public static string FinanceMovementKey(string kind, Guid sourceId, long sourceVersion) =>
+        FormattableString.Invariant($"{kind}-accounting:{sourceId:D}:{sourceVersion}");
+
     /// <summary>The idempotency key a producer must use for one finalised sales invoice version.</summary>
     public static string SalesInvoiceKey(Guid invoiceId, long finalizedVersion) =>
         FormattableString.Invariant($"sales-invoice-accounting:{invoiceId:D}:{finalizedVersion}");
@@ -66,6 +81,20 @@ public sealed record AccountingSourceDocumentLineV1(
     AccountingSourceDocumentQuantityProofV1? QuantityProof = null);
 
 /// <summary>
+/// AG-078: what only a Finance movement carries. <paramref name="TreasuryKind"/> is <c>cash</c> or <c>bank</c> with its exact account for
+/// a receipt or payment; <paramref name="Step"/> is an instrument's status step. <paramref name="ReversesSourceId"/> names the source a
+/// counter record takes back. The owner profile is audit evidence only, never a mapping key.
+/// </summary>
+public sealed record AccountingFinanceDocumentV1(
+    string? TreasuryKind,
+    Guid? TreasuryAccountId,
+    string? Step,
+    Guid? ReversesSourceId,
+    string? ReversesSourceVersion,
+    string? OwnerProfileId,
+    string? OwnerProfileVersion);
+
+/// <summary>
 /// One admission offer. <paramref name="CompanyId"/> and <paramref name="ActorId"/> are the caller's server context (the owner
 /// fences them against its own context). <paramref name="SourceActorId"/> is the user who FINALISED the document
 /// (KLN-D10, tracked as the source actor; KLN-D17: that user cannot approve the voucher). <paramref name="SourceDocumentId"/> is the
@@ -94,7 +123,9 @@ public sealed record AccountingSourceDocumentAdmissionRequestV1(
     AccountingSourceDocumentTotalsV1 DocumentTotals,
     AccountingSourceDocumentTotalsV1 FunctionalTotals,
     IReadOnlyList<AccountingSourceDocumentLineV1> Lines,
-    string? OfficialInvoiceNo = null);
+    string? OfficialInvoiceNo = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    AccountingFinanceDocumentV1? Finance = null);
 
 /// <summary>What Accounting answered. Only <see cref="Admitted"/> moves the producer's ledger to admitted.</summary>
 public enum AccountingSourceDocumentAdmissionOutcomeV1
@@ -201,6 +232,15 @@ public static class AccountingSourceDocumentAdmissionReasonsV1
     /// made with the withheld VAT left out; retryable.
     /// </summary>
     public const string WithholdingCounterPending = "withholding_counter_pending";
+
+    /// <summary>AG-078: Finance has no documented TL amount for a foreign-currency movement; none is estimated. Retryable.</summary>
+    public const string FinanceTlPending = "finance_tl_pending";
+
+    /// <summary>
+    /// AG-078: a counter record of a Finance movement. Its counter voucher follows the original's own reversal path, so no second one is
+    /// made here; the record stays visible. Retryable.
+    /// </summary>
+    public const string FinanceReversalPending = "finance_reversal_pending";
 }
 
 public enum AccountingSourceDocumentAuthorityDecisionV1

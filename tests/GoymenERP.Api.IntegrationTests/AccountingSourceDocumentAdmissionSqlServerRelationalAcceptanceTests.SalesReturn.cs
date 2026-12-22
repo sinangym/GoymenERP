@@ -333,12 +333,12 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
 
         await Task.Delay(50); // past the 1 ms backoff
         var waiting = await dispatcher.RunOnceAsync(default);
-        Assert.Equal((0, 1, 0), (waiting.Delivered, waiting.Retrying, waiting.Poisoned));
+        // Accounting holds the waiting return itself, so the delivery is complete and later events are not held back.
+        Assert.Equal((1, 0, 0), (waiting.Delivered, waiting.Retrying, waiting.Poisoned));
         Assert.Equal(new Counts(1, 0, 0, 1), await run.CountsAsync(CompanyA));
 
+        // The activation offers the held return again; the event is never delivered a second time.
         await run.ConfigureMappingAsync(customerReturn: true);
-        var delivered = await dispatcher.RunOnceAsync(default);
-        Assert.Equal((1, 0, 0), (delivered.Delivered, delivered.Retrying, delivered.Poisoned));
         Assert.Equal(0, (await dispatcher.RunOnceAsync(default)).Delivered);
         Assert.Equal(new Counts(1, 1, 3, 2), await run.CountsAsync(CompanyA));
         Assert.Equal(120m, await run.ScalarAsync<decimal>("SELECT SUM(Amount) FROM accounting.SourceDocumentVoucherDraftLines "
