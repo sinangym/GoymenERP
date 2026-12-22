@@ -298,7 +298,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
             ["tools/relational_inventory/accounting.txt"] =
                 // Source candidate cf039b3eb: measured 745e8991 -> 317dab3a; semantic K3 acceptance remains pending.
                 // Re-fingerprinted for AG-067/AG-078: added SQL facts of customer returns, 52625, waiting documents and party movements (70863c0d -> 8600a7f4).
-                "8600a7f46519c3aa4f34f956523dd97c050251868cebdbf7169337da26c2b727",
+                // Re-fingerprinted for AG-078: added the bank receipt reversal SQL fact (8600a7f4 -> 66c45e65).
+                "66c45e655964b460f27f0b6da7328f8a1ee3a7c0c4fe4b2078535d2c89be766c",
 
             // counterparty
             // AT-009: +2 real-SQL fresh-authority interleavings (duplicate read and same-key winner replay).
@@ -4450,7 +4451,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 ["src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/AccountingSourceVoucherStoreV1.cs"] =
                 // Source candidate cf039b3eb: measured b276f035 -> f0ac05c5; semantic K3 acceptance remains pending.
                     // Re-fingerprinted for AG-067/AG-078: nullable party with employee projection; no new statement (f0ac05c5 -> f8e92024).
-                    new("f8e920245f2bb343a9588659d2f3ee0ff333a4200a76c0c7ddf4038c45559b41",
+                    // Re-fingerprinted for AG-078: reads the state of the receipt voucher behind a bank receipt taken back; company-filtered reads only, no write (f8e92024 -> 8fb3123b).
+                    new("8fb3123b13269c6d1ec1a564a3dc7d72bc779e2bf01270db4ba3e896f554c845",
                         new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Tren-1 W8; K3 review pending. SqlClient import only SQL1205 DbUpdate/deadlock classification; owner period
                 // lifecycle wraps mutation in Accounting Serializable transaction. Finance carry is invoked through owner
