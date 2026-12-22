@@ -1643,12 +1643,13 @@ public sealed partial class ManufacturingApiSqlServerRelationalAcceptanceTests(X
         public async Task<(Guid OrderId, Guid Roll)> OpenOrderAsync(
             string user,
             ManufacturingProcess process = ManufacturingProcess.ColdRolling,
-            bool costedInput = false)
+            bool costedInput = false,
+            SlittingSpecRequestV1? slitting = null)
         {
             using var client = ClientFor(user, CompanyA);
             var roll = await StockedLabelAsync($"SYN-MFG-ORDER-{Guid.NewGuid():N}", costedInput);
             var plan = new SavePlanRequestV1(Guid.NewGuid(), await WorkCenterOfKindAsync(CompanyA, process.ToString()),
-                [new PlannedInputRequestV1(roll.Id, "1000", roll.Version)], null);
+                [new PlannedInputRequestV1(roll.Id, "1000", roll.Version)], null, slitting, null, slitting is null ? null : "50");
             RequireCreated(await client.PostWithKeyAsync($"{Base}/plans", plan));
             await EnterTerminAsync(plan.PlanId);
             Assert.Equal(HttpStatusCode.OK, (await (await ApproverAsync(CompanyA)).PostWithKeyAsync($"{Base}/plans/{plan.PlanId}/approval",

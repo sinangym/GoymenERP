@@ -477,6 +477,11 @@ accepted; `ProductFamilyRequirementPolicyV2` encodes it exactly over the release
 dotnet test tests/GoymenERP.Product.UnitTests/GoymenERP.Product.UnitTests.csproj --filter FullyQualifiedName~ProductSalesEligibilityServiceTests
 ```
 
+**Sales unit default on the new-card form (AG-020, KIM-D94).** The form offers kg as the sales unit; it is a proposal the user can
+change and stores nothing by itself. Release condition: this default (commit `b4766065`) goes live only in the same train as the
+sales, dispatch and return change that carries both quantities (kg and pieces). Pieces are never derived from kg: 100 kg /
+10 pieces less 61 kg / 6 pieces leaves 39 kg / 4 pieces because both numbers were entered.
+
 ## Card approval (Draft -> Active, DEC-PRD-010)
 
 Card: #66 5735046942, approved by the coordinator. DEC-PRD-010 (KİLİTLİ): a Draft card is not used in a

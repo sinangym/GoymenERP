@@ -80,8 +80,12 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         Assert.Equal((65m, 7), (after.Kg, after.Pieces));
     }
 
+    /// <summary>
+    /// The label version, not the piece rule, decides this race: when the release commits first, the issue is stale. The piece
+    /// rule has its own tests below.
+    /// </summary>
     [SqlServerFact]
-    public async Task Input_issue_racing_a_release_never_takes_reserved_pieces_at_the_version_it_saw()
+    public async Task Input_issue_racing_a_release_is_decided_by_the_label_version_it_saw()
     {
         await using var run = await Run.StartAsync();
         var (parent, reservationId) = await SeedReservedPiecesAsync(run, "SYN-PIECE-RACE");
@@ -120,6 +124,91 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         }, ManufacturingMetadata(run, "race-after"));
         effects = await PieceEffectsAsync(run, parent.Label.Id);
         Assert.Equal((70m, 7), (effects.Kg, effects.Pieces));
+    }
+
+    /// <summary>
+    /// Both orders of an issue of 30 kg / 3 pieces and the release of the 8 reserved pieces, forced one after the other. Issue
+    /// first: its version is current and 40 kg are free, so only the piece rule refuses it. Release first: the version it saw is
+    /// stale, and at the current one the pieces are free.
+    /// </summary>
+    [SqlServerFact]
+    public async Task Input_issue_before_the_release_is_refused_by_the_pieces_and_after_it_by_the_stale_version()
+    {
+        await using var run = await Run.StartAsync();
+        foreach (var issueFirst in new[] { true, false })
+        {
+            var (parent, reservationId) = await SeedReservedPiecesAsync(run, issueFirst ? "SYN-ORDER-ISSUE" : "SYN-ORDER-RELEASE");
+            var version = await LabelVersionAsync(run, parent.Label.Id);
+            var request = IssueRequest(Guid.NewGuid(), parent.Label.Id, version.ToString(CultureInfo.InvariantCulture), "30")
+                with { PieceCount = 3 };
+            if (!issueFirst)
+            {
+                await ReleaseSalesPiecesAsync(run, reservationId);
+            }
+
+            await AssertIssueRefusalAsync(run, request, ManufacturingMetadata(run, $"order-{issueFirst}"), 409, issueFirst
+                ? InventoryManufacturingRealizationCodesV1.PhysicalStockInsufficient
+                : InventoryManufacturingRealizationCodesV1.LabelVersionConflict, ManufacturingSettings(run));
+            if (issueFirst)
+            {
+                await ReleaseSalesPiecesAsync(run, reservationId);
+            }
+
+            await CommitIssueAsync(run, request with
+            {
+                ExpectedParentLabelVersion = (await LabelVersionAsync(run, parent.Label.Id)).ToString(CultureInfo.InvariantCulture),
+            }, ManufacturingMetadata(run, $"order-after-{issueFirst}"));
+            var effects = await PieceEffectsAsync(run, parent.Label.Id);
+            Assert.Equal((70m, 7), (effects.Kg, effects.Pieces));
+        }
+    }
+
+    /// <summary>
+    /// The piece rule under a race: 40 kg / 2 pieces are free and two issues of 10 kg / 2 pieces start together, each asking
+    /// again with the current version while its own is stale. The kilograms would allow both; the pieces allow one.
+    /// </summary>
+    [SqlServerFact]
+    public async Task Two_racing_input_issues_take_the_free_pieces_only_once_though_the_kilograms_allow_both()
+    {
+        await using var run = await Run.StartAsync();
+        var (parent, _) = await SeedReservedPiecesAsync(run, "SYN-PIECE-TWO");
+        var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        async Task<string> IssueAsync(string key)
+        {
+            var order = Guid.NewGuid();
+            await start.Task;
+            for (var attempt = 0; attempt < 20; attempt++)
+            {
+                var version = (await LabelVersionAsync(run, parent.Label.Id)).ToString(CultureInfo.InvariantCulture);
+                try
+                {
+                    await CommitIssueAsync(run, IssueRequest(order, parent.Label.Id, version, "10") with { PieceCount = 2 },
+                        ManufacturingMetadata(run, $"{key}-{attempt}"));
+                    return "issued";
+                }
+                catch (InventoryManufacturingRealizationException exception) when (exception.Code
+                    is not (InventoryManufacturingRealizationCodesV1.LabelVersionConflict
+                        or InventoryManufacturingRealizationCodesV1.ConcurrentChange))
+                {
+                    return exception.Code;
+                }
+                catch (InventoryManufacturingRealizationException)
+                {
+                    // The other issue committed in between: ask again with the version it left.
+                }
+            }
+
+            return "undecided";
+        }
+
+        var racers = new[] { Task.Run(() => IssueAsync("racer-a")), Task.Run(() => IssueAsync("racer-b")) };
+        start.SetResult();
+        var results = await Task.WhenAll(racers);
+
+        Assert.Equal([InventoryManufacturingRealizationCodesV1.PhysicalStockInsufficient, "issued"],
+            results.Order(StringComparer.Ordinal));
+        var effects = await PieceEffectsAsync(run, parent.Label.Id);
+        Assert.Equal((90m, 8), (effects.Kg, effects.Pieces));
     }
 
     [SqlServerFact]

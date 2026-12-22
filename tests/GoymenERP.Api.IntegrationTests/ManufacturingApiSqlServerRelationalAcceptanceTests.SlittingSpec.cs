@@ -5,11 +5,37 @@ using GoymenERP.Api.Security;
 using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Manufacturing.Application;
 using GoymenERP.Modules.Manufacturing.Domain.Common;
+using GoymenERP.Modules.Manufacturing.Domain.Plans;
 
 namespace GoymenERP.Api.IntegrationTests;
 
 public sealed partial class ManufacturingApiSqlServerRelationalAcceptanceTests
 {
+    /// <summary>
+    /// AG-179: a slitting plan with its bands (2 × 490 mm of a 1,000 mm coil) is approved, its order issues 1,000 kg, declares
+    /// 990 kg good and 10 kg scrap, and closes; the captured closing policy is the slitting one.
+    /// </summary>
+    [SqlServerFact]
+    public async Task Banded_slitting_plan_is_approved_and_its_order_closes()
+    {
+        await using var run = await Run.StartAsync(useSqlSettings: true, clockAt: CatalogDay);
+        var closer = await run.GrantAsync(TestUsers.CompanyA, CompanyA, [.. AllWrites, ErpPermissions.ManufacturingOrdersClose]);
+        using var client = run.ClientFor(closer, CompanyA);
+        var (orderId, roll) = await run.OpenOrderAsync(closer, ManufacturingProcess.Slitting,
+            slitting: new SlittingSpecRequestV1([new SlitLineRequestV1("490", 2)], null, "980"));
+        var issued = await run.OkAsync(client, $"{Base}/orders/{orderId}/input-issues",
+            Run.Issue(1, roll, "1000", CatalogDay.AddMinutes(-30)));
+        var good = await run.OkAsync(client, $"{Base}/orders/{orderId}/outputs",
+            await run.OutputAsync(client, issued.Version, roll, "GoodProduct", "990", CatalogDay.AddMinutes(-20)));
+        var balanced = await run.OkAsync(client, $"{Base}/orders/{orderId}/outputs",
+            await run.OutputAsync(client, good.Version, roll, "Scrap", "10", CatalogDay.AddMinutes(-10)));
+
+        var closed = await run.OkAsync(client, $"{Base}/orders/{orderId}/close", new CloseOrderRequestV1(balanced.Version));
+
+        Assert.Equal(("Closed", balanced.Version + 1), (closed.Status, closed.Version));
+        Assert.Equal(nameof(ManufacturingProcess.Slitting), (await run.ClosureSnapshotAsync(orderId)).Process);
+    }
+
     /// <summary>
     /// The existing immutable Slitting domain/persistence content through the public contract: preview and create take
     /// the same ordered lines, replay uses their canonical values, a fresh read returns the stored values, and approval
