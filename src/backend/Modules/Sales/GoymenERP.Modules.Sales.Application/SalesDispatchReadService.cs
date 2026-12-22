@@ -3,6 +3,7 @@ using GoymenERP.BuildingBlocks.Monetary;
 using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Sales.Application.Contracts;
+using GoymenERP.Modules.Sales.Domain.Drafts;
 using GoymenERP.Modules.Settings.Application.Contracts.V1;
 
 namespace GoymenERP.Modules.Sales.Application;
@@ -37,7 +38,10 @@ public sealed class SalesDispatchReadService(
     ISalesDispatchNoteReadPortV1? dispatchNotes = null,
     ISalesInvoiceableShipmentReadPortV1? invoiceableShipments = null,
     ISettingsExchangeRateResolverV1? exchangeRates = null,
-    ISalesDispatchWeighingDifferenceReadPortV1? weighingDifferences = null)
+    ISalesDispatchWeighingDifferenceReadPortV1? weighingDifferences = null,
+    // AG-062: the Sales store's own order and invoice reads. Absent: no due date or invoice type is resolved (fail-closed).
+    ISalesOrderDraftStore? draftStore = null,
+    ISalesInvoiceStore? invoiceStore = null)
     : ISalesDispatchReadService, ISalesDispatchWeighingDifferenceReadService
 {
     private const int MaximumCursorLength = 8192;
@@ -249,7 +253,17 @@ public sealed class SalesDispatchReadService(
             throw DispatchUnavailable();
         }
 
-        if (answer.Shares.Count == 0)
+        // AG-062: a share an active invoice already holds is not offered again (share_already_invoiced stays the command's fence).
+        var candidates = answer.Shares;
+        if (invoiceStore is not null && candidates.Count > 0)
+        {
+            var invoiced = await ReadOwnStoreAsync(scope, permission,
+                () => invoiceStore.FindInvoicedShipmentsAsync([.. answer.Shares.Select(share => share.ShipmentId)], cancellationToken),
+                cancellationToken);
+            candidates = [.. candidates.Where(share => !invoiced.Contains(share.ShipmentId))];
+        }
+
+        if (candidates.Count == 0)
         {
             return new SalesInvoiceCandidatesResponse([], answer.HasMore, SalesInvoicedStateView.NoSource);
         }
@@ -262,38 +276,46 @@ public sealed class SalesDispatchReadService(
             throw ReferenceInvalid();
         }
 
-        var references = await ReadOrderReferencesAsync(scope, permission, answer.Shares.Select(share => share.SalesOrderId),
+        var references = await ReadOrderReferencesAsync(scope, permission, candidates.Select(share => share.SalesOrderId),
             cancellationToken);
-        var customers = await ReadCustomersAsync(scope, permission, answer.Shares.Select(share => share.CustomerPartyId), cancellationToken);
+        var customers = await ReadCustomersAsync(scope, permission, candidates.Select(share => share.CustomerPartyId), cancellationToken);
         await RequireStillAsync(scope, permission, cancellationToken);
+
+        var orderFacts = await ReadCandidateOrdersAsync(scope, permission, candidates.Select(share => share.SalesOrderId),
+            cancellationToken);
 
         // SAT-D101 (DEC-SAL-006 as Sinan reads it): one candidate per (company, customer account, currency, rate day/value, due
         // date, invoice type) — the largest compatible group per customer (SAT-D87). The customer covers the e-Fatura / e-Arşiv
         // status (SAT-D102). A part without a source never merges what it might separate: an unresolved rate value keeps the
-        // shipment days apart, a missing due date makes the group "vade eksik" (not invoiceable), the invoice type stays unresolved.
-        var rates = await InvoiceRatesAsync(scope, permission, answer.Shares
+        // shipment days apart, a missing due date makes the group "vade eksik" (not invoiceable).
+        var rates = await InvoiceRatesAsync(scope, permission, candidates
             .Select(share => (references.TryGetValue(share.SalesOrderId, out var reference) ? reference.CurrencyId : Guid.Empty,
                 BusinessDateOf(share.ShippedAtUtc))), cancellationToken);
-        var groups = new List<(SalesInvoiceGroupKeyView Key, List<(SalesInvoiceableShipmentV1 Share, SalesInvoiceCandidateShareView View, bool Kilogram)> Shares)>();
-        var index = new Dictionary<SalesInvoiceGroupKeyView, int>();
-        foreach (var share in answer.Shares)
+        // The key record shows one due date (the first of the plan); two shares merge only when API-32 would accept them together:
+        // same terms, every date and money profile, and for USD the same shipment day (GOV-D16).
+        var groups = new List<(SalesInvoiceGroupKeyView Key, SalesInvoiceCandidateKeyFacts Facts, DateOnly? UsdDay,
+            List<(SalesInvoiceableShipmentV1 Share, SalesInvoiceCandidateShareView View, bool Kilogram)> Shares)>();
+        foreach (var share in candidates)
         {
             var (order, orderLine, quantity) = MatchShare(references, share.CustomerPartyId, share.CompanyAccountId, share.SalesOrderId,
                 share.SalesOrderLineId, share.ProductId, share.UnitId, share.Quantity);
             var shipmentDate = BusinessDateOf(share.ShippedAtUtc);
-            // No due-date source: the order holds no vade model yet (API-04), so DueDate is null and the group is "vade eksik".
-            // No invoice-type source until the line tax decision (SAT-D93) exists.
+            var facts = orderFacts is null
+                ? SalesInvoiceCandidateKeyFacts.Unresolved
+                : SalesInvoiceService.CandidateKeyFacts(share, orderFacts[share.SalesOrderId]);
             var key = new SalesInvoiceGroupKeyView(scope.CompanyId, order.PartyId, order.CompanyAccountId, order.CurrencyId,
-                InvoiceRate(rates, order.CurrencyId, shipmentDate), DueDate: null, InvoiceType: null);
+                InvoiceRate(rates, order.CurrencyId, shipmentDate), facts.DueDates.Count == 0 ? null : facts.DueDates[0].DueDate,
+                facts.InvoiceType);
+            DateOnly? usdDay = order.CurrencyId == SettingsCurrencyIdentitiesV1.UnitedStatesDollar ? shipmentDate : null;
             var view = new SalesInvoiceCandidateShareView(share.DispatchNoteId, share.SystemNumber, share.EDispatchNumber,
                 share.ApprovedAtUtc, share.NoteLineNo, share.ShipmentId, share.ShippedAtUtc, shipmentDate, order.OrderId, order.DocumentNo,
                 orderLine.LineId, orderLine.LineNo, orderLine.ProductId, orderLine.ProductCode, orderLine.ProductName, orderLine.OrderUnitId,
                 orderLine.OrderUnitCode, quantity, SalesInvoicedStateView.NoSource);
-            if (!index.TryGetValue(key, out var position))
+            var position = groups.FindIndex(group => group.Key == key && group.UsdDay == usdDay && group.Facts.SameInvoice(facts));
+            if (position < 0)
             {
                 position = groups.Count;
-                index.Add(key, position);
-                groups.Add((key, []));
+                groups.Add((key, facts, usdDay, []));
             }
 
             groups[position].Shares.Add((share, view, orderLine.OrderUnitIsKilogram));
@@ -303,6 +325,46 @@ public sealed class SalesDispatchReadService(
             [.. groups.Select(group => Group(group.Key, group.Shares, customers))],
             answer.HasMore,
             SalesInvoicedStateView.NoSource);
+    }
+
+    /// <summary>AG-062: the orders of the shares, read once each; null without the store (nothing is resolved).</summary>
+    private async Task<IReadOnlyDictionary<Guid, SalesOrderDraft>?> ReadCandidateOrdersAsync(ReadScope scope, string? permission,
+        IEnumerable<Guid> orderIds, CancellationToken cancellationToken)
+    {
+        if (draftStore is null)
+        {
+            return null;
+        }
+
+        var result = new Dictionary<Guid, SalesOrderDraft>();
+        foreach (var orderId in orderIds.Distinct())
+        {
+            var order = await ReadOwnStoreAsync(scope, permission, () => draftStore.FindDraftAsync(orderId, cancellationToken),
+                cancellationToken);
+            result[orderId] = order is not null && order.CompanyId == scope.CompanyId
+                ? order
+                : throw ReferenceInvalid();
+        }
+
+        return result;
+    }
+
+    private async Task<T> ReadOwnStoreAsync<T>(ReadScope scope, string? permission, Func<Task<T>> read,
+        CancellationToken cancellationToken)
+    {
+        T result;
+        try
+        {
+            result = await read();
+        }
+        catch (SalesDraftStoreException)
+        {
+            await RequireStillAsync(scope, permission, cancellationToken);
+            throw new SalesDraftServiceException(503, "service_unavailable");
+        }
+
+        await RequireStillAsync(scope, permission, cancellationToken);
+        return result;
     }
 
     private static SalesInvoiceCandidateGroupView Group(SalesInvoiceGroupKeyView key,

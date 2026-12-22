@@ -344,6 +344,32 @@ public sealed partial class SalesDraftServiceTests
         Assert.Empty(invoicing.Shipments.Asked);
     }
 
+    [Theory]
+    [InlineData(false, "SATIS")]
+    [InlineData(true, "TEVKIFAT")]
+    public async Task A_shipped_share_with_order_due_terms_and_tax_is_an_invoiceable_candidate_until_an_invoice_holds_it(
+        bool withholding, string invoiceType)
+    {
+        var invoicing = await InvoiceWorld.CreateAsync(withholding, withholding ? "625" : null);
+
+        var group = Assert.Single((await invoicing.Candidates().GetInvoiceCandidatesAsync(new SalesInvoiceCandidateQuery(Account))).Groups);
+
+        Assert.True(group.Invoiceable);
+        Assert.False(group.DueDateMissing);
+        Assert.Empty(group.UnresolvedKeyParts);
+        Assert.Equal(invoiceType, group.Key.InvoiceType);
+        var created = await invoicing.Service().CreateInvoiceAsync(
+            new CreateSalesInvoiceRequest(Account, [.. group.Shares.Select(share => new SalesInvoiceShareRequest(share.ShipmentId))]),
+            Metadata("k-ag062"));
+        // The candidate shows the same due date the invoice is created with (one calculator).
+        Assert.Equal(Assert.Single(created.Invoice.Instalments).DueDate, group.Key.DueDate);
+
+        Assert.Empty((await invoicing.Candidates().GetInvoiceCandidatesAsync(new SalesInvoiceCandidateQuery(Account))).Groups);
+        var again = await Assert.ThrowsAsync<SalesDraftServiceException>(() =>
+            invoicing.Service().CreateInvoiceAsync(invoicing.Request(), Metadata("k-ag062-again")));
+        Assert.Contains(again.Errors, error => error.Code == SalesInvoiceReasonCodesV1.ShareAlreadyInvoiced);
+    }
+
     /// <summary>An approved, priced (1.25 kg × 12.50), taxed (Steel 20 %) order and its one approved shipment share, in USD-like currency.</summary>
     private sealed class InvoiceWorld
     {
@@ -409,6 +435,20 @@ public sealed partial class SalesDraftServiceTests
         }
 
         public CreateSalesInvoiceRequest Request() => new(Account, [new SalesInvoiceShareRequest(ShipmentId)]);
+
+        /// <summary>API-31 over this world's own order and invoice stores (AG-062).</summary>
+        public SalesDispatchReadService Candidates()
+        {
+            var company = new CompanyContext();
+            company.Set(Company);
+            var references = new FakeOrderReferences();
+            references.Replace(new SalesOrderDispatchReference(Order.Draft.Id, Company, "SO-AG062", Party, Account, Currency,
+                [.. Order.Lines.Select((line, index) => new SalesOrderDispatchLineReference(line.LineId, index + 1, Product, "P-1",
+                    "Ürün", KgUnit, "kg", true))]));
+            return new SalesDispatchReadService(company, World.User, World.Authority,
+                new SalesDispatchReadBindings(DispatchRead, InvoiceRead), references, new FakePartyDisplays(), null,
+                Shipments, Rates, Weighings, World.Store, Invoices);
+        }
 
         public SalesInvoiceService Service()
         {
