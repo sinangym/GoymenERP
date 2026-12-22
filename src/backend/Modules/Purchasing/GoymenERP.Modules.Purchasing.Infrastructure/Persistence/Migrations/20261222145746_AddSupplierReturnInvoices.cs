@@ -177,9 +177,9 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("""
-                IF EXISTS (SELECT 1 FROM [purchasing].[SupplierReturnInvoices])
-                    OR EXISTS (SELECT 1 FROM [purchasing].[SupplierReturnInvoiceAttempts])
-                    OR EXISTS (SELECT 1 FROM [purchasing].[OutboxMessages] WHERE [EventType] = 'purchasing.supplier-return-invoice.finalized.v1')
+                IF EXISTS (SELECT 1 FROM [purchasing].[SupplierReturnInvoices] WITH (UPDLOCK, HOLDLOCK))
+                    OR EXISTS (SELECT 1 FROM [purchasing].[SupplierReturnInvoiceAttempts] WITH (UPDLOCK, HOLDLOCK))
+                    OR EXISTS (SELECT 1 FROM [purchasing].[OutboxMessages] WITH (UPDLOCK, HOLDLOCK) WHERE [EventType] = 'purchasing.supplier-return-invoice.finalized.v1')
                 BEGIN
                     THROW 52624, 'Supplier return invoices, their attempts or events exist; AddSupplierReturnInvoices is not rolled back (forward fix).', 1;
                 END;

@@ -10,7 +10,8 @@ public enum PurchaseSupplierReturnInvoicePriceBasis { OriginalInvoiceLine = 1, S
 
 /// <summary>One share of a recorded physical return that a line bills. The stock movement already exists; it is only referenced.
 /// <see cref="QuantityReason"/> is set only when the return recorded no purchase quantity and the preparer entered it here;
-/// <see cref="PayableBeforeEntry"/> is then what the share was held at while its quantity was unknown, for the approver to compare.</summary>
+/// <see cref="PayableBeforeEntry"/> is then what the share was held at while its quantity was unknown, for the approver to compare; null when
+/// even that amount could not be known.</summary>
 public sealed record PurchaseSupplierReturnInvoiceSource(Guid SupplierReturnId, Guid SupplierReturnLineId, Guid GoodsAcceptanceId,
     Guid OrderId, Guid OrderLineId, Guid InventoryMovementId, decimal Quantity, decimal QuantityKg, string? QuantityReason = null,
     decimal? PayableBeforeEntry = null);
@@ -192,7 +193,7 @@ public sealed class PurchaseSupplierReturnInvoice
                 || source.SupplierReturnLineId == Guid.Empty || source.GoodsAcceptanceId == Guid.Empty || source.OrderId == Guid.Empty
                 || source.OrderLineId == Guid.Empty || source.InventoryMovementId == Guid.Empty || !Stored(source.Quantity)
                 || !Stored(source.QuantityKg) || !ValidQuantityReason(source.QuantityReason)
-                || (source.QuantityReason is null) != (source.PayableBeforeEntry is null) || source.PayableBeforeEntry < 0m)
+                || (source.QuantityReason is null && source.PayableBeforeEntry is not null) || source.PayableBeforeEntry < 0m)
             || frozen.Any(line => line.Sources.Select(source => source.SupplierReturnLineId).Distinct().Count() != line.Sources.Count))
             throw Mismatch("Fiziksel iade payı geçersiz veya tekrarlı.");
         return new(id, companyId, original, frozen.OrderBy(line => line.LineNo)

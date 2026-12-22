@@ -233,7 +233,10 @@ public sealed partial class PurchaseSupplierReturnInvoiceTests
         var settled = PurchaseSupplierReturnInvoice.Restore(disputed.Capture());
         settled.Finalize(4, new("Y", new(2026, 12, 22), null), Official(), "finalizer", Now);
         var entered = Draft(null, Source() with { QuantityReason = "iadede adet yazılmamış", PayableBeforeEntry = 480_000m });
-        foreach (var invoice in new[] { entered, draft, repriced, approved, final, accepted, cancelledUnpriced, cancelledApproved, held, pricedAfterReview, disputed, settled })
+        var unpriced = Draft(null, Source() with { QuantityReason = "iadede adet yazılmamış" }); // The held amount was unknown, not zero.
+        Assert.DoesNotContain("payableBeforeEntry\":0", JsonSerializer.Serialize(PurchaseSupplierReturnInvoiceWireV1.View(unpriced.Capture()), Json), StringComparison.Ordinal);
+        Assert.Throws<PurchasingRuleException>(() => Draft(null, Source() with { PayableBeforeEntry = 1m })); // An amount without an entered quantity.
+        foreach (var invoice in new[] { entered, unpriced, draft, repriced, approved, final, accepted, cancelledUnpriced, cancelledApproved, held, pricedAfterReview, disputed, settled })
         {
             var stored = JsonSerializer.Serialize(invoice.Capture(), Json);
             var restored = PurchaseSupplierReturnInvoice.Restore(JsonSerializer.Deserialize<PurchaseSupplierReturnInvoiceSnapshot>(stored, Json)!);

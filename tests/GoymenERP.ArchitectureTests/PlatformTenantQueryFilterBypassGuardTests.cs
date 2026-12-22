@@ -3282,7 +3282,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                     new("2731c90a1103c9b2613abc5432221b7766fde2e38ce081f3fcb3e06167360c68", new Dictionary<string, int>(StringComparer.Ordinal) { [".FindAsync"] = 1 }),
                 // AG-080: SqlClient only classifies 2601/2627 races; GetDbConnection only binds the existing order line lock to the owned transaction. No raw SQL, no filter bypass. K3 review pending.
                 ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchaseSupplierReturnInvoiceStore.cs"] =
-                    new("7f877e948682c556c65345a4ef2661ad2b441e0fecb33c5a8dca52c7f4387a5b", new Dictionary<string, int>(StringComparer.Ordinal) { ["GetDbConnection"] = 1, ["Microsoft.Data.SqlClient"] = 1 }),
+                    new("dfa31f3b17b23fade54c95f435f570938f24b87bdc5483abf6ec9af18e2b2102", new Dictionary<string, int>(StringComparer.Ordinal) { ["GetDbConnection"] = 1, ["Microsoft.Data.SqlClient"] = 1 }),
                 // AG-080: owner target-typed DTO sites only; tracked-free reads through the company filter, no direct database API. K3 review pending.
                 ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchaseSupplierReturnPendingReadPort.cs"] =
                     new("f854372480a6284443dbcd66a60ea93512dc1c09907d2eee62ddd4f9d5c81272", new Dictionary<string, int>(StringComparer.Ordinal)),
@@ -5252,13 +5252,13 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                     new("c9db4a00d999109ee821c848c35e16a161622ec0aca5490752c962d4efae71eb", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // AG-177: Down refuses (52626, used by no other migration) while judged, slice-linked or overdelivered receipts exist (forward fix). 1 lexical Sql call. K3 review pending.
                 ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/Migrations/20261222125825_AddGoodsReceiptOverdelivery.cs"] =
-                    new("13dc0c946cda3f73b0b0ef1af815cb1a5038d65a2db8e4fac7d24714cecba9b1", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
+                    new("3a748876a962c7b7ae6caf63eaa27635a61337164d0086c77a23ebf3827d4dfb", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // AG-080: Down refuses (52624, used by no other migration) while a return invoice, attempt or event exists (forward fix). Up is pure DDL. 1 lexical Sql call. K3 review pending.
                 ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/Migrations/20261222145746_AddSupplierReturnInvoices.cs"] =
-                    new("ff40e735bcb38d0eb35c2d4abfa60b289a7caa2687b21deb83951b401559cb6d", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
+                    new("a110c23654ef7d538debc41e8362f4f5f5d0e195a31362bcd6cc8fc00d88dafa", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // AG-177: Down refuses (52627, used by no other migration) while a published threshold policy exists (forward fix). 1 lexical Sql call. K3 review pending.
                 ["src/backend/Modules/Settings/GoymenERP.Modules.Settings.Infrastructure/Persistence/Migrations/20261222122930_AddGoodsReceiptOverdeliveryPolicies.cs"] =
-                    new("69acc82eef6145d885102244ef697c1d6943d9b71b284e2c5183f1f19272ddf1", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
+                    new("7bb3b7b69bca607837ddc65c1ea0d5f83dfd3b03d92a91306c7b0b92b22762c9", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // KLN-D130 (SINAN-CEVAP #1189 7698644929): purchase order rejection mark and append-only return history; Down refuses (52557, used by no other migration) while a mark or a history exists (forward fix), locked reads. Up is pure DDL. 1 lexical Sql call.
                 ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/Migrations/20261214125451_AddPurchaseOrderRejection.cs"] =
                     new("7e8f357c32809ee6d78b8ad75375a8fa4ccaab68f64658e65c702bebb98d726e", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),

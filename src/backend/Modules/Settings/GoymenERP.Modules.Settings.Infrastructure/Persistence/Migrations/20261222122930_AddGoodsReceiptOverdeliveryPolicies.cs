@@ -46,7 +46,7 @@ namespace GoymenERP.Modules.Settings.Infrastructure.Persistence.Migrations
         {
             // Forward fix: a published threshold version is judged history of recorded receipts; an empty store rolls back freely.
             migrationBuilder.Sql("""
-                IF EXISTS (SELECT 1 FROM [settings].[GoodsReceiptOverdeliveryPolicies])
+                IF EXISTS (SELECT 1 FROM [settings].[GoodsReceiptOverdeliveryPolicies] WITH (UPDLOCK, HOLDLOCK))
                 BEGIN
                     THROW 52627, 'A published goods receipt overdelivery policy exists; AddGoodsReceiptOverdeliveryPolicies is not rolled back (forward fix).', 1;
                 END;

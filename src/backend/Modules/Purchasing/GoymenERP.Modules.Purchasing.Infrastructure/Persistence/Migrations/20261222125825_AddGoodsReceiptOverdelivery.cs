@@ -247,10 +247,10 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("""
-                IF EXISTS (SELECT 1 FROM [purchasing].[PurchaseOrderLines] WHERE [AcceptedExcess] <> 0)
-                    OR EXISTS (SELECT 1 FROM [purchasing].[PurchaseAcceptanceShares]
+                IF EXISTS (SELECT 1 FROM [purchasing].[PurchaseOrderLines] WITH (UPDLOCK, HOLDLOCK) WHERE [AcceptedExcess] <> 0)
+                    OR EXISTS (SELECT 1 FROM [purchasing].[PurchaseAcceptanceShares] WITH (UPDLOCK, HOLDLOCK)
                         WHERE [DeliverySliceId] IS NOT NULL OR [OverdeliveryOutcome] IS NOT NULL)
-                    OR EXISTS (SELECT 1 FROM [purchasing].[PurchaseGoodsReceiptBatches]
+                    OR EXISTS (SELECT 1 FROM [purchasing].[PurchaseGoodsReceiptBatches] WITH (UPDLOCK, HOLDLOCK)
                         WHERE [DeliverySliceId] IS NOT NULL OR [OverdeliveryOutcome] IS NOT NULL OR [OverdeliveryDecidedBy] IS NOT NULL)
                 BEGIN
                     THROW 52626, 'Judged, slice-linked or overdelivered goods receipts exist; AddGoodsReceiptOverdelivery is not rolled back (forward fix).', 1;

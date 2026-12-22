@@ -498,6 +498,9 @@ belge güncellemesiyle yapılmış sayılmaz; **NOT_RUN / insan kapısı** olara
       yüzdelerini **Ayarlar > Satın alma ve depo > Fazla teslim eşikleri** ekranında yayımladı.
       Eşik yayımlanmadan, fazla teslim olmasa bile kilogramla alınan hiçbir satıra mal kabul
       yapılamaz; ekran "Fazla teslim eşiği girilmemiş; Ayarlar'dan girilmeli" der. Yüzdeleri kod seçmez.
+- [ ] **Zorunlu kontrol:** Her şirkette %1 uyarı / %2 onay eşiği (`OPEN-004` başlangıç değerleri) yayımlandı,
+      yetki verildi ve kilogramla alınan bir satırda bir deneme teslimi kabul edildi. Üçü tamam olmadan
+      gerçek kg teslimi başlatılmaz.
 
 **Yedek ve operasyon**
 

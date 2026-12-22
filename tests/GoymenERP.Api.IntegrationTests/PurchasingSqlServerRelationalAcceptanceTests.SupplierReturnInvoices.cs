@@ -236,6 +236,20 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
         await run.ExecuteAsync("UPDATE purchasing.PurchaseOrderLines SET PriceUnitId = UnitId WHERE LineId = @line", ("@line", receipt.Match.OrderLineId));
         Assert.Equal((0, 0, 0), await ReturnInvoiceCountsAsync(run));
 
+        // The order has no price: what was held is unknown, and the approver is never shown a zero instead.
+        await run.ExecuteAsync("UPDATE purchasing.PurchaseOrderLines SET UnitPrice = NULL, PriceUnitId = NULL WHERE LineId = @line", ("@line", receipt.Match.OrderLineId));
+        Assert.Equal(PurchaseSupplierReturnPendingStatesV1.AmountUnavailable, (await PendingAsync(run, original.Id)).State);
+        var unpriced = (await CreateReturnInvoiceAsync(run, Guid.NewGuid(), original.Id, Line(returned, 3m, 3.75m, "SENTETIK fiyatsiz"), "unpriced")).Invoice!;
+        Assert.Equal(("SENTETIK fiyatsiz", null), (unpriced.Lines[0].Sources[0].QuantityReason, unpriced.Lines[0].Sources[0].PayableBeforeEntry));
+        await using (var scope = run.Factory.Services.CreateAsyncScope())
+        {
+            scope.ServiceProvider.GetRequiredService<ICompanyContext>().Set(CompanyA);
+            await scope.ServiceProvider.GetRequiredService<IPurchaseSupplierReturnInvoiceStoreV1>().MutateAsync(unpriced.Id, PurchaseSupplierReturnInvoiceCommandsV1.Cancel,
+                run.Envelope("unpriced-cancel"), Hash("unpriced-cancel"), (invoice, now) => invoice.Cancel(invoice.Version, run.Actor, "SENTETIK", now), _ => Task.CompletedTask);
+        }
+
+        await run.ExecuteAsync("UPDATE purchasing.PurchaseOrderLines SET UnitPrice = 20, PriceUnitId = UnitId WHERE LineId = @line", ("@line", receipt.Match.OrderLineId));
+
         var id = Guid.NewGuid();
         var line = Line(returned, 3m, 3.75m, why);
         var created = await CreateReturnInvoiceAsync(run, id, original.Id, line, "entered");

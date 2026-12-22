@@ -216,7 +216,7 @@ public sealed class PurchaseSupplierReturnInvoiceStore(PurchasingDbContext dbCon
             }).ToArray())).ToArray();
     }
 
-    /// <summary>What each share with an entered quantity was held at while the quantity was unknown.</summary>
+    /// <summary>What each share with an entered quantity was held at while the quantity was unknown; null, never zero, when no amount could be known.</summary>
     private async Task<IReadOnlyList<PurchaseSupplierReturnInvoiceLineSelection>> WithHeldAmountsAsync(PurchaseIncomingInvoiceSnapshot original,
         IReadOnlyList<PurchaseSupplierReturnInvoiceLineSelection> selections, CancellationToken token)
     {
@@ -237,7 +237,7 @@ public sealed class PurchaseSupplierReturnInvoiceStore(PurchasingDbContext dbCon
             var held = PurchaseSupplierReturnInvoiceCalculator.Price(original.Lines.Single(item => item.Id == line.OriginalInvoiceLineId), facts,
                 priors[line.OriginalInvoiceLineId].ToArray(),
                 [new(Math.Min(portion.MostQuantity is > 0m and var most ? most : left, left), portion.IsQuantityReturn, portion.OrderNetUnitPrice)]);
-            return source with { PayableBeforeEntry = held.HoldPayable ?? 0m };
+            return source with { PayableBeforeEntry = held.HoldPayable };
         }).ToArray() }).ToArray();
     }
 
