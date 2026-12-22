@@ -715,7 +715,7 @@ public sealed partial class InventoryTransferTests
             .Select(property => property.Name));
 
         var movement = model.FindEntityType(typeof(MovementRow))!;
-        Assert.Equal("[Kind] BETWEEN 1 AND 16",
+        Assert.Equal("[Kind] BETWEEN 1 AND 17",
             movement.GetCheckConstraints().Single(check => check.Name == "CK_Movements_Kind").Sql);
         Assert.Equal((8, 9), ((int)StockMovementKind.TransferDispatch, (int)StockMovementKind.TransferAccept));
     }

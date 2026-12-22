@@ -124,7 +124,8 @@ internal static class InventoryLabelDispositionReader
     {
         StockMovementKind.Receipt or StockMovementKind.Return or StockMovementKind.TransferAccept
             or StockMovementKind.TransferDispatchCancellation
-            or StockMovementKind.TransferReceiptOverage => direction == StockDirection.In,
+            or StockMovementKind.TransferReceiptOverage
+            or StockMovementKind.DefiniteShipmentReversal => direction == StockDirection.In,
         StockMovementKind.Issue or StockMovementKind.Scrap or StockMovementKind.TransferDispatch
             or StockMovementKind.ManufacturingOutputReversal
             or StockMovementKind.TransferReceiptShortage
@@ -150,6 +151,11 @@ internal static class InventoryLabelDispositionReader
                 return;
             case StockMovementKind.Issue when line.SourceKind == DefiniteShipmentSourceKind:
                 totals.ShippedKg += quantity;
+                return;
+            // AG-081: a cancelled shipment is no longer shipped.
+            case StockMovementKind.DefiniteShipmentReversal
+                when line.SourceKind == InventoryDefiniteShipmentReversalOutboxV1.SourceKind:
+                totals.ShippedKg -= quantity;
                 return;
             case StockMovementKind.Return when line.SourceKind == InventoryCustomerReturnContractV1.SourceKind:
                 totals.CustomerReturnedKg += quantity;

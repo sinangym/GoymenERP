@@ -162,6 +162,7 @@ internal sealed class InventoryMovementTimelineService(
                 || !CanonicalQuantity(line.QuantityKg)
                 || kind is StockMovementKind.Receipt or StockMovementKind.Return or StockMovementKind.TransferAccept
                     or StockMovementKind.TransferDispatchCancellation or StockMovementKind.TransferReceiptOverage
+                    or StockMovementKind.DefiniteShipmentReversal
                     && direction != StockDirection.In
                 || kind == StockMovementKind.Issue && (direction != StockDirection.Out || block == BlockState.Blocked)
                 || kind == StockMovementKind.TransferDispatch && direction != StockDirection.Out

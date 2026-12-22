@@ -101,6 +101,12 @@ public enum StockMovementKind
 
     /// <summary>ALS-D86: a linked physical undo of one original Purchasing acceptance; the original receipt remains immutable.</summary>
     PurchaseAcceptanceReversal = 16,
+
+    /// <summary>
+    /// AG-081: the approved full cancellation of one uninvoiced definite shipment. Exactly one In line that restores the
+    /// shipped kilograms (and pieces) on the position the shipment left; the shipment's Issue movement stays as history.
+    /// </summary>
+    DefiniteShipmentReversal = 17,
 }
 
 public enum StockDirection
@@ -347,6 +353,13 @@ public sealed class StockMovement
                 break;
             case StockMovementKind.TransferTransitLoss:
                 RequireNetZeroPairs();
+                break;
+            case StockMovementKind.DefiniteShipmentReversal:
+                if (lines.Length != 1 || lines[0].Direction != StockDirection.In)
+                {
+                    throw Invalid("Sevk iptali ters hareketi tek satırdır: sevkin çıktığı pozisyona giriş.");
+                }
+
                 break;
             case StockMovementKind.PurchaseAcceptanceReversal:
             case StockMovementKind.SupplierReturnExit:

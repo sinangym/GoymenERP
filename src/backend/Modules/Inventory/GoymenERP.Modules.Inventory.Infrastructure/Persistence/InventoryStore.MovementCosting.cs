@@ -46,7 +46,8 @@ public sealed partial class InventoryStore
                 var kg = line.Quantity.Value;
                 var proof = receiptCostInputs.GetValueOrDefault(movement.Id);
                 var sourceIssue = returnIssueCostInputs.GetValueOrDefault(movement.Id);
-                if (IsCustomerReturn(movement)) sourceIssue = movement.Source.Id;
+                if (IsCustomerReturn(movement) || movement.Kind == StockMovementKind.DefiniteShipmentReversal)
+                    sourceIssue = movement.Source.Id;
                 var entryCurrency = proof?.Currency ?? await EntryCurrencyAsync(position.LabelId, token);
                 var stamp = NewStamp(movement.Id, number, currency, entryCurrency, proof?.EvidenceJson ?? "{}", metadata);
                 stamp.SourceIssueMovementId = sourceIssue;
@@ -114,7 +115,7 @@ public sealed partial class InventoryStore
                     catch (InvalidOperationException) { unit = null; exactUnit = null; stamp.Reason = "receipt_cost_proof_conflict"; }
                 }
                 else if (incoming && (movement.Source.Kind == InventoryManufacturingRealizationContractV1.InputReturnSourceKind
-                        || IsCustomerReturn(movement))
+                        || IsCustomerReturn(movement) || movement.Kind == StockMovementKind.DefiniteShipmentReversal)
                     && sourceIssue is { } issue)
                 {
                     var original = await dbContext.MovementCostStamps.AsNoTracking().SingleOrDefaultAsync(row => row.MovementId == issue

@@ -247,8 +247,9 @@ public sealed partial class InventoryPersistenceModelTests
             migration => migration.EndsWith("_AddInventoryTransferOverageRenewalsAndLossWithdrawals", StringComparison.Ordinal));
         Assert.Equal(["AddInventorySubcontractDeliverySources", "AddPurchaseInvoiceCostApplications",
                 "AddInventoryLabelPieceCounts", "AddInventoryMovementPieceCounts", "AddInventoryAllocationPieces", "AddInventoryBaseUnitPhysicalQuantities", "AddInventoryBaseUnitStockScraps", "AddInventoryBaseUnitAllocations", "InventoryBaseUnitTransfersV2", "BindUnorderedBaseCostSharesToInvoiceLines", "BaseUnitTransferPhysicalLabelSplits",
-                "BindUnorderedBaseCostSharesToReceiptLines", "AddInventoryOpeningBatches", "AddOpeningCountPiecesAndBatchFacts"],
-            context.Database.GetMigrations().TakeLast(14).Select(migration => migration[15..]));
+                "BindUnorderedBaseCostSharesToReceiptLines", "AddInventoryOpeningBatches", "AddOpeningCountPiecesAndBatchFacts",
+                "AddDefiniteShipmentReversalMovementKind"],
+            context.Database.GetMigrations().TakeLast(15).Select(migration => migration[15..]));
         Assert.False(context.Database.HasPendingModelChanges());
     }
 
@@ -663,7 +664,7 @@ public sealed partial class InventoryPersistenceModelTests
         var design = context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(MovementRow))!;
 
         Assert.Equal(10, (int)StockMovementKind.ManufacturingOutputReversal);
-        Assert.Equal("[Kind] BETWEEN 1 AND 16",
+        Assert.Equal("[Kind] BETWEEN 1 AND 17",
             Assert.Single(design.GetCheckConstraints(), check => check.Name == "CK_Movements_Kind").Sql);
         var guard = Assert.IsType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>(migration.DownOperations[0]);
         Assert.Contains("THROW 51420", guard.Sql, StringComparison.Ordinal);
@@ -689,7 +690,7 @@ public sealed partial class InventoryPersistenceModelTests
         var cancellations = model.FindEntityType(typeof(InventoryTransferDispatchCancellationRow))!;
 
         Assert.Equal(11, (int)StockMovementKind.TransferDispatchCancellation);
-        Assert.Equal("[Kind] BETWEEN 1 AND 16",
+        Assert.Equal("[Kind] BETWEEN 1 AND 17",
             Assert.Single(movements.GetCheckConstraints(), check => check.Name == "CK_Movements_Kind").Sql);
         Assert.Contains("[Status] BETWEEN 1 AND 6",
             Assert.Single(transfers.GetCheckConstraints(), check => check.Name == "CK_Transfers_State").Sql,
@@ -744,7 +745,7 @@ public sealed partial class InventoryPersistenceModelTests
 
         Assert.Equal((12, 13, 14), ((int)StockMovementKind.TransferReceiptShortage,
             (int)StockMovementKind.TransferReceiptOverage, (int)StockMovementKind.TransferTransitLoss));
-        Assert.Equal("[Kind] BETWEEN 1 AND 16",
+        Assert.Equal("[Kind] BETWEEN 1 AND 17",
             Assert.Single(movements.GetCheckConstraints(), check => check.Name == "CK_Movements_Kind").Sql);
         Assert.Contains("[Status] BETWEEN 1 AND 6",
             Assert.Single(transfers.GetCheckConstraints(), check => check.Name == "CK_Transfers_State").Sql,
@@ -953,7 +954,7 @@ public sealed partial class InventoryPersistenceModelTests
         var movements = context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(MovementRow))!;
 
         Assert.Equal(15, (int)StockMovementKind.SupplierReturnExit);
-        Assert.Equal("[Kind] BETWEEN 1 AND 16",
+        Assert.Equal("[Kind] BETWEEN 1 AND 17",
             Assert.Single(movements.GetCheckConstraints(), check => check.Name == "CK_Movements_Kind").Sql);
         var guard = Assert.IsType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>(migration.DownOperations[0]);
         Assert.Contains("THROW 51654", guard.Sql, StringComparison.Ordinal);
