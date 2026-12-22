@@ -16,8 +16,10 @@ public static class PurchaseSupplierReturnInvoiceCommandsV1
     public static bool IsKnown(string? command) => command is Create or Price or Approve or RecordDifference or Finalize or AcknowledgeFinance or Cancel;
 }
 
-/// <summary>The share of one recorded physical return to bill. Order, order line and stock movement are read from the return itself.</summary>
-public sealed record PurchaseSupplierReturnInvoiceShareRequestV1(Guid SupplierReturnId, Guid SupplierReturnLineId, decimal Quantity, decimal QuantityKg);
+/// <summary>The share of one recorded physical return to bill. Order, order line and stock movement are read from the return itself.
+/// <see cref="QuantityReason"/> goes with a quantity the return did not record, and only with that.</summary>
+public sealed record PurchaseSupplierReturnInvoiceShareRequestV1(Guid SupplierReturnId, Guid SupplierReturnLineId, decimal Quantity, decimal QuantityKg,
+    string? QuantityReason = null);
 
 public sealed record PurchaseSupplierReturnInvoiceLineRequestV1(Guid LineId, int LineNo, Guid OriginalInvoiceLineId,
     IReadOnlyList<PurchaseSupplierReturnInvoiceShareRequestV1> Shares);

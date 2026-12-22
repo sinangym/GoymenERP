@@ -315,6 +315,30 @@ public sealed class PurchasingGenuineProductReceiptJourneySqlServerRelationalAcc
                 Assert.Equal(HttpStatusCode.Conflict, single.StatusCode);
                 Assert.Contains(PurchaseReceiptOverdeliveryCodesV1.ApprovalRequired, await single.Content.ReadAsStringAsync(), StringComparison.Ordinal);
             }
+            // A refused overdelivery needs its reason, ends the batch, enters no stock and leaves the order for the next delivery.
+            var refused = extra with { AcceptanceId = Guid.NewGuid(), LotId = Guid.NewGuid(), LabelId = Guid.NewGuid(), LabelCode = "SAC-PURCHASE-GENUINE-R", MovementId = Guid.NewGuid() };
+            var refusedBatchPath = $"{orderPath}/goods-receipt-batches/{Guid.NewGuid():D}";
+            using (var refusedBatch = await SendCommandAsync(companyA, HttpMethod.Post, $"{orderPath}/lines/{approvedLine.LineId:D}/goods-receipt-batches",
+                       new SubmitPurchaseGoodsReceiptBatchV1(refused.ExpectedPurchaseOrderVersion, refused.ExpectedProductVersion, Guid.Parse(refusedBatchPath[^36..]),
+                           refused.LocationId, refused.OccurredAtUtc, false, [new(refused.AcceptanceId, refused.LotId, refused.LabelId, refused.MovementId, null,
+                               refused.LabelCode, "0.5", null, null)]), "purchase-genuine-refused-batch"))
+                Assert.Equal(HttpStatusCode.Created, refusedBatch.StatusCode);
+            using (var withoutReason = await SendCommandAsync(requestApprover, HttpMethod.Post, $"{refusedBatchPath}/overdelivery-rejection",
+                       new DecidePurchaseGoodsReceiptBatchV1("1", null), "purchase-genuine-refused-no-reason"))
+                Assert.Equal(HttpStatusCode.UnprocessableEntity, withoutReason.StatusCode);
+            foreach (var replayedRejection in new[] { false, true })
+            {
+                using var rejection = await SendCommandAsync(requestApprover, HttpMethod.Post, $"{refusedBatchPath}/overdelivery-rejection",
+                    new DecidePurchaseGoodsReceiptBatchV1("1", "SENTETIK fazla mal istenmedi"), "purchase-genuine-refused-over");
+                Assert.Equal(HttpStatusCode.OK, rejection.StatusCode);
+                var ended = (await rejection.Content.ReadFromJsonAsync<PurchaseGoodsReceiptBatchResponseV1>())!;
+                Assert.Equal(("Rejected", replayedRejection), (ended.Batch.Status, ended.IsReplay));
+            }
+            using (var late = await SendCommandAsync(requestApprover, HttpMethod.Post, $"{refusedBatchPath}/approval",
+                       new DecidePurchaseGoodsReceiptBatchV1("2", null), "purchase-genuine-refused-late"))
+                Assert.Equal(HttpStatusCode.Conflict, late.StatusCode);
+            Assert.Equal(new StoredEffects(0, 0, 0, 0, 0), await StoredEffectsAsync(factory.DatabaseConnectionString, refused));
+
             var batchId = Guid.NewGuid();
             using var extraBatch = await SendCommandAsync(companyA, HttpMethod.Post, $"{orderPath}/lines/{approvedLine.LineId:D}/goods-receipt-batches",
                 new SubmitPurchaseGoodsReceiptBatchV1(extra.ExpectedPurchaseOrderVersion, extra.ExpectedProductVersion, batchId, extra.LocationId, extra.OccurredAtUtc, false,

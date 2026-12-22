@@ -190,11 +190,16 @@ public sealed class PurchaseSupplierReturnInvoiceStore(PurchasingDbContext dbCon
         {
             var portion = portions.SingleOrDefault(item => item.SupplierReturnId == group.Key.SupplierReturnId
                 && item.SupplierReturnLineId == group.Key.SupplierReturnLineId) ?? throw Mismatch("Kaydedilmiş fiziksel iade satırı bulunamadı.");
-            if (portion.Quantity is not { } quantity) throw Mismatch("Fiziksel iadenin alış birimindeki miktarı kayıtlı değil.");
+            // The recorded quantity is never overwritten; a missing one is entered with a reason that the approver sees.
+            if (group.Any(share => (share.QuantityReason is null) != (portion.Quantity is not null)))
+                throw Mismatch(portion.Quantity is null ? "Fiziksel iadenin alış birimindeki miktarı kayıtlı değil; miktar gerekçesiyle girilmelidir."
+                    : "Fiziksel iadenin kayıtlı miktarı elle değiştirilemez.");
             var used = living.Where(row => row.SupplierReturnId == group.Key.SupplierReturnId && row.SupplierReturnLineId == group.Key.SupplierReturnLineId).ToArray();
             var openKg = portion.BilledKg - used.Sum(row => row.QuantityKg) - group.Sum(share => share.QuantityKg);
-            var openQuantity = quantity - used.Sum(row => row.Quantity) - group.Sum(share => share.Quantity);
-            if (group.Any(share => share.Quantity <= 0m || share.QuantityKg <= 0m) || openKg < 0m || openQuantity < 0m || (openKg == 0m) != (openQuantity == 0m))
+            // Without a recorded quantity only an upper bound may be known; what the invoice billed bounds it in any case.
+            var openQuantity = (portion.Quantity ?? portion.MostQuantity) - used.Sum(row => row.Quantity) - group.Sum(share => share.Quantity);
+            if (group.Any(share => share.Quantity <= 0m || share.QuantityKg <= 0m) || openKg < 0m || openQuantity < 0m
+                || (openKg > 0m && openQuantity == 0m) || (portion.Quantity is not null && openKg == 0m && openQuantity != 0m))
                 throw Mismatch("İade payı, geri giden maldan veya başka belgelerden kalan miktarı aşıyor.");
         }
 
@@ -203,7 +208,7 @@ public sealed class PurchaseSupplierReturnInvoiceStore(PurchasingDbContext dbCon
             {
                 var portion = portions.Single(item => item.SupplierReturnId == share.SupplierReturnId && item.SupplierReturnLineId == share.SupplierReturnLineId);
                 return new PurchaseSupplierReturnInvoiceSource(portion.SupplierReturnId, portion.SupplierReturnLineId, portion.GoodsAcceptanceId,
-                    portion.OrderId, portion.OrderLineId, portion.InventoryMovementId, share.Quantity, share.QuantityKg);
+                    portion.OrderId, portion.OrderLineId, portion.InventoryMovementId, share.Quantity, share.QuantityKg, share.QuantityReason);
             }).ToArray())).ToArray();
     }
 

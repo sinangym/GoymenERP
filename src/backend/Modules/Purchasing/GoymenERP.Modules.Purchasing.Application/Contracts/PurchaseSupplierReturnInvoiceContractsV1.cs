@@ -20,7 +20,9 @@ public static class PurchaseSupplierReturnInvoicePermissionNamesV1
     public const string Finalize = "purchasing.supplier-return-invoices.finalize";
 }
 
-public sealed record PurchaseSupplierReturnInvoiceShareInputV1(Guid SupplierReturnId, Guid SupplierReturnLineId, string Quantity, string QuantityKg);
+/// <summary><see cref="QuantityReason"/> is required when the candidate has no recorded quantity and refused when it has one.</summary>
+public sealed record PurchaseSupplierReturnInvoiceShareInputV1(Guid SupplierReturnId, Guid SupplierReturnLineId, string Quantity, string QuantityKg,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? QuantityReason = null);
 public sealed record PurchaseSupplierReturnInvoiceLineInputV1(Guid OriginalInvoiceLineId, IReadOnlyList<PurchaseSupplierReturnInvoiceShareInputV1> Shares);
 public sealed record PurchaseSupplierReturnInvoiceCreateRequestV1(Guid OriginalInvoiceId, IReadOnlyList<PurchaseSupplierReturnInvoiceLineInputV1> Lines);
 public sealed record PurchaseSupplierReturnInvoiceVersionRequestV1(string ExpectedVersion);
@@ -42,7 +44,8 @@ public sealed record PurchaseSupplierReturnInvoiceFinanceRequestV1(string Expect
 /// <summary><see cref="Vat"/> is the calculated tax; <see cref="VatToCorrect"/> its not withheld part, the only part that is corrected.</summary>
 public sealed record PurchaseSupplierReturnInvoiceAmountsViewV1(string Net, string Vat, string Withholding, string VatToCorrect, string Payable);
 public sealed record PurchaseSupplierReturnInvoiceSourceViewV1(Guid SupplierReturnId, Guid SupplierReturnLineId, Guid GoodsAcceptanceId,
-    Guid PurchaseOrderId, Guid PurchaseOrderLineId, string Quantity, string QuantityKg);
+    Guid PurchaseOrderId, Guid PurchaseOrderLineId, string Quantity, string QuantityKg,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? QuantityReason = null);
 public sealed record PurchaseSupplierReturnInvoiceLineViewV1(Guid Id, int LineNo, Guid OriginalInvoiceLineId, Guid ProductId, Guid UnitId,
     string Quantity, string VatPercent, PurchaseSupplierReturnInvoiceAmountsViewV1? Amounts, PurchaseSupplierReturnInvoiceAmountsViewV1? FunctionalAmounts,
     IReadOnlyList<PurchaseSupplierReturnInvoiceSourceViewV1> Sources);
@@ -61,7 +64,7 @@ public sealed record PurchaseSupplierReturnInvoiceViewV1(Guid Id, Guid CompanyId
 public sealed record PurchaseSupplierReturnInvoicePageV1(int PageIndex, bool HasNext, IReadOnlyList<PurchaseSupplierReturnInvoiceViewV1> Items);
 
 /// <summary>Returned goods an invoice billed and no living return invoice covers. <see cref="Quantity"/> is null when the return
-/// recorded no purchase quantity: it is shown, it cannot be billed.</summary>
+/// recorded no purchase quantity: the preparer then enters it with a reason.</summary>
 public sealed record PurchaseSupplierReturnInvoiceCandidateV1(Guid OriginalInvoiceLineId, Guid SupplierReturnId, Guid SupplierReturnLineId,
     Guid GoodsAcceptanceId, Guid PurchaseOrderId, Guid PurchaseOrderLineId, string? Quantity, string QuantityKg);
 public sealed record PurchaseSupplierReturnInvoiceCandidatesV1(Guid OriginalInvoiceId, IReadOnlyList<PurchaseSupplierReturnInvoiceCandidateV1> Items);
@@ -164,7 +167,7 @@ public static class PurchaseSupplierReturnInvoiceWireV1
                     Text(line.Quantity), Text(line.VatPercent), Amounts(priced?.Amounts, original.MoneyScale),
                     Amounts(priced?.FunctionalAmounts, original.FunctionalScale), line.Sources.Select(source => new PurchaseSupplierReturnInvoiceSourceViewV1(
                         source.SupplierReturnId, source.SupplierReturnLineId, source.GoodsAcceptanceId, source.OrderId, source.OrderLineId,
-                        Text(source.Quantity), Text(source.QuantityKg))).ToArray());
+                        Text(source.Quantity), Text(source.QuantityKg), source.QuantityReason)).ToArray());
             }).ToArray(),
             (invoice.Review ?? []).Select(item => new PurchaseSupplierReturnInvoiceReviewViewV1(item.LineId, item.Reason, item.Component,
                 Text(item.Original), Text(item.Prior), Text(item.Calculated))).ToArray(),

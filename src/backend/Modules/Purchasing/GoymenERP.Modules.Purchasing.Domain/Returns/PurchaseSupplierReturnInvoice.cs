@@ -8,9 +8,10 @@ public enum PurchaseSupplierReturnInvoiceStatus { Draft = 1, Approved = 2, Finan
 /// <summary>Which net price a line is billed at: the original invoice line (SAT-D392) or the selected order's net price (SAT-D451/D453).</summary>
 public enum PurchaseSupplierReturnInvoicePriceBasis { OriginalInvoiceLine = 1, SelectedOrderNetPrice = 2 }
 
-/// <summary>One share of a recorded physical return that a line bills. The stock movement already exists; it is only referenced.</summary>
+/// <summary>One share of a recorded physical return that a line bills. The stock movement already exists; it is only referenced.
+/// <see cref="QuantityReason"/> is set only when the return recorded no purchase quantity and the preparer entered it here.</summary>
 public sealed record PurchaseSupplierReturnInvoiceSource(Guid SupplierReturnId, Guid SupplierReturnLineId, Guid GoodsAcceptanceId,
-    Guid OrderId, Guid OrderLineId, Guid InventoryMovementId, decimal Quantity, decimal QuantityKg);
+    Guid OrderId, Guid OrderLineId, Guid InventoryMovementId, decimal Quantity, decimal QuantityKg, string? QuantityReason = null);
 
 /// <summary>The money of one line, produced by the return calculator. This record only carries and checks it; it computes no price.</summary>
 public sealed record PurchaseSupplierReturnInvoiceLineAmounts(Guid LineId, PurchaseSupplierReturnInvoicePriceBasis PriceBasis,
@@ -164,7 +165,7 @@ public sealed class PurchaseSupplierReturnInvoice
         if (sources.Length > MaximumSources || sources.Any(source => source is null || source.SupplierReturnId == Guid.Empty
                 || source.SupplierReturnLineId == Guid.Empty || source.GoodsAcceptanceId == Guid.Empty || source.OrderId == Guid.Empty
                 || source.OrderLineId == Guid.Empty || source.InventoryMovementId == Guid.Empty || !Stored(source.Quantity)
-                || !Stored(source.QuantityKg))
+                || !Stored(source.QuantityKg) || !ValidQuantityReason(source.QuantityReason))
             || frozen.Any(line => line.Sources.Select(source => source.SupplierReturnLineId).Distinct().Count() != line.Sources.Count))
             throw Mismatch("Fiziksel iade payı geçersiz veya tekrarlı.");
         return new(id, companyId, original, frozen.OrderBy(line => line.LineNo)
@@ -325,6 +326,9 @@ public sealed class PurchaseSupplierReturnInvoice
 
     private static PurchaseInvoiceAmounts Sum(IEnumerable<PurchaseInvoiceAmounts> values) => values.Aggregate(new PurchaseInvoiceAmounts(0m, 0m, 0m),
         (total, item) => new(checked(total.Net + item.Net), checked(total.Vat + item.Vat), checked(total.Withholding + item.Withholding)));
+
+    /// <summary>Null, or a trimmed text of the usual reason length.</summary>
+    public static bool ValidQuantityReason(string? value) => value is null || (value.Length is > 0 and <= MaximumReasonLength && value == value.Trim());
 
     private static bool Stored(decimal value) => value > 0 && value <= PurchaseIncomingInvoice.MaximumStoredQuantity
         && decimal.Round(value, PurchaseIncomingInvoice.MaximumStoredScale) == value;

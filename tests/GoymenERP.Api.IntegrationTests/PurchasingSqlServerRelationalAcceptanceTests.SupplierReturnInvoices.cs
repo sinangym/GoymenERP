@@ -202,6 +202,62 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
             ("@price", price), ("@line", receipt.Match.OrderLineId));
     }
 
+    [SqlServerFact]
+    public async Task A_return_without_a_recorded_quantity_is_billed_with_an_entered_quantity_and_its_reason_and_no_second_movement()
+    {
+        await using var run = await Run.StartAsync();
+        var receipt = await SeedReturnInvoiceCostReceiptAsync(run, 5m);
+        var original = await StoreReturnCostInvoiceAsync(run, receipt, 4m, 80m);
+        await AcknowledgeOriginalAsync(run, original.Id);
+        await run.ExecuteAsync("UPDATE purchasing.PurchaseOrderLines SET UnitPrice = 20, PriceUnitId = UnitId WHERE LineId = @line", ("@line", receipt.Match.OrderLineId));
+        var returned = await StoreRecordedReturnAsync(run, receipt, 3m, 3.75m, quantityReturn: true); // A label return: kilograms only.
+        var movements = await MovementsAsync();
+        Assert.Equal(81m, (await PendingAsync(run, original.Id)).PendingPayable); // The quantity is unknown: all four billed units wait.
+
+        PurchaseSupplierReturnInvoiceLineRequestV1 Line(PurchaseSupplierReturnDraft source, decimal quantity, decimal kilograms, string? reason) =>
+            new(Guid.NewGuid(), 1, original.Lines[0].Id, [new(source.ReturnId, source.ReturnLineId, quantity, kilograms, reason)]);
+        const string why = "SENTETIK irsaliyede 3 adet";
+        await RefusedAsync(Line(returned, 3m, 3.75m, null), "no-reason");
+        await RefusedAsync(Line(returned, 5m, 3.75m, why), "more-than-billed");
+        await RefusedAsync(Line(returned, 3m, 3.76m, why), "more-kilograms");
+        Assert.Equal((0, 0, 0), await ReturnInvoiceCountsAsync(run));
+
+        var id = Guid.NewGuid();
+        var line = Line(returned, 3m, 3.75m, why);
+        var created = await CreateReturnInvoiceAsync(run, id, original.Id, line, "entered");
+        Assert.True((await CreateReturnInvoiceAsync(run, id, original.Id, line, "entered")).IsReplay);
+        Assert.Equal((3m, why), (created.Invoice!.Lines[0].Quantity, created.Invoice.Lines[0].Sources[0].QuantityReason));
+        Assert.Null(created.Invoice.Review);
+        Assert.Equal(new PurchaseInvoiceAmounts(60m, 1.5m, 0.75m), Assert.Single(created.Invoice.LineAmounts!).Amounts);
+        Assert.Equal(60.75m, (await PendingAsync(run, original.Id)).PendingPayable);
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM audit.AuditEvents WHERE EntityType = 'Purchasing.SupplierReturnInvoice' "
+            + "AND CHARINDEX(@why, AfterJson) > 0", ("@why", why)));
+
+        Assert.Equal(PurchaseSupplierReturnInvoice.MakerChecker, (await Assert.ThrowsAsync<PurchasingRuleException>(() => ApproveAsync(run.Actor, "own"))).Code);
+        var checker = Guid.NewGuid().ToString("D");
+        Assert.Equal(PurchaseSupplierReturnInvoiceStatus.Approved, (await ApproveAsync(checker, "checker"))!.Invoice!.Status);
+
+        // One unit is left on the invoice; a recorded quantity is never replaced by an entered one.
+        var second = await StoreRecordedReturnAsync(run, receipt, 1m, 1.25m, quantityReturn: true);
+        await RefusedAsync(Line(second, 2m, 1.25m, why), "more-than-left");
+        var recorded = await StoreRecordedReturnAsync(run, receipt, 1m, 1.25m);
+        await RefusedAsync(Line(recorded, 1m, 1.25m, why), "recorded-quantity");
+        Assert.Equal(movements, await MovementsAsync());
+
+        Task<int> MovementsAsync() => run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.Movements");
+
+        async Task RefusedAsync(PurchaseSupplierReturnInvoiceLineRequestV1 asked, string key) => Assert.Equal(PurchaseSupplierReturnInvoice.SourceMismatch,
+            (await Assert.ThrowsAsync<PurchasingRuleException>(() => CreateReturnInvoiceAsync(run, Guid.NewGuid(), original.Id, asked, key))).Code);
+
+        async Task<PurchaseSupplierReturnInvoiceWriteResultV1?> ApproveAsync(string actor, string key)
+        {
+            await using var scope = run.Factory.Services.CreateAsyncScope();
+            scope.ServiceProvider.GetRequiredService<ICompanyContext>().Set(CompanyA);
+            return await scope.ServiceProvider.GetRequiredService<IPurchaseSupplierReturnInvoiceStoreV1>().MutateAsync(id, PurchaseSupplierReturnInvoiceCommandsV1.Approve,
+                run.Envelope("entered-approve-" + key, actor: actor), Hash("entered-approve-" + key), (invoice, now) => invoice.Approve(2, actor, now), _ => Task.CompletedTask);
+        }
+    }
+
     private static async Task<PurchaseSupplierReturnDraft> StoreRecordedReturnAsync(Run run, ReturnCostReceipt receipt, decimal quantity, decimal kilograms,
         bool quantityReturn = false)
     {

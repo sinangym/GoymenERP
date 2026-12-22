@@ -86,11 +86,12 @@ public sealed class PurchaseSupplierReturnInvoiceService(ICompanyContext company
         var scope = await RequireAsync(PurchaseSupplierReturnInvoicePermissionNamesV1.Prepare, cancellationToken);
         if (request.OriginalInvoiceId == Guid.Empty || request.Lines is not { Count: > 0 and <= PurchaseSupplierReturnInvoice.MaximumLines }
             || request.Lines.Any(line => line?.Shares is not { Count: > 0 } || line.OriginalInvoiceLineId == Guid.Empty
-                || line.Shares.Any(share => share is null || share.SupplierReturnId == Guid.Empty || share.SupplierReturnLineId == Guid.Empty)))
+                || line.Shares.Any(share => share is null || share.SupplierReturnId == Guid.Empty || share.SupplierReturnLineId == Guid.Empty
+                    || !PurchaseSupplierReturnInvoice.ValidQuantityReason(share.QuantityReason))))
             throw Invalid();
         var lines = request.Lines.Select((line, index) => new PurchaseSupplierReturnInvoiceLineRequestV1(Guid.NewGuid(), index + 1, line.OriginalInvoiceLineId,
             line.Shares.Select(share => new PurchaseSupplierReturnInvoiceShareRequestV1(share.SupplierReturnId, share.SupplierReturnLineId,
-                Positive(share.Quantity), Positive(share.QuantityKg))).ToArray())).ToArray();
+                Positive(share.Quantity), Positive(share.QuantityKg), share.QuantityReason)).ToArray())).ToArray();
         return await ExecuteAsync(scope, Guid.Empty, PurchaseSupplierReturnInvoiceCommandsV1.Create, request, metadata, async (envelope, hash) =>
             await store.CreateAsync(Guid.NewGuid(), request.OriginalInvoiceId, lines, envelope, hash, token => FenceAsync(scope, token), cancellationToken),
             cancellationToken);

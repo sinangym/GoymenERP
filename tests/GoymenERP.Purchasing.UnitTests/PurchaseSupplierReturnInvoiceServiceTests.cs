@@ -150,6 +150,17 @@ public sealed partial class PurchaseSupplierReturnInvoiceTests
         Assert.Equal((400, 400, 0), (create.Status, version.Status, world.Store.Writes));
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("  ")]
+    public async Task A_blank_quantity_reason_never_reaches_the_store(string reason)
+    {
+        var world = new ServiceWorld(Draft());
+        var refused = await Assert.ThrowsAsync<PurchasingServiceException>(() => world.Service().CreateAsync(
+            new(Guid.NewGuid(), [new(Guid.NewGuid(), [new(Guid.NewGuid(), Guid.NewGuid(), "3", "3.75", reason)])]), Meta("reason")));
+        Assert.Equal((400, 0), (refused.Status, world.Store.Writes));
+    }
+
     [Fact]
     public async Task Installments_come_from_Finance_only_and_only_for_an_approved_document()
     {
