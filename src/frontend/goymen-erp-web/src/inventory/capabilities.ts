@@ -134,5 +134,19 @@ export function inventoryOpeningDetailPath(countId: string): string {
   return `/stok/acilis/${encodeURIComponent(countId)}`
 }
 
+/** URT-D38 (AG-042): the customer goods receipts; recording and undoing are controls under their own grants. */
+export const CUSTOMER_RECEIPTS_CAPABILITY = 'inventory.customer-goods-receipts.list' as const
+export const CUSTOMER_RECEIPT_RECORD_CAPABILITY = 'inventory.customer-goods-receipt.record' as const
+export const CUSTOMER_RECEIPT_REVERSE_CAPABILITY = 'inventory.customer-goods-receipt.reverse' as const
+export const CUSTOMER_RECEIPT_ROUTE = {
+  list: '/stok/musteri-mali',
+  create: '/stok/musteri-mali/yeni',
+  detail: '/stok/musteri-mali/:receiptId',
+} as const
+
+export function customerReceiptPath(receiptId: string): string {
+  return `/stok/musteri-mali/${encodeURIComponent(receiptId)}`
+}
+
 export const INVENTORY_SUBCONTRACT_RELEASE_CAPABILITY = 'inventory.subcontract-allocations.release-unused' as const
 export const INVENTORY_SUBCONTRACT_RELEASE_ROUTE = '/stok/fason-ayirma-birak' as const

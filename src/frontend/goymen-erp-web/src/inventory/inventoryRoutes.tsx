@@ -3,6 +3,8 @@ import type { RouteObject } from 'react-router'
 import { CapabilityRoute } from '../shell/CapabilityRoute'
 import type { CapabilityId } from '../shell/capabilities'
 import {
+  CUSTOMER_RECEIPT_ROUTE,
+  CUSTOMER_RECEIPTS_CAPABILITY,
   INVENTORY_LABEL_TRACE_ROUTE,
   INVENTORY_SUBCONTRACT_RELEASE_CAPABILITY,
   INVENTORY_SUBCONTRACT_RELEASE_ROUTE,
@@ -21,6 +23,9 @@ import {
   INVENTORY_FUTURE_ALLOCATION_ROUTE,
   INVENTORY_FUTURE_ALLOCATION_READ_CAPABILITY,
 } from './capabilities'
+import { CustomerGoodsReceiptCreatePage } from './CustomerGoodsReceiptCreatePage'
+import { CustomerGoodsReceiptDetailPage } from './CustomerGoodsReceiptDetailPage'
+import { CustomerGoodsReceiptListPage } from './CustomerGoodsReceiptListPage'
 import { SubcontractAllocationReleasePage } from './SubcontractAllocationReleasePage'
 import { InventoryLabelTracePage } from './InventoryLabelTracePage'
 import { InventoryMovementTimelinePage } from './InventoryMovementTimelinePage'
@@ -43,6 +48,12 @@ function gate(children: ReactNode) {
 }
 
 export const inventoryRoutes: RouteObject[] = [
+  { path: CUSTOMER_RECEIPT_ROUTE.list.slice(1), element: <CapabilityRoute capability={CUSTOMER_RECEIPTS_CAPABILITY}>
+    <CustomerGoodsReceiptListPage /></CapabilityRoute> },
+  { path: CUSTOMER_RECEIPT_ROUTE.create.slice(1), element: <CapabilityRoute capability={CUSTOMER_RECEIPTS_CAPABILITY}>
+    <CustomerGoodsReceiptCreatePage /></CapabilityRoute> },
+  { path: CUSTOMER_RECEIPT_ROUTE.detail.slice(1), element: <CapabilityRoute capability={CUSTOMER_RECEIPTS_CAPABILITY}>
+    <CustomerGoodsReceiptDetailPage /></CapabilityRoute> },
   { path: INVENTORY_SUBCONTRACT_RELEASE_ROUTE.slice(1), element: <CapabilityRoute capability={INVENTORY_SUBCONTRACT_RELEASE_CAPABILITY}>
     <SubcontractAllocationReleasePage /></CapabilityRoute> },
   ...Object.entries(INVENTORY_TRANSFER_ACTION_ROUTE).map(([capability, path]) => ({

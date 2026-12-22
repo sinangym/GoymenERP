@@ -66,6 +66,7 @@ export const MOVEMENT_KIND_TEXT: Readonly<Record<InventoryMovementKind, string>>
   TransferReceiptOverage: 'Transfer fazla teslim girişi',
   TransferTransitLoss: 'Transfer yolda kayıp',
   SupplierReturnExit: 'Tedarikçi iadesi çıkışı',
+  CustomerGoodsReceiptReversal: 'Müşteri malı kabulü geri alma',
   PurchaseAcceptanceReversal: 'Alış kabulü geri alma',
 }
 

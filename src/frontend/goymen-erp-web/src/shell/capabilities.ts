@@ -378,6 +378,8 @@ export const CAPABILITY = {
   inventoryOpeningBatchApprove: 'inventory.opening-stock.approve',
   /** ST-01 bounded, company-scoped physical stock-position read. */
   inventoryStockPositionsList: 'inventory.stock-positions.list',
+  /** URT-D38 (AG-042): customer goods receipts. Recording and undoing are CONTROLS of this list (`inventory/capabilities.ts`), never routes. */
+  inventoryCustomerReceiptsList: 'inventory.customer-goods-receipts.list',
   inventorySubcontractRelease: 'inventory.subcontract-allocations.release-unused',
   inventoryTransferPlanning: 'inventory.stock-transfer.write',
   inventoryTransferOverageApproval: 'inventory.stock-transfer.overage-approve',
@@ -713,6 +715,7 @@ export const CAPABILITY_ROUTE: Record<CapabilityId, string> = {
   [CAPABILITY.inventoryOpeningStockRecord]: '/stok/acilis',
   [CAPABILITY.inventoryOpeningBatchApprove]: '/stok/acilis/toplu-onaylar',
   [CAPABILITY.inventoryStockPositionsList]: '/stok/pozisyonlar',
+  [CAPABILITY.inventoryCustomerReceiptsList]: '/stok/musteri-mali',
   [CAPABILITY.inventorySubcontractRelease]: '/stok/fason-ayirma-birak',
   [CAPABILITY.inventoryTransferPlanning]: '/stok/transferler/planla',
   [CAPABILITY.inventoryTransferOverageApproval]: '/stok/transferler/fazla-kabul-onaylari',

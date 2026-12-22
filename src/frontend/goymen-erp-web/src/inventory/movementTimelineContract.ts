@@ -11,6 +11,7 @@ export const MOVEMENT_KINDS = [
   'ManufacturingOutputReversal', 'TransferDispatchCancellation',
   // StockMovementKind 12–16 (B-22c KLN-D21/D24/D23, B-19 SAT-D306, ALS-D86); any other name stays malformed.
   'TransferReceiptShortage', 'TransferReceiptOverage', 'TransferTransitLoss', 'SupplierReturnExit', 'PurchaseAcceptanceReversal',
+  'CustomerGoodsReceiptReversal',
 ] as const
 
 /**
@@ -40,6 +41,7 @@ export function movementLinesFitKind(kind: InventoryMovementKind, lines: readonl
       return lines.length % 2 === 0 && lines.every((item, index) => index % 2 === 1 || (item.direction === 'In'
         && lines[index + 1].direction === 'Out' && samePosition(item, lines[index + 1]) && item.quantityKg === lines[index + 1].quantityKg))
     case 'ManufacturingOutputReversal':
+    case 'CustomerGoodsReceiptReversal':
       return lines.length === 1 && lines[0].direction === 'Out' && lines[0].block === 'Free'
     case 'CountAdjustment':
       return lines.length === 1
