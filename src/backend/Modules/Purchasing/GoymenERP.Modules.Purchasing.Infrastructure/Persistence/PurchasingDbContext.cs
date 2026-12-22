@@ -104,11 +104,14 @@ public sealed partial class PurchasingDbContext(DbContextOptions<PurchasingDbCon
 
     /// <summary>
     /// §7.2 / §13, A1-3 and API-11 (master INV-006): technical slices, the accepted share, the cancelled remainder and the closed
-    /// remainder are never negative and together never exceed the first commitment.
+    /// remainder are never negative and together never exceed the first commitment plus the accepted excess (AG-177, ALS-D114): the
+    /// amount the overdelivery rule let through, which is always exactly what the shares use above the commitment.
     /// </summary>
     internal const string OrderLineSharesCheck =
         "[Ordered] > 0 AND [Technical] >= 0 AND [Accepted] >= 0 AND [Cancelled] >= 0 AND [Closed] >= 0 AND [DefinitiveReturned] >= 0 "
-        + "AND [Technical] + [Accepted] + [Cancelled] + [Closed] + [DefinitiveReturned] <= [Ordered]";
+        + "AND [AcceptedExcess] >= 0 "
+        + "AND [Technical] + [Accepted] + [Cancelled] + [Closed] + [DefinitiveReturned] <= [Ordered] + [AcceptedExcess] "
+        + "AND ([AcceptedExcess] = 0 OR [Technical] + [Accepted] + [Cancelled] + [Closed] + [DefinitiveReturned] = [Ordered] + [AcceptedExcess])";
 
     /// <summary>
     /// API-11 (F-017 §3.6): a remainder is either cancelled with the order or closed on the line, never both — closing refuses a
@@ -435,6 +438,7 @@ public sealed partial class PurchasingDbContext(DbContextOptions<PurchasingDbCon
                  {
                      nameof(PurchaseOrderLineRow.Ordered), nameof(PurchaseOrderLineRow.Technical), nameof(PurchaseOrderLineRow.Accepted),
                      nameof(PurchaseOrderLineRow.Cancelled), nameof(PurchaseOrderLineRow.Closed), nameof(PurchaseOrderLineRow.DefinitiveReturned),
+                     nameof(PurchaseOrderLineRow.AcceptedExcess),
                  })
         {
             entity.Property<decimal>(quantity).HasPrecision(18, 3);
@@ -508,6 +512,8 @@ public sealed partial class PurchasingDbContext(DbContextOptions<PurchasingDbCon
             table.HasCheckConstraint("CK_PurchaseAcceptanceShares_Quantity", "[Quantity] > 0");
             // AK-3 (ALS-D119): a piece-line acceptance's weighed kilograms, positive when present.
             table.HasCheckConstraint("CK_PurchaseAcceptanceShares_MeasuredKg", "[MeasuredQuantityKg] IS NULL OR [MeasuredQuantityKg] > 0");
+            table.HasCheckConstraint("CK_PurchaseAcceptanceShares_SliceLink", GoodsReceiptSliceLinkCheck);
+            table.HasCheckConstraint("CK_PurchaseAcceptanceShares_Overdelivery", AcceptanceOverdeliveryCheck);
             table.HasCheckConstraint("CK_PurchaseAcceptanceShares_Version", "[OrderVersionAfter] >= 1");
             table.HasCheckConstraint("CK_PurchaseAcceptanceShares_Hashes", "LEN([IdempotencyKeyHash]) = 64 AND LEN([RequestHash]) = 64");
             table.HasCheckConstraint("CK_PurchaseAcceptanceShares_Text",
@@ -519,6 +525,10 @@ public sealed partial class PurchasingDbContext(DbContextOptions<PurchasingDbCon
         entity.Property(x => x.AcceptanceId).ValueGeneratedNever();
         entity.Property(x => x.Quantity).HasPrecision(18, 3);
         entity.Property(x => x.MeasuredQuantityKg).HasPrecision(18, 3);
+        entity.Property(x => x.OverdeliveryExpectedQuantity).HasPrecision(18, 3);
+        entity.Property(x => x.LineExcessQuantity).HasPrecision(18, 3);
+        entity.Property(x => x.OverdeliveryWarningPercent).HasPrecision(9, 6);
+        entity.Property(x => x.OverdeliveryApprovalPercent).HasPrecision(9, 6);
         entity.Property(x => x.IdempotencyKeyHash).HasMaxLength(64).IsUnicode(false).UseCollation(IdentityCollation).IsRequired();
         entity.Property(x => x.RequestHash).HasMaxLength(64).IsUnicode(false).IsRequired();
         entity.Property(x => x.ActorId).HasMaxLength(128).IsRequired();
@@ -696,32 +706,77 @@ public sealed partial class PurchasingDbContext(DbContextOptions<PurchasingDbCon
     }
 
     /// <summary>
-    /// ALC-S16 (KLN-D45): PendingApproval (1) has no decision fact; Posted (2) has none (posted at submission, inside the tolerance) or
-    /// a decider and time but no reason; Rejected (3) has a decider, the time and a non-blank reason. A decider is never the preparer
-    /// (binary comparison, the domain's ordinal rule). A CHECK passes on UNKNOWN, so every fact is tested with IS [NOT] NULL.
+    /// ALC-S16 (KLN-D45) and AG-177 (ALS-D116/ALS-D117): the kg variance decision and the overdelivery decision are two separate sets of
+    /// facts, each complete or absent, never by the preparer (binary comparison, the domain's ordinal rule); the overdelivery one exists
+    /// only where that approval was required. PendingApproval (1) still misses a required decision and has no reason; Posted (2)
+    /// has no reason and misses no required overdelivery decision; Rejected (3) carries exactly one non-blank reason, beside its
+    /// decider. A CHECK passes on UNKNOWN, so every fact is tested with IS [NOT] NULL.
     /// </summary>
     internal const string GoodsReceiptBatchDecisionCheck =
-        "([Status] = 1 AND [DecidedBy] IS NULL AND [DecidedAtUtc] IS NULL AND [DecisionReason] IS NULL) "
-        + "OR ([Status] = 2 AND [DecisionReason] IS NULL AND (([DecidedBy] IS NULL AND [DecidedAtUtc] IS NULL) "
+        "(([DecidedBy] IS NULL AND [DecidedAtUtc] IS NULL AND [DecisionReason] IS NULL) "
         + "OR ([DecidedBy] IS NOT NULL AND LEN([DecidedBy]) > 0 AND [DecidedAtUtc] IS NOT NULL "
-        + "AND [DecidedBy] COLLATE " + IdentityCollation + " <> [PreparedBy] COLLATE " + IdentityCollation + "))) "
-        + "OR ([Status] = 3 AND [DecidedBy] IS NOT NULL AND LEN([DecidedBy]) > 0 AND [DecidedAtUtc] IS NOT NULL "
-        + "AND [DecisionReason] IS NOT NULL AND LEN([DecisionReason]) > 0 "
-        + "AND [DecidedBy] COLLATE " + IdentityCollation + " <> [PreparedBy] COLLATE " + IdentityCollation + ")";
+        + "AND [DecidedBy] COLLATE " + IdentityCollation + " <> [PreparedBy] COLLATE " + IdentityCollation + ")) "
+        + "AND (([OverdeliveryDecidedBy] IS NULL AND [OverdeliveryDecidedAtUtc] IS NULL AND [OverdeliveryDecisionReason] IS NULL) "
+        + "OR ([OverdeliveryDecidedBy] IS NOT NULL AND LEN([OverdeliveryDecidedBy]) > 0 AND [OverdeliveryDecidedAtUtc] IS NOT NULL "
+        + "AND [OverdeliveryOutcome] IS NOT NULL AND [OverdeliveryOutcome] = 4 "
+        + "AND [OverdeliveryDecidedBy] COLLATE " + IdentityCollation + " <> [PreparedBy] COLLATE " + IdentityCollation + ")) "
+        + "AND (([Status] = 1 AND [DecisionReason] IS NULL AND [OverdeliveryDecisionReason] IS NULL "
+        + "AND (([DecidedBy] IS NULL AND [KilogramsPerUnit] IS NULL AND [VarianceOutcome] IN (3, 4)) "
+        + "OR ([OverdeliveryDecidedBy] IS NULL AND [OverdeliveryOutcome] IS NOT NULL AND [OverdeliveryOutcome] = 4))) "
+        + "OR ([Status] = 2 AND [DecisionReason] IS NULL AND [OverdeliveryDecisionReason] IS NULL "
+        + "AND ([OverdeliveryOutcome] IS NULL OR [OverdeliveryOutcome] <> 4 OR [OverdeliveryDecidedBy] IS NOT NULL)) "
+        + "OR ([Status] = 3 AND (([DecisionReason] IS NOT NULL AND LEN([DecisionReason]) > 0 AND [OverdeliveryDecisionReason] IS NULL) "
+        + "OR ([DecisionReason] IS NULL AND [OverdeliveryDecisionReason] IS NOT NULL AND LEN([OverdeliveryDecisionReason]) > 0))))";
 
     /// <summary>
     /// ALC-S16 (KLN-D45): a batch posted without an approver was exact (1) or inside the tolerance (2) and acknowledged; outside (3) or
     /// with no tolerance set (4) it never posts without a decider. The tolerance snapshot is 0..100 when present and absent for (4).
-    /// AK-3b (BS-16/BS-17): a piece batch ([KilogramsPerUnit] set) compares theoretical with weighed kg as a warning only, so it is
-    /// always Posted without a decider, whatever the outcome, and needs no acknowledgement.
+    /// AK-3b (BS-16/BS-17): a piece batch ([KilogramsPerUnit] set) compares theoretical with weighed kg as a warning only: that
+    /// comparison never has a decider and needs no acknowledgement. AG-177: a piece batch may wait for, or be refused by, the separate
+    /// overdelivery approval; and a delivery on a fully received kilogram line expects 0 kg, which only that approval may pass.
     /// </summary>
     internal const string GoodsReceiptBatchVarianceCheck =
-        "[VarianceOutcome] IN (1, 2, 3, 4) AND [ExpectedQuantityKg] > 0 AND [ReceivedQuantityKg] > 0 "
+        "[VarianceOutcome] IN (1, 2, 3, 4) AND [ReceivedQuantityKg] > 0 "
+        + "AND ([ExpectedQuantityKg] > 0 OR ([ExpectedQuantityKg] = 0 AND [OverdeliveryOutcome] IS NOT NULL AND [OverdeliveryOutcome] = 4)) "
         + "AND ([TolerancePercent] IS NULL OR ([TolerancePercent] >= 0 AND [TolerancePercent] <= 100)) "
         + "AND (([VarianceOutcome] = 4 AND [TolerancePercent] IS NULL) OR ([VarianceOutcome] IN (2, 3) AND [TolerancePercent] IS NOT NULL) OR [VarianceOutcome] = 1) "
         + "AND (([KilogramsPerUnit] IS NULL AND ([VarianceOutcome] <> 2 OR [VarianceAcknowledged] = 1) "
         + "AND ([Status] <> 2 OR [VarianceOutcome] IN (1, 2) OR [DecidedBy] IS NOT NULL)) "
-        + "OR ([KilogramsPerUnit] IS NOT NULL AND [KilogramsPerUnit] > 0 AND [Status] = 2 AND [DecidedBy] IS NULL))";
+        + "OR ([KilogramsPerUnit] IS NOT NULL AND [KilogramsPerUnit] > 0 AND [DecidedBy] IS NULL "
+        + "AND ([Status] = 2 OR ([OverdeliveryOutcome] IS NOT NULL AND [OverdeliveryOutcome] = 4))))";
+
+    /// <summary>AG-177: a receipt's slice link is complete or absent; a schedule is recorded from order version 2 on.</summary>
+    internal const string GoodsReceiptSliceLinkCheck =
+        "([DeliverySliceId] IS NULL AND [DeliveryScheduleVersion] IS NULL) OR ([DeliverySliceId] IS NOT NULL AND [DeliverySliceId] <> " + EmptyGuid
+        + " AND [DeliveryScheduleVersion] IS NOT NULL AND [DeliveryScheduleVersion] >= 2)";
+
+    private const string GoodsReceiptThresholdsPart =
+        "(([OverdeliveryWarningPercent] IS NULL AND [OverdeliveryApprovalPercent] IS NULL AND [OverdeliveryPolicyVersion] IS NULL) "
+        + "OR ([OverdeliveryWarningPercent] IS NOT NULL AND [OverdeliveryApprovalPercent] IS NOT NULL AND [OverdeliveryPolicyVersion] IS NOT NULL "
+        + "AND [OverdeliveryWarningPercent] >= 0 AND [OverdeliveryWarningPercent] <= [OverdeliveryApprovalPercent] "
+        + "AND [OverdeliveryApprovalPercent] <= 100 AND [OverdeliveryPolicyVersion] >= 1)) "
+        + "AND ([OverdeliveryOutcome] IN (1, 4) OR [OverdeliveryPolicyVersion] IS NOT NULL)";
+
+    /// <summary>
+    /// AG-177 (ALS-D114): an accepted share's judgement is absent (older rows, corrections) or complete; the thresholds are all present or
+    /// all absent, and a silent (2) or warned (3) excess always has them.
+    /// </summary>
+    internal const string AcceptanceOverdeliveryCheck =
+        "([OverdeliveryOutcome] IS NULL AND [OverdeliveryExpectedQuantity] IS NULL AND [LineExcessQuantity] IS NULL "
+        + "AND [OverdeliveryWarningPercent] IS NULL AND [OverdeliveryApprovalPercent] IS NULL AND [OverdeliveryPolicyVersion] IS NULL) "
+        + "OR ([OverdeliveryOutcome] IS NOT NULL AND [OverdeliveryOutcome] IN (1, 2, 3, 4) AND [OverdeliveryExpectedQuantity] IS NOT NULL "
+        + "AND [OverdeliveryExpectedQuantity] >= 0 AND [LineExcessQuantity] IS NOT NULL AND [LineExcessQuantity] >= 0 "
+        + "AND [LineExcessQuantity] <= [Quantity] AND ([OverdeliveryOutcome] <> 1 OR [LineExcessQuantity] = 0) AND " + GoodsReceiptThresholdsPart + ")";
+
+    /// <summary>AG-177 (ALS-D114): the same for the whole bulk receipt, with the judged excess; no excess is exactly outcome None (1).</summary>
+    internal const string GoodsReceiptBatchOverdeliveryCheck =
+        "([OverdeliveryOutcome] IS NULL AND [OverdeliveryExpectedQuantity] IS NULL AND [OverdeliveryExcessQuantity] IS NULL AND [LineExcessQuantity] IS NULL "
+        + "AND [OverdeliveryWarningPercent] IS NULL AND [OverdeliveryApprovalPercent] IS NULL AND [OverdeliveryPolicyVersion] IS NULL) "
+        + "OR ([OverdeliveryOutcome] IS NOT NULL AND [OverdeliveryOutcome] IN (1, 2, 3, 4) AND [OverdeliveryExpectedQuantity] IS NOT NULL "
+        + "AND [OverdeliveryExpectedQuantity] >= 0 AND [OverdeliveryExcessQuantity] IS NOT NULL AND [LineExcessQuantity] IS NOT NULL "
+        + "AND [LineExcessQuantity] >= 0 AND [LineExcessQuantity] <= [OverdeliveryExcessQuantity] "
+        + "AND (([OverdeliveryOutcome] = 1 AND [OverdeliveryExcessQuantity] = 0) OR ([OverdeliveryOutcome] <> 1 AND [OverdeliveryExcessQuantity] > 0)) "
+        + "AND " + GoodsReceiptThresholdsPart + ")";
 
     /// <summary>The variance rule before AK-3b; the AddPurchaseGoodsReceiptBatchPieceFacts rollback restores it.</summary>
     internal const string GoodsReceiptBatchVarianceCheckBeforePieceFacts =
@@ -747,6 +802,8 @@ public sealed partial class PurchasingDbContext(DbContextOptions<PurchasingDbCon
             table.HasCheckConstraint("CK_PurchaseGoodsReceiptBatches_Text", "LEN([PreparedBy]) > 0 AND LEN([CorrelationId]) > 0");
             table.HasCheckConstraint("CK_PurchaseGoodsReceiptBatches_Decision", GoodsReceiptBatchDecisionCheck);
             table.HasCheckConstraint("CK_PurchaseGoodsReceiptBatches_Variance", GoodsReceiptBatchVarianceCheck);
+            table.HasCheckConstraint("CK_PurchaseGoodsReceiptBatches_SliceLink", GoodsReceiptSliceLinkCheck);
+            table.HasCheckConstraint("CK_PurchaseGoodsReceiptBatches_Overdelivery", GoodsReceiptBatchOverdeliveryCheck);
         });
         batch.HasKey(x => x.BatchId);
         batch.HasAlternateKey(x => new { x.CompanyId, x.BatchId });
@@ -758,6 +815,13 @@ public sealed partial class PurchasingDbContext(DbContextOptions<PurchasingDbCon
         batch.Property(x => x.ReceivedQuantityKg).HasPrecision(18, 3);
         batch.Property(x => x.TolerancePercent).HasPrecision(9, 6);
         batch.Property(x => x.KilogramsPerUnit).HasPrecision(18, PurchaseOrderLineTheoreticalKilograms.KilogramsPerUnitScale);
+        batch.Property(x => x.OverdeliveryExpectedQuantity).HasPrecision(18, 3);
+        batch.Property(x => x.OverdeliveryExcessQuantity).HasPrecision(18, 3);
+        batch.Property(x => x.LineExcessQuantity).HasPrecision(18, 3);
+        batch.Property(x => x.OverdeliveryWarningPercent).HasPrecision(9, 6);
+        batch.Property(x => x.OverdeliveryApprovalPercent).HasPrecision(9, 6);
+        batch.Property(x => x.OverdeliveryDecidedBy).HasMaxLength(128);
+        batch.Property(x => x.OverdeliveryDecisionReason).HasMaxLength(PurchaseGoodsReceiptBatchMaximumReasonLength);
         batch.Property(x => x.PreparedBy).HasMaxLength(128).IsRequired();
         batch.Property(x => x.DecidedBy).HasMaxLength(128);
         batch.Property(x => x.DecisionReason).HasMaxLength(PurchaseGoodsReceiptBatchMaximumReasonLength);
@@ -991,6 +1055,10 @@ public sealed partial class PurchasingDbContext(DbContextOptions<PurchasingDbCon
 
             if (entry.State == EntityState.Modified)
             {
+                // AG-177: each of a bulk receipt's two decisions is written once; the second never rewrites the first.
+                if (entry.Entity is PurchaseGoodsReceiptBatchRow && (WrittenAgain(entry, nameof(PurchaseGoodsReceiptBatchRow.DecidedBy))
+                        || WrittenAgain(entry, nameof(PurchaseGoodsReceiptBatchRow.OverdeliveryDecidedBy))))
+                    throw new InvalidOperationException("Kayıtlı mal kabul kararı değiştirilemez.");
                 if (entry.Entity is PurchaseOrderRow && entry.Property(nameof(PurchaseOrderRow.DocumentNumberCancelledAtUtc)).IsModified
                     && (entry.Property(nameof(PurchaseOrderRow.DocumentNumberCancelledAtUtc)).OriginalValue is not null
                         || entry.Property(nameof(PurchaseOrderRow.DocumentNumberCancelledAtUtc)).CurrentValue is null))
@@ -1025,7 +1093,7 @@ public sealed partial class PurchasingDbContext(DbContextOptions<PurchasingDbCon
                     [
                         nameof(PurchaseOrderLineRow.Technical), nameof(PurchaseOrderLineRow.Accepted), nameof(PurchaseOrderLineRow.Cancelled),
                         nameof(PurchaseOrderLineRow.Closed), nameof(PurchaseOrderLineRow.DefinitiveReturned),
-                        nameof(PurchaseOrderLineRow.ReceiptClosureRevived),
+                        nameof(PurchaseOrderLineRow.ReceiptClosureRevived), nameof(PurchaseOrderLineRow.AcceptedExcess),
                         nameof(PurchaseOrderLineRow.UnitPrice), nameof(PurchaseOrderLineRow.PriceUnitId),
                         nameof(PurchaseOrderLineRow.DiscountPercent), nameof(PurchaseOrderLineRow.DiscountAmount),
                         nameof(PurchaseOrderLineRow.DeferralPercent), nameof(PurchaseOrderLineRow.DeferralAmount),
@@ -1036,6 +1104,8 @@ public sealed partial class PurchasingDbContext(DbContextOptions<PurchasingDbCon
                     [
                         nameof(PurchaseGoodsReceiptBatchRow.Status), nameof(PurchaseGoodsReceiptBatchRow.DecidedBy),
                         nameof(PurchaseGoodsReceiptBatchRow.DecidedAtUtc), nameof(PurchaseGoodsReceiptBatchRow.DecisionReason),
+                        nameof(PurchaseGoodsReceiptBatchRow.OverdeliveryDecidedBy), nameof(PurchaseGoodsReceiptBatchRow.OverdeliveryDecidedAtUtc),
+                        nameof(PurchaseGoodsReceiptBatchRow.OverdeliveryDecisionReason),
                     ],
                     PurchaseGoodsReceiptBatchLabelRow => [nameof(PurchaseGoodsReceiptBatchLabelRow.Released)],
                     PurchaseServiceOrderRow => [nameof(PurchaseServiceOrderRow.Version)],

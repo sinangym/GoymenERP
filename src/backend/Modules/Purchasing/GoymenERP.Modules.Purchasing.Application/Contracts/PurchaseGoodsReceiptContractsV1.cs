@@ -5,12 +5,20 @@ using System.Text.RegularExpressions;
 
 namespace GoymenERP.Modules.Purchasing.Application.Contracts;
 
-/// <summary>Two measured facts, never a client conversion. Company, unit, owner, custodian, documents and block are server facts.</summary>
+/// <summary>
+/// Two measured facts, never a client conversion. Company, unit, owner, custodian, documents and block are server facts. AG-177:
+/// <see cref="DeliverySliceId"/> and <see cref="DeliveryScheduleVersion"/> are the delivery slice the user chose, both or neither; a
+/// receipt without them is measured against the order line's open remainder.
+/// </summary>
 public sealed record RecordPurchaseGoodsReceiptV1(
     string ExpectedPurchaseOrderVersion, string ExpectedProductVersion, Guid AcceptanceId,
     string AcceptedQuantity, string MeasuredQuantityKg, Guid LocationId,
     Guid LotId, Guid LabelId, string LabelCode, string? HeatNumber, string? CoilNumber,
-    Guid MovementId, DateTimeOffset OccurredAtUtc);
+    Guid MovementId, DateTimeOffset OccurredAtUtc,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    Guid? DeliverySliceId = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? DeliveryScheduleVersion = null);
 
 public sealed record PurchaseGoodsReceiptViewV1(
     Guid CompanyId, Guid AcceptanceId, Guid PurchaseOrderId, Guid PurchaseOrderLineId, string PurchaseOrderVersion,
@@ -36,6 +44,13 @@ public sealed record PurchaseGoodsReceiptResponseV1(PurchaseGoodsReceiptViewV1 R
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public PurchaseGoodsReceiptPieceKilogramsV1? PieceKilograms { get; init; }
+
+    /// <summary>
+    /// AG-177 (ALS-D114): the receipt against what was expected, as recorded with it; <c>Warning</c> is shown to the user, the receipt
+    /// stands. Absent for a receipt older than AG-177.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public PurchaseReceiptOverdeliveryV1? Overdelivery { get; init; }
 }
 
 /// <summary>
@@ -83,6 +98,10 @@ public sealed record PurchaseGoodsReceiptOptionsV1(PurchaseReceiptSourceV1 Sourc
 {
     /// <summary>STK-S18: advisory Inventory owner measurement, not a reservation or a promise of receipt conversion.</summary>
     public PurchaseReceiptFutureSupplySummaryV1? FutureSupply { get; init; }
+
+    /// <summary>AG-177: the current schedule's slices the user may link the receipt to; none is ever preselected. Absent without a schedule.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<PurchaseReceiptDeliverySliceOptionV1>? DeliverySlices { get; init; }
 }
 
 public sealed record PurchaseReceiptFutureSupplySummaryV1(Guid CompanyId, Guid PurchaseOrderId,
@@ -235,12 +254,22 @@ public static class PurchaseGoodsReceiptJsonV1
             || request.LotId == Guid.Empty || request.LabelId == Guid.Empty || request.MovementId == Guid.Empty
             || !Token(request.LabelCode) || request.HeatNumber is not null && !Token(request.HeatNumber)
             || request.CoilNumber is not null && !Token(request.CoilNumber)
+            || !SliceLink(request.DeliverySliceId, request.DeliveryScheduleVersion)
             || !Positive(request.AcceptedQuantity) || !Positive(request.MeasuredQuantityKg)
             || request.OccurredAtUtc == default || request.OccurredAtUtc.Offset != TimeSpan.Zero)
         {
             throw new JsonException("Invalid receipt shape; exact quantities, identities, versions and UTC time are required.");
         }
     }
+
+    /// <summary>AG-177: the slice and its schedule version come together, the version in its canonical form.</summary>
+    internal static bool SliceLink(Guid? sliceId, string? scheduleVersion) => (sliceId, scheduleVersion) switch
+    {
+        (null, null) => true,
+        ({ } id, { } text) => id != Guid.Empty && long.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var version)
+            && version >= 1 && version.ToString(CultureInfo.InvariantCulture) == text,
+        _ => false,
+    };
 
     private static bool Token(string? value) => !string.IsNullOrWhiteSpace(value) && value.Length <= 64
         && value == value.Trim() && !value.Any(char.IsControl);

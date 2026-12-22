@@ -4,7 +4,7 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence;
 /// ALC-S16 (F-027; KLN-D43/KLN-D45): one bulk goods receipt of one kg order line. The kg comparison (expected = the line's
 /// remaining kg at submission, received = Σ labels), its outcome and the Ayarlar tolerance in force are a snapshot of the
 /// submission; only Status, Version, RowVersion and the decision facts (DecidedBy, DecidedAtUtc, DecisionReason) move after the
-/// first commit, once (PendingApproval → Posted or Rejected). Never deleted.
+/// first commit (AG-177: once per separate decision; Status itself once, PendingApproval → Posted or Rejected). Never deleted.
 /// </summary>
 internal sealed class PurchaseGoodsReceiptBatchRow : IPurchasingTenantRow
 {
@@ -31,6 +31,28 @@ internal sealed class PurchaseGoodsReceiptBatchRow : IPurchasingTenantRow
     /// null for a kilogram line and on older rows. When set, ExpectedQuantityKg is the theoretical kg of the received pieces.
     /// </summary>
     public decimal? KilogramsPerUnit { get; set; }
+
+    /// <summary>
+    /// AG-177 (ALS-D114, R18 decision 5): the slice the receipt was explicitly linked to and how the whole batch was judged when it was
+    /// entered, in the line's unit; the judgement columns are null on rows older than AG-177 (unknown, never inferred).
+    /// </summary>
+    public Guid? DeliverySliceId { get; set; }
+    public long? DeliveryScheduleVersion { get; set; }
+    public int? OverdeliveryOutcome { get; set; }
+    public decimal? OverdeliveryExpectedQuantity { get; set; }
+    public decimal? OverdeliveryExcessQuantity { get; set; }
+    public decimal? LineExcessQuantity { get; set; }
+    public decimal? OverdeliveryWarningPercent { get; set; }
+    public decimal? OverdeliveryApprovalPercent { get; set; }
+    public long? OverdeliveryPolicyVersion { get; set; }
+
+    /// <summary>
+    /// AG-177 (ALS-D116/ALS-D117): the separate overdelivery decision, written once; <see cref="DecidedBy"/> and its columns stay the
+    /// KLN-D45 kg variance decision. The batch posts when neither is pending; a rejection carries its reason in its own columns.
+    /// </summary>
+    public string? OverdeliveryDecidedBy { get; set; }
+    public DateTimeOffset? OverdeliveryDecidedAtUtc { get; set; }
+    public string? OverdeliveryDecisionReason { get; set; }
     public string PreparedBy { get; set; } = string.Empty;
     public DateTimeOffset PreparedAtUtc { get; set; }
     public string? DecidedBy { get; set; }

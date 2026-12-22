@@ -75,6 +75,12 @@ public static class GoodsReceiptKgVariance
             : GoodsReceiptKgVarianceOutcome.OutsideTolerance;
     }
 
+    /// <summary>
+    /// AG-177: nothing was left to receive (expected 0 kg), so every received kg is a difference no percent of zero covers.
+    /// </summary>
+    public static GoodsReceiptKgVarianceOutcome NothingExpected(decimal? tolerancePercent) =>
+        tolerancePercent is null ? GoodsReceiptKgVarianceOutcome.ToleranceNotSet : GoodsReceiptKgVarianceOutcome.OutsideTolerance;
+
     /// <summary>True when the outcome is posted without an approver (exact, or inside the tolerance after the warning).</summary>
     public static bool PostsWithoutApproval(GoodsReceiptKgVarianceOutcome outcome) =>
         outcome is GoodsReceiptKgVarianceOutcome.Exact or GoodsReceiptKgVarianceOutcome.WithinTolerance;

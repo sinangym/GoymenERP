@@ -265,6 +265,15 @@ public sealed class PurchaseGoodsReceiptBatchStore(PurchasingDbContext dbContext
             TolerancePercent = draft.TolerancePercent,
             VarianceAcknowledged = draft.VarianceAcknowledged,
             KilogramsPerUnit = draft.KilogramsPerUnit,
+            DeliverySliceId = draft.Overdelivery?.SliceLink?.SliceId,
+            DeliveryScheduleVersion = draft.Overdelivery?.SliceLink?.ScheduleVersion,
+            OverdeliveryOutcome = (int?)draft.Overdelivery?.Outcome,
+            OverdeliveryExpectedQuantity = draft.Overdelivery?.ExpectedQuantity,
+            OverdeliveryExcessQuantity = draft.Overdelivery?.ExcessQuantity,
+            LineExcessQuantity = draft.Overdelivery?.LineExcessQuantity,
+            OverdeliveryWarningPercent = draft.Overdelivery?.Policy?.WarningPercent,
+            OverdeliveryApprovalPercent = draft.Overdelivery?.Policy?.ApprovalPercent,
+            OverdeliveryPolicyVersion = draft.Overdelivery?.Policy?.Version,
             PreparedBy = actorId,
             PreparedAtUtc = now,
             CorrelationId = envelope.CorrelationId.Trim(),
@@ -306,7 +315,9 @@ public sealed class PurchaseGoodsReceiptBatchStore(PurchasingDbContext dbContext
         RequireHash(requestHash);
         RequireCommand(commandName);
         var companyId = RequireResolvedCompany();
-        if (decided.Status is not (PurchaseGoodsReceiptBatchStatus.Posted or PurchaseGoodsReceiptBatchStatus.Rejected)
+        // AG-177: with two separate decisions the first approval leaves the batch pending; only the last one posts it.
+        var overdelivery = decided.DecisionKind == PurchaseGoodsReceiptBatchDecisionKind.Overdelivery;
+        if (decided.DecisionKind is null || (overdelivery ? decided.OverdeliveryApprovalPending : decided.VarianceApprovalPending)
             || string.IsNullOrWhiteSpace(decided.DecidedBy) || decided.Version != expectedVersion + 1
             || (decided.Status == PurchaseGoodsReceiptBatchStatus.Rejected) == string.IsNullOrWhiteSpace(decided.Reason))
         {
@@ -338,17 +349,31 @@ public sealed class PurchaseGoodsReceiptBatchStore(PurchasingDbContext dbContext
             .OrderBy(label => label.LineNo)
             .ToListAsync(cancellationToken);
         var before = Restore(row, companyId, labels);
+        if (!(overdelivery ? before.OverdeliveryApprovalPending : before.VarianceApprovalPending)
+            || decided.Status != PurchaseGoodsReceiptBatchStatus.Rejected
+                && (decided.OverdeliveryApprovalPending != (!overdelivery && before.OverdeliveryApprovalPending)
+                    || decided.VarianceApprovalPending != (overdelivery && before.VarianceApprovalPending)))
+        {
+            throw new ArgumentException("Karar kaydın bekleyen onayına ait değil.", nameof(decided));
+        }
+
         var now = timeProvider.GetUtcNow();
         if (rejectionDecisionFence is not null)
         {
-            if (commandName != PurchaseGoodsReceiptBatchCommandsV1.RejectV1 || decided.Status != PurchaseGoodsReceiptBatchStatus.Rejected)
+            if (commandName is not (PurchaseGoodsReceiptBatchCommandsV1.RejectV1 or PurchaseGoodsReceiptBatchCommandsV1.RejectOverdeliveryV1) || decided.Status != PurchaseGoodsReceiptBatchStatus.Rejected)
                 throw new InvalidOperationException("The owned rejection cannot post stock or approve a batch.");
             await rejectionDecisionFence(cancellationToken);
         }
         row.Status = (int)decided.Status;
-        row.DecidedBy = actorId;
-        row.DecidedAtUtc = now;
-        row.DecisionReason = decided.Reason;
+        if (overdelivery)
+        {
+            (row.OverdeliveryDecidedBy, row.OverdeliveryDecidedAtUtc, row.OverdeliveryDecisionReason) = (actorId, now, decided.Reason);
+        }
+        else
+        {
+            (row.DecidedBy, row.DecidedAtUtc, row.DecisionReason) = (actorId, now, decided.Reason);
+        }
+
         row.Version = decided.Version;
         if (decided.Status == PurchaseGoodsReceiptBatchStatus.Rejected)
         {
@@ -364,11 +389,24 @@ public sealed class PurchaseGoodsReceiptBatchStore(PurchasingDbContext dbContext
         {
             Batch = before.Batch with { Status = decided.Status },
             Version = decided.Version,
-            DecidedBy = actorId,
-            DecidedAtUtc = now,
-            DecisionReason = decided.Reason,
+            DecidedBy = row.DecidedBy,
+            DecidedAtUtc = row.DecidedAtUtc,
+            DecisionReason = row.DecisionReason,
+            OverdeliveryDecidedBy = row.OverdeliveryDecidedBy,
+            OverdeliveryDecidedAtUtc = row.OverdeliveryDecidedAtUtc,
+            OverdeliveryDecisionReason = row.OverdeliveryDecisionReason,
         };
-        var approved = decided.Status == PurchaseGoodsReceiptBatchStatus.Posted;
+        var approved = decided.Status != PurchaseGoodsReceiptBatchStatus.Rejected;
+        if (overdelivery)
+        {
+            Audit(envelope, companyId, row.BatchId,
+                approved ? "purchasing.goods-receipt-batch.overdelivery-approved.v1" : "purchasing.goods-receipt-batch.overdelivery-rejected.v1",
+                approved ? "ApproveOverdelivery" : "RejectOverdelivery", expectedVersion, decided.Version, Snapshot(before), Snapshot(after),
+                approved ? "Fazla teslim onaylandı" : "Fazla teslim reddedildi");
+            await SaveAsync(cancellationToken);
+            return after;
+        }
+
         Audit(envelope, companyId, row.BatchId,
             approved ? "purchasing.goods-receipt-batch.approved.v1" : "purchasing.goods-receipt-batch.rejected.v1",
             approved ? "Approve" : "Reject", expectedVersion, decided.Version, Snapshot(before), Snapshot(after),
@@ -447,9 +485,35 @@ public sealed class PurchaseGoodsReceiptBatchStore(PurchasingDbContext dbContext
 
         var draft = new PurchaseGoodsReceiptBatchDraft(row.BatchId, row.OrderId, row.LineId, row.ProductId, row.ProductVersion, row.UnitId,
             row.LocationId, row.OccurredAtUtc, status, row.ExpectedQuantityKg, row.ReceivedQuantityKg, outcome, row.TolerancePercent,
-            row.VarianceAcknowledged, labels, row.KilogramsPerUnit);
+            row.VarianceAcknowledged, labels, row.KilogramsPerUnit) { Overdelivery = JudgementOf(row) };
         return new StoredPurchaseGoodsReceiptBatch(companyId, draft, row.Version, row.PreparedBy, row.PreparedAtUtc, row.DecidedBy, row.DecidedAtUtc,
-            row.DecisionReason);
+            row.DecisionReason)
+        {
+            OverdeliveryDecidedBy = row.OverdeliveryDecidedBy,
+            OverdeliveryDecidedAtUtc = row.OverdeliveryDecidedAtUtc,
+            OverdeliveryDecisionReason = row.OverdeliveryDecisionReason,
+        };
+    }
+
+    /// <summary>AG-177: the judgement recorded at submission; null on an older row (unknown, never inferred). Half a judgement is a corrupt record.</summary>
+    private static GoodsReceiptOverdeliveryJudgement? JudgementOf(PurchaseGoodsReceiptBatchRow row)
+    {
+        if (row.OverdeliveryOutcome is null)
+        {
+            return null;
+        }
+
+        if (!Enum.IsDefined((GoodsReceiptOverdeliveryOutcome)row.OverdeliveryOutcome.Value) || row.OverdeliveryExpectedQuantity is not { } expected
+            || row.OverdeliveryExcessQuantity is not { } excess || row.LineExcessQuantity is not { } lineExcess
+            || (row.DeliverySliceId is null) != (row.DeliveryScheduleVersion is null))
+        {
+            throw new InvalidOperationException("Kayıtlı fazla teslim değerlendirmesi okunamadı.");
+        }
+
+        return new((GoodsReceiptOverdeliveryOutcome)row.OverdeliveryOutcome.Value, expected, excess, lineExcess,
+            row.DeliverySliceId is { } sliceId ? new(sliceId, row.DeliveryScheduleVersion!.Value) : null,
+            row is { OverdeliveryWarningPercent: { } warning, OverdeliveryApprovalPercent: { } approval, OverdeliveryPolicyVersion: { } version }
+                ? new(warning, approval, version) : null);
     }
 
     private static PurchaseGoodsReceiptBatchStatus StatusOf(int value) =>
@@ -469,7 +533,7 @@ public sealed class PurchaseGoodsReceiptBatchStore(PurchasingDbContext dbContext
             || draft.Labels.Select((label, index) => label.LineNo == index + 1).Any(ordered => !ordered)
             || draft.Labels.Sum(label => label.MeasuredQuantityKg) != draft.ReceivedQuantityKg
             || !PieceFactsAgree(draft.KilogramsPerUnit, draft.ExpectedQuantityKg, draft.Labels)
-            || draft.IsPieceBatch && draft.Status != PurchaseGoodsReceiptBatchStatus.Posted)
+            || (draft.Status == PurchaseGoodsReceiptBatchStatus.PendingApproval) != (draft.VarianceApprovalRequired || draft.OverdeliveryApprovalRequired))
         {
             throw new ArgumentException("Yeni toplu mal kabul kimlikli, 1..n numaralı etiketli ve etiket toplamı kadardır.", nameof(draft));
         }
@@ -558,6 +622,9 @@ public sealed class PurchaseGoodsReceiptBatchStore(PurchasingDbContext dbContext
         stored.PreparedBy,
         stored.DecidedBy,
         stored.DecisionReason,
+        Overdelivery = PurchaseReceiptOverdeliveryV1.Of(stored.Batch.Overdelivery),
+        stored.OverdeliveryDecidedBy,
+        stored.OverdeliveryDecisionReason,
         Labels = stored.Batch.Labels.Select(label => new
         {
             label.LineNo,
@@ -626,7 +693,8 @@ public sealed class PurchaseGoodsReceiptBatchStore(PurchasingDbContext dbContext
     private static void RequireCommand(string commandName)
     {
         if (commandName is not (PurchaseGoodsReceiptBatchCommandsV1.SubmitV1 or PurchaseGoodsReceiptBatchCommandsV1.ApproveV1
-            or PurchaseGoodsReceiptBatchCommandsV1.RejectV1))
+            or PurchaseGoodsReceiptBatchCommandsV1.RejectV1 or PurchaseGoodsReceiptBatchCommandsV1.ApproveOverdeliveryV1
+            or PurchaseGoodsReceiptBatchCommandsV1.RejectOverdeliveryV1))
         {
             throw new ArgumentException("Bilinmeyen toplu mal kabul komutu.", nameof(commandName));
         }

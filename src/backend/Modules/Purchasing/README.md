@@ -666,3 +666,26 @@ and cancel stores what it held back (`PurchaseOrderLineClosureEvents.InvoicedSer
 `PurchaseOrderCancellationHistory.InvoicedServiceLinesJson`) and the rebuild replays exactly that, never the current bindings.
 Migration `20261210132011_RecordInvoicedServiceQuantitiesOnClosureAndCancel` adds the two nullable columns and their checks (pure
 DDL Up); Down first refuses with `THROW 52555` while any held-back quantity is stored (forward fix).
+
+## Overdelivery at goods receipt (AG-177; ALS-D114, ALS-D116, ALS-D117, ALS-D94, R18 decision 5)
+
+- **Expected quantity.** A receipt may name one slice of the line's current delivery schedule (`deliverySliceId` +
+  `deliveryScheduleVersion`, both or neither); then the slice's unreceived part is expected. A receipt without a link expects the open
+  remainder of the order line. An unknown, stale or consumed slice is refused with its own code; it is never read as "no link". The
+  link is the user's choice and is never inferred. The excess is judged against the line as well; the stricter outcome holds.
+- **Outcome** (`GoodsReceiptOverdelivery`, the only calculator). A kilogram line uses the Settings thresholds in force at entry
+  (`ISettingsGoodsReceiptOverdeliveryPolicyProviderV1`): silent, warning, or approval. Without published thresholds a kilogram
+  delivery is refused even when nothing is in excess. Any other unit has no threshold: the smallest excess needs the approval.
+- **Two decisions.** The KLN-D45 kg variance and the overdelivery are judged and decided separately, each under its own permission
+  (`…approve-variance`, `…approve-overdelivery`), never by the preparer. When both are needed they come in any order; the batch
+  posts once, with the last one. Either rejection refuses the whole receipt. No stock and no acceptance exists before that.
+- **Single receipt.** One that needs the overdelivery approval is refused (`purchasing_goods_receipt_overdelivery_approval_required`)
+  and records nothing; the same delivery is submitted as a bulk receipt with one label.
+- **At the last approval** the order is read again. If other receipts made the excess larger than what was submitted, nothing posts
+  (`purchasing_goods_receipt_overdelivery_changed`); the batch is rejected and submitted again.
+- **Order line.** `AcceptedExcess` is the accepted quantity above the order; the shares never pass ordered + accepted excess.
+  A correction or reversal undoes the excess first and opens no new supply for it. A replacement receipt keeps the slice link.
+- **Schedule lock (ALS-D81).** A linked receipt locks its own slice; only receipts without a link are read in slice order.
+
+Migration `20261222125825_AddGoodsReceiptOverdelivery` (pure DDL Up; existing rows stay unknown). Down first refuses with
+`THROW 52626` while any accepted excess, slice link, judgement or overdelivery decision exists (forward fix).

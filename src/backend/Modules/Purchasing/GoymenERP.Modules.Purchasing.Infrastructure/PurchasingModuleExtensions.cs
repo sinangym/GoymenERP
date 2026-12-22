@@ -194,7 +194,9 @@ public static class PurchasingModuleExtensions
         serviceProvider.GetService<IPurchaseTheoreticalKilogramsPerUnitPortV1>(),
         // AK-8 (SAT-D433/SAT-D445): the host's adapter of Inventory's label lineage; unwired, a foreign-label return is 503.
         serviceProvider.GetService<IPurchaseSupplierReturnLineageReadPortV1>(),
-        serviceProvider.GetRequiredService<IPurchaseServiceOrderApprovalPreparationV1>());
+        serviceProvider.GetRequiredService<IPurchaseServiceOrderApprovalPreparationV1>(),
+        // AG-177 (ALS-D114): the existing Settings overdelivery thresholds; unwired, a kilogram delivery is 503.
+        serviceProvider.GetService<ISettingsGoodsReceiptOverdeliveryPolicyProviderV1>());
 
     /// <summary>Applies Purchasing's migrations. Its foreign keys need Organization's tables first.</summary>
     public static async Task InitializePurchasingModuleAsync(this IServiceProvider services, CancellationToken cancellationToken = default)

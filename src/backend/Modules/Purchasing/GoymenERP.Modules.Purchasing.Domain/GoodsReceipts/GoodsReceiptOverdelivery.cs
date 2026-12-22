@@ -66,7 +66,26 @@ public sealed record GoodsReceiptSliceLink(Guid SliceId, long ScheduleVersion);
 
 /// <summary>The line's current schedule version and what linked receipts already took from each of its slices.</summary>
 public sealed record GoodsReceiptSchedule(long Version, IReadOnlyList<PurchaseOrderDeliverySlice> Slices,
-    IReadOnlyDictionary<Guid, Quantity> ReceivedBySlice);
+    IReadOnlyDictionary<Guid, Quantity> ReceivedBySlice)
+{
+    /// <summary>The named slice of the current schedule; an unknown or old link is refused with its own code.</summary>
+    public PurchaseOrderDeliverySlice Require(GoodsReceiptSliceLink link)
+    {
+        ArgumentNullException.ThrowIfNull(link);
+        if (Slices.Count == 0)
+        {
+            throw new PurchasingRuleException(GoodsReceiptOverdeliveryRuleCodes.SliceUnknown, "Kabulün bağlı olduğu termin dilimi bulunamadı.");
+        }
+
+        if (link.ScheduleVersion != Version)
+        {
+            throw new PurchasingRuleException(GoodsReceiptOverdeliveryRuleCodes.SliceStale, "Termin dilimi değişti; güncel dilim seçilmelidir.");
+        }
+
+        return Slices.SingleOrDefault(candidate => candidate.SliceId == link.SliceId)
+            ?? throw new PurchasingRuleException(GoodsReceiptOverdeliveryRuleCodes.SliceUnknown, "Kabulün bağlı olduğu termin dilimi bulunamadı.");
+    }
+}
 
 /// <summary>The remaining quantities one receipt is measured against.</summary>
 public sealed record GoodsReceiptExpectation(GoodsReceiptExpectationBasis Basis, Quantity Expected, Quantity LineRemaining)
@@ -82,18 +101,12 @@ public sealed record GoodsReceiptExpectation(GoodsReceiptExpectationBasis Basis,
             return new(GoodsReceiptExpectationBasis.OrderLine, lineRemaining, lineRemaining);
         }
 
-        if (schedule is null || schedule.Slices.Count == 0)
+        if (schedule is null)
         {
             throw new PurchasingRuleException(GoodsReceiptOverdeliveryRuleCodes.SliceUnknown, "Kabulün bağlı olduğu termin dilimi bulunamadı.");
         }
 
-        if (link.ScheduleVersion != schedule.Version)
-        {
-            throw new PurchasingRuleException(GoodsReceiptOverdeliveryRuleCodes.SliceStale, "Termin dilimi değişti; güncel dilim seçilmelidir.");
-        }
-
-        var slice = schedule.Slices.SingleOrDefault(candidate => candidate.SliceId == link.SliceId)
-            ?? throw new PurchasingRuleException(GoodsReceiptOverdeliveryRuleCodes.SliceUnknown, "Kabulün bağlı olduğu termin dilimi bulunamadı.");
+        var slice = schedule.Require(link);
         var received = schedule.ReceivedBySlice.TryGetValue(slice.SliceId, out var taken) ? taken : Quantity.Zero(slice.Quantity.Unit);
         if (!slice.Quantity.IsGreaterThan(received))
         {
@@ -102,6 +115,15 @@ public sealed record GoodsReceiptExpectation(GoodsReceiptExpectationBasis Basis,
 
         return new(GoodsReceiptExpectationBasis.DeliverySlice, slice.Quantity.Subtract(received), lineRemaining);
     }
+
+    /// <summary>What <paramref name="received"/> is above the smaller of the two remainders: the excess the outcome was judged on.</summary>
+    public Quantity ExcessOf(Quantity received) => Above(received, Expected.IsGreaterThan(LineRemaining) ? LineRemaining : Expected);
+
+    /// <summary>What <paramref name="received"/> is above the order line's own remainder.</summary>
+    public Quantity LineExcessOf(Quantity received) => Above(received, LineRemaining);
+
+    private static Quantity Above(Quantity received, Quantity remaining) =>
+        received.IsGreaterThan(remaining) ? received.Subtract(remaining) : Quantity.Zero(received.Unit);
 }
 
 /// <summary>

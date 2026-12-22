@@ -20,6 +20,7 @@ public sealed partial class PurchasingService
         catch (JsonException) { throw new PurchasingServiceException(400, "validation_failed"); }
         var runner = goodsReceipts ?? throw ReceiptUnavailable();
         var envelope = Envelope(scope, metadata, permission!);
+        var sliceLink = SliceLinkOf(request.DeliverySliceId, request.DeliveryScheduleVersion);
         var piece = await PieceReceiptAsync(scope, permission, orderId, lineId, request, cancellationToken);
         // AK-3b: the comparison is evaluated once, for a first attempt, with the Ayarlar tolerance in force now. A replay answers
         // the comparison recorded with the acceptance, so an unusable policy read is only raised when a first attempt needs it.
@@ -39,6 +40,7 @@ public sealed partial class PurchasingService
                 var original = await GuardedAsync(scope, permission,
                     () => participants.ReadOriginalAsync(request.AcceptanceId, envelope, token), token);
                 PurchaseReceiptSourceV1 source;
+                GoodsReceiptOverdeliveryJudgement? judgement = null;
                 if (original is not null)
                 {
                     // Do not silently replay a different physical request by blindly forwarding OriginalRequest.
@@ -48,14 +50,31 @@ public sealed partial class PurchasingService
                 }
                 else
                 {
-                    source = await ReceiptSourceAsync(scope, permission, orderId, lineId, token);
+                    (source, var order) = await ReceiptSourceAsync(scope, permission, orderId, lineId, token);
                     if (comparisonFailure is not null) throw comparisonFailure;
+                    // AG-177: judged once, against the order version the user saw; an outdated version is the participant's conflict.
+                    if (source.PurchaseOrderVersion == request.ExpectedPurchaseOrderVersion && source.ProductVersion == request.ExpectedProductVersion)
+                    {
+                        judgement = await JudgeOverdeliveryAsync(scope, permission, order.Order, order.Order.Lines.Single(candidate => candidate.Id == lineId),
+                            ParseKg(request.AcceptedQuantity), sliceLink, token);
+                        if (judgement.ApprovalRequired)
+                        {
+                            throw new PurchasingServiceException(409, PurchaseReceiptOverdeliveryCodesV1.ApprovalRequired,
+                                [new("acceptedQuantity", PurchaseReceiptOverdeliveryCodesV1.ApprovalRequired)]);
+                        }
+                    }
                 }
 
                 var purchase = await GuardedAsync(scope, permission, () => participants.StagePurchaseAsync(
                     new(scope.CompanyId, request.AcceptanceId, orderId, lineId, request.ExpectedPurchaseOrderVersion,
                         source.ProductId, request.ExpectedProductVersion, source.UnitId, request.AcceptedQuantity, request.OccurredAtUtc,
-                        piece is null ? null : request.MeasuredQuantityKg) { PieceKilograms = original is null ? comparison : null },
+                        piece is null ? null : request.MeasuredQuantityKg)
+                    {
+                        PieceKilograms = original is null ? comparison : null,
+                        SliceLink = sliceLink,
+                        Overdelivery = judgement,
+                        PermittedLineExcess = judgement?.LineExcessQuantity ?? 0m,
+                    },
                     envelope, token), token);
                 if (purchase is null || purchase.CompanyId != scope.CompanyId || purchase.AcceptanceId != request.AcceptanceId
                     || purchase.PurchaseOrderId != orderId || purchase.PurchaseOrderLineId != lineId
@@ -109,6 +128,7 @@ public sealed partial class PurchasingService
                     FutureSupplyReleases = releases,
                     // First attempt: the comparison just recorded. Replay: the recorded one (null for an acceptance older than AK-3b).
                     PieceKilograms = purchase.PieceKilograms,
+                    Overdelivery = purchase.Overdelivery,
                 };
             }, token => RequireStillAsync(scope, permission, token), cancellationToken);
         }
@@ -136,7 +156,7 @@ public sealed partial class PurchasingService
         CancellationToken cancellationToken = default)
     {
         var scope = await RequireAsync(bindings.GoodsReceiptPermission, cancellationToken);
-        var source = await ReceiptSourceAsync(scope, bindings.GoodsReceiptPermission, orderId, lineId, cancellationToken);
+        var (source, order) = await ReceiptSourceAsync(scope, bindings.GoodsReceiptPermission, orderId, lineId, cancellationToken);
         var reads = receiptReads ?? throw ReceiptUnavailable();
         var answer = await GuardedAsync(scope, bindings.GoodsReceiptPermission,
             () => reads.GetOptionsAsync(source, cancellationToken), cancellationToken);
@@ -151,7 +171,8 @@ public sealed partial class PurchasingService
         {
             throw ReceiptSourceInvalid();
         }
-        return answer;
+        var slices = SliceOptions(order.Order, lineId);
+        return slices.Length == 0 ? answer : answer with { DeliverySlices = slices };
     }
 
     public async Task<PurchaseGoodsReceiptDetailV1> GetGoodsReceiptAsync(Guid orderId, Guid acceptanceId,
@@ -234,7 +255,7 @@ public sealed partial class PurchasingService
         return new(receipts, order.Order.Acceptances.Count > limit);
     }
 
-    private async Task<PurchaseReceiptSourceV1> ReceiptSourceAsync(Scope scope, string? permission, Guid orderId, Guid lineId,
+    private async Task<(PurchaseReceiptSourceV1 Source, StoredPurchaseOrder Order)> ReceiptSourceAsync(Scope scope, string? permission, Guid orderId, Guid lineId,
         CancellationToken cancellationToken)
     {
         var stored = await GuardedAsync(scope, permission, () => store.FindOrderAsync(orderId, cancellationToken), cancellationToken)
@@ -242,7 +263,7 @@ public sealed partial class PurchasingService
         var line = stored.Order.Lines.SingleOrDefault(candidate => candidate.Id == lineId)
             ?? throw new PurchasingServiceException(404, "not_found");
         if (stored.Order.Status != PurchaseOrderStatus.Approved) throw new PurchasingServiceException(409, PurchaseAcceptanceParticipantCodes.OrderStateConflict);
-        return new(scope.CompanyId, orderId, lineId, stored.Order.Version.ToString(CultureInfo.InvariantCulture),
+        return (new(scope.CompanyId, orderId, lineId, stored.Order.Version.ToString(CultureInfo.InvariantCulture),
             line.ProductId, VersionOf(stored.ProductVersionsByLineId, lineId), line.UnitId, stored.EffectiveOn)
         {
             PurchaseOrderGeneralLineId = line.Kind switch
@@ -251,7 +272,7 @@ public sealed partial class PurchasingService
                 PurchaseOrderLineKind.Technical when line.ParentLineId is { } parent && parent != Guid.Empty => parent,
                 _ => throw ReceiptSourceInvalid(),
             },
-        };
+        }, stored);
     }
 
     /// <summary>

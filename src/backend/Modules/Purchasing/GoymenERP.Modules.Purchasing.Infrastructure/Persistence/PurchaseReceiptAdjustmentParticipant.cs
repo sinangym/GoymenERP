@@ -170,7 +170,7 @@ public sealed partial class PurchaseReceiptAdjustmentParticipant : IPurchaseRece
             var current = order.Lines.Single(line => line.Id == item.LineId);
             item.Accepted = current.AcceptedQuantity.Value; item.Cancelled = current.CancelledQuantity.Value;
             item.Closed = current.ClosedQuantity.Value; item.DefinitiveReturned = current.DefinitiveReturnQuantity.Value;
-            item.ReceiptClosureRevived = current.ReceiptClosureRevived;
+            item.ReceiptClosureRevived = current.ReceiptClosureRevived; item.AcceptedExcess = current.AcceptedExcessQuantity.Value;
         }
         var group = order.Lines.Where(item => item.Id == target.GeneralLineId || item.ParentLineId == target.GeneralLineId).ToArray();
         var general = group.Single(item => item.Id == target.GeneralLineId);
@@ -182,11 +182,14 @@ public sealed partial class PurchaseReceiptAdjustmentParticipant : IPurchaseRece
         var key = PurchasingStore.IdempotencyKeyHash(envelope.IdempotencyKey);
         if (change.NewAcceptanceId is { } replacementId)
         {
+            // AG-177: the corrected receipt keeps the original's slice link; it is no new delivery, so it is not judged again.
+            var corrected = shares.Single(item => item.AcceptanceId == change.AcceptanceId);
             var acceptance = new PurchaseAcceptanceStageResultV1(company.CompanyId, replacementId, order.Id, change.LineId,
                 Text(order.Version), Text(change.NewAcceptedQuantity.Value),
                 Text(order.Lines.Single(item => item.Id == change.LineId).RemainingQuantity.Value), false, envelope.CorrelationId.Trim(), general.Id);
             database.Acceptances.Add(new PurchaseAcceptanceRow { CompanyId = company.CompanyId, AcceptanceId = replacementId,
                 OrderId = order.Id, LineId = change.LineId, Quantity = change.NewAcceptedQuantity.Value, OrderVersionAfter = order.Version,
+                DeliverySliceId = corrected.DeliverySliceId, DeliveryScheduleVersion = corrected.DeliveryScheduleVersion,
                 RecordedAtUtc = change.OccurredAtUtc, ActorId = envelope.ActorId.Trim(), CorrelationId = envelope.CorrelationId.Trim(),
                 IdempotencyKeyHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(request.CommandName + ":" + key + ":replacement:" + replacementId))),
                 RequestHash = request.RequestHash, ResultJson = JsonSerializer.Serialize(acceptance, Json) });

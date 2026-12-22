@@ -80,17 +80,20 @@ public sealed partial class PurchaseOrder
             var returned = byLine.Where(item => item.DefinitiveReturn).Aggregate(line.DefinitiveReturnQuantity,
                 (sum, item) => sum.Add(item.Input.UndoQuantity));
             var accepted = line.AcceptedQuantity.Subtract(undo).Add(replacement);
-            if (accepted.Add(returned).Add(line.CancelledQuantity).Add(line.ClosedQuantity).IsGreaterThan(line.CommittedQuantity))
+            var excess = line.ExcessOver(accepted, returned);
+            if (excess.IsGreaterThan(line.AcceptedExcessQuantity))
                 throw new PurchasingRuleException(PurchasingRuleCodes.AcceptanceExceedsRemaining,
                     "Yeni kabulün net artışı kalan taahhüdü aşamaz.");
-            totals.Add(new(line, accepted, returned));
+            totals.Add(new(line, accepted, returned, line.AcceptedExcessQuantity.Subtract(excess)));
         }
 
         var groups = entries.GroupBy(item => item.GeneralLineId).Select(byGeneral =>
         {
             var general = FindLine(byGeneral.Key);
             var members = new[] { general }.Concat(TechnicalSlicesOf(general.Id)).ToArray();
-            var net = byGeneral.Sum(item => (item.DefinitiveReturn ? 0m : item.Input.UndoQuantity.Value) - item.Replacement.Value);
+            // AG-177: undoing an accepted excess opens no supply; only what falls below the commitment does.
+            var net = byGeneral.Sum(item => (item.DefinitiveReturn ? 0m : item.Input.UndoQuantity.Value) - item.Replacement.Value)
+                - totals.Where(total => members.Contains(total.Line)).Sum(total => total.ExcessUndone.Value);
             return new ReceiptGroupPlan(general, members, AllocatableGroupQuantity(general, members),
                 net > 0, net > 0 && (Status == PurchaseOrderStatus.Cancelled || general.IsClosed));
         }).ToArray();
@@ -102,7 +105,11 @@ public sealed partial class PurchaseOrder
         foreach (var group in groups.Where(group => group.NetPositive && group.General.IsClosed))
             foreach (var member in group.Members) member.ReviveReceiptClosure();
         foreach (var entry in entries.Where(item => item.Input.NewAcceptanceId is not null))
-            acceptances.Add(new(entry.Input.NewAcceptanceId!.Value, entry.Line.Id, entry.Replacement, now.ToUniversalTime()));
+            acceptances.Add(new(entry.Input.NewAcceptanceId!.Value, entry.Line.Id, entry.Replacement, now.ToUniversalTime())
+            {
+                // AG-177: the corrected receipt came for the same delivery slice.
+                DeliverySliceId = OriginalAcceptance(entry.Input.AcceptanceId).DeliverySliceId,
+            });
         Touch(now);
 
         var supplies = groups.Select(group =>
@@ -133,7 +140,7 @@ public sealed partial class PurchaseOrder
         "Kabul düzeltmesi özgün kabul biriminde, tutarlı miktar ve yeni kabul kimliğiyle verilmelidir.");
     private sealed record ReceiptBatchEntry(PurchaseReceiptAdjustmentInput Input, PurchaseOrderLine Line,
         Guid GeneralLineId, Quantity Replacement, bool DefinitiveReturn);
-    private sealed record ReceiptLineTotal(PurchaseOrderLine Line, Quantity Accepted, Quantity Returned);
+    private sealed record ReceiptLineTotal(PurchaseOrderLine Line, Quantity Accepted, Quantity Returned, Quantity ExcessUndone);
     private sealed record ReceiptGroupPlan(PurchaseOrderLine General, PurchaseOrderLine[] Members, Quantity Before,
         bool NetPositive, bool Revived);
 }

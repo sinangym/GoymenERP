@@ -42,6 +42,7 @@ public sealed class PurchaseOrderLine
         CancelledQuantity = Quantity.Zero(quantity.Unit);
         ClosedQuantity = Quantity.Zero(quantity.Unit);
         DefinitiveReturnQuantity = Quantity.Zero(quantity.Unit);
+        AcceptedExcessQuantity = Quantity.Zero(quantity.Unit);
         InvoicedServiceQuantity = Quantity.Zero(quantity.Unit);
     }
 
@@ -103,6 +104,13 @@ public sealed class PurchaseOrderLine
     /// <summary>ALS-D91: an unmarked supplier return is no longer accepted and does not reopen future supply.</summary>
     public Quantity DefinitiveReturnQuantity { get; private set; }
 
+    /// <summary>
+    /// AG-177 (ALS-D114): the accepted quantity above this line's commitment that the overdelivery rule let through (silently, with a
+    /// warning or by its own approval). Always exactly the amount by which the shares pass the commitment, so the remainder is
+    /// zero while it is positive and undoing a receipt takes the excess back first.
+    /// </summary>
+    public Quantity AcceptedExcessQuantity { get; private set; }
+
     public bool ReceiptClosureRevived => closureReopenedByReceiptAdjustment;
 
     /// <summary>A1-3 (No.161 §2): the not-yet-accepted remainder cancelled with the order (zero until then).</summary>
@@ -132,10 +140,10 @@ public sealed class PurchaseOrderLine
     public Quantity CommittedQuantity => Quantity.Subtract(TechnicalQuantity);
 
     /// <summary>
-    /// Committed minus accepted minus cancelled minus closed minus definitive returned: the future supply still expected
+    /// Committed (plus the accepted excess, AG-177) minus accepted minus cancelled minus closed minus definitive returned: the future supply still expected
     /// on this line (master INV-006, ALIS_F017 v1 section2, API-11/API-44/API-60).
     /// </summary>
-    public Quantity RemainingQuantity => CommittedQuantity.Subtract(AcceptedQuantity).Subtract(CancelledQuantity)
+    public Quantity RemainingQuantity => CommittedQuantity.Add(AcceptedExcessQuantity).Subtract(AcceptedQuantity).Subtract(CancelledQuantity)
         .Subtract(ClosedQuantity).Subtract(DefinitiveReturnQuantity);
 
     /// <summary>
@@ -169,7 +177,10 @@ public sealed class PurchaseOrderLine
     /// </summary>
     public IReadOnlyList<PurchaseOrderDeliverySlice> DeliverySchedule { get; private set; } = [];
 
-    internal void ReplaceDeliverySchedule(IReadOnlyList<PurchaseOrderDeliverySlice> slices)
+    /// <summary>AG-177: the order version that recorded the current schedule (the slice rows' version); zero while there is none.</summary>
+    public long DeliveryScheduleVersion { get; private set; }
+
+    internal void ReplaceDeliverySchedule(IReadOnlyList<PurchaseOrderDeliverySlice> slices, long scheduleVersion)
     {
         if (Kind != PurchaseOrderLineKind.General || slices.Count == 0
             || slices.Aggregate(Quantity.Zero(Quantity.Unit), (sum, slice) => sum.Add(slice.Quantity)).Value != Quantity.Value)
@@ -179,6 +190,7 @@ public sealed class PurchaseOrderLine
         }
 
         DeliverySchedule = slices.ToArray();
+        DeliveryScheduleVersion = scheduleVersion;
     }
 
     internal void AddTechnicalSlice(Quantity slice)
@@ -193,17 +205,31 @@ public sealed class PurchaseOrderLine
         TechnicalQuantity = next;
     }
 
-    internal void AddAcceptedShare(Quantity accepted)
+    /// <summary>Adds the share; <paramref name="excess"/> is the part above the remainder that the aggregate already let through.</summary>
+    internal void AddAcceptedShare(Quantity accepted, Quantity? excess = null)
     {
         var next = AcceptedQuantity.Add(accepted);
-        if (next.Add(CancelledQuantity).Add(ClosedQuantity).Add(DefinitiveReturnQuantity).IsGreaterThan(CommittedQuantity))
+        var nextExcess = excess is { } above ? AcceptedExcessQuantity.Add(above) : AcceptedExcessQuantity;
+        if (next.Add(CancelledQuantity).Add(ClosedQuantity).Add(DefinitiveReturnQuantity).IsGreaterThan(CommittedQuantity.Add(nextExcess)))
         {
             throw new PurchasingRuleException(PurchasingRuleCodes.InternalInvariant,
                 "İç tutarsızlık: kabul edilen pay taahhüdü aşıyor.");
         }
 
         AcceptedQuantity = next;
+        AcceptedExcessQuantity = nextExcess;
+        TightenAcceptedExcess();
     }
+
+    /// <summary>The excess the given shares leave above the commitment; zero when they fit.</summary>
+    internal Quantity ExcessOver(Quantity accepted, Quantity returned)
+    {
+        var shares = accepted.Add(CancelledQuantity).Add(ClosedQuantity).Add(returned);
+        return shares.IsGreaterThan(CommittedQuantity) ? shares.Subtract(CommittedQuantity) : Quantity.Zero(Quantity.Unit);
+    }
+
+    /// <summary>The excess is never kept beyond what the shares use, so a reopened or undone share returns to the remainder once.</summary>
+    private void TightenAcceptedExcess() => AcceptedExcessQuantity = ExcessOver(AcceptedQuantity, DefinitiveReturnQuantity);
 
     /// <summary>A1-3: the line's whole remainder becomes its cancelled share (zero when nothing remains); only the aggregate calls it.</summary>
     internal void CancelRemainder()
@@ -250,6 +276,7 @@ public sealed class PurchaseOrderLine
         }
 
         ClosedQuantity = Quantity.Zero(Quantity.Unit);
+        TightenAcceptedExcess();
         Closure = null;
         closureReopenedByReceiptAdjustment = false;
         if (reopening is not null)
@@ -267,11 +294,13 @@ public sealed class PurchaseOrderLine
 
     internal void ApplyReceiptAdjustmentTotals(Quantity accepted, Quantity returned)
     {
-        if (accepted.Add(CancelledQuantity).Add(ClosedQuantity).Add(returned).IsGreaterThan(CommittedQuantity))
+        // AG-177: a correction keeps at most the excess already let through; it never adds a new one.
+        if (ExcessOver(accepted, returned).IsGreaterThan(AcceptedExcessQuantity))
             throw new PurchasingRuleException(PurchasingRuleCodes.InternalInvariant,
                 "İç tutarsızlık: kabul düzeltmesinin payları taahhüdü aşıyor.");
         AcceptedQuantity = accepted;
         DefinitiveReturnQuantity = returned;
+        TightenAcceptedExcess();
     }
 
     internal void ReviveReceiptClosure() => closureReopenedByReceiptAdjustment = true;

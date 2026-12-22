@@ -9,6 +9,8 @@ using GoymenERP.Modules.Audit.Application.Contracts;
 using GoymenERP.Modules.Audit.Infrastructure.Persistence;
 using GoymenERP.Modules.Audit.Infrastructure.Services;
 using GoymenERP.Modules.Purchasing.Application.Contracts;
+using GoymenERP.Modules.Purchasing.Domain;
+using GoymenERP.Modules.Purchasing.Domain.GoodsReceipts;
 using GoymenERP.Modules.Purchasing.Domain.Orders;
 using GoymenERP.Modules.Purchasing.Domain.Quantities;
 using Microsoft.Data.SqlClient;
@@ -235,9 +237,17 @@ public sealed class PurchaseAcceptanceParticipant : IPurchaseAcceptanceParticipa
             throw Refused(PurchaseAcceptanceParticipantCodes.OrderStateConflict, 409, "Hizmet satırı mal kabulü almaz; faturayla kapanır.");
         }
 
-        if (validated.AcceptedQuantity > line.RemainingQuantity.Value)
+        // AG-177 (ALS-D114): the share passes the remainder only by what the overdelivery rule or its approval let through.
+        var lineExcess = Math.Max(0m, validated.AcceptedQuantity - line.RemainingQuantity.Value);
+        if (request.PermittedLineExcess < 0m || (lineExcess > 0m && (request.Overdelivery is not { } judged || judged.LineExcessQuantity < lineExcess
+                || lineExcess > request.PermittedLineExcess)))
         {
             throw Refused(PurchaseAcceptanceParticipantCodes.QuantityExceedsRemaining, 409, "Kabul miktarı satırın kalan payını aşıyor.");
+        }
+
+        if (request.Overdelivery is { } judgement && judgement.SliceLink != request.SliceLink)
+        {
+            throw Refused(PurchaseAcceptanceParticipantCodes.InvalidRequest, 400, "Fazla teslim değerlendirmesi kabulün dilim bağıyla uyuşmuyor.");
         }
 
         var versionBefore = order.Version;
@@ -272,11 +282,25 @@ public sealed class PurchaseAcceptanceParticipant : IPurchaseAcceptanceParticipa
                 "Adetli kabulün teorik/tartılan karşılaştırması kabul payıyla uyuşmuyor.");
         }
 
-        order.RecordAcceptance(order.Version, request.AcceptanceId, request.PurchaseOrderLineId, quantity, request.OccurredAtUtc);
+        try
+        {
+            order.RecordAcceptance(order.Version, request.AcceptanceId, request.PurchaseOrderLineId, quantity, request.OccurredAtUtc,
+                Quantity.Of(lineExcess, line.Quantity.Unit), request.SliceLink);
+        }
+        catch (PurchasingRuleException exception) when (exception.Code is GoodsReceiptOverdeliveryRuleCodes.SliceUnknown or GoodsReceiptOverdeliveryRuleCodes.SliceStale)
+        {
+            throw Refused(exception.Code, 409, exception.Message, exception);
+        }
+        catch (PurchasingRuleException exception) when (exception.Code == PurchasingRuleCodes.AcceptanceExceedsRemaining)
+        {
+            throw Refused(PurchaseAcceptanceParticipantCodes.QuantityExceedsRemaining, 409, exception.Message, exception);
+        }
+
         var changedLine = order.Lines.Single(candidate => candidate.Id == request.PurchaseOrderLineId);
         orderRow.Version = order.Version;
         orderRow.UpdatedAtUtc = order.UpdatedAtUtc;
         lineRow.Accepted = changedLine.AcceptedQuantity.Value;
+        lineRow.AcceptedExcess = changedLine.AcceptedExcessQuantity.Value;
 
         var result = new PurchaseAcceptanceStageResultV1(
             request.CompanyId,
@@ -291,6 +315,7 @@ public sealed class PurchaseAcceptanceParticipant : IPurchaseAcceptanceParticipa
             generalLineId)
         {
             PieceKilograms = request.PieceKilograms,
+            Overdelivery = PurchaseReceiptOverdeliveryV1.Of(request.Overdelivery),
         };
         _dbContext.Acceptances.Add(new PurchaseAcceptanceRow
         {
@@ -300,6 +325,14 @@ public sealed class PurchaseAcceptanceParticipant : IPurchaseAcceptanceParticipa
             LineId = request.PurchaseOrderLineId,
             Quantity = validated.AcceptedQuantity,
             MeasuredQuantityKg = validated.MeasuredQuantityKg,
+            DeliverySliceId = request.SliceLink?.SliceId,
+            DeliveryScheduleVersion = request.SliceLink?.ScheduleVersion,
+            OverdeliveryOutcome = (int?)request.Overdelivery?.Outcome,
+            OverdeliveryExpectedQuantity = request.Overdelivery?.ExpectedQuantity,
+            OverdeliveryWarningPercent = request.Overdelivery?.Policy?.WarningPercent,
+            OverdeliveryApprovalPercent = request.Overdelivery?.Policy?.ApprovalPercent,
+            OverdeliveryPolicyVersion = request.Overdelivery?.Policy?.Version,
+            LineExcessQuantity = request.Overdelivery is null ? null : lineExcess,
             OrderVersionAfter = order.Version,
             RecordedAtUtc = request.OccurredAtUtc,
             IdempotencyKeyHash = keyHash,
@@ -321,7 +354,10 @@ public sealed class PurchaseAcceptanceParticipant : IPurchaseAcceptanceParticipa
             envelope.PermissionCode,
             envelope.RoleCodes,
             JsonSerializer.Serialize(new { version = versionBefore, accepted = acceptedBefore }, Json),
-            validated.MeasuredQuantityKg is { } measuredKg
+            request.Overdelivery is not null
+                ? JsonSerializer.Serialize(new { version = order.Version, accepted = changedLine.AcceptedQuantity.Value, remaining = changedLine.RemainingQuantity.Value,
+                    measuredKg = validated.MeasuredQuantityKg, lineExcess, overdelivery = result.Overdelivery }, Json)
+                : validated.MeasuredQuantityKg is { } measuredKg
                 ? JsonSerializer.Serialize(new { version = order.Version, accepted = changedLine.AcceptedQuantity.Value, remaining = changedLine.RemainingQuantity.Value, measuredKg }, Json)
                 : JsonSerializer.Serialize(new { version = order.Version, accepted = changedLine.AcceptedQuantity.Value, remaining = changedLine.RemainingQuantity.Value }, Json),
             "Satınalma siparişi kabul payı kaydedildi",
@@ -436,6 +472,12 @@ public sealed class PurchaseAcceptanceParticipant : IPurchaseAcceptanceParticipa
         {
             // AK-3: only a piece-line acceptance hashes its weighed kilograms; a kilogram line's hash is the earlier one.
             canonical = canonical[..^1] + ",\"measuredQuantityKg\":" + JsonSerializer.Serialize(measured, Json) + "}";
+        }
+
+        if (request.SliceLink is { } link)
+        {
+            // AG-177: the chosen slice is part of what the user asked for; a receipt without one hashes as before.
+            canonical = canonical[..^1] + ",\"sliceLink\":" + JsonSerializer.Serialize(link, Json) + "}";
         }
 
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)));

@@ -46,7 +46,7 @@ internal sealed class PurchaseOpenLineReadPort(PurchasingDbContext dbContext, IC
             from line in dbContext.OrderLines.AsNoTracking()
             join order in dbContext.Orders.AsNoTracking() on new { line.CompanyId, Id = line.OrderId } equals new { order.CompanyId, order.Id }
             // B2c-2: a service (HZM) line is never received; it is invoiced against the order line, so it is not an open receipt line.
-            where order.Status == ApprovedStatus && !line.IsService && line.Ordered - line.Technical - line.Accepted - line.Cancelled - line.Closed - line.DefinitiveReturned > 0m
+            where order.Status == ApprovedStatus && !line.IsService && line.Ordered + line.AcceptedExcess - line.Technical - line.Accepted - line.Cancelled - line.Closed - line.DefinitiveReturned > 0m
             select new
             {
                 order.CompanyId,
@@ -68,6 +68,7 @@ internal sealed class PurchaseOpenLineReadPort(PurchasingDbContext dbContext, IC
                 line.Cancelled,
                 line.Closed,
                 line.DefinitiveReturned,
+                line.AcceptedExcess,
             };
 
         if (cursor is not null)
@@ -97,7 +98,7 @@ internal sealed class PurchaseOpenLineReadPort(PurchasingDbContext dbContext, IC
             items.Add(new PurchaseOpenLineReferenceV1(row.CompanyId, row.OrderId, row.EffectiveOn, row.LineId, row.LineNo,
                 ((PurchaseOrderLineKind)row.Kind).ToString(), row.SupplierPartyId, row.CompanyAccountId, row.ProductId, row.ProductVersion,
                 row.UnitId, Text(committed, unit), Text(row.Accepted, unit),
-                Text(committed - row.Accepted - row.Cancelled - row.Closed - row.DefinitiveReturned, unit)));
+                Text(committed + row.AcceptedExcess - row.Accepted - row.Cancelled - row.Closed - row.DefinitiveReturned, unit)));
         }
 
         var last = page.LastOrDefault();

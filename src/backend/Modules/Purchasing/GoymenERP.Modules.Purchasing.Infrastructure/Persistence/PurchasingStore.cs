@@ -8,6 +8,7 @@ using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Settings.Application.Contracts.V1;
 using GoymenERP.Modules.Audit.Application.Contracts;
 using GoymenERP.Modules.Purchasing.Application.Contracts;
+using GoymenERP.Modules.Purchasing.Domain.GoodsReceipts;
 using GoymenERP.Modules.Purchasing.Domain.Orders;
 using GoymenERP.Modules.Purchasing.Domain.Quantities;
 using GoymenERP.Modules.Purchasing.Domain.Requests;
@@ -814,6 +815,7 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
             lineRow.Closed = line.ClosedQuantity.Value;
             lineRow.DefinitiveReturned = line.DefinitiveReturnQuantity.Value;
             lineRow.ReceiptClosureRevived = line.ReceiptClosureRevived;
+            lineRow.AcceptedExcess = line.AcceptedExcessQuantity.Value;
             lineRow.UnitPrice = line.Price?.UnitPrice;
             lineRow.PriceUnitId = line.Price?.PriceUnitId;
             lineRow.DiscountPercent = line.Price?.DiscountPercent;
@@ -1665,7 +1667,9 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
                 acceptance.AcceptanceId,
                 acceptance.LineId,
                 Quantity.Of(acceptance.Quantity, UnitOf(sourceLine.UnitIsKilogram, sourceLine.UnitIsMeasure)),
-                acceptance.RecordedAtUtc);
+                acceptance.RecordedAtUtc,
+                acceptance.LineExcessQuantity is { } lineExcess ? Quantity.Of(lineExcess, UnitOf(sourceLine.UnitIsKilogram, sourceLine.UnitIsMeasure)) : null,
+                SliceLinkOf(acceptance));
             if (order.Version != acceptance.OrderVersionAfter)
             {
                 throw new InvalidOperationException("Kayıtlı kabul payının sürümü domain sürümüyle uyuşmuyor.");
@@ -1691,7 +1695,8 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
             var rebuilt = order.Lines.Single(candidate => candidate.Id == line.LineId);
             if (rebuilt.Price != PriceOf(line) || rebuilt.TechnicalQuantity.Value != line.Technical || rebuilt.AcceptedQuantity.Value != line.Accepted
                 || rebuilt.CancelledQuantity.Value != line.Cancelled || rebuilt.ClosedQuantity.Value != line.Closed
-                || rebuilt.DefinitiveReturnQuantity.Value != line.DefinitiveReturned || rebuilt.ReceiptClosureRevived != line.ReceiptClosureRevived)
+                || rebuilt.DefinitiveReturnQuantity.Value != line.DefinitiveReturned || rebuilt.ReceiptClosureRevived != line.ReceiptClosureRevived
+                || rebuilt.AcceptedExcessQuantity.Value != line.AcceptedExcess)
             {
                 throw new InvalidOperationException("Kayıtlı satır toplamları yeniden kurulan toplamlarla uyuşmuyor.");
             }
@@ -1708,6 +1713,14 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
         order.BindInvoicedServiceQuantities(new Dictionary<Guid, Quantity>());
         return order;
     }
+
+    /// <summary>AG-177: a stored receipt's slice link; half a link is a corrupt record.</summary>
+    private static GoodsReceiptSliceLink? SliceLinkOf(PurchaseAcceptanceRow row) => (row.DeliverySliceId, row.DeliveryScheduleVersion) switch
+    {
+        (null, null) => null,
+        ({ } sliceId, { } version) => new GoodsReceiptSliceLink(sliceId, version),
+        _ => throw new InvalidOperationException("Kayıtlı kabulün termin dilimi bağı eksik."),
+    };
 
     internal static PurchaseOrderCancellationHistoryRow CancellationRow(Guid companyId, Guid orderId, PurchaseOrderCancellationEvent change,
         string? invoicedServiceLinesJson = null) => new PurchaseOrderCancellationHistoryRow()
