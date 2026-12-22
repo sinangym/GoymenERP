@@ -12,11 +12,12 @@ internal sealed record PurchaseSupplierReturnNamedInvoice(Guid InvoiceId, Guid I
 /// AG-080: what left with one recorded return from one goods receipt. <see cref="BilledKg"/> is the most that can be billed goods:
 /// kilograms the preparer explicitly took from the not yet invoiced part (K3-B2) are not in it. <see cref="Quantity"/> is the same
 /// in the purchase unit; null when the return recorded none, and it is never derived from kilograms.
-/// <see cref="NamedInvoices"/> is null when Purchasing's record names no invoice. <see cref="IsQuantityReturn"/> is SAT-D441.
+/// <see cref="NamedInvoices"/> is null when Purchasing's record names no invoice. <see cref="IsQuantityReturn"/> is SAT-D441 and
+/// <see cref="OrderNetUnitPrice"/> its selected order's price. <see cref="MostQuantity"/> bounds an unknown <see cref="Quantity"/>.
 /// </summary>
 internal sealed record PurchaseSupplierReturnPortion(Guid SupplierReturnId, Guid SupplierReturnLineId, Guid GoodsAcceptanceId, Guid OrderId,
     Guid OrderLineId, Guid InventoryMovementId, decimal BilledKg, decimal? Quantity, IReadOnlyList<PurchaseSupplierReturnNamedInvoice>? NamedInvoices,
-    bool IsQuantityReturn = false)
+    bool IsQuantityReturn = false, decimal? OrderNetUnitPrice = null, decimal? MostQuantity = null)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -38,11 +39,13 @@ internal sealed record PurchaseSupplierReturnPortion(Guid SupplierReturnId, Guid
                 if (pending < 0m || billed < 0m) throw Unreadable();
                 return new PurchaseSupplierReturnPortion(row.ReturnId, part.ReturnLineId, part.GoodsAcceptanceId, part.PurchaseOrderId,
                     part.PurchaseOrderLineId, part.InventoryMovementId, billed,
-                    lineIsKilogram(part.PurchaseOrderLineId) ? billed : pending == 0m ? part.SupplierPieceQuantity : null, null);
+                    lineIsKilogram(part.PurchaseOrderLineId) ? billed : pending == 0m ? part.SupplierPieceQuantity : null, null,
+                    MostQuantity: lineIsKilogram(part.PurchaseOrderLineId) ? billed : part.SupplierPieceQuantity);
             }).ToArray();
         }
 
         var quantity = row.UndoQuantity ?? (lineIsKilogram(row.LineId) ? row.QuantityKg : (decimal?)null);
+        var most = quantity;
         var kilograms = row.QuantityKg;
         IReadOnlyList<PurchaseSupplierReturnNamedInvoice>? named = null;
         if (row.CostAllocationJson is { } allocationJson)
@@ -70,7 +73,7 @@ internal sealed record PurchaseSupplierReturnPortion(Guid SupplierReturnId, Guid
         }
 
         return [new(row.ReturnId, row.ReturnLineId, row.GoodsAcceptanceId, row.OrderId, row.LineId, row.MovementId, kilograms, quantity, named,
-            row.LineageMode == (int)PurchaseSupplierReturnLineageModeV1.Quantity)];
+            row.LineageMode == (int)PurchaseSupplierReturnLineageModeV1.Quantity, MostQuantity: most)];
     }
 
     /// <summary>

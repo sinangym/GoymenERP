@@ -109,17 +109,34 @@ public sealed class PurchaseSupplierReturnPendingTests
         Assert.Equal((2m, null, false), (waiting.QuantityKg, waiting.ReturnInvoiceId, waiting.SharedWithOtherInvoices));
     }
 
+    [Theory] // 2 kg of a line billed at 10: the invoice says 20.
+    [InlineData("10", "Amount", "20")] // Equal prices: nothing is open.
+    [InlineData("12", "Amount", "24")] // The larger candidate is held, the rest of the invoice stays payable.
+    [InlineData("8", "Amount", "20")]
+    [InlineData(null, "AmountUnavailable", null)] // No order price to compare with.
+    public void A_quantity_return_holds_the_larger_of_the_invoice_and_the_order_amount(string? orderPrice, string state, string? expected)
+    {
+        var invoice = Invoice();
+        var portion = Portion(Return()) with { IsQuantityReturn = true, OrderNetUnitPrice = Number(orderPrice) };
+        var answer = PurchaseSupplierReturnPendingReadPort.Answer(invoice, [invoice], [portion], [], Documents());
+        Assert.Equal((state, Number(expected)), (answer.State, answer.PendingPayable));
+
+        static decimal? Number(string? text) => text is null ? null : decimal.Parse(text, System.Globalization.CultureInfo.InvariantCulture);
+    }
+
     [Fact]
-    public void What_the_calculator_cannot_price_is_unavailable_and_never_zero()
+    public void An_unknown_quantity_holds_the_most_it_can_be_and_never_zero()
     {
         var invoice = Invoice();
         var row = Return();
-        foreach (var portion in new[] { Portion(row, kilogram: false), Portion(row) with { IsQuantityReturn = true }, Portion(row) with { Quantity = 0m } })
+        foreach (var portion in new[] { Portion(row, kilogram: false), Portion(row) with { Quantity = 0m, MostQuantity = null } })
         {
             var answer = PurchaseSupplierReturnPendingReadPort.Answer(invoice, [invoice], [portion], [], Documents());
-            Assert.Equal((PurchaseSupplierReturnPendingStatesV1.AmountUnavailable, null), (answer.State, answer.PendingPayable));
+            Assert.Equal((PurchaseSupplierReturnPendingStatesV1.Amount, 100m), (answer.State, answer.PendingPayable));
         }
 
+        var bounded = Portion(row) with { Quantity = null, MostQuantity = 3m };
+        Assert.Equal(30m, PurchaseSupplierReturnPendingReadPort.Answer(invoice, [invoice], [bounded], [], Documents()).PendingPayable);
         row.LineageMode = (int)PurchaseSupplierReturnLineageModeV1.Quantity;
         Assert.True(Portion(row).IsQuantityReturn);
     }

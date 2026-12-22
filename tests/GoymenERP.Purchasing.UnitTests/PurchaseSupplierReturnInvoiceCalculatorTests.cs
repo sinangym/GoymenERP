@@ -100,4 +100,49 @@ public sealed class PurchaseSupplierReturnInvoiceCalculatorTests
     public void A_last_return_whose_withholding_would_pass_its_VAT_waits_for_a_review() =>
         Assert.Contains(Calculate(Line(2m, new(100m, 20m, 10m)), 1m, new PurchaseSupplierReturnInvoicePrior(1m, new(50m, 15m, 4m), null)).Review,
             item => item.Reason == PurchaseSupplierReturnInvoiceReviewReasons.WithholdingExceedsVat);
+
+    // 400.000 net and 80.000 VAT for 10.000 kg (40 per kg); 800 kg go back as a quantity return (SAT-D441).
+    private static PurchaseSupplierReturnPricedLine QuantityReturn(decimal? orderPrice, PurchaseSupplierReturnQuantityPriceChoice choice,
+        decimal ordinary = 0m, params PurchaseSupplierReturnInvoicePrior[] priors) => PurchaseSupplierReturnInvoiceCalculator.Price(
+        Line(10_000m, new(400_000m, 80_000m, 0m)), Original(), priors, ordinary == 0m
+            ? [new(800m, true, orderPrice)] : [new(800m, true, orderPrice), new(ordinary)], choice);
+
+    [Fact]
+    public void An_open_quantity_return_price_shows_both_candidates_and_holds_the_larger_one()
+    {
+        var open = QuantityReturn(43.75m, PurchaseSupplierReturnQuantityPriceChoices.Current); // 32.000 or 35.000 net.
+        Assert.Equal([(PurchaseSupplierReturnQuantityPriceChoices.ByInvoiceLine, 32_000m), (PurchaseSupplierReturnQuantityPriceChoices.BySelectedOrder, 35_000m)],
+            open.Calculated.Review.Select(item => (item.Component, item.Calculated)));
+        Assert.All(open.Calculated.Review, item => Assert.Equal(PurchaseSupplierReturnInvoiceReviewReasons.QuantityReturnPriceUndecided, item.Reason));
+        Assert.Equal(42_000m, open.HoldPayable);
+        Assert.Equal(38_400m, QuantityReturn(30m, PurchaseSupplierReturnQuantityPriceChoices.Current).HoldPayable);
+        var unknown = QuantityReturn(null, PurchaseSupplierReturnQuantityPriceChoices.Current);
+        Assert.Equal((1, null), (unknown.Calculated.Review.Count, unknown.HoldPayable));
+    }
+
+    [Theory]
+    [InlineData(PurchaseSupplierReturnQuantityPriceChoice.AwaitDecision)]
+    [InlineData(PurchaseSupplierReturnQuantityPriceChoice.OriginalInvoiceLine)]
+    [InlineData(PurchaseSupplierReturnQuantityPriceChoice.SelectedOrderNetPrice)]
+    public void Equal_prices_never_wait_for_the_decision(PurchaseSupplierReturnQuantityPriceChoice choice)
+    {
+        var result = QuantityReturn(40m, choice);
+        Assert.Empty(result.Calculated.Review);
+        Assert.Equal((PurchaseSupplierReturnInvoicePriceBasis.OriginalInvoiceLine, new PurchaseInvoiceAmounts(32_000m, 6_400m, 0m), 38_400m),
+            (result.Basis, result.Calculated.Amounts, result.HoldPayable));
+    }
+
+    [Fact]
+    public void The_one_choice_switches_the_price_of_the_quantity_return_only()
+    {
+        var byInvoice = QuantityReturn(43.75m, PurchaseSupplierReturnQuantityPriceChoice.OriginalInvoiceLine);
+        Assert.Equal((0, 38_400m), (byInvoice.Calculated.Review.Count, byInvoice.Calculated.Amounts.Payable));
+        var byOrder = QuantityReturn(43.75m, PurchaseSupplierReturnQuantityPriceChoice.SelectedOrderNetPrice, ordinary: 1_000m);
+        Assert.Empty(byOrder.Calculated.Review);
+        Assert.Equal((PurchaseSupplierReturnInvoicePriceBasis.SelectedOrderNetPrice, new PurchaseInvoiceAmounts(75_000m, 15_000m, 0m), 90_000m),
+            (byOrder.Basis, byOrder.Calculated.Amounts, byOrder.HoldPayable)); // 35.000 + 40.000
+        // The original line still bounds it: 370.000 already returned leaves 30.000, not 35.000.
+        var tooMuch = QuantityReturn(43.75m, PurchaseSupplierReturnQuantityPriceChoice.SelectedOrderNetPrice, 0m, new PurchaseSupplierReturnInvoicePrior(9_000m, new(370_000m, 74_000m, 0m), null));
+        Assert.Contains(tooMuch.Calculated.Review, item => item is { Reason: PurchaseSupplierReturnInvoiceReviewReasons.ComponentExceedsOriginal, Component: "Net" });
+    }
 }

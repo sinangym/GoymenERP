@@ -703,15 +703,19 @@ The financial document of goods that already went back. Contract: `SUPPLIER_RETU
   of the original invoice line by quantity (two decimals or the invoice's own scale, half away from zero); the return that uses the line up
   takes the remainder. Nobody types an amount. Only the VAT that was not withheld is corrected (`vatToCorrect`).
 - **Review.** When an amount would pass the original one, the document keeps the reasons instead of amounts and is not approved. It is
-  cancelled, or priced again. A quantity return (SAT-D441) also waits: SAT-D451 prices it from the order.
+  cancelled, or priced again. A quantity return (SAT-D441) waits the same way while the invoice line and the selected order (SAT-D451/D453)
+  give different prices, with both amounts shown; equal prices proceed. The choice is open (Q-16) and is one constant,
+  `PurchaseSupplierReturnQuantityPriceChoices.Current`.
 - **Fresh at approval and finalisation.** Both calculate again under the order lines' locks and refuse a stale amount.
 - **Reconciliation.** Finalisation needs every official line equal to the calculated one. A difference is only recorded with its reason.
 - **Shares.** Each line bills shares of recorded returns that the original, Finance-accepted invoice billed. One share has one living
   document (filtered unique index); a cancelled document releases it. A piece quantity is never derived from kilograms.
 - **Finalisation** writes `purchasing.supplier-return-invoice.finalized.v1` to the outbox in the same transaction. It moves no stock
   and reopens no order remainder.
-- **Pending port** (`IPurchaseSupplierReturnPendingReadPortV1`, read by Finance). Waiting goods without an approved document are
-  priced by the same calculator. `AmountUnavailable` means it could not price them: the invoice is not payable. It is never answered as zero.
+- **Pending port** (`IPurchaseSupplierReturnPendingReadPortV1`, read by Finance). Only the waiting amount is held back; the rest of the
+  invoice stays payable. Goods without an approved document are priced by the same calculator. While the amount is open the larger
+  candidate is held, and an unknown quantity holds the most it can be. `AmountUnavailable` remains only when a candidate price does not
+  exist at all; it is never answered as zero.
 
 Migration `20261222145746_AddSupplierReturnInvoices` (pure DDL Up). Down first refuses with `THROW 52624` while any document, attempt
 or finalised event exists (forward fix).

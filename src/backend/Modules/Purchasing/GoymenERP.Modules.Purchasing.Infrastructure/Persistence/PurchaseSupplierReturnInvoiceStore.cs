@@ -225,37 +225,38 @@ public sealed class PurchaseSupplierReturnInvoiceStore(PurchasingDbContext dbCon
     private async Task PriceAsync(PurchaseIncomingInvoiceSnapshot original, PurchaseSupplierReturnInvoice invoice, CancellationToken token)
     {
         var lines = await CalculateAsync(original, invoice, token);
-        var review = lines.SelectMany(line => line.Calculated.Review).ToList();
-        var returnIds = invoice.Lines.SelectMany(line => line.Sources).Select(source => source.SupplierReturnId).Distinct().ToArray();
-        var quantityReturns = await dbContext.SupplierReturns.AsNoTracking().Where(row => returnIds.Contains(row.ReturnId)
-            && row.LineageMode == (int)PurchaseSupplierReturnLineageModeV1.Quantity).Select(row => row.ReturnId).ToArrayAsync(token);
-        // SAT-D451 prices such a return from the selected order; the calculator does not guess which rule wins.
-        review.AddRange(lines.Where(line => line.Line.Sources.Any(source => quantityReturns.Contains(source.SupplierReturnId)))
-            .Select(line => new PurchaseSupplierReturnInvoiceReviewItem(line.Line.Id, PurchaseSupplierReturnInvoiceReviewReasons.QuantityReturnPriceUndecided,
-                "Net", original.Lines.Single(item => item.Id == line.Line.OriginalInvoiceLineId).Amounts.Net, 0m, line.Calculated.Amounts.Net)));
+        var review = lines.SelectMany(line => line.Priced.Calculated.Review).ToList();
         if (review.Count != 0) invoice.HoldForReview(invoice.Version, review);
         else invoice.SetAmounts(invoice.Version, lines.Select(line => new PurchaseSupplierReturnInvoiceLineAmounts(line.Line.Id,
-            PurchaseSupplierReturnInvoicePriceBasis.OriginalInvoiceLine, line.Calculated.Amounts, line.Calculated.FunctionalAmounts)));
+            line.Priced.Basis, line.Priced.Calculated.Amounts, line.Priced.Calculated.FunctionalAmounts)));
     }
 
     /// <summary>Another document may have been approved or cancelled since the pricing: stale kuruş never becomes final.</summary>
     private async Task RequireFreshAmountsAsync(PurchaseIncomingInvoiceSnapshot original, PurchaseSupplierReturnInvoice invoice, CancellationToken token)
     {
         var lines = await CalculateAsync(original, invoice, token);
-        if (lines.Any(line => line.Calculated.Review.Count != 0 || invoice.LineAmounts!.Single(item => item.LineId == line.Line.Id) is var stored
-            && (stored.Amounts != line.Calculated.Amounts || stored.FunctionalAmounts != line.Calculated.FunctionalAmounts)))
+        if (lines.Any(line => line.Priced.Calculated.Review.Count != 0 || invoice.LineAmounts!.Single(item => item.LineId == line.Line.Id) is var stored
+            && (stored.PriceBasis != line.Priced.Basis || stored.Amounts != line.Priced.Calculated.Amounts
+                || stored.FunctionalAmounts != line.Priced.Calculated.FunctionalAmounts)))
             throw new PurchasingRuleException(PurchaseSupplierReturnInvoice.AmountsStale, "Aynı satırın başka bir iadesi değişti; tutarlar yeniden hesaplanmalıdır.");
     }
 
-    private async Task<(PurchaseSupplierReturnInvoiceLine Line, PurchaseSupplierReturnInvoiceCalculatedLine Calculated)[]> CalculateAsync(
+    private async Task<(PurchaseSupplierReturnInvoiceLine Line, PurchaseSupplierReturnPricedLine Priced)[]> CalculateAsync(
         PurchaseIncomingInvoiceSnapshot original, PurchaseSupplierReturnInvoice invoice, CancellationToken token)
     {
         var rows = await dbContext.SupplierReturnInvoices.AsNoTracking().Where(row => row.OriginalInvoiceId == original.Id
             && row.ReturnInvoiceId != invoice.Id).ToArrayAsync(token);
         var priors = Priors(rows, original.CompanyId);
-        return invoice.Lines.Select(line => (line, PurchaseSupplierReturnInvoiceCalculator.Calculate(
+        var returnIds = invoice.Lines.SelectMany(line => line.Sources).Select(source => source.SupplierReturnId).Distinct().ToArray();
+        var portions = await PurchaseSupplierReturnPendingReadPort.PortionsAsync(dbContext, await dbContext.SupplierReturns.AsNoTracking()
+            .Where(row => returnIds.Contains(row.ReturnId)).ToArrayAsync(token), token);
+        return invoice.Lines.Select(line => (line, PurchaseSupplierReturnInvoiceCalculator.Price(
             original.Lines.Single(item => item.Id == line.OriginalInvoiceLineId), invoice.Original, priors[line.OriginalInvoiceLineId].ToArray(),
-            line.Quantity))).ToArray();
+            line.Sources.Select(source =>
+            {
+                var portion = portions.Single(item => item.SupplierReturnId == source.SupplierReturnId && item.SupplierReturnLineId == source.SupplierReturnLineId);
+                return new PurchaseSupplierReturnPricedShare(source.Quantity, portion.IsQuantityReturn, portion.OrderNetUnitPrice);
+            }).ToArray()))).ToArray();
     }
 
     /// <summary>The approved and final documents of one original invoice, by original line. Drafts and cancelled ones do not count.</summary>

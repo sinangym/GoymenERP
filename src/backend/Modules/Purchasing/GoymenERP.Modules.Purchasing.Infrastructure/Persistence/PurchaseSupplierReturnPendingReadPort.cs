@@ -3,6 +3,7 @@ using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.Modules.Purchasing.Application.Contracts;
 using GoymenERP.Modules.Purchasing.Domain.Invoices;
 using GoymenERP.Modules.Purchasing.Domain.Returns;
+using GoymenERP.Modules.Settings.Application.Contracts.V1;
 using Microsoft.EntityFrameworkCore;
 
 namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence;
@@ -10,7 +11,8 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence;
 /// <summary>
 /// AG-080 / R6: Purchasing's answer to "how much of this invoice waits for a return invoice". Reads Purchasing's own rows only and
 /// writes nothing. Approved documents count with their frozen amounts; the rest is priced by the same calculator as the document itself.
-/// Whatever that calculator cannot answer stays unavailable; it is never taken as zero.
+/// While an amount is open (two price candidates, an unknown quantity) the largest one is held, so the rest of the invoice stays
+/// payable (Q-20261222-06). It is unavailable only when a candidate has no price at all; it is never taken as zero.
 /// </summary>
 public sealed class PurchaseSupplierReturnPendingReadPort(PurchasingDbContext dbContext, ICompanyContext companyContext)
     : IPurchaseSupplierReturnPendingReadPortV1
@@ -56,9 +58,8 @@ public sealed class PurchaseSupplierReturnPendingReadPort(PurchasingDbContext db
     {
         var returns = new List<PurchaseSupplierReturnPendingReturnV1>();
         var frozen = new HashSet<Guid>();
-        var open = new Dictionary<Guid, decimal>(); // Original line -> returned quantity without an approved amount.
+        var open = new List<(Guid Line, PurchaseSupplierReturnPricedShare Share)>(); // Returned goods without an approved amount.
         var billable = new Dictionary<Guid, decimal>(); // Receipt -> its billed quantity that no living document holds.
-        var unavailable = false;
         foreach (var portion in portions)
         {
             var own = shares.Where(share => share.SupplierReturnId == portion.SupplierReturnId
@@ -70,8 +71,7 @@ public sealed class PurchaseSupplierReturnPendingReadPort(PurchasingDbContext db
                 returns.Add(new(portion.SupplierReturnId, portion.SupplierReturnLineId, portion.GoodsAcceptanceId, share.QuantityKg,
                     share.ReturnInvoiceId, false));
                 if (document.Status != (int)PurchaseSupplierReturnInvoiceStatus.Draft) { frozen.Add(document.ReturnInvoiceId); continue; }
-                unavailable |= portion.IsQuantityReturn;
-                open[share.OriginalInvoiceLineId] = open.GetValueOrDefault(share.OriginalInvoiceLineId) + share.Quantity;
+                open.Add((share.OriginalInvoiceLineId, new(share.Quantity, portion.IsQuantityReturn, portion.OrderNetUnitPrice)));
             }
 
             var openKg = portion.BilledKg - own.Sum(share => share.QuantityKg);
@@ -79,38 +79,37 @@ public sealed class PurchaseSupplierReturnPendingReadPort(PurchasingDbContext db
             if (openKg == 0m || !CanStillBill(invoice, portion, shares)) continue;
             returns.Add(new(portion.SupplierReturnId, portion.SupplierReturnLineId, portion.GoodsAcceptanceId, openKg, null,
                 related.Any(other => other.Id != invoice.Id && CanStillBill(other, portion, shares))));
-            if (portion.Quantity is not { } quantity || portion.IsQuantityReturn) { unavailable = true; continue; }
             var match = portion.BilledBy(invoice)!;
             var left = billable.TryGetValue(portion.GoodsAcceptanceId, out var known) ? known
                 : match.Quantity - shares.Where(share => share.OriginalInvoiceId == invoice.Id && share.GoodsAcceptanceId == portion.GoodsAcceptanceId)
                     .Sum(share => share.Quantity);
-            var take = Math.Min(quantity - own.Sum(share => share.Quantity), left); // An invoice never waits for more than it billed.
-            if (take < 0m) throw PurchaseSupplierReturnPortion.Unreadable();
+            var openQuantity = portion.Quantity - own.Sum(share => share.Quantity);
+            if (openQuantity < 0m) throw PurchaseSupplierReturnPortion.Unreadable();
+            // An invoice never waits for more than it billed. An unknown quantity holds the most it can be, never zero.
+            var take = Math.Min(openQuantity is > 0m and var exact ? exact : portion.MostQuantity is > 0m and var most ? most : left, left);
             billable[portion.GoodsAcceptanceId] = left - take;
-            unavailable |= take == 0m && left > 0m; // Kilograms are open but no purchase quantity is: not zero money.
-            if (take > 0m) open[match.InvoiceLineId] = open.GetValueOrDefault(match.InvoiceLineId) + take;
+            if (take > 0m) open.Add((match.InvoiceLineId, new(take, portion.IsQuantityReturn, portion.OrderNetUnitPrice)));
         }
 
         if (returns.Count == 0) return new(invoice.Id, PurchaseSupplierReturnPendingStatesV1.None, null, invoice.CurrencyId, invoice.Version, []);
         var amount = frozen.Sum(id => documents[id].PayableAmount ?? throw PurchaseSupplierReturnPortion.Unreadable());
-        if (!unavailable && open.Count != 0)
+        if (open.Count != 0)
         {
             var priors = PurchaseSupplierReturnInvoiceStore.Priors(documents.Values.Where(row => row.OriginalInvoiceId == invoice.Id), invoice.CompanyId);
             var original = new PurchaseSupplierReturnInvoiceOriginal(invoice.Id, invoice.Version, invoice.AdmissionId ?? Guid.Empty, invoice.SupplierPartyId,
                 invoice.CompanyAccountId, invoice.CurrencyId, invoice.FunctionalCurrencyId, invoice.MoneyScale, invoice.FunctionalScale,
                 invoice.OfficialRate, invoice.Source.InvoiceDate);
-            foreach (var (lineId, quantity) in open)
+            foreach (var group in open.GroupBy(item => item.Line))
             {
-                var line = PurchaseSupplierReturnInvoiceCalculator.Calculate(invoice.Lines.Single(item => item.Id == lineId), original,
-                    priors[lineId].ToArray(), quantity);
-                unavailable |= line.Review.Count != 0;
-                amount += line.Amounts.Payable;
+                var line = PurchaseSupplierReturnInvoiceCalculator.Price(invoice.Lines.Single(item => item.Id == group.Key), original,
+                    priors[group.Key].ToArray(), group.Select(item => item.Share).ToArray());
+                if (line.HoldPayable is not { } hold)
+                    return new(invoice.Id, PurchaseSupplierReturnPendingStatesV1.AmountUnavailable, null, invoice.CurrencyId, invoice.Version, returns);
+                amount += hold;
             }
         }
 
-        return unavailable
-            ? new(invoice.Id, PurchaseSupplierReturnPendingStatesV1.AmountUnavailable, null, invoice.CurrencyId, invoice.Version, returns)
-            : new(invoice.Id, PurchaseSupplierReturnPendingStatesV1.Amount, amount, invoice.CurrencyId, invoice.Version, returns);
+        return new(invoice.Id, PurchaseSupplierReturnPendingStatesV1.Amount, amount, invoice.CurrencyId, invoice.Version, returns);
     }
 
     /// <summary>The same question for the preparer: which returned goods of this invoice still have no document. Null: unknown invoice.</summary>
@@ -203,9 +202,19 @@ public sealed class PurchaseSupplierReturnPendingReadPort(PurchasingDbContext db
     {
         var lineIds = rows.SelectMany(row => PurchaseSupplierReturnPortion.Of(row, _ => false)).Select(portion => portion.OrderLineId)
             .Distinct().ToArray();
-        var kilogram = await database.OrderLines.AsNoTracking().Where(line => lineIds.Contains(line.LineId))
-            .ToDictionaryAsync(line => line.LineId, line => line.UnitIsKilogram, cancellationToken);
+        var lines = await (from line in database.OrderLines.AsNoTracking()
+                           join order in database.Orders.AsNoTracking() on line.OrderId equals order.Id
+                           where lineIds.Contains(line.LineId)
+                           select new { line.LineId, line.UnitIsKilogram, line.UnitId, line.PriceUnitId, line.UnitPrice, line.DiscountPercent,
+                               line.DiscountAmount, order.CurrencyId }).ToDictionaryAsync(line => line.LineId, cancellationToken);
         return rows.SelectMany(row => PurchaseSupplierReturnPortion.Of(row,
-            lineId => kilogram.TryGetValue(lineId, out var isKilogram) ? isKilogram : throw PurchaseSupplierReturnPortion.Unreadable())).ToArray();
+            lineId => lines.TryGetValue(lineId, out var line) ? line.UnitIsKilogram : throw PurchaseSupplierReturnPortion.Unreadable()))
+            .Select(portion => !portion.IsQuantityReturn || !lines.TryGetValue(portion.OrderLineId, out var line) ? portion : portion with
+            {
+                // SAT-D451/D453: the same rule point that priced the physical return.
+                OrderNetUnitPrice = PurchaseSupplierReturnQuantityPriceRuleV1.Resolve(new(line.CurrencyId == SettingsCurrencyIdentitiesV1.TurkishLira,
+                    line.UnitIsKilogram, line.PriceUnitId == line.UnitId, line.UnitPrice, line.DiscountPercent, line.DiscountAmount,
+                    !line.UnitIsKilogram)).UnitPriceTry,
+            }).ToArray();
     }
 }

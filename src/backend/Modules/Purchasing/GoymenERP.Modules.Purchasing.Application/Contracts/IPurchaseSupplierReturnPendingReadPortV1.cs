@@ -15,10 +15,10 @@ public static class PurchaseSupplierReturnPendingStatesV1
     /// <summary>No billed goods wait for a return invoice: nothing is held back.</summary>
     public const string None = "None";
 
-    /// <summary><c>PendingPayable</c> is the amount to hold back.</summary>
+    /// <summary><c>PendingPayable</c> is the amount to hold back, the largest candidate while the amount is open; the rest is payable.</summary>
     public const string Amount = "Amount";
 
-    /// <summary>Goods are waiting but their amount is not calculated: the invoice is not payable until it is.</summary>
+    /// <summary>Goods are waiting and a price candidate cannot be read at all, so no amount bounds them.</summary>
     public const string AmountUnavailable = "AmountUnavailable";
 }
 

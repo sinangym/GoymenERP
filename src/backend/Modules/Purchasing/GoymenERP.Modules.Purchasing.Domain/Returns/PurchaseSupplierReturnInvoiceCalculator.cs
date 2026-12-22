@@ -18,9 +18,34 @@ public static class PurchaseSupplierReturnInvoiceReviewReasons
     public const string NetNotPositive = "NetNotPositive";
     public const string QuantityExceedsLine = "QuantityExceedsLine";
 
-    /// <summary>A quantity return (SAT-D441) is priced by SAT-D451, not by the original line; how the two meet is not decided.</summary>
+    /// <summary>
+    /// The invoice line and the selected order (SAT-D441/D444/D451) price a quantity return differently and the choice is open
+    /// (Q-16). One item per candidate; its component says which.
+    /// </summary>
     public const string QuantityReturnPriceUndecided = "QuantityReturnPriceUndecided";
 }
+
+/// <summary>Which net price bills a quantity return (SAT-D441) when the original invoice line and the selected order differ.</summary>
+public enum PurchaseSupplierReturnQuantityPriceChoice { AwaitDecision = 1, OriginalInvoiceLine = 2, SelectedOrderNetPrice = 3 }
+
+public static class PurchaseSupplierReturnQuantityPriceChoices
+{
+    /// <summary>OPEN (Q-16): the one place where the answer is set. Equal prices never wait for it.</summary>
+    public const PurchaseSupplierReturnQuantityPriceChoice Current = PurchaseSupplierReturnQuantityPriceChoice.AwaitDecision;
+
+    public const string ByInvoiceLine = "NetByOriginalInvoiceLine";
+    public const string BySelectedOrder = "NetBySelectedOrder";
+}
+
+/// <summary>A returned share of one line. <see cref="OrderNetUnitPrice"/> is the selected order's price of a quantity return (SAT-D451/D453).</summary>
+public sealed record PurchaseSupplierReturnPricedShare(decimal Quantity, bool IsQuantityReturn = false, decimal? OrderNetUnitPrice = null);
+
+/// <summary>
+/// <see cref="HoldPayable"/> is what the supplier's payment holds back until the document is accepted: the amount itself, or the
+/// largest candidate while the amount is open. Null only when a candidate cannot be computed.
+/// </summary>
+public sealed record PurchaseSupplierReturnPricedLine(PurchaseSupplierReturnInvoicePriceBasis Basis,
+    PurchaseSupplierReturnInvoiceCalculatedLine Calculated, decimal? HoldPayable);
 
 /// <summary>Usable amounts only when <see cref="Review"/> is empty.</summary>
 public sealed record PurchaseSupplierReturnInvoiceCalculatedLine(bool IsLastReturn, PurchaseInvoiceAmounts Amounts,
@@ -57,6 +82,77 @@ public static class PurchaseSupplierReturnInvoiceCalculator
                 invoice.FunctionalScale, "Functional", review)
             : null;
         return new(last, amounts, functional, review);
+    }
+
+    /// <summary>The line with the price rule of its shares; the document and the held back amount both come from here.</summary>
+    public static PurchaseSupplierReturnPricedLine Price(PurchaseInvoiceLine original, PurchaseSupplierReturnInvoiceOriginal invoice,
+        IReadOnlyCollection<PurchaseSupplierReturnInvoicePrior> priors, IReadOnlyCollection<PurchaseSupplierReturnPricedShare> shares,
+        PurchaseSupplierReturnQuantityPriceChoice choice = PurchaseSupplierReturnQuantityPriceChoices.Current)
+    {
+        ArgumentNullException.ThrowIfNull(shares);
+        var quantity = shares.Sum(share => share.Quantity);
+        var byLine = Calculate(original, invoice, priors, quantity);
+        var remaining = Math.Max(0m, original.Quantity - priors.Sum(prior => prior.Quantity));
+        var hold = quantity <= remaining ? Held(byLine.Amounts) // Never more goods than the line still has.
+            : remaining == 0m ? 0m : Held(Calculate(original, invoice, priors, remaining).Amounts);
+        var fromOrder = shares.Where(share => share.IsQuantityReturn).ToArray();
+        // The invoice line's own unit price at the order price's four decimals (SAT-D453).
+        var linePrice = decimal.Round(original.Amounts.Net / original.Quantity, 4, MidpointRounding.AwayFromZero);
+        if (choice == PurchaseSupplierReturnQuantityPriceChoice.OriginalInvoiceLine || fromOrder.All(share => share.OrderNetUnitPrice == linePrice))
+            return new(PurchaseSupplierReturnInvoicePriceBasis.OriginalInvoiceLine, byLine, hold);
+
+        var byOrder = original.Amounts.Net <= 0m || fromOrder.Any(share => share.OrderNetUnitPrice is not > 0m) ? null
+            : ByOrder(original, invoice, priors, quantity, fromOrder);
+        if (choice == PurchaseSupplierReturnQuantityPriceChoice.SelectedOrderNetPrice && byOrder is not null)
+            return new(PurchaseSupplierReturnInvoicePriceBasis.SelectedOrderNetPrice, byOrder, Held(byOrder.Amounts));
+
+        var prior = priors.Sum(item => item.Amounts.Net);
+        var review = byLine.Review.Append(new(original.Id, PurchaseSupplierReturnInvoiceReviewReasons.QuantityReturnPriceUndecided,
+            PurchaseSupplierReturnQuantityPriceChoices.ByInvoiceLine, original.Amounts.Net, prior, byLine.Amounts.Net)).ToList();
+        if (byOrder is not null)
+            review.Add(new(original.Id, PurchaseSupplierReturnInvoiceReviewReasons.QuantityReturnPriceUndecided,
+                PurchaseSupplierReturnQuantityPriceChoices.BySelectedOrder, original.Amounts.Net, prior, byOrder.Amounts.Net));
+        return new(PurchaseSupplierReturnInvoicePriceBasis.OriginalInvoiceLine, byLine with { Review = review },
+            byOrder is null ? null : Math.Max(hold, Held(byOrder.Amounts)));
+
+        static decimal Held(PurchaseInvoiceAmounts amounts) => Math.Max(0m, amounts.Payable);
+    }
+
+    // The order gives the net; tax, withholding and the functional amounts keep the original line's recorded proportions.
+    private static PurchaseSupplierReturnInvoiceCalculatedLine ByOrder(PurchaseInvoiceLine original, PurchaseSupplierReturnInvoiceOriginal invoice,
+        IReadOnlyCollection<PurchaseSupplierReturnInvoicePrior> priors, decimal quantity, PurchaseSupplierReturnPricedShare[] fromOrder)
+    {
+        var rest = quantity - fromOrder.Sum(share => share.Quantity);
+        var ordinary = rest > 0m ? Calculate(original, invoice, priors, rest) : null;
+        var net = fromOrder.Sum(share => Money.Round(checked(share.Quantity * share.OrderNetUnitPrice!.Value), invoice.CurrencyId, invoice.MoneyScale).Amount);
+        var review = new List<PurchaseSupplierReturnInvoiceReviewItem>(ordinary?.Review ?? []);
+        if (quantity > original.Quantity - priors.Sum(prior => prior.Quantity))
+            review.Add(new(original.Id, PurchaseSupplierReturnInvoiceReviewReasons.QuantityExceedsLine, "Quantity", original.Quantity,
+                priors.Sum(prior => prior.Quantity), quantity));
+        var amounts = Build(original.Amounts, ordinary?.Amounts, net, priors.Select(prior => prior.Amounts).ToArray(), invoice.CurrencyId, invoice.MoneyScale, string.Empty);
+        var functional = original.FunctionalAmounts is { } tl
+            ? Build(tl, ordinary?.FunctionalAmounts, Share(tl.Net, invoice.FunctionalCurrencyId, invoice.FunctionalScale),
+                priors.Select(prior => prior.FunctionalAmounts!).ToArray(), invoice.FunctionalCurrencyId, invoice.FunctionalScale, "Functional")
+            : null;
+        return new(false, amounts, functional, review);
+
+        decimal Share(decimal value, Guid currency, int scale) => Money.Round(checked(value * net / original.Amounts.Net), currency, scale).Amount;
+
+        PurchaseInvoiceAmounts Build(PurchaseInvoiceAmounts source, PurchaseInvoiceAmounts? own, decimal orderNet, PurchaseInvoiceAmounts[] prior,
+            Guid currency, int scale, string prefix)
+        {
+            var result = new PurchaseInvoiceAmounts(orderNet + (own?.Net ?? 0m), Share(source.Vat, currency, scale) + (own?.Vat ?? 0m),
+                Share(source.Withholding, currency, scale) + (own?.Withholding ?? 0m));
+            foreach (var (component, pick) in new (string, Func<PurchaseInvoiceAmounts, decimal>)[]
+                { ("Net", item => item.Net), ("Vat", item => item.Vat), ("Withholding", item => item.Withholding) })
+                if (prior.Sum(pick) + pick(result) > pick(source))
+                    review.Add(new(original.Id, PurchaseSupplierReturnInvoiceReviewReasons.ComponentExceedsOriginal, prefix + component,
+                        pick(source), prior.Sum(pick), pick(result)));
+            if (result.Withholding > result.Vat)
+                review.Add(new(original.Id, PurchaseSupplierReturnInvoiceReviewReasons.WithholdingExceedsVat, prefix + "Withholding",
+                    source.Withholding, prior.Sum(item => item.Withholding), result.Withholding));
+            return result;
+        }
     }
 
     private static PurchaseInvoiceAmounts Part(PurchaseInvoiceLine line, PurchaseInvoiceAmounts original, PurchaseInvoiceAmounts[] priors,
