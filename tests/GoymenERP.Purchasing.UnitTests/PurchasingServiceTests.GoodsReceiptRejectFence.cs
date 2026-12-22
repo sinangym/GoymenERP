@@ -1,3 +1,4 @@
+using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Purchasing.Application;
 using GoymenERP.Modules.Purchasing.Application.Contracts;
 using GoymenERP.Modules.Purchasing.Domain.GoodsReceipts;
@@ -109,7 +110,7 @@ public sealed partial class PurchasingServiceTests
         public Task<IReadOnlySet<string>> TakenLabelCodesAsync(IReadOnlyCollection<string> c, CancellationToken t = default) => inner.TakenLabelCodesAsync(c, t);
         public Task<IReadOnlySet<string>> TakenLabelCodesStartingWithAsync(string p, int n, CancellationToken t = default) => inner.TakenLabelCodesStartingWithAsync(p, n, t);
         public Task<long> NextGeneratedNumberAsync(CancellationToken t = default) => inner.NextGeneratedNumberAsync(t);
-        public Task<IReadOnlyList<PurchaseGoodsReceiptLabelMatchV1>> SearchLabelsAsync(string s, int n, CancellationToken t = default) => inner.SearchLabelsAsync(s, n, t);
+        public Task<IReadOnlyList<PurchaseGoodsReceiptLabelMatchV1>> SearchLabelsAsync(string s, int n, RecordVisibilityV1 v, CancellationToken t = default) => inner.SearchLabelsAsync(s, n, v, t);
         public Task<StoredPurchaseGoodsReceiptBatch> SaveNewAsync(PurchaseGoodsReceiptBatchDraft d, PurchasingWriteEnvelope e, string h, string c, CancellationToken t = default) => inner.SaveNewAsync(d, e, h, c, t);
         public Task<StoredPurchaseGoodsReceiptBatch> SaveDecisionAsync(Guid o, PurchaseGoodsReceiptBatch d, long v, PurchasingWriteEnvelope e, string h, string c, CancellationToken t = default) => inner.SaveDecisionAsync(o, d, v, e, h, c, t);
         public Task RecordRefusalAsync(PurchasingWriteEnvelope e, string h, string c, PurchasingTerminalRefusal r, CancellationToken t = default) => inner.RecordRefusalAsync(e, h, c, r, t);

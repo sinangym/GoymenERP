@@ -33,6 +33,7 @@ public sealed partial class PurchasingService
         var permission = bindings.CreatePermission;
         const string commandName = PurchasingCommands.OrderExchangeRateChangeV1;
         var scope = await RequireAsync(permission, cancellationToken);
+        await RequireVisibleOrderAsync(scope, permission, orderId, cancellationToken);
         var disclosure = await DiscloseAsync(scope, cancellationToken);
         var expectedVersion = ParseVersion(request.ExpectedVersion);
         var requestHash = PurchasingRequestHash.Compute(commandName, orderId, request);
@@ -120,6 +121,7 @@ public sealed partial class PurchasingService
     {
         cancellationToken.ThrowIfCancellationRequested();
         var scope = await RequireAsync(bindings.ReadPermission, cancellationToken);
+        await RequireVisibleOrderAsync(scope, bindings.ReadPermission, orderId, cancellationToken);
         if (orderId == Guid.Empty)
         {
             throw new PurchasingServiceException(404, "not_found");

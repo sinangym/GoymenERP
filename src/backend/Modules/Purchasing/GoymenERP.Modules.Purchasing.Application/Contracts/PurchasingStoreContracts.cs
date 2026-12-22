@@ -2,6 +2,7 @@ using System.Data;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Purchasing.Domain.Orders;
 using GoymenERP.Modules.Purchasing.Domain.Requests;
 
@@ -180,6 +181,9 @@ public sealed record StoredPurchaseOrder(PurchaseOrder Order, Guid CompanyAccoun
 {
     public string? DocumentNumber { get; init; }
 
+    /// <summary>AG-006: the actor who first prepared the order; it stays its owner after a supplier revision moved <c>Order.PreparedBy</c>. Set by the stored reads.</summary>
+    public string? CreatedBy { get; init; }
+
     /// <summary>
     /// AK-3b (SAT-D436 TK6): the receipt shares of the order's finalised supplier invoices, read for the order READ only
     /// (<see cref="IPurchasingStore.ReadOrderInvoiceSharesAsync"/>). Null = not read (every command response): the realization is
@@ -256,11 +260,11 @@ public interface IPurchasingStore
     Task<StoredPurchaseRequest?> FindRequestAsync(Guid requestId, CancellationToken cancellationToken = default);
 
     /// <summary>AG-010: the company's order shares bound to the request's lines (a line without one is absent). A store that cannot measure them refuses, never answers "none".</summary>
-    Task<IReadOnlyList<StoredRequestLineSourcing>> ListRequestSourcingAsync(Guid requestId, CancellationToken cancellationToken = default) =>
+    Task<IReadOnlyList<StoredRequestLineSourcing>> ListRequestSourcingAsync(Guid requestId, RecordVisibilityV1 visibility, CancellationToken cancellationToken = default) =>
         Task.FromException<IReadOnlyList<StoredRequestLineSourcing>>(new PurchasingServiceException(503, "service_unavailable"));
 
     /// <summary>The company's requests, newest first, by opaque company-bound cursor; <paramref name="status"/> narrows to one status.</summary>
-    Task<PurchasingRequestPage> ListRequestsAsync(int pageSize, string? cursor, PurchaseRequestStatus? status = null,
+    Task<PurchasingRequestPage> ListRequestsAsync(int pageSize, string? cursor, RecordVisibilityV1 visibility, PurchaseRequestStatus? status = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>Stores a new order the caller built (Draft, ≥1 general line, no acceptance), or answers the same attempt again. Draft orders reserve nothing (ASSUMPTION-PUR4-2).</summary>
@@ -344,7 +348,7 @@ public interface IPurchasingStore
         CancellationToken cancellationToken = default);
 
     /// <summary>The company's orders, newest first, by opaque company-bound cursor; status and supplier are optional exact filters.</summary>
-    Task<PurchasingOrderPage> ListOrdersAsync(int pageSize, string? cursor, PurchaseOrderStatus? status = null, Guid? supplierPartyId = null,
+    Task<PurchasingOrderPage> ListOrdersAsync(int pageSize, string? cursor, RecordVisibilityV1 visibility, PurchaseOrderStatus? status = null, Guid? supplierPartyId = null,
         CancellationToken cancellationToken = default);
 
     Task<PurchasingReplay?> FindReplayAsync(PurchasingWriteEnvelope envelope, string requestHash, string commandName,

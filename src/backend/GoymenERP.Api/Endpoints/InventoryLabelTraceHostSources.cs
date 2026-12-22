@@ -1,4 +1,5 @@
 using GoymenERP.BuildingBlocks.Multitenancy;
+using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Inventory.Application;
 using GoymenERP.Modules.Logistics.Application.Contracts;
 using GoymenERP.Modules.Manufacturing.Application;
@@ -176,7 +177,7 @@ public sealed class InventoryLabelTracePartyHostSource(
         string? supplierLabelNumber = null;
         if (!string.IsNullOrWhiteSpace(source.LabelCode))
         {
-            var matches = await receiptLabels.SearchLabelsAsync(source.LabelCode, ReceiptLabelLookupSize, cancellationToken)
+            var matches = await receiptLabels.SearchLabelsAsync(source.LabelCode, ReceiptLabelLookupSize, RecordVisibilityV1.All, cancellationToken)
                 ?? throw new InvalidOperationException("Satın alma sahibinin etiket cevabı yok.");
             var numbers = matches
                 .Where(match => match is not null && match.LabelId == source.LabelId)
@@ -199,7 +200,8 @@ public sealed class InventoryLabelTracePartyHostSource(
 /// <summary>
 /// STK-S33 (KLN-D41): the host adapter from the receipt owner's label search (our code or the supplier's original number, prefix)
 /// to <see cref="IInventoryLabelTraceSupplierSearchSourceV1"/>. The trace keeps only labels Inventory itself knows in the same
-/// company. Fail-closed: another company or a null answer throws (Unavailable); cancellation is rethrown.
+/// company. Fail-closed: another company or a null answer throws (Unavailable); cancellation is rethrown. AG-006: the trace is
+/// Inventory's own record read under Inventory's permission; no purchase order is shown, so the owner separation does not narrow it.
 /// </summary>
 public sealed class InventoryLabelTraceSupplierSearchHostSource(
     IPurchaseGoodsReceiptBatchStore receiptLabels,
@@ -217,7 +219,7 @@ public sealed class InventoryLabelTraceSupplierSearchHostSource(
             throw new InvalidOperationException("Tedarikçi etiket araması geçersiz.");
         }
 
-        var matches = await receiptLabels.SearchLabelsAsync(text, take, cancellationToken)
+        var matches = await receiptLabels.SearchLabelsAsync(text, take, RecordVisibilityV1.All, cancellationToken)
             ?? throw new InvalidOperationException("Satın alma sahibinin etiket cevabı yok.");
         var items = matches
             .Select(match => match is null

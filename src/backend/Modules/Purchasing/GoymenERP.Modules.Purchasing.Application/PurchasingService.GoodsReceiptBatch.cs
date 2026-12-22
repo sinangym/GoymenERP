@@ -27,6 +27,7 @@ public sealed partial class PurchasingService
         cancellationToken.ThrowIfCancellationRequested();
         var permission = bindings.GoodsReceiptPermission;
         var scope = await RequireAsync(permission, cancellationToken);
+        await RequireVisibleOrderAsync(scope, permission, orderId, cancellationToken);
         if (orderId == Guid.Empty || lineId == Guid.Empty) throw new PurchasingServiceException(404, "not_found");
         try { PurchaseGoodsReceiptBatchJsonV1.ValidateSubmit(request); }
         catch (JsonException) { throw new PurchasingServiceException(400, "validation_failed"); }
@@ -186,6 +187,7 @@ public sealed partial class PurchasingService
     {
         var permission = bindings.ReadPermission;
         var scope = await RequireAsync(permission, cancellationToken);
+        await RequireVisibleOrderAsync(scope, permission, orderId, cancellationToken);
         if (orderId == Guid.Empty || batchId == Guid.Empty) throw new PurchasingServiceException(404, "not_found");
         var batches = batchStore ?? throw BatchUnavailable();
         var stored = await GuardedAsync(scope, permission, () => batches.FindAsync(orderId, batchId, cancellationToken), cancellationToken)
@@ -198,6 +200,7 @@ public sealed partial class PurchasingService
     {
         var permission = bindings.ReadPermission;
         var scope = await RequireAsync(permission, cancellationToken);
+        await RequireVisibleOrderAsync(scope, permission, orderId, cancellationToken);
         if (limit is < 1 or > MaximumPageSize) throw new PurchasingServiceException(400, "validation_failed");
         if (orderId == Guid.Empty) throw new PurchasingServiceException(404, "not_found");
         var batches = batchStore ?? throw BatchUnavailable();
@@ -250,7 +253,8 @@ public sealed partial class PurchasingService
         }
 
         var batches = batchStore ?? throw BatchUnavailable();
-        var rows = await GuardedAsync(scope, permission, () => batches.SearchLabelsAsync(trimmed, limit + 1, cancellationToken), cancellationToken);
+        var rows = await GuardedAsync(scope, permission, () => VisibleListAsync(scope,
+            visibility => batches.SearchLabelsAsync(trimmed, limit + 1, visibility, cancellationToken), cancellationToken), cancellationToken);
         return new(rows.Take(limit).ToArray(), rows.Count > limit);
     }
 
@@ -268,6 +272,7 @@ public sealed partial class PurchasingService
         var permission = kind == PurchaseGoodsReceiptBatchDecisionKind.Overdelivery
             ? bindings.GoodsReceiptOverdeliveryApprovePermission : bindings.GoodsReceiptVarianceApprovePermission;
         var scope = await RequireAsync(permission, cancellationToken);
+        await RequireVisibleOrderAsync(scope, permission, orderId, cancellationToken);
         if (orderId == Guid.Empty || batchId == Guid.Empty) throw new PurchasingServiceException(404, "not_found");
         try { PurchaseGoodsReceiptBatchJsonV1.ValidateDecision(request); }
         catch (JsonException) { throw new PurchasingServiceException(400, "validation_failed"); }

@@ -33,6 +33,7 @@ public sealed partial class PurchasingService : IPurchasingSupplierRevisionServi
         ArgumentNullException.ThrowIfNull(metadata);
         var permission = bindings.RevisePermission;
         var scope = await RequireAsync(permission, token);
+        await RequireVisibleOrderAsync(scope, permission, orderId, token);
         _ = await DiscloseAsync(scope, token);
         var expected = ParseVersion(version);
         var envelope = Envelope(scope, metadata, permission!);
@@ -126,6 +127,7 @@ public sealed partial class PurchasingService : IPurchasingSupplierRevisionServi
     public async Task<PurchaseSupplierRevisionHistoryView> GetSupplierRevisionsAsync(Guid orderId, CancellationToken cancellationToken = default)
     {
         var scope = await RequireAsync(bindings.ReadPermission, cancellationToken);
+        await RequireVisibleOrderAsync(scope, bindings.ReadPermission, orderId, cancellationToken);
         var stored = await GuardedAsync(scope, bindings.ReadPermission, () => store.FindOrderAsync(orderId, cancellationToken), cancellationToken)
             ?? throw new PurchasingServiceException(404, "not_found");
         return new(scope.CompanyId, stored.Order.Id, stored.Order.Version.ToString(CultureInfo.InvariantCulture), stored.Order.SupplierRevision,

@@ -44,6 +44,7 @@ public sealed partial class PurchasingService
         var releasing = seen is not null;
         var releasePermission = releasing ? bindings.FutureAllocationReleasePermission : null;
         var scope = await RequireAsync(permission, cancellationToken);
+        await RequireVisibleOrderAsync(scope, permission, orderId, cancellationToken);
         if (releasing)
         {
             await RequireStillAsync(scope, releasePermission, cancellationToken);
@@ -148,6 +149,7 @@ public sealed partial class PurchasingService
         cancellationToken.ThrowIfCancellationRequested();
         var permission = bindings.OrderCancelPermission;
         var scope = await RequireAsync(permission, cancellationToken);
+        await RequireVisibleOrderAsync(scope, permission, orderId, cancellationToken);
         if (orderId == Guid.Empty)
         {
             throw new PurchasingServiceException(404, "not_found");

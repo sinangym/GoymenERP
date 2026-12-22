@@ -17,6 +17,7 @@ public sealed partial class PurchasingService : IPurchaseMixedOrderMembershipSer
         // Same native Draft edit authority as SetOrderLineSchedule / supplier revision. No Read/Create/Approve co-grant.
         var permission = bindings.RevisePermission;
         var scope = await RequireAsync(permission, cancellationToken);
+        await RequireVisibleOrderAsync(scope, permission, orderId, cancellationToken);
         var envelope = Envelope(scope, metadata, permission!);
         var hash = PurchasingRequestHash.Compute(PurchaseMixedOrderMembershipV1.Command, orderId, request);
         PurchaseMixedOrderMembershipAnswerV1 result;

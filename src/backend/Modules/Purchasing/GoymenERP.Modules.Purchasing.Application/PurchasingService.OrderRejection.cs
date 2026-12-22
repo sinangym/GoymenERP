@@ -46,6 +46,7 @@ public sealed partial class PurchasingService
         ArgumentNullException.ThrowIfNull(metadata);
         cancellationToken.ThrowIfCancellationRequested();
         var scope = await RequireAsync(permission, cancellationToken);
+        await RequireVisibleOrderAsync(scope, permission, orderId, cancellationToken);
         var disclosure = await DiscloseAsync(scope, cancellationToken);
         var expectedVersion = ParseVersion(expectedVersionText);
         var requestHash = PurchasingRequestHash.Compute(commandName, orderId, wire);

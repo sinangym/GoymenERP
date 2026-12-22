@@ -269,12 +269,12 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
         return row is null ? null : (await RestoreRequestsAsync([row], cancellationToken)).Single();
     }
 
-    public async Task<PurchasingRequestPage> ListRequestsAsync(int pageSize, string? cursor, PurchaseRequestStatus? status = null,
+    public async Task<PurchasingRequestPage> ListRequestsAsync(int pageSize, string? cursor, RecordVisibilityV1 visibility, PurchaseRequestStatus? status = null,
         CancellationToken cancellationToken = default)
     {
         var companyId = RequireResolvedCompany();
         RequirePageSize(pageSize);
-        var query = dbContext.Requests.AsNoTracking();
+        var query = dbContext.Requests.AsNoTracking().VisibleTo(visibility);
         if (status is { } wanted)
         {
             if (!Enum.IsDefined(wanted))
@@ -1184,12 +1184,12 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
         })];
     }
 
-    public async Task<PurchasingOrderPage> ListOrdersAsync(int pageSize, string? cursor, PurchaseOrderStatus? status = null, Guid? supplierPartyId = null,
+    public async Task<PurchasingOrderPage> ListOrdersAsync(int pageSize, string? cursor, RecordVisibilityV1 visibility, PurchaseOrderStatus? status = null, Guid? supplierPartyId = null,
         CancellationToken cancellationToken = default)
     {
         var companyId = RequireResolvedCompany();
         RequirePageSize(pageSize);
-        var query = dbContext.Orders.AsNoTracking();
+        var query = dbContext.Orders.AsNoTracking().VisibleTo(visibility);
         if (status is { } wanted)
         {
             if (!Enum.IsDefined(wanted))
@@ -1425,7 +1425,7 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
                 membership.Members.Where(item => item.OrderId == row.Id).ToArray(),
                 membership.Prepared.Where(item => membership.Members.Any(m => m.OrderId == row.Id && m.ServiceOrderId == item.OrderId
                     && m.PreparedVersion == item.Version && m.CompanyId == item.CompanyId)).ToArray(), mixedReceipts.GetValueOrDefault(row.Id), mixedHistories.GetValueOrDefault(row.Id)), row.CompanyAccountId, row.EffectiveOn,
-                VersionsOf(own)) { DocumentNumber = row.DocumentNumber };
+                VersionsOf(own)) { DocumentNumber = row.DocumentNumber, CreatedBy = row.CreatedBy };
         })];
     }
 

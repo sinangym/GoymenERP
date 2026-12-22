@@ -1,3 +1,4 @@
+using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.Quantities;
 using GoymenERP.Modules.Purchasing.Application.Contracts;
@@ -84,7 +85,7 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
             var rebuilt = (await a.Store.FindOrderAsync(orderId))!.Order;
             Assert.Equal((PurchaseOrderStatus.Cancelled, 5L, run.Actor, 60m, 0m), (rebuilt.Status, rebuilt.Version, rebuilt.Cancellation!.CancelledBy,
                 rebuilt.Lines[0].CancelledQuantity.Value, rebuilt.Lines[0].RemainingQuantity.Value));
-            Assert.Equal(orderId, Assert.Single((await a.Store.ListOrdersAsync(10, null, PurchaseOrderStatus.Cancelled)).Items).Order.Id);
+            Assert.Equal(orderId, Assert.Single((await a.Store.ListOrdersAsync(10, null, RecordVisibilityV1.All, PurchaseOrderStatus.Cancelled)).Items).Order.Id);
 
             // INV-006: the supply reference port answers no supply for the cancelled order ("Cancelled"), the other order keeps its own.
             var supply = new PurchaseSupplyReferencePort(a.Store);

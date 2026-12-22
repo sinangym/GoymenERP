@@ -1,9 +1,5 @@
-using System.Linq.Expressions;
 using System.Reflection;
-using GoymenERP.BuildingBlocks.Multitenancy;
-using GoymenERP.BuildingBlocks.Observability;
 using GoymenERP.BuildingBlocks.Search;
-using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.BuildingBlocks.Work;
 using GoymenERP.Modules.Sales.Application;
 using GoymenERP.Modules.Sales.Application.Contracts;
@@ -22,10 +18,10 @@ namespace GoymenERP.Api.IntegrationTests;
 /// </summary>
 public sealed partial class SalesReportSqlServerRelationalAcceptanceTests
 {
-    private const string AllRecords = ErpPermissions.OrganizationSitesRead;
-    private const string FirstRep = "0a1b2c3d-0000-4000-8000-000000000001";
-    private const string SecondRep = "0a1b2c3d-0000-4000-8000-000000000002";
-    private const string Manager = "0a1b2c3d-0000-4000-8000-000000000003";
+    private const string AllRecords = RecordVisibilityTestHost.AllRecords;
+    private const string FirstRep = RecordVisibilityTestHost.FirstRep;
+    private const string SecondRep = RecordVisibilityTestHost.SecondRep;
+    private const string Manager = RecordVisibilityTestHost.Manager;
 
     [SqlServerFact]
     public async Task Two_representatives_and_a_manager_in_two_companies_see_only_their_orders_requests_contracts_reports_and_approvals()
@@ -229,103 +225,21 @@ public sealed partial class SalesReportSqlServerRelationalAcceptanceTests
         _ => null,
     };
 
-    /// <summary>A plain, well-formed value of the type: "1" for texts (a version, a number), one item in a list, null when optional.</summary>
-    private static object? Sample(Type type, Run run, int depth)
-    {
-        if (type == typeof(SalesCommandMetadata)) return new SalesCommandMetadata("vis-" + Guid.NewGuid().ToString("N"), run.Correlation, null, T0);
-        if (type == typeof(string)) return "1";
-        if (type == typeof(Guid)) return Guid.NewGuid();
-        if (type == typeof(int)) return 1;
-        if (type == typeof(long)) return 1L;
-        if (type == typeof(bool)) return false;
-        if (type == typeof(DateOnly)) return Day;
-        if (type == typeof(CancellationToken)) return CancellationToken.None;
-        if (Nullable.GetUnderlyingType(type) is not null) return null;
-        if (typeof(Delegate).IsAssignableFrom(type))
-        {
-            var invoke = type.GetMethod("Invoke")!;
-            return invoke.ReturnType != typeof(Task) ? null : Expression.Lambda(type, Expression.Constant(Task.CompletedTask, typeof(Task)),
-                invoke.GetParameters().Select(x => Expression.Parameter(x.ParameterType))).Compile();
-        }
-
-        if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(IReadOnlyList<>))
-        {
-            var element = type.GetGenericArguments()[0];
-            var items = Array.CreateInstance(element, 1);
-            items.SetValue(Sample(element, run, depth + 1), 0);
-            return items;
-        }
-
-        if (type.IsValueType) return Activator.CreateInstance(type);
-        if (depth > 3 || type.IsAbstract) return null;
-        var constructor = type.GetConstructors().OrderByDescending(x => x.GetParameters().Length).First();
-        return constructor.Invoke([.. constructor.GetParameters().Select(x => Sample(x.ParameterType, run, depth + 1))]);
-    }
+    private static object? Sample(Type type, Run run, int depth) => RecordVisibilityTestHost.Sample(type, Day, known =>
+        known == typeof(SalesCommandMetadata) ? new SalesCommandMetadata("vis-" + Guid.NewGuid().ToString("N"), run.Correlation, null, T0) : null, depth);
 
     // ---- the person of a scope ------------------------------------------------------------------------------------------------------
 
     private static void BindPerson(IServiceCollection services)
     {
-        services.AddScoped<SyntheticPerson>();
-        Replace<ICurrentUser>();
-        Replace<IErpAuthorityRevalidationService>();
+        RecordVisibilityTestHost.BindPerson(services);
         services.AddSingleton(new SalesDraftServiceBindings(RecordsAllReadPermission: AllRecords));
-
-        // A scope without a synthetic person (a real HTTP request of the data set-up) keeps the host's own service.
-        void Replace<T>() where T : class
-        {
-            var own = services.Last(descriptor => descriptor.ServiceType == typeof(T));
-            services.AddScoped<T>(provider => provider.GetRequiredService<SyntheticPerson>() is { UserId: not null } person
-                ? (T)(object)person
-                : (T)(own.ImplementationFactory?.Invoke(provider)
-                    ?? ActivatorUtilities.CreateInstance(provider, own.ImplementationType!)));
-        }
     }
 
-    private static AsyncServiceScope Person(Run run, Guid company, string actor)
-    {
-        var scope = run.Factory.Services.CreateAsyncScope();
-        scope.ServiceProvider.GetRequiredService<ICompanyContext>().Set(company);
-        var person = scope.ServiceProvider.GetRequiredService<SyntheticPerson>();
-        (person.UserId, person.Company) = (actor, company);
-        scope.ServiceProvider.GetRequiredService<ICorrelationContext>().Set(run.Correlation, null, "Web", "127.0.0.1", "SENTETIK-agent");
-        return scope;
-    }
+    private static AsyncServiceScope Person(Run run, Guid company, string actor) =>
+        RecordVisibilityTestHost.Person(run.Factory.Services, company, actor, run.Correlation);
 
     private static SalesDraftService Service(AsyncServiceScope scope) => scope.ServiceProvider.GetRequiredService<SalesDraftService>();
 
-    /// <summary>Binds a service that holds the proposed name itself to the catalogued one.</summary>
-    private static T Bound<T>(T service) where T : notnull
-    {
-        for (var type = service.GetType(); type is not null; type = type.BaseType)
-        {
-            type.GetProperty("RecordsAllReadPermission", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
-                ?.SetValue(service, AllRecords);
-        }
-
-        return service;
-    }
-
-    /// <summary>Every name for everyone, company-wide; the "all records" name only for the manager.</summary>
-    private sealed class SyntheticPerson : ICurrentUser, IErpAuthorityRevalidationService
-    {
-        public Guid Company { get; set; }
-        public bool IsAuthenticated => UserId is not null;
-        public string? UserId { get; set; }
-        public IReadOnlySet<Guid> AllowedCompanyIds => new HashSet<Guid>([Company]);
-
-        public bool CanAccessCompany(Guid companyId) => companyId == Company;
-
-        public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken cancellationToken = default) =>
-            Task.FromResult(ScopeOf(permission));
-
-        public Task<AuthorityRevalidationBatch?> RevalidatePermissionScopesAsync(IReadOnlyCollection<string> permissions, Guid companyId,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult<AuthorityRevalidationBatch?>(new AuthorityRevalidationBatch(companyId, UserId!, new AuthorizationSnapshot("SENTETIK",
-                new HashSet<Guid>([companyId]), permissions.ToDictionary(x => x, ScopeOf))));
-
-        private PermissionScope ScopeOf(string permission) => permission == AllRecords && UserId != Manager
-            ? PermissionScope.Denied
-            : PermissionScope.Denied with { IsGranted = true, IsCompanyWide = true };
-    }
+    private static T Bound<T>(T service) where T : notnull => RecordVisibilityTestHost.Bound(service);
 }

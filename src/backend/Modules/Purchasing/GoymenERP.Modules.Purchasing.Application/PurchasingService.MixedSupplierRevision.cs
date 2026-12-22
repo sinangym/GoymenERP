@@ -18,6 +18,7 @@ public sealed partial class PurchasingService
             throw new PurchasingServiceException(503, "service_unavailable");
         var permission = bindings.RevisePermission;
         var scope = await RequireAsync(permission, token); await Fence(token);
+        await RequireVisibleOrderAsync(scope, permission, orderId, token);
         var envelope = Envelope(scope, metadata, permission!);
         var hash = PurchasingRequestHash.Compute(PurchasingCommands.OrderSupplierReviseV1, orderId, request);
         var seen = request.SeenAllocations is null ? null : Seen(request.SeenAllocations);

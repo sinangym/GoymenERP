@@ -584,20 +584,30 @@ A: `Sees(belge.CreatedBy, sipariş.CreatedBy, sipariş.SalesOwnerUserId)`. B: `S
 | `LogisticsCustomerReturnService.cs` 92, 103 · `LogisticsOperationsWorkService.cs` | iade ve operasyon işleri | aynı port |
 | `GoymenERP.Api/WorkRuntime/WorkCollaborationHostV1.cs` 53–173 | kayıt yorumları | modülün detay servisinden geçer; o servis bağlanınca kapanır, ayrı kural yazma |
 
-### Satın alma (G) — sahip: sipariş `CreatedBy` veya `CurrentPreparedBy`; talep `CreatedBy`
+### Satın alma — sipariş, talep, mal kabul, tedarikçi teyidi, onay kutusu (BAĞLANDI)
 
-| Dosya | Yöntem | Çağrı |
-|---|---|---|
-| `PurchasingStore.cs` 1185 · `PurchasingService.cs` 509 | `ListOrdersAsync` / `GetOrderListAsync` | zorunlu `RecordVisibilityV1` |
-| `PurchasingService.cs` 482 | `GetOrderDetailAsync` | `FindOrderAsync` sonrası `Sees`, yoksa 404 |
-| `PurchasingService.cs` 219, 241 | talep detayı ve listesi | `CreatedBy` |
-| `PurchasingService.cs` 586 | `ReadSourceRequestAsync` | başkasının talebinden sipariş açmada `Sees` |
-| `PurchasingService.cs` 765 | `FindReplayAsync` kullananlar | tekrar cevabında kontrol |
-| `.Totals.cs` 31 · `.OrderExchangeRate.cs` 119 · `.OrderCancellation.cs` 146 · `.LineScheduleHistory.cs` 15 · `.SupplierRevision.cs` 126 · `.AllocationLink.cs` 24 · `.MixedOrderPreview.cs` 10 · `.MixedServicePricePreview.cs` 10 | sipariş alt okumaları | ortak "yükle ve kontrol et" yöntemi |
-| `.GoodsReceipt.cs` 135, 157, 210 · `.GoodsReceiptBatch.cs` 181, 193, 237 · `.GoodsReceiptComparison.cs` 9 | mal kabul; 237 etiket araması liste gibidir | sipariş sahibi |
-| `.SupplierReturn.cs` 200, 211 · `.SupplierReturnCostSources.cs` 7 · `.SupplierReturnLineage.cs` 54 | tedarikçi iadesi | sipariş sahibi |
-| `PurchasingOrderReadServiceV1.cs` 21, 50 | yapay zekâ/okuma servisi | yukarıdakileri sarar; ayrı kural yazma |
-| `PurchaseIncomingInvoiceWorkflow.cs`, `PurchaseServiceOrderServiceV1.cs`, `PurchaseAdditionalCostServiceV1.cs` | gelen fatura, hizmet, ek maliyet | Q-14 ile aynı A/B |
-| `WorkInbox/*` | satın alma onay kutusu | sorguya süzgeç, sayıdan önce |
+Sahip: sipariş `CreatedBy` veya `CurrentPreparedBy` (tedarikçi değişikliğini yapan); talep `CreatedBy`; mal kabul partisi, etiket ve tedarikçi
+teyidi siparişinin sahibiyle görünür. Ad `purchasing.records.all.read`; kataloğa girene kadar davranış değişmez.
+
+| Yer | Nasıl |
+|---|---|
+| `PurchasingService.RecordVisibility.cs` | bir siparişi veya talebi adıyla isteyen her işlemin başındaki kapı; anahtar tekrarından, sürümden ve durumdan önce; gizli kayıt = olmayan kayıt (404) |
+| `ListOrdersAsync`, `ListRequestsAsync`, `SearchLabelsAsync`, `ListRequestSourcingAsync` | zorunlu `RecordVisibilityV1`; süzgeç SQL'de, sayfadan önce; kapsam okuma sırasında değişirse 403 |
+| Talepten sipariş açma | başkasının talebi, olmayan taleple aynı cevap (409 `invalid_reference`) |
+| Talebin siparişleri | sipariş edilen ve taslak miktar şirketin toplamıdır; yalnız okuyanın kendi siparişleri adıyla listelenir (Q-14'ün dar varsayılanı) |
+| `PurchaseSupplierConfirmationServiceV1` | önizleme, kayıt ve listede aynı kapı |
+| `PurchasingWorkInboxFence` + sipariş, talep, mal kabul partisi kaynakları | liste, "daha var" ve karar okuması |
+
+Bilerek süzülmeyen: başka modüllerin sistem okumaları (açık satır, gelecek tedarik, maliyet) ve Stok'un etiket izi (`InventoryLabelTraceHostSources`:
+Stok izniyle Stok kaydı okunur, sipariş gösterilmez).
+
+Bağlanmayan:
+
+| Dosya | Neden |
+|---|---|
+| `.SupplierReturn*.cs` ve `PurchaseSupplierReturnCostExceptionWorkInboxSourceV1` | AG-080 aynı dosyalarda; en son yazılacak |
+| `PurchaseIncomingInvoiceWorkflow.cs`, `PurchaseServiceOrderServiceV1.cs`, `PurchaseAdditionalCostServiceV1.cs` ve bunların onay kutusu kaynakları | Q-14 cevabı |
+
+Ad kataloğa girince 8 birim testinin "hangi izin ölçüldü" listesi güncellenmeli (onay kutusu kaynakları 7, karma fiyat 1); davranış farkı görülmedi.
 
 Satır numaraları taban `7040b66c` + `ec0c82a8` içindir. Liste kod aramasıyla çıkarıldı; her satır çalıştırılarak doğrulanmadı.

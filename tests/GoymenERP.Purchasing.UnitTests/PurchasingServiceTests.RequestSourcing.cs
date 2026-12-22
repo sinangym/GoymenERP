@@ -1,3 +1,4 @@
+using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Purchasing.Application;
 using GoymenERP.Modules.Purchasing.Application.Contracts;
 using GoymenERP.Modules.Purchasing.Domain.Orders;
@@ -60,7 +61,7 @@ public sealed partial class PurchasingServiceTests
         /// <summary>Null: this store cannot measure the shares.</summary>
         public IReadOnlyList<StoredRequestLineSourcing>? Sourcing { get; set; }
 
-        public Task<IReadOnlyList<StoredRequestLineSourcing>> ListRequestSourcingAsync(Guid requestId, CancellationToken cancellationToken = default) =>
+        public Task<IReadOnlyList<StoredRequestLineSourcing>> ListRequestSourcingAsync(Guid requestId, RecordVisibilityV1 visibility, CancellationToken cancellationToken = default) =>
             Sourcing is { } answer
                 ? Task.FromResult(answer)
                 : Task.FromException<IReadOnlyList<StoredRequestLineSourcing>>(new PurchasingServiceException(503, "service_unavailable"));

@@ -10,6 +10,7 @@ public sealed partial class PurchasingService : IPurchaseRequestSourcingServiceV
     {
         cancellationToken.ThrowIfCancellationRequested();
         var scope = await RequireAsync(bindings.ReadPermission, cancellationToken);
+        await RequireVisibleRequestAsync(scope, bindings.ReadPermission, requestId, cancellationToken);
         if (requestId == Guid.Empty)
         {
             throw new PurchasingServiceException(404, "not_found");
@@ -21,7 +22,8 @@ public sealed partial class PurchasingService : IPurchaseRequestSourcingServiceV
         {
             stored = await GuardedAsync(scope, bindings.ReadPermission, () => store.FindRequestAsync(requestId, cancellationToken), cancellationToken)
                 ?? throw new PurchasingServiceException(404, "not_found");
-            sourcing = await GuardedAsync(scope, bindings.ReadPermission, () => store.ListRequestSourcingAsync(requestId, cancellationToken), cancellationToken);
+            sourcing = await GuardedAsync(scope, bindings.ReadPermission, () => VisibleListAsync(scope,
+                visibility => store.ListRequestSourcingAsync(requestId, visibility, cancellationToken), cancellationToken), cancellationToken);
         }
         catch (PurchasingStoreException exception)
         {

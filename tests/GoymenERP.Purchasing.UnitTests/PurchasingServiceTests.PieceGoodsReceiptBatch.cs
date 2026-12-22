@@ -1,3 +1,4 @@
+using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Purchasing.Application.Contracts;
 using GoymenERP.Modules.Purchasing.Domain.GoodsReceipts;
 
@@ -219,7 +220,7 @@ public sealed partial class PurchasingServiceTests
 
         public Task<long> NextGeneratedNumberAsync(CancellationToken cancellationToken = default) => Task.FromResult(1L);
 
-        public Task<IReadOnlyList<PurchaseGoodsReceiptLabelMatchV1>> SearchLabelsAsync(string text, int take, CancellationToken cancellationToken = default) =>
+        public Task<IReadOnlyList<PurchaseGoodsReceiptLabelMatchV1>> SearchLabelsAsync(string text, int take, RecordVisibilityV1 visibility, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<PurchaseGoodsReceiptLabelMatchV1>>([]);
 
         public Task<StoredPurchaseGoodsReceiptBatch> SaveNewAsync(PurchaseGoodsReceiptBatchDraft draft, PurchasingWriteEnvelope envelope, string requestHash,

@@ -12,6 +12,7 @@ public sealed partial class PurchasingService : IPurchaseMixedOrderApprovalPrevi
     {
         cancellationToken.ThrowIfCancellationRequested();
         var scope = await RequireAsync(bindings.ApprovePermission, cancellationToken);
+        await RequireVisibleOrderAsync(scope, bindings.ApprovePermission, orderId, cancellationToken);
         var version = ParseVersion(expectedVersion);
         var servicePreparation = serviceApprovalPreparation;
         if (store is not IPurchaseMixedOrderApprovalPreviewStoreV1 reader || servicePreparation is null)

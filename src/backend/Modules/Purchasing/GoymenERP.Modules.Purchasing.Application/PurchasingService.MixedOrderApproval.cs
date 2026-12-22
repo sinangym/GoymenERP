@@ -18,6 +18,7 @@ public sealed partial class PurchasingService
         var clean = mixed.MixedApprovalEntryIsClean;
         if (!clean) throw new PurchasingServiceException(503, "service_unavailable");
         var scope = await RequireAsync(bindings.ApprovePermission, token); token.ThrowIfCancellationRequested();
+        await RequireVisibleOrderAsync(scope, bindings.ApprovePermission, orderId, token);
         var envelope = Envelope(scope, metadata, bindings.ApprovePermission!);
         var hash = PurchasingRequestHash.Compute(PurchasingCommands.OrderApproveV1, orderId, request);
         PurchaseMixedOrderApprovalStoreAnswerV1 answer;

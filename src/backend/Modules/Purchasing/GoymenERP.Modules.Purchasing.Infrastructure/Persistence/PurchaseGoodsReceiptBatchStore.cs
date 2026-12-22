@@ -1,5 +1,6 @@
 using System.Text.Json;
 using GoymenERP.BuildingBlocks.Multitenancy;
+using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Audit.Application.Contracts;
 using GoymenERP.Modules.Purchasing.Application;
 using GoymenERP.Modules.Purchasing.Application.Contracts;
@@ -195,18 +196,22 @@ public sealed class PurchaseGoodsReceiptBatchStore(PurchasingDbContext dbContext
         return largest is { } value ? checked(value + 1) : 1;
     }
 
-    public async Task<IReadOnlyList<PurchaseGoodsReceiptLabelMatchV1>> SearchLabelsAsync(string text, int take, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<PurchaseGoodsReceiptLabelMatchV1>> SearchLabelsAsync(string text, int take, RecordVisibilityV1 visibility,
+        CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
         RequireTake(take);
         RequireResolvedCompany();
         var trimmed = text.Trim();
+        // AG-006: a label is seen with its order, before the page is taken.
+        var orders = dbContext.Orders.AsNoTracking().VisibleTo(visibility);
         // KLN-D41: our code and the supplier's original number are both searchable; a prefix keeps the company index usable.
         var rows = await (
                 from label in dbContext.GoodsReceiptBatchLabels.AsNoTracking()
                 join batch in dbContext.GoodsReceiptBatches.AsNoTracking()
                     on new { label.CompanyId, label.BatchId } equals new { batch.CompanyId, batch.BatchId }
-                where label.LabelCode.StartsWith(trimmed) || (label.SupplierLabelNumber != null && label.SupplierLabelNumber.StartsWith(trimmed))
+                where orders.Any(order => order.CompanyId == batch.CompanyId && order.Id == batch.OrderId)
+                    && (label.LabelCode.StartsWith(trimmed) || (label.SupplierLabelNumber != null && label.SupplierLabelNumber.StartsWith(trimmed)))
                 orderby batch.OccurredAtUtc descending, label.BatchId descending, label.LineNo
                 select new
                 {

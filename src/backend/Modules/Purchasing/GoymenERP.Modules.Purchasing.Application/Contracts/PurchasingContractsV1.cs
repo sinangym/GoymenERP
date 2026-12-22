@@ -972,7 +972,13 @@ public sealed record PurchasingServiceBindings(
     string? GoodsReceiptVarianceApprovePermission = PurchasingPermissionManifestV1.GoodsReceiptsApproveVariance,
     string? FutureAllocationReleasePermission = PurchasingPermissionManifestV1.FutureAllocationRelease,
     string? SupplierReturnPermission = PurchasingPermissionManifestV1.SupplierReturnsRecord,
-    string? GoodsReceiptOverdeliveryApprovePermission = PurchasingPermissionManifestV1.GoodsReceiptsApproveOverdelivery);
+    string? GoodsReceiptOverdeliveryApprovePermission = PurchasingPermissionManifestV1.GoodsReceiptsApproveOverdelivery,
+    // AG-006 / ROL-D60: the "all purchasing records" name. A reader without it sees only the records they own. Proposed, not yet
+    // catalogued: until ErpPermissions knows it the separation is not in force (RecordVisibilityV1.NotActivated).
+    string? RecordsAllReadPermission = PurchasingServiceBindings.ProposedRecordsAllRead)
+{
+    public const string ProposedRecordsAllRead = "purchasing.records.all.read";
+}
 
 /// <summary>Constructed by the server, never bound from the request body.</summary>
 public sealed record PurchasingCommandMetadata(string IdempotencyKey, string CorrelationId, string? CausationId, DateTimeOffset RequestedAtUtc);

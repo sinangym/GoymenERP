@@ -1,3 +1,4 @@
+using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Purchasing.Application.Contracts;
 using GoymenERP.Modules.Purchasing.Domain.Orders;
 using GoymenERP.Modules.Purchasing.Domain.Requests;
@@ -20,7 +21,7 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
             (requestId, lineId) = (request.Id, request.Lines[0].Id);
             await a.Store.MutateRequestAsync(run.Envelope("k-submit"), Hash("submit"), PurchasingCommands.RequestSubmitV1, requestId, (r, _, now) => r.Submit(2, run.Actor, now), Submitted);
             await ApproveRequestAsync(run, a, requestId, 3);
-            Assert.Empty(await a.Store.ListRequestSourcingAsync(requestId));
+            Assert.Empty(await a.Store.ListRequestSourcingAsync(requestId, RecordVisibilityV1.All));
             first = await StoreAsync(a, "first", 600m);
             over = await StoreAsync(a, "over", 401m);
             exact = await StoreAsync(a, "exact", 400m);
@@ -52,7 +53,7 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
 
         await using (StoreScope b = run.Store(CompanyB))
         {
-            Assert.Empty(await b.Store.ListRequestSourcingAsync(requestId));
+            Assert.Empty(await b.Store.ListRequestSourcingAsync(requestId, RecordVisibilityV1.All));
         }
 
         async Task<Guid> StoreAsync(StoreScope scope, string key, decimal quantity)
@@ -71,7 +72,7 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
         async Task ExpectAsync(decimal ordered, decimal draft, params (Guid Id, PurchaseOrderStatus Status, decimal Quantity)[] orders)
         {
             await using StoreScope a = run.Store(CompanyA);
-            StoredRequestLineSourcing line = Assert.Single(await a.Store.ListRequestSourcingAsync(requestId));
+            StoredRequestLineSourcing line = Assert.Single(await a.Store.ListRequestSourcingAsync(requestId, RecordVisibilityV1.All));
             Assert.Equal((lineId, ordered, draft), (line.RequestLineId, line.Ordered, line.Draft));
             Assert.Equal(orders.OrderBy(order => order.Id), line.Orders.Select(order => (order.OrderId, order.Status, order.Quantity)).OrderBy(order => order.OrderId));
         }

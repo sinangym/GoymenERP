@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Purchasing.Domain.GoodsReceipts;
 
 namespace GoymenERP.Modules.Purchasing.Application.Contracts;
@@ -336,7 +337,7 @@ public interface IPurchaseGoodsReceiptBatchStore
     /// <summary>The next generated-code number of the company (the largest one used + 1, released ones included).</summary>
     Task<long> NextGeneratedNumberAsync(CancellationToken cancellationToken = default);
 
-    Task<IReadOnlyList<PurchaseGoodsReceiptLabelMatchV1>> SearchLabelsAsync(string text, int take, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<PurchaseGoodsReceiptLabelMatchV1>> SearchLabelsAsync(string text, int take, RecordVisibilityV1 visibility, CancellationToken cancellationToken = default);
 
     Task<StoredPurchaseGoodsReceiptBatch> SaveNewAsync(PurchaseGoodsReceiptBatchDraft draft, PurchasingWriteEnvelope envelope, string requestHash, string commandName,
         CancellationToken cancellationToken = default);

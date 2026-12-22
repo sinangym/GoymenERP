@@ -1,3 +1,4 @@
+using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.BuildingBlocks.Work;
 using GoymenERP.Modules.Purchasing.Application.Contracts;
 using GoymenERP.Modules.Purchasing.Domain.GoodsReceipts;
@@ -62,7 +63,9 @@ internal sealed class PurchaseGoodsReceiptBatchWorkInboxSourceV1(
         ArgumentNullException.ThrowIfNull(context);
         cancellationToken.ThrowIfCancellationRequested();
         if (itemId == Guid.Empty || await fence.CheckAsync(context, ApproverPermission, cancellationToken) is not null) return null;
-        var row = await dbContext.GoodsReceiptBatches.AsNoTracking().SingleOrDefaultAsync(
+        if (await fence.RecordVisibilityAsync(context, cancellationToken) is not { } visibility)
+            throw new InvalidOperationException("Kayıt görünürlüğü ölçülemedi.");
+        var row = await VisibleBatches(visibility).SingleOrDefaultAsync(
             candidate => candidate.CompanyId == context.CompanyId && candidate.BatchId == itemId, cancellationToken);
         if (await fence.CheckAsync(context, ApproverPermission, cancellationToken) is not null || row is null) return null;
         var orders = await dbContext.Orders.AsNoTracking().Where(candidate => candidate.CompanyId == context.CompanyId && candidate.Id == row.OrderId)
@@ -109,6 +112,11 @@ internal sealed class PurchaseGoodsReceiptBatchWorkInboxSourceV1(
             return refused;
         }
 
+        if (await fence.RecordVisibilityAsync(context, cancellationToken) is not { } visibility)
+        {
+            return WorkInboxSourceResultV1.Unavailable();
+        }
+
         List<PurchaseGoodsReceiptBatchRow> batches;
         Dictionary<Guid, string?> orderNumbers;
         ILookup<Guid, PurchaseGoodsReceiptBatchLabelRow> labels;
@@ -117,7 +125,7 @@ internal sealed class PurchaseGoodsReceiptBatchWorkInboxSourceV1(
             var pendingStatus = (int)PurchaseGoodsReceiptBatchStatus.PendingApproval;
             var (outside, notSet) = ((int)GoodsReceiptKgVarianceOutcome.OutsideTolerance, (int)GoodsReceiptKgVarianceOutcome.ToleranceNotSet);
             var approvalRequired = (int)GoodsReceiptOverdeliveryOutcome.ApprovalRequired;
-            batches = await dbContext.GoodsReceiptBatches.AsNoTracking()
+            batches = await VisibleBatches(visibility)
                 .Where(row => row.CompanyId == context.CompanyId && row.Status == pendingStatus && row.DecidedBy == null
                     && row.KilogramsPerUnit == null && (row.VarianceOutcome == outside || row.VarianceOutcome == notSet)
                     && (row.OverdeliveryOutcome == null || row.OverdeliveryOutcome != approvalRequired || row.OverdeliveryDecidedBy != null))
@@ -147,6 +155,12 @@ internal sealed class PurchaseGoodsReceiptBatchWorkInboxSourceV1(
             return afterRead;
         }
 
+        if (await fence.RecordVisibilityAsync(context, cancellationToken) != visibility)
+        {
+            // Read under a scope that changed meanwhile: never released.
+            return WorkInboxSourceResultV1.Unavailable();
+        }
+
         var items = new List<WorkInboxItemV1>(Math.Min(batches.Count, maxCount));
         foreach (var row in batches.Take(maxCount))
         {
@@ -159,6 +173,19 @@ internal sealed class PurchaseGoodsReceiptBatchWorkInboxSourceV1(
         }
 
         return WorkInboxSourceResultV1.Found(context.CompanyId, items, batches.Count > maxCount);
+    }
+
+    /// <summary>AG-006: a goods receipt batch is seen with its order.</summary>
+    private IQueryable<PurchaseGoodsReceiptBatchRow> VisibleBatches(RecordVisibilityV1 visibility)
+    {
+        var batches = dbContext.GoodsReceiptBatches.AsNoTracking();
+        if (PurchasingRecordVisibilityQueries.SeesAll(visibility))
+        {
+            return batches;
+        }
+
+        var orders = dbContext.Orders.AsNoTracking().VisibleTo(visibility);
+        return batches.Where(row => orders.Any(order => order.CompanyId == row.CompanyId && order.Id == row.OrderId));
     }
 
     private static bool TryItem(WorkInboxSourceContextV1 context, PurchaseGoodsReceiptBatchRow row,

@@ -50,6 +50,7 @@ public sealed partial class PurchasingService
         var permission = bindings.OrderClosePermission;
         var releasePermission = releasing ? bindings.FutureAllocationReleasePermission : null;
         var scope = await RequireAsync(permission, cancellationToken);
+        await RequireVisibleOrderAsync(scope, permission, orderId, cancellationToken);
         if (releasing)
         {
             await RequireStillAsync(scope, releasePermission, cancellationToken);

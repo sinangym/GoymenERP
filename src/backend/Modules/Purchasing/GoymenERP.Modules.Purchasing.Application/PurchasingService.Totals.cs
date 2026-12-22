@@ -32,6 +32,7 @@ public sealed partial class PurchasingService
     {
         cancellationToken.ThrowIfCancellationRequested();
         var scope = await RequireAsync(bindings.ReadPermission, cancellationToken);
+        await RequireVisibleOrderAsync(scope, bindings.ReadPermission, orderId, cancellationToken);
         var disclosure = await DiscloseAsync(scope, cancellationToken);
         if (orderId == Guid.Empty)
         {

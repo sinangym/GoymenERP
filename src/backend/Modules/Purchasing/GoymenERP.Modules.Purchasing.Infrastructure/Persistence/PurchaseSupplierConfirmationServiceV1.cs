@@ -21,12 +21,16 @@ public sealed class PurchaseSupplierConfirmationServiceV1(PurchasingDbContext db
     IPurchaseSupplierConfirmationProofV1 proof, IAuditEventCollector audit, IAuditTransactionWriterV1 auditWriter,
     TimeProvider clock) : IPurchaseSupplierConfirmationServiceV1
 {
+    /// <summary>AG-006: a confirmation is seen with its order; the composition root binds the same name as the order service.</summary>
+    internal string? RecordsAllReadPermission { get; init; } = PurchasingServiceBindings.ProposedRecordsAllRead;
+
     public async Task<PurchaseSupplierConfirmationWriteV1> RecordAsync(Guid orderId,
         RecordPurchaseSupplierConfirmationV1 request, PurchasingCommandMetadata metadata, CancellationToken token = default)
     {
         if (request is null) throw Fail(400);
         var scope = await Require(request.Draft is not null, token);
         Validate(orderId, request.ExpectedOrderVersion, request.Document);
+        await RequireVisibleOrder(scope, orderId, token);
         if (request.ConfirmationId == Guid.Empty || metadata is null || !Text(metadata.IdempotencyKey) || !Text(metadata.CorrelationId)) throw Fail(400);
         Clean();
         return await PurchaseUnorderedCommercialReviewServiceV1.ReleaseAfterTransactionAsync(
@@ -83,7 +87,8 @@ public sealed class PurchaseSupplierConfirmationServiceV1(PurchasingDbContext db
     public async Task<PurchaseSupplierConfirmationProofV1> PreviewAsync(Guid orderId, string expectedOrderVersion,
         PurchaseSupplierConfirmationDocumentV1 document, PurchaseSupplierConfirmationDraftV1? draft, CancellationToken token = default)
     {
-        var scope = await Require(draft is not null, token); Validate(orderId, expectedOrderVersion, document); Clean();
+        var scope = await Require(draft is not null, token); Validate(orderId, expectedOrderVersion, document);
+        await RequireVisibleOrder(scope, orderId, token); Clean();
         return await PurchaseUnorderedCommercialReviewServiceV1.ReleaseAfterTransactionAsync(async () =>
         {
             await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, token);
@@ -96,11 +101,23 @@ public sealed class PurchaseSupplierConfirmationServiceV1(PurchasingDbContext db
     {
         var scope = await Require(false, token);
         if (orderId == Guid.Empty || page is < 0 or > int.MaxValue / 20) throw Fail(400);
+        await RequireVisibleOrder(scope, orderId, token);
         Clean();
         var rows = await db.Set<PurchaseSupplierConfirmationRow>().AsNoTracking().Where(x => x.CompanyId == scope.Company && x.OrderId == orderId)
             .OrderBy(x => x.OrderVersion).ThenBy(x => x.Id).Skip(page * 20).Take(21).ToArrayAsync(token);
         var result = new PurchaseSupplierConfirmationPageV1(rows.Take(20).Select(Restore).ToArray(), rows.Length > 20);
         await Fence(scope, token); return result;
+    }
+    /// <summary>AG-006 / ROL-D60: a hidden order is answered like a missing one, before the key's stored answer is read.</summary>
+    private async Task RequireVisibleOrder(Scope scope, Guid orderId, CancellationToken token)
+    {
+        var visibility = await RecordVisibilityV1.MeasureAsync(authority, RecordsAllReadPermission, scope.Company, scope.Actor, token);
+        if (visibility.Kind != RecordVisibilityKindV1.All)
+        {
+            var seen = await db.Orders.AsNoTracking().VisibleTo(visibility).AnyAsync(x => x.CompanyId == scope.Company && x.Id == orderId, token);
+            await Fence(scope, token);
+            if (!seen) throw Fail(404);
+        }
     }
     private async Task<PurchaseOrderRow> Order(Scope scope, Guid orderId, string version, CancellationToken token)
     {

@@ -15,6 +15,7 @@ public sealed partial class PurchasingService
         ArgumentNullException.ThrowIfNull(metadata);
         var permission = bindings.GoodsReceiptPermission;
         var scope = await RequireAsync(permission, cancellationToken);
+        await RequireVisibleOrderAsync(scope, permission, orderId, cancellationToken);
         if (orderId == Guid.Empty || lineId == Guid.Empty) throw new PurchasingServiceException(404, "not_found");
         try { PurchaseGoodsReceiptJsonV1.Validate(request); }
         catch (JsonException) { throw new PurchasingServiceException(400, "validation_failed"); }
@@ -156,6 +157,7 @@ public sealed partial class PurchasingService
         CancellationToken cancellationToken = default)
     {
         var scope = await RequireAsync(bindings.GoodsReceiptPermission, cancellationToken);
+        await RequireVisibleOrderAsync(scope, bindings.GoodsReceiptPermission, orderId, cancellationToken);
         var (source, order) = await ReceiptSourceAsync(scope, bindings.GoodsReceiptPermission, orderId, lineId, cancellationToken);
         var reads = receiptReads ?? throw ReceiptUnavailable();
         var answer = await GuardedAsync(scope, bindings.GoodsReceiptPermission,
@@ -184,6 +186,7 @@ public sealed partial class PurchasingService
     {
         var permission = bindings.ReadPermission;
         var scope = await RequireAsync(permission, cancellationToken);
+        await RequireVisibleOrderAsync(scope, permission, orderId, cancellationToken);
         if (orderId == Guid.Empty || acceptanceId == Guid.Empty)
         {
             throw new PurchasingServiceException(404, "not_found");
@@ -236,6 +239,7 @@ public sealed partial class PurchasingService
         CancellationToken cancellationToken = default)
     {
         var scope = await RequireAsync(bindings.ReadPermission, cancellationToken);
+        await RequireVisibleOrderAsync(scope, bindings.ReadPermission, orderId, cancellationToken);
         if (limit is < 1 or > 100) throw new PurchasingServiceException(400, "validation_failed");
         var order = await GuardedAsync(scope, bindings.ReadPermission, () => store.FindOrderAsync(orderId, cancellationToken), cancellationToken)
             ?? throw new PurchasingServiceException(404, "not_found");

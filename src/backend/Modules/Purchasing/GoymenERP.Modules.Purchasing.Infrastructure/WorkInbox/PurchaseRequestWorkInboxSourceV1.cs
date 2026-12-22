@@ -43,7 +43,9 @@ internal sealed class PurchaseRequestWorkInboxSourceV1(
         ArgumentNullException.ThrowIfNull(context);
         cancellationToken.ThrowIfCancellationRequested();
         if (itemId == Guid.Empty || await fence.CheckAsync(context, ApproverPermission, cancellationToken) is not null) return null;
-        var row = await dbContext.Requests.AsNoTracking()
+        if (await fence.RecordVisibilityAsync(context, cancellationToken) is not { } visibility)
+            throw new InvalidOperationException("Kayıt görünürlüğü ölçülemedi.");
+        var row = await dbContext.Requests.AsNoTracking().VisibleTo(visibility)
             .SingleOrDefaultAsync(candidate => candidate.CompanyId == context.CompanyId && candidate.Id == itemId, cancellationToken);
         if (await fence.CheckAsync(context, ApproverPermission, cancellationToken) is not null || row is null) return null;
         if (row.Version < 1 || !Enum.IsDefined((PurchaseRequestStatus)row.Status) || !TryItem(context, row, out var item))
@@ -65,12 +67,17 @@ internal sealed class PurchaseRequestWorkInboxSourceV1(
             return refused;
         }
 
+        if (await fence.RecordVisibilityAsync(context, cancellationToken) is not { } visibility)
+        {
+            return WorkInboxSourceResultV1.Unavailable();
+        }
+
         List<PurchaseRequestRow> rows;
         int total;
         try
         {
             var submitted = (int)PurchaseRequestStatus.Submitted;
-            var pending = dbContext.Requests.AsNoTracking()
+            var pending = dbContext.Requests.AsNoTracking().VisibleTo(visibility)
                 .Where(row => row.CompanyId == context.CompanyId && row.Status == submitted);
             total = await pending.CountAsync(cancellationToken);
             rows = await pending.OrderBy(row => row.UpdatedAtUtc).ThenBy(row => row.Id)
@@ -86,6 +93,12 @@ internal sealed class PurchaseRequestWorkInboxSourceV1(
         if (await fence.CheckAsync(context, ApproverPermission, cancellationToken) is { } afterRead)
         {
             return afterRead;
+        }
+
+        if (await fence.RecordVisibilityAsync(context, cancellationToken) != visibility)
+        {
+            // Read under a scope that changed meanwhile: never released.
+            return WorkInboxSourceResultV1.Unavailable();
         }
 
         var items = new List<WorkInboxItemV1>(rows.Count);

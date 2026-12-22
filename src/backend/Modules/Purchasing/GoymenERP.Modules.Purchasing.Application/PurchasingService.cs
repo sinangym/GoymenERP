@@ -160,6 +160,7 @@ public sealed partial class PurchasingService(
         ArgumentNullException.ThrowIfNull(metadata);
         cancellationToken.ThrowIfCancellationRequested();
         var scope = await RequireAsync(bindings.CreatePermission, cancellationToken);
+        await RequireVisibleRequestAsync(scope, bindings.CreatePermission, requestId, cancellationToken);
         var expectedVersion = ParseVersion(request.ExpectedVersion);
         var requestHash = PurchasingRequestHash.Compute(PurchasingCommands.RequestSubmitV1, requestId, request);
         var envelope = Envelope(scope, metadata, bindings.CreatePermission!);
@@ -221,6 +222,7 @@ public sealed partial class PurchasingService(
     {
         cancellationToken.ThrowIfCancellationRequested();
         var scope = await RequireAsync(bindings.ReadPermission, cancellationToken);
+        await RequireVisibleRequestAsync(scope, bindings.ReadPermission, requestId, cancellationToken);
         if (requestId == Guid.Empty)
         {
             throw new PurchasingServiceException(404, "not_found");
@@ -249,8 +251,8 @@ public sealed partial class PurchasingService(
         PurchasingRequestPage page;
         try
         {
-            page = await GuardedAsync(scope, bindings.ReadPermission, () => store.ListRequestsAsync(pageSize, query.Cursor, status, cancellationToken),
-                cancellationToken);
+            page = await GuardedAsync(scope, bindings.ReadPermission, () => VisibleListAsync(scope,
+                visibility => store.ListRequestsAsync(pageSize, query.Cursor, visibility, status, cancellationToken), cancellationToken), cancellationToken);
         }
         catch (PurchasingStoreException exception)
         {
@@ -379,6 +381,7 @@ public sealed partial class PurchasingService(
         cancellationToken.ThrowIfCancellationRequested();
         if (request.MixedServices is not null) return await ApproveMixedOrderAsync(orderId, request, metadata, cancellationToken);
         var scope = await RequireAsync(bindings.ApprovePermission, cancellationToken);
+        await RequireVisibleOrderAsync(scope, bindings.ApprovePermission, orderId, cancellationToken);
         var disclosure = await DiscloseAsync(scope, cancellationToken);
         var expectedVersion = ParseVersion(request.ExpectedVersion);
         var requestHash = PurchasingRequestHash.Compute(PurchasingCommands.OrderApproveV1, orderId, request);
@@ -484,6 +487,7 @@ public sealed partial class PurchasingService(
     {
         cancellationToken.ThrowIfCancellationRequested();
         var scope = await RequireAsync(bindings.ReadPermission, cancellationToken);
+        await RequireVisibleOrderAsync(scope, bindings.ReadPermission, orderId, cancellationToken);
         var disclosure = await DiscloseAsync(scope, cancellationToken);
         if (orderId == Guid.Empty)
         {
@@ -524,8 +528,8 @@ public sealed partial class PurchasingService(
         try
         {
             page = await GuardedAsync(scope, bindings.ReadPermission,
-                () => store.ListOrdersAsync(pageSize, query.Cursor, status, query.SupplierPartyId, cancellationToken),
-                cancellationToken);
+                () => VisibleListAsync(scope, visibility => store.ListOrdersAsync(pageSize, query.Cursor, visibility, status, query.SupplierPartyId,
+                    cancellationToken), cancellationToken), cancellationToken);
         }
         catch (PurchasingStoreException exception)
         {
@@ -590,7 +594,7 @@ public sealed partial class PurchasingService(
         StoredPurchaseRequest? stored;
         try
         {
-            stored = await GuardedAsync(scope, bindings.CreatePermission, () => store.FindRequestAsync(sourceRequestId, cancellationToken), cancellationToken);
+            stored = await GuardedAsync(scope, bindings.CreatePermission, () => FindVisibleRequestAsync(scope, sourceRequestId, cancellationToken), cancellationToken);
         }
         catch (PurchasingStoreException exception)
         {

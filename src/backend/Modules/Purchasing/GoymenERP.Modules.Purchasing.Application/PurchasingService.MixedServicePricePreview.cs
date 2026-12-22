@@ -12,6 +12,7 @@ public sealed partial class PurchasingService : IPurchaseMixedServicePriceRevisi
     {
         token.ThrowIfCancellationRequested();
         var permission = bindings.RevisePermission; var scope = await RequireAsync(permission, token);
+        await RequireVisibleOrderAsync(scope, permission, id, token);
         var version = PurchaseMixedOrderMembershipV1.SelectedChildVersion(expectedVersion);
         if (store is not IPurchaseMixedServicePriceRevisionPreviewStoreV1 reader) throw new PurchasingServiceException(503, "service_unavailable");
         var result = await reader.ReadMixedServicePriceRevisionPreviewAsync(id, version, Fence, token)

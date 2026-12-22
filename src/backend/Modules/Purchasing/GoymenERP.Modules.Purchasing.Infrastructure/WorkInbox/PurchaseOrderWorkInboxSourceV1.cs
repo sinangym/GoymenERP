@@ -47,7 +47,9 @@ internal sealed class PurchaseOrderWorkInboxSourceV1(
     {
         ArgumentNullException.ThrowIfNull(context);
         if (itemId == Guid.Empty || await fence.CheckAsync(context, ApproverPermission, cancellationToken) is not null) return null;
-        var row = await dbContext.Orders.AsNoTracking().SingleOrDefaultAsync(
+        if (await fence.RecordVisibilityAsync(context, cancellationToken) is not { } visibility)
+            throw new InvalidOperationException("Kayıt görünürlüğü ölçülemedi.");
+        var row = await dbContext.Orders.AsNoTracking().VisibleTo(visibility).SingleOrDefaultAsync(
             candidate => candidate.CompanyId == context.CompanyId && candidate.Id == itemId, cancellationToken);
         if (await fence.CheckAsync(context, ApproverPermission, cancellationToken) is not null || row is null) return null;
         if (row.Version < 1 || !Enum.IsDefined((PurchaseOrderStatus)row.Status) || !TryItem(context, Read(row), out var item))
@@ -70,11 +72,16 @@ internal sealed class PurchaseOrderWorkInboxSourceV1(
             return refused;
         }
 
+        if (await fence.RecordVisibilityAsync(context, cancellationToken) is not { } visibility)
+        {
+            return WorkInboxSourceResultV1.Unavailable();
+        }
+
         List<Pending> pending;
         try
         {
             var draft = (int)PurchaseOrderStatus.Draft;
-            var drafts = await dbContext.Orders.AsNoTracking()
+            var drafts = await dbContext.Orders.AsNoTracking().VisibleTo(visibility)
                 .Where(row => row.CompanyId == context.CompanyId && row.Status == draft && row.RejectedBy == null)
                 .ToListAsync(cancellationToken);
 
@@ -90,6 +97,12 @@ internal sealed class PurchaseOrderWorkInboxSourceV1(
         if (await fence.CheckAsync(context, ApproverPermission, cancellationToken) is { } afterRead)
         {
             return afterRead;
+        }
+
+        if (await fence.RecordVisibilityAsync(context, cancellationToken) != visibility)
+        {
+            // Read under a scope that changed meanwhile: never released.
+            return WorkInboxSourceResultV1.Unavailable();
         }
 
         var ordered = pending.OrderBy(item => item.WaitingSinceUtc).ThenBy(item => item.Row.Id).ToList();

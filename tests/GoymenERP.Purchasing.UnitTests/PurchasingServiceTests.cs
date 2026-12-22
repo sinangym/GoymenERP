@@ -833,8 +833,17 @@ public sealed partial class PurchasingServiceTests
         public Task<StoredPurchaseRequest?> FindRequestAsync(Guid requestId, CancellationToken cancellationToken = default) =>
             Task.FromResult(_requests.SingleOrDefault(candidate => candidate.Request.Id == requestId));
 
-        public Task<PurchasingRequestPage> ListRequestsAsync(int pageSize, string? cursor, PurchaseRequestStatus? status = null, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new PurchasingRequestPage([.. _requests.Where(stored => status is null || stored.Request.Status == status)], null));
+        public Task<PurchasingRequestPage> ListRequestsAsync(int pageSize, string? cursor, RecordVisibilityV1 visibility, PurchaseRequestStatus? status = null, CancellationToken cancellationToken = default)
+        {
+            LastRequestVisibility = visibility;
+            DuringRequestList?.Invoke();
+            return Task.FromResult(new PurchasingRequestPage([.. _requests.Where(stored => (status is null || stored.Request.Status == status)
+                && visibility.Sees(stored.Request.PreparedBy))], null));
+        }
+
+        /// <summary>AG-006: the scope the last request list was read under, and what happens while it is read.</summary>
+        public RecordVisibilityV1? LastRequestVisibility { get; private set; }
+        public Action? DuringRequestList { get; set; }
 
         public Task<PurchasingOrderStoreResult> StoreOrderAsync(PurchasingWriteEnvelope envelope, string requestHash, Guid companyAccountId, DateOnly effectiveOn,
             Func<PurchaseOrder> build, IReadOnlyDictionary<Guid, string> productVersionsByLineId, CancellationToken cancellationToken = default)
@@ -1012,7 +1021,7 @@ public sealed partial class PurchasingServiceTests
                     .OrderBy(revision => revision.OrderVersionAfter)]);
         }
 
-        public Task<PurchasingOrderPage> ListOrdersAsync(int pageSize, string? cursor, PurchaseOrderStatus? status = null, Guid? supplierPartyId = null,
+        public Task<PurchasingOrderPage> ListOrdersAsync(int pageSize, string? cursor, RecordVisibilityV1 visibility, PurchaseOrderStatus? status = null, Guid? supplierPartyId = null,
             CancellationToken cancellationToken = default) =>
             Task.FromResult(new PurchasingOrderPage([.. _orders.Where(stored =>
                 (status is null || stored.Order.Status == status)
