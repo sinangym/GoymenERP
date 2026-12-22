@@ -168,15 +168,15 @@ public sealed class SalesDispatchSqlServerRelationalAcceptanceTests
 
             Assert.False(candidates.GetProperty("truncated").GetBoolean());
             Assert.Equal("NoSource", candidates.GetProperty("invoicedState").GetString());
-            // One group (SAT-D101): one company, one customer account, one currency (TL: no rate), no due date, no invoice type.
+            // One group (SAT-D101): one company, one customer account, one currency (TL: no rate), the order terms' due date, no invoice type.
             var group = Assert.Single(candidates.GetProperty("groups").EnumerateArray());
             var key = group.GetProperty("key");
-            Assert.Equal((CompanyA, customer.PartyId, customer.AccountId, Currency, "NotApplicable", JsonValueKind.Null, JsonValueKind.Null),
+            Assert.Equal((CompanyA, customer.PartyId, customer.AccountId, Currency, "NotApplicable", JsonValueKind.String, JsonValueKind.Null),
                 (key.GetProperty("companyId").GetGuid(), key.GetProperty("partyId").GetGuid(), key.GetProperty("companyAccountId").GetGuid(),
                     key.GetProperty("currencyId").GetGuid(), key.GetProperty("exchangeRate").GetProperty("state").GetString(),
                     key.GetProperty("dueDate").ValueKind, key.GetProperty("invoiceType").ValueKind));
-            // SAT-D101: no due-date source — "vade eksik", never invoiceable; the invoice type has no source; SAT-D102: no e-document part.
-            Assert.True(group.GetProperty("dueDateMissing").GetBoolean());
+            // AG-062: the due date comes from the order's terms; the invoice type still has no source; SAT-D102: no e-document part.
+            Assert.False(group.GetProperty("dueDateMissing").GetBoolean());
             Assert.Equal(["InvoiceType"], group.GetProperty("unresolvedKeyParts").EnumerateArray().Select(part => part.GetString()));
             Assert.False(group.GetProperty("invoiceable").GetBoolean());
             Assert.Equal(2, group.GetProperty("dispatchNoteCount").GetInt32());
