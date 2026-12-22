@@ -503,7 +503,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Closure regressions: +2 native SQL facts; measured 9e24b41f -> d0fe3eb8; execution and K3 pending.
                 // E sevk/fatura: branch facts added, ordinal-sorted (e30a9bc0 -> a356c545).
                 // AG-081: +3 cancellation race/refusal facts (a356c545… -> 01b3dc2e…)
-                "2e95f5549aee6e4296b516f3139048195836f438cccec9cfce4b4a46891626ee",
+                "21bb1b1d7078386bae664cb2dfaea40f857b14fe588cb36f4414a07f149446a7",
 
             // manufacturing
             // MFG close: owner-added closure/tolerance SQL facts extend the exact Manufacturing discovery inventory.
@@ -1710,7 +1710,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["Microsoft.Data.SqlClient"] = 1, ["GetDbConnection"] = 1 }),
                 // AG-081: the Serializable composition of cancellation; binds the line lock and the owner participants to its own connection; SqlException 1205 only classified. K3 review pending.
                 ["src/backend/GoymenERP.Api/LogisticsRuntime/LogisticsShipmentCancellationHost.cs"] =
-                    new("aad5c48cd6f39e1b59e2d9a9c6ffbf9a4ba23af7bb865cbc1d403cf0a5ad4ee3",
+                    new("79cbcea5768695baf09a219b278e0820817cae03f80158fd40a981e53f4fd862",
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["System.Data.Common"] = 1, ["Microsoft.Data.SqlClient"] = 1, ["GetDbConnection"] = 1, ["DbConnection"] = 1 }),
                 // Owned approval same-key serialization; K3 review pending. One fixed parameterized sp_getapplock
                 // (Exclusive, Transaction owner) on the owned transaction's own connection, before the original-key
@@ -3723,7 +3723,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Source candidate cf039b3eb: measured 2003fa0a -> c44ea4b1; semantic K3 acceptance remains pending.
                         // Measured closure source: c44ea4b1 -> cf6650dc; existing API counts retained; full K3 pending.
                         // E sevk/fatura (AG-178, AG-176.1, AG-081, AG-062, sevk satır kilidi): re-pinned for the reviewed branch change; K3 review pending.
-                        "3483953104ca9d01141237e2ab9c83b7f79a44896183d6ae96948dea3100f098",
+                        "d0f07cf39f86b820858611d661b8b3c09114e427971c2bbab4ba1893efc482b3",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["System.Data.Common"] = 1,

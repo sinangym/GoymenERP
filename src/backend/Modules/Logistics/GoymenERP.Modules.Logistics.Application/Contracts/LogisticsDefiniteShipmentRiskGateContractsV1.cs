@@ -85,7 +85,7 @@ public sealed record LogisticsShipmentRiskGateDecisionV1(
 public static class LogisticsShipmentRiskGate
 {
     public static LogisticsShipmentRiskGateDecisionV1? Evaluate(SalesShipmentRiskGateReadV1? read, Guid shipmentId,
-        Guid salesOrderId, Guid loadingInstructionId)
+        Guid salesOrderId, Guid loadingInstructionId, bool exceptionAllowed = true)
     {
         if (read is null || read.Exception is not { } exception || salesOrderId == Guid.Empty || loadingInstructionId == Guid.Empty
             || read.OrderId != salesOrderId || read.LoadingInstructionId != loadingInstructionId
@@ -105,7 +105,7 @@ public static class LogisticsShipmentRiskGate
                 or SalesShipmentRiskHoldReasonV1.SourceUnavailable,
             _ => false,
         };
-        var valid = exception.Status == SalesShipmentRiskExceptionStatusV1.Valid;
+        var valid = exceptionAllowed && exception.Status == SalesShipmentRiskExceptionStatusV1.Valid;
         if (!consistent || valid && (exception.ExceptionNo is not >= 1 || exception.ValidOn is null))
         {
             return null;

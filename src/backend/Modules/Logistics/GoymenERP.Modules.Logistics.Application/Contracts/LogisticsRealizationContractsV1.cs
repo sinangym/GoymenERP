@@ -1,3 +1,4 @@
+using GoymenERP.Modules.Sales.Application.Contracts;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -117,6 +118,14 @@ public interface ILogisticsShipmentStockV1
 
     Task<LogisticsShipmentStockResultV1> StageAsync(LogisticsShipmentStockRequestV1 request, LogisticsWriteEnvelope envelope,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The Sales cash payment gate on the shipment's own transaction, before the sales order line lock and the stock (lock order:
+    /// customer account, then order line). Null: the gate is not composed and today's flow applies.
+    /// </summary>
+    Task<SalesShipmentPaymentGateReadV1?> StagePaymentGateAsync(SalesShipmentPaymentStageRequestV1 request,
+        SalesShipmentPaymentMetadataV1 metadata, CancellationToken cancellationToken = default) =>
+        Task.FromResult<SalesShipmentPaymentGateReadV1?>(null);
 }
 
 public sealed record LogisticsShipmentAllocationV1(

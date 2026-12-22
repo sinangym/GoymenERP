@@ -34,13 +34,15 @@ public sealed partial class LogisticsInstructionService
                 var stored = await ReadRealizationInstructionAsync(scope, permission, instructionId, token);
                 var line = stored.Instruction.Lines.SingleOrDefault(candidate => candidate.Id == lineId)
                     ?? throw new LogisticsInstructionServiceException(404, "not_found");
+                var quantity = await VerifyUnitAsync(scope, permission, line.UnitId, request.Quantity, stored.EffectiveOn, "shipment", token);
+                // Customer account first, then the order line: the payment decision is made before any line lock or stock.
+                var payment = await RequirePaymentAsync(scope, permission, envelope, stock, stored, line, request, token);
                 // P1: before the Sales source, gates and stock are read. The line's sales order line never changes.
                 await GuardedAsync(scope, permission, async () =>
                 {
                     await stock.LockSalesOrderLineAsync(line.Source.LineId, token);
                     return true;
                 }, token);
-                var quantity = await VerifyUnitAsync(scope, permission, line.UnitId, request.Quantity, stored.EffectiveOn, "shipment", token);
                 // AK-4 (KLN-D119, SAT-D434): a piece line ships whole pieces (the commercial quantity) and their physical kg; the kg
                 // leaves the stock and the pieces leave the label (Inventory PieceCount). A kg line names no separate kg.
                 var piece = quantity.Unit == QuantityUnit.Piece;
@@ -81,7 +83,9 @@ public sealed partial class LogisticsInstructionService
                 // STK-S27 (L-1..L-7, FNS-D30, SAT-D310): the Sales risk gate is read on EVERY execution (a new key, or the same
                 // key after a 503), last before the write and never cached. A stop is a terminal 409 recorded under the key, so
                 // its replay (answered above) never reads the gate again; a port failure is a 503 that records nothing.
-                var gate = await ReadShipmentRiskGateAsync(scope, permission, request.ShipmentId, line.Source.OrderId, instructionId, token);
+                var gate = await ReadShipmentRiskGateAsync(scope, permission, request.ShipmentId, line.Source.OrderId, instructionId,
+                    // A single-shipment credit-limit exception is a credit customer's instrument only.
+                    payment is null || payment.Result == SalesShipmentPaymentResultV1.NotApplicable || payment.RiskExceptionAllowed, token);
                 // WP4 (SAT-D475): the Sales over-delivery gate, read on every execution after the risk gate and last before the write.
                 // In the approval band Sales opens (or answers) the line's over-delivery request and the shipment stops (recorded 409);
                 // a port failure is a 503 that records nothing.
@@ -126,6 +130,66 @@ public sealed partial class LogisticsInstructionService
                 await RequireStillAsync(scope, LogisticsRealizationDependenciesV1.InventoryPhysicalAllocationWritePermission, token);
             }, cancellationToken), cancellationToken);
     }
+
+    private async Task<SalesShipmentPaymentGateReadV1?> RequirePaymentAsync(Scope scope, string? permission,
+        LogisticsWriteEnvelope envelope, ILogisticsShipmentStockV1 stock, StoredLoadingInstruction stored, LoadingInstructionLine line,
+        RecordShipmentRequest request, CancellationToken cancellationToken)
+    {
+        var instruction = stored.Instruction;
+        var stage = new SalesShipmentPaymentStageRequestV1(scope.CompanyId, instruction.CustomerPartyId, instruction.CompanyAccountId,
+            instruction.Id, request.ShipmentId, line.Id, request.Quantity, request.QuantityKg,
+            [.. instruction.Lines.Select(candidate => PaymentLine(instruction, candidate))]);
+        var metadata = new SalesShipmentPaymentMetadataV1(envelope.ActorId, envelope.PermissionCode, [.. envelope.RoleCodes],
+            envelope.CorrelationId, envelope.CausationId, envelope.IdempotencyKey, envelope.SourceChannel);
+        var read = await GuardedAsync(scope, permission, () => stock.StagePaymentGateAsync(stage, metadata, cancellationToken), cancellationToken);
+        if (read is null)
+        {
+            return null;
+        }
+
+        if (read.ShipmentId != request.ShipmentId || read.LoadingInstructionId != instruction.Id
+            || !string.Equals(read.ContractVersion, SalesShipmentPaymentGateContractV1.Version, StringComparison.Ordinal)
+            || !Enum.IsDefined(read.Result) || !Enum.IsDefined(read.Terms)
+            || (read.Result == SalesShipmentPaymentResultV1.Hold) != (read.HoldReason is not null)
+            || read.HoldReason is { } defined && !Enum.IsDefined(defined))
+        {
+            throw new LogisticsInstructionServiceException(503, LogisticsProblemCodesV1.ReferenceProviderInvalid);
+        }
+
+        // Not terminal: nothing is recorded, so the same request can be retried once the customer's money is there.
+        if (read.HoldReason is { } reason)
+        {
+            throw new LogisticsInstructionServiceException(409, PaymentHoldCode(reason));
+        }
+
+        return read;
+    }
+
+    private static SalesShipmentPaymentGateLineV1 PaymentLine(LoadingInstruction instruction, LoadingInstructionLine line)
+    {
+        string? Kilograms(LoadingShareKind kind)
+        {
+            var weighed = instruction.Shares.Where(share => share.LineId == line.Id && share.Kind == kind && share.Kilograms is not null)
+                .Sum(share => share.Kilograms!.Value.Value);
+            return weighed > 0m ? weighed.ToString("0.###", CultureInfo.InvariantCulture) : null;
+        }
+
+        return new(line.Id, line.Source.OrderId, line.Source.LineId, line.UnitId, Text(line.InstructedQuantity),
+            line.LoadedQuantity.IsZero ? null : Text(line.LoadedQuantity), Kilograms(LoadingShareKind.Loaded),
+            line.ShippedQuantity.IsZero ? null : Text(line.ShippedQuantity), Kilograms(LoadingShareKind.Shipped));
+    }
+
+    private static string PaymentHoldCode(SalesShipmentPaymentHoldReasonV1 reason) => reason switch
+    {
+        SalesShipmentPaymentHoldReasonV1.TermsNotSelected => SalesShipmentPaymentProblemCodesV1.TermsNotSelected,
+        SalesShipmentPaymentHoldReasonV1.CashNotCovered => SalesShipmentPaymentProblemCodesV1.CashNotCovered,
+        SalesShipmentPaymentHoldReasonV1.CashReceiptPendingApproval => SalesShipmentPaymentProblemCodesV1.CashReceiptPendingApproval,
+        SalesShipmentPaymentHoldReasonV1.OpenWeighingDifference => SalesShipmentPaymentProblemCodesV1.OpenWeighingDifference,
+        SalesShipmentPaymentHoldReasonV1.WeighingDifferenceOverLimit => SalesShipmentPaymentProblemCodesV1.WeighingDifferenceOverLimit,
+        SalesShipmentPaymentHoldReasonV1.WeighingOverApprovalBand => SalesShipmentPaymentProblemCodesV1.WeighingOverApprovalBand,
+        SalesShipmentPaymentHoldReasonV1.NoCollection => SalesShipmentPaymentProblemCodesV1.NoCollection,
+        _ => SalesShipmentPaymentProblemCodesV1.SourceUnavailable,
+    };
 
     /// <summary>
     /// SAT-D319: the part of this shipment (before it was marked) that lies in the line's tolerated weighing excess; the
@@ -294,7 +358,7 @@ public sealed partial class LogisticsInstructionService
     /// nothing (L-7, fail-closed, no automatic retry). A stop is a 409 the caller records as terminal.
     /// </summary>
     private async Task<LogisticsShipmentRiskGateFactsV1> ReadShipmentRiskGateAsync(Scope scope, string? permission,
-        Guid shipmentId, Guid salesOrderId, Guid instructionId, CancellationToken cancellationToken)
+        Guid shipmentId, Guid salesOrderId, Guid instructionId, bool exceptionAllowed, CancellationToken cancellationToken)
     {
         var port = shipmentRiskGate
             ?? throw new LogisticsInstructionServiceException(503, LogisticsShipmentRiskGateCodesV1.GateUnavailable);
@@ -309,7 +373,7 @@ public sealed partial class LogisticsInstructionService
             throw new LogisticsInstructionServiceException(503, LogisticsShipmentRiskGateCodesV1.GateUnavailable);
         }
 
-        var decision = LogisticsShipmentRiskGate.Evaluate(read, shipmentId, salesOrderId, instructionId)
+        var decision = LogisticsShipmentRiskGate.Evaluate(read, shipmentId, salesOrderId, instructionId, exceptionAllowed)
             ?? throw new LogisticsInstructionServiceException(503, LogisticsProblemCodesV1.ReferenceProviderInvalid);
         if (decision.Facts is { } facts) return facts;
         throw new LogisticsInstructionServiceException(409, decision.RefusalCode ?? LogisticsShipmentRiskGateCodesV1.RiskUnavailable,

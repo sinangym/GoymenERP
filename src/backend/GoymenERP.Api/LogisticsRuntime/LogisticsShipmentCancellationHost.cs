@@ -31,7 +31,8 @@ namespace GoymenERP.Api.LogisticsRuntime;
 /// </summary>
 public sealed class LogisticsShipmentCancellationHost(LogisticsDbContext db, LogisticsStore store, ICompanyContext company,
     ICurrentUser user, IErpAuthorityRevalidationService authority, IAuditTransactionWriterV1 auditWriter,
-    ISettingsPrerequisiteProvider settings, ISalesOrderLineSerializationLockBinderV1 lineLocks, TimeProvider clock)
+    ISettingsPrerequisiteProvider settings, ISalesOrderLineSerializationLockBinderV1 lineLocks, TimeProvider clock,
+    ISalesShipmentPaymentParticipantFactoryV1? payments = null)
 {
     private sealed record Scope(Guid CompanyId, string ActorId, IReadOnlyCollection<string> Roles, string Permission);
 
@@ -72,6 +73,15 @@ public sealed class LogisticsShipmentCancellationHost(LogisticsDbContext db, Log
                 var shipment = instruction.RequireShipmentCancellable(shipmentId);
                 var connection = db.Database.GetDbConnection();
                 var transaction = db.Database.CurrentTransaction!.GetDbTransaction();
+                // The customer's used collection is given back first (account lock), in this same transaction.
+                if (payments is not null)
+                {
+                    await using var payment = await payments.EnlistAsync(connection, transaction, scope.CompanyId, token);
+                    await payment.ReverseAsync(new(scope.CompanyId, shipmentId),
+                        new(scope.ActorId, scope.Permission, [.. scope.Roles], envelope.CorrelationId, envelope.CausationId,
+                            envelope.IdempotencyKey, envelope.SourceChannel), token);
+                }
+
                 await lineLocks.Bind(connection, transaction).AcquireAsync(
                     instruction.Lines.Single(line => line.Id == shipment.LineId).Source.LineId, token);
                 switch (await SalesShipmentInvoiceFenceV1.ReadAsync(connection, transaction, company, shipmentId, token))

@@ -2,6 +2,7 @@ using System.Data;
 using System.Data.Common;
 using GoymenERP.BuildingBlocks.Concurrency;
 using GoymenERP.BuildingBlocks.Multitenancy;
+using GoymenERP.Modules.Sales.Application.Contracts;
 using GoymenERP.Modules.Audit.Application.Contracts;
 using GoymenERP.Api.InventoryRuntime;
 using GoymenERP.Modules.Inventory.Application;
@@ -199,6 +200,19 @@ internal sealed class LogisticsRealizationTransactionRunner(
     {
         private IInventoryDefiniteShipmentParticipantV1? participant;
         public Exception? PhysicalRefusal { get; private set; }
+        private ISalesShipmentPaymentParticipantV1? payment;
+
+        public async Task<SalesShipmentPaymentGateReadV1?> StagePaymentGateAsync(SalesShipmentPaymentStageRequestV1 request,
+            SalesShipmentPaymentMetadataV1 metadata, CancellationToken cancellationToken = default)
+        {
+            if (services.GetService<ISalesShipmentPaymentParticipantFactoryV1>() is not { } factory)
+            {
+                return null;
+            }
+
+            payment ??= await factory.EnlistAsync(connection, transaction, companyId, cancellationToken);
+            return await payment.StageAsync(request, metadata, cancellationToken);
+        }
 
         public async Task LockSalesOrderLineAsync(Guid salesOrderLineId, CancellationToken cancellationToken = default)
         {
@@ -333,6 +347,11 @@ internal sealed class LogisticsRealizationTransactionRunner(
 
         public async ValueTask DisposeAsync()
         {
+            if (payment is not null)
+            {
+                await payment.DisposeAsync();
+            }
+
             if (participant is not null)
             {
                 await participant.DisposeAsync();

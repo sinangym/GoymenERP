@@ -111,14 +111,14 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
 
         public Guid ShipmentId { get; private set; }
 
-        public static async Task<PendingCancellation> StartAsync(Run run, string code)
+        public static async Task<PendingCancellation> StartAsync(Run run, string code, Action<IServiceCollection>? configure = null)
         {
             var self = new PendingCancellation { run = run, fixture = await SeedHostedShipmentAsync(run, code) };
             var requester = await run.GrantAsync(code + "-REQUESTER", CompanyA, LogisticsPermissionManifestV1.ShipmentsRecord,
                 LogisticsPermissionManifestV1.ShipmentCancellationsRequest, ErpPermissions.InventoryPhysicalAllocationWrite);
             var deciding = await run.GrantAsync(code + "-DECIDER", CompanyA,
                 LogisticsPermissionManifestV1.ShipmentCancellationsDecision, ErpPermissions.InventoryPhysicalAllocationWrite);
-            self.host = HostedShipmentHost(run, self.fixture, new HostedAllocationReads(self.fixture), requester)
+            self.host = HostedShipmentHost(run, self.fixture, new HostedAllocationReads(self.fixture), requester, configure: configure)
                 .WithWebHostBuilder(builder =>
                 {
                     builder.UseSetting("BootstrapIdentity:Users:8:UserId", deciding);
