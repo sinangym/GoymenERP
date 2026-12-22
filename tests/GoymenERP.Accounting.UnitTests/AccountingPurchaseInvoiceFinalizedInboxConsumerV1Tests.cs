@@ -126,6 +126,21 @@ public sealed class AccountingPurchaseInvoiceFinalizedInboxConsumerV1Tests
         Assert.Equal(port.Requests[0].IdempotencyKey, port.Requests[1].IdempotencyKey);
     }
 
+    [Fact]
+    public async Task An_unavailable_Accounting_is_retried_and_a_held_waiting_invoice_completes_its_delivery()
+    {
+        var unavailable = new Port { Answer = AccountingSourceDocumentAdmissionAnswerV1.Unavailable };
+        var held = new Port();
+        held.Answer = held.Answer with { Parked = true };
+
+        var error = await Assert.ThrowsAsync<AccountingInvoiceJournalRetryException>(() =>
+            new AccountingPurchaseInvoiceFinalizedInboxConsumer(unavailable, Context()).HandleAsync(Event(Payload()), CancellationToken.None));
+        await new AccountingPurchaseInvoiceFinalizedInboxConsumer(held, Context()).HandleAsync(Event(Payload()), CancellationToken.None);
+
+        Assert.Equal(AccountingSourceDocumentAdmissionReasonsV1.Unavailable, error.Reason);
+        Assert.Single(held.Requests);
+    }
+
     private static AccountingPurchaseInvoiceFinalizedEventV1 Payload() => new(
         Invoice, 2, Guid.Parse("b0430000-0000-4000-8000-000000000004"),
         Guid.Parse("b0430000-0000-4000-8000-000000000005"), Guid.Parse("b0430000-0000-4000-8000-000000000006"),
@@ -146,11 +161,13 @@ public sealed class AccountingPurchaseInvoiceFinalizedInboxConsumerV1Tests
 
     private sealed class Port : IAccountingSourceDocumentAdmissionPortV1
     {
+        public AccountingSourceDocumentAdmissionAnswerV1 Answer { get; set; } = AccountingSourceDocumentAdmissionAnswerV1.Refused(
+            AccountingSourceDocumentAdmissionReasonsV1.MappingPending, retryable: true);
         public List<AccountingSourceDocumentAdmissionRequestV1> Requests { get; } = [];
         public Task<AccountingSourceDocumentAdmissionAnswerV1> AdmitAsync(AccountingSourceDocumentAdmissionRequestV1 request, CancellationToken cancellationToken = default)
         {
             Requests.Add(request);
-            return Task.FromResult(AccountingSourceDocumentAdmissionAnswerV1.Refused(AccountingSourceDocumentAdmissionReasonsV1.MappingPending, retryable: true));
+            return Task.FromResult(Answer);
         }
     }
 }

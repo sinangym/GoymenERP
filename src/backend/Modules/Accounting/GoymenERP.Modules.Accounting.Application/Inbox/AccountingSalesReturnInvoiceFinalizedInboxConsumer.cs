@@ -26,9 +26,9 @@ public sealed class AccountingSalesReturnInvoiceFinalizedInboxConsumer(
         {
             case AccountingSourceDocumentAdmissionOutcomeV1.Admitted:
                 return;
-            case AccountingSourceDocumentAdmissionOutcomeV1.Unavailable:
             case AccountingSourceDocumentAdmissionOutcomeV1.Refused when answer.Parked:
                 return; // Accounting holds the waiting return and retries it; later events are not held back.
+            case AccountingSourceDocumentAdmissionOutcomeV1.Unavailable:
             case AccountingSourceDocumentAdmissionOutcomeV1.Refused
                 when answer.Retryable || answer.Reason is AccountingSourceDocumentAdmissionReasonsV1.AuthorityDenied
                     or AccountingSourceDocumentAdmissionReasonsV1.DocumentKindUnsupported:

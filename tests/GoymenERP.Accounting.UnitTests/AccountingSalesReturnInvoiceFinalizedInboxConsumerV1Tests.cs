@@ -151,6 +151,17 @@ public sealed class AccountingSalesReturnInvoiceFinalizedInboxConsumerV1Tests
     }
 
     [Fact]
+    public async Task An_unavailable_Accounting_never_completes_the_return_delivery()
+    {
+        var error = await Assert.ThrowsAsync<AccountingInvoiceJournalRetryException>(() =>
+            new AccountingSalesReturnInvoiceFinalizedInboxConsumer(
+                    new SyntheticPort(AccountingSourceDocumentAdmissionAnswerV1.Unavailable), new FixedCompany(CompanyA))
+                .HandleAsync(Event(Payload()), CancellationToken.None));
+
+        Assert.Equal(AccountingSourceDocumentAdmissionReasonsV1.Unavailable, error.Reason);
+    }
+
+    [Fact]
     public async Task A_waiting_return_that_Accounting_holds_completes_its_delivery()
     {
         var port = new SyntheticPort(AccountingSourceDocumentAdmissionAnswerV1.Refused(
