@@ -282,7 +282,9 @@ public sealed class AccountingSourceDocumentAdmissionServiceV1(
                 case AccountingPostingAccountMappingResolutionKindV1.Unmapped:
                     waiting ??= resolution.UnavailableReason == AccountingPostingAccountMappingUnavailableReasonsV1.ExportUnknown
                         ? AccountingSourceDocumentAdmissionReasonsV1.ExportUnknownPending
-                        : AccountingSourceDocumentAdmissionReasonsV1.MappingPending;
+                        : line.MappingKey == AccountingPostingAccountMappingKeysV1.WithholdingReceivable
+                            ? AccountingSourceDocumentAdmissionReasonsV1.WithholdingCounterPending
+                            : AccountingSourceDocumentAdmissionReasonsV1.MappingPending;
                     break;
                 case AccountingPostingAccountMappingResolutionKindV1.Ambiguous:
                     waiting = AccountingSourceDocumentAdmissionReasonsV1.MappingAmbiguous;

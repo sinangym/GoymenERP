@@ -147,6 +147,49 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         Assert.Equal(1200m, await Amount(run, export, Payable320, AccountingSourceDocumentSidesV1.Credit));
     }
 
+    [SqlServerFact]
+    public async Task A_withheld_sale_and_return_wait_for_the_counter_account_and_then_book_the_full_vat_once()
+    {
+        await using var run = await Run.StartAsync(withMapping: false);
+        await run.ConfigureMappingAsync(customerReturn: true);
+        var sale = Request(CompanyA) with
+        {
+            DocumentTotals = new("1000", "200", "100", "1100"), FunctionalTotals = new("1000", "200", "100", "1100"),
+            Lines = [new(1, null, null, null, "20", "1000", "200", "100")],
+        };
+        var returned = CustomerReturn(CompanyA, 1, 100m, 20m);
+        returned = returned with
+        {
+            DocumentTotals = new("100", "20", "10", "110"), FunctionalTotals = new("100", "20", "10", "110"),
+            Lines = [returned.Lines[0] with { Withholding = "10" }],
+        };
+
+        foreach (var document in new[] { sale, returned })
+        {
+            var waiting = await run.AdmitAsync(CompanyA, document);
+            Assert.Equal((AccountingSourceDocumentAdmissionReasonsV1.WithholdingCounterPending, true), (waiting.Reason, waiting.Retryable));
+        }
+
+        Assert.Equal(new Counts(2, 0, 0, 2), await run.CountsAsync(CompanyA));
+        await run.ConfigureMappingAsync(customerReturn: true, withholdingCounter: true, previousVersion: 1);
+
+        var booked = await run.AdmitAsync(CompanyA, sale);
+        Assert.True((await run.AdmitAsync(CompanyA, sale)).IsReplay);
+        var mirrored = await run.AdmitAsync(CompanyA, returned);
+        const int debit = AccountingSourceDocumentSidesV1.Debit, credit = AccountingSourceDocumentSidesV1.Credit;
+        Assert.Equal([1100m, 100m, 1000m, 200m], new[]
+        {
+            await Amount(run, booked, Receivable120, debit), await Amount(run, booked, Withholding360, debit),
+            await Amount(run, booked, Revenue600, credit), await Amount(run, booked, VatOutput391, credit),
+        });
+        Assert.Equal([110m, 10m, 100m, 20m], new[]
+        {
+            await Amount(run, mirrored, Receivable120, credit), await Amount(run, mirrored, Withholding360, credit),
+            await Amount(run, mirrored, Export601, debit), await Amount(run, mirrored, VatInput191, debit),
+        });
+        Assert.Equal(new Counts(2, 2, 8, 4), await run.CountsAsync(CompanyA));
+    }
+
     private static Task<decimal> Amount(Run run, AccountingSourceDocumentAdmissionAnswerV1 answer, Guid account, int side) =>
         run.ScalarAsync<decimal>("SELECT SUM(Amount) FROM accounting.SourceDocumentVoucherDraftLines "
             + "WHERE CompanyId = @c AND DraftId = @d AND AccountId = @a AND Side = @s",

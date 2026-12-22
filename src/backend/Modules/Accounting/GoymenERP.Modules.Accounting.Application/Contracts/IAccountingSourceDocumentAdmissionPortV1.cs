@@ -195,6 +195,12 @@ public static class AccountingSourceDocumentAdmissionReasonsV1
     /// the rule for booking it is not decided. No voucher is made; retryable.
     /// </summary>
     public const string ReturnResiduePending = "return_residue_pending";
+
+    /// <summary>
+    /// FNS-D150: a sale or customer return with withheld VAT has no approved counter account for the withheld part yet. No voucher is
+    /// made with the withheld VAT left out; retryable.
+    /// </summary>
+    public const string WithholdingCounterPending = "withholding_counter_pending";
 }
 
 public enum AccountingSourceDocumentAuthorityDecisionV1

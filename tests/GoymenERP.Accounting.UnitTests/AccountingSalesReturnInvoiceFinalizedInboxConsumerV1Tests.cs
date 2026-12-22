@@ -76,7 +76,7 @@ public sealed class AccountingSalesReturnInvoiceFinalizedInboxConsumerV1Tests
     }
 
     [Fact]
-    public void Withholding_is_kept_out_of_the_vat_line_and_the_plan_balances()
+    public void A_withheld_return_mirrors_the_full_vat_and_its_counter_line()
     {
         var plan = AccountingSalesReturnVoucherPlanV1.Plan(Read(Payload(node =>
         {
@@ -85,7 +85,8 @@ public sealed class AccountingSalesReturnInvoiceFinalizedInboxConsumerV1Tests
             node["lines"]![0]!["withholding"] = 6m;
         })));
 
-        Assert.Equal([114m, 100m, 14m], plan.Lines.Select(line => line.Amount));
+        Assert.Equal([("receivable", 2, 114m), ("revenue", 1, 100m), ("vat-output", 1, 20m), ("withholding-receivable", 2, 6m)],
+            plan.Lines.Select(line => (line.MappingKey, line.Side, line.Amount)));
     }
 
     [Fact]

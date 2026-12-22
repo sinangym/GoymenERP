@@ -316,7 +316,8 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
                 ("@c", company)));
 
         public async Task ConfigureMappingAsync(bool purchase = false, bool fiscalResale = false, Guid? resaleAccount = null,
-            bool customerReturn = false, bool separateScrapAndExport = false)
+            bool customerReturn = false, bool separateScrapAndExport = false,
+            bool withholdingCounter = false, int previousVersion = 0)
         {
             await GrantAsync(Preparer, AccountingPostingAccountMappingPermissionNamesV1.Prepare);
             await GrantAsync(Checker, AccountingPostingAccountMappingPermissionNamesV1.Activate);
@@ -325,7 +326,7 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
             var prepare = Command(HttpMethod.Post, MappingsPath, Key("prepare"));
             prepare.Content = JsonContent.Create(new
             {
-                expectedLatestMappingVersion = 0,
+                expectedLatestMappingVersion = previousVersion,
                 effectiveFrom = "2026-11-01",
                 rows = purchase ? new object[]
                 {
@@ -352,6 +353,10 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
                     new { purpose = "sales-invoice", mappingKey = "revenue", accountId = Inventory150, linePurpose = "sales-return", itemType = "Scrap" },
                     new { purpose = "sales-invoice", mappingKey = "revenue", accountId = Expense770, linePurpose = "sales-return", isExport = true },
                     new { purpose = "sales-invoice", mappingKey = "revenue", accountId = Payable320, isExport = true },
+                } : Array.Empty<object>()).Concat(withholdingCounter ? new object[]
+                {
+                    new { purpose = "sales-invoice", mappingKey = "withholding-receivable", accountId = Withholding360 },
+                    new { purpose = "sales-invoice", mappingKey = "withholding-receivable", accountId = Withholding360, linePurpose = "sales-return" },
                 } : Array.Empty<object>()).ToArray(),
             });
             using (var prepared = await preparerClient.SendAsync(prepare))
@@ -359,8 +364,8 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
                 Assert.Equal(HttpStatusCode.Created, prepared.StatusCode);
             }
 
-            var activate = Command(HttpMethod.Post, $"{MappingsPath}/1/activation", Key("activate"));
-            activate.Content = JsonContent.Create(new { expectedVersion = 1, expectedActiveMappingVersion = 0 });
+            var activate = Command(HttpMethod.Post, $"{MappingsPath}/{previousVersion + 1}/activation", Key("activate"));
+            activate.Content = JsonContent.Create(new { expectedVersion = 1, expectedActiveMappingVersion = previousVersion });
             using var activated = await checkerClient.SendAsync(activate);
             Assert.Equal(HttpStatusCode.OK, activated.StatusCode);
         }

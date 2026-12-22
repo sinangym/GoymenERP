@@ -330,7 +330,8 @@ DRAFT voucher in Accounting's own tables. The port is `IAccountingSourceDocument
   `idempotency_key_invalid`) is refused unrecorded.
 - **Voucher** (no recomputation, no threshold; Accounting uses the producer's amounts): debit `receivable` =
   net + VAT − withholding; credit `revenue` per invoice line = net; credit `vat-output` per `VatRateCode` group =
-  Σ(VAT − withholding). Zero lines are skipped and the voucher must balance. The 12.000 TL tevkifat threshold is
+  Σ VAT; debit `withholding-receivable` = the withheld VAT (FNS-D150). Until the accountant's counter account is mapped, a sale or
+  return with withholding waits as `withholding_counter_pending`, without a voucher. Zero lines are skipped and the voucher must balance. The 12.000 TL tevkifat threshold is
   the producer's configuration. `PeriodId` is stamped only if an Open period covers the date, else null
   ("dönem bekliyor"); the draft is never refused for a closed or missing period (KLN-D15).
 - **Authority** is host-injected (`IAccountingSourceDocumentAdmissionAuthorityV1`, the Finance pattern); the default is
@@ -342,7 +343,7 @@ DRAFT voucher in Accounting's own tables. The port is `IAccountingSourceDocument
 
 ### Not decided yet (B-04b)
 
-- NEEDS-SINAN: the sales-side withholding counter-account (#66 6707860683): no withholding line is written.
+- The sales-side withholding counter account: the accountant chooses it (FNS-D150); a return needs its own `sales-return` row.
 - NEEDS-SINAN: the reversing voucher's period and the FX-difference accounting; cancel/return
   (`sales-invoice-cancel:…`, KLN-D16) and the purchase kind are not in V1 (`document_kind_unsupported`).
 - NEEDS-SINAN: which permission measures this port, and the host adapter (Sales/host lane).
