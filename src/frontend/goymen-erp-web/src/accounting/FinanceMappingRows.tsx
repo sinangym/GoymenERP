@@ -9,7 +9,7 @@ import styles from './Accounting.module.css'
 
 type Choice = { readonly id: string; readonly name: string }
 type Source = 'cash' | 'bank' | 'expense'
-/** Only what a published Finance rule asks for; a row nothing reads is not offered. Instruments, offsets and advances wait for their consumer. */
+/** Only what a published Finance rule asks for; a row nothing reads is not offered. Cards, instruments, offsets and advances wait for their consumer. */
 const FINANCE_ROWS: readonly { readonly purpose: string; readonly key: string; readonly source?: Source }[] = [
   { purpose: 'treasury', key: 'cash', source: 'cash' }, { purpose: 'treasury', key: 'bank', source: 'bank' },
   { purpose: 'expense-item', key: 'expense', source: 'expense' },
@@ -37,7 +37,7 @@ function useChoices(source: Source | undefined) {
 /** The line purpose cell; a finance row shows the account or item it is for, by name when the name can be read. */
 export function MappingPurposeCell({ row }: { readonly row: MappingDraftRow }) {
   const id = row.treasuryAccountId ?? row.expenseItemId
-  const names = useChoices(id === undefined ? undefined : row.expenseItemId !== undefined ? 'expense' : row.mappingKey === 'cash' ? 'cash' : 'bank')
+  const names = useChoices(id === undefined ? undefined : row.expenseItemId !== undefined ? 'expense' : row.mappingKey === 'cash' ? 'cash' : row.mappingKey === 'bank' ? 'bank' : undefined)
   const name = names.data?.find(item => item.id.toLowerCase() === id?.toLowerCase())?.name
   return <td>{name === undefined ? purposeLabel(row) : `${name}${row.costCenterDepartmentId === undefined ? '' : ` · ${T.department(row.costCenterDepartmentId.slice(0, 8))}`}`}</td>
 }

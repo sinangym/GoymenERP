@@ -23,10 +23,11 @@ public sealed class AccountingFinanceAccountMappingTests
             Row("expense-item", "expense") with { ExpenseItemId = Item, CostCenterDepartmentId = Department },
             Row("customer-instrument", "finance-debit") with { LinePurpose = "InPortfolio-Collected" },
             Row("party-payment", "party"),
+            Row("treasury", "card") with { TreasuryAccountId = Department },
         ];
 
         Assert.Null(AccountingPostingAccountMappingPayloadV1.Validate(rows, out var validated));
-        Assert.Equal([Cash, Item, null, null, null, null], validated.Select(row => row.TreasuryAccountId));
+        Assert.Equal([Cash, Item, null, null, null, null, Department], validated.Select(row => row.TreasuryAccountId));
         Assert.Equal((Item, (Guid?)Department), (validated[3].ExpenseItemId!.Value, validated[3].CostCenterDepartmentId));
         Assert.Equal(Codes.DuplicateRow, AccountingPostingAccountMappingPayloadV1.Validate([rows[0], rows[0]], out _)!.Code);
     }
@@ -34,6 +35,7 @@ public sealed class AccountingFinanceAccountMappingTests
     public static TheoryData<AccountingPostingAccountMappingRowRequestV1, string, string> Refused => new()
     {
         { Row("treasury", "cash"), Codes.SelectorInvalid, "rows[0].treasuryAccountId" },
+        { Row("treasury", "card"), Codes.SelectorInvalid, "rows[0].treasuryAccountId" },
         { Row("treasury", "cash") with { TreasuryAccountId = Guid.Empty }, Codes.SelectorInvalid, "rows[0].treasuryAccountId" },
         { Row("expense-item", "expense"), Codes.SelectorInvalid, "rows[0].expenseItemId" },
         { Row("expense-item", "expense") with { ExpenseItemId = Item, CostCenterDepartmentId = Guid.Empty }, Codes.SelectorInvalid, "rows[0].costCenterDepartmentId" },

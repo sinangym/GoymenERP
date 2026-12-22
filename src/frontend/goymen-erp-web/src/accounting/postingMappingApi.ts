@@ -40,7 +40,7 @@ const number = (v: unknown, min = 1): v is number => Number.isSafeInteger(v) && 
 const instant = (v: unknown) => typeof v === 'string' && Number.isFinite(Date.parse(v))
 const keys: Record<string, readonly string[]> = { 'sales-invoice': ['receivable', 'revenue', 'vat-output', 'withholding-receivable'],
   'purchase-invoice': ['payable', 'inventory', 'vat-input', 'withholding-payable', 'expense'], 'cost-of-goods-sold': ['trade-goods', 'manufactured'],
-  treasury: ['cash', 'bank'], 'expense-item': ['expense'], 'party-bank-receipt': ['party', 'pos-commission'], 'party-cash-receipt': ['party'],
+  treasury: ['cash', 'bank', 'card'], 'expense-item': ['expense'], 'party-bank-receipt': ['party', 'pos-commission'], 'party-cash-receipt': ['party'],
   'party-payment': ['party'], 'cash-exchange': ['realized-gain', 'realized-loss'],
   credit: ['principal', 'interest', 'bsmv', 'kkdf', 'commission', 'fee', 'vat', 'accrued-total'], 'employee-advance': ['employee-advance'],
   'party-offset': ['finance-debit', 'finance-credit'], 'customer-instrument': ['finance-debit', 'finance-credit'], 'given-instrument': ['finance-debit', 'finance-credit'] }

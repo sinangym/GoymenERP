@@ -23,6 +23,7 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
             "UPDATE accounting.SourceDocumentVoucherDrafts SET DocumentKind = N'expense-claim-offset'",
             "UPDATE accounting.SourceDocumentVoucherDrafts SET DocumentKind = N'expense-claim-offset', PartyId = NULL",
             "UPDATE accounting.SourceDocumentVoucherDrafts SET DocumentKind = N'party-payment'",
+            "UPDATE accounting.SourceDocumentVoucherDrafts SET DocumentKind = N'company-card-spend'",
             "UPDATE accounting.SourceDocumentAdmissions SET RequestJson = N'not json'",
             "UPDATE accounting.SourceDocumentAdmissions SET OwnerProfileId = N'SENTETIK'",
             "UPDATE accounting.SourceDocumentAdmissions SET OwnerProfileVersion = N'1'",

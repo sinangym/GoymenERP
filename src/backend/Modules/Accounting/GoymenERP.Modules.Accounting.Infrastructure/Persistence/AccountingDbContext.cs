@@ -107,7 +107,7 @@ public sealed partial class AccountingDbContext(DbContextOptions<AccountingDbCon
         + "([Purpose] IN (N'customer-instrument', N'given-instrument') AND [MappingKey] IN (N'finance-debit', N'finance-credit') "
         + "AND [LinePurpose] IS NOT NULL AND [ItemType] IS NULL AND [IsExport] IS NULL AND [VatRateCode] IS NULL) OR "
         + "((([Purpose] = N'party-offset' AND [MappingKey] IN (N'finance-debit', N'finance-credit')) OR "
-        + "([Purpose] = N'treasury' AND [MappingKey] IN (N'cash', N'bank')) OR "
+        + "([Purpose] = N'treasury' AND [MappingKey] IN (N'cash', N'bank', N'card')) OR "
         + "([Purpose] = N'expense-item' AND [MappingKey] = N'expense') OR "
         + "([Purpose] = N'party-bank-receipt' AND [MappingKey] IN (N'party', N'pos-commission')) OR "
         + "([Purpose] IN (N'party-cash-receipt', N'party-payment') AND [MappingKey] = N'party') OR "
@@ -143,7 +143,7 @@ public sealed partial class AccountingDbContext(DbContextOptions<AccountingDbCon
     /// </summary>
     internal const string SourceVoucherFinanceAmountsCheck =
         "[DocumentKind] NOT IN (N'customer-instrument', N'given-instrument', N'party-offset', N'party-offset-reversal', N'party-cash-receipt', "
-        + "N'party-payment', N'employee-advance') OR "
+        + "N'party-payment', N'employee-advance', N'company-card-spend') OR "
         + "([DocumentVat] = 0 AND [DocumentWithholding] = 0 AND [DocumentPayable] = [DocumentNet] AND [DocumentNet] > 0 "
         + "AND [FunctionalVat] = 0 AND [FunctionalWithholding] = 0 AND [FunctionalPayable] = [FunctionalNet] AND [FunctionalNet] > 0)";
 

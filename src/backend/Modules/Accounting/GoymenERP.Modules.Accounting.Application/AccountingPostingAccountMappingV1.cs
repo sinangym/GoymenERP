@@ -89,7 +89,7 @@ public static class AccountingPostingAccountMappingKeysV1
         AccountingPostingAccountMappingPurposesV1.PurchaseInvoice =>
             key is Payable or Inventory or VatInput or WithholdingPayable or Expense,
         AccountingPostingAccountMappingPurposesV1.CostOfGoodsSold => key is TradeGoods or Manufactured,
-        AccountingPostingAccountMappingPurposesV1.Treasury => key is "cash" or "bank",
+        AccountingPostingAccountMappingPurposesV1.Treasury => key is "cash" or "bank" or "card",
         AccountingPostingAccountMappingPurposesV1.ExpenseItem => key is Expense,
         AccountingPostingAccountMappingPurposesV1.PartyBankReceipt => key is "party" or "pos-commission",
         AccountingPostingAccountMappingPurposesV1.PartyCashReceipt or AccountingPostingAccountMappingPurposesV1.PartyPayment => key is "party",

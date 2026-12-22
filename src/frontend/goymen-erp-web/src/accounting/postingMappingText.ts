@@ -43,7 +43,7 @@ export const POSTING_MAPPING_TEXT = {
     'party-offset': 'Mahsup', 'customer-instrument': 'Alınan çek/senet', 'given-instrument': 'Verilen çek/senet' } as Record<string, string>,
   keys: { receivable: 'Alacak', revenue: 'Gelir', 'vat-output': 'Hesaplanan KDV', 'withholding-receivable': 'Tevkifat alacağı',
     payable: 'Borç', inventory: 'Stok', 'vat-input': 'İndirilecek KDV', 'withholding-payable': 'Tevkifat borcu', expense: 'Gider',
-    'trade-goods': 'Ticari mal', manufactured: 'Mamul', cash: 'Kasa', bank: 'Banka', party: 'Cari', 'pos-commission': 'POS komisyonu',
+    'trade-goods': 'Ticari mal', manufactured: 'Mamul', cash: 'Kasa', bank: 'Banka', card: 'Şirket kartı', party: 'Cari', 'pos-commission': 'POS komisyonu',
     'realized-gain': 'Kambiyo kârı', 'realized-loss': 'Kambiyo zararı', principal: 'Anapara', interest: 'Faiz', bsmv: 'BSMV', kkdf: 'KKDF', commission: 'Komisyon',
     fee: 'Masraf', vat: 'KDV', 'accrued-total': 'Tahakkuk toplamı', 'employee-advance': 'Çalışan avansı',
     'finance-debit': 'Borç bacağı', 'finance-credit': 'Alacak bacağı' } as Record<string, string>,
