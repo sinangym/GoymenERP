@@ -146,9 +146,9 @@ public sealed partial class SalesStore : ISalesInvoiceStore
 
     private static bool IsDeadlockVictim(Exception? exception)
     {
-        for (; exception is not null; exception = exception.InnerException)
+        for (Exception? current = exception; current is not null; current = current.InnerException)
         {
-            if (exception is SqlException { Number: 1205 }) return true;
+            if (current is SqlException { Number: 1205 }) return true;
         }
 
         return false;

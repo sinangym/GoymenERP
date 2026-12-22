@@ -80,7 +80,7 @@ public sealed class LogisticsShipmentCancellationHost(LogisticsDbContext db, Log
                 }
                 await using var stock = await InventoryDefiniteShipmentReversalParticipant.EnlistAsync(connection, transaction,
                     scope.CompanyId, settings, token, clock);
-                await stock.StageAsync(new(scope.CompanyId, shipmentId, cancellationId, request.InventoryMovementId, clock.GetUtcNow()),
+                await stock.StageAsync(new InventoryDefiniteShipmentReversalRequestV1(scope.CompanyId, shipmentId, cancellationId, request.InventoryMovementId, clock.GetUtcNow()),
                     new InventoryCommandMetadata(scope.ActorId, ErpPermissions.InventoryPhysicalAllocationWrite, scope.Roles,
                         envelope.CorrelationId, envelope.CausationId, envelope.IdempotencyKey, envelope.SourceChannel), token);
             }
@@ -89,8 +89,8 @@ public sealed class LogisticsShipmentCancellationHost(LogisticsDbContext db, Log
                 (cancellation, instruction, now) =>
                 {
                     cancellation.Approve(expected, scope.ActorId,
-                        request.GoodsReturn is { } back ? new(back.VerifiedOn, back.Reference) : null,
-                        request.OfficialDocument is { } document ? new(document.Number, document.IssuedOn) : null,
+                        request.GoodsReturn is { } back ? new ShipmentReturnEvidence(back.VerifiedOn, back.Reference) : null,
+                        request.OfficialDocument is { } document ? new OfficialDispatchCancellationDocument(document.Number, document.IssuedOn) : null,
                         documentRequired, request.InventoryMovementId, now, request.Note);
                     instruction.CancelShipment(instruction.Version, shipmentId, now);
                 }, token) ?? throw Error(404, "not_found");
@@ -124,11 +124,11 @@ public sealed class LogisticsShipmentCancellationHost(LogisticsDbContext db, Log
     private static ShipmentCancellationViewV1 View(StoredShipmentCancellation stored, bool replay, string correlation)
     {
         var value = stored.Cancellation;
-        return new(value.CompanyId, value.Id, value.LoadingInstructionId, value.ShipmentId, value.Status.ToString(),
+        return new ShipmentCancellationViewV1(value.CompanyId, value.Id, value.LoadingInstructionId, value.ShipmentId, value.Status.ToString(),
             value.Version.ToString(CultureInfo.InvariantCulture), value.Reason, value.RequestedBy, value.RequestedAtUtc, value.DecidedBy,
             value.DecidedAtUtc, value.DecisionNote,
-            value.Return is { } back ? new(back.VerifiedOn, back.Reference) : null,
-            value.OfficialDocument is { } document ? new(document.Number, document.IssuedOn) : null,
+            value.Return is { } back ? new ShipmentReturnEvidenceV1(back.VerifiedOn, back.Reference) : null,
+            value.OfficialDocument is { } document ? new OfficialDispatchCancellationDocumentV1(document.Number, document.IssuedOn) : null,
             stored.EDispatchNumbers, stored.EDispatchNumbers.Count > 0, replay, correlation);
     }
 
@@ -164,7 +164,10 @@ public sealed class LogisticsShipmentCancellationHost(LogisticsDbContext db, Log
                 case LogisticsStoreException refused when refused.Code == LogisticsStoreCodes.ConcurrentChange:
                     throw Error(409, LogisticsProblemCodesV1.ConcurrentChange);
                 // A shipment of the same instruction holds the line lock and waits for the rows this approval read: one retries.
-                case { } deadlock when deadlock.GetBaseException() is SqlException { Number: 1205 }:
+                case SqlException { Number: 1205 }:
+                case DbUpdateException { InnerException: SqlException { Number: 1205 } }:
+                case InvalidOperationException { InnerException: SqlException { Number: 1205 } }:
+                case InvalidOperationException { InnerException: DbUpdateException { InnerException: SqlException { Number: 1205 } } }:
                     throw Error(409, LogisticsProblemCodesV1.ConcurrentChange);
                 case SalesOrderLineBusyException: throw Error(409, SalesOrderLineSerializationLockContractV1.BusyCode);
                 case ArgumentException: throw Error(422, Invalid);
@@ -200,7 +203,7 @@ public sealed class LogisticsShipmentCancellationHost(LogisticsDbContext db, Log
     private static long Version(string value) =>
         long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var version) && version > 0 ? version : throw Error(422, Invalid);
 
-    private static LogisticsInstructionServiceException Error(int status, string code) => new(status, code);
+    private static LogisticsInstructionServiceException Error(int status, string code) => new LogisticsInstructionServiceException(status, code);
 }
 
 public sealed class SalesInvoiceShipmentCommitReadHost : ISalesInvoiceShipmentCommitReadPortV1
