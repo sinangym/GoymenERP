@@ -849,6 +849,7 @@ public sealed partial class PurchasingService(
     {
         PurchasingStoreCodes.SameKeyPayloadMismatch => new PurchasingServiceException(409, PurchasingProblemCodesV1.SameKeyPayloadMismatch),
         PurchasingStoreCodes.ConcurrentChange => new PurchasingServiceException(409, PurchasingProblemCodesV1.ConcurrentChange),
+        PurchasingStoreCodes.DocumentNumberFormatMissing => new PurchasingServiceException(409, PurchasingProblemCodesV1.DocumentNumberFormatMissing),
         PurchasingStoreCodes.LineBusy => new PurchasingServiceException(409, PurchasingProblemCodesV1.LineBusy),
         PurchasingStoreCodes.RequestLineOverSourced => new PurchasingServiceException(409, PurchasingProblemCodesV1.RequestLineOverSourced, exception.Errors),
         PurchasingStoreCodes.SourceRequestNotApproved => new PurchasingServiceException(409, PurchasingProblemCodesV1.RequestState, exception.Errors),

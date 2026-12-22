@@ -261,7 +261,7 @@ public static partial class PurchasingEndpoints
             .AllowsEmptyErpBadRequestBody()
             .ProducesErpUnsupportedMediaType()
             .ProducesErpConflict(PurchasingProblemCodesV1.AccountState, PurchasingProblemCodesV1.RequestState, PurchasingProblemCodesV1.VersionConflict,
-                PurchasingProblemCodesV1.SameKeyPayloadMismatch, PurchasingProblemCodesV1.ConcurrentChange)
+                PurchasingProblemCodesV1.SameKeyPayloadMismatch, PurchasingProblemCodesV1.ConcurrentChange, PurchasingProblemCodesV1.DocumentNumberFormatMissing)
             .ProducesErpUnprocessableEntity("validation_failed", PurchasingProblemCodesV1.UnsupportedUnit, PurchasingProblemCodesV1.UnsupportedProduct,
                 PurchasingProblemCodesV1.UnsupportedCurrency)
             .ProducesErpServiceUnavailable()

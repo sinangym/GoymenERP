@@ -276,6 +276,14 @@ describe('P-04 purchase order create form', () => {
     expect(await screen.findByText('Fiyat kabul edilmedi (para profilinin izin verdiğinden fazla ondalık; yuvarlanmaz).')).toBeTruthy()
   })
 
+  it('says where to record the missing document number format', async () => {
+    api.create.mockResolvedValue({ type: 'failed', status: 409, code: 'settings_number_series_format_missing', replayed: false })
+    const user = userEvent.setup()
+    render(<MemoryRouter><PurchaseOrderCreatePage /></MemoryRouter>)
+    await fillAndSubmit(user)
+    expect(await screen.findByText("Bu şirketin belge numara biçimi girilmemiş; Ayarlar > Belge numara serileri'nden girilmeli. Sipariş kaydedilmedi.")).toBeTruthy()
+  })
+
   it('retries an unknown result with the same key and payload', async () => {
     api.create.mockResolvedValueOnce({ type: 'unknown', reason: 'network-error' }).mockResolvedValueOnce(applied())
     const user = userEvent.setup()

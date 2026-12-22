@@ -168,6 +168,8 @@ public sealed partial class PurchaseServiceOrderServiceV1(ICompanyContext compan
             return new(View(result.Order ?? throw Failure(503), disclosure), result.IsReplay, result.OriginalCorrelationId);
         }
         catch (PurchaseServiceOrderException exception) { throw new PurchasingServiceException(409, exception.Code); }
+        catch (SettingsPrerequisiteException exception) when (exception.Code == PurchasingProblemCodesV1.DocumentNumberFormatMissing)
+        { throw new PurchasingServiceException(409, exception.Code); }
         catch (SettingsPrerequisiteException) { throw Failure(503); }
         catch (PurchasingStoreException exception) when (exception.Code == PurchasingStoreCodes.SameKeyPayloadMismatch)
         { throw new PurchasingServiceException(409, PurchasingProblemCodesV1.SameKeyPayloadMismatch); }

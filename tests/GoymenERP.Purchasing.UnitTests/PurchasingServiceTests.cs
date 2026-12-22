@@ -846,6 +846,8 @@ public sealed partial class PurchasingServiceTests
         public Task<PurchasingRequestPage> ListRequestsAsync(int pageSize, string? cursor, PurchaseRequestStatus? status = null, CancellationToken cancellationToken = default) =>
             Task.FromResult(new PurchasingRequestPage([.. _requests.Where(stored => status is null || stored.Request.Status == status)], null));
 
+        public string? NumberRefusal { get; set; }
+
         public Task<PurchasingOrderStoreResult> StoreOrderAsync(PurchasingWriteEnvelope envelope, string requestHash, Guid companyAccountId, DateOnly effectiveOn,
             Func<PurchaseOrder> build, IReadOnlyDictionary<Guid, string> productVersionsByLineId, CancellationToken cancellationToken = default)
         {
@@ -855,6 +857,7 @@ public sealed partial class PurchasingServiceTests
                 return Task.FromResult(new PurchasingOrderStoreResult(attempt.Order!, PurchasingWriteOutcome.Replayed, attempt.Correlation));
             }
 
+            if (NumberRefusal is { } refusal) throw new PurchasingStoreException(refusal, "synthetic number refusal");
             var stored = new StoredPurchaseOrder(build(), companyAccountId, effectiveOn, productVersionsByLineId);
             _orders.Add(stored);
             _attempts[(PurchasingCommands.OrderCreateV1, envelope.IdempotencyKey)] = new Attempt(envelope.ActorId, requestHash, null, stored, null, envelope.CorrelationId);

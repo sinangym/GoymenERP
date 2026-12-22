@@ -13,7 +13,7 @@ import { useAuthBoundary } from '../shell/useAuthBoundary'
 import { useShellState } from '../shell/shellContext'
 import { contextKey, contextKeyString, hasCapability } from '../shell/shellState'
 import { Button } from '../ui/Button'
-import { CREATE_FORM_TEXT as F, ORDER_CREATE_TEXT as T, ORDER_PRICE_TEXT as P } from './purchasingText'
+import { CREATE_FORM_TEXT as F, DOCUMENT_NUMBER_FORMAT_MISSING, ORDER_CREATE_TEXT as T, ORDER_PRICE_TEXT as P } from './purchasingText'
 import styles from './purchasing.module.css'
 
 type ReadState<T> =
@@ -46,6 +46,7 @@ function readFailure(outcome: Exclude<Awaited<ReturnType<typeof fetchPurchasingS
 
 function commandFailure(outcome: Extract<CreatePurchaseOrderOutcome, { type: 'failed' }>): string {
   if (outcome.status === 401 || outcome.status === 403) return T.createDenied
+  if (outcome.code === DOCUMENT_NUMBER_FORMAT_MISSING.code) return T.numberFormatMissing
   if (outcome.status === 409) return T.stateChanged(outcome.code ?? 'account_state')
   // A2a-1: a refused price or currency names its own rule (`lines[i].price` / `currencyId`); the screen never decides it.
   if (outcome.status === 422 && outcome.priceCode !== undefined) return P.priceRejected(outcome.priceCode)

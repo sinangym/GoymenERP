@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using GoymenERP.Modules.Purchasing.Domain.Requests;
+using GoymenERP.Modules.Settings.Application.Contracts.V1;
 
 namespace GoymenERP.Modules.Purchasing.Application.Contracts;
 
@@ -741,6 +742,10 @@ public static class PurchasingProblemCodesV1
     public const string CommandMetadataInvalid = "command_metadata_invalid";
 
     public const string InvalidCursor = "invalid_cursor";
+
+    /// <summary>409: the company has recorded no document number format yet (Settings' own code). Nothing is stored under the key, so the
+    /// same request passes once the format is recorded. An unreachable number source stays 503.</summary>
+    public const string DocumentNumberFormatMissing = SettingsDocumentNumberSeriesProblemCodesV1.FormatMissing;
 
     /// <summary>409: the supplier account is not the party's, not this company's, not active, or has no Supplier role (the Sales/Logistics pattern).</summary>
     public const string AccountState = "account_state";

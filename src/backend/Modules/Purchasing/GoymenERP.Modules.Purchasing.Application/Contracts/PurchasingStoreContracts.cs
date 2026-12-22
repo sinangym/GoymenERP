@@ -138,6 +138,9 @@ public static class PurchasingStoreCodes
     public const string ValueDoesNotFit = "purchasing_value_does_not_fit";
     public const string InvalidCursor = "purchasing_invalid_cursor";
 
+    /// <summary>The company has recorded no purchase order number format; nothing was stored and the same request passes once it has.</summary>
+    public const string DocumentNumberFormatMissing = "purchasing_document_number_format_missing";
+
     /// <summary>
     /// F-017 F17-1 (§3.4): a purchase general line's serialization lock was not granted in time (another module's or Purchasing's
     /// write holds it); nothing was stored and the refusal is not terminal (the same key may try again).

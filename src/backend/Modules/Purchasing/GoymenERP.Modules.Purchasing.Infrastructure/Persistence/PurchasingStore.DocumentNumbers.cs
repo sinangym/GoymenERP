@@ -88,8 +88,12 @@ public sealed partial class PurchasingStore
         new(company, envelope.ActorId, envelope.CorrelationId, envelope.CausationId, envelope.SourceChannel,
             envelope.ClientIpAddress, envelope.UserAgent, envelope.IdempotencyKey);
 
-    private static PurchasingStoreException NumberFailure(SettingsPrerequisiteException exception) => Refused(
-        exception.Code is SettingsDocumentNumberSeriesProblemCodesV1.VersionConflict or SettingsDocumentNumberSeriesProblemCodesV1.IdempotencyConflict
-            or SettingsDocumentNumberSeriesProblemCodesV1.DocumentAlreadyNumbered ? PurchasingStoreCodes.ConcurrentChange : NumberOwnerUnavailable,
+    private static PurchasingStoreException NumberFailure(SettingsPrerequisiteException exception) => Refused(exception.Code switch
+        {
+            SettingsDocumentNumberSeriesProblemCodesV1.VersionConflict or SettingsDocumentNumberSeriesProblemCodesV1.IdempotencyConflict
+                or SettingsDocumentNumberSeriesProblemCodesV1.DocumentAlreadyNumbered => PurchasingStoreCodes.ConcurrentChange,
+            SettingsDocumentNumberSeriesProblemCodesV1.FormatMissing => PurchasingStoreCodes.DocumentNumberFormatMissing,
+            _ => NumberOwnerUnavailable,
+        },
         "Belge numarası ayrılamadı; şirketin kayıtlı numara biçimini ve güncel sürümü kontrol edin.");
 }

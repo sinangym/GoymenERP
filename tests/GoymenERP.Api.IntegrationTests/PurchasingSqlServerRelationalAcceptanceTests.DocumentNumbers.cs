@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore.Storage;
 using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Purchasing.Application.Contracts;
 using GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations;
+using GoymenERP.Modules.Settings.Application.Contracts.V1;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -121,9 +122,25 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
         var order = Order(owners, null, null, 1m);
         var refusal = await Assert.ThrowsAsync<PurchasingStoreException>(() => scope.Store.StoreOrderAsync(
             run.Envelope("no-number-policy"), Hash("no-number-policy"), owners.Account, Day, () => order, VersionsOf(order)));
-        Assert.Equal("purchasing_document_number_owner_unavailable", refusal.Code);
+        Assert.Equal(PurchasingStoreCodes.DocumentNumberFormatMissing, refusal.Code);
         Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM [purchasing].[PurchaseOrders]"));
         Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM [settings].[DocumentNumberReservations]"));
+        var service = ServiceDraft(run);
+        await using var services = ServiceScope(run, CompanyA);
+        Task<PurchaseServiceOrderWriteV1?> CreateServiceAsync() => services.Store.WriteAsync(service.OrderId, PurchaseServiceOrderCommandsV1.Create,
+            run.Envelope("no-service-number"), Hash("no-service-number"), "SENTETIK hizmet", (_, _) => Task.FromResult(service), _ => Task.CompletedTask, default);
+        Assert.Equal(SettingsDocumentNumberSeriesProblemCodesV1.FormatMissing,
+            (await Assert.ThrowsAsync<SettingsPrerequisiteException>(CreateServiceAsync)).Code);
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT (SELECT COUNT(*) FROM [purchasing].[ServiceOrders]) + (SELECT COUNT(*) FROM [purchasing].[ServiceOrderAttempts]) + (SELECT COUNT(*) FROM [purchasing].[PurchaseAttempts])"));
+
+        // Once the company records its format, the very same requests are stored and numbered.
+        await using (var numbers = new PurchaseDocumentNumberSqlTestOwner(run.Factory.Services, CompanyA,
+            new PurchaseDocumentNumberSqlTestOwner.FixedActor(CompanyA, run.Actor), new PurchaseDocumentNumberSqlTestOwner.DirectStoreAuthority()))
+            await numbers.ConfigurePurchaseSeriesAsync(CompanyA, run.Actor);
+        await using var later = run.Store(CompanyA);
+        Assert.Equal("ALI-2026-000001", (await later.Store.StoreOrderAsync(run.Envelope("no-number-policy"), Hash("no-number-policy"), owners.Account, Day,
+            () => order, VersionsOf(order))).Order.DocumentNumber);
+        Assert.Equal("ALI-2026-000002", (await CreateServiceAsync())!.Order!.DocumentNumber);
     }
 
     // These SQL store facts use the real number owner and transaction; authorization itself remains explicitly synthetic.

@@ -50,6 +50,33 @@ public sealed partial class PurchasingServiceTests
             new("SENTETIK-no-tax-default", "SENTETIK-correlation", null, DateTimeOffset.UtcNow)))).Status);
         Assert.Null(store.Saved);
     }
+    [Theory]
+    [InlineData(SettingsDocumentNumberSeriesProblemCodesV1.FormatMissing, 409, "settings_number_series_format_missing")]
+    [InlineData(SettingsDocumentNumberSeriesProblemCodesV1.Unavailable, 503, "service_unavailable")]
+    public async Task Only_a_missing_number_format_names_itself_on_a_service_order_and_the_same_request_passes_once_it_is_recorded(string settings, int status, string code)
+    {
+        var source = new ServiceCommandSource(); var failing = true;
+        var store = new ServiceCommandStore { BeforeDecisionFence = () => { if (failing) throw new SettingsPrerequisiteException(settings); } };
+        var service = new PurchaseServiceOrderServiceV1(new MutableCompanyContext(), new FixedUser(), new FixedAuthority(), store,
+            source, source, source, source, TimeProvider.System);
+        var request = ServiceCreate(source); var metadata = new PurchasingCommandMetadata("SENTETIK-no-format", "SENTETIK-correlation", null, DateTimeOffset.UtcNow);
+        var refused = await Assert.ThrowsAsync<PurchasingServiceException>(() => service.CreateAsync(request, metadata));
+        Assert.Equal((status, code), (refused.Status, refused.Code)); Assert.Null(store.Saved);
+        failing = false;
+        await service.CreateAsync(request, metadata);
+        Assert.Equal(1, store.Writes);
+    }
+    [Theory]
+    [InlineData(PurchasingStoreCodes.DocumentNumberFormatMissing, 409, "settings_number_series_format_missing")]
+    [InlineData("purchasing_document_number_owner_unavailable", 503, "service_unavailable")]
+    public async Task Only_a_missing_number_format_names_itself_on_an_order_and_the_same_request_passes_once_it_is_recorded(string store, int status, string code)
+    {
+        var world = new World(); world.Store.NumberRefusal = store;
+        var refused = await Assert.ThrowsAsync<PurchasingServiceException>(() => world.Service().CreateOrderAsync(OrderOf(null, null, "10"), Metadata("no-format")));
+        Assert.Equal((status, code), (refused.Status, refused.Code));
+        world.Store.NumberRefusal = null;
+        Assert.False((await world.Service().CreateOrderAsync(OrderOf(null, null, "10"), Metadata("no-format"))).IsReplay);
+    }
     private static CreatePurchaseServiceOrderV1 ServiceCreate(ServiceCommandSource source) => new(Guid.NewGuid(), "0",
         PurchaseServiceOrderKind.ServicePurchase, Party, Account, Day, source.Currency,
         [new(Guid.NewGuid(), source.ServiceType, "1", KgUnit, "10", null)], [], [], "SENTETIK hizmet");

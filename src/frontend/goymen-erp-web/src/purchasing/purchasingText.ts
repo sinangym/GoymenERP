@@ -163,6 +163,12 @@ export const ORDER_QUANTITY_TOTALS_TEXT = {
   kind: { Kilogram: 'Kilogram', Piece: 'Adet', Measure: 'Ölçü birimi' } satisfies Record<PurchaseOrderUnitKind, string>,
 } as const
 
+/** The company has recorded no purchase order number format; the material and the service order show the same text. */
+export const DOCUMENT_NUMBER_FORMAT_MISSING = {
+  code: 'settings_number_series_format_missing',
+  text: 'Bu şirketin belge numara biçimi girilmemiş; Ayarlar > Belge numara serileri\'nden girilmeli. Sipariş kaydedilmedi.',
+} as const
+
 export const ORDER_CREATE_TEXT = {
   eyebrow: 'Satınalma siparişi',
   heading: 'Yeni satın alma siparişi',
@@ -179,6 +185,7 @@ export const ORDER_CREATE_TEXT = {
   stateChanged: (code: string) => `Seçilen kayıtların güncel durumu değişti (${code}). Kaynakları yenileyin.`,
   lineRejected: (code: string) => `Ürün, alış birimi veya miktar kabul edilmedi (${code}).`,
   notSaved: (code: string | number) => `Sipariş kaydedilmedi (${code}).`,
+  numberFormatMissing: DOCUMENT_NUMBER_FORMAT_MISSING.text,
   fieldsRequired: 'Tedarikçi hesabı, iş tarihi, ürün/alış birimi ve sıfırdan büyük miktar zorunludur.',
   supplierLegend: 'Tedarikçi',
   supplierSearch: 'Tedarikçi ara',
