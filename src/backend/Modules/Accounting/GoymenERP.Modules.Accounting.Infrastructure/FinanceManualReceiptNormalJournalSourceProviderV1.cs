@@ -74,7 +74,10 @@ public sealed class FinanceManualReceiptNormalJournalSourceProviderV1(
             context, FinanceAction.ReadSources, sourceId, cancellationToken);
         return read == PermissionDecision.Allowed && SameContext(companyId, actor)
             ? new NormalJournalDraftServerSourceV1(
-                rule, source.CurrencyId, source.Version, detail.Profile.ProfileId, detail.Profile.Version)
+                rule, source.CurrencyId, source.Version, detail.Profile.ProfileId, detail.Profile.Version,
+                // The voucher must total what was collected. For a POS collection this is the gross that closed the party's
+                // debt (DEC-FIN-014); bank net and commission are its debit parts.
+                source.Amount.Money!.Amount)
             : null;
     }
 

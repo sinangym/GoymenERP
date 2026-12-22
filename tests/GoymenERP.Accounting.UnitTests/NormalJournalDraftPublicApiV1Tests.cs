@@ -139,6 +139,51 @@ public sealed class NormalJournalDraftPublicApiV1Tests
         Assert.Equal(Currency, lifecycle.Created.Request.CurrencyId);
     }
 
+    [Theory]
+    [InlineData("980", "20", "1000", true)]
+    [InlineData("980", "0.01", "980.01", false)]
+    [InlineData("880", "20", "900", false)]
+    public async Task A_pos_collection_of_1000_accepts_bank_net_plus_commission_only_when_they_total_the_gross(
+        string bankNet, string commission, string customer, bool accepted)
+    {
+        var expense = Guid.NewGuid();
+        var at = DateTimeOffset.Parse("2026-09-24T12:00:00Z");
+        var mirror = new AccountPlanMirrorV1(Company, "SENTETIK-pos-plan", new string('a', 64), Actor, at,
+            [new(new(Company, Debit), "SENTETIK-1", "Bank"), new(new(Company, Credit), "SENTETIK-2", "Customer"),
+                new(new(Company, expense), "SENTETIK-3", "Commission")]);
+        var rule = new NormalJournalPostingRuleV1(mirror, "SENTETIK-pos-receipt", "1", Actor, at,
+            [new("SENTETIK-bank", PostingSide.Debit, new(Company, Debit)),
+                new("SENTETIK-commission", PostingSide.Debit, new(Company, expense)),
+                new("SENTETIK-customer", PostingSide.Credit, new(Company, Credit))]);
+        var source = new NormalJournalDraftServerSourceV1(rule, Currency, "2", "SENTETIK-owner-profile", "1", "1000");
+        var lifecycle = new CapturingLifecycle();
+        var request = Request(source) with
+        {
+            Lines = [new(Debit, "Debit", bankNet), new(expense, "Debit", commission), new(Credit, "Credit", customer)],
+        };
+
+        var result = await Service(lifecycle, new FixedSource(source)).CreateAsync(request, "pos-gross");
+
+        Assert.Equal(accepted ? AccountingApiStatus.Created : AccountingApiStatus.Unprocessable, result.Status);
+        Assert.Equal(accepted ? null : NormalJournalDraftPreparationCodesV1.SourceAmountMismatch, result.Code);
+        Assert.Equal(accepted, lifecycle.Created is not null);
+    }
+
+    [Theory]
+    [InlineData("900", false)]
+    [InlineData("1000", true)]
+    public async Task A_1000_receipt_refuses_a_balanced_900_voucher(string amount, bool accepted)
+    {
+        var source = ServerSource() with { ExactSourceAmount = "1000" };
+        var lifecycle = new CapturingLifecycle();
+        var request = Request(source) with { Lines = [new(Debit, "Debit", amount), new(Credit, "Credit", amount)] };
+
+        var result = await Service(lifecycle, new FixedSource(source)).CreateAsync(request, "receipt-total");
+
+        Assert.Equal(accepted ? AccountingApiStatus.Created : AccountingApiStatus.Unprocessable, result.Status);
+        Assert.Equal(accepted, lifecycle.Created is not null);
+    }
+
     [Fact]
     public async Task Re_read_source_amount_change_invalidates_preparation_before_any_write()
     {

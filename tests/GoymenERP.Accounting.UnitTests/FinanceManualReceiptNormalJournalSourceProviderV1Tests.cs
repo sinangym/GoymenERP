@@ -36,11 +36,29 @@ public sealed class FinanceManualReceiptNormalJournalSourceProviderV1Tests
         Assert.Equal("2", resolved.SourceVersion);
         Assert.Equal("finance-profile", resolved.OwnerProfileId);
         Assert.Equal("7", resolved.OwnerProfileVersion);
+        Assert.Equal("10.25", resolved.ExactSourceAmount);
         Assert.Equal([FinanceAction.ReadAmount, FinanceAction.ReadSources], permissions.Actions);
         Assert.Equal(Company, receipt.Context!.CompanyId);
         Assert.Equal(Actor.ToString("D"), receipt.Context.ActorId);
         Assert.Equal("acc-source-test", receipt.Context.CorrelationId);
         Assert.Equal(Source, receipt.Request!.SourceId);
+    }
+
+    [Fact]
+    public async Task A_pos_collection_binds_the_voucher_to_its_gross_not_to_the_bank_net()
+    {
+        var detail = Detail();
+        AmountView Visible(string amount) => new(AmountDisclosure.Visible, new MoneyText(amount, Currency));
+        var provider = Provider(
+            new FixedReceipt(detail with
+            {
+                Source = detail.Source with { Amount = Visible("1000") },
+                Pos = new PosCollectionView(PosCommissionBearer.Company, Visible("20"), Visible("980")),
+            }),
+            new SequencePermissions(PermissionDecision.Allowed, PermissionDecision.Allowed),
+            Catalog(Rule()));
+
+        Assert.Equal("1000", (await provider.ResolveAsync(Company, Source))!.ExactSourceAmount);
     }
 
     [Theory]

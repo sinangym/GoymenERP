@@ -470,6 +470,10 @@ shell at `/muhasebe/hesap-plani` (screen `M-05`, capability `accounting.account-
   under its read permission when preparing. Its exact amount joins the preparation fingerprint, and the server
   requires total debit and total credit each to equal that amount in the source currency. A balanced draft for a
   different total is rejected. Existing open-period, different-approver, idempotency and journal-posting checks apply.
+- A recorded manual receipt is bound the same way (AG-078): total debit and total credit must each equal the collected amount in the
+  receipt's currency. A POS collection is bound to its gross, so bank net + commission on the debit side still total it. The amount
+  therefore joins the preparation fingerprint: a receipt preparation read before this change answers a version conflict and must be
+  opened again. Drafts already created keep their own lines.
 - FNS-D25 bank fees and paid loan interest remain the single Expense source with its mandatory description. No
   classification is inferred from that text. FX differences (FNS-D63) and unresolved credit-account mappings (TK-30)
   are not assigned invented rules by this path. Dispatcher activation and historical event backfill are not included.
