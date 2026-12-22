@@ -43,6 +43,13 @@ public interface IAccountingWaitingSourceDocumentReadV1
     Task<IReadOnlyList<Guid>> ListAsync(CancellationToken cancellationToken = default);
 }
 
+/// <summary>Reports a waiting document that could not be offered again after a mapping activation.</summary>
+public interface IAccountingWaitingSourceDocumentLogV1
+{
+    /// <summary><paramref name="sourceDocumentId"/> is null when the waiting list itself could not be read.</summary>
+    void OfferFailed(Guid? sourceDocumentId, string errorType);
+}
+
 /// <summary>
 /// Retries waiting source documents under their original key through the one admission port, so a repeated or concurrent retry can
 /// only answer the same draft. The document keeps the identity that delivered it; the caller needs the draft permission.
@@ -53,7 +60,8 @@ public sealed class AccountingWaitingSourceDocumentRetryServiceV1(
     IErpAuthorityRevalidationService authority,
     ICompanyContext companyContext,
     ICurrentUser currentUser,
-    ICorrelationContext correlation)
+    ICorrelationContext correlation,
+    IAccountingWaitingSourceDocumentLogV1? log = null)
 {
     public async Task<AccountingSourceDocumentAdmissionAnswerV1> RetryAsync(Guid sourceDocumentId, CancellationToken cancellationToken = default)
     {
@@ -108,10 +116,10 @@ public sealed class AccountingWaitingSourceDocumentRetryServiceV1(
         }
 
         IReadOnlyList<Guid> held = [];
-        await ContainAsync(async () => held = await waiting.ListAsync(cancellationToken));
+        await ContainAsync(null, async () => held = await waiting.ListAsync(cancellationToken));
         foreach (var id in held)
         {
-            await ContainAsync(() => OfferHeldAsync(id));
+            await ContainAsync(id, () => OfferHeldAsync(id));
         }
 
         async Task OfferHeldAsync(Guid id)
@@ -124,15 +132,17 @@ public sealed class AccountingWaitingSourceDocumentRetryServiceV1(
         }
     }
 
-    private static async Task ContainAsync(Func<Task> step)
+    private async Task ContainAsync(Guid? sourceDocumentId, Func<Task> step)
     {
         try
         {
             await step();
         }
-        catch (Exception)
+        catch (Exception exception)
         {
             // Not lost: the document keeps its waiting row and content, and the next activation or retry offers it again.
+            // Only the type is logged: an exception text can carry amounts or names.
+            log?.OfferFailed(sourceDocumentId, exception.GetType().Name);
         }
     }
 

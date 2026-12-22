@@ -300,7 +300,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Re-fingerprinted for AG-067/AG-078: added SQL facts of customer returns, 52625, waiting documents and party movements (70863c0d -> 8600a7f4).
                 // Re-fingerprinted for AG-078: added the bank receipt reversal SQL fact (8600a7f4 -> 66c45e65).
                 // Re-fingerprinted for AG-078: added the closed admission switch SQL fact (66c45e65 -> 5a6aa989).
-                "5a6aa989fb61d5078de995ec3fb4e67e06aeddeac4bd37b50af2068a82f01c28",
+                // Re-fingerprinted for AG-078: added the SQL fact of a waiting row without content (5a6aa989 -> 91ed2846).
+                "91ed2846afbdc7289c95f3714092d1573decb7e8c6ba1fad3986613bb5db0c58",
 
             // counterparty
             // AT-009: +2 real-SQL fresh-authority interleavings (duplicate read and same-key winner replay).
@@ -1216,7 +1217,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // filter and company-leading keys); the write guard admits only the status facts of the admission.
                 // Source candidate cf039b3eb: measured f880ce05 -> bcaf7d0b; semantic K3 acceptance remains pending.
                 // Re-fingerprinted for AG-067/AG-078: exact treasury/expense selectors, employee vouchers and frozen waiting content (52625); company filters unchanged (bcaf7d0b -> ea2acc17).
-                "ea2acc17f726bd6cbfbb5d3e9b0efb6e924179a4d91127f1a5d9aee7397e247d",
+                // Re-fingerprinted for AG-078: the write guard lets a waiting row without stored content take it once; filters unchanged (ea2acc17 -> d95cf0ba).
+                "d95cf0ba384b8a9f523045207b130a981cfe6df65bd4773c90c91f69e52bce02",
             // INV-2 (#293, ADR-INV-001 option A): company-scoped like Organization; every tenant
             // row and AuditEvent carries the CompanyId filter. A standard entry, not an exception.
             // Re-measured for AT-037: StockCounts and StockCountDecisions, each with the CompanyId query filter and a
@@ -2599,7 +2601,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                     new(
                 // Source candidate cf039b3eb: measured b7b0655e -> 08235548; semantic K3 acceptance remains pending.
                         // Re-fingerprinted for AG-067/AG-078: module registrations of the finance account reader, waiting documents and rule resolver only (08235548 -> 8b1e741b).
-                        "8b1e741bd45aabaad9cddfddac2a71e566c63d7aa858f24273a7145e32527c72",
+                        // Re-fingerprinted for AG-078: registers the waiting document log only (8b1e741b -> 535567f4).
+                        "535567f407ababc4293800463afefc3c8751f37d2757e92f0b0b992059ada030",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["EnsureCreatedAsync"] = 1,
@@ -4423,7 +4426,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 ["src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/AccountingSourceDocumentAdmissionStoreV1.cs"] =
                 // Source candidate cf039b3eb: measured 8ca65bf5 -> 59b5a83e; semantic K3 acceptance remains pending.
                     // Re-fingerprinted for AG-067/AG-078: stores the frozen waiting request and reads it back under the company filter (1957c6ca -> e20ad4d2).
-                    new("e20ad4d26f7dc13fb6ce5e7a1a102a21f3e2214c78f862d5d92c80df46595852",
+                    // Re-fingerprinted for AG-078: stores the content of a waiting row that had none; no new statement (e20ad4d2 -> 248afdaf).
+                    new("248afdafc870d34c1cb4e59c471b3c664965d5f08898481fbea5f3684954841f",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1,

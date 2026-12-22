@@ -859,6 +859,10 @@ public sealed partial class AccountingDbContext(DbContextOptions<AccountingDbCon
                         .. Equals(entry.Property(nameof(AccountingSourceDocumentAdmissionRow.ReasonCode)).OriginalValue,
                             AccountingSourceDocumentAdmissionReasonsV1.ReturnLinesPending)
                             ? new[] { nameof(AccountingSourceDocumentAdmissionRow.RequestHash), nameof(AccountingSourceDocumentAdmissionRow.RequestJson) }
+                            : [],
+                        // AG-078: content once stored never changes; a row that waited without it may take it once.
+                        .. entry.Property(nameof(AccountingSourceDocumentAdmissionRow.RequestJson)).OriginalValue is null
+                            ? new[] { nameof(AccountingSourceDocumentAdmissionRow.RequestJson) }
                             : []],
                     _ => [],
                 };

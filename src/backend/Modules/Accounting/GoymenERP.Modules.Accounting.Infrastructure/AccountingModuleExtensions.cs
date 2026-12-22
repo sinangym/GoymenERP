@@ -131,6 +131,7 @@ public static class AccountingModuleExtensions
         // AG-078: exact accounts of a Finance document, and the retry of held waiting documents once a mapping is activated.
         services.AddScoped<IAccountingFinanceDocumentAccountReaderV1>(sp => sp.GetRequiredService<AccountingPostingAccountMappingStoreV1>());
         services.AddScoped<IAccountingWaitingSourceDocumentReadV1>(sp => sp.GetRequiredService<AccountingSourceDocumentAdmissionStoreV1>());
+        services.AddScoped<IAccountingWaitingSourceDocumentLogV1, AccountingWaitingSourceDocumentLogV1>();
         services.AddScoped<AccountingWaitingSourceDocumentRetryServiceV1>();
         services.AddScoped<IAccountingSourceDocumentAdmissionPortV1, AccountingSourceDocumentAdmissionServiceV1>();
         services.AddScoped<IAccountingSourceVoucherStoreV1, AccountingSourceVoucherStoreV1>();

@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using GoymenERP.Modules.Accounting.Application;
+using GoymenERP.Modules.Accounting.Application.Inbox;
 
 namespace GoymenERP.Accounting.UnitTests;
 
@@ -17,6 +18,16 @@ public sealed partial class AccountingFinanceEventRoutesV1Tests
         Assert.Contains("finance.payment-allocation.created.v1", published);
         Assert.Empty(published.Except(AccountingFinanceEventRoutesV1.All.Keys, StringComparer.Ordinal));
         Assert.All(AccountingFinanceEventRoutesV1.All.Values, route => Assert.False(string.IsNullOrWhiteSpace(route.Reason)));
+    }
+
+    [Theory]
+    [InlineData("finance.expense-payment.rejection-reversed.v1")]
+    [InlineData("finance.cash-transfer.rejection-reversed.v1")]
+    [InlineData("finance.cash-exchange.rejection-reversed.v1")]
+    public void A_rejected_movement_belongs_to_the_counter_voucher_path_and_makes_no_voucher_here(string eventType)
+    {
+        Assert.Equal(AccountingFinanceEventRouteKindV1.CounterVoucher, AccountingFinanceEventRoutesV1.All[eventType].Kind);
+        Assert.DoesNotContain(AccountingFinancePartyMovementInboxV1.Subscriptions, item => item.EventType == eventType);
     }
 
     [Theory]

@@ -181,7 +181,9 @@ public sealed class AccountingSourceDocumentAdmissionStoreV1(
 
             before = AuditJson(row);
             versionBefore = row.Version;
-            if (!string.Equals(row.RequestHash, write.RequestHash, StringComparison.Ordinal) && write.WaitingRequestJson is not null)
+            // A row that waited before its content was stored takes it from the next offer: the same hash proves the same content.
+            if ((row.RequestJson is null || !string.Equals(row.RequestHash, write.RequestHash, StringComparison.Ordinal))
+                && write.WaitingRequestJson is not null)
             {
                 row.RequestJson = write.WaitingRequestJson;
             }

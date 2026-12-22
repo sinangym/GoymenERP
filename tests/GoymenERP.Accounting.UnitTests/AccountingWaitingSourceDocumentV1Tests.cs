@@ -61,6 +61,7 @@ public sealed class AccountingWaitingSourceDocumentV1Tests
         await rig.Service.ResumeAfterActivationAsync();
 
         Assert.Equal([Request(1).IdempotencyKey, Request(2).IdempotencyKey], rig.Offers.Select(offer => offer.IdempotencyKey));
+        Assert.Equal([(Request(1).SourceDocumentId, nameof(InvalidOperationException))], rig.Failures);
     }
 
     [Fact]
@@ -88,7 +89,7 @@ public sealed class AccountingWaitingSourceDocumentV1Tests
     }
 
     private sealed class Rig : IAccountingWaitingSourceDocumentReadV1, IAccountingSourceDocumentAdmissionPortV1,
-        IErpAuthorityRevalidationService, ICurrentUser
+        IErpAuthorityRevalidationService, ICurrentUser, IAccountingWaitingSourceDocumentLogV1
     {
         private readonly bool granted;
         private readonly Dictionary<Guid, string> stored;
@@ -101,12 +102,16 @@ public sealed class AccountingWaitingSourceDocumentV1Tests
             company.Set(Company);
             var correlation = new CorrelationContext();
             correlation.Set("retry", null, "Web", null, null);
-            Service = new(this, this, this, company, this, correlation);
+            Service = new(this, this, this, company, this, correlation, this);
         }
 
         public AccountingWaitingSourceDocumentRetryServiceV1 Service { get; }
 
         public List<AccountingSourceDocumentAdmissionRequestV1> Offers { get; } = [];
+
+        public List<(Guid?, string)> Failures { get; } = [];
+
+        public void OfferFailed(Guid? sourceDocumentId, string errorType) => Failures.Add((sourceDocumentId, errorType));
 
         public Guid StillWaiting { get; init; }
 

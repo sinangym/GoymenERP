@@ -51,6 +51,29 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
     }
 
     /// <summary>
+    /// AG-078: a row that waited before its content was stored is not offered by an activation. The next delivery of the same movement
+    /// stores the content once, another amount does not, and the following activation turns it into one draft.
+    /// </summary>
+    [SqlServerFact]
+    public async Task A_document_that_waited_without_its_content_takes_it_from_the_next_delivery_and_is_then_booked_once()
+    {
+        await using var run = await Run.StartAsync(withMapping: true);
+        run.Factory.Services.GetRequiredService<IOptionsMonitor<AccountingInvoiceJournalHostOptions>>().CurrentValue.InboxAdmissionEnabled = true;
+        await DeliverMovementAsync(run, "receipt", "Cash", MovementCash, "1000.00");
+        await run.ExecuteAsync("UPDATE accounting.SourceDocumentAdmissions SET RequestJson = NULL");
+
+        await Assert.ThrowsAnyAsync<Exception>(() => DeliverMovementAsync(run, "receipt", "Cash", MovementCash, "1001.00"));
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM accounting.SourceDocumentAdmissions WHERE RequestJson IS NOT NULL"));
+
+        await DeliverMovementAsync(run, "receipt", "Cash", MovementCash, "1000.00");
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM accounting.SourceDocumentAdmissions WHERE Status = 1 AND AttemptCount = 2 "
+            + "AND ISJSON(RequestJson) = 1"));
+
+        await ActivateMovementMappingAsync(run);
+        Assert.Equal(new Counts(1, 1, 2, 3), await run.CountsAsync(CompanyA));
+    }
+
+    /// <summary>
     /// AG-078: another cash account, an unknown TL amount and a rejected receipt never become a draft and are held; the same movement with
     /// another amount is refused.
     /// </summary>
