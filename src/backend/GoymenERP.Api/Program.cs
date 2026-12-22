@@ -467,11 +467,12 @@ builder.Services.AddScoped<ILogisticsCustomerReturnScopeV1, LogisticsCustomerRet
 builder.Services.AddScoped<ILogisticsCustomerReturnTransactionRunnerV1, LogisticsCustomerReturnTransactionRunner>();
 builder.Services.AddScoped<ILogisticsTransferOutgoingDocumentScopeV1, LogisticsTransferOutgoingDocumentScope>();
 builder.Services.AddScoped<IInventoryTransferOutgoingDocumentProofPortV1, InventoryTransferOutgoingDocumentProofAdapter>();
-// STK-S24: the weighing-difference fence and the read-only physical stock seam over Inventory. The Settings rate/band port
-// keeps Logistics's fail-closed default until Settings publishes those values.
+// STK-S24: the weighing-difference fence and the read-only physical stock seam over Inventory. The Settings rate is read
+// through its own adapter; without a published rate every excess waits for an approver (SAT-D344).
 builder.Services.AddScoped<ILogisticsWeighingDifferenceScopeV1, LogisticsWeighingDifferenceScope>();
 builder.Services.AddScoped<IDispatchKilogramDocumentReadPortV1, DispatchKilogramDocumentReadPort>();
 builder.Services.AddScoped<ILogisticsWeighingDifferenceStockReadPortV1, InventoryWeighingDifferenceStockAdapter>();
+builder.Services.AddScoped<ILogisticsWeighingDifferencePolicyReadPortV1, SettingsWeighingDifferencePolicyAdapter>();
 builder.Services.AddLogisticsModule(
     builder.Configuration,
     (services, options) => options.AddInterceptors(
@@ -770,6 +771,7 @@ app.MapSettingsWorkCenterCapacityEndpoints();
 app.MapSettingsReferenceListEndpoints();
 app.MapSettingsPurchaseInvoiceVariancePolicyEndpoints();
 app.MapSettingsGoodsReceiptOverdeliveryPolicyEndpoints();
+app.MapSettingsWeighingDifferencePolicyEndpoints();
 app.MapSettingsWarehouseTransferScaleEndpoints();
 app.MapSettingsCollateralTypeEndpoints();
 app.MapSettingsBankCsvMappingEndpoints();

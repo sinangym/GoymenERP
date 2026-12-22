@@ -1608,6 +1608,9 @@ public static class ErpPermissions
 
     /// <summary>AG-177 (ALS-D114): publish the overdelivery thresholds of the goods receipt. Registered, not granted. Company-wide only. Not Critical.</summary>
     public const string SettingsGoodsReceiptOverdeliveryPoliciesManage = "settings.goods-receipt-overdelivery-policies.manage";
+
+    /// <summary>SAT-D344 (AG-058-19): publish the sales weighing-difference rate. Registered, not granted. Company-wide only. Not Critical.</summary>
+    public const string SettingsWeighingDifferencePoliciesManage = "settings.weighing-difference-policies.manage";
     public const string SettingsWarehouseTransferScaleManage = "settings.warehouse-transfer-scale.manage";
 
     /// <summary>
@@ -2218,6 +2221,7 @@ public static class ErpPermissions
             SettingsSalesQuotePoliciesManage,
             SettingsPurchaseInvoiceVariancePoliciesManage,
             SettingsGoodsReceiptOverdeliveryPoliciesManage,
+            SettingsWeighingDifferencePoliciesManage,
             SettingsWarehouseTransferScaleManage,
             SettingsEInvoiceScenariosManage,
             SettingsUnitConversionPoliciesManage,
@@ -2565,6 +2569,7 @@ public static class ErpPermissions
             SettingsSalesQuotePoliciesManage,
             SettingsPurchaseInvoiceVariancePoliciesManage,
             SettingsGoodsReceiptOverdeliveryPoliciesManage,
+            SettingsWeighingDifferencePoliciesManage,
             SettingsWarehouseTransferScaleManage,
             SettingsEInvoiceScenariosManage,
             SettingsUnitConversionPoliciesManage,

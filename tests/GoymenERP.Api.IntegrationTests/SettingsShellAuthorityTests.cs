@@ -191,8 +191,8 @@ public sealed class SettingsShellAuthorityTests
     public void The_tax_master_screen_stands_on_the_one_tax_master_name_company_wide_in_one_company()
     {
         var declarations = new SettingsShellCapabilityProvider().GetDeclarations();
-        Assert.Equal(53, declarations.Count);
-        Assert.Equal("1.23", new SettingsShellCapabilityProvider().ContractVersion);
+        Assert.Equal(54, declarations.Count);
+        Assert.Equal("1.24", new SettingsShellCapabilityProvider().ContractVersion);
         var declaration = Assert.Single(declarations,
             candidate => candidate.CapabilityId == SettingsShellCapabilityProvider.TaxMasterCapabilityId);
 
@@ -276,6 +276,8 @@ public sealed class SettingsShellAuthorityTests
                 SettingsPurchaseInvoiceVariancePolicyPermissionsV1.Manage),
             ("settings.goods-receipt-overdelivery-policies.manage", "/ayarlar/fazla-teslim-esikleri", "AY-FTE-01",
                 SettingsGoodsReceiptOverdeliveryPolicyPermissionsV1.Manage),
+            ("settings.weighing-difference-policies.manage", "/ayarlar/satis-kantar-farki-orani", "AY-SKF-01",
+                SettingsWeighingDifferencePolicyPermissionsV1.Manage),
             ("settings.sales-delivery-tolerances.manage", "/ayarlar/teslim-toleransi", "AY-TSL-01",
                 SettingsSalesPolicyPermissionManifestV1.DeliveryToleranceManage),
             ("settings.sales-approval-thresholds.manage", "/ayarlar/onay-esikleri", "AY-ONY-01",

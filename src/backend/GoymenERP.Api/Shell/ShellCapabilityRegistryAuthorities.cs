@@ -77,7 +77,9 @@ internal static class ShellCapabilityRegistryAuthorities
     // FNS-D208/D210: Finance 1.38 adds the recorded expense payment Onaylarım purpose (finance.recorded-expense-payment.work-decision, finance.expense-payment.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // AG-177 (ALS-D114, ALS-D116): Settings 1.23 adds the overdelivery threshold screen and Purchasing 1.28 the separate overdelivery decision
     // control (both registered, ungranted); every current row with either provider re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:").
-    internal const string FullNormalHostWithSettingsAndPaintMemberships = "sha256:AADDPOzSE1Ndc-S8aCPU5s3JGOnbPa-p1ZYbARkcpGo";
+    // SAT-D344 (AG-058-19): Settings 1.24 adds the sales weighing-difference rate screen (registered, ungranted); the three rows with the
+    // current Settings provider re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:").
+    internal const string FullNormalHostWithSettingsAndPaintMemberships = "sha256:V7q7Pt8Wvhl2vgGz9DpXBD_fN_fnqmHx0lfL-DmpL5w";
     // WP9: the actual host adds Work 1.0 (work.tasks.mine route + work.tasks.assign control); produced by
     // ShellCapabilityRegistry.ComputeCandidateRevision over the actual providers.
     // WP2: Work 1.1 adds the work.approvals.follow-up route; re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
@@ -87,7 +89,7 @@ internal static class ShellCapabilityRegistryAuthorities
     // E-35 (FNS-D210, FNS-D214): Finance 1.37 adds the cash receipt Onaylarım purpose (finance.cash-receipt.work-decision, finance.manual-receipt.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // FNS-D208/D210: Finance 1.38 adds the recorded expense payment Onaylarım purpose (finance.recorded-expense-payment.work-decision, finance.expense-payment.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // AG-064: Work 1.3 adds the work.outbox.stuck-deliveries route (existing work.outbox.requeue, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
-    internal const string FullNormalHostWithSettingsPaintMembershipsAndWork = "sha256:4a4JL7sa_VVeeS48bekqc3o-oJ27RDk4U0cSkBYk3dc";
+    internal const string FullNormalHostWithSettingsPaintMembershipsAndWork = "sha256:ohgL04qvMniCivhECZx-PdscH7DQMfkXo6K4undLNdw";
     // Tren-1 wave 7: Settings 1.11 and Inventory 1.9; active authority rows re-derived in place
     // by ShellCapabilityRegistry.ComputeCandidateRevision over actual providers; historical rows preserved.
     // Tren-1 wave 6: Manufacturing 1.11, Inventory 1.8, Identity 1.2 and Settings 1.9; active authority rows
@@ -836,7 +838,7 @@ internal const string FullNormalHostWithProductPriceListsAndSalesReports =
     // E-35 (FNS-D210, FNS-D214): Finance 1.37 adds the cash receipt Onaylarım purpose (finance.cash-receipt.work-decision, finance.manual-receipt.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // FNS-D208/D210: Finance 1.38 adds the recorded expense payment Onaylarım purpose (finance.recorded-expense-payment.work-decision, finance.expense-payment.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
 internal const string FullNormalHostWithProductPriceListsSalesReportsAndSettingsV11 =
-        "sha256:KVh9u4vdBgrFFPoakqi3Jq0syaN0exxMew_6PS-Wlgg"; // AG-177: Settings 1.23, re-derived in place.
+        "sha256:p8ynFTYbC44CW9kKlQ56Pj1kz12VuJXqomSzSbJqwu8"; // SAT-D344: Settings 1.24, re-derived in place.
 
     internal const string CounterpartyV15PublishedListCreateAndDetail =
         "sha256:JHrcJa51sixijqN_80MC9HWzUcno2dOVwegxFMuKyvk";

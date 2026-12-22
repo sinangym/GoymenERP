@@ -52,7 +52,9 @@ public sealed partial class SettingsShellCapabilityProvider : IShellCapabilityPr
     // deadlines screen (/ayarlar/yasal-sureler) on settings.legal-deadlines.read. Neither is granted to a role.
     // 1.23 (AG-177, ALS-D114): the overdelivery threshold screen (/ayarlar/fazla-teslim-esikleri) on
     // settings.goods-receipt-overdelivery-policies.manage. The name is granted to no role here.
-    public const string OwnerContractVersion = "1.23";
+    // 1.24 (SAT-D344, AG-058-19): the sales weighing-difference rate screen (/ayarlar/satis-kantar-farki-orani) on
+    // settings.weighing-difference-policies.manage. The name is granted to no role here.
+    public const string OwnerContractVersion = "1.24";
     public const string AiGatewayCapabilityId = SettingsAiGatewayPermissionsV1.Manage;
     public const string AiGatewayEventsCapabilityId = "settings.ai-gateway.events.read";
     // Technical screen ids, not additional ERP permissions. Latest ALS-D105 authority decision.
@@ -207,6 +209,11 @@ public sealed partial class SettingsShellCapabilityProvider : IShellCapabilityPr
                 SettingsGoodsReceiptOverdeliveryPolicyPermissionsV1.Manage, "/ayarlar/fazla-teslim-esikleri", "AY-FTE-01",
                 ShellCapabilityRoutePrecedence.Static, ShellCapabilityContextRequirement.SingleCompany,
                 ShellCapabilityScopeRequirement.CompanyWide, [SettingsGoodsReceiptOverdeliveryPolicyPermissionsV1.Manage],
+                ImplementationAvailable: true),
+            new ShellCapabilityDeclaration(SettingsWeighingDifferencePolicyPermissionsV1.Manage,
+                SettingsWeighingDifferencePolicyPermissionsV1.Manage, "/ayarlar/satis-kantar-farki-orani", "AY-SKF-01",
+                ShellCapabilityRoutePrecedence.Static, ShellCapabilityContextRequirement.SingleCompany,
+                ShellCapabilityScopeRequirement.CompanyWide, [SettingsWeighingDifferencePolicyPermissionsV1.Manage],
                 ImplementationAvailable: true),
             new ShellCapabilityDeclaration(SettingsSalesContractDiscountLimitPermissionsV1.Manage, SettingsSalesContractDiscountLimitPermissionsV1.Manage,
                 "/ayarlar/sozlesme-iskonto-siniri", "AY-SIS-01", ShellCapabilityRoutePrecedence.Static,

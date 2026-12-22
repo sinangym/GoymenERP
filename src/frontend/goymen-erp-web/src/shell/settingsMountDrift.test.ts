@@ -65,6 +65,15 @@ describe('shell ↔ Settings discount limit screen contract (SAT-D61…D70)', ()
     expect(SETTINGS_SCREENS).toContain(id)
     expect(matchRoutes(settingsRoutes, '/ayarlar/fazla-teslim-esikleri')?.at(-1)?.route.path).toBe('ayarlar/fazla-teslim-esikleri')
   })
+  it('mounts the weighing-difference rate once under Settings authority', () => {
+    const id = CAPABILITY.settingsWeighingDifference
+    expect(id).toBe(SETTINGS_CAPABILITY.weighingDifference)
+    expect(CAPABILITY_ROUTE[id]).toBe(SETTINGS_ROUTE[id])
+    expect(CAPABILITY_NAV_LABEL[id]).toBe(SETTINGS_NAV_LABEL[id])
+    expect(NAV_CAPABILITIES.filter(item => item === id)).toHaveLength(1)
+    expect(SETTINGS_SCREENS).toContain(id)
+    expect(matchRoutes(settingsRoutes, '/ayarlar/satis-kantar-farki-orani')?.at(-1)?.route.path).toBe('ayarlar/satis-kantar-farki-orani')
+  })
   it('mounts the company invoice variance policy once under Settings authority', () => {
     const id = CAPABILITY.settingsPurchaseInvoiceVariance
     expect(id).toBe(SETTINGS_CAPABILITY.purchaseInvoiceVariance)

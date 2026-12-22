@@ -28,6 +28,7 @@ import { OperationalPolicyPage } from './OperationalPolicyPage'
 import { DocumentNumberSeriesPage } from './DocumentNumberSeriesPage'
 import { PurchaseInvoiceVariancePolicyPage } from './PurchaseInvoiceVariancePolicyPage'
 import { GoodsReceiptOverdeliveryPolicyPage } from './GoodsReceiptOverdeliveryPolicyPage'
+import { WeighingDifferencePolicyPage } from './WeighingDifferencePolicyPage'
 import { WarehouseTransferScalePage } from './WarehouseTransferScalePage'
 import { SubcontractTaxDefaultPage } from './SubcontractTaxDefaultPage'
 import { WorkApprovalDurationPage } from './WorkApprovalDurationPage'
@@ -45,6 +46,7 @@ export const settingsRoutes: RouteObject[] = [
   { path: SETTINGS_ROUTE[SETTINGS_CAPABILITY.warehouseTransferScale].slice(1), element: <CapabilityRoute capability={SETTINGS_CAPABILITY.warehouseTransferScale}><WarehouseTransferScalePage /></CapabilityRoute> },
   { path: SETTINGS_ROUTE[SETTINGS_CAPABILITY.purchaseInvoiceVariance].slice(1), element: <CapabilityRoute capability={SETTINGS_CAPABILITY.purchaseInvoiceVariance}><PurchaseInvoiceVariancePolicyPage /></CapabilityRoute> },
   { path: SETTINGS_ROUTE[SETTINGS_CAPABILITY.goodsReceiptOverdelivery].slice(1), element: <CapabilityRoute capability={SETTINGS_CAPABILITY.goodsReceiptOverdelivery}><GoodsReceiptOverdeliveryPolicyPage /></CapabilityRoute> },
+  { path: SETTINGS_ROUTE[SETTINGS_CAPABILITY.weighingDifference].slice(1), element: <CapabilityRoute capability={SETTINGS_CAPABILITY.weighingDifference}><WeighingDifferencePolicyPage /></CapabilityRoute> },
   { path: SETTINGS_ROUTE[SETTINGS_CAPABILITY.documentNumberSeries].slice(1), element: <CapabilityRoute capability={SETTINGS_CAPABILITY.documentNumberSeries}><DocumentNumberSeriesPage /></CapabilityRoute> },
   { path: SETTINGS_ROUTE[SETTINGS_CAPABILITY.manufacturingScrapCost].slice(1), element: <CapabilityRoute capability={SETTINGS_CAPABILITY.manufacturingScrapCost}><OperationalPolicyPage kind="scrap-cost" /></CapabilityRoute> },
   { path: SETTINGS_ROUTE[SETTINGS_CAPABILITY.notificationRetention].slice(1), element: <CapabilityRoute capability={SETTINGS_CAPABILITY.notificationRetention}><OperationalPolicyPage kind="notification-retention" /></CapabilityRoute> },
