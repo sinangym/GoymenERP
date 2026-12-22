@@ -413,6 +413,7 @@ public static partial class SalesEndpoints
             .ProducesErpServiceUnavailable()
             .ProducesErpAuthenticatedProblems();
 
+        drafts.MapSalesOrderListExport();
         drafts.MapGet("/", async (
             [FromQuery] int? pageSize,
             [FromQuery] string? cursor,

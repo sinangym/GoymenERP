@@ -42,6 +42,7 @@ import { DataTable, type DataTableColumn } from '../ui/DataTable'
 import { Field } from '../ui/Field'
 import { StatusIndicator, type StatusTone } from '../ui/StatusIndicator'
 import { formatBusinessDate, formatInstant } from './format'
+import { SalesListExport } from './SalesListExport'
 import styles from './SalesDraftListPage.module.css'
 
 /** The record-bound Cari: a link to its card only with the card's own capability, plain text otherwise. */
@@ -268,6 +269,7 @@ function DraftList({ namespace }: { readonly namespace: string | null }) {
   return (
     <section className={styles.page} aria-labelledby="sales-list-heading">
       {header}
+      <SalesListExport list="orders" filter={approvalFilter} />
       {cards ? (
         <ul className={styles.cards} aria-label={ORDER_LIST_TEXT.caption} data-testid="sales-draft-cards">
           {rows.map((row) => (

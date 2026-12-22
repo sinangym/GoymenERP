@@ -128,6 +128,7 @@ public static partial class SalesEndpoints
             .ProducesErpServiceUnavailable()
             .ProducesErpAuthenticatedProblems();
 
+        invoices.MapSalesInvoiceListExport();
         invoices.MapGet("/", async (
             [FromQuery] int? pageSize,
             [FromQuery] string? cursor,

@@ -1,6 +1,13 @@
 using System.Net;
 using System.Text;
+using GoymenERP.Api.Security;
+using GoymenERP.Modules.Identity.Domain.Assignments;
+using GoymenERP.Modules.Identity.Domain.Roles;
+using GoymenERP.Modules.Identity.Domain.Users;
+using GoymenERP.Modules.Identity.Infrastructure.Persistence;
 using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace GoymenERP.Api.IntegrationTests;
 
@@ -18,6 +25,29 @@ internal static class ListExportEvidence
     {
         using var refused = await client.PostAsync(path, null);
         Assert.True(status == refused.StatusCode, $"{path}: {refused.StatusCode} {await refused.Content.ReadAsStringAsync()}");
+    }
+
+    /// <summary>A synthetic company-wide role of exactly these permissions for a development user; answers that person's user id.</summary>
+    public static async Task<string> GrantAsync(SqlServerRelationalApiFactory factory, string developmentUser, Guid company, params string[] permissions)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var context = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+        var actor = (await context.ExternalIdentities.SingleOrDefaultAsync(x => x.Issuer == BootstrapIdentityOptions.Issuer && x.Subject == developmentUser))?.UserId;
+        if (actor is null)
+        {
+            actor = Guid.NewGuid();
+            context.Users.Add(new UserAccount(actor.Value, "SENTETIK list reader", null));
+            context.ExternalIdentities.Add(new ExternalIdentityLink(Guid.NewGuid(), actor.Value, BootstrapIdentityOptions.Issuer, developmentUser));
+        }
+
+        var role = new RoleDefinition(Guid.NewGuid(), $"LIST-X-{Guid.NewGuid():N}", "SENTETIK list reader", true);
+        foreach (var permission in permissions) role.AddPermission(permission);
+        var assignment = new RoleAssignment(Guid.NewGuid(), actor.Value, role.Id, company, DateTimeOffset.UtcNow.AddMinutes(-1), null, approvedByUserId: null);
+        assignment.AddScope(AccessScopeType.Company, company);
+        context.Roles.Add(role);
+        context.RoleAssignments.Add(assignment);
+        await context.SaveChangesAsync();
+        return actor.Value.ToString("D");
     }
 
     /// <summary>List, rows, filters, columns and read right of every export record that has its audit event, oldest first.</summary>

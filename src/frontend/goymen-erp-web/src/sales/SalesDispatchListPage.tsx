@@ -25,6 +25,7 @@ import { StateBlock } from '../shell/StateBlock'
 import { DataTable, type DataTableColumn } from '../ui/DataTable'
 import { Field } from '../ui/Field'
 import { StatusIndicator } from '../ui/StatusIndicator'
+import { SalesListExport } from './SalesListExport'
 import styles from './SalesPool.module.css'
 
 const T = DISPATCH_TEXT.dispatches
@@ -141,6 +142,7 @@ function DispatchList({ namespace }: { readonly namespace: string | null }) {
   return (
     <section className={styles.page} aria-labelledby="sales-dispatches-heading">
       {header}
+      <SalesListExport list="dispatches" filter={filter} />
       <DataTable label={T.caption} columns={columns} rows={list.rows} rowKey={(row) => row.id} rowAttributes={(row) => ({ 'data-dispatch-id': row.id })} />
       <PoolContinuation list={list} />
     </section>

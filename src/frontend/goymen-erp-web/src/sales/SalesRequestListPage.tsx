@@ -25,6 +25,7 @@ import { DataTable, type DataTableColumn } from '../ui/DataTable'
 import { Field } from '../ui/Field'
 import { StatusIndicator } from '../ui/StatusIndicator'
 import { REQUEST_TONE } from './poolView'
+import { SalesListExport } from './SalesListExport'
 import styles from './SalesPool.module.css'
 
 const T = POOL_TEXT.requestList
@@ -174,6 +175,7 @@ function RequestList({ namespace }: { readonly namespace: string | null }) {
   return (
     <section className={styles.page} aria-labelledby="pool-requests-heading">
       {header}
+      <SalesListExport list="requests" filter={filter} />
       <DataTable
         label={T.caption}
         columns={columns}

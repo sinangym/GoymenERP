@@ -102,6 +102,7 @@ public static partial class SalesEndpoints
 
         // The company's returns, optionally of one original invoice (`invoiceId`), newest first (technical bound
         // SalesCustomerReturnApiV1.MaximumListed), under `sales.returns.read` (+ the price read).
+        returns.MapSalesCustomerReturnListExport();
         returns.MapGet("/", async (
             [FromQuery] Guid? invoiceId,
             HttpContext httpContext,

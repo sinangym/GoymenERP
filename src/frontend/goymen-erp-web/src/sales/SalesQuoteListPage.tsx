@@ -25,6 +25,7 @@ import { DataTable, type DataTableColumn } from '../ui/DataTable'
 import { Field } from '../ui/Field'
 import { StatusIndicator } from '../ui/StatusIndicator'
 import { QUOTE_TONE } from './poolView'
+import { SalesListExport } from './SalesListExport'
 import styles from './SalesPool.module.css'
 
 const T = POOL_TEXT.quoteList
@@ -140,6 +141,7 @@ function QuoteList({ namespace }: { readonly namespace: string | null }) {
   return (
     <section className={styles.page} aria-labelledby="pool-quotes-heading">
       {header}
+      <SalesListExport list="quotes" filter={filter} />
       <DataTable label={T.caption} columns={columns} rows={list.rows} rowKey={(row) => row.id} rowAttributes={(row) => ({ 'data-quote-id': row.id })} />
       <PoolContinuation list={list} />
     </section>

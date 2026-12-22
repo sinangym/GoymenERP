@@ -44,6 +44,7 @@ import { CUSTOMER_RETURN_INVOICE_PARAM } from './customerReturnText'
 import { StateBlock } from '../shell/StateBlock'
 import { Button } from '../ui/Button'
 import { DataTable, type DataTableColumn } from '../ui/DataTable'
+import { SalesListExport } from './SalesListExport'
 import styles from './SalesPool.module.css'
 
 const T = INVOICE_LIST_TEXT
@@ -209,6 +210,7 @@ function InvoiceList({ namespace }: { readonly namespace: string | null }) {
   return (
     <section className={styles.page} aria-labelledby="sales-invoices-heading">
       {header}
+      <SalesListExport list="invoices" filter={null} />
       <DataTable
         label={T.caption}
         columns={columns}

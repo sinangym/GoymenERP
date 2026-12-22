@@ -44,7 +44,7 @@ namespace GoymenERP.Api.IntegrationTests;
 /// Logistics store. The unit is the approved GDC kilogram (Ö1/Ö2). SENTETIK / NOT_ENV.
 /// </para>
 /// </summary>
-public sealed class SalesDispatchSqlServerRelationalAcceptanceTests
+public sealed partial class SalesDispatchSqlServerRelationalAcceptanceTests
 {
     private static readonly Guid CompanyA = TestCompanyIds.CompanyA;
     private static readonly Guid CompanyB = TestCompanyIds.CompanyB;

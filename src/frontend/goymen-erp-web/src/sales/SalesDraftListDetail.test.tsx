@@ -590,6 +590,7 @@ describe('SALES-DS-01: the S-02 list on GOY-DS-001', () => {
     create.focus()
     await userEvent.tab()
     expect(document.activeElement).toBe(filter)
+    await userEvent.tab() // AG-039: the export button stands between the filter and the rows.
     await userEvent.tab()
     expect(document.activeElement).toBe(within(page).getByRole('link', { name: 'SO-2026-0001' }))
   })

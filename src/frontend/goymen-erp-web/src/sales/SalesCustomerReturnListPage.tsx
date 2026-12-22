@@ -29,6 +29,7 @@ import { contextKey, contextKeyString, hasCapability } from '../shell/shellState
 import { StateBlock } from '../shell/StateBlock'
 import { DataTable, type DataTableColumn } from '../ui/DataTable'
 import { StatusIndicator } from '../ui/StatusIndicator'
+import { SalesListExport } from './SalesListExport'
 import styles from './SalesPool.module.css'
 
 const T = CUSTOMER_RETURN_TEXT.list
@@ -143,6 +144,7 @@ function CustomerReturnList({ namespace, invoiceId }: { readonly namespace: stri
   return (
     <section className={styles.page} aria-labelledby="customer-returns-heading">
       {header}
+      <SalesListExport list="returns" filter={invoiceId} />
       <DataTable
         label={T.caption}
         columns={columns}

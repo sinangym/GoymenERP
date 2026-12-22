@@ -24,6 +24,7 @@ public static partial class SalesEndpoints
 
     private static void MapDispatchEndpoints(IEndpointRouteBuilder endpoints)
     {
+        endpoints.MapSalesDispatchListExport();
         endpoints.MapGet(DispatchesPath, async (
             [FromQuery] int? pageSize,
             [FromQuery] string? cursor,
