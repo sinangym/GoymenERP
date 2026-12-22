@@ -378,6 +378,12 @@ DRAFT voucher in Accounting's own tables. The port is `IAccountingSourceDocument
 `GET /api/v1/accounting/source-vouchers` also answers `waiting`: every admission still without a voucher, with its reason code and first and last
 attempt. It uses the same `accounting.journals.read` permission; if the list cannot be read the whole answer is unavailable, never an empty list.
 
+### Entering the mapping rows
+
+The mapping screen enters sales, return, purchase and cost rows, and keeps the untouched active rows. The rows it sends for the full set are one
+file (`postingMappingFullSet.fixture.json`) that the screen test and the SQL acceptance test share. Any account of the active plan can be chosen;
+the plan does not mark passive or summary accounts, so the screen cannot tell them apart.
+
 ### Approval reads the source again (AG-078)
 
 Only a draft prepared by hand from a recorded receipt is checked against its source again at approval. Drafts made by the automatic consumers

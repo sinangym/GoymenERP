@@ -1,4 +1,7 @@
+using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using GoymenERP.BuildingBlocks.Messaging;
 using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.Modules.Accounting.Application;
@@ -194,6 +197,73 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         });
         Assert.Equal(new Counts(2, 2, 8, 4), await run.CountsAsync(CompanyA));
         Assert.Empty(await Waiting(run, CompanyA));
+    }
+
+    [SqlServerFact]
+    public async Task The_mapping_set_the_accountant_enters_on_the_screen_turns_a_waiting_withheld_sale_into_one_voucher()
+    {
+        // The same file is what the screen test proves the page sends.
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root is not null && !File.Exists(Path.Combine(root.FullName, "AGENTS.md")))
+        {
+            root = root.Parent;
+        }
+
+        var rows = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(root!.FullName, "src", "frontend", "goymen-erp-web", "src",
+            "accounting", "postingMappingFullSet.fixture.json")))!.AsArray();
+        foreach (var row in rows.Select(node => node!.AsObject()))
+        {
+            row["accountId"] = Account(row["account"]!.GetValue<string>());
+            row.Remove("account");
+        }
+
+        await using var run = await Run.StartAsync(withMapping: false);
+        var sale = Request(CompanyA) with
+        {
+            DocumentTotals = new("1000", "200", "100", "1100"), FunctionalTotals = new("1000", "200", "100", "1100"),
+            Lines = [new(1, "Steel", null, null, "20", "1000", "200", "100")],
+        };
+        Assert.True((await run.AdmitAsync(CompanyA, sale)).Retryable);
+        Assert.Single(await Waiting(run, CompanyA));
+
+        await run.GrantAsync(Preparer, AccountingPostingAccountMappingPermissionNamesV1.Prepare, AccountingPostingAccountMappingPermissionNamesV1.Activate);
+        await run.GrantAsync(Checker, AccountingPostingAccountMappingPermissionNamesV1.Activate);
+        using var maker = run.Client(Preparer);
+        using var checker = run.Client(Checker);
+        using (var prepared = await SendAsync(maker, MappingsPath, new { expectedLatestMappingVersion = 0, effectiveFrom = "2026-11-01", rows }))
+        {
+            Assert.Equal(HttpStatusCode.Created, prepared.StatusCode);
+        }
+
+        var activation = new { expectedVersion = 1, expectedActiveMappingVersion = 0 };
+        using (var own = await SendAsync(maker, $"{MappingsPath}/1/activation", activation))
+        {
+            Assert.NotEqual(HttpStatusCode.OK, own.StatusCode);
+        }
+
+        Assert.Equal(AccountingSourceDocumentAdmissionOutcomeV1.Refused, (await run.AdmitAsync(CompanyA, sale)).Outcome);
+        using (var activated = await SendAsync(checker, $"{MappingsPath}/1/activation", activation))
+        {
+            Assert.Equal(HttpStatusCode.OK, activated.StatusCode);
+        }
+
+        var booked = await run.AdmitAsync(CompanyA, sale);
+        Assert.True((await run.AdmitAsync(CompanyA, sale)).IsReplay);
+        const int debit = AccountingSourceDocumentSidesV1.Debit, credit = AccountingSourceDocumentSidesV1.Credit;
+        Assert.Equal([1100m, 100m, 1000m, 200m], new[]
+        {
+            await Amount(run, booked, Receivable120, debit), await Amount(run, booked, Withholding360, debit),
+            await Amount(run, booked, Revenue600, credit), await Amount(run, booked, VatOutput391, credit),
+        });
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM accounting.SourceDocumentVoucherDrafts WHERE CompanyId = @c", ("@c", CompanyA)));
+        Assert.Empty(await Waiting(run, CompanyA));
+
+        static async Task<HttpResponseMessage> SendAsync(HttpClient client, string path, object body)
+        {
+            using var request = Command(HttpMethod.Post, path, Key("screen-set"));
+            request.Content = JsonContent.Create(body);
+            return await client.SendAsync(request);
+        }
     }
 
     private static async Task<IReadOnlyList<AccountingWaitingSourceDocumentViewV1>> Waiting(Run run, Guid company)

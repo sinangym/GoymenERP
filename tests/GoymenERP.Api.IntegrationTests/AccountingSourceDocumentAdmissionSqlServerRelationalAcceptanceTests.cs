@@ -42,6 +42,7 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
     private static readonly Guid Expense770 = Guid.Parse("e0420000-0000-4000-8000-000000000770");
     private static readonly Guid VatInput191 = Guid.Parse("e0420000-0000-4000-8000-000000000191");
     private static readonly Guid Withholding360 = Guid.Parse("e0420000-0000-4000-8000-000000000360");
+    private static Guid Account(string code) => Guid.Parse($"e0420000-0000-4000-8000-000000000{code}");
     private static readonly Guid Invoice = Guid.Parse("e0420000-0000-4000-8000-000000000001");
     private static readonly Guid SourceDocument = Guid.Parse("e0420000-0000-4000-8000-000000000002");
     private static readonly DateOnly DocumentDate = new(2026, 11, 8);
@@ -423,7 +424,8 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
                 + $"{Inventory150:D},150.01,SENTETIK stok\n"
                 + $"{Expense770:D},770.01,SENTETIK hizmet\n"
                 + $"{VatInput191:D},191.01,SENTETIK indirilecek kdv\n"
-                + $"{Withholding360:D},360.01,SENTETIK tevkifat\n");
+                + $"{Withholding360:D},360.01,SENTETIK tevkifat\n"
+                + string.Concat(new[] { "153", "602", "610", "620", "621" }.Select(code => $"{Account(code):D},{code}.01,SENTETIK {code}\n")));
             var mappings = Encoding.UTF8.GetBytes(
                 ApprovedAccountingSourcePackageTemplateV1.MappingsHeader + "\n"
                 + $"30000000-0000-4000-8000-000000000001,{NormalJournalSourceKindsV1.RecordedManualReceipt},v1,profile,"

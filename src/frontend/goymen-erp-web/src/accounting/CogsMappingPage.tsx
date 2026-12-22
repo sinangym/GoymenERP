@@ -5,7 +5,8 @@ import { useShellState } from '../shell/shellContext'
 import { contextKey, contextKeyString } from '../shell/shellState'
 import { classifyOutcome, type RemoteViewState } from '../shell/uiState'
 import { useAuthBoundary } from '../shell/useAuthBoundary'
-import { isDateOnly } from '../finance/dateOnly'
+import { MappingRowCells, MappingRowHeads, MappingWarnings, MissingMappings, PrepareMapping } from './PostingMappingEditor'
+import type { MappingEdits } from './postingMappingRows'
 import { POSTING_MAPPING_TEXT as T } from './postingMappingText'
 import { fetchPostingMappingWorkspace, sendPostingMapping, type PostingMapping, type PostingMappingAttempt,
   type PostingMappingOutcome, type PostingMappingWorkspace } from './postingMappingApi'
@@ -21,6 +22,7 @@ function Page({ namespace, canPrepare, canActivate }: { readonly namespace: stri
   const company = shell.activeContext?.companyId ?? ''; const actor = shell.activeContext?.userId ?? ''
   const single = namespace !== null && company !== '' && shell.activeContext?.scopeMode === 'single'
   const [attempt, setAttempt] = useState<PostingMappingAttempt | null>(null); const [outcome, setOutcome] = useState<PostingMappingOutcome | null>(null)
+  const [edits, setEdits] = useState<MappingEdits>(new Map()); const [date, setDate] = useState('')
   const [sending, setSending] = useState(false); const inFlight = useRef(false); const mounted = useRef(true)
   useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
   const query = useQuery({ queryKey: [namespace, shell.routeEntryGeneration, 'accounting-posting-mapping-workspace'], enabled: single,
@@ -34,6 +36,7 @@ function Page({ namespace, canPrepare, canActivate }: { readonly namespace: stri
     try { const security = boundary.capture(); const answer = await sendPostingMapping(company, next, actor)
       if (answer.type === 'refused' && [401, 403].includes(answer.status)) boundary.report(answer.status as 401 | 403, security)
       if (mounted.current) { setOutcome(answer)
+        if (answer.type === 'applied' && next.kind === 'prepare') { setEdits(new Map()); setDate('') }
         if (answer.type === 'applied' || answer.type === 'refused' && answer.status === 409) void query.refetch() }
     } finally { inFlight.current = false; if (mounted.current) setSending(false) }
   }
@@ -43,9 +46,9 @@ function Page({ namespace, canPrepare, canActivate }: { readonly namespace: stri
       : state.kind !== 'ready' ? <StateBlock state={state} subject={T.subject} onRetry={() => void query.refetch()} />
         : <><button type="button" disabled={frozen} onClick={() => void query.refetch()}>{T.refresh}</button>
           {state.data.accountPlanState === 'Unavailable' ? <p role="alert">{T.unavailable}</p> : null}
+          <MissingMappings company={company} scope={`${namespace}:${shell.routeEntryGeneration}`} active={state.data.active?.rows ?? []} />
           <h2>{T.active}</h2>{state.data.active === null ? <p>{T.noActive}</p> : <Mapping record={state.data.active} />}
-          {canPrepare ? <Prepare key={`${state.data.latestMappingVersion}:${state.data.accountPlanSourceSha256}`} workspace={state.data}
-            disabled={frozen} send={send} /> : null}
+          {canPrepare ? <PrepareMapping workspace={state.data} disabled={frozen} edits={edits} onEdits={setEdits} date={date} onDate={setDate} send={send} /> : null}
           <h2>{T.prepared}</h2>{state.data.prepared.length === 0 ? <p>{T.noPrepared}</p>
             : state.data.prepared.map(record => <article key={record.mappingVersion}><Mapping record={record} />
               {canActivate ? record.preparedByUserId.toLowerCase() === actor.toLowerCase() ? <p>{T.self}</p>
@@ -55,42 +58,13 @@ function Page({ namespace, canPrepare, canActivate }: { readonly namespace: stri
             </article>)}</>}
     {outcome?.type === 'unknown' ? <div role="alert"><p>{T.unknown}</p><button type="button" disabled={sending || attempt === null}
       onClick={() => attempt !== null && void send(attempt, true)}>{T.retry}</button></div> : null}
-    {outcome?.type === 'refused' ? <p role="alert">{T.refused} ({outcome.status})</p> : null}
+    {outcome?.type === 'refused' ? <p role="alert">{outcome.status === 409 ? T.conflict : T.refused} ({outcome.status})</p> : null}
     {outcome?.type === 'applied' ? <p role="status">{T.done}</p> : null}
   </section>
 }
 function Mapping({ record }: { readonly record: PostingMapping }) {
   return <><p>{T.version}: {record.mappingVersion} · {T.date}: {record.effectiveFrom}</p>
-    <div className={styles.tableWrap}><table aria-label={T.title} className={styles.table}><thead><tr><th scope="col">{T.purpose}</th><th scope="col">{T.key}</th><th scope="col">{T.account}</th></tr></thead>
-      <tbody>{record.rows.map((row, index) => <tr key={index}><td>{T.purposes[row.purpose]}</td>
-        <td>{T.keys[row.mappingKey]}</td><td>{row.accountCode}</td></tr>)}</tbody></table></div></>
-}
-function Prepare({ workspace, disabled, send }: { readonly workspace: PostingMappingWorkspace; readonly disabled: boolean
-  readonly send: (attempt: PostingMappingAttempt) => Promise<void> }) {
-  const current = (key: string) => workspace.active?.rows.find(row => row.purpose === 'cost-of-goods-sold' && row.mappingKey === key)?.accountId ?? ''
-  const [trade, setTrade] = useState(current('trade-goods')); const [manufactured, setManufactured] = useState(current('manufactured'))
-  const [date, setDate] = useState('')
-  const accountExists = (id: string) => workspace.accounts.some(account => account.accountId === id)
-  const applyDefaults = () => {
-    const choice = (key: string) => workspace.cogsDefaults.find(row => row.mappingKey === key)?.accountId ?? ''
-    if (trade === '') setTrade(choice('trade-goods'))
-    if (manufactured === '') setManufactured(choice('manufactured'))
-  }
-  return <form onSubmit={event => { event.preventDefault()
-    if (disabled || !isDateOnly(date) || !accountExists(trade) || !accountExists(manufactured)) return
-    const retained = (workspace.active?.rows ?? []).filter(row => row.purpose !== 'cost-of-goods-sold')
-      .map(({ accountCode: _code, ...row }) => row)
-    const cogs = (mappingKey: string, accountId: string) => ({ purpose: 'cost-of-goods-sold', mappingKey, accountId,
-      itemType: null, linePurpose: null, isExport: null, vatRateCode: null })
-    void send({ kind: 'prepare', key: crypto.randomUUID(), request: { expectedLatestMappingVersion: workspace.latestMappingVersion,
-      effectiveFrom: date, rows: [...retained, cogs('trade-goods', trade), cogs('manufactured', manufactured)] } })
-  }}><fieldset disabled={disabled || workspace.accountPlanState !== 'Available'}><legend>{T.prepare}</legend>
-    <p>{T.retained}</p><p>{T.missingDefault}</p><button type="button" onClick={applyDefaults}>{T.defaults}</button>
-    <label>{T.trade}<select value={trade} onChange={event => setTrade(event.target.value)} required><option value="">{T.choose}</option>
-      {workspace.accounts.map(account => <option key={account.accountId} value={account.accountId}>{account.code} · {account.name}</option>)}</select></label>
-    <label>{T.manufactured}<select value={manufactured} onChange={event => setManufactured(event.target.value)} required><option value="">{T.choose}</option>
-      {workspace.accounts.map(account => <option key={account.accountId} value={account.accountId}>{account.code} · {account.name}</option>)}</select></label>
-    <label>{T.effective}<input type="date" value={date} onChange={event => setDate(event.target.value)} required /></label>
-    <button type="submit" disabled={!isDateOnly(date) || !accountExists(trade) || !accountExists(manufactured)}>{T.prepare}</button>
-  </fieldset></form>
+    <div className={styles.tableWrap}><table aria-label={T.title} className={styles.table}><thead><tr><MappingRowHeads /></tr></thead>
+      <tbody>{record.rows.map((row, index) => <tr key={index}><MappingRowCells row={row} /><td>{row.accountCode}</td></tr>)}</tbody></table></div>
+    {record.status === 'Prepared' ? <MappingWarnings rows={record.rows} /> : null}</>
 }
