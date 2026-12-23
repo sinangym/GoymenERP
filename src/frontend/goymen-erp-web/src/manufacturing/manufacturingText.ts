@@ -433,6 +433,8 @@ const RULE_TEXT: Record<string, string> = {
   inventory_manufacturing_parent_label_not_releasable: 'Ana rulo üretime verilebilir durumda değil.',
   inventory_manufacturing_parent_label_context_conflict:
     'Ana rulo bu şirketin kendi malı ve kendi gözetiminde değil.',
+  inventory_manufacturing_allocation_owner_mismatch:
+    'Bu rulonun sahibi, emirdeki diğer ruloların sahibinden farklı. Farklı sahiplerin ruloları aynı üretim emrine alınamaz; bu rulo için ayrı emir açın.',
   inventory_manufacturing_physical_stock_insufficient: 'Ana ruloda istenen kadar serbest stok yok. Kütle yetiyorsa satışa ayrılan adet, geriye kalacak adetten fazladır.',
   inventory_manufacturing_parent_input_not_issued: 'Bu ana rulo için önce bir girdi çıkışı kaydedilmelidir.',
   inventory_manufacturing_input_return_exceeds_issued: 'İade, bu rulodan net çıkan kütleyi aşamaz.',

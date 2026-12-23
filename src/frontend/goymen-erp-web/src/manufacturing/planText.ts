@@ -211,6 +211,9 @@ export function lifecycleFailureText(kind: LifecycleKind, status: number, code: 
   if (status === 409 && code === 'inventory_manufacturing_allocation_insufficient_free_stock') {
     return 'Plan girdileri için stokta yeterli serbest miktar yok; plan onaylanmadı.'
   }
+  if (status === 409 && code === 'inventory_manufacturing_allocation_owner_mismatch') {
+    return 'Plandaki rulolardan birinin sahibi plandakinden veya diğer rulolardan farklı; plan onaylanmadı. Farklı sahiplerin ruloları aynı üretim emrine alınamaz.'
+  }
   if (status === 409 && code === 'inventory_manufacturing_parent_label_version_conflict') {
     return 'Girdi etiketi onay sırasında değişti; plan onaylanmadı. Yeniden deneyin.'
   }

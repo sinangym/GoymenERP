@@ -135,6 +135,7 @@ public sealed partial class InventoryManufacturingRealizationParticipant
             ? await ConsumePlanAllocationAsync(allocationId, request.PlanId!.Value, parent, quantity, issuedPieces, source,
                 metadata, cancellationToken)
             : await CurrentFreePositionAsync(parent.Label, quantity, issuedPieces, source, cancellationToken);
+        await RequireOrderOwnerAsync(request.ManufacturingOrderId, position, cancellationToken);
         var movement = new StockMovement(request.MovementId, companyId, StockMovementKind.Issue,
             request.OccurredAtUtc, source,
             [new StockMovementLine(position, StockDirection.Out, quantity, issuedPieces)], CostResult.NotCalculated);
@@ -148,6 +149,30 @@ public sealed partial class InventoryManufacturingRealizationParticipant
         await SaveCommandAsync(InventoryManufacturingRealizationContractV1.InputIssueCommandName,
             keyHash, payloadHash, request.IssueId, result, metadata, cancellationToken);
         return result;
+    }
+
+    /// <summary>
+    /// URT-D122 (owner key of URT-D38): an order that holds a roll of one owner takes in no roll of another. A roll that went back
+    /// whole no longer counts. The order's own version serializes two issues of one order.
+    /// </summary>
+    private async Task RequireOrderOwnerAsync(Guid orderId, StockPosition position, CancellationToken cancellationToken)
+    {
+        var taken = await (from movement in context.Movements.AsNoTracking()
+            join line in context.MovementLines.AsNoTracking() on movement.Id equals line.MovementId
+            where movement.SourceId == orderId
+                && (movement.SourceKind == InventoryManufacturingRealizationContractV1.InputIssueSourceKind
+                    || movement.SourceKind == InventoryManufacturingRealizationContractV1.InputReturnSourceKind)
+            group line by new { line.LabelId, line.OwnerKind, line.OwnerId } into roll
+            select new
+            {
+                roll.Key.OwnerKind,
+                roll.Key.OwnerId,
+                Kg = roll.Sum(line => line.Direction == (int)StockDirection.Out ? line.QuantityKg : -line.QuantityKg),
+            }).ToListAsync(cancellationToken);
+        if (taken.Any(roll => roll.Kg > 0m && (roll.OwnerKind != (int)position.Owner.Kind || roll.OwnerId != position.Owner.Id)))
+        {
+            throw Refused(409, InventoryManufacturingRealizationCodesV1.AllocationOwnerMismatch);
+        }
     }
 
     public async Task<InventoryManufacturingInputReturnResultV1> StageInputReturnAsync(

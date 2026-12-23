@@ -160,6 +160,12 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             ManufacturingMetadata(run, "company-as-customer"), 409,
             InventoryManufacturingRealizationCodesV1.AllocationOwnerMismatch);
 
+        // URT-D122: each input has the owner its own line names, and still one plan holds the material of one owner only.
+        await AssertPlanAllocationRefusalAsync(run,
+            PlanRequest(Guid.NewGuid(), CustomerLine(customerStock.Label.Id, "2", "5", customer), CompanyLine(companyStock.Label.Id, "2", "5")),
+            ManufacturingMetadata(run, "two-owners"), 409,
+            InventoryManufacturingRealizationCodesV1.AllocationOwnerMismatch);
+
         var planId = Guid.NewGuid();
         var allocated = await CommitPlanAllocationAsync(run,
             PlanRequest(planId, CustomerLine(customerStock.Label.Id, "2", "30", customer)),
