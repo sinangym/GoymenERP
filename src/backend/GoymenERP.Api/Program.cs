@@ -460,6 +460,7 @@ builder.Services.AddScoped<InventoryPhysicalAllocationHostService>();
 // LOG-4a: the loading instruction's customer is the Cari owner's answer (the Sales party port's shape) and its
 // order lines are Sales's approved-line port (registered by the Sales module); nothing of either is copied.
 builder.Services.AddScoped<ILogisticsPartyAccountPortV1, CounterpartyLogisticsPartyAccountPortV1>();
+builder.Services.AddScoped<ILogisticsWeighingTolerancePortV1, SettingsLogisticsWeighingTolerancePortV1>();
 builder.Services.AddScoped<ILogisticsRealizationTransactionRunnerV1, LogisticsRealizationTransactionRunner>();
 builder.Services.AddScoped<ILogisticsCustomerReturnScopeV1, LogisticsCustomerReturnScope>();
 builder.Services.AddScoped<ILogisticsCustomerReturnTransactionRunnerV1, LogisticsCustomerReturnTransactionRunner>();
@@ -597,6 +598,7 @@ builder.Services.AddSalesOrderPlannedQuantityReadAdapter();
 builder.Services.AddDocumentsRuntime(builder.Configuration, builder.Environment);
 builder.Services.AddDocumentBrandingPdfRuntime();
 builder.Services.AddLogisticsSubcontractDeliveryRuntime();
+builder.Services.AddLogisticsShipmentCancellationRuntime();
 // AT-002 / ERP-000I: the global search composer and its module-owned sources (Cari, Product, Sales), after the modules.
 builder.Services.AddGlobalSearch();
 // Registered before the shell authority is chosen: the module table maps the provider set.
@@ -731,6 +733,7 @@ app.MapInventoryTransferBaseV2Endpoints();
 app.MapManufacturingEndpoints();
 app.MapLogisticsEndpoints();
 app.MapLogisticsSubcontractDeliveryEndpoints();
+app.MapLogisticsShipmentCancellationEndpoints();
 app.MapLogisticsPlanExcessEndpoints();
 app.MapLogisticsTransferDepartureEndpoints();
 app.MapLogisticsTransferOutgoingDocumentEndpoints();

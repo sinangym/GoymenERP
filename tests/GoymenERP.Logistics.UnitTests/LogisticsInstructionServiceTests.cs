@@ -169,7 +169,6 @@ public sealed partial class LogisticsInstructionServiceTests
     }
 
     [Theory]
-    [InlineData("passive-account", 409, LogisticsProblemCodesV1.AccountState)]
     [InlineData("not-found", 409, LogisticsProblemCodesV1.AccountState)]
     [InlineData("other-company", 409, LogisticsProblemCodesV1.AccountState)]
     [InlineData("denied", 403, "forbidden")]
@@ -181,6 +180,32 @@ public sealed partial class LogisticsInstructionServiceTests
         var refusal = await Assert.ThrowsAsync<LogisticsInstructionServiceException>(() => world.Service().CreateInstructionAsync(Request(), Metadata("k-1")));
 
         Assert.Equal((status, code, 0, 0), (refusal.Status, refusal.Code, world.OrderLines.Calls, world.Settings.Calls));
+    }
+
+    [Fact]
+    public async Task A_passive_accounts_approved_order_line_still_gets_its_instruction()
+    {
+        // ALS-D99 (3): documents opened before the passivation still close.
+        var world = new World { Accounts = { Fault = "passive-account" } };
+
+        var created = await world.Service().CreateInstructionAsync(Request(), Metadata("k-passive"));
+
+        Assert.NotNull(created);
+        Assert.Single(world.Store.Envelopes);
+    }
+
+    [Fact]
+    public async Task A_merged_or_succeeded_card_gets_no_instruction_and_the_refusal_names_the_successor()
+    {
+        var world = new World { Accounts = { Fault = "succeeded-account" } };
+
+        var refusal = await Assert.ThrowsAsync<LogisticsInstructionServiceException>(() =>
+            world.Service().CreateInstructionAsync(Request(), Metadata("k-succeeded")));
+
+        Assert.Equal((409, LogisticsProblemCodesV1.AccountState, LogisticsSucceededAccountV1.ErrorCode),
+            (refusal.Status, refusal.Code, refusal.Errors[0].Code));
+        Assert.Contains("SYN-HALEF", refusal.Detail);
+        Assert.Empty(world.Store.Envelopes);
     }
 
     [Theory]
@@ -683,8 +708,9 @@ public sealed partial class LogisticsInstructionServiceTests
                 "denied" => new LogisticsPartyAccountAnswerV1(LogisticsPartyAccountOutcomeV1.Denied, null),
                 "unavailable" => new LogisticsPartyAccountAnswerV1(LogisticsPartyAccountOutcomeV1.Unavailable, null),
                 _ => new LogisticsPartyAccountAnswerV1(LogisticsPartyAccountOutcomeV1.Found, new LogisticsPartyAccountV1(partyId, companyAccountId,
-                    Fault == "other-company" ? Guid.NewGuid() : Company, true, Fault != "passive-account", "3", "2",
-                    "Sentetik Müşteri Anonim Şirketi", Fault == "no-trade-name" ? null : "Sentetik Müşteri")),
+                    Fault == "other-company" ? Guid.NewGuid() : Company, true, Fault is not ("passive-account" or "succeeded-account"), "3", "2",
+                    "Sentetik Müşteri Anonim Şirketi", Fault == "no-trade-name" ? null : "Sentetik Müşteri",
+                    Fault == "succeeded-account" ? "SYN-HALEF" : null)),
             });
         }
     }

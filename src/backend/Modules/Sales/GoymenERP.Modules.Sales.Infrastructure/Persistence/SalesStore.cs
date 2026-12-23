@@ -47,7 +47,8 @@ public sealed partial class SalesStore(
     IAuditEventCollector auditEvents,
     TimeProvider timeProvider,
     ISalesSubcontractWeighingCommitReadPortV1? subcontractWeighingCommitRead = null,
-    IAuditTransactionWriterV1? officialCancellationAuditWriter = null) : ISalesOrderDraftStore, ISalesRequestStore, ISalesQuoteStore
+    IAuditTransactionWriterV1? officialCancellationAuditWriter = null,
+    ISalesInvoiceShipmentCommitReadPortV1? invoiceShipmentCommitRead = null) : ISalesOrderDraftStore, ISalesRequestStore, ISalesQuoteStore
 {
     // Receipt joins share the owner's binary identity contract across Audit and Sales columns.
     private const string ReceiptIdentityCollation = SalesDbContext.IdentityCollation;

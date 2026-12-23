@@ -86,10 +86,10 @@ public sealed class ShipmentCancellation
 
     public void Approve(long expectedVersion, string actorId, ShipmentReturnEvidence? goodsReturn,
         OfficialDispatchCancellationDocument? officialDocument, bool officialDocumentRequired, Guid inventoryMovementId,
-        DateTimeOffset now, string? note)
+        DateTimeOffset now, string? note, DateOnly businessToday)
     {
         RequireDecision(expectedVersion, actorId);
-        if (goodsReturn is null || goodsReturn.VerifiedOn > DateOnly.FromDateTime(now.UtcDateTime.AddHours(3)))
+        if (goodsReturn is null || goodsReturn.VerifiedOn > businessToday)
         {
             throw new LogisticsRuleException(LogisticsRuleCodes.ShipmentCancelReturnNotVerified,
                 "Malın geri döndüğü doğrulanmadan sevk iptali onaylanamaz.");

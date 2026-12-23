@@ -62,6 +62,15 @@ describe('SAT_D417 strict price free source and command receipts', () => {
       expect(decodeInstructionDetail(instructionDetail({}, [instructionLine({ approvedPlanExcess: invalid })]), INSTRUCTION)).toBeNull()
     }
   })
+  it('keeps a tolerated weighing excess apart from the approved capacity', () => {
+    const source = instructionDetail({ status: 'Issued' }, [instructionLine({ instructed: '12000', loaded: '12040', shipped: '12040', remainingToLoad: '0', loadedNotShipped: '0', toleratedWeighingExcess: '40' })])
+    const line = decodeInstructionDetail(source, INSTRUCTION)?.lines[0]
+    expect(line).toMatchObject({ toleratedWeighingExcess: '40' })
+    expect(line).not.toHaveProperty('approvedPlanExcess')
+    for (const invalid of [null, 40, '0', '-40']) {
+      expect(decodeInstructionDetail(instructionDetail({}, [instructionLine({ toleratedWeighingExcess: invalid })]), INSTRUCTION)).toBeNull()
+    }
+  })
   it('omits an unused optional selection and never converts selected quantities to JS numbers', () => {
     expect(JSON.stringify(planExcessUsePayload([]))).toBe('{}')
     expect(planExcessUsePayload([{ exceptionId: EXCEPTION, expectedVersion: '2', quantity: '20,125' }])).toEqual({ planExcessUses: [{ exceptionId: EXCEPTION, expectedVersion: '2', quantity: '20.125' }] })

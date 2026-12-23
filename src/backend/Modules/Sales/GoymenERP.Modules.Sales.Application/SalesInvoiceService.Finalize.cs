@@ -244,7 +244,8 @@ public sealed partial class SalesInvoiceService
             [.. finalization.Plan.Select(item => new SalesFinanceInstalmentV1(item.OpenItemId, item.InstallmentId, item.SequenceNo,
                 item.DueDate, Text(item.Amount, scale), item.FunctionalAmount is { } functional ? Text(functional, functionalScale) : null))],
             invoice.Match?.OfficialNo, invoice.Match?.Ettn,
-            invoice.Match is { } matched && matched.HasCompleteSourceProof(scope.CompanyId) ? matched.InvoiceDate : null);
+            invoice.Match is { } matched && matched.HasCompleteSourceProof(scope.CompanyId) ? matched.InvoiceDate : null,
+            SalesEarlierDocumentProofV1.Closes(invoice.Lines.Select(line => line.Share.SalesOrderId)));
         try
         {
             return await financeAdmission!.AdmitAsync(request, cancellationToken) ?? SalesFinanceAdmissionAnswerV1.Unavailable;

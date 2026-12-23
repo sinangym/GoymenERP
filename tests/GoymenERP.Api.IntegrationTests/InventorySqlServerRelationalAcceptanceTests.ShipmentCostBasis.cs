@@ -60,7 +60,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         }
 
         Assert.Equal(52664, (await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(guard))).Number);
-        await ReverseShipmentAsync(run, new(CompanyA, shipmentId, Guid.NewGuid(), Guid.NewGuid(), At.AddHours(3)), Metadata(run));
+        await ReverseShipmentAsync(run, new(CompanyA, shipmentId, Guid.NewGuid(), Guid.NewGuid(), At.AddHours(3), GoodsBackOn, GoodsBackReference), Metadata(run));
 
         await using (var reads = run.Context(CompanyA))
         {

@@ -400,7 +400,9 @@ public sealed partial class LogisticsStore(LogisticsDbContext dbContext, ICompan
         var notesChanged = Enumerable.Range(0, Math.Min(notesBefore.Length, instruction.DispatchNotes.Count))
             .Where(index => !ReferenceEquals(notesBefore[index], instruction.DispatchNotes[index])).ToArray();
         var dispatchStep = noteAdded || notesChanged.Length > 0;
-        var expectedSteps = wholeShipmentCount > 0 ? wholeShipmentCount : 1;
+        // AG-081: asking for or rejecting a shipment cancellation records a decision row and changes nothing in the instruction.
+        var recordOnly = commandName is LogisticsShipmentCancellationV1.RequestCommand or LogisticsShipmentCancellationV1.RejectCommand;
+        var expectedSteps = recordOnly ? 0 : wholeShipmentCount > 0 ? wholeShipmentCount : 1;
         if (instruction.Version != versionBefore + expectedSteps || instruction.Id != row.Id || instruction.CompanyId != companyId
             || instruction.Shares.Count > sharesBefore + expectedSteps || instruction.Lines.Count != lineRows.Count
             || wholeShipmentCount > 0 && (instruction.Shares.Count != sharesBefore + wholeShipmentCount
@@ -499,6 +501,7 @@ public sealed partial class LogisticsStore(LogisticsDbContext dbContext, ICompan
         {
             var line = instruction.Lines.Single(candidate => candidate.Id == lineRow.LineId);
             lineRow.Loaded = line.LoadedQuantity.Value;
+            lineRow.ToleratedWeighingExcess = line.ToleratedWeighingExcessQuantity.Value;
             lineRow.Shipped = line.ShippedQuantity.Value;
             lineRow.Delivered = line.DeliveredQuantity.Value;
             lineRow.IsBlocked = line.IsBlocked;
@@ -767,7 +770,10 @@ public sealed partial class LogisticsStore(LogisticsDbContext dbContext, ICompan
         // F-020: loads recorded on an instruction that was cancelled afterwards no longer count against the order line.
         var loaded = await ActiveLinesOf(limit.OrderId, limit.OrderLineId, limit.UnitId)
             .SumAsync(row => (decimal?)row.Loaded, cancellationToken) ?? 0m;
-        if (loaded + limit.RequestedLoadQuantity > limit.MaximumAggregateQuantity)
+        // SAT-D332: a weighed load may take the order line's cumulative above its maximum below the block percent; from the
+        // approval percent on, the Sales over-delivery gate asks for the approval before anything is shipped (SAT-D475).
+        var over = loaded + limit.RequestedLoadQuantity - limit.MaximumAggregateQuantity;
+        if (over > 0m && !(limit.WeighingBlockPercent is { } percent && over * 100m < percent * limit.MaximumAggregateQuantity))
         {
             throw Refused(LogisticsStoreCodes.AggregateLimitExceeded,
                 "Sales satırının tüm yükleme talimatlarındaki yüklenen toplamı güncel owner-resolved maksimumu aşıyor.");
@@ -1103,6 +1109,7 @@ public sealed partial class LogisticsStore(LogisticsDbContext dbContext, ICompan
             instruction.AddLine(instruction.Version, line.LineId, new SourceOrderLineRef(line.SourceOrderId, line.SourceOrderLineId, line.SourceOrderRevision),
                 line.ProductId, line.UnitId, line.AllocationId, Quantity.Of(line.Instructed, unit), row.CreatedAtUtc);
             instruction.Lines[^1].RestoreApprovedPlanExcessCapacity(Quantity.Of(line.ApprovedPlanExcess, unit));
+            instruction.Lines[^1].RestoreToleratedWeighingExcess(Quantity.Of(line.ToleratedWeighingExcess, unit));
         }
 
         // F-020: a Cancelled row was Draft or Issued when it was cancelled. A Draft cancel took exactly one step after the lines and

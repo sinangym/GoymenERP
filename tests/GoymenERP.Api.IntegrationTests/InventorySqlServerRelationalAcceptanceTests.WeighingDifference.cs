@@ -18,6 +18,8 @@ namespace GoymenERP.Api.IntegrationTests;
 public sealed partial class InventorySqlServerRelationalAcceptanceTests
 {
     private const string HalfPercent = "0.005";
+    private const string GoodsBackReference = "SENTETIK-GIRIS";
+    private static DateOnly GoodsBackOn => DateOnly.FromDateTime(At.UtcDateTime);
 
     [SqlServerFact]
     public async Task A_shipment_weighed_above_its_label_enters_the_difference_at_the_average_and_its_cancellation_takes_it_back()
@@ -60,7 +62,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         Assert.Equal((30m, 0m), await PricedPoolAsync(run));
         Assert.Equal(52662, (await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(guard))).Number);
 
-        await ReverseShipmentAsync(run, new(CompanyA, shipmentId, Guid.NewGuid(), Guid.NewGuid(), At.AddHours(3)), Metadata(run));
+        await ReverseShipmentAsync(run, new(CompanyA, shipmentId, Guid.NewGuid(), Guid.NewGuid(), At.AddHours(3), GoodsBackOn, GoodsBackReference), Metadata(run));
 
         Assert.Equal((40, 12_000m), await PiecesAndKilogramsAsync(run, label.LabelId));
         Assert.Equal((30m, 12_000m), await PricedPoolAsync(run));
@@ -118,11 +120,26 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         Assert.Equal((10, 2_000m), await PiecesAndKilogramsAsync(run, other.LabelId));
         Assert.Equal((30m, 2_000m), await PricedPoolAsync(run));
 
-        await ReverseShipmentAsync(run, new(CompanyA, shipmentId, Guid.NewGuid(), Guid.NewGuid(), At.AddHours(3)), Metadata(run));
+        await ReverseShipmentAsync(run, new(CompanyA, shipmentId, Guid.NewGuid(), Guid.NewGuid(), At.AddHours(3), GoodsBackOn, GoodsBackReference), Metadata(run));
 
         Assert.Equal((40, 12_000m), await PiecesAndKilogramsAsync(run, label.LabelId));
         Assert.Equal((30m, 14_000m), await PricedPoolAsync(run));
         await RequireAllocationBackAsync(run, allocationId);
+    }
+
+    [SqlServerFact]
+    public async Task Weighed_kilograms_come_from_the_label_while_it_holds_them_and_enter_it_only_above_its_stock()
+    {
+        await using var run = await Run.StartAsync();
+        var within = await SeedReservedAsync(run, 12_100m, "12000");
+        var above = await SeedReservedAsync(run, 12_000m, "12000");
+
+        var taken = await ShipReservedAsync(run, within.Request("12040", "40") with { WeighingDifferenceLimit = HalfPercent }, Metadata(run));
+        var entered = await ShipReservedAsync(run, above.Request("12040", "40") with { WeighingDifferenceLimit = HalfPercent }, Metadata(run));
+
+        Assert.Equal(("0", "40"), (taken.WeighingEntryKg, entered.WeighingEntryKg));
+        Assert.Equal((12_040m, 0m, 60m), await ReservationAsync(run, within));
+        Assert.Equal((12_040m, 0m, 0m), await ReservationAsync(run, above));
     }
 
     [SqlServerFact]
@@ -150,7 +167,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
                 row.EventType == InventoryWeighingDifferenceOutboxV1.ValuedEventType));
         }
 
-        await ReverseShipmentAsync(run, new(CompanyA, shipmentId, Guid.NewGuid(), Guid.NewGuid(), At.AddHours(3)), Metadata(run));
+        await ReverseShipmentAsync(run, new(CompanyA, shipmentId, Guid.NewGuid(), Guid.NewGuid(), At.AddHours(3), GoodsBackOn, GoodsBackReference), Metadata(run));
 
         Assert.Equal((40, 12_000m), await PiecesAndKilogramsAsync(run, label.LabelId));
         Assert.Equal((30m, 12_000m), await PricedPoolAsync(run));
@@ -170,7 +187,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         var shipmentId = Guid.NewGuid();
         await ShipPiecesAsync(run, label, allocationId, shipmentId, "12040", 40, weighingLimit: HalfPercent);
 
-        await ReverseShipmentAsync(run, new(CompanyA, shipmentId, Guid.NewGuid(), Guid.NewGuid(), At.AddHours(3)), Metadata(run));
+        await ReverseShipmentAsync(run, new(CompanyA, shipmentId, Guid.NewGuid(), Guid.NewGuid(), At.AddHours(3), GoodsBackOn, GoodsBackReference), Metadata(run));
 
         Assert.Equal((40, 12_000m), await PiecesAndKilogramsAsync(run, label.LabelId));
         Assert.Equal(pending, await PendingCostsAsync(run));

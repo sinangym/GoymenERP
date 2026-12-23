@@ -116,7 +116,8 @@ public sealed class LogisticsOperationsWorkService(
                 names[(item.PartyId, item.CompanyAccountId)], item.ProductId, item.ProductCode, item.ProductName, item.OrderUnitId, item.UnitCode,
                 item.QuantityText, Text(inUnit?.Instructed ?? 0m), Text(inUnit?.Loaded ?? 0m), Text(inUnit?.Shipped ?? 0m),
                 Text(inUnit?.Delivered ?? 0m), item.RequestedDeliveryDate,
-                inUnit?.ApprovedPlanExcess is { } extra && extra != 0m ? Text(extra) : null));
+                // The progress total is the permitted excess; the screen column names only what was approved.
+                inUnit?.ApprovedPlanExcess - (inUnit?.ToleratedWeighingExcess ?? 0m) is { } extra && extra != 0m ? Text(extra) : null));
         }
 
         return new LogisticsSalesWorkPage(LogisticsOperationsWorkSectionsV1.Sales, items, page.NextCursor);

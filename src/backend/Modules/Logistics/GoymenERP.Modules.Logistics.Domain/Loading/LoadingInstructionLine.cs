@@ -24,6 +24,7 @@ public sealed class LoadingInstructionLine
         AllocationId = allocationId;
         InstructedQuantity = instructed;
         ApprovedPlanExcessQuantity = Quantity.Zero(instructed.Unit);
+        ToleratedWeighingExcessQuantity = Quantity.Zero(instructed.Unit);
         LoadedQuantity = Quantity.Zero(instructed.Unit);
         ShippedQuantity = Quantity.Zero(instructed.Unit);
         DeliveredQuantity = Quantity.Zero(instructed.Unit);
@@ -52,6 +53,30 @@ public sealed class LoadingInstructionLine
     public Quantity InstructedQuantity { get; }
     public Quantity ApprovedPlanExcessQuantity { get; private set; }
     /// <summary>Only the owner restores the sum of independently approved exception caps; no plan change or version step.</summary>
+    /// <summary>SAT-D319: kilograms above the instruction that a real weighing loaded inside the tolerance, without an approval.</summary>
+    public Quantity ToleratedWeighingExcessQuantity { get; private set; }
+
+    public void RestoreToleratedWeighingExcess(Quantity tolerated)
+    {
+        if (tolerated.Value < ToleratedWeighingExcessQuantity.Value) throw new InvalidOperationException("Tolerated capacity cannot decrease.");
+        ToleratedWeighingExcessQuantity = tolerated;
+    }
+
+    /// <summary>
+    /// The weighing tolerance: a kilogram line with no approved exception may pass its instruction by less than
+    /// <paramref name="approvalPercent"/> percent of it; at that percent or above nothing is added and the approval path stays.
+    /// </summary>
+    internal void Tolerate(Quantity loading, decimal approvalPercent)
+    {
+        var over = LoadedQuantity.Value + loading.Value - InstructedQuantity.Value;
+        if (InstructedQuantity.Unit == QuantityUnit.Kilogram && loading.Unit == QuantityUnit.Kilogram
+            && ApprovedPlanExcessQuantity.IsZero && over > ToleratedWeighingExcessQuantity.Value
+            && over * 100m < approvalPercent * InstructedQuantity.Value)
+        {
+            ToleratedWeighingExcessQuantity = Quantity.Of(over, QuantityUnit.Kilogram);
+        }
+    }
+
     public void RestoreApprovedPlanExcessCapacity(Quantity approved)
     {
         InstructedQuantity.RequireSameUnit(approved);
@@ -63,7 +88,9 @@ public sealed class LoadingInstructionLine
     public Quantity DeliveredQuantity { get; private set; }
     public bool IsBlocked { get; private set; }
 
-    public Quantity RemainingToLoad => InstructedQuantity.Add(ApprovedPlanExcessQuantity).Subtract(LoadedQuantity);
+    public Quantity RemainingToLoad => Capacity.Subtract(LoadedQuantity);
+
+    private Quantity Capacity => InstructedQuantity.Add(ApprovedPlanExcessQuantity).Add(ToleratedWeighingExcessQuantity);
 
     /// <summary>Loaded but not yet definitely shipped (§13: the 200 kg that stays visible).</summary>
     public Quantity LoadedNotShipped => LoadedQuantity.Subtract(ShippedQuantity);
@@ -75,7 +102,7 @@ public sealed class LoadingInstructionLine
     internal void AddLoaded(Quantity loaded)
     {
         var next = LoadedQuantity.Add(loaded);
-        if (next.IsGreaterThan(InstructedQuantity.Add(ApprovedPlanExcessQuantity)))
+        if (next.IsGreaterThan(Capacity))
         {
             throw new LogisticsRuleException(LogisticsRuleCodes.InternalInvariant, "İç tutarsızlık: yüklenen pay talimatı aşıyor.");
         }

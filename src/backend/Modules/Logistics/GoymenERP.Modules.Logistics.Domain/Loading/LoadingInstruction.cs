@@ -267,7 +267,7 @@ public sealed class LoadingInstruction
     /// what remains to load; a blocked line loads nothing; the same load id is one load.
     /// </summary>
     public LoadingShare RecordLoad(long expectedVersion, Guid loadId, Guid lineId, Quantity loaded,
-        MeasurementKind measurement, DateTimeOffset now, Quantity? kilograms = null)
+        MeasurementKind measurement, DateTimeOffset now, Quantity? kilograms = null, decimal? weighingApprovalPercent = null)
     {
         RequireVersion(expectedVersion);
         RequireStatus(LoadingInstructionStatus.Issued, LogisticsRuleCodes.InstructionNotIssued, "Yükleme yalnız yayımlanmış talimata kaydedilir.");
@@ -285,6 +285,11 @@ public sealed class LoadingInstruction
 
         var line = FindLine(lineId);
         RequireNotBlocked(line, "Bloklu satıra yükleme kaydedilemez.");
+        if (!IsContractProcessingDelivery && weighingApprovalPercent is { } percent)
+        {
+            line.Tolerate(loaded, percent);
+        }
+
         RequirePositiveShare(loadId, loaded, line.RemainingToLoad, LogisticsRuleCodes.LoadExceedsInstructed,
             "Yüklenen pay talimatın yüklenmemiş kalanını aşamaz.");
         RequirePhysicalKilograms(line, kilograms);

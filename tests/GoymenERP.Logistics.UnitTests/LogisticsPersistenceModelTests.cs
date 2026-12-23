@@ -7,6 +7,7 @@ using GoymenERP.Modules.Logistics.Infrastructure.Shell;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Migrations.Operations;
 
 namespace GoymenERP.Logistics.UnitTests;
 
@@ -39,6 +40,19 @@ public sealed class LogisticsPersistenceModelTests
     }
 
     [Fact]
+    public void The_tolerated_weighing_excess_is_a_checked_column_whose_migration_down_refuses_with_52657_first()
+    {
+        using var context = Context();
+        var migration = new GoymenERP.Modules.Logistics.Infrastructure.Persistence.Migrations.AddToleratedWeighingExcess();
+
+        Assert.DoesNotContain(migration.UpOperations, operation => operation is SqlOperation);
+        var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]);
+        Assert.Contains("THROW 52657", guard.Sql, StringComparison.Ordinal);
+        Assert.Single(migration.DownOperations.OfType<SqlOperation>());
+        Assert.False(context.Database.HasPendingModelChanges());
+    }
+
+    [Fact]
     public void The_identities_are_the_attempt_key_the_line_and_share_ids_and_one_create_attempt_per_instruction()
     {
         using var context = Context();
@@ -55,7 +69,7 @@ public sealed class LogisticsPersistenceModelTests
         var lines = designModel.FindEntityType(typeof(LoadingInstructionLineRow))!;
         Assert.True(lines.GetIndexes().Single(index => index.GetDatabaseName() == "UX_LoadingInstructionLines_LineId").IsUnique);
         Assert.Contains(lines.GetCheckConstraints(), check => check.Name == "CK_LoadingInstructionLines_Shares"
-            && check.Sql.Contains("[Loaded] <= [Instructed]+[ApprovedPlanExcess] AND [Shipped] <= [Loaded] AND [Delivered] <= [Shipped]", StringComparison.Ordinal));
+            && check.Sql.Contains("[Loaded] <= [Instructed]+[ApprovedPlanExcess]+[ToleratedWeighingExcess] AND [Shipped] <= [Loaded] AND [Delivered] <= [Shipped]", StringComparison.Ordinal));
         var shares = designModel.FindEntityType(typeof(LoadingShareRow))!;
         Assert.True(shares.GetIndexes().Single(index => index.GetDatabaseName() == "UX_LoadingShares_ShareId").IsUnique);
         var companyShare = shares.GetIndexes().Single(index => index.GetDatabaseName() == "UX_LoadingShares_CompanyId_ShareId");
@@ -89,7 +103,7 @@ public sealed class LogisticsPersistenceModelTests
         Assert.DoesNotContain(design.GetProperties(), property => property.Name.Contains("Tolerance", StringComparison.OrdinalIgnoreCase)
             || property.Name.Contains("Status", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(context.Database.GetMigrations(), migration => migration.EndsWith("_AddVehicleWeighings", StringComparison.Ordinal));
-        Assert.EndsWith("_AddShipmentCancellation", context.Database.GetMigrations().Last(), StringComparison.Ordinal);
+        Assert.EndsWith("_AddToleratedWeighingExcess", context.Database.GetMigrations().Last(), StringComparison.Ordinal);
         Assert.False(context.Database.HasPendingModelChanges());
     }
 
@@ -140,7 +154,7 @@ public sealed class LogisticsPersistenceModelTests
         Assert.Contains(shares.GetCheckConstraints(), check => check.Name == "CK_LoadingShares_RecordedBy"
             && check.Sql == LogisticsDbContext.ShareRecordedByCheck);
         Assert.Contains(context.Database.GetMigrations(), migration => migration.EndsWith("_AddLoadingShareRecordedBy", StringComparison.Ordinal));
-        Assert.EndsWith("_AddShipmentCancellation", context.Database.GetMigrations().Last(), StringComparison.Ordinal);
+        Assert.EndsWith("_AddToleratedWeighingExcess", context.Database.GetMigrations().Last(), StringComparison.Ordinal);
         Assert.False(context.Database.HasPendingModelChanges());
 
         var migration = new GoymenERP.Modules.Logistics.Infrastructure.Persistence.Migrations.AddLoadingShareRecordedBy();
@@ -172,7 +186,7 @@ public sealed class LogisticsPersistenceModelTests
         Assert.Contains(lines.GetCheckConstraints(), check => check.Name == "CK_DispatchNoteLines_QuantityKg"
             && check.Sql == LogisticsDbContext.DispatchNoteLineQuantityKgCheck);
         Assert.Contains(context.Database.GetMigrations(), migration => migration.EndsWith("_AddLogisticsPieceLineKilograms", StringComparison.Ordinal));
-        Assert.EndsWith("_AddShipmentCancellation", context.Database.GetMigrations().Last(), StringComparison.Ordinal);
+        Assert.EndsWith("_AddToleratedWeighingExcess", context.Database.GetMigrations().Last(), StringComparison.Ordinal);
         Assert.False(context.Database.HasPendingModelChanges());
 
         var migration = new GoymenERP.Modules.Logistics.Infrastructure.Persistence.Migrations.AddLogisticsPieceLineKilograms();
@@ -188,9 +202,9 @@ public sealed class LogisticsPersistenceModelTests
     public void Company_share_identity_migration_preflights_existing_collisions_and_refuses_history_losing_rollback()
     {
         using var context = Context();
-        Assert.EndsWith("_AddCompanyWideLoadingShareIdentity", context.Database.GetMigrations().SkipLast(3).Last(), StringComparison.Ordinal);
-        Assert.EndsWith("_AddCustomerReturnWeighing", context.Database.GetMigrations().SkipLast(2).Last(), StringComparison.Ordinal);
-        Assert.EndsWith("_AddShipmentCancellation", context.Database.GetMigrations().Last(), StringComparison.Ordinal);
+        Assert.EndsWith("_AddCompanyWideLoadingShareIdentity", context.Database.GetMigrations().SkipLast(4).Last(), StringComparison.Ordinal);
+        Assert.EndsWith("_AddCustomerReturnWeighing", context.Database.GetMigrations().SkipLast(3).Last(), StringComparison.Ordinal);
+        Assert.EndsWith("_AddToleratedWeighingExcess", context.Database.GetMigrations().Last(), StringComparison.Ordinal);
         Assert.False(context.Database.HasPendingModelChanges());
         var migration = new GoymenERP.Modules.Logistics.Infrastructure.Persistence.Migrations.AddCompanyWideLoadingShareIdentity();
         var up = migration.UpOperations;
@@ -230,7 +244,7 @@ public sealed class LogisticsPersistenceModelTests
         Assert.Contains(instructions.GetCheckConstraints(), check => check.Name == "CK_LoadingInstructions_Cancel"
             && check.Sql == LogisticsDbContext.InstructionCancelCheck);
         Assert.Contains(context.Database.GetMigrations(), migration => migration.EndsWith("_AddLoadingInstructionCancel", StringComparison.Ordinal));
-        Assert.EndsWith("_AddShipmentCancellation", context.Database.GetMigrations().Last(), StringComparison.Ordinal);
+        Assert.EndsWith("_AddToleratedWeighingExcess", context.Database.GetMigrations().Last(), StringComparison.Ordinal);
         Assert.False(context.Database.HasPendingModelChanges());
 
         var migration = new GoymenERP.Modules.Logistics.Infrastructure.Persistence.Migrations.AddLoadingInstructionCancel();
@@ -266,7 +280,7 @@ public sealed class LogisticsPersistenceModelTests
             || property.Name.Contains("Threshold", StringComparison.OrdinalIgnoreCase) || property.Name.Contains("Stock", StringComparison.OrdinalIgnoreCase)
             || property.Name.Contains("Status", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(context.Database.GetMigrations(), name => name.EndsWith("_AddUnloadWeighings", StringComparison.Ordinal));
-        Assert.EndsWith("_AddShipmentCancellation", context.Database.GetMigrations().Last(), StringComparison.Ordinal);
+        Assert.EndsWith("_AddToleratedWeighingExcess", context.Database.GetMigrations().Last(), StringComparison.Ordinal);
         Assert.False(context.Database.HasPendingModelChanges());
 
         var migration = new GoymenERP.Modules.Logistics.Infrastructure.Persistence.Migrations.AddUnloadWeighings();
@@ -321,7 +335,7 @@ public sealed class LogisticsPersistenceModelTests
             || property.Name.Contains("Limit", StringComparison.OrdinalIgnoreCase)
             || property.Name.Contains("Risk", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(context.Database.GetMigrations(), name => name.EndsWith("_AddShipmentRiskGateOutbox", StringComparison.Ordinal));
-        Assert.EndsWith("_AddShipmentCancellation", context.Database.GetMigrations().Last(), StringComparison.Ordinal);
+        Assert.EndsWith("_AddToleratedWeighingExcess", context.Database.GetMigrations().Last(), StringComparison.Ordinal);
         Assert.False(context.Database.HasPendingModelChanges());
 
         var migration = new GoymenERP.Modules.Logistics.Infrastructure.Persistence.Migrations.AddShipmentRiskGateOutbox();
@@ -480,7 +494,7 @@ public sealed class LogisticsPersistenceModelTests
             || property.Name.Contains("Cost", StringComparison.OrdinalIgnoreCase));
 
         Assert.Contains(context.Database.GetMigrations(), name => name.EndsWith("_AddWeighingDifferences", StringComparison.Ordinal));
-        Assert.EndsWith("_AddShipmentCancellation", context.Database.GetMigrations().Last(), StringComparison.Ordinal);
+        Assert.EndsWith("_AddToleratedWeighingExcess", context.Database.GetMigrations().Last(), StringComparison.Ordinal);
         Assert.False(context.Database.HasPendingModelChanges());
 
         var migration = new GoymenERP.Modules.Logistics.Infrastructure.Persistence.Migrations.AddWeighingDifferences();
@@ -565,7 +579,7 @@ public sealed class LogisticsPersistenceModelTests
     {
         using var context = Context();
         Assert.Contains(context.Database.GetMigrations(), name => name.EndsWith("_AddDispatchKilogramAllocations", StringComparison.Ordinal));
-        Assert.EndsWith("_AddShipmentCancellation", context.Database.GetMigrations().Last(), StringComparison.Ordinal);
+        Assert.EndsWith("_AddToleratedWeighingExcess", context.Database.GetMigrations().Last(), StringComparison.Ordinal);
         Assert.False(context.Database.HasPendingModelChanges());
         var migration = new GoymenERP.Modules.Logistics.Infrastructure.Persistence.Migrations.AddDispatchKilogramAllocations();
         Assert.DoesNotContain(migration.UpOperations, operation => operation is Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation);
@@ -635,7 +649,7 @@ public sealed class LogisticsPersistenceModelTests
             property.Name.Contains("Price", StringComparison.OrdinalIgnoreCase) || property.Name.Contains("Amount", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(context.Database.GetMigrations(), migration => migration.EndsWith("_AddDispatchNoteDrafts", StringComparison.Ordinal));
         Assert.Contains(context.Database.GetMigrations(), migration => migration.EndsWith("_AddDispatchNoteLifecycle", StringComparison.Ordinal));
-        Assert.EndsWith("_AddShipmentCancellation", context.Database.GetMigrations().Last(), StringComparison.Ordinal);
+        Assert.EndsWith("_AddToleratedWeighingExcess", context.Database.GetMigrations().Last(), StringComparison.Ordinal);
         Assert.False(context.Database.HasPendingModelChanges());
     }
 
@@ -943,10 +957,10 @@ public sealed class LogisticsPersistenceModelTests
             declarations.Where(declaration => declaration.ParentCapabilityId is null)
                 .Select(declaration => (declaration.CapabilityId, declaration.RoutePath, declaration.RequiredPermissions.Single()))
                 .OrderBy(item => item.CapabilityId, StringComparer.Ordinal).ToArray());
-        Assert.Equal(22, LogisticsPermissionManifestV1.Names.Count);
+        Assert.Equal(24, LogisticsPermissionManifestV1.Names.Count);
         Assert.Equal("logistics.shipments.record", LogisticsPermissionManifestV1.ShipmentsRecord);
         Assert.Equal("logistics.deliveries.record", LogisticsPermissionManifestV1.DeliveriesRecord);
-        Assert.Equal(22, LogisticsPermissionManifestV1.Names.Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(24, LogisticsPermissionManifestV1.Names.Distinct(StringComparer.Ordinal).Count());
         // The native detail commands remain unchanged. Only approve has an additional, published purpose route.
         Assert.Equal("logistics.dispatch-notes.create", LogisticsPermissionManifestV1.DispatchNotesCreate);
         Assert.Equal("logistics.dispatch-notes.approve", LogisticsPermissionManifestV1.DispatchNotesApprove);

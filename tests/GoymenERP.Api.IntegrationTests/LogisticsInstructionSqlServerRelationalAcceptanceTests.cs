@@ -641,7 +641,8 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
 
     // ---- helpers --------------------------------------------------------------------------------
 
-    private static async Task<HostedShipmentFixture> SeedHostedShipmentAsync(Run run, string labelCode, int? pieces = null)
+    private static async Task<HostedShipmentFixture> SeedHostedShipmentAsync(Run run, string labelCode, int? pieces = null,
+        decimal instructed = 6m, decimal loaded = 5m, decimal balance = 10m, decimal allocated = 5m)
     {
         var owners = Owners.For(CompanyA);
         var orderLineId = Guid.NewGuid();
@@ -654,7 +655,7 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
             ("@company", CompanyA));
         var instruction = LoadingInstruction.Create(Guid.NewGuid(), CompanyA, owners.Party, owners.Account, T0);
         instruction.AddLine(instruction.Version, Guid.NewGuid(), new SourceOrderLineRef(owners.Order, orderLineId, 1),
-            productId, KgUnit, allocationId, Kg(6m), T0);
+            productId, KgUnit, allocationId, Kg(instructed), T0);
         StoredLoadingInstruction stored;
         await using (var logistics = run.Store(CompanyA))
         {
@@ -665,7 +666,7 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
             var lineId = Assert.Single(stored.Instruction.Lines).Id;
             stored = (await logistics.Store.MutateInstructionAsync(run.Envelope($"load-{labelCode}"), Hash($"load-{labelCode}"),
                 LogisticsCommands.RecordLoadV1, instruction.Id,
-                (value, now) => value.RecordLoad(stored.Instruction.Version, Guid.NewGuid(), lineId, Kg(5m), MeasurementKind.Measured, now),
+                (value, now) => value.RecordLoad(stored.Instruction.Version, Guid.NewGuid(), lineId, Kg(loaded), MeasurementKind.Measured, now),
                 Loaded))!.Instruction;
         }
 
@@ -690,7 +691,7 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
             {
                 Id = Guid.NewGuid(), CompanyId = CompanyA, OwnerKind = (int)StockPartyKind.Company, OwnerId = CompanyA,
                 CustodianKind = (int)StockPartyKind.Company, CustodianId = CompanyA, LocationId = locationId,
-                LabelId = labelId, ProductId = productId, Block = (int)BlockState.Free, QuantityKg = 10m, PieceCount = pieces * 2,
+                LabelId = labelId, ProductId = productId, Block = (int)BlockState.Free, QuantityKg = balance, PieceCount = pieces * 2,
             });
             inventory.Allocations.Add(new AllocationRow
             {
@@ -699,7 +700,7 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
                 LabelId = labelId, Block = (int)BlockState.Free,
                 DemandKind = InventoryAllocationDemandKindsV1.SalesOrderLine, DemandId = owners.Order,
                 DemandLineId = orderLineId, DemandProductId = productId, DemandProductVersion = "7",
-                Reason = "Hosted Logistics authority rollback acceptance.", AllocatedKg = 5m, RemainingKg = 5m, AllocatedPieces = pieces, RemainingPieces = pieces,
+                Reason = "Hosted Logistics authority rollback acceptance.", AllocatedKg = allocated, RemainingKg = allocated, AllocatedPieces = pieces, RemainingPieces = pieces,
                 Status = (int)StockAllocationStatus.Active, Version = 1, CreatedAtUtc = T0, UpdatedAtUtc = T0,
             });
             await inventory.SaveChangesAsync();

@@ -82,6 +82,11 @@ public static class LogisticsPermissionManifestV1
     /// <summary>Approve or reject a pending customer return. The domain still requires a different actor.</summary>
     public const string CustomerReturnsDecision = "logistics.customer-returns.decision";
 
+    /// <summary>AG-081: the shipment responsible asks; a different sales manager decides. No role is granted here.</summary>
+    public const string ShipmentCancellationsRequest = "logistics.shipment-cancellations.request";
+
+    public const string ShipmentCancellationsDecision = "logistics.shipment-cancellations.decision";
+
     /// <summary>
     /// STK-S24 (SAT-D319..D325, SAT-D340..D344): record a dispatch note's sales weighing difference. Its own name; registered
     /// centrally, no grant or role is chosen here.
@@ -106,5 +111,6 @@ public static class LogisticsPermissionManifestV1
         [InstructionsCreate, InstructionsRead, LoadsRecord, ShipmentsRecord, DeliveriesRecord, WeighingsRecord, WeighingsCorrect, OperationsSalesWorkRead, OperationsPurchaseWorkRead,
             DispatchNotesCreate, DispatchNotesApprove, DispatchNotesCancel, InstructionsCancel, CustomerReturnsRead, CustomerReturnsRequest, CustomerReturnsDecision,
             WeighingDifferencesRecord, WeighingDifferencesApprove, WeighingDifferencesRead,
-            TransferDeparturesRecord, TransferOutgoingDocumentsRead, ShipmentPlanExcessApprove];
+            TransferDeparturesRecord, TransferOutgoingDocumentsRead, ShipmentPlanExcessApprove,
+            ShipmentCancellationsRequest, ShipmentCancellationsDecision];
 }

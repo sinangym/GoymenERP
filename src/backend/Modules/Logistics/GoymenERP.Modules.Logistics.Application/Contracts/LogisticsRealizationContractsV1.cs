@@ -1,3 +1,4 @@
+using GoymenERP.Modules.Sales.Application.Contracts;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -105,21 +106,45 @@ public interface ILogisticsRealizationTransactionRunnerV1
 /// </summary>
 public interface ILogisticsShipmentStockV1
 {
+    /// <summary>
+    /// Takes <c>goymen:sales-order-line:{company}:{line}</c> on the shipment's own transaction, before the Sales line is read, so
+    /// an order end (close / cancel) and a definite shipment of the same line never interleave. A refused lock is a 409
+    /// <c>sales_order_line_busy</c> that records nothing.
+    /// </summary>
+    Task LockSalesOrderLineAsync(Guid salesOrderLineId, CancellationToken cancellationToken = default);
+
     Task<LogisticsShipmentAllocationV1?> FindAllocationAsync(Guid salesOrderId, Guid salesOrderLineId, Guid allocationId,
         CancellationToken cancellationToken = default);
 
     Task<LogisticsShipmentStockResultV1> StageAsync(LogisticsShipmentStockRequestV1 request, LogisticsWriteEnvelope envelope,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The Sales cash payment gate on the shipment's own transaction, before the sales order line lock and the stock (lock order:
+    /// customer account, then order line). Null: the gate is not composed and today's flow applies.
+    /// </summary>
+    Task<SalesShipmentPaymentGateReadV1?> StagePaymentGateAsync(SalesShipmentPaymentStageRequestV1 request,
+        SalesShipmentPaymentMetadataV1 metadata, CancellationToken cancellationToken = default) =>
+        Task.FromResult<SalesShipmentPaymentGateReadV1?>(null);
 }
 
 public sealed record LogisticsShipmentAllocationV1(
     Guid CompanyId, Guid AllocationId, Guid LabelId, Guid SalesOrderId, Guid SalesOrderLineId, Guid ProductId,
     string? RemainingKg = null, int? RemainingPieces = null);
 
+/// <summary>SAT-D319: the Settings delivery tolerance as the weighing tolerance reads it; null means no tolerance.</summary>
+public sealed record LogisticsWeighingToleranceV1(decimal WarnPercent, decimal ApprovalPercent, decimal BlockPercent);
+
+public interface ILogisticsWeighingTolerancePortV1
+{
+    Task<LogisticsWeighingToleranceV1?> FindAsync(Guid companyId, DateOnly effectiveOn, CancellationToken cancellationToken = default);
+}
+
 public sealed record LogisticsShipmentStockRequestV1(
     Guid CompanyId, Guid ShipmentId, Guid LoadingInstructionId, Guid LoadingInstructionLineId,
     Guid AllocationId, string ExpectedAllocationVersion, Guid LabelId, string ExpectedLabelVersion,
-    Guid MovementId, string QuantityKg, DateTimeOffset OccurredAtUtc, int? PieceCount = null);
+    Guid MovementId, string QuantityKg, DateTimeOffset OccurredAtUtc, int? PieceCount = null, string? WeighingExcessKg = null,
+    string? WeighingDifferenceLimit = null);
 
 public sealed record LogisticsShipmentStockResultV1(
     Guid CompanyId, Guid ShipmentId, Guid AllocationId, Guid LabelId, Guid MovementId, Guid OutboxMessageId,
@@ -189,4 +214,16 @@ public static class LogisticsRealizationJson
             throw new JsonException("Exact positive decimal quantity and UTC event time are required.");
         }
     }
+}
+
+/// <summary>
+/// SAT-D344: Settings publishes the weighing-difference approval rate as a PERCENT ("0.5" is 0.5%); Inventory's definite shipment
+/// takes it as a RATIO ("0.005"). This is the only place the two meet. Null (unreadable or out of range) sends nothing, so
+/// Inventory keeps refusing as before.
+/// </summary>
+public static class LogisticsWeighingDifferenceLimit
+{
+    public static string? RatioText(decimal? ratePercent) => ratePercent is { } percent && percent > 0m && percent <= 100m
+        ? (percent / 100m).ToString("0.########", System.Globalization.CultureInfo.InvariantCulture)
+        : null;
 }

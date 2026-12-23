@@ -784,7 +784,24 @@ public sealed record SalesFinanceInstalmentV1(Guid OpenItemId, Guid InstallmentI
 public sealed record SalesFinanceAdmissionRequestV1(Guid CompanyId, string ActorId, string CorrelationId, string? CausationId,
     string IdempotencyKey, Guid AdmissionId, Guid InvoiceId, string InvoiceVersion, Guid PartyId, Guid CompanyAccountId, Guid CurrencyId,
     string? ExchangeRate, IReadOnlyList<SalesFinanceInstalmentV1> Instalments, string? OfficialInvoiceNo = null, string? Ettn = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateOnly? EconomicDate = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateOnly? EconomicDate = null,
+    // ALS-D99(3): the invoice closes documents opened before; never part of the V1 content, never taken from a client.
+    [property: JsonIgnore] bool ClosesEarlierDocument = false);
+
+/// <summary>
+/// ALS-D99(3): no new order is opened for a passive account (the create and header-revision account checks refuse it), so an
+/// invoice whose EVERY line continues a sales order line closes a document that was open before. One unbound line, or no line, is
+/// not proven and stays false.
+/// </summary>
+public static class SalesEarlierDocumentProofV1
+{
+    public static bool Closes(IEnumerable<Guid> lineSalesOrderIds)
+    {
+        ArgumentNullException.ThrowIfNull(lineSalesOrderIds);
+        var ids = lineSalesOrderIds.ToArray();
+        return ids.Length > 0 && ids.All(id => id != Guid.Empty);
+    }
+}
 
 /// <summary>What Finance answered. Only <see cref="Admitted"/> moves Sales' ledger to admitted; every other answer leaves it waiting.</summary>
 public enum SalesFinanceAdmissionOutcomeV1

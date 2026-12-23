@@ -114,7 +114,9 @@ public sealed record LoadingInstructionLineView(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ApprovedPlanExcess = null,
     // AK-4 (KLN-D119): a piece line's loaded and shipped physical kg (exact text); omitted on a kg line.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? LoadedKg = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ShippedKg = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ShippedKg = null,
+    // SAT-D319: kilograms a real weighing loaded above the instruction inside the tolerance, without an approval.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ToleratedWeighingExcess = null);
 
 /// <summary>
 /// One recorded share of a line. <c>RecordedBy</c> is the server-side actor who recorded it (for a Shipped share,

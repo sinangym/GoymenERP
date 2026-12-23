@@ -79,4 +79,5 @@ public interface ILogisticsOrderLineProgressReader
     Task<IReadOnlyList<LogisticsOrderLineProgress>> ReadAsync(IReadOnlyCollection<Guid> orderLineIds, CancellationToken cancellationToken = default);
 }
 
-public sealed record LogisticsOrderLineProgress(Guid OrderLineId, Guid UnitId, decimal Instructed, decimal Loaded, decimal Shipped, decimal Delivered, decimal? ApprovedPlanExcess = null);
+public sealed record LogisticsOrderLineProgress(Guid OrderLineId, Guid UnitId, decimal Instructed, decimal Loaded, decimal Shipped, decimal Delivered, decimal? ApprovedPlanExcess = null,
+    decimal? ToleratedWeighingExcess = null);

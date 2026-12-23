@@ -29,6 +29,7 @@ export const SHARE_KIND_TEXT: Record<ShareKind, string> = {
   [SHARE_KIND.loaded]: 'Yüklendi',
   [SHARE_KIND.shipped]: 'Sevk edildi',
   [SHARE_KIND.delivered]: 'Teslim edildi',
+  [SHARE_KIND.shipmentCancelled]: 'Sevk iptal edildi',
 }
 
 export const INSTRUCTION_LIST_TEXT = {
@@ -167,6 +168,7 @@ export const INSTRUCTION_DETAIL_TEXT = {
   shippedNotDelivered: 'Sevk edilmiş, teslim bekleyen',
   /** AK-4 (KLN-D119): a piece line's physical kilograms beside its piece figure; the kg is the server's. */
   physicalKg: (kg: string) => ` (${kg} kg)`,
+  toleratedWeighing: (kg: string) => ` (kantar farkı toleransı: ${kg} kg, onay istemedi)`,
   pieces: (count: number) => ` (${count} adet)`,
   blocked: 'Bloklu',
   sharesHeading: 'Paylar',

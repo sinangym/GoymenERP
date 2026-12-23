@@ -69,7 +69,8 @@ export const MEASUREMENT = { measured: 'Measured', allocatedFromVehicleWeight: '
 export type Measurement = (typeof MEASUREMENT)[keyof typeof MEASUREMENT]
 const MEASUREMENTS: readonly string[] = Object.values(MEASUREMENT)
 
-export const SHARE_KIND = { loaded: 'Loaded', shipped: 'Shipped', delivered: 'Delivered' } as const
+// AG-081: a definite shipment that was cancelled keeps its row under its own kind.
+export const SHARE_KIND = { loaded: 'Loaded', shipped: 'Shipped', delivered: 'Delivered', shipmentCancelled: 'ShipmentCancelled' } as const
 export type ShareKind = (typeof SHARE_KIND)[keyof typeof SHARE_KIND]
 const SHARE_KINDS: readonly string[] = Object.values(SHARE_KIND)
 
@@ -244,6 +245,8 @@ export interface InstructionLine {
   readonly shippedNotDelivered: string
   readonly isBlocked: boolean
   readonly approvedPlanExcess?: string
+  /** SAT-D319: kilograms weighed above the instruction inside the tolerance (no approval). */
+  readonly toleratedWeighingExcess?: string
   /**
    * AK-4 (KLN-D119): a piece (non-kg) line's physical kilograms loaded / shipped so far (exact text, "0" is a value). The backend
    * writes both on a piece line and neither on a kg line, whose quantities already are kg — so their presence marks a piece line.
@@ -642,9 +645,10 @@ const presentOptional = (value: unknown, keys: readonly string[]): string[] =>
   typeof value === 'object' && value !== null && !Array.isArray(value) ? keys.filter((key) => Object.hasOwn(value, key)) : []
 
 function decodeLine(value: unknown): InstructionLine | null {
-  const optional = presentOptional(value, ['approvedPlanExcess', 'loadedKg', 'shippedKg'])
+  const optional = presentOptional(value, ['approvedPlanExcess', 'loadedKg', 'shippedKg', 'toleratedWeighingExcess'])
   const hasExcess = optional.includes('approvedPlanExcess')
   const hasKg = optional.includes('loadedKg')
+  const hasTolerated = optional.includes('toleratedWeighingExcess')
   // AK-4: the two physical-kg members travel together (a piece line) or not at all (a kg line).
   if (hasKg !== optional.includes('shippedKg')) return null
   const o = exact(value, [...LINE_KEYS, ...optional])
@@ -666,6 +670,7 @@ function decodeLine(value: unknown): InstructionLine | null {
     !isQuantityText(o.shippedNotDelivered) ||
     typeof o.isBlocked !== 'boolean' ||
     hasExcess && !isPositiveQuantityText(o.approvedPlanExcess) ||
+    hasTolerated && !isPositiveQuantityText(o.toleratedWeighingExcess) ||
     hasKg && (!isQuantityText(o.loadedKg) || !isQuantityText(o.shippedKg))
   ) {
     return null
@@ -688,6 +693,7 @@ function decodeLine(value: unknown): InstructionLine | null {
     isBlocked: o.isBlocked,
     ...(hasExcess ? { approvedPlanExcess: o.approvedPlanExcess as string } : {}),
     ...(hasKg ? { loadedKg: o.loadedKg as string, shippedKg: o.shippedKg as string } : {}),
+    ...(hasTolerated ? { toleratedWeighingExcess: o.toleratedWeighingExcess as string } : {}),
   }
 }
 
@@ -721,9 +727,10 @@ function decodeShare(value: unknown): LoadingShare | null {
   if (kind === SHARE_KIND.loaded && (o.measurement === null || o.sourceShipmentId !== null)) return null
   if (kind === SHARE_KIND.shipped && (o.measurement !== null || o.sourceShipmentId !== null)) return null
   if (kind === SHARE_KIND.delivered && (o.measurement !== null || o.sourceShipmentId === null)) return null
+  if (kind === SHARE_KIND.shipmentCancelled && (o.measurement !== null || o.sourceShipmentId !== null)) return null
   // AK-4: only a load or a shipment carries physical kg; a delivery never does.
   if (hasKg && kind === SHARE_KIND.delivered) return null
-  if (hasPieces && kind !== SHARE_KIND.shipped) return null
+  if (hasPieces && kind !== SHARE_KIND.shipped && kind !== SHARE_KIND.shipmentCancelled) return null
   return {
     shareId: o.shareId,
     lineId: o.lineId,
@@ -980,7 +987,8 @@ function decodeDispatchNotes(value: unknown, lines: readonly InstructionLine[], 
       if (
         (live && linked.has(line.shipmentId)) ||
         shipment === undefined ||
-        shipment.kind !== SHARE_KIND.shipped ||
+        // Only a cancelled note may still name a cancelled shipment.
+        (shipment.kind !== SHARE_KIND.shipped && (live || shipment.kind !== SHARE_KIND.shipmentCancelled)) ||
         shipment.lineId !== line.instructionLineId ||
         shipment.quantity !== line.quantity ||
         // AK-4: the note line carries the shipment's own physical kg, nothing else.

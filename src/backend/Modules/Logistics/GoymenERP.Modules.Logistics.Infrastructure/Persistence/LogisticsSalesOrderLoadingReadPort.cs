@@ -59,7 +59,8 @@ internal sealed class LogisticsSalesOrderLoadingReadPort(LogisticsDbContext dbCo
                 group.Key.UnitId,
                 Count = group.Count(),
                 Instructed = group.Sum(line => line.Instructed),
-                ApprovedPlanExcess = group.Sum(line => line.ApprovedPlanExcess),
+                // Consumers check loaded ≤ instructed + permitted excess: the tolerated weighing excess is permitted too.
+                ApprovedPlanExcess = group.Sum(line => line.ApprovedPlanExcess + line.ToleratedWeighingExcess),
                 Loaded = group.Sum(line => line.Loaded),
                 Shipped = group.Sum(line => line.Shipped),
                 Delivered = group.Sum(line => line.Delivered),

@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Globalization;
 using System.Text.Json;
 using GoymenERP.Modules.Logistics.Application.Contracts;
@@ -35,6 +36,14 @@ public sealed partial class LogisticsInstructionService
                 var line = stored.Instruction.Lines.SingleOrDefault(candidate => candidate.Id == lineId)
                     ?? throw new LogisticsInstructionServiceException(404, "not_found");
                 var quantity = await VerifyUnitAsync(scope, permission, line.UnitId, request.Quantity, stored.EffectiveOn, "shipment", token);
+                // Customer account first, then the order line: the payment decision is made before any line lock or stock.
+                var payment = await RequirePaymentAsync(scope, permission, envelope, stock, stored, line, request, token);
+                // P1: before the Sales source, gates and stock are read. The line's sales order line never changes.
+                await GuardedAsync(scope, permission, async () =>
+                {
+                    await stock.LockSalesOrderLineAsync(line.Source.LineId, token);
+                    return true;
+                }, token);
                 // AK-4 (KLN-D119, SAT-D434): a piece line ships whole pieces (the commercial quantity) and their physical kg; the kg
                 // leaves the stock and the pieces leave the label (Inventory PieceCount). A kg line names no separate kg.
                 var piece = quantity.Unit == QuantityUnit.Piece;
@@ -75,24 +84,32 @@ public sealed partial class LogisticsInstructionService
                 // STK-S27 (L-1..L-7, FNS-D30, SAT-D310): the Sales risk gate is read on EVERY execution (a new key, or the same
                 // key after a 503), last before the write and never cached. A stop is a terminal 409 recorded under the key, so
                 // its replay (answered above) never reads the gate again; a port failure is a 503 that records nothing.
-                var gate = await ReadShipmentRiskGateAsync(scope, permission, request.ShipmentId, line.Source.OrderId, instructionId, token);
+                // Cash covered by collections (S01): a cash customer has no credit limit, so the limit gate is not asked and no
+                // exception is consumed. A cash hold already stopped above; credit terms go through the gate unchanged.
+                var cashCovered = payment is { Result: SalesShipmentPaymentResultV1.Covered or SalesShipmentPaymentResultV1.CoveredWithWeighingDebt };
+                // The facts still name the definite shipment for its outbox event; no exception number, so none is consumed.
+                var gate = cashCovered
+                    ? new LogisticsShipmentRiskGateFactsV1(request.ShipmentId, line.Source.OrderId, instructionId,
+                        "cash_covered_by_collections", null, "not_applicable", null, SalesShipmentPaymentGateContractV1.Version)
+                    : await ReadShipmentRiskGateAsync(scope, permission, request.ShipmentId, line.Source.OrderId, instructionId, token);
                 // WP4 (SAT-D475): the Sales over-delivery gate, read on every execution after the risk gate and last before the write.
                 // In the approval band Sales opens (or answers) the line's over-delivery request and the shipment stops (recorded 409);
                 // a port failure is a 503 that records nothing.
                 await RequireOverDeliveryGateAsync(scope, permission, envelope, line.Source.OrderId, line.Source.LineId, line.UnitId,
                     quantity.Value, request.ShipmentId, instructionId, token);
+                var shipmentAudit = new LogisticsMutationAudit("logistics.loading-instruction.shipment-recorded.v1", "RecordShipment",
+                    cashCovered ? "Definite shipment recorded; peşin, tahsilatla karşılandı" : "Definite shipment recorded");
                 var gateStore = store as ILogisticsShipmentRiskGateStoreV1
                     ?? throw new LogisticsInstructionServiceException(503, LogisticsShipmentRiskGateCodesV1.GateUnavailable);
                 var expected = long.Parse(request.ExpectedVersion, CultureInfo.InvariantCulture);
                 Task<LogisticsStoreResult?> Mutate(CancellationToken ct) => request.PlanExcessUses is null
                     ? gateStore.MutateInstructionWithShipmentRiskGateAsync(envelope, hash, LogisticsCommands.RecordShipmentV1, instructionId,
                         (instruction, _) => instruction.MarkShipped(expected, request.ShipmentId, lineId, quantity, request.OccurredAtUtc, shippedKg, request.PieceCount),
-                        new LogisticsMutationAudit("logistics.loading-instruction.shipment-recorded.v1", "RecordShipment", "Definite shipment recorded"),
-                        gate, ct)
+                        shipmentAudit, gate, ct)
                     : store is ILogisticsPlanExcessMutationStoreV1 excessStore
                         ? excessStore.MutateWithPlanExcessAsync(envelope, hash, LogisticsCommands.RecordShipmentV1, instructionId,
                             (instruction, _) => instruction.MarkShipped(expected, request.ShipmentId, lineId, quantity, request.OccurredAtUtc, shippedKg, request.PieceCount),
-                            new("logistics.loading-instruction.shipment-recorded.v1", "RecordShipment", "Definite shipment recorded with approved plan exception"),
+                            shipmentAudit with { Reason = shipmentAudit.Reason + " (approved plan exception)" },
                             null, gate, new Dictionary<Guid, IReadOnlyList<LogisticsPlanExcessUseV1>?> { [lineId] = request.PlanExcessUses }, ct)
                         : throw new LogisticsInstructionServiceException(503, LogisticsPlanExcessV1.Unavailable);
                 var result = await GuardedAsync(scope, permission, () => Mutate(token), token)
@@ -101,7 +118,8 @@ public sealed partial class LogisticsInstructionService
                 var stockRequest = new LogisticsShipmentStockRequestV1(scope.CompanyId, request.ShipmentId, instructionId, lineId,
                     allocation.AllocationId, request.ExpectedAllocationVersion, allocation.LabelId, request.ExpectedLabelVersion,
                     request.MovementId, piece ? request.QuantityKg! : request.Quantity, request.OccurredAtUtc,
-                    shippedPieces);
+                    shippedPieces, WeighingExcess(line, quantity.Value),
+                    await ReadWeighingDifferenceLimitAsync(scope, permission, stored, token));
                 var staged = await GuardedAsync(scope, permission, () => stock.StageAsync(stockRequest, envelope, token), token);
                 if (staged is null || staged.CompanyId != scope.CompanyId || staged.ShipmentId != request.ShipmentId
                     || staged.AllocationId != allocation.AllocationId || staged.LabelId != allocation.LabelId
@@ -119,6 +137,122 @@ public sealed partial class LogisticsInstructionService
                 await RequireStillAsync(scope, permission, token);
                 await RequireStillAsync(scope, LogisticsRealizationDependenciesV1.InventoryPhysicalAllocationWritePermission, token);
             }, cancellationToken), cancellationToken);
+    }
+
+    private async Task<SalesShipmentPaymentGateReadV1?> RequirePaymentAsync(Scope scope, string? permission,
+        LogisticsWriteEnvelope envelope, ILogisticsShipmentStockV1 stock, StoredLoadingInstruction stored, LoadingInstructionLine line,
+        RecordShipmentRequest request, CancellationToken cancellationToken)
+    {
+        var instruction = stored.Instruction;
+        var stage = new SalesShipmentPaymentStageRequestV1(scope.CompanyId, instruction.CustomerPartyId, instruction.CompanyAccountId,
+            instruction.Id, request.ShipmentId, line.Id, request.Quantity, request.QuantityKg,
+            [.. instruction.Lines.Select(candidate => PaymentLine(instruction, candidate))]);
+        var metadata = new SalesShipmentPaymentMetadataV1(envelope.ActorId, envelope.PermissionCode, [.. envelope.RoleCodes],
+            envelope.CorrelationId, envelope.CausationId, envelope.IdempotencyKey, envelope.SourceChannel);
+        SalesShipmentPaymentGateReadV1? read;
+        try
+        {
+            read = await GuardedAsync(scope, permission, () => stock.StagePaymentGateAsync(stage, metadata, cancellationToken), cancellationToken);
+        }
+        // An unreadable gate stops the shipment; it never falls back to the credit-limit gate. Database failures keep their
+        // own path (a deadlock victim is the runner's 409).
+        catch (Exception exception) when (exception is not (OperationCanceledException or LogisticsInstructionServiceException or DbException)
+            && exception.InnerException is not (DbException or { InnerException: DbException }))
+        {
+            throw new LogisticsInstructionServiceException(503, SalesShipmentPaymentProblemCodesV1.SourceUnavailable, innerException: exception);
+        }
+        if (read is null)
+        {
+            return null;
+        }
+
+        if (read.ShipmentId != request.ShipmentId || read.LoadingInstructionId != instruction.Id
+            || !string.Equals(read.ContractVersion, SalesShipmentPaymentGateContractV1.Version, StringComparison.Ordinal)
+            || !Enum.IsDefined(read.Result) || !Enum.IsDefined(read.Terms)
+            || (read.Result == SalesShipmentPaymentResultV1.Hold) != (read.HoldReason is not null)
+            || read.HoldReason is { } defined && !Enum.IsDefined(defined))
+        {
+            throw new LogisticsInstructionServiceException(503, LogisticsProblemCodesV1.ReferenceProviderInvalid);
+        }
+
+        // Not terminal: nothing is recorded, so the same request can be retried once the customer's money is there.
+        if (read.HoldReason is { } reason)
+        {
+            throw new LogisticsInstructionServiceException(409, PaymentHoldCode(reason));
+        }
+
+        return read;
+    }
+
+    private static SalesShipmentPaymentGateLineV1 PaymentLine(LoadingInstruction instruction, LoadingInstructionLine line)
+    {
+        string? Kilograms(LoadingShareKind kind)
+        {
+            var weighed = instruction.Shares.Where(share => share.LineId == line.Id && share.Kind == kind && share.Kilograms is not null)
+                .Sum(share => share.Kilograms!.Value.Value);
+            return weighed > 0m ? weighed.ToString("0.###", CultureInfo.InvariantCulture) : null;
+        }
+
+        return new(line.Id, line.Source.OrderId, line.Source.LineId, line.UnitId, Text(line.InstructedQuantity),
+            line.LoadedQuantity.IsZero ? null : Text(line.LoadedQuantity), Kilograms(LoadingShareKind.Loaded),
+            line.ShippedQuantity.IsZero ? null : Text(line.ShippedQuantity), Kilograms(LoadingShareKind.Shipped));
+    }
+
+    private static string PaymentHoldCode(SalesShipmentPaymentHoldReasonV1 reason) => reason switch
+    {
+        SalesShipmentPaymentHoldReasonV1.TermsNotSelected => SalesShipmentPaymentProblemCodesV1.TermsNotSelected,
+        SalesShipmentPaymentHoldReasonV1.CashNotCovered => SalesShipmentPaymentProblemCodesV1.CashNotCovered,
+        SalesShipmentPaymentHoldReasonV1.CashReceiptPendingApproval => SalesShipmentPaymentProblemCodesV1.CashReceiptPendingApproval,
+        SalesShipmentPaymentHoldReasonV1.OpenWeighingDifference => SalesShipmentPaymentProblemCodesV1.OpenWeighingDifference,
+        SalesShipmentPaymentHoldReasonV1.WeighingDifferenceOverLimit => SalesShipmentPaymentProblemCodesV1.WeighingDifferenceOverLimit,
+        SalesShipmentPaymentHoldReasonV1.WeighingOverApprovalBand => SalesShipmentPaymentProblemCodesV1.WeighingOverApprovalBand,
+        SalesShipmentPaymentHoldReasonV1.NoCollection => SalesShipmentPaymentProblemCodesV1.NoCollection,
+        _ => SalesShipmentPaymentProblemCodesV1.SourceUnavailable,
+    };
+
+    private async Task<string?> ReadWeighingDifferenceLimitAsync(Scope scope, string? permission, StoredLoadingInstruction stored,
+        CancellationToken cancellationToken)
+    {
+        if (weighingDifferencePolicy is null || stored.Instruction.IsContractProcessingDelivery)
+        {
+            return null;
+        }
+
+        var policy = await GuardedAsync(scope, permission,
+            () => weighingDifferencePolicy.ReadAsync(scope.CompanyId, cancellationToken), cancellationToken);
+        return LogisticsWeighingDifferenceLimit.RatioText(policy.ExcessApprovalRatePercent);
+    }
+
+    /// <summary>
+    /// SAT-D332: a kilogram line's weighed excess below the block percent of the order line may ship; from the approval percent
+    /// on, the Sales over-delivery gate (read right after) asks for the approval. Without a readable tolerance nothing passes.
+    /// SAT-D15: limits are inclusive, so exactly the block percent is already blocked and exactly the approval percent already
+    /// needs the approval (SAT-D332's "above 3%" is its worked example, not a different boundary).
+    /// </summary>
+    private async Task<bool> WeighedExcessShippableAsync(Scope scope, string? permission, StoredLoadingInstruction stored,
+        LoadingInstructionLine line, decimal over, decimal cap, CancellationToken cancellationToken)
+    {
+        if (line.InstructedQuantity.Unit != QuantityUnit.Kilogram || stored.Instruction.IsContractProcessingDelivery
+            || weighingTolerance is null)
+        {
+            return false;
+        }
+
+        var tolerance = await GuardedAsync(scope, permission,
+            () => weighingTolerance.FindAsync(scope.CompanyId, stored.EffectiveOn, cancellationToken), cancellationToken);
+        return tolerance is not null && over * 100m < tolerance.BlockPercent * cap;
+    }
+
+    /// <summary>
+    /// SAT-D319: the part of this shipment (before it was marked) that lies in the line's tolerated weighing excess; the
+    /// stock participant may take that much from the label's free kilograms. Null when none of it does.
+    /// </summary>
+    private static string? WeighingExcess(LoadingInstructionLine line, decimal quantity)
+    {
+        var tolerated = line.ToleratedWeighingExcessQuantity.Value;
+        var before = line.ShippedQuantity.Value - line.InstructedQuantity.Value;
+        var excess = Math.Clamp(before + quantity, 0m, tolerated) - Math.Clamp(before, 0m, tolerated);
+        return excess > 0m ? excess.ToString("0.###", CultureInfo.InvariantCulture) : null;
     }
 
     /// <summary>
@@ -262,7 +396,8 @@ public sealed partial class LogisticsInstructionService
                 throw new LogisticsInstructionServiceException(503, LogisticsProblemCodesV1.ReferenceProviderInvalid);
             }
 
-            if (shipped + shipmentQuantity > cap)
+            var over = shipped + shipmentQuantity - cap;
+            if (over > 0m && !await WeighedExcessShippableAsync(scope, permission, stored, line, over, cap, cancellationToken))
             {
                 throw new LogisticsInstructionServiceException(409, LogisticsProblemCodesV1.OrderLineAggregateLimitExceeded,
                     [new("quantity", "sales_shipping_cap_exceeded")]);

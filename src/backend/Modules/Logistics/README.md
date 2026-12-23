@@ -205,3 +205,21 @@ while any count exists (forward fix).
 The subcontract (fason) delivery takes the same `pieceCount` per shipped line, decided by whether the delivered label is
 tracked in pieces: required then, refused otherwise (422 on `pieceCount`). The kilograms billed come from the instruction and
 are not touched by it.
+
+## AG-081: kesin sevkin tam iptali (sunucu)
+
+- Talep (`logistics.shipment-cancellations.request`) ve karar (`logistics.shipment-cancellations.decision`) ayrı adlardır; karar veren talep edenden farklı olmalıdır. Hiçbir role verilmedi.
+- Onay tek Serializable işlemdir: sipariş satırı kilidi → fatura kontrolü → Inventory tek ters hareket → sevk payı `ShipmentCancelled` (kind 4) → `logistics.definite-shipment.cancelled.v1`. GİB’e hiçbir şey gönderilmez.
+- Ret (fail-closed): canlı fatura satırı; kesinleşip resmen iptal edilmiş fatura (sevk maliyet fişinin ters kaydı buradan okunmaz); teslim; aktif irsaliye; plan üstü kullanım; kantar farkı kaydı; malın döndüğü doğrulanmadıysa; e-İrsaliye numarası varsa resmi iptal belgesi yoksa.
+- Uçlar ve çalışma zamanı `Program.cs`’de bağlıdır; ilki fatura kaydındaki commit anı sevk kontrolünü de bağlar.
+- Desteklenmiyor (açık ret): kesinleşip resmen iptal edilmiş faturadaki sevk, kantar farkı kaydı olan sevk, plan üstü kullanan sevk, teslim kaydı olan sevk.
+- P1: kesin sevk, Satış kaynağı ve stok okunmadan önce `goymen:sales-order-line:{id}` kilidini alır; alınamazsa 409 `sales_order_line_busy`, anahtar altında kayıt yok.
+- Migration `AddShipmentCancellation`: Down, iptal kaydı ya da iptal edilmiş pay varken `THROW 52632`.
+
+## Kantar farkı toleransı (SAT-D16, SAT-D319)
+
+Kilogram satırında yükleme, talimatı ve sipariş satırının birikimli miktarını Ayarlar teslim toleransının **onay eşiğinden az** (başlangıç %2) aşarsa plan üstü onayı istenmez; fazla miktar satırda `ToleratedWeighingExcess` olarak tutulur ve uyarı eşiğinden (%1) itibaren denetim kaydına uyarı yazılır (uyarı şimdilik yalnız talimat ölçüsüne bakar). Eşik ve üstü bugünkü onay yolundadır. Onaylı istisnası olan satırda, adet satırında ve fason teslimde tolerans yoktur. Tartılan yüklemede sipariş birikimi aşımı Ayarlar **blok eşiğinden az** (başlangıç %3) ise yüklenir; onay eşiğinden itibaren sevk, Satış fazla teslim onayı olmadan geçmez (SAT-D332, SAT-D475). Blok eşiği ve üstü yüklenmez. Sevkte Envanter, fazlayı aynı etiketin aynı konumdaki fiziksel kg'ı yetiyorsa geçirir; kg başka siparişe ayrılmış olsa da (SAT-D322/D342) serbest geçici eksi görünür, fiziksel stok eksiye düşmez, başka etiket ve blokeli kg sayılmaz.
+
+**SAT-D319 dilimi eksik:** etiketin fiziksel kg'ı yetmezse sevk `inventory_definite_shipment_weighing_stock_short` ile durur ve hiçbir şey yazılmaz. Karardaki "kantar farkı" stok girişi (%0,5 altı kendiliğinden, %0,5 ve üstü Satış Müdürü onayı) henüz yazılmadı.
+
+Göç `AddToleratedWeighingExcess`: bir satırda tolere edilmiş fazla varken `Down` **THROW 52657** ile durur (forward fix).

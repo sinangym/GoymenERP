@@ -101,9 +101,10 @@ public sealed partial class ManufacturingSqlServerRelationalAcceptanceTests
     private static GoymenERP.BuildingBlocks.Quantities.Quantity<GoymenERP.Modules.Logistics.Domain.Quantities.LogisticsQuantityRefusals> S3Kg(decimal value) =>
         GoymenERP.BuildingBlocks.Quantities.Quantity<GoymenERP.Modules.Logistics.Domain.Quantities.LogisticsQuantityRefusals>.Of(value, GoymenERP.BuildingBlocks.Quantities.QuantityUnit.Kilogram);
     private sealed record SubcontractHostSeed(CompletionV2Seed Output, Guid Party, Guid Account, Guid ServiceProduct, Guid SalesOrder, Guid SalesLine);
-    private static async Task<SubcontractHostSeed> SeedSubcontractDeliveryHostAsync(Run run, string code, Guid? customer = null, Guid? customerAccount = null)
+    private static async Task<SubcontractHostSeed> SeedSubcontractDeliveryHostAsync(Run run, string code, Guid? customer = null, Guid? customerAccount = null,
+        GoymenERP.Modules.Manufacturing.Domain.Orders.OutputPieces? pieces = null)
     {
-        var output = await SeedCompletionV2Async(run, code, customer, customerAccount); var company = new CompanyContext(); company.Set(CompanyA);
+        var output = await SeedCompletionV2Async(run, code, customer, customerAccount, pieces); var company = new CompanyContext(); company.Set(CompanyA);
         await using var manufacturing = run.Store(CompanyA); var plan = (await manufacturing.Plans.FindPlanAsync(output.PlanId))!;
         var party = plan.SalesOrderLink!.CustomerPartyId; var account = plan.SalesOrderLink.CustomerAccountId; var service = Guid.NewGuid(); var order = Guid.NewGuid(); var line = Guid.NewGuid();
         var audit = new AuditEventCollector();
@@ -175,7 +176,8 @@ public sealed partial class ManufacturingSqlServerRelationalAcceptanceTests
     private sealed class S3Customer(Guid party, Guid account) : ILogisticsPartyAccountPortV1
     {
         public Task<LogisticsPartyAccountAnswerV1> GetAuthorizedAsync(Guid partyId, Guid companyAccountId, CancellationToken token = default) =>
-            Task.FromResult(partyId == party && companyAccountId == account ? new LogisticsPartyAccountAnswerV1(LogisticsPartyAccountOutcomeV1.Found, new(party, account, CompanyA, true, true, "SENTETIK1", "SENTETIK1")) : new(LogisticsPartyAccountOutcomeV1.NotFound, null));
+            // ALS-D99 (3): made passive after the order was opened; its deliveries still close.
+            Task.FromResult(partyId == party && companyAccountId == account ? new LogisticsPartyAccountAnswerV1(LogisticsPartyAccountOutcomeV1.Found, new(party, account, CompanyA, false, false, "SENTETIK1", "SENTETIK1")) : new(LogisticsPartyAccountOutcomeV1.NotFound, null));
     }
     private sealed class S3Risk : ISalesShipmentRiskGateReadPortV1
     {

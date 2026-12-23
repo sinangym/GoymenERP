@@ -79,6 +79,7 @@ import { WeighingFacts, WeighingForm } from './WeighingCommand'
 import { DispatchNoteFacts, DispatchNoteForm, DispatchNoteLifecycles } from './DispatchNoteCommand'
 import { CustomerReturnPanel } from './CustomerReturnPanel'
 import { InstructionCancelCommand } from './InstructionCancelCommand'
+import { ShipmentCancellationSection } from './ShipmentCancellationSection'
 import { UnloadWeighingFacts, UnloadWeighingForm } from './UnloadWeighingCommand'
 import {
   CUSTOMER_RETURN_CAPABILITY,
@@ -174,6 +175,7 @@ export function InstructionDetailPage() {
             )}
             <UnloadWeighingForm key={`unload-weighing:${namespace ?? ''}:${detail.instruction.id}`} shell={shell} detail={detail}
               companyId={companyId} onRecorded={reread} />
+            <ShipmentCancellationSection key={`shipment-cancel:${namespace ?? ''}:${detail.instruction.id}`} detail={detail} companyId={companyId} onRecorded={reread} />
             <InstructionCancelCommand key={`cancel:${namespace ?? ''}:${detail.instruction.id}`} shell={shell} detail={detail} companyId={companyId}
               onRecorded={reread} />
           </>
@@ -514,7 +516,7 @@ export function InstructionView({
                   <td className={styles.identifier}>{line.productId}</td>
                   <td className={styles.identifier}>{line.unitId}</td>
                   <td className={styles.numeric} data-testid={`logistics-line-${line.lineNo}-instructed`}>{line.instructed}</td>
-                  <td className={styles.numeric} data-testid={`logistics-line-${line.lineNo}-loaded`}>{line.loaded}{line.loadedKg === undefined ? null : T.physicalKg(line.loadedKg)}</td>
+                  <td className={styles.numeric} data-testid={`logistics-line-${line.lineNo}-loaded`}>{line.loaded}{line.loadedKg === undefined ? null : T.physicalKg(line.loadedKg)}{line.toleratedWeighingExcess === undefined ? null : T.toleratedWeighing(line.toleratedWeighingExcess)}</td>
                   <td className={styles.numeric} data-testid={`logistics-line-${line.lineNo}-shipped`}>{line.shipped}{line.shippedKg === undefined ? null : T.physicalKg(line.shippedKg)}</td>
                   <td className={styles.numeric}>{line.delivered}</td>
                   <td className={styles.numeric} data-testid={`logistics-line-${line.lineNo}-remaining`}>{line.remainingToLoad}</td>

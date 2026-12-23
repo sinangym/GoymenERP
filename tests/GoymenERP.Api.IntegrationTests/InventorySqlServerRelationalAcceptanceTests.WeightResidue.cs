@@ -84,7 +84,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         var label = await ShipLastPiecesAsync(run, "SYN-RESIDUE-CANCEL", shipmentId);
         Assert.Equal(52663, (await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(guard))).Number);
 
-        await ReverseShipmentAsync(run, new(CompanyA, shipmentId, Guid.NewGuid(), Guid.NewGuid(), At.AddHours(3)), Metadata(run));
+        await ReverseShipmentAsync(run, new(CompanyA, shipmentId, Guid.NewGuid(), Guid.NewGuid(), At.AddHours(3), GoodsBackOn, GoodsBackReference), Metadata(run));
 
         Assert.Equal((40, 500m), await PiecesAndKilogramsAsync(run, label.LabelId));
         await run.ExecuteAsync(guard);
@@ -115,7 +115,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
                 + "AND CAST(JSON_VALUE(AfterJson, '$.shortWeighing.differenceKg') AS decimal(18, 3)) = @difference",
                 ("@id", create.AllocationId.ToString()), ("@difference", 500m - decimal.Parse(weighed))));
 
-            await ReverseShipmentAsync(run, new(CompanyA, shipmentId, Guid.NewGuid(), Guid.NewGuid(), At.AddHours(3)), Metadata(run));
+            await ReverseShipmentAsync(run, new(CompanyA, shipmentId, Guid.NewGuid(), Guid.NewGuid(), At.AddHours(3), GoodsBackOn, GoodsBackReference), Metadata(run));
             Assert.Equal((100, 1250m), await PiecesAndKilogramsAsync(run, label.LabelId));
             Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.Allocations WHERE Id = @id AND Status = 1 "
                 + "AND AllocatedKg = @kg AND RemainingKg = @kg AND RemainingPieces = 40",
@@ -159,7 +159,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
                 Metadata(run) with { ActorId = Guid.NewGuid().ToString("D") }, static _ => Task.CompletedTask);
         }
 
-        await ReverseShipmentAsync(run, new(CompanyA, shipmentId, Guid.NewGuid(), Guid.NewGuid(), At.AddHours(3)), Metadata(run));
+        await ReverseShipmentAsync(run, new(CompanyA, shipmentId, Guid.NewGuid(), Guid.NewGuid(), At.AddHours(3), GoodsBackOn, GoodsBackReference), Metadata(run));
 
         Assert.Equal((40, 495m), await PiecesAndKilogramsAsync(run, label.LabelId));
     }

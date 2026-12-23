@@ -40,7 +40,9 @@ public sealed partial class LogisticsInstructionService(
     TimeProvider timeProvider,
     ILogisticsRealizationTransactionRunnerV1? realization = null,
     ISalesShipmentRiskGateReadPortV1? shipmentRiskGate = null,
-    ISalesOverDeliveryGatePortV1? overDeliveryGate = null) : ILogisticsInstructionService, ILogisticsRealizationServiceV1,
+    ISalesOverDeliveryGatePortV1? overDeliveryGate = null,
+    ILogisticsWeighingTolerancePortV1? weighingTolerance = null,
+    ILogisticsWeighingDifferencePolicyReadPortV1? weighingDifferencePolicy = null) : ILogisticsInstructionService, ILogisticsRealizationServiceV1,
     IApprovedDispatchInvoiceSourceV1
 {
     private const int DefaultPageSize = 50;
@@ -167,14 +169,16 @@ public sealed partial class LogisticsInstructionService(
             _ => throw new LogisticsInstructionServiceException(400, "validation_failed", [new("measurement", "validation_failed")]),
         };
         LogisticsOrderLineAggregateLoadLimit? aggregateLoadLimit = null;
+        decimal? weighingApprovalPercent = null;
+        var loadAudit = new LogisticsMutationAudit("logistics.loading-instruction.load-recorded.v1", "RecordLoad", "Yükleme payı kaydedildi");
         // AK-4 (KLN-D119): a piece line's physical kg, exact text (≤ 3 decimals); the domain requires it there and refuses it on a kg line.
         Quantity? kilograms = request.QuantityKg is null ? null
             : Quantity.Positive(ReadWeighingKg(request.QuantityKg, "quantityKg"), QuantityUnit.Kilogram);
         return MutateAsync(instructionId, new { lineId, request }, request.ExpectedVersion, metadata, LogisticsCommands.RecordLoadV1,
             bindings.RecordPermission,
             (instruction, expected, now, quantity, _) => instruction.RecordLoad(expected, request.LoadId, lineId, quantity!.Value, measurement, now,
-                kilograms),
-            new LogisticsMutationAudit("logistics.loading-instruction.load-recorded.v1", "RecordLoad", "Yükleme payı kaydedildi"),
+                kilograms, weighingApprovalPercent),
+            loadAudit,
             // The line's unit is re-verified against the Settings profile on the instruction's date (the
             // verifier-before-share contract): the loaded quantity's scale is the owner's, never guessed.
             prepare: async (scope, stored) =>
@@ -183,7 +187,18 @@ public sealed partial class LogisticsInstructionService(
                     ?? throw new LogisticsInstructionServiceException(404, "not_found");
                 var quantity = await VerifyUnitAsync(scope, bindings.RecordPermission, line.UnitId, request.Quantity, stored.EffectiveOn, "load",
                     cancellationToken);
-                if (line.LoadedQuantity.Value + quantity.Value > line.InstructedQuantity.Value && request.PlanExcessUses is null)
+                var over = line.LoadedQuantity.Value + quantity.Value - line.InstructedQuantity.Value;
+                LogisticsWeighingToleranceV1? tolerance = null;
+                if (line.InstructedQuantity.Unit == QuantityUnit.Kilogram && !stored.Instruction.IsContractProcessingDelivery
+                    && weighingTolerance is not null)
+                {
+                    tolerance = await GuardedAsync(scope, bindings.RecordPermission,
+                        () => weighingTolerance.FindAsync(scope.CompanyId, stored.EffectiveOn, cancellationToken), cancellationToken);
+                }
+
+                var tolerated = over > 0m && tolerance is not null && line.ApprovedPlanExcessQuantity.IsZero
+                    && over * 100m < tolerance.ApprovalPercent * line.InstructedQuantity.Value;
+                if (over > line.ToleratedWeighingExcessQuantity.Value && !tolerated && request.PlanExcessUses is null)
                     throw new LogisticsInstructionServiceException(409, LogisticsPlanExcessV1.ApprovalRequired);
                 var resolved = await RequireCurrentOrderLineAllowsLoadAsync(scope, stored, line, cancellationToken);
                 if (resolved is not null)
@@ -191,11 +206,17 @@ public sealed partial class LogisticsInstructionService(
                     aggregateLoadLimit = new LogisticsOrderLineAggregateLoadLimit(line.Id, scope.CompanyId, line.Source.OrderId,
                         line.Source.LineId, line.UnitId, resolved.SalesOrderVersion,
                         SalesLineQuantity(resolved.MaximumAggregateQuantityText), resolved.MaximumAggregateQuantityText,
-                        quantity.Value, request.Quantity, resolved.SourceOwner, resolved.SourceId, resolved.SourceVersion, resolved.EffectiveOn);
+                        quantity.Value, request.Quantity, resolved.SourceOwner, resolved.SourceId, resolved.SourceVersion, resolved.EffectiveOn,
+                        tolerance?.BlockPercent);
+                    // Both measures are needed: without the order line's limit (b) cannot be checked, so nothing is tolerated.
+                    weighingApprovalPercent = tolerance?.ApprovalPercent;
+                    if (tolerated && over * 100m >= tolerance!.WarnPercent * line.InstructedQuantity.Value)
+                        loadAudit = loadAudit with { WarningReason = "Kantar farkı uyarı eşiğinde: yüklenen miktar talimatı aşıyor" };
                 }
                 return quantity;
             }, cancellationToken, () => aggregateLoadLimit, () => request.PlanExcessUses is null ? null
-                : new Dictionary<Guid, IReadOnlyList<LogisticsPlanExcessUseV1>?> { [lineId] = request.PlanExcessUses });
+                : new Dictionary<Guid, IReadOnlyList<LogisticsPlanExcessUseV1>?> { [lineId] = request.PlanExcessUses },
+            () => loadAudit);
     }
 
     /// <summary>
@@ -439,7 +460,8 @@ public sealed partial class LogisticsInstructionService(
         Action<LoadingInstruction, long, DateTimeOffset, Quantity?, string> transition, LogisticsMutationAudit audit,
         Func<Scope, StoredLoadingInstruction, Task<Quantity>>? prepare, CancellationToken cancellationToken,
         Func<LogisticsOrderLineAggregateLoadLimit?>? aggregateLoadLimit = null,
-        Func<IReadOnlyDictionary<Guid, IReadOnlyList<LogisticsPlanExcessUseV1>?>?>? planExcessUses = null)
+        Func<IReadOnlyDictionary<Guid, IReadOnlyList<LogisticsPlanExcessUseV1>?>?>? planExcessUses = null,
+        Func<LogisticsMutationAudit>? currentAudit = null)
     {
         ArgumentNullException.ThrowIfNull(metadata);
         cancellationToken.ThrowIfCancellationRequested();
@@ -499,6 +521,7 @@ public sealed partial class LogisticsInstructionService(
         {
             var limit = aggregateLoadLimit?.Invoke();
             var excess = planExcessUses?.Invoke();
+            audit = currentAudit?.Invoke() ?? audit;
             result = excess is not null
                 ? store is ILogisticsPlanExcessMutationStoreV1 excessStore && realization is { } transaction
                     ? await transaction.ExecutePlanExcessAsync(scope.CompanyId,
@@ -672,10 +695,15 @@ public sealed partial class LogisticsInstructionService(
                     throw new LogisticsInstructionServiceException(409, LogisticsProblemCodesV1.AccountState, [new("companyAccountId", "company_mismatch")]);
                 }
 
-                if (!account.PartyIsActive || !account.AccountIsActive)
+                // ALS-D99 (3): a passive party's open documents still close: every instruction line is an approved sales order line
+                // (read below) and Sales opens none for a passive party. SAT-D359: a card with a successor cannot be invoiced, so
+                // nothing leaves on it.
+                if (account.SuccessorLabel is { } successor)
                 {
-                    throw new LogisticsInstructionServiceException(409, LogisticsProblemCodesV1.AccountState, [new("companyAccountId", "passive_company_account")]);
+                    throw new LogisticsInstructionServiceException(409, LogisticsProblemCodesV1.AccountState,
+                        [new("companyAccountId", LogisticsSucceededAccountV1.ErrorCode)], detail: LogisticsSucceededAccountV1.Detail(successor));
                 }
+
 
                 return;
             case LogisticsPartyAccountOutcomeV1.NotFound:
@@ -1068,7 +1096,8 @@ public sealed partial class LogisticsInstructionService(
                 Text(line.ShippedNotDelivered), line.IsBlocked,
                 line.ApprovedPlanExcessQuantity.IsZero ? null : Text(line.ApprovedPlanExcessQuantity),
                 line.InstructedQuantity.Unit == QuantityUnit.Kilogram ? null : Text(instruction.PhysicalKilograms(line.Id, LoadingShareKind.Loaded)),
-                line.InstructedQuantity.Unit == QuantityUnit.Kilogram ? null : Text(instruction.PhysicalKilograms(line.Id, LoadingShareKind.Shipped))))],
+                line.InstructedQuantity.Unit == QuantityUnit.Kilogram ? null : Text(instruction.PhysicalKilograms(line.Id, LoadingShareKind.Shipped)),
+                line.ToleratedWeighingExcessQuantity.IsZero ? null : Text(line.ToleratedWeighingExcessQuantity)))],
             [.. instruction.Shares.Select(share => new LoadingShareView(share.ShareId, share.LineId, share.Kind.ToString(), Text(share.Quantity),
                 share.Measurement?.ToString(), share.SourceShipmentId, share.RecordedAtUtc, stored.ShareRecordedBy?.GetValueOrDefault(share.ShareId),
                 share.Kilograms is { } kilograms ? Text(kilograms) : null, share.PieceCount))],

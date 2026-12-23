@@ -56,7 +56,8 @@ public static class LogisticsCommands
     public static bool IsMutation(string commandName) =>
         commandName is IssueV1 or RecordLoadV1 or RecordShipmentV1 or RecordDeliveryV1 or RecordWeighingV1 or CorrectWeighingV1 or CreateDispatchNoteV1
             or ApproveDispatchNoteV1 or CancelDispatchNoteV1 or SetEDispatchNumberV1 or CancelInstructionV1 or RecordUnloadWeighingV1
-            or LogisticsSubcontractDeliveryV1.ShipCommand;
+            or LogisticsSubcontractDeliveryV1.ShipCommand or LogisticsShipmentCancellationV1.RequestCommand
+            or LogisticsShipmentCancellationV1.ApproveCommand or LogisticsShipmentCancellationV1.RejectCommand;
 
     public static bool IsKnown(string commandName) => commandName == CreateV1 || IsMutation(commandName)
         || commandName is LogisticsPlanExcessV1.ProposeCommand or LogisticsPlanExcessV1.ApproveCommand or LogisticsPlanExcessV1.ReserveCommand;
@@ -130,7 +131,8 @@ public sealed record LogisticsOrderLineAggregateLoadLimit(
     string SourceOwner,
     string SourceId,
     string SourceVersion,
-    DateOnly EffectiveOn);
+    DateOnly EffectiveOn,
+    decimal? WeighingBlockPercent = null);
 
 /// <summary>ADR-011 §7: a terminal refusal recorded under the attempt key (stale version, cap, block, state), answered again on the same key.</summary>
 public sealed record LogisticsTerminalRefusal(int Status, string Code, IReadOnlyList<LogisticsFieldError> Errors, string? Detail = null);

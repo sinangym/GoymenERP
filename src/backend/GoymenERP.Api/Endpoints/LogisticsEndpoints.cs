@@ -1,3 +1,4 @@
+using GoymenERP.Modules.Settings.Application.Contracts.V1;
 using System.Text;
 using System.Text.Json;
 using GoymenERP.Api.Multitenancy;
@@ -626,7 +627,8 @@ public static partial class LogisticsEndpoints
 /// is not the request's, NotFound when the party or the account is not the owner's in this company.
 /// </summary>
 public sealed class CounterpartyLogisticsPartyAccountPortV1(ICompanyContext companyContext, ICurrentUser currentUser,
-    ICounterpartyReadService counterparties) : ILogisticsPartyAccountPortV1
+    ICounterpartyReadService counterparties, ICounterpartyPartyMergeService? merges = null,
+    ICounterpartyIdentityHistoryService? histories = null) : ILogisticsPartyAccountPortV1
 {
     public async Task<LogisticsPartyAccountAnswerV1> GetAuthorizedAsync(Guid partyId, Guid companyAccountId, CancellationToken cancellationToken = default)
     {
@@ -669,13 +671,62 @@ public sealed class CounterpartyLogisticsPartyAccountPortV1(ICompanyContext comp
         }
 
         var account = accounts[0];
+        string? successor = null;
+        if (!party.IsActive || !account.IsActive)
+        {
+            // SAT-D359: only a merge or a succession gives a passive card a successor; both are read by the same owner.
+            try
+            {
+                successor = merges is null ? null
+                    : (await merges.GetMergeAsync(party.Id, cancellationToken))?.MergedInto is { } target ? target.Code ?? "başka bir cari" : null;
+                successor ??= histories is null ? null
+                    : (await histories.GetIdentityHistoryAsync(party.Id, cancellationToken))?.Successor?.OtherPartyLegalName;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return new(LogisticsPartyAccountOutcomeV1.Denied, null);
+            }
+
+            if (!IsCurrent() || companyContext.CompanyId != companyId
+                || !string.Equals(currentUser.UserId, actorId, StringComparison.Ordinal))
+            {
+                return new(LogisticsPartyAccountOutcomeV1.Denied, null);
+            }
+        }
+
         // LOG-4b (Business 5745076917): the party's names travel with the answer so the loading screens show the customer by
         // name, never by a technical id; still nothing of price or finance.
         return new(LogisticsPartyAccountOutcomeV1.Found, new LogisticsPartyAccountV1(party.Id, account.Id, account.CompanyId,
-            party.IsActive, account.IsActive, party.Version, account.Version, party.LegalName, party.TradeName));
+            party.IsActive, account.IsActive, party.Version, account.Version, party.LegalName, party.TradeName, successor));
     }
 
     private bool IsCurrent() =>
         currentUser.IsAuthenticated && !string.IsNullOrWhiteSpace(currentUser.UserId) && companyContext.IsResolved
         && companyContext.CompanyId != Guid.Empty && currentUser.CanAccessCompany(companyContext.CompanyId);
+}
+
+/// <summary>SAT-D319: the Settings delivery tolerance in force on the date; anything unreadable means no tolerance.</summary>
+public sealed class SettingsLogisticsWeighingTolerancePortV1(ISettingsSalesPolicyProviderV1? settings = null) : ILogisticsWeighingTolerancePortV1
+{
+    public async Task<LogisticsWeighingToleranceV1?> FindAsync(Guid companyId, DateOnly effectiveOn, CancellationToken cancellationToken = default)
+    {
+        if (settings is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            var policy = await settings.GetSalesDeliveryToleranceAsync(effectiveOn, cancellationToken);
+            return policy is { IsActive: true } && policy.CompanyId == companyId && policy.EffectiveFrom <= effectiveOn
+                && (policy.EffectiveThrough is not { } through || through >= effectiveOn)
+                && policy.WarnPercent >= 0m && policy.WarnPercent <= policy.ApprovalPercent && policy.ApprovalPercent <= policy.BlockPercent
+                ? new(policy.WarnPercent, policy.ApprovalPercent, policy.BlockPercent)
+                : null;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            return null;
+        }
+    }
 }

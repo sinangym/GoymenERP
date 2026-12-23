@@ -1,3 +1,4 @@
+using GoymenERP.Modules.Logistics.Domain.Loading;
 using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.Modules.Audit.Domain.Events;
 using GoymenERP.Modules.Audit.Infrastructure.Persistence;
@@ -164,13 +165,13 @@ public sealed partial class LogisticsDbContext(DbContextOptions<LogisticsDbConte
             // §7.4 / §13: instructed ≥ loaded ≥ shipped ≥ delivered ≥ 0, never counted twice.
             table.HasCheckConstraint("CK_LoadingInstructionLines_Shares",
                 "[Instructed] > 0 AND [Loaded] >= 0 AND [Shipped] >= 0 AND [Delivered] >= 0 "
-                + "AND [ApprovedPlanExcess]>=0 AND [Loaded] <= [Instructed]+[ApprovedPlanExcess] AND [Shipped] <= [Loaded] AND [Delivered] <= [Shipped]");
+                + "AND [ApprovedPlanExcess]>=0 AND [ToleratedWeighingExcess]>=0 AND [Loaded] <= [Instructed]+[ApprovedPlanExcess]+[ToleratedWeighingExcess] AND [Shipped] <= [Loaded] AND [Delivered] <= [Shipped]");
         });
         entity.HasKey(x => new { x.CompanyId, x.InstructionId, x.LineNo });
         entity.HasIndex(x => new { x.CompanyId, x.InstructionId, x.LineId }).IsUnique().HasDatabaseName("UX_LoadingInstructionLines_LineId");
         entity.HasIndex(x => new { x.CompanyId, x.SourceOrderId, x.SourceOrderLineId }).HasDatabaseName("IX_LoadingInstructionLines_SourceOrderLine");
         foreach (var quantity in new[] { nameof(LoadingInstructionLineRow.Instructed), nameof(LoadingInstructionLineRow.Loaded),
-                     nameof(LoadingInstructionLineRow.ApprovedPlanExcess),
+                     nameof(LoadingInstructionLineRow.ApprovedPlanExcess), nameof(LoadingInstructionLineRow.ToleratedWeighingExcess),
                      nameof(LoadingInstructionLineRow.Shipped), nameof(LoadingInstructionLineRow.Delivered) })
         {
             entity.Property<decimal>(quantity).HasPrecision(18, 3);
@@ -805,6 +806,10 @@ public sealed partial class LogisticsDbContext(DbContextOptions<LogisticsDbConte
                 && (decimal)entry.CurrentValues[nameof(LoadingInstructionLineRow.ApprovedPlanExcess)]!
                     < (decimal)entry.OriginalValues[nameof(LoadingInstructionLineRow.ApprovedPlanExcess)]!)
                 throw new InvalidOperationException("Approved exception capacity cannot decrease.");
+            if (entry.Entity is LoadingInstructionLineRow && entry.State == EntityState.Modified
+                && (decimal)entry.CurrentValues[nameof(LoadingInstructionLineRow.ToleratedWeighingExcess)]!
+                    < (decimal)entry.OriginalValues[nameof(LoadingInstructionLineRow.ToleratedWeighingExcess)]!)
+                throw new InvalidOperationException("Tolerated weighing capacity cannot decrease.");
             if (entry.Entity is LoadingAttemptRow && entry.State == EntityState.Modified
                 && (Database.CurrentTransaction is not { } commandTransaction
                     || commandTransaction.GetDbTransaction().IsolationLevel != System.Data.IsolationLevel.Serializable))
@@ -822,9 +827,19 @@ public sealed partial class LogisticsDbContext(DbContextOptions<LogisticsDbConte
                     [
                         nameof(LoadingInstructionLineRow.Loaded), nameof(LoadingInstructionLineRow.Shipped),
                         nameof(LoadingInstructionLineRow.Delivered), nameof(LoadingInstructionLineRow.IsBlocked),
-                        nameof(LoadingInstructionLineRow.ApprovedPlanExcess),
+                        nameof(LoadingInstructionLineRow.ApprovedPlanExcess), nameof(LoadingInstructionLineRow.ToleratedWeighingExcess),
                     ],
                     LoadingAttemptRow => [nameof(LoadingAttemptRow.ResultJson)],
+                    // AG-081: a cancelled definite shipment changes its share's kind (RequireForwardOnly: that one way only).
+                    LoadingShareRow => [nameof(LoadingShareRow.Kind), nameof(LoadingShareRow.CancelledSharesBefore)],
+                    ShipmentCancellationRow =>
+                    [
+                        nameof(ShipmentCancellationRow.Status), nameof(ShipmentCancellationRow.Version),
+                        nameof(ShipmentCancellationRow.DecidedBy), nameof(ShipmentCancellationRow.DecidedAtUtc),
+                        nameof(ShipmentCancellationRow.DecisionNote), nameof(ShipmentCancellationRow.ReturnVerifiedOn),
+                        nameof(ShipmentCancellationRow.ReturnReference), nameof(ShipmentCancellationRow.OfficialDocumentNumber),
+                        nameof(ShipmentCancellationRow.OfficialDocumentIssuedOn), nameof(ShipmentCancellationRow.InventoryMovementId),
+                    ],
                     LogisticsPlanExcessRow => [nameof(LogisticsPlanExcessRow.Status), nameof(LogisticsPlanExcessRow.ApprovedBy), nameof(LogisticsPlanExcessRow.ApprovedAtUtc)],
                     // AT-055 lifecycle: the status and each set-once group (approval + number, cancellation, e-İrsaliye number).
                     DispatchNoteRow => [nameof(DispatchNoteRow.Status), .. DispatchNoteSchema.SetOnceColumns],
@@ -899,6 +914,15 @@ public sealed partial class LogisticsDbContext(DbContextOptions<LogisticsDbConte
                     }
                 }
 
+                break;
+            case LoadingShareRow:
+                var kind = entry.Property(nameof(LoadingShareRow.Kind));
+                if ((int)kind.OriginalValue! != (int)LoadingShareKind.Shipped || (int)kind.CurrentValue! != (int)LoadingShareKind.ShipmentCancelled)
+                    throw new InvalidOperationException("A recorded share changes only when a definite shipment is cancelled.");
+                break;
+            case ShipmentCancellationRow:
+                if ((int)entry.Property(nameof(ShipmentCancellationRow.Status)).OriginalValue! != (int)ShipmentCancellationStatus.Pending)
+                    throw new InvalidOperationException("A shipment cancellation is decided once.");
                 break;
             case LoadingAttemptRow:
                 var result = entry.Property(nameof(LoadingAttemptRow.ResultJson));
