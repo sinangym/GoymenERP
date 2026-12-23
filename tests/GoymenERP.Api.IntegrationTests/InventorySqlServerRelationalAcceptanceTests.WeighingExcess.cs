@@ -81,6 +81,8 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         await using var run = await Run.StartAsync();
         var first = await SeedReservedAsync(run, 100m, "40");
         var second = await ReserveAsync(run, first.LabelId, first.LocationId, "40");
+        // The second reservation moved the label on: both must start from the same current version to race at all.
+        first = first with { LabelVersion = second.LabelVersion };
 
         async Task<string?> TryAsync(ReservedStock seed)
         {
