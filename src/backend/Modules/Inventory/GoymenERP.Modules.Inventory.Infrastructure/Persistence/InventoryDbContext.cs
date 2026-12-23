@@ -357,6 +357,7 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
         ConfigureAverageCostLedger(modelBuilder);
         ConfigureMovementCosting(modelBuilder);
         ConfigurePurchaseInvoiceCosts(modelBuilder);
+        ConfigureShipmentCostBases(modelBuilder);
         ConfigureOutboxMessages(modelBuilder);
         ConfigureOpeningCounts(modelBuilder);
         ConfigureCommands(modelBuilder);

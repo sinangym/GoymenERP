@@ -27,6 +27,7 @@ public sealed partial class InventoryStore
     internal void UseSupplierReturnLineageSelection(Guid movementId, InventorySupplierReturnLineageSelectionProofV1 proof) => supplierReturnLineageSelections.Add(movementId, proof);
 
     private readonly Dictionary<Guid, (Guid EntryMovementId, decimal Kg)> weighingEntries = [];
+    internal const string StockOutsideCompanyCostPool = "stock_outside_company_cost_pool";
     internal const string WeighingAverageUnreadable = "weighing_difference_average_unreadable";
 
     /// <summary>SAT-D322: this shipment movement (or its reversal) carries the kilograms of a weighing-difference entry.</summary>
@@ -65,7 +66,7 @@ public sealed partial class InventoryStore
                     && position.Custodian.Kind == StockPartyKind.Company && position.Custodian.Id == movement.CompanyId;
                 if (!isCosted)
                 {
-                    stamp.Reason = "stock_outside_company_cost_pool";
+                    stamp.Reason = StockOutsideCompanyCostPool;
                     dbContext.MovementCostStamps.Add(stamp);
                     continue;
                 }
@@ -336,6 +337,7 @@ public sealed partial class InventoryStore
                 };
                 stamp.Reason ??= stamp.Status == (int)InventoryMovementCostStampStatusV1.Known ? null : "movement_cost_source_unreadable";
                 dbContext.MovementCostStamps.Add(stamp);
+                RecordShipmentCostBasis(movement, stamp, pool, valuelessKg);
 
                 bool InheritedPending() => (movement.Kind is StockMovementKind.TransferAccept or StockMovementKind.TransferDispatchCancellation
                     || movement.Kind == StockMovementKind.DefiniteShipmentReversal

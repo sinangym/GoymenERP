@@ -95,6 +95,8 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         await RefusedAsync("12040", null);
         await RefusedAsync("12060", HalfPercent);
         await RefusedAsync("12000.001", "0");
+        // Half a percent sent as Settings stores it, not as a fraction.
+        await RefusedAsync("12040", "0.5");
         await SeedPieceSourceAsync(run, "SYN-WEIGH-OTHER", 40m, 1, 30m);
         await RefusedAsync("12040", HalfPercent);
         Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.Movements WHERE Kind IN (2, 19)"));

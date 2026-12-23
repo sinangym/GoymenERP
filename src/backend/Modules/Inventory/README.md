@@ -1076,6 +1076,13 @@ kilograms zero together or positive together.
   (`WeighingDifferenceEntryReversal`, kind 20). Events: `inventory.weighing-difference-entry.valued.v1` and `….reversed.v1`.
 - **Migration** `20261223003000_AddWeighingDifferenceMovementKinds` widens `CK_Movements_Kind` to 20. `Down` refuses with 52662 while
   a kind 19 or 20 movement exists (forward fix).
+- **Shipments without a cost:** a shipment that leaves while its Turkish-lira cost is unavailable writes `inventory.ShipmentCostBases`
+  in the same save: the priced stock with its value, every entry still without a cost with its kilograms at the location, and the
+  purchase invoices already counted. It cannot be rebuilt later and never changes. `GET /api/v1/inventory/shipment-costs/waiting`
+  (`inventory.average-cost.read`) lists them until the shipment is cancelled; what no later cost can complete is
+  `ManualValuation` with its reason. `ShipmentCostCompletionCalculator` holds the completion rule; nothing calls it: how a waiting
+  shipment is completed is open with the owner.
+- **Migration** `20261223013839_AddShipmentCostBases` adds the table. `Down` refuses with 52664 while a row exists (forward fix).
 
 ### AG-020 — pieces of a new label (KIM-D66, KIM-D128)
 

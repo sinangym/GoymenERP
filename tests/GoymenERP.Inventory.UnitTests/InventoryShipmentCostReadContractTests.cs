@@ -38,7 +38,7 @@ public sealed class InventoryShipmentCostReadContractTests
             CompanyA, Shipment, Movement, [line], "synthetic-original-shipment-source");
 
         var body = JsonSerializer.SerializeToElement(value, Json);
-        Assert.Equal(["companyId", "lines", "movementId", "outcome", "reason", "shipmentId", "sourceVersion"],
+        Assert.Equal(["companyId", "lateCompletion", "lines", "movementId", "outcome", "reason", "shipmentId", "sourceVersion"],
             body.EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal));
         Assert.Equal(1, body.GetProperty("outcome").GetInt32());
         Assert.Equal(CompanyA, body.GetProperty("companyId").GetGuid());

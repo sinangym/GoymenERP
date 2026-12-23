@@ -25,6 +25,8 @@ public static class InventoryWeighingDifferenceOutboxV1
 /// The value of one entry in Turkish lira. The ratios are the exact authority; the decimal texts are null when the exact value has
 /// no decimal form.
 /// </summary>
+/// <param name="RecordedBy">The user who recorded the shipment, also when the value came later.</param>
+/// <param name="CompletedBy">With <paramref name="CompletionId"/>: the user whose command brought the missing cost; otherwise null.</param>
 public sealed record InventoryWeighingDifferenceEntryValuedV1(
     Guid EventId,
     Guid CompanyId,
@@ -44,7 +46,8 @@ public sealed record InventoryWeighingDifferenceEntryValuedV1(
     long AverageLedgerVersion,
     DateOnly SaleDate,
     Guid? CompletionId,
-    string RecordedBy);
+    string RecordedBy,
+    string? CompletedBy = null);
 
 public sealed record InventoryWeighingDifferenceEntryReversedV1(
     Guid EventId,

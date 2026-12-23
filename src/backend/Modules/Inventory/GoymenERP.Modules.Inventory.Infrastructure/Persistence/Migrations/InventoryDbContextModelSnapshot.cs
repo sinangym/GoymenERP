@@ -4211,6 +4211,42 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("GoymenERP.Modules.Inventory.Infrastructure.Persistence.ShipmentCostBasisRow", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("MovementId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("BasisJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("ManualReason")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<DateTimeOffset>("RecordedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<decimal>("WeighingEntryKg")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<Guid?>("WeighingEntryMovementId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("CompanyId", "MovementId");
+
+                    b.HasIndex("CompanyId", "WeighingEntryMovementId");
+
+                    b.ToTable("ShipmentCostBases", "inventory", t =>
+                        {
+                            t.HasCheckConstraint("CK_ShipmentCostBases_State", "(([BasisJson] IS NOT NULL AND ISJSON([BasisJson], OBJECT) = 1 AND [ManualReason] IS NULL) OR ([BasisJson] IS NULL AND [ManualReason] IS NOT NULL AND LEN([ManualReason]) > 0)) AND (([WeighingEntryMovementId] IS NULL AND [WeighingEntryKg] = 0) OR ([WeighingEntryMovementId] IS NOT NULL AND [WeighingEntryKg] > 0)) AND DATEPART(TZOFFSET,[RecordedAtUtc]) = 0");
+                        });
+                });
+
             modelBuilder.Entity("GoymenERP.Modules.Inventory.Infrastructure.Persistence.SourceGrainRow", b =>
                 {
                     b.Property<Guid>("CompanyId")
@@ -5792,6 +5828,22 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
                         .HasForeignKey("CompanyId", "MovementId", "MovementLineNumber")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Inventory.Infrastructure.Persistence.ShipmentCostBasisRow", b =>
+                {
+                    b.HasOne("GoymenERP.Modules.Inventory.Infrastructure.Persistence.MovementRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "MovementId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GoymenERP.Modules.Inventory.Infrastructure.Persistence.MovementRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "WeighingEntryMovementId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("GoymenERP.Modules.Inventory.Infrastructure.Persistence.SourceGrainRow", b =>

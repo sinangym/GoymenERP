@@ -28,7 +28,10 @@ public interface IInventoryDefiniteShipmentParticipantV1 : IAsyncDisposable
 /// <para>
 /// <c>WeighingDifferenceLimit</c> (SAT-D322) is the owner's Settings rate as a decimal fraction ("0.005" is 0.5 %). When the scale
 /// read more than the label's live stock, the missing kilograms enter with the shipment while they are strictly below that share of
-/// the live stock. Without it, or from that share on, the shipment is refused as before.
+/// the live stock. Without it, or from that share on, the shipment is refused as before. Settings keeps this rate as a percentage
+/// ("0.5"), so the caller divides it by 100. A value that is not above 0 and below
+/// <see cref="InventoryDefiniteShipmentContractV1.ImplausibleWeighingDifferenceLimit"/> counts as no limit: an undivided "0.5" would
+/// otherwise let half the label's stock enter.
 /// </para>
 /// </summary>
 public sealed record InventoryDefiniteShipmentRequestV1(
@@ -208,7 +211,10 @@ public static class InventoryDefiniteShipmentContractV1
         }
     }
 
-    /// <summary>The limit as a fraction from 0 to below 1, or null when the caller gave none.</summary>
+    /// <summary>A guard against a percentage sent as a fraction, not the owner's limit: 10 % and more is never taken.</summary>
+    public const decimal ImplausibleWeighingDifferenceLimit = 0.1m;
+
+    /// <summary>The limit as a fraction, or null when the caller gave none or an implausible one. Text that is no number is refused.</summary>
     public static decimal? WeighingDifferenceLimit(InventoryDefiniteShipmentRequestV1 request)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -218,8 +224,8 @@ public static class InventoryDefiniteShipmentContractV1
         }
 
         return text.Length is > 0 and <= 20 && text.All(character => char.IsAsciiDigit(character) || character == '.')
-            && decimal.TryParse(text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var limit) && limit < 1m
-            ? limit
+            && decimal.TryParse(text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var limit)
+            ? limit is > 0m and < ImplausibleWeighingDifferenceLimit ? limit : null
             : throw Refused(400, InventoryDefiniteShipmentCodesV1.InvalidRequest);
     }
 
