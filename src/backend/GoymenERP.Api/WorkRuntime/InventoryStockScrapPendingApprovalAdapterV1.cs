@@ -21,7 +21,7 @@ internal sealed class InventoryStockScrapPendingApprovalAdapterV1(
             return StrictFailure<NativeApprovalReadPageV1>(result.Outcome, result.Resource);
         }
         var codes = await UnitCodesAsync(result.Resource?.Items, cancellationToken);
-        if (codes is null || !TryMapPage(context, result.Resource, codes, out var page))
+        if (!TryMapPage(context, result.Resource, codes, out var page))
         {
             return new(NativeApprovalReadOutcomeV1.Unavailable, null);
         }
@@ -44,7 +44,7 @@ internal sealed class InventoryStockScrapPendingApprovalAdapterV1(
             return StrictFailure<NativeApprovalReadDetailV1>(result.Outcome, result.Resource);
         }
         var codes = await UnitCodesAsync(result.Resource is null ? null : [result.Resource.Item], cancellationToken);
-        if (result.Resource is null || codes is null
+        if (result.Resource is null
             || !TryMapItem(context, approvalId, result.Resource.Item, codes, out var item))
         {
             return new(NativeApprovalReadOutcomeV1.Unavailable, null);
@@ -54,10 +54,10 @@ internal sealed class InventoryStockScrapPendingApprovalAdapterV1(
     }
 
     /// <summary>
-    /// The Settings-owned unit codes (adet, m) of the page's piece and metre requests; the read needs no permission. Null when a unit
-    /// has no code: a request is never shown with a guessed unit, nor with its bare identity.
+    /// The Settings-owned unit codes (adet, m) of the page's piece and metre requests; the read needs no permission. A unit
+    /// without a code is left out: only that request goes without a unit name (never a guessed one), the others are still listed.
     /// </summary>
-    private async Task<IReadOnlyDictionary<Guid, string>?> UnitCodesAsync(
+    private async Task<IReadOnlyDictionary<Guid, string>> UnitCodesAsync(
         IEnumerable<InventoryStockScrapPendingApprovalItemV1?>? items,
         CancellationToken cancellationToken)
     {
@@ -71,15 +71,13 @@ internal sealed class InventoryStockScrapPendingApprovalAdapterV1(
             }
             catch (SettingsPrerequisiteException)
             {
-                return null;
+                continue;
             }
 
-            if (identity is null || identity.UnitId != unitId || identity.IsKilogram || string.IsNullOrWhiteSpace(identity.Code))
+            if (identity is { IsKilogram: false } && identity.UnitId == unitId && !string.IsNullOrWhiteSpace(identity.Code))
             {
-                return null;
+                codes.Add(unitId, identity.Code);
             }
-
-            codes.Add(unitId, identity.Code);
         }
 
         return codes;
@@ -170,7 +168,7 @@ internal sealed class InventoryStockScrapPendingApprovalAdapterV1(
             source.SubmittedBy,
             source.SubmittedAtUtc,
             source.BaseQuantity is { } native
-                ? new(native.UnitId, unitCodes[native.UnitId], native.UnitProfileId, native.UnitProfileVersion, native.QuantityScale, native.BookQuantity,
+                ? new(native.UnitId, unitCodes.GetValueOrDefault(native.UnitId), native.UnitProfileId, native.UnitProfileVersion, native.QuantityScale, native.BookQuantity,
                     native.ScrapQuantity, native.RemainingQuantity)
                 : null);
         return true;
