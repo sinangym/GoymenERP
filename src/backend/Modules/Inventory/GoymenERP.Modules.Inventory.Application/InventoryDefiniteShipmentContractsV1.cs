@@ -57,7 +57,10 @@ public sealed record InventoryDefiniteShipmentResultV1(
     Guid MovementId,
     Guid OutboxMessageId,
     bool IsReplay,
-    string OriginalCorrelationId);
+    string OriginalCorrelationId,
+    // SAT-D319: kilograms this shipment added to its reservation for the scale's real weight; a cancel takes them out again.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? AllocationRaisedKg = null);
 
 /// <summary>Closed refusal channel of the Inventory participant. No code discloses another company's facts.</summary>
 public static class InventoryDefiniteShipmentCodesV1

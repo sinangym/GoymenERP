@@ -8,7 +8,7 @@ public sealed partial class StockAllocation
     /// AG-081: gives back what one definite shipment consumed. A released allocation is never revived, and nothing beyond
     /// the allocated kilograms or pieces can come back.
     /// </summary>
-    public void RestoreShipped(Kilograms quantity, PieceCount? pieces = null)
+    public void RestoreShipped(Kilograms quantity, PieceCount? pieces = null, Kilograms? weighingRaised = null)
     {
         if (Status == StockAllocationStatus.Released)
         {
@@ -16,6 +16,13 @@ public sealed partial class StockAllocation
         }
 
         if (quantity.Value <= 0m || quantity.Value > Allocated.Value - Remaining.Value)
+        {
+            throw new StockAllocationException(StockAllocationFailure.Insufficient);
+        }
+
+        // SAT-D319: what the shipment added to the reservation for the scale's real weight leaves it again.
+        var raised = weighingRaised?.Value ?? 0m;
+        if (raised < 0m || raised >= quantity.Value || raised >= Allocated.Value)
         {
             throw new StockAllocationException(StockAllocationFailure.Insufficient);
         }
@@ -37,7 +44,12 @@ public sealed partial class StockAllocation
             RemainingPieces = PieceCount.Of(held + restored.Value);
         }
 
-        Remaining = Kilograms.Of(Remaining.Value + quantity.Value);
+        if (raised > 0m)
+        {
+            Allocated = Kilograms.Positive(Allocated.Value - raised);
+        }
+
+        Remaining = Kilograms.Of(Remaining.Value + quantity.Value - raised);
         Status = StockAllocationStatus.Active;
         Version = checked(Version + 1);
     }

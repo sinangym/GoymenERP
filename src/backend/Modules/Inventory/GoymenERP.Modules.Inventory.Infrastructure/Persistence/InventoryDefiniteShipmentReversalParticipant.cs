@@ -199,7 +199,14 @@ public sealed class InventoryDefiniteShipmentReversalParticipant : IInventoryDef
 
         var versionBefore = allocationRow.Version;
         var remainingBefore = allocationRow.RemainingKg;
-        try { allocation.RestoreShipped(quantity, pieces); }
+        Kilograms? raised = null;
+        if (shipped.AllocationRaisedKg is { } text)
+        {
+            raised = decimal.TryParse(text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var kg) && kg > 0m
+                ? Kilograms.Positive(kg) : throw Refused(503, Codes.Unavailable);
+        }
+
+        try { allocation.RestoreShipped(quantity, pieces, raised); }
         catch (StockAllocationException exception)
         {
             throw Refused(409, Codes.AllocationState, exception);
@@ -233,6 +240,7 @@ public sealed class InventoryDefiniteShipmentReversalParticipant : IInventoryDef
             throw Refused(503, Codes.Unavailable, exception);
         }
 
+        allocationRow.AllocatedKg = allocation.Allocated.Value;
         allocationRow.RemainingKg = allocation.Remaining.Value;
         allocationRow.RemainingPieces = allocation.RemainingPieces?.Value;
         allocationRow.Status = (int)allocation.Status;

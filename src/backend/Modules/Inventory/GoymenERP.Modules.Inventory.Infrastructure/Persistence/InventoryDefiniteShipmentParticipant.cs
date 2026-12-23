@@ -261,6 +261,7 @@ public sealed class InventoryDefiniteShipmentParticipant : IInventoryDefiniteShi
 
         var versionBefore = allocationRow.Version;
         var remainingBefore = allocationRow.RemainingKg;
+        var raisedKg = allocation.Allocated.Value - allocationRow.AllocatedKg;
         allocationRow.AllocatedKg = allocation.Allocated.Value;
         allocationRow.RemainingKg = allocation.Remaining.Value;
         allocationRow.RemainingPieces = allocation.RemainingPieces?.Value;
@@ -272,7 +273,8 @@ public sealed class InventoryDefiniteShipmentParticipant : IInventoryDefiniteShi
         var result = new InventoryDefiniteShipmentResultV1(companyId, request.ShipmentId,
             allocation.Id, allocation.Version.ToString(CultureInfo.InvariantCulture), allocation.Remaining.ToString(),
             label.Id, labelRow.Version.ToString(CultureInfo.InvariantCulture), request.MovementId, outboxMessageId,
-            IsReplay: false, OriginalCorrelationId: metadata.CorrelationId);
+            IsReplay: false, OriginalCorrelationId: metadata.CorrelationId,
+            AllocationRaisedKg: raisedKg > 0m ? Kilograms.Positive(raisedKg).ToString() : null);
         var payload = new InventoryDefiniteShipmentRecordedV1(companyId, request.ShipmentId,
             request.LoadingInstructionId, request.LoadingInstructionLineId, allocation.Id,
             result.AllocationVersion, label.Id, result.LabelVersion, request.MovementId, quantity.ToString(),

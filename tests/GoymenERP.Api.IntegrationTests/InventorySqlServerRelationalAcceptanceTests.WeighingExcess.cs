@@ -60,6 +60,20 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
     }
 
     [SqlServerFact]
+    public async Task A_cancelled_weighing_excess_shipment_leaves_the_reservation_at_its_own_kilograms()
+    {
+        await using var run = await Run.StartAsync();
+        var seed = await SeedReservedAsync(run, 1_000m, "600");
+        var ship = seed.Request("606", "6");
+        await ShipReservedAsync(run, ship, Metadata(run));
+
+        await ReverseShipmentAsync(run, new(CompanyA, ship.ShipmentId, Guid.NewGuid(), Guid.NewGuid(), At.AddHours(3),
+            DateOnly.FromDateTime(At.UtcDateTime), "SENTETIK-GIRIS"), Metadata(run));
+
+        Assert.Equal((600m, 600m, 1_000m), await ReservationAsync(run, seed));
+    }
+
+    [SqlServerFact]
     public async Task A_weighing_excess_without_the_allowance_is_refused_as_before()
     {
         await using var run = await Run.StartAsync();
