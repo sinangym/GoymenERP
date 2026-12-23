@@ -52,12 +52,14 @@ public sealed partial class InventoryStore
 
             var units = new Dictionary<(Guid, int), ExactCostRatio>();
             var recognized = ExactCostRatio.Of(0m);
+            var rounding = ExactCostRatio.Of(0m);
             foreach (var part in basis.Unpriced)
             {
                 if (await ReadLateCostAsync(context, companyId, part, shipment.Movement.Id, token) is { } cost)
                 {
                     units.Add((part.MovementId, part.LineNumber), cost.Unit);
                     recognized = recognized.Add(cost.RecognizedShare);
+                    rounding = rounding.Add(cost.RecognizedShare).Subtract(cost.ChargedShare);
                 }
             }
 
@@ -84,7 +86,7 @@ public sealed partial class InventoryStore
                 ResultJson = JsonSerializer.Serialize(new StoredShipmentCostCompletion(StoredShipmentCostCompletion.CurrentFormat,
                     Ratio(result.ShipmentValue!), Ratio(result.WeighingEntryValue!), Ratio(poolValueOut), Ratio(recognized),
                     Ratio(result.PoolDifference!), Ratio(applied.AbsorbedDifference), Ratio(applied.UnabsorbedDifference),
-                    Ratio(applied.RecordedPoolValueEffect), Ratio(result.CostOfSalesAdjustment!), version), CostJson),
+                    Ratio(applied.RecordedPoolValueEffect), Ratio(result.CostOfSalesAdjustment!), version, Ratio(rounding)), CostJson),
                 CompletedBy = cause.CompletedBy,
                 CorrelationId = cause.CorrelationId,
                 CompletedAtUtc = clock.GetUtcNow(),
@@ -158,7 +160,8 @@ public sealed partial class InventoryStore
     /// What that late cost itself already charged to the cost of sales for this shipment, before its one money rounding: the rounding
     /// remainder was left in the stock then and stays there.
     /// </param>
-    private sealed record LateCost(ExactCostRatio Unit, ExactCostRatio RecognizedShare);
+    /// <param name="ChargedShare">The same share of the amount that was really charged, after that rounding.</param>
+    private sealed record LateCost(ExactCostRatio Unit, ExactCostRatio RecognizedShare, ExactCostRatio ChargedShare);
 
     /// <summary>Null when neither an invoice nor a production cost gives the entry's cost; nothing is estimated.</summary>
     private static async Task<LateCost?> ReadLateCostAsync(InventoryDbContext context, Guid companyId, StoredShipmentCostBasisPart part,
@@ -170,16 +173,19 @@ public sealed partial class InventoryStore
         effects.RemoveAll(row => part.CountedInvoiceEvents.Contains(row.SourceEventId));
         if (effects.Count > 0)
         {
-            var (value, kilograms, share) = (ExactCostRatio.Of(0m), ExactCostRatio.Of(0m), ExactCostRatio.Of(0m));
+            var zero = ExactCostRatio.Of(0m);
+            var (value, kilograms, share, charged) = (zero, zero, zero, zero);
             foreach (var effect in effects)
             {
                 var receipt = InventoryPurchaseInvoiceCostStoreV1.FirstCostReceipt(effect);
                 value = value.Add(receipt.InvoiceTlValue.Value());
                 kilograms = kilograms.Add(receipt.InvoicedPhysicalKg.Value());
-                share = share.Add(InvoiceShare(receipt, shipmentMovementId));
+                var exact = InvoiceShare(receipt, shipmentMovementId);
+                share = share.Add(exact);
+                charged = charged.Add(await ChargedInvoiceShareAsync(context, companyId, effect, exact, token));
             }
 
-            return new(value.Divide(kilograms), share);
+            return new(value.Divide(kilograms), share, charged);
         }
 
         var recognitions = await context.MovementCostRecognitions.Where(row => row.MovementId == part.MovementId
@@ -196,7 +202,11 @@ public sealed partial class InventoryStore
             if (output is not { OriginalTlAmount: { } amount, NetQuantityKg: > 0m }) return null;
             var unit = ExactCostRatio.Of(amount).Divide(output.NetQuantityKg);
             var shipped = output.ConsumedCostLineage?.Shipments.SingleOrDefault(row => row.MovementId == shipmentMovementId);
-            return new(unit, shipped is null ? ExactCostRatio.Of(0m) : unit.Multiply(shipped.NetRootQuantityKg.Value()));
+            if (shipped is null) return new(unit, ExactCostRatio.Of(0m), ExactCostRatio.Of(0m));
+            var root = shipped.NetRootQuantityKg.Value();
+            var whole = output.ConsumedCostLineage!.NetShippedRootQuantityKg.Value();
+            return new(unit, unit.Multiply(root), whole.Sign == 0 ? ExactCostRatio.Of(0m)
+                : ExactCostRatio.Of(output.ConsumedTlDifference ?? 0m).Multiply(root).Divide(whole));
         }
 
         return null;
@@ -208,6 +218,28 @@ public sealed partial class InventoryStore
         return physical.Shipments.SingleOrDefault(row => row.MovementId == shipmentMovementId) is { NetRootQuantityKg: var net } && net.Value().Sign > 0
             ? receipt.ConsumedExactTlAmount.Value().Multiply(net.Value()).Divide(physical.NetShippedRootQuantityKg.Value())
             : ExactCostRatio.Of(0m);
+    }
+
+    /// <summary>The charged amount is rounded once for the whole invoice line; each shipment has its exact part of that amount.</summary>
+    private static async Task<ExactCostRatio> ChargedInvoiceShareAsync(InventoryDbContext context, Guid companyId,
+        PurchaseInvoiceReceiptCostEffectRow effect, ExactCostRatio exactShare, CancellationToken token)
+    {
+        if (exactShare.Sign == 0) return exactShare;
+        var application = context.PurchaseInvoiceCostApplications.Local.SingleOrDefault(row => row.CompanyId == companyId
+                && row.SourceEventId == effect.SourceEventId)
+            ?? await context.PurchaseInvoiceCostApplications.SingleAsync(row => row.SourceEventId == effect.SourceEventId, token);
+        var line = JsonSerializer.Deserialize<InventoryPurchaseInvoiceCostApplicationResultV1>(application.ResultJson, CostJson)!
+            .InitialRecognitions!.Single(row => row.InvoiceLineId == effect.InvoiceLineId);
+        return exactShare.Multiply(ExactCostRatio.Of(line.ConsumedTlAmount)).Divide(line.ConsumedExactTlAmount.Value());
+    }
+
+    /// <summary>What a kilogram of a completed shipment brings back when it returns.</summary>
+    private async Task<ExactCostRatio> CompletedReturnUnitAsync(ShipmentCostCompletionRow row, CancellationToken token)
+    {
+        var stored = JsonSerializer.Deserialize<StoredShipmentCostCompletion>(row.ResultJson, CostJson)!;
+        var shippedKg = await dbContext.MovementLines.AsNoTracking().Where(line => line.MovementId == row.MovementId && line.LineNumber == 1)
+            .Select(line => line.QuantityKg).SingleAsync(token);
+        return ShipmentCostCompletionCalculator.ReturnUnitCost(stored.ShipmentValue.Value(), stored.RoundingLeftInStock.Value(), shippedKg);
     }
 
     /// <summary>

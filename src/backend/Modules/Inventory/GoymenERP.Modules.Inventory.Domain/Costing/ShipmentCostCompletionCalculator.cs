@@ -83,6 +83,20 @@ public static class ShipmentCostCompletionCalculator
             recordedPoolValueOut.Add(entry).Subtract(applied.AbsorbedDifference));
     }
 
+    /// <summary>
+    /// What one kilogram of a completed shipment really took out of the stock (SAT-D303). The late cost charged its share as money, once
+    /// rounded, and <paramref name="roundingLeftInStock"/> (signed) never left; goods that come back must not bring it a second time.
+    /// All returns of a shipment together therefore bring back exactly what it took.
+    /// </summary>
+    public static ExactCostRatio ReturnUnitCost(ExactCostRatio shipmentValue, ExactCostRatio roundingLeftInStock, decimal shippedKg)
+    {
+        ArgumentNullException.ThrowIfNull(shipmentValue);
+        ArgumentNullException.ThrowIfNull(roundingLeftInStock);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(shippedKg);
+        var taken = shipmentValue.Subtract(roundingLeftInStock);
+        return taken.Sign <= 0 ? ExactCostRatio.Of(0m) : taken.Divide(shippedKg);
+    }
+
     private static void RequireReconciled(ShipmentCostBasis basis, decimal shippedFromStockKg)
     {
         var parts = basis.Unpriced.Aggregate(basis.PricedKg, (sum, part) => sum.Add(part.UnpricedKg));

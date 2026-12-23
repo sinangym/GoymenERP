@@ -46,6 +46,23 @@ public sealed class ShipmentCostCompletionCalculatorTests
         Assert.Equal((adjustment, average), (Value(completed.CostOfSalesAdjustment), completed.Applied!.Position.AverageCostPerKg));
     }
 
+    /// <summary>3 kg took 10 TL; the late cost charged 3.33 TL of 3.33333, so 9.99667 TL really left the stock.</summary>
+    [Fact]
+    public void Returns_bring_back_exactly_what_their_shipment_took_without_the_rounding_that_stayed_in_the_stock()
+    {
+        var rounding = ExactCostRatio.Of(10m).Divide(3m).Subtract(ExactCostRatio.Of(3.33m));
+
+        var unit = ShipmentCostCompletionCalculator.ReturnUnitCost(ExactCostRatio.Of(10m), rounding, 3m);
+
+        var taken = ExactCostRatio.Of(10m).Subtract(rounding);
+        Assert.Equal(0, unit.Multiply(1.001m).Add(unit.Multiply(1.999m)).CompareTo(taken));
+        Assert.Equal(9.9967m, taken.Round(4));
+        // Charged above the exact share: more left the stock, more comes back.
+        Assert.Equal(10.004m, Value(ShipmentCostCompletionCalculator.ReturnUnitCost(ExactCostRatio.Of(10m), ExactCostRatio.Of(-0.004m), 1m)));
+        Assert.Equal(0, ShipmentCostCompletionCalculator.ReturnUnitCost(ExactCostRatio.Of(0m), ExactCostRatio.Of(0.004m), 1m).Sign);
+        Assert.Throws<ArgumentOutOfRangeException>(() => ShipmentCostCompletionCalculator.ReturnUnitCost(ExactCostRatio.Of(1m), rounding, 0m));
+    }
+
     [Fact]
     public void A_later_receipt_changes_neither_the_unit_cost_nor_the_difference_and_only_shares_it()
     {

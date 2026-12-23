@@ -1115,14 +1115,15 @@ kilograms zero together or positive together.
   announced its own share. A shipment whose goods came back before its cost was known is listed for manual valuation,
   also when only a part came back (10 kg left, 4 kg returned: the whole shipment stays on the waiting list, `returned_before_cost`,
   and is never completed automatically). Goods that
-  come back later enter at the completed cost. In the cost lineage a shipment's source kilograms are what its
+  come back later bring what their shipment really took: the completed cost less the money rounding the late cost left in the stock
+  (10 TL for 3 kg, 3.33 charged for a third: 9.99667 TL comes back, not 10). Stock plus cost of sales stays what came in. In the cost lineage a shipment's source kilograms are what its
   label gave, without the kilograms that entered as a weighing difference: those were never bought or produced and
   stand apart as `WeighingEntryKg` (absent when there were none). Known limits: Turkish
   lira only; an excess shipment that came back with more than its label ever held cannot take a first invoice cost; a part priced by an approved opening cost keeps
   waiting; a production cost reversed afterwards does not change a completion.
 - **Cost of a customer return:** `IInventoryCustomerReturnCostReadPortV1.GetAsync` gives Accounting, by the customer return's id, the
   kilograms, the time the goods entered the warehouse and the Turkish-lira cost they came back at: the cost their shipment left with
-  (or was completed with before the return). Example: 10 kg left at 15 TL/kg, 4 kg came back: 60 TL. A return of goods whose cost was
+  (or was completed with before the return, without the rounding that stayed in the stock). Example: 10 kg left at 15 TL/kg, 4 kg came back: 60 TL. A return of goods whose cost was
   still unknown answers `Unavailable`; its shipment is listed for manual valuation. The port posts nothing.
 - **One owner per production order (URT-D122):** a plan whose rolls have different owners is not allocated, and an input issue of a
   roll of another owner than a roll the order still holds is refused; both answer 409 `inventory_manufacturing_allocation_owner_mismatch`

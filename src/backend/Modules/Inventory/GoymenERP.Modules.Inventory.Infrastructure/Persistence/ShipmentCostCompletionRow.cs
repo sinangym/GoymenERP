@@ -24,7 +24,7 @@ internal sealed record StoredShipmentCostCompletion(int FormatVersion, Inventory
     InventoryExactCostRatioV1 WeighingEntryValue, InventoryExactCostRatioV1 PoolValueOut, InventoryExactCostRatioV1 RecognizedShare,
     InventoryExactCostRatioV1 PoolDifference, InventoryExactCostRatioV1 AbsorbedDifference,
     InventoryExactCostRatioV1 UnabsorbedDifference, InventoryExactCostRatioV1 RecordedPoolValueEffect,
-    InventoryExactCostRatioV1 CostOfSalesAdjustment, long PoolVersion)
+    InventoryExactCostRatioV1 CostOfSalesAdjustment, long PoolVersion, InventoryExactCostRatioV1 RoundingLeftInStock)
 {
     public const int CurrentFormat = 1;
 }
