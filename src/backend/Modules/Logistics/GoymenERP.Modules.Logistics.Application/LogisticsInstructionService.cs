@@ -41,8 +41,7 @@ public sealed partial class LogisticsInstructionService(
     ILogisticsRealizationTransactionRunnerV1? realization = null,
     ISalesShipmentRiskGateReadPortV1? shipmentRiskGate = null,
     ISalesOverDeliveryGatePortV1? overDeliveryGate = null,
-    ILogisticsWeighingTolerancePortV1? weighingTolerance = null,
-    ILogisticsWeighingDifferencePolicyReadPortV1? weighingDifferencePolicy = null) : ILogisticsInstructionService, ILogisticsRealizationServiceV1,
+    ILogisticsWeighingTolerancePortV1? weighingTolerance = null) : ILogisticsInstructionService, ILogisticsRealizationServiceV1,
     IApprovedDispatchInvoiceSourceV1
 {
     private const int DefaultPageSize = 50;
@@ -193,7 +192,7 @@ public sealed partial class LogisticsInstructionService(
                     && weighingTolerance is not null)
                 {
                     tolerance = await GuardedAsync(scope, bindings.RecordPermission,
-                        () => weighingTolerance.FindAsync(scope.CompanyId, stored.EffectiveOn, cancellationToken), cancellationToken);
+                        () => weighingTolerance.ReadToleranceAsync(scope.CompanyId, stored.EffectiveOn, cancellationToken), cancellationToken);
                 }
 
                 var tolerated = over > 0m && tolerance is not null && line.ApprovedPlanExcessQuantity.IsZero

@@ -276,3 +276,11 @@ public static class LogisticsRequestHash
     private static string Hash(string canonical) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical))).ToLowerInvariant();
 }
+
+/// <summary>SAT-D542: the actors who entered the kilograms a definite shipment of one line carries.</summary>
+public interface ILogisticsWeightEntryActorReadStoreV1
+{
+    /// <summary>Loads of the line, vehicle weighings and their corrections; null when any of them has no readable actor.</summary>
+    Task<IReadOnlyList<string>?> ReadWeightEnteredByAsync(Guid instructionId, Guid lineId,
+        CancellationToken cancellationToken = default);
+}

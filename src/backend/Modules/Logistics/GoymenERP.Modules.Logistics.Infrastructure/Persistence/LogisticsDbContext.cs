@@ -661,7 +661,8 @@ public sealed partial class LogisticsDbContext(DbContextOptions<LogisticsDbConte
                 "[NoteKg] > 0 AND [ScaleKg] >= 0 AND [RemainingPhysicalKg] >= 0 AND [PhysicallyCoveredKg] >= 0 "
                 + "AND [ExcessKg] >= 0 AND [DifferenceKg] = [ScaleKg] - [NoteKg] "
                 + "AND [PhysicallyCoveredKg] <= [RemainingPhysicalKg] "
-                + "AND [PhysicallyCoveredKg] + [ExcessKg] = CASE WHEN [DifferenceKg] > 0 THEN [DifferenceKg] ELSE 0 END");
+                + "AND [EnteredKg] >= 0 AND [EnteredKg] <= [NoteKg] "
+                + "AND [PhysicallyCoveredKg] + [ExcessKg] = CASE WHEN [DifferenceKg] > 0 THEN [DifferenceKg] ELSE 0 END + [EnteredKg]");
             table.HasCheckConstraint("CK_WeighingDifferenceProducts_Target",
                 "([ExcessKg] = 0 AND [TargetLineNo] IS NULL) OR ([ExcessKg] > 0 AND [TargetLineNo] >= 1)");
         });
@@ -674,6 +675,7 @@ public sealed partial class LogisticsDbContext(DbContextOptions<LogisticsDbConte
         product.Property(x => x.RemainingPhysicalKg).HasPrecision(18, 3);
         product.Property(x => x.PhysicallyCoveredKg).HasPrecision(18, 3);
         product.Property(x => x.ExcessKg).HasPrecision(18, 3);
+        product.Property(x => x.EnteredKg).HasPrecision(18, 3).HasDefaultValue(0m);
         product.HasOne<WeighingDifferenceRecordRow>().WithMany()
             .HasForeignKey(x => new { x.CompanyId, x.RecordId }).OnDelete(DeleteBehavior.Restrict);
         product.HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);

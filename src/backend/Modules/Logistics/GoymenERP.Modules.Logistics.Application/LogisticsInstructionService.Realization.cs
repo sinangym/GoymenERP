@@ -86,7 +86,11 @@ public sealed partial class LogisticsInstructionService
                 // its replay (answered above) never reads the gate again; a port failure is a 503 that records nothing.
                 // Cash covered by collections (S01): a cash customer has no credit limit, so the limit gate is not asked and no
                 // exception is consumed. A cash hold already stopped above; credit terms go through the gate unchanged.
-                var cashCovered = payment is { Result: SalesShipmentPaymentResultV1.Covered or SalesShipmentPaymentResultV1.CoveredWithWeighingDebt };
+                var cashCovered = payment is
+                {
+                    Terms: SalesPaymentTermsV1.Cash,
+                    Result: SalesShipmentPaymentResultV1.Covered or SalesShipmentPaymentResultV1.CoveredWithWeighingDebt,
+                };
                 // The facts still name the definite shipment for its outbox event; no exception number, so none is consumed.
                 var gate = cashCovered
                     ? new LogisticsShipmentRiskGateFactsV1(request.ShipmentId, line.Source.OrderId, instructionId,
@@ -115,11 +119,15 @@ public sealed partial class LogisticsInstructionService
                 var result = await GuardedAsync(scope, permission, () => Mutate(token), token)
                     ?? throw new LogisticsInstructionServiceException(404, "not_found");
 
+                var weightEnteredBy = store is ILogisticsWeightEntryActorReadStoreV1 actorStore
+                    ? await GuardedAsync(scope, permission,
+                        () => actorStore.ReadWeightEnteredByAsync(instructionId, lineId, token), token)
+                    : null;
                 var stockRequest = new LogisticsShipmentStockRequestV1(scope.CompanyId, request.ShipmentId, instructionId, lineId,
                     allocation.AllocationId, request.ExpectedAllocationVersion, allocation.LabelId, request.ExpectedLabelVersion,
                     request.MovementId, piece ? request.QuantityKg! : request.Quantity, request.OccurredAtUtc,
                     shippedPieces, WeighingExcess(line, quantity.Value),
-                    await ReadWeighingDifferenceLimitAsync(scope, permission, stored, token));
+                    !stored.Instruction.IsContractProcessingDelivery, weightEnteredBy);
                 var staged = await GuardedAsync(scope, permission, () => stock.StageAsync(stockRequest, envelope, token), token);
                 if (staged is null || staged.CompanyId != scope.CompanyId || staged.ShipmentId != request.ShipmentId
                     || staged.AllocationId != allocation.AllocationId || staged.LabelId != allocation.LabelId
@@ -210,19 +218,6 @@ public sealed partial class LogisticsInstructionService
         _ => SalesShipmentPaymentProblemCodesV1.SourceUnavailable,
     };
 
-    private async Task<string?> ReadWeighingDifferenceLimitAsync(Scope scope, string? permission, StoredLoadingInstruction stored,
-        CancellationToken cancellationToken)
-    {
-        if (weighingDifferencePolicy is null || stored.Instruction.IsContractProcessingDelivery)
-        {
-            return null;
-        }
-
-        var policy = await GuardedAsync(scope, permission,
-            () => weighingDifferencePolicy.ReadAsync(scope.CompanyId, cancellationToken), cancellationToken);
-        return LogisticsWeighingDifferenceLimit.RatioText(policy.ExcessApprovalRatePercent);
-    }
-
     /// <summary>
     /// SAT-D332: a kilogram line's weighed excess below the block percent of the order line may ship; from the approval percent
     /// on, the Sales over-delivery gate (read right after) asks for the approval. Without a readable tolerance nothing passes.
@@ -239,7 +234,7 @@ public sealed partial class LogisticsInstructionService
         }
 
         var tolerance = await GuardedAsync(scope, permission,
-            () => weighingTolerance.FindAsync(scope.CompanyId, stored.EffectiveOn, cancellationToken), cancellationToken);
+            () => weighingTolerance.ReadToleranceAsync(scope.CompanyId, stored.EffectiveOn, cancellationToken), cancellationToken);
         return tolerance is not null && over * 100m < tolerance.BlockPercent * cap;
     }
 

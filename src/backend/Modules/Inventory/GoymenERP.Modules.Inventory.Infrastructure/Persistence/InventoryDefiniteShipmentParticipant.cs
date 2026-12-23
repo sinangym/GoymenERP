@@ -269,6 +269,7 @@ public sealed partial class InventoryDefiniteShipmentParticipant : IInventoryDef
 
         var versionBefore = allocationRow.Version;
         var remainingBefore = allocationRow.RemainingKg;
+        var raisedKg = allocation.Allocated.Value - allocationRow.AllocatedKg;
         allocationRow.AllocatedKg = allocation.Allocated.Value;
         allocationRow.RemainingKg = allocation.Remaining.Value;
         allocationRow.RemainingPieces = allocation.RemainingPieces?.Value;
@@ -283,7 +284,9 @@ public sealed partial class InventoryDefiniteShipmentParticipant : IInventoryDef
             IsReplay: false, OriginalCorrelationId: metadata.CorrelationId,
             WeighingEntryKg: Kilograms.Of(weighing.EntryKg).ToString(), PhysicalKgBefore: Kilograms.Of(weighing.LabelKg).ToString(),
             WeighingEntryMovementId: weighing.EntryKg > 0m ? weighing.MovementId : null,
-            WeighingRaisedKg: weighing.EntryKg > 0m ? Kilograms.Of(quantity.Value - reservedKg).ToString() : null);
+            WeighingRaisedKg: weighing.EntryKg > 0m ? Kilograms.Of(quantity.Value - reservedKg).ToString() : null,
+            // A weighing-difference entry records its own raise (WeighingRaisedKg); this one is the below-band excess only.
+            AllocationRaisedKg: weighing.EntryKg <= 0m && raisedKg > 0m ? Kilograms.Positive(raisedKg).ToString() : null);
         var payload = new InventoryDefiniteShipmentRecordedV1(companyId, request.ShipmentId,
             request.LoadingInstructionId, request.LoadingInstructionLineId, allocation.Id,
             result.AllocationVersion, label.Id, result.LabelVersion, request.MovementId, quantity.ToString(),

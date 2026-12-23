@@ -479,7 +479,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Re-fingerprinted for B5a: +1 stock opening v2 SQL fact, ordinal-sorted (2ba504b4… -> 28a7a4ab…).
                 // B5 review fixes: +1 supplier-owned opening SQL fact, ordinal-sorted (28a7a4ab… -> 7d3cf981…).
                 // E sevk/fatura: branch facts added, ordinal-sorted (7d3cf981 -> e831aaad).
-                "51af075c73ccc2c61983f648c818fc719b1061d525c81203c43efa8dab6c7c28",
+                "793218128a7b7ae4a91456c5e128e5c09eeecd0b5ed0c9f0052352c0e4ceb258",
 
             // logistics
             // AT-053: +4 weighbridge SQL facts (81c1ff0b… -> 264898d7…).
@@ -503,7 +503,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Closure regressions: +2 native SQL facts; measured 9e24b41f -> d0fe3eb8; execution and K3 pending.
                 // E sevk/fatura: branch facts added, ordinal-sorted (e30a9bc0 -> a356c545).
                 // AG-081: +3 cancellation race/refusal facts (a356c545… -> 01b3dc2e…)
-                "4c6db6f8735c3825fecca82a0d02e9435ba009f222632a58906894c0ab75383e",
+                "1c751821030b6e5024336c98f4fceece84790082ebd5e21e63aa85686c2a2900",
 
             // manufacturing
             // MFG close: owner-added closure/tolerance SQL facts extend the exact Manufacturing discovery inventory.
@@ -557,7 +557,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Source candidate cf039b3eb: measured a93a2623 -> a4b2def3; semantic K3 acceptance remains pending.
                 // Closure regressions: +2 native SQL facts; measured a4b2def3 -> b0673b21; execution and K3 pending.
                 // E sevk/fatura: branch facts added, ordinal-sorted (212599fb -> 5e646e09).
-                "944bead64b8cda0d976cfeeec19a0543bd903ef3ffc9e77e61efc50ed3711300",
+                "e0e91b0c2756a5c6717b4d1512ed553fe1c72da880c1ce03a4978dc911dd4aab",
 
             // organization
             // ORG master edit: +2 OrganizationMasterDataSqlServerRelationalAcceptanceTests facts (6b504dac… -> 3bad6ad8…).
@@ -823,7 +823,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // B2c-3 P2-2 (Issue #1189): the service-line Unavailable read fact renamed to the included-quantity fact (770a6c10… -> 8b1d5e73…).
                 // B2c-3 realization (Issue #1189): +1 service-only user-closure fact, ordinal-sorted (8b1d5e73… -> 20b7e116…).
                 // KLN-D126 customer return report: +1 report read port fact, ordinal-sorted (20b7e116… -> 8d4f9e0e…).
-                "8d4f9e0ea9383f25190ca5462a8b609342028ed72a879c13da1c020896611958",
+                "3899837e2c0418f747e09485e8794855414b779daefc0ed1d304ba231b69bfd4",
 
             // work
             // JV03: the five ordinal desired-state storage SQL facts are mandatory and skip-free.
@@ -1074,7 +1074,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Re-fingerprinted for tren-1 W5 (integration): the seven team merges combined; value from the guard output (d4a4b458… -> c4c0fbbc…).
                 // Source candidate cf039b3eb: measured 1641a2f2 -> 4b7329bb; semantic K3 acceptance remains pending.
                 // E sevk/fatura (AG-178, AG-176.1, AG-081, AG-062, sevk satır kilidi): re-pinned for the reviewed branch change; K3 review pending.
-                "a075a82e9aabd4eafb74336e1094ca22cd27c7c678bd5f183c8a2d653e210e10",
+                "fb30b1c39ddf9bd2069581bc5497daa1b4dc43e1558db4ef81caa873d6e42dc1",
             // PUR-4a: company-scoped like Organization; every tenant row (requests and their lines, orders and their
             // lines, attempts) and AuditEvent carries the CompanyId filter. A standard entry, not an exception.
             // Re-measured for A1-1: the request's decision columns, the decision and maker-checker checks and the write
@@ -1686,7 +1686,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
             {
                 // AG-081: the reversal of one definite shipment in the caller's transaction; company-filtered Inventory context on that connection, one company/shipment sp_getapplock, parameterized; no commit of its own. K3 review pending.
                 ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/Persistence/InventoryDefiniteShipmentReversalParticipant.cs"] =
-                    new("83ce98bcab1c31464e534846075080758d065b378e1f603761f3f483aaccf768",
+                    new("54da2e5d0e4cdedd7e48c57815dfde8cd096ad436b0fdd6fddac31cb8437ddec",
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["System.Data.Common"] = 1, ["Microsoft.Data.SqlClient"] = 1, ["DbConnection"] = 3, ["CreateCommand"] = 1 }),
                 // AG-178: one allocation by id through the company-filtered store; no query-filter bypass. K3 review pending.
                 ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/InventoryPhysicalAllocationReadService.cs"] =
@@ -1695,6 +1695,14 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // AG-081: read-only "was a shipment cancelled" on the caller's transaction, company-filtered. K3 review pending.
                 ["src/backend/Modules/Logistics/GoymenERP.Modules.Logistics.Infrastructure/Persistence/LogisticsCancelledShipmentReadV1.cs"] =
                     new("fadec29d6fdd6985b10d53866ff2aee0434301461d3a1d9b56a558a60d8ab1ad",
+                        new Dictionary<string, int>(StringComparer.Ordinal) { ["System.Data.Common"] = 1, ["DbConnection"] = 1 }),
+                // E sevk/fatura: DbException is only a catch filter (a database failure keeps the runner's answer). No access. K3 review pending.
+                ["src/backend/Modules/Logistics/GoymenERP.Modules.Logistics.Application/LogisticsInstructionService.Realization.cs"] =
+                    new("e88d9b4cedba7c0a77115d35dc6fdd58278f41ada403944332d9e2c56a7fd107",
+                        new Dictionary<string, int>(StringComparer.Ordinal) { ["System.Data.Common"] = 1 }),
+                // E sevk/fatura: the shipment payment participant's port signature only. K3 review pending.
+                ["src/backend/Modules/Sales/GoymenERP.Modules.Sales.Application/Contracts/SalesShipmentPaymentGateContractsV1.cs"] =
+                    new("8ca179caa778d6c5f768d7d56a00407d011d0b916ef1c0dd37f49c7322dcae63",
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["System.Data.Common"] = 1, ["DbConnection"] = 1 }),
                 // AG-081: port signature only. K3 review pending.
                 ["src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/ISalesInvoiceShipmentCommitReadPortV1.cs"] =
@@ -1710,7 +1718,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["Microsoft.Data.SqlClient"] = 1, ["GetDbConnection"] = 1 }),
                 // AG-081: the Serializable composition of cancellation; binds the line lock and the owner participants to its own connection; SqlException 1205 only classified. K3 review pending.
                 ["src/backend/GoymenERP.Api/LogisticsRuntime/LogisticsShipmentCancellationHost.cs"] =
-                    new("79cbcea5768695baf09a219b278e0820817cae03f80158fd40a981e53f4fd862",
+                    new("a1eb068b6ced8746aefb7e9de7ee0da1f1207cf18277ed1df3069d5e7313439d",
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["System.Data.Common"] = 1, ["Microsoft.Data.SqlClient"] = 1, ["GetDbConnection"] = 1, ["DbConnection"] = 1 }),
                 // Owned approval same-key serialization; K3 review pending. One fixed parameterized sp_getapplock
                 // (Exclusive, Transaction owner) on the owned transaction's own connection, before the original-key
@@ -1821,7 +1829,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
                 ["src/backend/Modules/Manufacturing/GoymenERP.Modules.Manufacturing.Infrastructure/WorkInbox/ManufacturingPlanWorkInboxSourceV1.cs"] = new("03d15e55651319ef3613e426bd476a0f85e33252b267dd858068e8c7c079b823", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
-                ["src/backend/Modules/Logistics/GoymenERP.Modules.Logistics.Infrastructure/WorkInbox/LogisticsWeighingDifferenceWorkInboxSourceV1.cs"] = new("93f2cc0927e537d60e2722812c57f27bbf6b759488132385ed5a17dee653250f", new Dictionary<string, int>(StringComparer.Ordinal)),
+                ["src/backend/Modules/Logistics/GoymenERP.Modules.Logistics.Infrastructure/WorkInbox/LogisticsWeighingDifferenceWorkInboxSourceV1.cs"] = new("a23b1f3fbb91bc7421260bfbae45d2cdf613148799cd4ab2c0c31704989a3dce", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
                 ["src/backend/Modules/Logistics/GoymenERP.Modules.Logistics.Infrastructure/WorkInbox/LogisticsPlanExcessWorkInboxSourceV1.cs"] = new("70c6245744629e67c6f164e8bf4d44a678063e3358afe0bf16ff1f7340dcdd73", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
@@ -2472,7 +2480,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // Re-fingerprinted for B-01: a definite shipment refuses a non-Sales (plan-input) allocation; provider tokens unchanged.
                         // Re-fingerprinted for AK-2 (KLN-D119): optional piece count threaded through; same database API use.
                         // Re-fingerprinted for AK-4b (KLN-D119): the shipment consumes the allocation's pieces with its kilograms (StockAllocation.Consume) and stores the remaining pieces; same borrowed transaction, no new database API (8db571bd… -> f73f2cb7…).
-                        "b4c8b31f5a95d07ad098d4719b69f53170e114b56d83ae7383a98189bd6c0d54",
+                        "ad1a52a46a925cd083adffa075cad655a60a427bac29c48522a456d5a3d9f02e",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["System.Data.Common"] = 1,
@@ -3299,7 +3307,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                  + "Persistence/LogisticsWeighingDifferenceStore.cs"] =
                     new(
                 // Source candidate cf039b3eb: measured 5dc21988 -> b991bca6; semantic K3 acceptance remains pending.
-                        "9302c2020efbcb759845790276bbf2580de085b8f4067afa7454397a816803fa",
+                        "2acba9c1a2201c2e5123c0013c100df8a2587ba53a56310324a2afd8777cd8ad",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                         ["Microsoft.Data.SqlClient"] = 1
@@ -3709,7 +3717,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // Re-fingerprinted for tren-1 wave 3 (integration, stok_lojistik): the unload weighing slice registered (c695b524… -> 1069a748…).
                         // Re-fingerprinted for tren-1 W5 (integration): the seven team merges combined; value from the guard output (1069a748… -> 0e7a30b4…).
                 // Source candidate cf039b3eb: measured f0357864 -> 0f83f414; semantic K3 acceptance remains pending.
-                        "e5181e2b3e60d5da6cd003745ad18e55f075a9a33dfa8fcaee84eff093ea7937",
+                        "a48aa15e8f351dac92598756ca1a8a6a46d184c956aee89cb8eceb07fa389978",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["EnsureCreatedAsync"] = 1,
@@ -3723,12 +3731,14 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Source candidate cf039b3eb: measured 2003fa0a -> c44ea4b1; semantic K3 acceptance remains pending.
                         // Measured closure source: c44ea4b1 -> cf6650dc; existing API counts retained; full K3 pending.
                         // E sevk/fatura (AG-178, AG-176.1, AG-081, AG-062, sevk satır kilidi): re-pinned for the reviewed branch change; K3 review pending.
-                        "6605cc10b12c162a93132360d1f399ee875f2a09e2ad909249ec098f4a452aad",
+                        "c1f617c462e619c448ffe9209c8117146e557b2b8838a0f62a8ac950e294d6b3",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["System.Data.Common"] = 1,
                             ["GetDbConnection"] = 1,
                             ["DbConnection"] = 1,
+                            // SqlException 1205 is only classified as a concurrent change; no SQL of its own.
+                            ["Microsoft.Data.SqlClient"] = 1,
                             // AG-178: one allocation by id through the company-scoped reads port; no query-filter bypass.
                             [".FindAsync"] = 1
                         }),
@@ -5218,6 +5228,10 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // SAT-D319: Down refuses (52657) while a tolerated weighing excess exists. K3 review pending.
                 ["src/backend/Modules/Logistics/GoymenERP.Modules.Logistics.Infrastructure/Persistence/Migrations/20261222221311_AddToleratedWeighingExcess.cs"] =
                     new("c1fd51657a98948421121f0cf7dcd1759edcc38db6650a9dd56bf7cbf09238f2",
+                        new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
+                // SAT-D530: Down refuses (52685) while kilograms entered by a weighing are recorded. K3 review pending.
+                ["src/backend/Modules/Logistics/GoymenERP.Modules.Logistics.Infrastructure/Persistence/Migrations/20261223101501_AddWeighingDifferenceEnteredKg.cs"] =
+                    new("e69527438d2a997c12e19580c6d90d3a9a56423f70489e900a77dbad992053b3",
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // B3 native supplier evidence: Down refuses retained history (52190); one SQL call, no history deletion; K3/SQL pending.
                 ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/Migrations/20261130014746_RetainPurchaseSupplierConfirmations.cs"] =

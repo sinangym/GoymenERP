@@ -253,7 +253,7 @@ public sealed record WorkLogisticsWeighingDifferenceProofV1(Guid CompanyId, Guid
     decimal? WarningBandPercent, decimal? ApprovalBandPercent, decimal? BlockBandPercent, decimal TotalExcessKg,
     decimal? ApprovalRatePercent, string Decision, IReadOnlyList<WorkLogisticsWeighingDifferenceProductProofV1> Products,
     IReadOnlyList<string> EnteredBy, bool EnteredByComplete, string RecordedBy, DateTimeOffset RecordedAtUtc,
-    string? KilogramAllocationJson);
+    string? KilogramAllocationJson, decimal EnteredKg = 0m);
 public sealed record WorkLogisticsWeighingDifferenceProductProofV1(Guid ProductId, decimal NoteKg, decimal ScaleKg,
     decimal DifferenceKg, decimal RemainingPhysicalKg, decimal PhysicallyCoveredKg, decimal ExcessKg, int? TargetLineNo);
 

@@ -83,7 +83,7 @@ public sealed partial class WorkDecisionHostV1
             || value.BandLevel != proof.BandLevel || value.WarningBandPercent != proof.WarningBandPercent
             || value.ApprovalBandPercent != proof.ApprovalBandPercent || value.BlockBandPercent != proof.BlockBandPercent
             || value.TotalExcessKg != proof.TotalExcessKg || value.ApprovalRatePercent != proof.ApprovalRatePercent
-            || value.ExcessRatioPercent != WeighingDifferenceCalculator.ExcessRatioPercent(proof.TotalExcessKg, proof.TheoreticalKg)
+            || value.ExcessRatioPercent != WeighingDifferenceCalculator.ExcessRatioPercent(proof.TotalExcessKg, proof.TheoreticalKg, proof.EnteredKg)
             || value.RecordedBy != proof.RecordedBy || value.RecordedAtUtc != proof.RecordedAtUtc || !value.EnteredByComplete
             || value.EnteredBy is null || !value.EnteredBy.Order(StringComparer.Ordinal).SequenceEqual(proof.EnteredBy.Order(StringComparer.Ordinal), StringComparer.Ordinal)
             || value.ApprovedBy != actor || value.ApprovedAtUtc is not { } approvedAt || approvedAt == default || approvedAt.Offset != TimeSpan.Zero

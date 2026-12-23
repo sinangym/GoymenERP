@@ -52,7 +52,7 @@ internal sealed partial class LogisticsWeighingDifferenceWorkInboxSourceV1
             throw new InvalidOperationException("Weighing approval changed during purpose read.");
         if (!TryItem(new(row.RecordId, row.InstructionId, row.DispatchNoteId, row.TheoreticalKg, row.ScaleKg, row.DifferenceKg,
             row.TotalExcessKg, row.ApprovalRatePercent, row.EnteredByComplete, row.RecordedBy, row.RecordedAtUtc,
-            found[0].SeriesCode, found[0].SequenceNo), actors, out var item))
+            found[0].SeriesCode, found[0].SequenceNo, products.Sum(product => product.EnteredKg)), actors, out var item))
             throw new InvalidOperationException("Malformed weighing purpose item.");
         return new(company, item, version.ToString(CultureInfo.InvariantCulture), status == (int)WeighingDifferenceRecordStatus.PendingApproval,
             LogisticsWeighingDifferenceProof: new(company, row.RecordId, row.DispatchNoteId, row.InstructionId,
@@ -61,6 +61,7 @@ internal sealed partial class LogisticsWeighingDifferenceWorkInboxSourceV1
                 ((WeighingDifferenceDecision)row.Decision).ToString(), products.Select(product => new WorkLogisticsWeighingDifferenceProductProofV1(
                     product.ProductId, product.NoteKg, product.ScaleKg, product.DifferenceKg, product.RemainingPhysicalKg,
                     product.PhysicallyCoveredKg, product.ExcessKg, product.TargetLineNo)).ToArray(), actors.Order(StringComparer.Ordinal).ToArray(),
-                row.EnteredByComplete, row.RecordedBy, row.RecordedAtUtc, row.KilogramAllocationJson));
+                row.EnteredByComplete, row.RecordedBy, row.RecordedAtUtc, row.KilogramAllocationJson,
+                products.Sum(product => product.EnteredKg)));
     }
 }

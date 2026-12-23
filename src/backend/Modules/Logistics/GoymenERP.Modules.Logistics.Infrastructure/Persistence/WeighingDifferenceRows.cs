@@ -45,6 +45,7 @@ internal sealed class WeighingDifferenceProductRow : ILogisticsTenantRow
     public decimal PhysicallyCoveredKg { get; set; }
     public decimal ExcessKg { get; set; }
     public int? TargetLineNo { get; set; }
+    public decimal EnteredKg { get; set; }
 }
 
 /// <summary>SAT-D321 (2): one actor who entered the weighing, a shipment or the record itself; append only.</summary>

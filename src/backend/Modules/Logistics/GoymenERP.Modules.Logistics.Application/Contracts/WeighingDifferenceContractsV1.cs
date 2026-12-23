@@ -197,12 +197,19 @@ public interface ILogisticsWeighingDifferenceStockReadPortV1
 {
     Task<LogisticsWeighingDifferenceStockReadV1> ReadAsync(Guid companyId, IReadOnlyCollection<Guid> productIds,
         CancellationToken cancellationToken = default);
+
+    /// <summary>Per product, the kg the note's shipments' own weighings entered into stock (SAT-D319 / SAT-D530).</summary>
+    Task<LogisticsWeighingDifferenceStockReadV1> ReadEnteredAsync(Guid companyId, IReadOnlyCollection<Guid> shipmentIds,
+        CancellationToken cancellationToken = default);
 }
 
 /// <summary>Fail-closed default until the host adapter over Inventory is registered.</summary>
 public sealed class UnavailableLogisticsWeighingDifferenceStockReadPort : ILogisticsWeighingDifferenceStockReadPortV1
 {
     public Task<LogisticsWeighingDifferenceStockReadV1> ReadAsync(Guid companyId, IReadOnlyCollection<Guid> productIds,
+        CancellationToken cancellationToken = default) => Task.FromResult(LogisticsWeighingDifferenceStockReadV1.Unreadable);
+
+    public Task<LogisticsWeighingDifferenceStockReadV1> ReadEnteredAsync(Guid companyId, IReadOnlyCollection<Guid> shipmentIds,
         CancellationToken cancellationToken = default) => Task.FromResult(LogisticsWeighingDifferenceStockReadV1.Unreadable);
 }
 

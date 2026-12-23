@@ -82,7 +82,10 @@ public sealed record InventoryDefiniteShipmentResultV1(
     string? WeighingEntryKg = null,
     string? PhysicalKgBefore = null,
     Guid? WeighingEntryMovementId = null,
-    string? WeighingRaisedKg = null);
+    string? WeighingRaisedKg = null,
+    // SAT-D319: kilograms this shipment added to its reservation for the scale's real weight; a cancel takes them out again.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? AllocationRaisedKg = null);
 
 /// <summary>Closed refusal channel of the Inventory participant. No code discloses another company's facts.</summary>
 public static class InventoryDefiniteShipmentCodesV1

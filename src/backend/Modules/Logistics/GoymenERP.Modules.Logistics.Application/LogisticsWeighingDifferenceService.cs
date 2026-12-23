@@ -65,6 +65,12 @@ public sealed partial class LogisticsWeighingDifferenceService(
             var free = await stock.ReadAsync(scope.CompanyId, productIds, cancellationToken);
             await scopes.RequireStillAsync(scope, bindings.RecordPermission, cancellationToken);
             var remaining = RemainingPhysical(free, productIds);
+            var entry = await stock.ReadEnteredAsync(scope.CompanyId,
+                source.Lines.Select(line => line.ShipmentId).Distinct().ToArray(), cancellationToken);
+            await scopes.RequireStillAsync(scope, bindings.RecordPermission, cancellationToken);
+            // Unreadable entries refuse the record: an invoice never proceeds on a guess about what entered.
+            if (!entry.IsReadable)
+                throw new LogisticsWeighingDifferenceServiceException(503, LogisticsWeighingDifferenceCodesV1.StockUnavailable);
 
             var noteLines = source.Lines.Select(line => new WeighingDifferenceNoteLine(line.LineNo, line.ShipmentId,
                 line.ProductId, Quantity.Of(line.WeighedKilograms!.Value, QuantityUnit.Kilogram))).ToArray();
@@ -74,7 +80,8 @@ public sealed partial class LogisticsWeighingDifferenceService(
                 : request.Products;
             var measurements = measuredProducts.Select(item => new WeighingDifferenceProductMeasurement(item.ProductId,
                 Quantity.Of(item.ScaleKg, QuantityUnit.Kilogram),
-                remaining.TryGetValue(item.ProductId, out var physical) ? physical : Quantity.Zero(QuantityUnit.Kilogram)))
+                remaining.TryGetValue(item.ProductId, out var physical) ? physical : Quantity.Zero(QuantityUnit.Kilogram),
+                entry.FreeKgByProduct.GetValueOrDefault(item.ProductId)))
                 .ToArray();
             var evaluation = WeighingDifferenceCalculator.Evaluate(noteLines, measurements, policy);
             var allocation = await PrepareKilogramsAsync(scope, source, evaluation, request.FinalizedDocument, cancellationToken);
@@ -206,7 +213,8 @@ public sealed partial class LogisticsWeighingDifferenceService(
             evaluation.TheoreticalKg.Value, evaluation.ScaleKg.Value, evaluation.DifferenceKg, evaluation.BandLevel.ToString(),
             evaluation.Bands?.WarningPercent, evaluation.Bands?.ApprovalPercent, evaluation.Bands?.BlockPercent,
             evaluation.TotalExcessKg.Value,
-            WeighingDifferenceCalculator.ExcessRatioPercent(evaluation.TotalExcessKg.Value, evaluation.TheoreticalKg.Value),
+            WeighingDifferenceCalculator.ExcessRatioPercent(evaluation.TotalExcessKg.Value, evaluation.TheoreticalKg.Value,
+                evaluation.Products.Sum(product => product.EnteredKg)),
             evaluation.ApprovalRatePercent, evaluation.Decision.ToString(), item.Status.ToString(), item.Version,
             [.. item.Products.Select(product => new WeighingDifferenceProductViewV1(product.ProductId, product.NoteKg.Value,
                 product.ScaleKg.Value, product.DifferenceKg, product.RemainingPhysicalKg.Value,

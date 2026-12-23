@@ -214,10 +214,17 @@ public sealed partial class InventoryDefiniteShipmentReversalParticipant : IInve
 
         var versionBefore = allocationRow.Version;
         var remainingBefore = allocationRow.RemainingKg;
+        Kilograms? raised = null;
+        if (shipped.AllocationRaisedKg is { } text)
+        {
+            raised = decimal.TryParse(text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var kg) && kg > 0m
+                ? Kilograms.Positive(kg) : throw Refused(503, Codes.Unavailable);
+        }
+
         var weighing = await ReadWeighingEntryAsync(shipped, line, cancellationToken);
         try
         {
-            allocation.RestoreShipped(quantity, pieces);
+            allocation.RestoreShipped(quantity, pieces, raised);
             if (weighing is not null)
             {
                 allocation.LowerRaised(weighing.Raised);

@@ -316,6 +316,7 @@ public sealed class LogisticsWeighingDifferenceStore(
             PhysicallyCoveredKg = product.PhysicallyCoveredKg.Value,
             ExcessKg = product.ExcessKg.Value,
             TargetLineNo = product.TargetLineNo,
+            EnteredKg = product.EnteredKg,
         });
 
     private WeighingDifferenceAttemptRow Attempt(Guid companyId, string command, string keyHash, string requestHash,
@@ -480,7 +481,8 @@ public sealed class LogisticsWeighingDifferenceStore(
         decimal RemainingPhysicalKg,
         decimal PhysicallyCoveredKg,
         decimal ExcessKg,
-        int? TargetLineNo);
+        int? TargetLineNo,
+        decimal EnteredKg = 0m);
 
     /// <summary>The flat record shape shared by the attempt result and the row restore.</summary>
     private sealed record ResultSnapshot(
@@ -515,7 +517,7 @@ public sealed class LogisticsWeighingDifferenceStore(
             item.Evaluation.TotalExcessKg.Value, item.Evaluation.ApprovalRatePercent, item.Evaluation.Decision,
             [.. item.Products.Select(product => new ProductSnapshot(product.ProductId, product.NoteKg.Value,
                 product.ScaleKg.Value, product.DifferenceKg, product.RemainingPhysicalKg.Value,
-                product.PhysicallyCoveredKg.Value, product.ExcessKg.Value, product.TargetLineNo))],
+                product.PhysicallyCoveredKg.Value, product.ExcessKg.Value, product.TargetLineNo, product.EnteredKg))],
             [.. item.EnteredBy], item.EnteredByComplete, item.Status, item.Version, item.RecordedBy, item.RecordedAtUtc,
             item.ApprovedBy, item.ApprovedAtUtc, item.KilogramAllocation);
 
@@ -526,7 +528,7 @@ public sealed class LogisticsWeighingDifferenceStore(
             row.BlockBandPercent, row.TotalExcessKg, row.ApprovalRatePercent, (WeighingDifferenceDecision)row.Decision,
             [.. products.OrderBy(item => item.Ordinal).Select(item => new ProductSnapshot(item.ProductId, item.NoteKg,
                 item.ScaleKg, item.DifferenceKg, item.RemainingPhysicalKg, item.PhysicallyCoveredKg, item.ExcessKg,
-                item.TargetLineNo))],
+                item.TargetLineNo, item.EnteredKg))],
             [.. enteredBy], row.EnteredByComplete, (WeighingDifferenceRecordStatus)row.Status, row.Version, row.RecordedBy,
             row.RecordedAtUtc, row.ApprovedBy, row.ApprovedAtUtc,
             row.KilogramAllocationJson is null ? null : JsonSerializer.Deserialize<DispatchKilogramSnapshot>(row.KilogramAllocationJson, Json)
@@ -540,7 +542,8 @@ public sealed class LogisticsWeighingDifferenceStore(
             var evaluation = new WeighingDifferenceEvaluation(Kg(TheoreticalKg), Kg(ScaleKg), DifferenceKg, BandLevel, bands,
                 [.. Products.Select(product => new WeighingDifferenceProductResult(product.ProductId, Kg(product.NoteKg),
                     Kg(product.ScaleKg), product.DifferenceKg, Kg(product.RemainingPhysicalKg),
-                    Kg(product.PhysicallyCoveredKg), Kg(product.ExcessKg), product.TargetLineNo))],
+                    Kg(product.PhysicallyCoveredKg), Kg(product.ExcessKg), product.TargetLineNo,
+                    product.EnteredKg))],
                 Kg(TotalExcessKg), ApprovalRatePercent, Decision);
             return WeighingDifferenceRecord.Restore(CompanyId, RecordId, DispatchNoteId, InstructionId, evaluation, EnteredBy,
                 EnteredByComplete, Status, Version, RecordedBy, RecordedAtUtc, ApprovedBy, ApprovedAtUtc, KilogramAllocation);

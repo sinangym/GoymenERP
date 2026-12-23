@@ -1940,6 +1940,12 @@ namespace GoymenERP.Modules.Logistics.Infrastructure.Persistence.Migrations
                         .HasPrecision(18, 3)
                         .HasColumnType("decimal(18,3)");
 
+                    b.Property<decimal>("EnteredKg")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)")
+                        .HasDefaultValue(0m);
+
                     b.Property<decimal>("ExcessKg")
                         .HasPrecision(18, 3)
                         .HasColumnType("decimal(18,3)");
@@ -1976,7 +1982,7 @@ namespace GoymenERP.Modules.Logistics.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("CK_WeighingDifferenceProducts_Identity", "[RecordId] <> '00000000-0000-0000-0000-000000000000' AND [ProductId] <> '00000000-0000-0000-0000-000000000000' AND [Ordinal] >= 1 AND [Ordinal] <= 200");
 
-                            t.HasCheckConstraint("CK_WeighingDifferenceProducts_Quantities", "[NoteKg] > 0 AND [ScaleKg] >= 0 AND [RemainingPhysicalKg] >= 0 AND [PhysicallyCoveredKg] >= 0 AND [ExcessKg] >= 0 AND [DifferenceKg] = [ScaleKg] - [NoteKg] AND [PhysicallyCoveredKg] <= [RemainingPhysicalKg] AND [PhysicallyCoveredKg] + [ExcessKg] = CASE WHEN [DifferenceKg] > 0 THEN [DifferenceKg] ELSE 0 END");
+                            t.HasCheckConstraint("CK_WeighingDifferenceProducts_Quantities", "[NoteKg] > 0 AND [ScaleKg] >= 0 AND [RemainingPhysicalKg] >= 0 AND [PhysicallyCoveredKg] >= 0 AND [ExcessKg] >= 0 AND [DifferenceKg] = [ScaleKg] - [NoteKg] AND [PhysicallyCoveredKg] <= [RemainingPhysicalKg] AND [EnteredKg] >= 0 AND [EnteredKg] <= [NoteKg] AND [PhysicallyCoveredKg] + [ExcessKg] = CASE WHEN [DifferenceKg] > 0 THEN [DifferenceKg] ELSE 0 END + [EnteredKg]");
 
                             t.HasCheckConstraint("CK_WeighingDifferenceProducts_Target", "([ExcessKg] = 0 AND [TargetLineNo] IS NULL) OR ([ExcessKg] > 0 AND [TargetLineNo] >= 1)");
                         });

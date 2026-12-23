@@ -283,6 +283,8 @@ export const PROBLEM_CODE_TEXT: Record<LogisticsProblemCode, string> = {
   [LOGISTICS_PROBLEM_CODE.sameKeyPayloadMismatch]:
     'Bu işlem daha önce farklı içerikle gönderilmiş; bu gönderim uygulanmadı.',
   [LOGISTICS_PROBLEM_CODE.concurrentChange]: 'Aynı anda başka bir kayıt öne geçti; aynı gönderimi tekrar deneyin.',
+  [LOGISTICS_PROBLEM_CODE.physicalStockInsufficient]:
+    'Tartılan miktar bu bağdaki stoktan fazla ve fazlası bu bağa eklenemiyor. Bağ birden çok yerde, sahipte ya da blokede ise sevki bağ bazında ayırın veya depoya kontrol ettirin.',
   [LOGISTICS_PROBLEM_CODE.unsupportedUnit]:
     'Bu birim bu şirkette iş tarihinde onaylı bir kilogram profili değil ya da miktar ondalığı profili aşıyor.',
   [LOGISTICS_PROBLEM_CODE.serviceUnavailable]: 'Sunucu şu anda yanıt veremiyor; işlem uygulanmış olabilir.',

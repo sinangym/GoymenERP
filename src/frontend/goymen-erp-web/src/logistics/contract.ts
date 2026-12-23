@@ -439,6 +439,8 @@ export const LOGISTICS_PROBLEM_CODE = {
   planExcessApprovalRequired: 'logistics_plan_excess_approval_required',
   sameKeyPayloadMismatch: 'same_key_payload_mismatch',
   concurrentChange: 'concurrent_change',
+  /** Inventory owner code on a definite shipment: the label does not hold the weighed kilograms. */
+  physicalStockInsufficient: 'inventory_physical_stock_insufficient',
   unsupportedUnit: 'unsupported_unit',
   serviceUnavailable: 'service_unavailable',
 } as const

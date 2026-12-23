@@ -140,14 +140,18 @@ public sealed record LogisticsWeighingToleranceV1(decimal WarnPercent, decimal A
 
 public interface ILogisticsWeighingTolerancePortV1
 {
-    Task<LogisticsWeighingToleranceV1?> FindAsync(Guid companyId, DateOnly effectiveOn, CancellationToken cancellationToken = default);
+    Task<LogisticsWeighingToleranceV1?> ReadToleranceAsync(Guid companyId, DateOnly effectiveOn, CancellationToken cancellationToken = default);
 }
 
 public sealed record LogisticsShipmentStockRequestV1(
     Guid CompanyId, Guid ShipmentId, Guid LoadingInstructionId, Guid LoadingInstructionLineId,
     Guid AllocationId, string ExpectedAllocationVersion, Guid LabelId, string ExpectedLabelVersion,
     Guid MovementId, string QuantityKg, DateTimeOffset OccurredAtUtc, int? PieceCount = null, string? WeighingExcessKg = null,
-    string? WeighingDifferenceLimit = null);
+    // SAT-D529 / SAT-D530: a real weighing may enter the kilograms the label does not hold; the invoice rate is not Stock's business.
+    bool RecordWeighingDifference = false,
+    // SAT-D542: who entered or changed this shipment's kilograms (never the shipper, who travels in the envelope); they
+    // cannot approve its shortfall. Null = someone is unknown, so nobody is assumed innocent.
+    IReadOnlyList<string>? WeightEnteredBy = null);
 
 public sealed record LogisticsShipmentStockResultV1(
     Guid CompanyId, Guid ShipmentId, Guid AllocationId, Guid LabelId, Guid MovementId, Guid OutboxMessageId,
@@ -219,14 +223,3 @@ public static class LogisticsRealizationJson
     }
 }
 
-/// <summary>
-/// SAT-D344: Settings publishes the weighing-difference approval rate as a PERCENT ("0.5" is 0.5%); Inventory's definite shipment
-/// takes it as a RATIO ("0.005"). This is the only place the two meet. Null (unreadable or out of range) sends nothing, so
-/// Inventory keeps refusing as before.
-/// </summary>
-public static class LogisticsWeighingDifferenceLimit
-{
-    public static string? RatioText(decimal? ratePercent) => ratePercent is { } percent && percent > 0m && percent <= 100m
-        ? (percent / 100m).ToString("0.########", System.Globalization.CultureInfo.InvariantCulture)
-        : null;
-}

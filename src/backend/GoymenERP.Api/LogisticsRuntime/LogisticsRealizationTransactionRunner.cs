@@ -325,7 +325,7 @@ internal sealed class LogisticsRealizationTransactionRunner(
                         request.OccurredAtUtc,
                         // AK-4 (KLN-D119): a piece line's shipment names the pieces leaving the label.
                         request.PieceCount,
-                        request.WeighingDifferenceLimit is not null,
+                        request.RecordWeighingDifference,
                         request.WeighingExcessKg,
                         shortfallPercent.Value),
                     new InventoryCommandMetadata(
