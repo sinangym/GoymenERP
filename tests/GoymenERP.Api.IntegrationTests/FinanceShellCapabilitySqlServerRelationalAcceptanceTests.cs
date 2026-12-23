@@ -30,7 +30,7 @@ namespace GoymenERP.Api.IntegrationTests;
 /// what the shell did not offer: a screen that is not published is a screen whose reads are refused too.
 /// </para>
 /// </summary>
-public sealed class FinanceShellCapabilitySqlServerRelationalAcceptanceTests
+public sealed partial class FinanceShellCapabilitySqlServerRelationalAcceptanceTests
 {
     private static readonly Guid CompanyA = TestCompanyIds.CompanyA;
     private static readonly Guid CompanyB = TestCompanyIds.CompanyB;

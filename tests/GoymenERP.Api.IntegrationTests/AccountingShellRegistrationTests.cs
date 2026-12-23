@@ -64,6 +64,7 @@ public sealed class AccountingShellRegistrationTests
         // The twelve native WP8 purpose routes are published alongside the original owner routes;
         // classification is declared but remains staged under its own narrow, ungranted permission.
         Assert.Equal(43, accounting.Length);
+        // IP-27 (Accounting 1.24) adds the ten stock cost routes to the published set.
         // Keep the exact published set: registration is not a grant, and staged declarations
         // must not become available merely because a new native purpose route was added.
         string[] published =
@@ -71,11 +72,19 @@ public sealed class AccountingShellRegistrationTests
             "accounting.approved-source-catalog.work-decision",
             "accounting.inventory-cost-cancellation.work-decision",
             "accounting.invoice-line-cogs-correction.work-decision",
+            "accounting.invoice-line-cogs.approve",
+            "accounting.invoice-line-cogs.prepare",
             "accounting.invoiced-shipment-cost.work-decision",
+            "accounting.invoiced-shipment-costs.approve",
+            "accounting.invoiced-shipment-costs.prepare",
+            "accounting.invoiced-shipment-costs.reverse",
+            "accounting.invoiced-shipment-costs.reverse-approve",
             "accounting.journal-reversal.work-decision",
             "accounting.journals.detail",
             "accounting.journals.list",
             "accounting.manufacturing-cost-difference.work-decision",
+            "accounting.manufacturing-cost-differences.approve",
+            "accounting.manufacturing-cost-differences.prepare",
             "accounting.normal-journal-draft.work-decision",
             "accounting.normal-journal-drafts.approve",
             "accounting.normal-journal-drafts.create",
@@ -90,6 +99,8 @@ public sealed class AccountingShellRegistrationTests
             "accounting.posting-mapping.work-decision",
             "accounting.posting-queues",
             "accounting.purchase-cost-difference.work-decision",
+            "accounting.purchase-cost-differences.approve",
+            "accounting.purchase-cost-differences.prepare",
             "accounting.source-voucher.work-decision",
             "accounting.trial-balance",
         ];
