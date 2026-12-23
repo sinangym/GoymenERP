@@ -385,6 +385,16 @@ public sealed class InventoryManufacturingCostGenerationParticipant : IInventory
                 AggregateVersion = row.Version, Sequence = row.Version,
                 PayloadJson = JsonSerializer.Serialize(InventoryManufacturingConsumedCostLineageEvidenceV1.ForOutbox(result, json), Json), OccurredAtUtc = occurredAt,
                 CorrelationId = metadata.CorrelationId, CausationId = metadata.CausationId, RecordedAtUtc = clock.GetUtcNow() });
+        if (result.State == InventoryManufacturingCostGenerationStateV1.Recognized)
+        {
+            var labels = result.Outputs.Select(output => output.LabelId).ToArray();
+            var products = await db.Labels.Where(label => labels.Contains(label.Id)).Select(label => label.ProductId).Distinct().ToArrayAsync(token);
+            foreach (var completion in await InventoryStore.CompleteWaitingShipmentsAsync(db, company, clock, products,
+                new(metadata.ActorId, metadata.CorrelationId, metadata.CausationId, occurredAt), token))
+                audit.Enqueue(InventoryStore.CompletionAudit(completion, AuditActorTypes.User, metadata.ActorId, metadata.PermissionCode,
+                    metadata.RoleCodes, metadata.SourceChannel, metadata.ClientIpAddress, metadata.UserAgent, metadata.CausationId,
+                    metadata.IdempotencyKey));
+        }
         try { await db.SaveChangesAsync(token); await auditWriter.WritePendingAsync(transaction, token); }
         catch (DbUpdateConcurrencyException) { throw Error(409, "inventory_manufacturing_cost_version_conflict"); }
     }

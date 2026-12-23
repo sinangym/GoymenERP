@@ -44,6 +44,20 @@ public sealed class InventoryWaitingShipmentCostTests
             Assert.Single(migration.UpOperations.OfType<CreateTableOperation>().Single().CheckConstraints).Sql);
     }
 
+    [Fact]
+    public void The_completion_migration_only_adds_its_table_and_its_Down_refuses_first()
+    {
+        var migration = new AddShipmentCostCompletions();
+
+        var table = Assert.Single(migration.UpOperations.OfType<CreateTableOperation>());
+        Assert.Equal("ShipmentCostCompletions", table.Name);
+        Assert.Equal(["CompanyId", "MovementId"], table.PrimaryKey!.Columns);
+        Assert.Equal(InventoryDbContext.ShipmentCostCompletionCheck, Assert.Single(table.CheckConstraints).Sql);
+        Assert.Empty(migration.UpOperations.OfType<SqlOperation>());
+        Assert.Contains("THROW 52678", Assert.IsType<SqlOperation>(migration.DownOperations[0]).Sql, StringComparison.Ordinal);
+        Assert.Single(migration.DownOperations.OfType<SqlOperation>());
+    }
+
     private static async Task<(int Status, string? Code)> RefusalAsync(Authority authority, bool signedIn = true,
         bool companyResolved = true, Guid? after = null)
     {

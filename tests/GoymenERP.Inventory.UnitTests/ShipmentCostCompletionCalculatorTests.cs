@@ -22,6 +22,28 @@ public sealed class ShipmentCostCompletionCalculatorTests
         // The 10 kg left behind now stand at 300 TL, as they would (to the kuruş of the average) had nothing waited.
         Assert.Equal((10m, 30m), (Value(completed.Applied!.Position.QuantityKg), completed.Applied.Position.AverageCostPerKg));
         Assert.Equal(0, completed.Applied.UnabsorbedDifference.Sign);
+        // Nothing of this shipment is in the cost of sales yet: 360,000 from the pool, 1,202 entered, 600 more from the pool.
+        Assert.Equal(361_802m, Value(completed.CostOfSalesAdjustment));
+    }
+
+    /// <summary>
+    /// SAT-D534 worked example: 100 kg at 30 TL and 100 kg without a cost are in stock and the second leaves. Its invoice says 40 TL and
+    /// itself charges 4,000 TL to the cost of sales; the average of the day of the sale is 35 TL, so the shipment costs 3,500 TL.
+    /// </summary>
+    [Theory]
+    [InlineData(100, -500, 35)]
+    [InlineData(0, 0, 30)]
+    public void What_the_late_invoice_already_charged_is_not_charged_again(int leftKg, int adjustment, int average)
+    {
+        var basis = new ShipmentCostBasis(200m, ExactCostRatio.Of(100m), ExactCostRatio.Of(3_000m),
+            [new ShipmentCostBasisPart(FirstUnpriced, 1, ExactCostRatio.Of(100m))]);
+
+        var completed = ShipmentCostCompletionCalculator.Calculate(basis, Known((FirstUnpriced, 40m)), 100m, 0m, ExactCostRatio.Of(0m),
+            ExactCostRatio.Of(4_000m), Pool(leftKg, 30m), shipmentCancelled: false);
+
+        Assert.Equal((35m, 3_500m, 500m), (completed.UnitCost, Value(completed.ShipmentValue), Value(completed.PoolDifference)));
+        // Without stock left to carry the 500 TL they stay in the cost of sales, as SAT-D413 says for a late invoice.
+        Assert.Equal((adjustment, average), (Value(completed.CostOfSalesAdjustment), completed.Applied!.Position.AverageCostPerKg));
     }
 
     [Fact]
@@ -78,7 +100,7 @@ public sealed class ShipmentCostCompletionCalculatorTests
     public void A_shipment_without_a_weighing_difference_follows_the_same_average()
     {
         var completed = ShipmentCostCompletionCalculator.Calculate(Basis((FirstUnpriced, 10m)), Known((FirstUnpriced, 90m)), 12_000m, 0m,
-            ExactCostRatio.Of(360_000m), Pool(10m, 90m), shipmentCancelled: false);
+            ExactCostRatio.Of(360_000m), ExactCostRatio.Of(0m), Pool(10m, 90m), shipmentCancelled: false);
 
         Assert.Equal((30.05m, 360_600m, 0, -600m), (completed.UnitCost, Value(completed.ShipmentValue),
             completed.WeighingEntryValue!.Sign, Value(completed.PoolDifference)));
@@ -96,7 +118,7 @@ public sealed class ShipmentCostCompletionCalculatorTests
 
     private static ShipmentCostCompletion Calculate(ShipmentCostBasis basis,
         IReadOnlyDictionary<(Guid, int), ExactCostRatio> costs, ExactAverageCostPool pool, bool cancelled = false) =>
-        ShipmentCostCompletionCalculator.Calculate(basis, costs, 12_040m, 40m, ExactCostRatio.Of(360_000m), pool, cancelled);
+        ShipmentCostCompletionCalculator.Calculate(basis, costs, 12_040m, 40m, ExactCostRatio.Of(360_000m), ExactCostRatio.Of(0m), pool, cancelled);
 
     private static ShipmentCostBasis Basis(params (Guid Movement, decimal Kg)[] unpriced) => new(12_000m + unpriced.Sum(part => part.Kg),
         ExactCostRatio.Of(12_000m), ExactCostRatio.Of(360_000m),

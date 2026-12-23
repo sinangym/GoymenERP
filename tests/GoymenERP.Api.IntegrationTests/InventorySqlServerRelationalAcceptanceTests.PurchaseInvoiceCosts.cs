@@ -169,10 +169,11 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         Assert.False(await verify.PurchaseInvoiceReceiptCostEffects.AnyAsync());
     }
 
-    private static async Task<InventoryGoodsReceiptRequestV1> SeedInvoiceCostReceipt(Run run, decimal? tl)
+    private static async Task<InventoryGoodsReceiptRequestV1> SeedInvoiceCostReceipt(Run run, decimal? tl, bool documentsComplete = false)
     {
         var seed = await SeedGoodsReceiptPurchaseOrderAsync(run);
         var receipt = Receipt(seed, Guid.NewGuid(), "4", await run.LocationOfAsync(CompanyA)) with { InitialBlock = BlockState.Free };
+        if (documentsComplete) receipt = receipt with { RequiredDocuments = [] };
         var receiptKey = $"SENTETIK-cost-receipt-{receipt.AcceptanceId:N}";
         await using var connection = new SqlConnection(run.Factory.DatabaseConnectionString); await connection.OpenAsync();
         await using var transaction = (DbTransaction)await connection.BeginTransactionAsync();

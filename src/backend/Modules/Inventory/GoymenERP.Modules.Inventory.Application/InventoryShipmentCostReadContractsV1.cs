@@ -26,13 +26,22 @@ public sealed record InventoryShipmentCostReadV1(InventoryShipmentCostReadOutcom
 /// <summary>
 /// The cost a shipment got after it had left without one. The line's original stamp stays Unavailable and
 /// <c>SourceVersion</c> keeps describing that original evidence, so a consumer reads this value separately.
-/// Always null today: nothing completes a waiting shipment until the owner decides how.
+/// Null while it waits (SAT-D534: at the average of the day of the sale, once every part of that stock has its cost).
 /// </summary>
 /// <param name="CompletionId">Stable; one shipment has one completion, shared with its weighing difference.</param>
 /// <param name="UnitCostTl">Null when the exact ratio is no decimal.</param>
 /// <param name="AverageAsOf">The moment whose stock gives the average: the shipment's.</param>
+/// <param name="ShipmentValueTl">The whole shipment at that average, a weighing difference included. To show and reconcile, not to post.</param>
+/// <param name="WeighingEntryValueTl">The weighing difference's part of it; 0 when there was none.</param>
+/// <param name="CostOfSalesAdjustmentTl">
+/// The only amount to post to the cost of sales, signed; the opposite sign goes to stock. The late invoice or production cost has
+/// already announced its own share of this shipment, so posting <paramref name="ShipmentValueTl"/> would count that share twice.
+/// </param>
+/// <param name="CompletedBy">The user whose command brought the missing cost.</param>
 public sealed record InventoryShipmentCostLateCompletionV1(Guid CompletionId, long Version, decimal? UnitCostTl,
-    InventoryExactCostRatioV1 UnitCostRatio, DateTimeOffset AverageAsOf, DateTimeOffset CompletedAtUtc);
+    InventoryExactCostRatioV1 UnitCostRatio, DateTimeOffset AverageAsOf, DateTimeOffset CompletedAtUtc,
+    InventoryExactCostRatioV1 ShipmentValueTl, InventoryExactCostRatioV1 WeighingEntryValueTl,
+    InventoryExactCostRatioV1 CostOfSalesAdjustmentTl, string CompletedBy);
 
 /// <summary>The consumer proves its real Logistics shipment/movement linkage and its own fresh authority.</summary>
 public interface IInventoryShipmentCostReadPortV1

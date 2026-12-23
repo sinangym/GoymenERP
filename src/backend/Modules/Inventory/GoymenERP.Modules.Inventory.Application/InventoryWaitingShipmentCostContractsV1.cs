@@ -48,6 +48,8 @@ public static class InventoryWaitingShipmentCostReasonsV1
     public const string CostSourceUnreadable = "cost_source_unreadable";
     /// <summary>The shipment is older than the record of the stock it left.</summary>
     public const string StockNotRecorded = "stock_not_recorded";
+    /// <summary>The customer brought goods of this shipment back before its cost was known.</summary>
+    public const string ReturnedBeforeCost = "returned_before_cost";
 }
 
 public static class InventoryWaitingShipmentCostCodesV1

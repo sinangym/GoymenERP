@@ -195,6 +195,10 @@ public sealed partial class InventoryPurchaseInvoiceCostStoreV1(InventoryDbConte
                     OccurredAtUtc = envelope.OccurredAtUtc, RecordedAtUtc = clock.GetUtcNow(), CorrelationId = envelope.CorrelationId,
                     CausationId = envelope.EventId.ToString("D") });
             RequireCompany(companyId);
+            var completions = await InventoryStore.CompleteWaitingShipmentsAsync(db, company, clock,
+                source.Receipts.Select(share => share.ProductId).Distinct().ToArray(),
+                new(source.FinalizedBy, envelope.CorrelationId, envelope.EventId.ToString("D"), envelope.OccurredAtUtc), cancellationToken);
+            RequireCompany(companyId);
             await db.SaveChangesAsync(cancellationToken);
             RequireCompany(companyId);
             // Enqueue only after the Inventory save: the Audit owner writes this batch in the same transaction.
@@ -204,6 +208,9 @@ public sealed partial class InventoryPurchaseInvoiceCostStoreV1(InventoryDbConte
                 AuditActorTypes.System, actor, actor, [], "{}", resultJson, "Kesinleşmiş alış faturasının kanıtlı maliyet farkı.",
                 null, AuditAiInvolvement.None, null, SourceChannels.System, null, null, envelope.CorrelationId,
                 envelope.EventId.ToString("D"), envelope.EventId.ToString("D")));
+            foreach (var completion in completions)
+                audit.Enqueue(InventoryStore.CompletionAudit(completion, AuditActorTypes.System, actor, actor, [], SourceChannels.System,
+                    null, null, envelope.EventId.ToString("D"), envelope.EventId.ToString("D")));
             RequireCompany(companyId);
             await auditWriter.WritePendingAsync(transaction.GetDbTransaction(), cancellationToken);
             RequireCompany(companyId);

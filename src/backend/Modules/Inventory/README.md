@@ -1081,19 +1081,28 @@ kilograms zero together or positive together.
 - **Shipments without a cost:** a shipment that leaves while its Turkish-lira cost is unavailable writes `inventory.ShipmentCostBases`
   in the same save: the priced stock with its value, every entry still without a cost with its kilograms at the location, and the
   purchase invoices already counted. It cannot be rebuilt later and never changes. `GET /api/v1/inventory/shipment-costs/waiting`
-  (`inventory.average-cost.read`) lists them until the shipment is cancelled; what no later cost can complete is
-  `ManualValuation` with its reason. `ShipmentCostCompletionCalculator` holds the completion rule; nothing calls it: how a waiting
-  shipment is completed is open with the owner.
+  (`inventory.average-cost.read`) lists them until the shipment is cancelled or completed; what no later cost can complete is
+  `ManualValuation` with its reason.
+- **Late cost of a shipment (SAT-D534):** the purchase invoice or production cost that brings the last missing cost completes the
+  waiting shipment in its own transaction (`InventoryStore.CompleteWaitingShipmentsAsync`, `inventory.ShipmentCostCompletions`): the
+  shipment takes the average of the stock it left, the difference joins today's average (SAT-D385/D413) and
+  `inventory.shipment-cost.completed.v1` is written. Accounting posts only `CostOfSalesAdjustmentTl`; the late cost has already
+  announced its own share. A shipment whose goods came back before its cost was known is listed for manual valuation. Goods that
+  come back later enter at the completed cost. In the cost lineage a shipment's source kilograms are what its
+  label gave, without the kilograms that entered as a weighing difference: those were never bought or produced. Known limits: Turkish
+  lira only; an excess shipment that came back with more than its label ever held cannot take a first invoice cost; a part priced by an approved opening cost keeps
+  waiting; a production cost reversed afterwards does not change a completion.
 - **One owner per production order (URT-D122):** a plan whose rolls have different owners is not allocated, and an input issue of a
   roll of another owner than a roll the order still holds is refused; both answer 409 `inventory_manufacturing_allocation_owner_mismatch`
   and write nothing. A roll that went back whole no longer counts. Orders that already mix owners keep their outputs and returns.
 - **Delivered events:** `InventoryOutboxContractV1.Publishes` is the one list `InventoryOutboxEventSource` hands to other modules and
   the host declares; `NotDelivered` names the rest with the reason. A unit test reads every outbox write and fails on a type in
-  neither. `inventory.shipment-cost.completed.v1` is declared and not written yet.
+  neither.
 - **Label codes:** `IInventoryLabelCodeRegisterReadPortV1` answers which codes a company already holds, compared as the unique index
   compares them, so Purchasing and Manufacturing can ask before they propose one (KLN-D41, URT-D62). The host adapter still has to
   be registered.
 - **Migration** `20261223013839_AddShipmentCostBases` adds the table. `Down` refuses with 52664 while a row exists (forward fix).
+  `20261223085221_AddShipmentCostCompletions` adds `ShipmentCostCompletions`; its `Down` refuses with 52678 while a row exists.
 
 ### AG-020 — pieces of a new label (KIM-D66, KIM-D128)
 

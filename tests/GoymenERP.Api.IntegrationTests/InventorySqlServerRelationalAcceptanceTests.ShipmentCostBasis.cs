@@ -39,7 +39,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             // What is stored is enough for the later completion: the 10 kg at 90 TL give the shipment 30.05 TL.
             var completed = ShipmentCostCompletionCalculator.Calculate(basis,
                 new Dictionary<(Guid, int), ExactCostRatio> { [(part.SourceMovementId, part.SourceLineNumber)] = ExactCostRatio.Of(90m) },
-                12_040m, row.WeighingEntryKg, ExactCostRatio.Of(360_000m), new(ExactCostRatio.Of(10m), 90m), shipmentCancelled: false);
+                12_040m, row.WeighingEntryKg, ExactCostRatio.Of(360_000m), ExactCostRatio.Of(0m), new(ExactCostRatio.Of(10m), 90m), shipmentCancelled: false);
             Assert.Equal((30.05m, -600m), (completed.UnitCost, Exact(completed.PoolDifference!)));
 
             var item = Assert.Single((await WaitingCostsAsync(reads, CompanyA))!.Items);

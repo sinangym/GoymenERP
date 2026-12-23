@@ -133,15 +133,23 @@ public sealed partial class InventoryStore
                 {
                     var original = await dbContext.MovementCostStamps.AsNoTracking().SingleOrDefaultAsync(row =>
                         row.MovementId == movement.Source.Id && row.LineNumber == 1 && row.CurrencyId == currency, token);
-                    if (original is not { Status: (int)InventoryMovementCostStampStatusV1.Known })
+                    if (original is not { Status: (int)InventoryMovementCostStampStatusV1.Known }
+                        && await CompletedCostAsync(movement.Source.Id, currency, token) is { } entryCompletion)
+                    {
+                        unit = entryCompletion.UnitCostPerKg; sourceVersion = 1;
+                    }
+                    else if (original is not { Status: (int)InventoryMovementCostStampStatusV1.Known })
                     {
                         stamp.Reason = WeighingAverageUnreadable;
                         dbContext.MovementCostStamps.Add(stamp);
                         continue;
                     }
 
-                    unit = original.UnitCostPerKg; exactUnit = StampUnit(original); sourceVersion = original.LedgerVersion;
-                    CopyCurrency(stamp, original);
+                    else
+                    {
+                        unit = original.UnitCostPerKg; exactUnit = StampUnit(original); sourceVersion = original.LedgerVersion;
+                        CopyCurrency(stamp, original);
+                    }
                 }
                 else if (movement.Kind is StockMovementKind.TransferAccept or StockMovementKind.TransferDispatchCancellation
                     or StockMovementKind.TransferReceiptShortage or StockMovementKind.TransferTransitLoss)
@@ -173,6 +181,14 @@ public sealed partial class InventoryStore
                         unit = original.UnitCostPerKg; sourceVersion = original.LedgerVersion;
                         exactUnit = StampUnit(original);
                         knownZeroReceipt = exactUnit.Sign == 0;
+                        CopyCurrency(stamp, original);
+                    }
+                    // SAT-D534: goods of a completed shipment come back at its completed cost while their own entry still has one.
+                    else if (original is not null && !(pool.UnpricedShares.GetValueOrDefault(position.LabelId)?.Sign > 0)
+                        && await CompletedCostAsync(issue, currency, token) is { } completion)
+                    {
+                        unit = completion.UnitCostPerKg; sourceVersion = 1;
+                        knownZeroReceipt = unit == 0m;
                         CopyCurrency(stamp, original);
                     }
                     else if (original is not null) await RestorePartialSourceAsync(original);
@@ -379,7 +395,8 @@ public sealed partial class InventoryStore
                 && row.CurrencyId == currency)
             ?? await dbContext.MovementCostStamps.AsNoTracking().SingleOrDefaultAsync(row => row.MovementId == entry.EntryMovementId
                 && row.LineNumber == 1 && row.CurrencyId == currency, token);
-        return stamp is { Status: (int)InventoryMovementCostStampStatusV1.Known } ? 0m : entry.Kg;
+        return stamp is { Status: (int)InventoryMovementCostStampStatusV1.Known }
+            || await CompletedCostAsync(entry.EntryMovementId, currency, token) is not null ? 0m : entry.Kg;
     }
 
     private MovementCostStampRow NewStamp(Guid movement, int line, Guid currency, InventoryIssueCostCurrencyV1 proof,
