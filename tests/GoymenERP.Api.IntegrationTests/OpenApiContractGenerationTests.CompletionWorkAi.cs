@@ -370,6 +370,7 @@ public sealed partial class OpenApiContractGenerationTests
             ["SetWorkAssistantMemoryUserClosureV1:409"] = ["work_assistant_memory_user_closure_unchanged", "version_conflict", "same_key_payload_mismatch", "concurrent_change"],
             ["SetWorkAssistantMemoryUserClosureV1:422"] = ["validation_failed"],
             ["DecideWorkApprovalV1:400"] = ["work_decision_invalid"],
+            ["DecideWorkApprovalV1:409"] = ["inventory_stock_count_cost_not_calculated"],
             ["DecideWorkApprovalV1:422"] = ["work_decision_rejected"],
             ["GetWorkDelegationsV1:400"] = ["work_delegation_invalid"],
             ["CreateWorkDelegationV1:400"] = ["work_delegation_invalid", "work_delegation_metadata_invalid"],

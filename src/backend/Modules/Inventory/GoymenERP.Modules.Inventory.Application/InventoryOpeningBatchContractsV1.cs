@@ -62,6 +62,9 @@ public static class InventoryOpeningBatchCodesV1
     /// <summary>KIM-D128: a piece count that is not a positive whole number.</summary>
     public const string PieceCountInvalid = "piece_count_invalid";
 
+    /// <summary>AG-020 (KIM-D66, KIM-D128): the product's family is counted in pieces and the line has no piece count.</summary>
+    public const string PieceCountRequired = "piece_count_required";
+
     /// <summary>YOL-D82: a <c>weightBasis</c> other than Weighed or Theoretical.</summary>
     public const string ValueInvalid = "value_invalid";
 

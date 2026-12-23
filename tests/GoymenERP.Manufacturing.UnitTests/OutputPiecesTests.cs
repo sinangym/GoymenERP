@@ -32,8 +32,8 @@ public sealed class OutputPiecesTests
     {
         var spec = new CutToLengthSpec([new CutToLengthLine(CutLine, 1, 6000m, 3)]);
         var plan = new ProductionPlan(Guid.NewGuid(), Company, WorkCenter, ManufacturingProcess.CutToLength,
-            [new PlannedInput(Roll, Kg(1_000m))], cutToLengthSpec: spec);
-        plan.WithDueDate().Approve(plan.Version, Planner, DateTimeOffset.UnixEpoch);
+            [CutPlanFacts.Input(Company, Roll, 1_000m)], cutToLengthSpec: spec);
+        plan.WithDueDate().Approve(plan.Version, Planner, DateTimeOffset.UnixEpoch, null, CutPlanFacts.Settings());
         var order = ProductionOrder.FromApprovedPlan(Guid.NewGuid(), plan);
         order.Issue(Roll, Kg(1_000m));
         return order;
@@ -56,8 +56,8 @@ public sealed class OutputPiecesTests
         var output = Declare(order, 600m, Pieces(48));
 
         Assert.Equal(48, output.Pieces!.Count.Value);
-        Assert.Equal(12.5m, output.Pieces.Theoretical.KilogramsPerPiece);
-        Assert.Equal(Source, output.Pieces.Theoretical.SourceVersion);
+        Assert.Equal(12.5m, output.Pieces.Theoretical!.KilogramsPerPiece);
+        Assert.Equal(Source, output.Pieces.Theoretical!.SourceVersion);
         Assert.Equal(new PieceCount(48), order.NetPiecesOf(output.OutputId));
         Assert.Equal(Kg(600m), order.NetMassOf(output.OutputId));
     }
@@ -222,6 +222,22 @@ public sealed class OutputPiecesTests
         Assert.Equal(output.Pieces, applied.CorrectedOutput.Pieces);
         Assert.Equal(new PieceCount(0), order.NetPiecesOf(output.OutputId));
         Assert.Equal(new PieceCount(48), order.NetPiecesOf(applied.CorrectedOutput.OutputId));
+    }
+
+    [Fact]
+    public void An_approved_weighing_correction_keeps_the_pieces_of_an_output_without_a_theoretical_figure()
+    {
+        var order = Order();
+        var output = Declare(order, 600m, new OutputPieces(new PieceCount(50), theoretical: null));
+        var correction = WeighingCorrection.Propose(order, order.Version, Guid.NewGuid(), output.OutputId, Kg(580m), Reason,
+            Proposer, OrderSteps.Next());
+
+        var applied = correction.Approve(order, order.Version, Approver, Guid.NewGuid(), Guid.NewGuid(), OrderSteps.Next());
+
+        Assert.Equal(output.Pieces, applied.CorrectedOutput.Pieces);
+        Assert.Equal(new PieceCount(50), order.NetPiecesOf(applied.CorrectedOutput.OutputId));
+        Assert.Equal(11.6m, OutputPieceDeviationCalculatorV1.RealKilogramsPerPiece(Kg(580m), new PieceCount(50)));
+        Assert.Null(OutputPieceDeviationCalculatorV1.RealKilogramsPerPiece(Kg(0m), new PieceCount(0)));
     }
 
     [Fact]

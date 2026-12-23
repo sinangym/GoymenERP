@@ -29,6 +29,36 @@ public sealed class InventoryPendingApprovalReadServiceV1Tests
     }
 
     [Fact]
+    public async Task A_piece_scrap_keeps_its_own_unit_and_a_row_with_both_or_no_figures_fails_closed()
+    {
+        var pieces = Scrap() with
+        {
+            BookKg = null, ScrapKg = null, RemainingKg = null,
+            BaseQuantity = new(Guid.NewGuid(), Guid.NewGuid(), "1", 0, "3", "1", "2"),
+        };
+        var world = new World();
+        // The list is ordered by time, then id: a fixed lower id keeps the other request first.
+        world.Reader.Scraps = [Scrap() with { ScrapId = Guid.Parse("10000000-0000-0000-0000-000000000002") }, pieces];
+        world.Reader.Scrap = pieces;
+
+        Assert.Equal(pieces, (await world.Scraps.ListAsync(world.Context(), null, default)).Resource!.Items[1]);
+        Assert.Equal(pieces, (await world.Scraps.GetAsync(world.Context(), ScrapId, default)).Resource!.Item);
+
+        foreach (var broken in new[]
+                 {
+                     pieces with { ScrapKg = "1" },
+                     pieces with { BaseQuantity = null },
+                     pieces with { BaseQuantity = pieces.BaseQuantity! with { UnitId = Guid.Empty } },
+                     Scrap() with { RemainingKg = null },
+                 })
+        {
+            world.Reader.Scraps = [broken];
+            Assert.Equal(InventoryPendingApprovalReadOutcomeV1.Unavailable,
+                (await world.Scraps.ListAsync(world.Context(), null, default)).Outcome);
+        }
+    }
+
+    [Fact]
     public async Task Missing_approve_permission_is_denied_before_the_owner_read()
     {
         var world = new World();

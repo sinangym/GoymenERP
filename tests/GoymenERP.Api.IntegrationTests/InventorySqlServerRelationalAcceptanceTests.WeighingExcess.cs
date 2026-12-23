@@ -124,7 +124,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
     {
         public InventoryDefiniteShipmentRequestV1 Request(string kg, string? excess) => new(CompanyA, Guid.NewGuid(), Guid.NewGuid(),
             Guid.NewGuid(), AllocationId, "1", LabelId, LabelVersion.ToString(CultureInfo.InvariantCulture), Guid.NewGuid(), kg,
-            At.AddHours(2), null, excess);
+            At.AddHours(2), WeighingExcessKg: excess);
     }
 
     private static async Task<ReservedStock> SeedReservedAsync(Run run, decimal labelKg, string reservedKg)

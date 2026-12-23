@@ -331,6 +331,24 @@ public sealed class InventoryStockCountTests
         await Refused(world.Service().DecideAsync(CountId, DecideRequest(), Transport(world.User.UserId!)), answered, code);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task The_labels_without_a_cost_are_named_only_to_an_approver_who_may_read_labels(bool readsLabels)
+    {
+        var world = new World();
+        world.Authority.GrantedPermissions = readsLabels
+            ? [InventoryPermissionManifestV1.StockCountApprove, ErpPermissions.InventoryLabelsRead]
+            : [InventoryPermissionManifestV1.StockCountApprove];
+        world.Writer.Failure = new(409, InventoryStockCountCodesV1.CostNotCalculated) { UnpricedLabels = new(["SENTETIK-B"], 1) };
+
+        var refusal = await Assert.ThrowsAsync<InventoryStockCountException>(() =>
+            world.Service().DecideAsync(CountId, DecideRequest(), Transport(world.User.UserId!)));
+
+        Assert.Equal((409, InventoryStockCountCodesV1.CostNotCalculated), (refusal.Status, refusal.Code));
+        Assert.Equal(readsLabels ? "SENTETIK-B" : null, refusal.UnpricedLabels?.Codes.Single());
+    }
+
     [Fact]
     public async Task The_read_is_fenced_by_label_and_balance_reads_before_and_after_the_owner_read()
     {
@@ -455,7 +473,7 @@ public sealed class InventoryStockCountTests
         Assert.Contains("[BookKg] >= 0", InventoryDbContext.StockCountStateCheck, StringComparison.Ordinal);
 
         var movements = model.FindEntityType(typeof(MovementRow))!;
-        Assert.Equal("[Kind] BETWEEN 1 AND 17",
+        Assert.Equal("[Kind] BETWEEN 1 AND 20",
             movements.GetCheckConstraints().Single(check => check.Name == "CK_Movements_Kind").Sql);
         Assert.Equal(6, (int)StockMovementKind.CountAdjustment);
     }

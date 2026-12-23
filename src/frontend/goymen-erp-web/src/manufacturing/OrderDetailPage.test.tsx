@@ -9,8 +9,10 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { INVENTORY_STOCK_POSITIONS_CAPABILITY } from '../inventory/capabilities'
 import type { InventoryLabelIdentity } from '../inventory/labelDetailContract'
+import { PARTY_KIND, PARTY_ROLE_FLAG } from '../cari/contract'
 import { MANUFACTURING_CAPABILITY } from './capabilities'
 import { OUTPUT_PIECE_TEXT } from './outputPieceText'
+import { ROLL_OWNER_TEXT } from './rollOwnerText'
 import {
   CLOSER_CAPABILITIES,
   COMPANY_A,
@@ -19,6 +21,7 @@ import {
   READER_CAPABILITIES,
   RECORDER_CAPABILITIES,
   ROLL_1,
+  ROLL_2,
   SHORTFALL_LOCATION,
   installFetch,
   json,
@@ -41,6 +44,7 @@ const LOT = 'e0000000-0000-4000-8000-000000000011'
 const LOCATION = 'e0000000-0000-4000-8000-000000000012'
 const ISSUE_LINE = 'e0000000-0000-4000-8000-000000000015'
 const ISSUE_MOVEMENT = 'e0000000-0000-4000-8000-000000000016'
+const CUSTOMER = 'e0000000-0000-4000-8000-000000000021'
 const INVENTORY_RECORDER_CAPABILITIES = [...RECORDER_CAPABILITIES, INVENTORY_STOCK_POSITIONS_CAPABILITY]
 const EXCEPTION_APPROVER_CAPABILITIES = [
   ...CLOSER_CAPABILITIES,
@@ -142,6 +146,10 @@ function stub(
     /** GDC-BAL/1 reads (BAL slice 2), answered on their own so they never consume an order read. */
     balances?: Array<() => Response>
     labels?: Array<() => Response>
+    /** The second roll's label detail; without it that read is a 404. */
+    secondLabel?: () => Response
+    /** The Cari record of a customer owner; without it that read is a 404. */
+    party?: () => Response
     products?: Array<() => Response | Promise<Response>>
     locations?: Array<() => Response | Promise<Response>>
   } = {},
@@ -190,6 +198,8 @@ function stub(
         labelIndex += 1
         return respond()
       }
+      if (options.secondLabel !== undefined && url.includes(`/inventory/labels/${ROLL_2}/detail`)) return options.secondLabel()
+      if (options.party !== undefined && url.includes(`/counterparties/${CUSTOMER}`)) return options.party()
       if (!url.includes(`/manufacturing/orders/${ORDER}`)) return undefined
       if (url.endsWith('/mass-balance')) {
         const respond = balances[Math.min(balanceIndex, balances.length - 1)]
@@ -1232,7 +1242,7 @@ describe('fact forms', () => {
     await fillFact(user)
     await user.click(screen.getByRole('button', { name: 'Kaydet' }))
 
-    expect(await screen.findByText('Ana ruloda istenen kütle kadar serbest fiziksel stok yok.')).toBeTruthy()
+    expect(await screen.findByText('Ana ruloda istenen kadar serbest stok yok. Kütle yetiyorsa satışa ayrılan adet, geriye kalacak adetten fazladır.')).toBeTruthy()
     expect(screen.queryByText(/fiziksel stok sıfırın altına düşürülemez/)).toBeNull()
   })
 
@@ -1544,7 +1554,7 @@ describe('output piece count (AK-7)', () => {
     expect(posts(recorded)).toHaveLength(0)
   })
 
-  it('warns and blocks the output of a product whose theoretical kg per piece source is missing', async () => {
+  it('takes the pieces of a product without a kg per piece on its card and says the deviation cannot be calculated', async () => {
     const user = userEvent.setup()
     const { recorded } = stub({
       capabilities: INVENTORY_RECORDER_CAPABILITIES,
@@ -1554,12 +1564,17 @@ describe('output piece count (AK-7)', () => {
     renderAt(PATH)
     await screen.findByRole('heading', { name: 'Gerçekleşme kaydı' })
     await fillOutput(user, recorded, '')
-    expect(screen.getByTestId('mfg-output-piece-source-missing').textContent).toBe(OUTPUT_PIECE_TEXT.sourceMissing)
-    expect(screen.queryByLabelText('Adet')).toBeNull()
+    const notice = screen.getByTestId('mfg-output-piece-source-missing')
+    expect(notice.textContent).toBe(OUTPUT_PIECE_TEXT.sourceMissing)
+    expect(notice.getAttribute('role')).toBe('status')
     await user.click(screen.getByRole('button', { name: 'Kaydet' }))
-
-    expect(await screen.findByText(OUTPUT_PIECE_TEXT.sourceMissingSubmit)).toBeTruthy()
+    expect(await screen.findByText(OUTPUT_PIECE_TEXT.pieceCountRequired)).toBeTruthy()
     expect(posts(recorded)).toHaveLength(0)
+
+    await user.type(screen.getByLabelText('Adet'), '50')
+    await user.click(screen.getByRole('button', { name: 'Kaydet' }))
+    await waitFor(() => expect(posts(recorded)).toHaveLength(1))
+    expect(posts(recorded)[0].body).toMatchObject({ pieceCount: 50 })
   })
 
   it('informs, hides the field and lets the server decide when the piece counting could not be read', async () => {
@@ -1615,7 +1630,6 @@ describe('output piece count (AK-7)', () => {
   it.each([
     ['manufacturing_output_pieces_required', 'Bu ürün adetle izleniyor'],
     ['manufacturing_output_pieces_not_applicable', 'adet alanını boş bırakın'],
-    ['manufacturing_output_piece_kg_source_missing', 'teorik kg/adet hesaplanamıyor'],
   ])('tells the server refusal %s in Turkish, never the code', async (code, fragment) => {
     const user = userEvent.setup()
     const { recorded } = stub({
@@ -1643,6 +1657,8 @@ describe('output piece count (AK-7)', () => {
             netKg: '0', realKgPerPiece: null, deviationKgPerPiece: null, deviationPercent: null }),
           pieceView({ outputId: 'e0000000-0000-4000-8000-0000000000a9', realKgPerPiece: '0.39',
             deviationKgPerPiece: '-0.01', deviationPercent: '-2.5' }),
+          pieceView({ outputId: 'e0000000-0000-4000-8000-0000000000aa', theoreticalKgPerPiece: null, realKgPerPiece: '12',
+            deviationKgPerPiece: null, deviationPercent: null }),
         ],
       }))],
     })
@@ -1658,6 +1674,10 @@ describe('output piece count (AK-7)', () => {
     expect(within(empty).getByTestId('no-net-pieces').textContent).toBe('Net adet kalmadı')
     const lighter = within(table).getByRole('row', { name: /0000000000a9/ })
     expect(within(lighter).getByTestId('deviation-percent').textContent).toBe('-2.5')
+    const unsourced = within(table).getByRole('row', { name: /0000000000aa/ })
+    expect(within(unsourced).getByText('12')).toBeTruthy()
+    expect(within(unsourced).getByTestId('deviation-not-calculable').textContent)
+      .toBe('Hesaplanamadı: kartta adet başına kg yok')
   })
 
   it('draws no piece table for an order without a counted output', async () => {
@@ -1672,5 +1692,136 @@ describe('output piece count (AK-7)', () => {
     renderAt(PATH)
     expect(await screen.findByRole('alert')).toBeTruthy()
     expect(screen.queryByTestId('output-pieces')).toBeNull()
+  })
+})
+
+describe('the chosen roll in an order of several owners', () => {
+  const ownRoll = () => json(labelDetail())
+  const secondOf = (detail: ReturnType<typeof labelDetail>) =>
+    () => json(JSON.parse(JSON.stringify(detail).replaceAll(ROLL_1, ROLL_2)))
+  const customerRoll = secondOf(labelDetail('4', '1000', CUSTOMER, COMPANY_A, 'Counterparty'))
+  const party = () => json({
+    id: CUSTOMER, code: 'SYN-CARI-1', kind: PARTY_KIND.LegalEntity, legalName: 'SENTETIK Fason Müşteri', tradeName: null,
+    isActive: true, version: '1',
+    companyAccounts: [{
+      id: 'e0000000-0000-4000-8000-000000000022', companyId: COMPANY_A, roles: PARTY_ROLE_FLAG.Customer,
+      externalIntegrationCode: null, externalPurchaseIntegrationCode: null, isActive: true, version: '1',
+    }],
+  })
+  const notice = () => screen.findByRole('region', { name: ROLL_OWNER_TEXT.region })
+  const noNotice = () => expect(screen.queryByRole('region', { name: ROLL_OWNER_TEXT.region })).toBeNull()
+  const save = () => screen.getByRole('button', { name: 'Kaydet' })
+  const rollSelect = () => screen.getByLabelText('Ana rulo') as HTMLSelectElement
+
+  async function openLoss(user: ReturnType<typeof userEvent.setup>, rollId: string) {
+    renderAt(PATH)
+    await screen.findByRole('heading', { name: 'Gerçekleşme kaydı' })
+    await user.click(screen.getByLabelText('Stok dışı proses kaybı'))
+    expect(rollSelect().value).toBe('')
+    noNotice()
+    await user.selectOptions(rollSelect(), rollId)
+    await user.type(screen.getByLabelText('Kütle (kg)'), '2.5')
+    await user.type(screen.getByLabelText('Zaman'), '2026-09-18T09:30')
+  }
+
+  it('names the customer, asks once, sends one record and leaves no roll chosen', async () => {
+    const user = userEvent.setup()
+    const { recorded } = stub({
+      capabilities: INVENTORY_RECORDER_CAPABILITIES, labels: [ownRoll], secondLabel: customerRoll, party,
+    })
+    await openLoss(user, ROLL_2)
+    const region = await notice()
+    expect(await within(region).findByText('MÜŞTERİ MALI: SENTETIK Fason Müşteri')).toBeTruthy()
+    expect(region.getAttribute('data-owner')).toBe('other')
+
+    await user.click(save())
+    expect(posts(recorded)).toHaveLength(0)
+    await user.click(within(await notice()).getByRole('button', { name: ROLL_OWNER_TEXT.cancel }))
+    expect(posts(recorded)).toHaveLength(0)
+    expect(screen.queryByText(ROLL_OWNER_TEXT.confirmQuestion)).toBeNull()
+
+    await user.click(save())
+    await user.click(within(await notice()).getByRole('button', { name: ROLL_OWNER_TEXT.confirm }))
+    expect(await screen.findByText('Kaydedildi')).toBeTruthy()
+    expect(posts(recorded)).toHaveLength(1)
+    expect(posts(recorded)[0].body).toMatchObject({ parentRollId: ROLL_2, kg: '2.5' })
+    await waitFor(() => expect(rollSelect().value).toBe(''))
+  })
+
+  it('shows our own roll as ours and withdraws an open question when another roll is chosen', async () => {
+    const user = userEvent.setup()
+    const { recorded } = stub({
+      capabilities: INVENTORY_RECORDER_CAPABILITIES, labels: [ownRoll], secondLabel: customerRoll, party,
+    })
+    await openLoss(user, ROLL_1)
+    const region = await notice()
+    expect(within(region).getByText('BİZİM MALIMIZ')).toBeTruthy()
+    expect(region.getAttribute('data-owner')).toBe('own')
+    await user.click(save())
+    expect(await screen.findByText(ROLL_OWNER_TEXT.confirmQuestion)).toBeTruthy()
+    await user.selectOptions(rollSelect(), ROLL_2)
+    expect(screen.queryByText(ROLL_OWNER_TEXT.confirmQuestion)).toBeNull()
+    expect(await screen.findByText('MÜŞTERİ MALI: SENTETIK Fason Müşteri')).toBeTruthy()
+    expect(posts(recorded)).toHaveLength(0)
+  })
+
+  it('keeps the form open and says so when the customer name may not be read', async () => {
+    const user = userEvent.setup()
+    stub({
+      capabilities: INVENTORY_RECORDER_CAPABILITIES, labels: [ownRoll], secondLabel: customerRoll, party: () => problem(403),
+    })
+    await openLoss(user, ROLL_2)
+    expect(await screen.findByText(
+      `MÜŞTERİ MALI: ${ROLL_OWNER_TEXT.customerNameUnavailable(CUSTOMER)}`)).toBeTruthy()
+    expect((save() as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  it('adds no notice and no click when every roll has one owner', async () => {
+    const user = userEvent.setup()
+    const { recorded } = stub({
+      capabilities: INVENTORY_RECORDER_CAPABILITIES, labels: [ownRoll], secondLabel: secondOf(labelDetail()),
+    })
+    await openLoss(user, ROLL_1)
+    await waitFor(() => expect(requestsFor(recorded, `/inventory/labels/${ROLL_2}/detail`, 'GET')).toHaveLength(1))
+    await user.click(save())
+    expect(await screen.findByText('Kaydedildi')).toBeTruthy()
+    noNotice()
+    expect(posts(recorded)).toHaveLength(1)
+    expect(rollSelect().value).toBe(ROLL_1)
+  })
+
+  it('warns without blocking when a roll of the order could not be read', async () => {
+    const user = userEvent.setup()
+    const { recorded } = stub({
+      capabilities: INVENTORY_RECORDER_CAPABILITIES, labels: [ownRoll], secondLabel: () => problem(503),
+    })
+    await openLoss(user, ROLL_1)
+    expect(await screen.findByText(ROLL_OWNER_TEXT.unreadable)).toBeTruthy()
+    await user.click(save())
+    expect(await screen.findByText('Kaydedildi')).toBeTruthy()
+    expect(posts(recorded)).toHaveLength(1)
+  })
+
+  it('asks before an output as well and freezes the shown owner into the command', async () => {
+    const user = userEvent.setup()
+    const { recorded } = stub({
+      capabilities: INVENTORY_RECORDER_CAPABILITIES, labels: [ownRoll], secondLabel: customerRoll, party,
+    })
+    renderAt(PATH)
+    await screen.findByRole('heading', { name: 'Gerçekleşme kaydı' })
+    await openOutputSelectors(user)
+    await user.selectOptions(rollSelect(), ROLL_2)
+    expect(await screen.findByText('MÜŞTERİ MALI: SENTETIK Fason Müşteri')).toBeTruthy()
+    await screen.findByRole('option', { name: /PRD-12/ })
+    await screen.findByRole('option', { name: /HOL-1/ })
+    await user.selectOptions(screen.getByLabelText('Ürün'), PRODUCT)
+    await user.selectOptions(screen.getByLabelText('Lokasyon'), LOCATION)
+    await user.selectOptions(screen.getByLabelText('İlk stok durumu'), 'Free')
+    await user.type(screen.getByLabelText('Kütle (kg)'), '40')
+    await user.click(save())
+    expect(posts(recorded)).toHaveLength(0)
+    await user.click(await screen.findByRole('button', { name: ROLL_OWNER_TEXT.confirm }))
+    await waitFor(() => expect(posts(recorded)).toHaveLength(1))
+    expect(posts(recorded)[0].body).toMatchObject({ parentRollId: ROLL_2, ownerKind: 'Counterparty', ownerId: CUSTOMER })
   })
 })

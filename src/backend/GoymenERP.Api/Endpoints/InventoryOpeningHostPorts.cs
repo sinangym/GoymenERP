@@ -167,9 +167,11 @@ public sealed class OrganizationInventoryLocationStatusPort(IOrganizationLocatio
 /// their meaning: 401 is the opening's <c>unauthenticated</c> and 403 its <c>forbidden</c>, never an
 /// ineligible product or an unavailable owner (the opening user also needs
 /// <c>product.operational-selection.read</c>, a human grant pairing). Every other failure throws, and
-/// the command answers 503.
+/// the command answers 503. AG-020: whether the product's family is counted in pieces is Product's dimension row
+/// (<see cref="ProductDimensionSectionKindsV1.TracksPieces"/>); a card without a row is not, an unreadable one is 503.
 /// </summary>
-public sealed class ProductInventoryStockPort(IProductStockEligibilityV1 eligibility) : IInventoryProductStockPort
+public sealed class ProductInventoryStockPort(IProductStockEligibilityV1 eligibility, IProductDimensionReaderV1? dimensions = null)
+    : IInventoryProductStockPort
 {
     public async Task<InventoryProductStockAnswer> EvaluateAsync(Guid productId, string productVersion, DateOnly effectiveOn,
         CancellationToken cancellationToken)
@@ -189,9 +191,10 @@ public sealed class ProductInventoryStockPort(IProductStockEligibilityV1 eligibi
             throw new InventoryOpeningServiceException(StatusCodes.Status403Forbidden, InventoryOpeningCodesV1.Forbidden);
         }
 
-        if (answer.Snapshot is not null)
+        if (answer.Snapshot is { } snapshot)
         {
-            return new InventoryProductStockAnswer(true, []);
+            return new InventoryProductStockAnswer(true, [], snapshot.Code, snapshot.Name,
+                await TracksPiecesAsync(productId, cancellationToken));
         }
 
         return new InventoryProductStockAnswer(false, answer.Errors
@@ -199,6 +202,21 @@ public sealed class ProductInventoryStockPort(IProductStockEligibilityV1 eligibi
                 error.Field == "expectedProductVersion" ? "productVersion" : error.Field,
                 error.Code))
             .ToArray());
+    }
+
+    private async Task<bool> TracksPiecesAsync(Guid productId, CancellationToken cancellationToken)
+    {
+        if (dimensions is null) return false;
+        var row = await dimensions.GetAsync(productId, cancellationToken);
+        return row.Outcome switch
+        {
+            ProductDimensionOutcomeV1.Found => ProductDimensionSectionKindsV1.TracksPieces(row.SectionKind),
+            ProductDimensionOutcomeV1.NoSource => false,
+            ProductDimensionOutcomeV1.Denied => throw new InventoryOpeningServiceException(StatusCodes.Status403Forbidden,
+                InventoryOpeningCodesV1.Forbidden),
+            _ => throw new InventoryOpeningServiceException(StatusCodes.Status503ServiceUnavailable,
+                InventoryOpeningCodesV1.ProductEligibilityUnavailable),
+        };
     }
 }
 

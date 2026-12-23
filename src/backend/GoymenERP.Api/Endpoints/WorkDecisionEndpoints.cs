@@ -50,14 +50,21 @@ public static class WorkDecisionEndpoints
         }).WithName("DecideWorkApprovalV1").Accepts<WorkDecisionRequestV1>("application/json")
             .WithIdempotencyContract(200, 409, 422).Produces<WorkDecisionResultV1>()
             .ProducesErpBadRequest("work_decision_invalid").AllowsEmptyErpBadRequestBody()
-            .ProducesErpCodeLessNotFound().ProducesErpCodeLessConflict().ProducesErpUnprocessableEntity("work_decision_rejected")
+            .ProducesErpCodeLessNotFound().ProducesErpCodeLessConflict(InventoryStockCountCodesV1.CostNotCalculated).ProducesErpUnprocessableEntity("work_decision_rejected")
             .ProducesErpUnsupportedMediaType().ProducesErpAuthenticatedProblems().ProducesErpServiceUnavailable();
         return endpoints;
     }
     private static IResult Problem(HttpContext http, WorkDecisionException error)
     {
         Replay(http, error.Replayed, error.OriginalCorrelationId);
-        // Owner problem vocabularies stay on the owner surface; Work exposes status only except its own body shape error.
+        // The one owner refusal the approver can act on here: other labels' costs must be approved first.
+        if (error is { Status: 409, Code: InventoryStockCountCodesV1.CostNotCalculated })
+        {
+            var extensions = new Dictionary<string, object?> { ["code"] = error.Code };
+            if (error.UnpricedLabels is { } unpriced) extensions["unpricedLabels"] = unpriced;
+            return Results.Problem(statusCode: 409, extensions: extensions);
+        }
+        // Every other owner problem vocabulary stays on the owner surface; Work exposes status only except its own body shape error.
         return error.Status is 400 or 422 ? Results.Problem(statusCode: error.Status,
             extensions: new Dictionary<string, object?> { ["code"] = error.Status == 400 ? "work_decision_invalid" : "work_decision_rejected" }) : Results.Problem(statusCode: error.Status);
     }

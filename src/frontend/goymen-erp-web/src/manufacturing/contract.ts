@@ -63,11 +63,16 @@ export interface ManufacturingOutputProductCandidate {
 /**
  * URT-D112 (AK-7b): the closed set of `ManufacturingOutputProductCandidateV1.pieceCounting`.
  * `Counted` — declared with a piece count + weighed kg; `NotCounted` — kg only, a piece count is refused;
- * `SourceMissing` — the card names the piece unit but has no theoretical kg/piece source, the declaration is refused;
+ * `SourceMissing` — the card names the piece unit but has no theoretical kg/piece source: declared like `Counted`, no deviation;
  * `Unavailable` — could not be read, the server decides.
  */
 export const OUTPUT_PIECE_COUNTINGS = ['Counted', 'NotCounted', 'SourceMissing', 'Unavailable'] as const
 export type OutputPieceCounting = (typeof OUTPUT_PIECE_COUNTINGS)[number]
+
+/** Whether an output of the product is declared with a piece count. */
+export function countsPieces(counting: OutputPieceCounting | undefined): boolean {
+  return counting === 'Counted' || counting === 'SourceMissing'
+}
 
 export interface ManufacturingOutputProductCandidates {
   readonly items: readonly ManufacturingOutputProductCandidate[]
@@ -389,7 +394,8 @@ export interface OutputPieceView {
   readonly declaredPieceCount: number
   readonly netPieceCount: number
   readonly netKg: string
-  readonly theoreticalKgPerPiece: string
+  /** Null when the card gave no kg per piece at declaration: the deviation is then not calculable. */
+  readonly theoreticalKgPerPiece: string | null
   readonly realKgPerPiece: string | null
   readonly deviationKgPerPiece: string | null
   readonly deviationPercent: string | null
@@ -1142,8 +1148,9 @@ function pieceCountOut(value: unknown, minimum: number): number | null {
 }
 
 /**
- * AK-7: the counted outputs, fail-closed — exact keys, a positive theoretical figure, a net count within the declared
- * one, and the three deviation figures present together exactly when a net piece is left. Absent or null is none.
+ * AK-7: the counted outputs, fail-closed — exact keys, a positive theoretical figure or none, a net count within the
+ * declared one, the real figure exactly when a net piece is left, and the two deviation figures exactly when both exist.
+ * Absent or null is none.
  */
 export function decodeOutputPieces(value: unknown): OutputPieceView[] | null {
   if (value === undefined || value === null) return []
@@ -1156,18 +1163,19 @@ export function decodeOutputPieces(value: unknown): OutputPieceView[] | null {
     const declared = pieceCountOut(raw.declaredPieceCount, 1)
     const net = pieceCountOut(raw.netPieceCount, 0)
     const netKg = kg(raw.netKg)
-    const theoretical = kg(raw.theoreticalKgPerPiece)
+    const theoretical = raw.theoreticalKgPerPiece === null ? null : kg(raw.theoreticalKgPerPiece)
     const real = raw.realKgPerPiece === null ? null : kg(raw.realKgPerPiece)
     const deviation = raw.deviationKgPerPiece === null ? null : kg(raw.deviationKgPerPiece, true)
     const percent = raw.deviationPercent === null ? null : kg(raw.deviationPercent, true)
     if (outputId === null || parentRollId === null || declared === null || net === null || net > declared
-      || netKg === null || theoretical === null || theoretical === '0'
+      || netKg === null || (raw.theoreticalKgPerPiece !== null && theoretical === null) || theoretical === '0'
       || !(INVENTORY_OUTPUT_CLASSES as readonly unknown[]).includes(raw.outputClass)
       || !requiredText(raw.formulaVersion) || raw.deviationThresholdApplied !== false
       || (raw.realKgPerPiece !== null && real === null) || (raw.deviationKgPerPiece !== null && deviation === null)
       || (raw.deviationPercent !== null && percent === null)
-      || (net > 0) !== (real !== null && deviation !== null && percent !== null)
-      || (net === 0 && (real !== null || deviation !== null || percent !== null))
+      || (net > 0) !== (real !== null)
+      || (net > 0 && theoretical !== null) !== (deviation !== null)
+      || (net > 0 && theoretical !== null) !== (percent !== null)
       || result.some((entry) => entry.outputId === outputId)) return null
     result.push({
       outputId, parentRollId, outputClass: raw.outputClass as InventoryOutputClass, declaredPieceCount: declared,

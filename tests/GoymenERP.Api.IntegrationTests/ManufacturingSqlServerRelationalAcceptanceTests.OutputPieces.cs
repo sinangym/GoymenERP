@@ -76,8 +76,60 @@ public sealed partial class ManufacturingSqlServerRelationalAcceptanceTests
             "SELECT OutputPieceCount FROM manufacturing.Facts WHERE Id = @o", ("@o", counted)));
         Assert.Equal(4, await run.ScalarAsync<int>(
             "SELECT PieceCount FROM manufacturing.OutputReversals WHERE Id = @r", ("@r", reversalId)));
-        // The check holds the all-or-none columns against a direct write: a count without its theoretical figure is refused.
+        // The check holds the all-or-none columns against a direct write: a source without its figure is refused.
         await Assert.ThrowsAsync<SqlException>(() => run.ScalarAsync<int>(
             "UPDATE manufacturing.Facts SET OutputTheoreticalKgPerPiece = NULL WHERE Id = @o; SELECT 1", ("@o", counted)));
+    }
+
+    [SqlServerFact]
+    public async Task The_pieces_without_theoretical_kg_migrations_Down_passes_with_sourced_outputs_and_refuses_while_an_unsourced_one_exists()
+    {
+        await using var run = await Run.StartAsync();
+        var (_, orderId) = await run.ApprovedOrderAsync(CompanyA);
+        var sourced = Guid.NewGuid();
+        var unsourced = Guid.NewGuid();
+        await using (var store = run.Store(CompanyA))
+        {
+            await store.Orders.IssueInputAsync(orderId, 1, Guid.NewGuid(), RollA, Kg(10_000m), At, Metadata(run));
+            await store.Corrections.DeclareOutputAsync(orderId, 2, sourced, RollA, OutputClass.GoodProduct, Kg(600m),
+                At.AddHours(1), PlanOutputLineReference.ClassLine, new OutputPieces(new PieceCount(48),
+                    new OutputTheoreticalKilogramsPerPiece(12.5m, SyntheticPieceSource)), Metadata(run));
+        }
+
+        var guard = Assert.IsType<SqlOperation>(
+            new AllowManufacturingOutputPiecesWithoutTheoreticalKg().DownOperations[0]).Sql;
+        await run.ScalarAsync<int>(guard + "; SELECT 1");
+
+        var pieces = new OutputPieces(new PieceCount(50), theoretical: null);
+        await using (var store = run.Store(CompanyA))
+        {
+            Assert.Equal(ManufacturingWriteOutcome.Recorded, await store.Corrections.DeclareOutputAsync(orderId, 3, unsourced,
+                RollA, OutputClass.GoodProduct, Kg(600m), At.AddHours(2), PlanOutputLineReference.ClassLine, pieces, Metadata(run)));
+            Assert.Equal(ManufacturingWriteOutcome.Replayed, await store.Corrections.DeclareOutputAsync(orderId, 3, unsourced,
+                RollA, OutputClass.GoodProduct, Kg(600m), At.AddHours(2), PlanOutputLineReference.ClassLine, pieces, Metadata(run)));
+        }
+
+        var refused = await Assert.ThrowsAsync<SqlException>(() => run.ScalarAsync<int>(guard + "; SELECT 1"));
+        Assert.Equal(52658, refused.Number);
+        await using (var store = run.Store(CompanyA))
+        {
+            await store.Corrections.ReverseOutputAsync(orderId, 4, Guid.NewGuid(), unsourced, Kg(60m), new PieceCount(5),
+                "sayım düzeltmesi", At.AddHours(3), Metadata(run));
+            var stored = (await store.Orders.FindOrderAsync(orderId))!;
+            Assert.Equal(pieces, stored.Outputs.Single(output => output.OutputId == unsourced).Pieces);
+            Assert.Equal((new PieceCount(45), 540m), (stored.NetPiecesOf(unsourced), stored.NetMassOf(unsourced).Value));
+        }
+
+        // Neither half of the figure stands alone, and none stands without a positive count.
+        foreach (var write in new[]
+                 {
+                     "OutputTheoreticalKgPerPiece = 12", "OutputTheoreticalKgPerPieceSource = 'x'", "OutputPieceCount = 0",
+                     "OutputPieceCount = NULL, OutputTheoreticalKgPerPiece = 12, OutputTheoreticalKgPerPieceSource = 'x'",
+                 })
+        {
+            var violated = await Assert.ThrowsAsync<SqlException>(() => run.ScalarAsync<int>(
+                $"UPDATE manufacturing.Facts SET {write} WHERE Id = @o; SELECT 1", ("@o", unsourced)));
+            Assert.Equal(547, violated.Number);
+        }
     }
 }

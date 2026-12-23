@@ -96,6 +96,9 @@ public sealed class InventoryStoreException(string code, string message, Excepti
     : Exception(message, innerException)
 {
     public string Code { get; } = code;
+
+    /// <summary>The labels the refusal is about, when the writer knows them; empty otherwise.</summary>
+    public IReadOnlyList<Guid> LabelIds { get; init; } = [];
 }
 
 /// <summary>

@@ -29,12 +29,12 @@ public sealed partial class ManufacturingApiSqlServerRelationalAcceptanceTests
         using var client = run.ClientFor(closer, CompanyA);
 
         // Within tolerance: 1000 issued, 10 scrap (1 % fire), 975 good → 15 kg (1.5 %) unexplained.
-        var (withinOrder, withinRoll) = await run.OpenOrderAsync(closer, ManufacturingProcess.Slitting);
+        var (withinOrder, withinRoll) = await run.OpenOrderAsync(closer, ManufacturingProcess.ColdRolling);
         var planId = await run.ScalarAsync<Guid>(
             "SELECT PlanId FROM manufacturing.Orders WHERE CompanyId = @c AND Id = @o", ("@c", CompanyA), ("@o", withinOrder));
-        var catalogSlitting = ApprovedManufacturingProfileCatalog.ParametersFor(CompanyA)
-            .Single(entry => entry.Process == nameof(ManufacturingProcess.Slitting));
-        Assert.Equal((catalogSlitting.ProfileId, "0", "Catalog", 1), (
+        var catalogProfile = ApprovedManufacturingProfileCatalog.ParametersFor(CompanyA)
+            .Single(entry => entry.Process == nameof(ManufacturingProcess.ColdRolling));
+        Assert.Equal((catalogProfile.ProfileId, "0", "Catalog", 1), (
             await run.ScalarAsync<Guid>("SELECT ProfileId FROM manufacturing.PlanParameterSnapshots WHERE PlanId = @p",
                 ("@p", planId)),
             await run.ScalarAsync<string>("SELECT ProfileVersion FROM manufacturing.PlanParameterSnapshots WHERE PlanId = @p",
@@ -72,11 +72,11 @@ public sealed partial class ManufacturingApiSqlServerRelationalAcceptanceTests
         }
 
         var catalogTolerance = ApprovedManufacturingProfileCatalog.ToleranceFor(CompanyA)
-            .Single(entry => entry.Process == nameof(ManufacturingProcess.Slitting));
+            .Single(entry => entry.Process == nameof(ManufacturingProcess.ColdRolling));
         Assert.Equal((catalogTolerance.ProfileId, 0L, "Catalog", "2", (Guid?)null), await DecisionAsync(run, withinOrder));
 
         // Outside tolerance: 40 kg (4 %) unexplained needs the separately granted exception approval.
-        var (outsideOrder, outsideRoll) = await run.OpenOrderAsync(closer, ManufacturingProcess.Slitting);
+        var (outsideOrder, outsideRoll) = await run.OpenOrderAsync(closer, ManufacturingProcess.ColdRolling);
         var outsideIssued = await run.OkAsync(client, $"{Base}/orders/{outsideOrder}/input-issues",
             Run.Issue(1, outsideRoll, "1000", CatalogDay.AddMinutes(-30)));
         var outsideScrap = await run.OkAsync(client, $"{Base}/orders/{outsideOrder}/outputs",

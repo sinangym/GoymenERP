@@ -43,6 +43,7 @@ public sealed partial class InventoryStore
         // BS-1 partial first invoices price only their immutable receipt fraction. The original
         // unavailable stamp/pending entry stays intact; it is not a new whole-receipt recognition.
         var purchasePriced = new Dictionary<Guid, ExactCostRatio>();
+        var invoiceEvents = new Dictionary<Guid, Guid[]>();
         var readable = true;
         if (currency == SettingsCurrencyIdentitiesV1.TurkishLira && pending.Count != 0)
         {
@@ -88,9 +89,11 @@ public sealed partial class InventoryStore
                 if (fraction.CompareTo(ExactCostRatio.Of(1m)) > 0)
                     throw new InvalidOperationException("purchase_first_cost_share_unreadable");
                 purchasePriced.Add(group.Key, fraction);
+                invoiceEvents.Add(group.Key, [.. group.Select(row => row.SourceEventId).Distinct().Order()]);
             }
         }
         var shares = new Dictionary<Guid, ExactCostRatio>();
+        var roots = new List<UnpricedRoot>();
         foreach (var root in pending.Select(row => row.LabelId).Distinct().Order())
         {
             var entries = pending.Where(row => row.LabelId == root).ToArray();
@@ -99,12 +102,18 @@ public sealed partial class InventoryStore
             if (unresolved.Sign == 0) continue;
             var lineage = await InventoryCostLineageReader.ReadAsync(context, company.CompanyId, product, root, token);
             if (lineage.Outcome != InventoryCostLineageOutcome.Value) { readable = false; continue; }
+            var rootShares = new Dictionary<Guid, ExactCostRatio>();
             foreach (var label in lineage.Labels.Where(label => label.RootShare.Sign > 0))
             {
+                rootShares[label.LabelId] = rootShares.GetValueOrDefault(label.LabelId, ExactCostRatio.Of(0m)).Add(label.RootShare.Multiply(unresolved));
                 var share = shares.GetValueOrDefault(label.LabelId, ExactCostRatio.Of(0m)).Add(label.RootShare.Multiply(unresolved));
                 if (share.CompareTo(ExactCostRatio.Of(1m)) > 0) readable = false;
                 shares[label.LabelId] = share;
             }
+            roots.Add(new(entries[0].MovementId, entries[0].LineNumber, unresolved, rootShares,
+                physical.Aggregate(ExactCostRatio.Of(0m), (sum, row) => sum.Add(
+                    rootShares.GetValueOrDefault(row.LabelId, ExactCostRatio.Of(0m)).Multiply(row.QuantityKg))),
+                invoiceEvents.GetValueOrDefault(entries[0].MovementId, [])));
         }
         var unpriced = physical.Aggregate(ExactCostRatio.Of(0m), (sum, row) => sum.Add(
             shares.GetValueOrDefault(row.LabelId, ExactCostRatio.Of(0m)).Multiply(row.QuantityKg)));
@@ -141,7 +150,8 @@ public sealed partial class InventoryStore
         }
         // No ledger is a genuinely empty priced pool only when every physical kg has an actual pending source.
         // Legacy unvalued stock without those facts needs its approved opening-cost flow, never a zero-cost seed.
-        return new CostPool(position, reason, version, physicalKg, priced, shares, tl, foreign, exact, readable);
+        return new CostPool(position, reason, version, physicalKg, priced, shares, tl, foreign, exact, readable)
+        { UnpricedRoots = roots };
     }
 
     internal static Task<long> WriteCostPoolAsync(InventoryDbContext context, ICompanyContext company, TimeProvider clock,
@@ -178,10 +188,16 @@ public sealed partial class InventoryStore
         return Task.FromResult(version);
     }
 
+    /// <summary>One entry without a cost: its unpriced share per label and the kilograms of it at the pool's location.</summary>
+    internal sealed record UnpricedRoot(Guid MovementId, int LineNumber, ExactCostRatio UnpricedShare,
+        IReadOnlyDictionary<Guid, ExactCostRatio> LabelShares, ExactCostRatio Kg, IReadOnlyList<Guid> CountedInvoiceEvents);
+
     internal sealed record CostPool(ExactAverageCostPool? ExactPosition, AverageCostUnreadableReason? Reason, long Version,
         decimal PhysicalKg, ExactCostRatio CostedKg, IReadOnlyDictionary<Guid, ExactCostRatio> UnpricedShares,
         AverageCostLedgerRow? TlRow, CurrencyAverageCostLedgerRow? ForeignRow, ExactCostPoolRow? ExactRow, bool SourceReadable)
     {
+        /// <summary>As read; not advanced by the lines of a movement.</summary>
+        public IReadOnlyList<UnpricedRoot> UnpricedRoots { get; init; } = [];
         public bool IsConsistent => SourceReadable && Reason is null && (ExactPosition is null ? CostedKg.Sign == 0 : ExactPosition.QuantityKg.CompareTo(CostedKg) == 0);
         public bool IsComplete => IsConsistent && CostedKg.CompareTo(ExactCostRatio.Of(PhysicalKg)) == 0;
         public ExactCostRatio PricedQuantity(Guid labelId, decimal kg) => ExactCostRatio.Of(1m)

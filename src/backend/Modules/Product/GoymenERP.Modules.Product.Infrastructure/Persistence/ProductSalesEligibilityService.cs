@@ -70,8 +70,8 @@ public interface IProductSalesRecordReader
 /// Which outcome travels on which channel is part of the port contract; see
 /// <see cref="IProductSalesEligibilityV1"/>.
 ///
-/// Fail-closed limits at this base: only the Product's own sales unit may be ordered,
-/// because no accepted offered-unit/conversion policy exists (U-08); and the first family's
+/// Fail-closed limits at this base: besides the Product's own sales unit only the kilogram stock
+/// unit and a piece unit with an approved theoretical kg may be ordered (AG-020, KIM-D66); the first family's
 /// accepted rules (GDC band/coil, Business 5722701085) are implemented
 /// (<c>ProductFamilyRequirementPolicyV2</c>) but their authorised data is not there yet, so
 /// the shipped definition source still makes every otherwise-valid selection 503.
@@ -79,7 +79,8 @@ public interface IProductSalesRecordReader
 /// </summary>
 public sealed class ProductSalesEligibilityService(ICompanyContext companyContext, ICurrentUser currentUser,
     IErpAuthorityRevalidationService authority, IProductSalesRecordReader records,
-    IProductFamilyRequirementPolicyV1 familyPolicy, ProductUnitProfileAdapter unitProfiles)
+    IProductFamilyRequirementPolicyV1 familyPolicy, ProductUnitProfileAdapter unitProfiles,
+    IProductPurchaseUnitConversionV1? conversions = null)
     : IProductSalesEligibilityV1
 {
     public const string AccessDeniedCode = "product_access_denied";
@@ -113,7 +114,9 @@ public sealed class ProductSalesEligibilityService(ICompanyContext companyContex
         // Preconditions guarantee both bindings are present and non-empty.
         var stockUnitId = card.References.Units!.Stock!.Value;
         var salesUnitId = card.References.Units.Sales!.Value;
-        if (selection.OrderUnitId != salesUnitId) return Rejected("orderUnitId", UnsupportedOrderUnitCode);
+        if (selection.OrderUnitId != salesUnitId && selection.OrderUnitId != stockUnitId
+            && !await FencedAsync(scope, () => HasPieceFigureAsync(selection, cancellationToken), cancellationToken))
+            return Rejected("orderUnitId", UnsupportedOrderUnitCode);
 
         var family = await FencedAsync(scope, () => familyPolicy.ValidateAsync(card, cancellationToken), cancellationToken);
         if (family is null) throw new ProductOperationException(FamilyPolicyInvalidCode, 503);
@@ -133,9 +136,28 @@ public sealed class ProductSalesEligibilityService(ICompanyContext companyContex
         if (!sales.IsUsable) unusable.Add(new("references.units.sales", "invalid_reference"));
         if (unusable.Count > 0) return new(null, unusable);
 
-        var salesReference = Reference(sales.Profile);
+        var order = selection.OrderUnitId == salesUnitId ? sales : selection.OrderUnitId == stockUnitId ? stock
+            : await FencedAsync(scope,
+                () => unitProfiles.ReadAsync(selection.OrderUnitId, selection.EffectiveOn, requiresKilogram: false, cancellationToken),
+                cancellationToken);
+        if (!order.IsUsable) return Rejected("orderUnitId", "invalid_reference");
+
         return new(new ProductSalesSnapshotV1(card.Product.Id, card.Product.Version, card.Product.Code,
-            card.Product.Name, Reference(stock.Profile), salesReference, salesReference, selection.EffectiveOn), []);
+            card.Product.Name, Reference(stock.Profile), Reference(sales.Profile), Reference(order.Profile), selection.EffectiveOn), []);
+    }
+
+    /// <summary>
+    /// AG-020: the asked unit is the standard piece unit and the card's approved sources give its theoretical kg. A missing,
+    /// contradicting or unreadable source is "no", so the unit is not offered; nothing is guessed.
+    /// </summary>
+    private async Task<bool> HasPieceFigureAsync(ProductSalesSelectionV1 selection, CancellationToken cancellationToken)
+    {
+        if (selection.OrderUnitId != SettingsUnitIdentitiesV1.Piece || conversions is null) return false;
+        var read = await conversions.ReadAsync(selection.ProductId, selection.EffectiveOn, cancellationToken);
+        if (read is not { Outcome: ProductPurchaseUnitConversionOutcomeV1.Available, Source: { } source }
+            || source.ProductId != selection.ProductId || source.ProductVersion != selection.ExpectedProductVersion) return false;
+        return source.OffCardPiece is { KgPerUnit: > 0m }
+            || source.Units.Any(unit => unit.UnitId == selection.OrderUnitId && unit.KgPerUnit > 0m);
     }
 
     /// <summary>

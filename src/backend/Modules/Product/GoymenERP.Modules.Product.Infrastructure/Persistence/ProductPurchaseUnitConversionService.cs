@@ -152,6 +152,8 @@ public sealed class ProductPurchaseUnitConversionService(ICompanyContext company
                 answerUnits.Add(new(id, kind, factor, meaning.SourceVersion, profile?.Profile.Profile.ProfileId,
                     profile?.Profile.Profile.Version));
             }
+            var offCardPiece = unitIds.Contains(SettingsUnitIdentitiesV1.Piece) ? null
+                : await OffCardPieceAsync(scope, on, dimension, policy, settings, token);
             // A card edit during composition cannot publish a coefficient against its old reference set.
             var fresh = await FencedAsync(() => records.ReadAsync(scope, productId, token), scope, token);
             if (fresh is null || fresh.Version != record.Version || fresh.ReferencesJson != record.ReferencesJson)
@@ -170,7 +172,12 @@ public sealed class ProductPurchaseUnitConversionService(ICompanyContext company
                 dimension is { KgPerMetreConflict: true, ConflictEnteredKgPerMetre: { } enteredKg, ConflictReversedKgPerMetre: { } reversedKg }
                     && conflictUnits.Count > 0
                     ? new ProductWeightTableOrientationConflictV1(enteredKg, reversedKg, conflictUnits)
-                    : null);
+                    : null)
+            {
+                OffCardPiece = offCardPiece,
+                TracksPieces = dimension.Outcome == ProductDimensionOutcomeV1.Found
+                    && ProductDimensionSectionKindsV1.TracksPieces(dimension.SectionKind),
+            };
             return new(new(ProductPurchaseUnitConversionOutcomeV1.Available, source), settings);
         }
         catch (OperationCanceledException) { throw; }
@@ -183,6 +190,29 @@ public sealed class ProductPurchaseUnitConversionService(ICompanyContext company
             return Scope() == scope ? Without(ProductPurchaseUnitConversionOutcomeV1.Unavailable)
                 : Without(ProductPurchaseUnitConversionOutcomeV1.Denied);
         }
+    }
+
+    /// <summary>
+    /// AG-020: the standard piece unit of a card that does not name it. Only a usable company profile and a coefficient of the
+    /// card's own approved sources give one; every gap is "no figure", never a default.
+    /// </summary>
+    private async Task<ProductPurchaseConversionUnitV1?> OffCardPieceAsync(ProductPurchaseReadScope scope, DateOnly on,
+        ProductDimensionReadV1 dimension, SettingsUnitConversionPolicyV1? policy, UnitConversionSettingsV1? settings,
+        CancellationToken token)
+    {
+        if (Coefficient(ProductPhysicalUnitKindV1.Piece, dimension, policy, settings) is not { } factor) return null;
+        var piece = SettingsUnitIdentitiesV1.Piece;
+        var meaning = await FencedAsync(() => semantics.ReadAsync(piece, token), scope, token);
+        if (!Valid(meaning, piece) || meaning.Kind != SettingsPhysicalUnitKindV1.Piece) return null;
+        try
+        {
+            var profile = await FencedAsync(() => profiles.ReadAsync(piece, on, false, token), scope, token);
+            return profile is { IsUsable: true, Profile.IsKilogram: false }
+                ? new(piece, ProductPhysicalUnitKindV1.Piece, factor, meaning.SourceVersion, profile.Profile.Profile.ProfileId,
+                    profile.Profile.Profile.Version)
+                : null;
+        }
+        catch (SettingsPrerequisiteException error) when (error.Code == SettingsPrerequisiteCodesV1.UnitProfileNotFound) { return null; }
     }
 
     private static decimal? Coefficient(ProductPhysicalUnitKindV1? kind, ProductDimensionReadV1 row,

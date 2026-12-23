@@ -59,7 +59,7 @@ public sealed partial class ManufacturingSqlServerRelationalAcceptanceTests
         var reviser = Guid.NewGuid();
         await using (var store = run.Store(CompanyA))
         {
-            var revised = await store.Revisions.RevisePlanAsync(plan.Id, 1, workCenter, ManufacturingProcess.Slitting,
+            var revised = await store.Revisions.RevisePlanAsync(plan.Id, 1, workCenter, ManufacturingProcess.ColdRolling,
                 [new PlannedInput(RollA, Kg(9_000m), 7)], null, "miktar düzeltildi", MetadataOf(run, reviser));
             Assert.Equal(reviser.ToString("D"), revised.PreparedBy);
         }
@@ -129,7 +129,7 @@ public sealed partial class ManufacturingSqlServerRelationalAcceptanceTests
 
         await using (var store = run.Store(CompanyA))
         {
-            await store.Revisions.RevisePlanAsync(revisedDraft.Id, 1, workCenter, ManufacturingProcess.Slitting,
+            await store.Revisions.RevisePlanAsync(revisedDraft.Id, 1, workCenter, ManufacturingProcess.ColdRolling,
                 [new PlannedInput(RollA, Kg(9_000m), 7)], null, "miktar düzeltildi", MetadataOf(run, reviser));
         }
 

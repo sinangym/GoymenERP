@@ -9,7 +9,9 @@ namespace GoymenERP.Modules.Manufacturing.Application;
 /// <summary>
 /// AK-7 (URT-D112): one counted output of the order read — the declared and net piece count, the net weighed kg, the
 /// theoretical kg per piece captured at declaration and the deviation of the real kg per piece from it
-/// (<see cref="OutputPieceDeviationCalculatorV1"/>). The deviation figures are null when no net piece is left. No
+/// (<see cref="OutputPieceDeviationCalculatorV1"/>). The deviation figures are null when no net piece is left.
+/// <see cref="TheoreticalKgPerPiece"/> is null when the card gave no kg per piece at declaration: the deviation is then not
+/// calculable (null) while the real kg per piece is still shown. No
 /// threshold is applied (URT-D51 (5) open): <see cref="DeviationThresholdApplied"/> is always false.
 /// </summary>
 public sealed record OutputPieceViewV1(
@@ -19,7 +21,7 @@ public sealed record OutputPieceViewV1(
     int DeclaredPieceCount,
     int NetPieceCount,
     string NetKg,
-    string TheoreticalKgPerPiece,
+    string? TheoreticalKgPerPiece,
     string? RealKgPerPiece,
     string? DeviationKgPerPiece,
     string? DeviationPercent,
@@ -29,13 +31,6 @@ public sealed record OutputPieceViewV1(
 /// <summary>AK-7 (URT-D112): refusal codes of the piece side of an output declaration that the command adds.</summary>
 public static class ManufacturingOutputPieceCodesV1
 {
-    /// <summary>
-    /// The product's card names the piece unit but gives no theoretical kg per piece (no dimension, weight-table row,
-    /// unit profile or policy), or its weight-table rows disagree. A counted output is refused fail-closed until the card
-    /// gives the figure; nothing is guessed.
-    /// </summary>
-    public const string KilogramsPerPieceSourceMissing = "manufacturing_output_piece_kg_source_missing";
-
     /// <summary>The Product owner's theoretical kg per piece could not be read (not wired, unreadable or inconsistent).</summary>
     public const string SourceUnavailable = "manufacturing_output_piece_source_unavailable";
 }
@@ -50,10 +45,18 @@ public static class ManufacturingOutputPieceCountingV1
     /// <summary>The card names the piece unit with a theoretical kg per piece: the output is declared with pieces + weighed kg.</summary>
     public const string Counted = "Counted";
 
-    /// <summary>The card does not name the piece unit: the output carries kilograms only and a piece count is refused.</summary>
+    /// <summary>
+    /// The product's family is not counted in pieces and its card does not name the piece unit: the output carries kilograms only
+    /// and a piece count is refused. AG-020 (KIM-D66, KIM-D128): the family decides, not the units chosen on the card, so a tube
+    /// sold by the kilogram is still <see cref="Counted"/>.
+    /// </summary>
     public const string NotCounted = "NotCounted";
 
-    /// <summary>The card names the piece unit but has no theoretical kg per piece source: the declaration is refused (fail-closed).</summary>
+    /// <summary>
+    /// The product is counted in pieces but its card gives no theoretical kg per piece (no dimension, weight-table row, unit
+    /// profile or policy, or its weight-table rows disagree): the output is declared with pieces + weighed kg like
+    /// <see cref="Counted"/>, without a theoretical figure, so its deviation is not calculable.
+    /// </summary>
     public const string SourceMissing = "SourceMissing";
 
     /// <summary>The Product owner's read is not wired, unreadable or inconsistent: the declaration answers unavailable.</summary>
@@ -76,7 +79,8 @@ public static class ManufacturingOutputPieceCountingRuleV1
         switch (answer.Outcome)
         {
             case ProductTheoreticalKilogramsPerUnitOutcomeV1.NoSource
-                when answer.Code == ProductTheoreticalKilogramsPerUnitCodesV1.UnitNotOnCard:
+                when answer.Code == ProductTheoreticalKilogramsPerUnitCodesV1.UnitNotOnCard && !answer.TracksPieces:
+            case ProductTheoreticalKilogramsPerUnitOutcomeV1.Found when !answer.UnitOnCard && !answer.TracksPieces:
                 return ManufacturingOutputPieceCountingV1.NotCounted;
             case ProductTheoreticalKilogramsPerUnitOutcomeV1.NoSource:
             case ProductTheoreticalKilogramsPerUnitOutcomeV1.Refused:
@@ -113,8 +117,8 @@ public sealed partial class ManufacturingCommandService
     /// (<see cref="ManufacturingRuleCodes.OutputPiecesRequired"/>);</item>
     /// <item>no source because the unit is not on the card: not counted — a piece count is refused
     /// (<see cref="ManufacturingRuleCodes.OutputPiecesNotApplicable"/>);</item>
-    /// <item>no source otherwise, or refused (weight conflict): counted without a figure — refused fail-closed
-    /// (<see cref="ManufacturingOutputPieceCodesV1.KilogramsPerPieceSourceMissing"/>);</item>
+    /// <item>no source otherwise, or refused (weight conflict): counted without a figure — <paramref name="pieceCount"/> is
+    /// required and recorded with the weighed kg; the theoretical kg per piece stays empty, never guessed;</item>
     /// <item>not found, denied, unavailable, no port, or an answer that does not belong to the request: unavailable
     /// (<see cref="ManufacturingOutputPieceCodesV1.SourceUnavailable"/>).</item>
     /// </list>
@@ -143,8 +147,7 @@ public sealed partial class ManufacturingCommandService
                     : throw new ManufacturingRuleException(ManufacturingRuleCodes.OutputPiecesNotApplicable,
                         "Bu ürün adetle izlenmiyor; çıktı adet taşımaz.");
             case ManufacturingOutputPieceCountingV1.SourceMissing:
-                return (null, new ManufacturingApiResult<OrderViewV1>(ManufacturingApiStatus.Unprocessable, null, false,
-                    ManufacturingOutputPieceCodesV1.KilogramsPerPieceSourceMissing));
+                return (new OutputPieces(RequirePieces(pieceCount), theoretical: null), null);
             case ManufacturingOutputPieceCountingV1.Counted:
                 break;
             default:
@@ -154,12 +157,7 @@ public sealed partial class ManufacturingCommandService
         var kilogramsPerPiece = answer.KilogramsPerUnit!.Value;
         var evidence = answer.Evidence!;
 
-        if (pieceCount is not { } count)
-        {
-            throw new ManufacturingRuleException(ManufacturingRuleCodes.OutputPiecesRequired,
-                "Bu ürün adetle izleniyor; çıktı adet ve tartılan kg ile beyan edilir.");
-        }
-
+        var count = RequirePieces(pieceCount);
         OutputTheoreticalKilogramsPerPiece theoretical;
         try
         {
@@ -171,8 +169,13 @@ public sealed partial class ManufacturingCommandService
             return (null, PieceSourceUnavailable());
         }
 
-        return (new OutputPieces(new PieceCount(count), theoretical), null);
+        return (new OutputPieces(count, theoretical), null);
     }
+
+    private static PieceCount RequirePieces(int? pieceCount) => pieceCount is { } count
+        ? new PieceCount(count)
+        : throw new ManufacturingRuleException(ManufacturingRuleCodes.OutputPiecesRequired,
+            "Bu ürün adetle izleniyor; çıktı adet ve tartılan kg ile beyan edilir.");
 
     /// <summary>
     /// AK-7: the snapshot marker of the captured figure — every source version it was computed from, in a fixed order
@@ -208,11 +211,15 @@ public sealed partial class ManufacturingCommandService
                 var pieces = output.Pieces!;
                 var netMass = order.NetMassOf(output.OutputId);
                 var netPieces = order.NetPiecesOf(output.OutputId)!.Value;
-                var deviation = OutputPieceDeviationCalculatorV1.Calculate(netMass, netPieces,
-                    pieces.Theoretical.KilogramsPerPiece);
+                var theoretical = pieces.Theoretical?.KilogramsPerPiece;
+                var deviation = theoretical is { } figure
+                    ? OutputPieceDeviationCalculatorV1.Calculate(netMass, netPieces, figure)
+                    : null;
+                var real = OutputPieceDeviationCalculatorV1.RealKilogramsPerPiece(netMass, netPieces);
                 return new OutputPieceViewV1(output.OutputId, output.ParentRollId, output.Class.ToString(),
-                    pieces.Count.Value, netPieces.Value, Text(netMass.Value), Text(pieces.Theoretical.KilogramsPerPiece),
-                    deviation is null ? null : Text(deviation.RealKilogramsPerPiece),
+                    pieces.Count.Value, netPieces.Value, Text(netMass.Value),
+                    theoretical is { } shown ? Text(shown) : null,
+                    real is { } unit ? Text(unit) : null,
                     deviation is null ? null : Text(deviation.DeviationKilogramsPerPiece),
                     deviation is null ? null : Text(deviation.DeviationPercent),
                     OutputPieceDeviationCalculatorV1.FormulaVersion, DeviationThresholdApplied: false);

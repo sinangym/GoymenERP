@@ -21,7 +21,18 @@ public sealed record InventoryShipmentCostLineV1(int MovementLineNumber, Guid Lo
 /// </summary>
 public sealed record InventoryShipmentCostReadV1(InventoryShipmentCostReadOutcomeV1 Outcome, Guid CompanyId,
     Guid ShipmentId, Guid MovementId, IReadOnlyList<InventoryShipmentCostLineV1> Lines, string SourceVersion,
-    string? Reason = null);
+    string? Reason = null, InventoryShipmentCostLateCompletionV1? LateCompletion = null);
+
+/// <summary>
+/// The cost a shipment got after it had left without one. The line's original stamp stays Unavailable and
+/// <c>SourceVersion</c> keeps describing that original evidence, so a consumer reads this value separately.
+/// Always null today: nothing completes a waiting shipment until the owner decides how.
+/// </summary>
+/// <param name="CompletionId">Stable; one shipment has one completion, shared with its weighing difference.</param>
+/// <param name="UnitCostTl">Null when the exact ratio is no decimal.</param>
+/// <param name="AverageAsOf">The moment whose stock gives the average: the shipment's.</param>
+public sealed record InventoryShipmentCostLateCompletionV1(Guid CompletionId, long Version, decimal? UnitCostTl,
+    InventoryExactCostRatioV1 UnitCostRatio, DateTimeOffset AverageAsOf, DateTimeOffset CompletedAtUtc);
 
 /// <summary>The consumer proves its real Logistics shipment/movement linkage and its own fresh authority.</summary>
 public interface IInventoryShipmentCostReadPortV1

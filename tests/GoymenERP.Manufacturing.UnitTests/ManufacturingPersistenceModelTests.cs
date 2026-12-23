@@ -180,6 +180,7 @@ public sealed class ManufacturingPersistenceModelTests
         Assert.Contains(context.Database.GetMigrations(), migration => migration.EndsWith("_AddManufacturingNonKgInputFacts", StringComparison.Ordinal));
         Assert.Contains(context.Database.GetMigrations(), migration => migration.EndsWith("_AddManufacturingPaintSelections", StringComparison.Ordinal));
         Assert.Contains(context.Database.GetMigrations(), migration => migration.EndsWith("_AddManufacturingOutputPieces", StringComparison.Ordinal));
+        Assert.EndsWith("_AllowManufacturingOutputPiecesWithoutTheoreticalKg", context.Database.GetMigrations().Last(), StringComparison.Ordinal);
         Assert.False(context.Database.HasPendingModelChanges());
     }
 
@@ -187,7 +188,7 @@ public sealed class ManufacturingPersistenceModelTests
     public void A_counted_output_stores_its_pieces_with_the_theoretical_figure_and_its_rollback_refuses_while_one_exists()
     {
         // AK-7 (URT-D112): the piece count, the theoretical kg per piece and its source are three nullable all-or-none
-        // columns on an output fact (not a process loss); a reversal carries a nullable non-negative piece count. Up is
+        // columns on an output fact (not a process loss; the figure and its source may both be absent); a reversal carries a nullable non-negative piece count. Up is
         // pure DDL without backfill; Down refuses (THROW 52061) while any counted output or counted reversal exists.
         using var context = Context();
         var model = context.GetService<IDesignTimeModel>().Model;
@@ -228,6 +229,23 @@ public sealed class ManufacturingPersistenceModelTests
             { Table: "Facts", Name: "OutputPieceCount" });
         Assert.Contains(migration.DownOperations, operation => operation is DropColumnOperation
             { Table: "OutputReversals", Name: "PieceCount" });
+    }
+
+    [Fact]
+    public void Pieces_without_a_theoretical_figure_only_widen_the_check_and_the_rollback_refuses_while_one_exists()
+    {
+        var migration = new AllowManufacturingOutputPiecesWithoutTheoreticalKg();
+        Assert.Equal(["DropCheckConstraintOperation", "AddCheckConstraintOperation"],
+            migration.UpOperations.Select(operation => operation.GetType().Name));
+        Assert.Equal(ManufacturingDbContext.FactOutputPiecesCheck,
+            Assert.IsType<AddCheckConstraintOperation>(migration.UpOperations[1]).Sql);
+        Assert.Contains("THROW 52658", Assert.IsType<SqlOperation>(migration.DownOperations[0]).Sql, StringComparison.Ordinal);
+        Assert.Equal(["DropCheckConstraintOperation", "AddCheckConstraintOperation"],
+            migration.DownOperations.Skip(1).Select(operation => operation.GetType().Name));
+        // Down restores exactly the check the first migration added.
+        Assert.Equal(new AddManufacturingOutputPieces().UpOperations.OfType<AddCheckConstraintOperation>()
+                .Single(check => check.Name == "CK_Facts_OutputPieces").Sql,
+            Assert.IsType<AddCheckConstraintOperation>(migration.DownOperations[2]).Sql);
     }
 
     [Fact]

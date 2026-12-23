@@ -102,9 +102,12 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
         + "AND [RemainingPieces] IS NOT NULL AND [AllocatedPieces] > 0 AND [RemainingPieces] >= 0 "
         + "AND [RemainingPieces] <= [AllocatedPieces])";
 
-    /// <summary>KLN-D119 (AK-2): a bucket's piece count is null (no piece tracking) or zero exactly when its kg is zero.</summary>
+    /// <summary>
+    /// KLN-D119 (AK-2): a bucket's piece count is null (no piece tracking); pieces always have kilograms. Kilograms without a
+    /// piece are the weight residue of a definite shipment (SAT-D320 (3)); the ledger refuses them for every other movement.
+    /// </summary>
     internal const string BalancePieceCountCheck =
-        "[PieceCount] IS NULL OR ([PieceCount] = 0 AND [QuantityKg] = 0) OR ([PieceCount] > 0 AND [QuantityKg] > 0)";
+        "[PieceCount] IS NULL OR ([PieceCount] = 0 AND [QuantityKg] >= 0) OR ([PieceCount] > 0 AND [QuantityKg] > 0)";
 
     /// <summary>KLN-D119: a movement line moves zero or more pieces (zero for a kg-only count adjustment).</summary>
     internal const string MovementLinePieceCountCheck = "[PieceCount] IS NULL OR [PieceCount] >= 0";
@@ -119,7 +122,8 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
     /// </summary>
     internal const string StockCountPieceCountCheck =
         "([BookPieceCount] IS NULL AND [CountedPieceCount] IS NULL) OR ([BookPieceCount] IS NOT NULL AND [CountedPieceCount] IS NOT NULL "
-        + "AND (([BookPieceCount] = 0 AND [BookKg] = 0) OR ([BookPieceCount] > 0 AND [BookKg] > 0)) "
+        + "AND (([BookPieceCount] = 0 AND [BookKg] = 0) OR ([BookPieceCount] > 0 AND [BookKg] > 0) "
+        + "OR ([BookPieceCount] = 0 AND [BookKg] > 0 AND [CountedPieceCount] = 0 AND [CountedKg] = 0)) "
         + "AND (([CountedPieceCount] = 0 AND [CountedKg] = 0) OR ([CountedPieceCount] > 0 AND [CountedKg] > 0)))";
 
     /// <summary>KLN-D119 (AK-2b): a dispatched transfer bucket of a piece-tracking label carries at least one piece.</summary>
@@ -281,6 +285,10 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
 
     internal DbSet<StockCountDecisionRow> StockCountDecisions => Set<StockCountDecisionRow>();
 
+    internal DbSet<CustomerGoodsArrivalRow> CustomerGoodsArrivals => Set<CustomerGoodsArrivalRow>();
+    internal DbSet<CustomerGoodsReceiptRow> CustomerGoodsReceipts => Set<CustomerGoodsReceiptRow>();
+    internal DbSet<CustomerGoodsReceiptLineRow> CustomerGoodsReceiptLines => Set<CustomerGoodsReceiptLineRow>();
+    internal DbSet<CustomerGoodsReceiptReversalRow> CustomerGoodsReceiptReversals => Set<CustomerGoodsReceiptReversalRow>();
     internal DbSet<StockScrapRow> StockScraps => Set<StockScrapRow>();
 
     internal DbSet<StockScrapDecisionRow> StockScrapDecisions => Set<StockScrapDecisionRow>();
@@ -352,12 +360,14 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
         ConfigureAverageCostLedger(modelBuilder);
         ConfigureMovementCosting(modelBuilder);
         ConfigurePurchaseInvoiceCosts(modelBuilder);
+        ConfigureShipmentCostBases(modelBuilder);
         ConfigureOutboxMessages(modelBuilder);
         ConfigureOpeningCounts(modelBuilder);
         ConfigureCommands(modelBuilder);
         ConfigureStockCounts(modelBuilder);
         ConfigureNegativeStockAttempts(modelBuilder);
         ConfigureStockScraps(modelBuilder);
+        ConfigureCustomerGoodsReceipts(modelBuilder);
         ConfigureOpeningCosts(modelBuilder);
         ConfigureOpeningBatches(modelBuilder);
         ConfigureInventoryTransfers(modelBuilder);
@@ -579,7 +589,7 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
                 "[Id] <> '00000000-0000-0000-0000-000000000000' AND [CompanyId] <> '00000000-0000-0000-0000-000000000000' "
                 + "AND [SourceId] <> '00000000-0000-0000-0000-000000000000' "
                 + "AND ([SourceLineId] IS NULL OR [SourceLineId] <> '00000000-0000-0000-0000-000000000000')");
-            table.HasCheckConstraint("CK_Movements_Kind", "[Kind] BETWEEN 1 AND 17");
+            table.HasCheckConstraint("CK_Movements_Kind", "[Kind] BETWEEN 1 AND 20");
             table.HasCheckConstraint("CK_Movements_SourceKind", "LEN([SourceKind]) > 0");
             table.HasCheckConstraint("CK_Movements_Cost",
                 "([CostStatus] IN (1, 2) AND [CostAmount] IS NULL AND [CostCurrencyId] IS NULL) OR "
@@ -1051,6 +1061,119 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
     /// scrap names its company's label and location; an approval names the scrap movement it posted (both by
     /// (company, id)), a rejection none. The scrap is positive and never more than the book. Both are append-only.
     /// </summary>
+    private void ConfigureCustomerGoodsReceipts(ModelBuilder modelBuilder)
+    {
+        const string empty = "'00000000-0000-0000-0000-000000000000'";
+        var arrival = modelBuilder.Entity<CustomerGoodsArrivalRow>();
+        arrival.ToTable("CustomerGoodsArrivals", Schema, table =>
+        {
+            table.HasCheckConstraint("CK_CustomerGoodsArrivals_Identity",
+                $"[Id] <> {empty} AND [CompanyId] <> {empty} AND [OwnerPartyId] <> {empty} AND [OwnerPartyId] <> [CompanyId] "
+                + $"AND [OwnerCompanyAccountId] <> {empty}");
+            table.HasCheckConstraint("CK_CustomerGoodsArrivals_Missing",
+                "([DocumentMissing] = 1 OR [WeighingMissing] = 1) AND ([DeclaredKg] IS NULL OR [DeclaredKg] > 0)");
+            table.HasCheckConstraint("CK_CustomerGoodsArrivals_Text",
+                "LEN([TemporaryReference]) > 0 AND LEN([ResponsiblePerson]) > 0 AND LEN([OwnerPartyVersion]) > 0 "
+                + "AND LEN([OwnerAccountVersion]) > 0 AND ([Note] IS NULL OR LEN([Note]) > 0) AND LEN([PayloadHash]) = 64 "
+                + "AND LEN([RecordedBy]) > 0 AND LEN([CorrelationId]) > 0");
+        });
+        arrival.HasKey(x => x.Id);
+        arrival.HasAlternateKey(x => new { x.CompanyId, x.Id, x.OwnerPartyId });
+        arrival.Property(x => x.Id).ValueGeneratedNever();
+        arrival.Property(x => x.OwnerPartyVersion).HasMaxLength(128).IsRequired();
+        arrival.Property(x => x.OwnerAccountVersion).HasMaxLength(128).IsRequired();
+        arrival.Property(x => x.TemporaryReference).HasMaxLength(64).IsRequired();
+        arrival.Property(x => x.ResponsiblePerson).HasMaxLength(128).IsRequired();
+        arrival.Property(x => x.DeclaredKg).HasPrecision(18, 3);
+        arrival.Property(x => x.Note).HasMaxLength(1000);
+        arrival.Property(x => x.PayloadHash).HasMaxLength(64).IsUnicode(false).IsRequired();
+        arrival.Property(x => x.RecordedBy).HasMaxLength(128).IsRequired();
+        arrival.Property(x => x.CorrelationId).HasMaxLength(128).IsRequired();
+        arrival.HasIndex(x => new { x.CompanyId, x.TemporaryReference }).IsUnique();
+        arrival.HasIndex(x => new { x.CompanyId, x.ArrivedAtUtc, x.Id });
+        arrival.HasOne<OrganizationCompanyReference>().WithMany().HasForeignKey(x => x.CompanyId)
+            .OnDelete(DeleteBehavior.Restrict);
+        LocationOf(arrival);
+        arrival.HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);
+
+        var receipt = modelBuilder.Entity<CustomerGoodsReceiptRow>();
+        receipt.ToTable("CustomerGoodsReceipts", Schema, table =>
+        {
+            table.HasCheckConstraint("CK_CustomerGoodsReceipts_Identity",
+                $"[Id] <> {empty} AND [CompanyId] <> {empty} AND [OwnerPartyId] <> {empty} AND [OwnerPartyId] <> [CompanyId] "
+                + $"AND [OwnerCompanyAccountId] <> {empty}");
+            table.HasCheckConstraint("CK_CustomerGoodsReceipts_Evidence", CustomerGoodsReceiptEvidenceCheck);
+            table.HasCheckConstraint("CK_CustomerGoodsReceipts_Text",
+                "LEN([OwnerPartyVersion]) > 0 AND LEN([OwnerAccountVersion]) > 0 AND ([Note] IS NULL OR LEN([Note]) > 0) "
+                + "AND LEN([PayloadHash]) = 64 AND LEN([RecordedBy]) > 0 AND LEN([CorrelationId]) > 0");
+        });
+        receipt.HasKey(x => x.Id);
+        receipt.HasAlternateKey(x => new { x.CompanyId, x.Id });
+        receipt.Property(x => x.Id).ValueGeneratedNever();
+        receipt.Property(x => x.OwnerPartyVersion).HasMaxLength(128).IsRequired();
+        receipt.Property(x => x.OwnerAccountVersion).HasMaxLength(128).IsRequired();
+        receipt.Property(x => x.DocumentNumber).HasMaxLength(64).IsRequired();
+        receipt.Property(x => x.WeighingTicketNumber).HasMaxLength(64).IsRequired();
+        receipt.Property(x => x.Note).HasMaxLength(1000);
+        receipt.Property(x => x.PayloadHash).HasMaxLength(64).IsUnicode(false).IsRequired();
+        receipt.Property(x => x.RecordedBy).HasMaxLength(128).IsRequired();
+        receipt.Property(x => x.CorrelationId).HasMaxLength(128).IsRequired();
+        receipt.HasIndex(x => new { x.CompanyId, x.RecordedAtUtc, x.Id });
+        // One receipt completes a waiting record, and only for the owner it was recorded for.
+        receipt.HasIndex(x => new { x.CompanyId, x.ArrivalId }).IsUnique().HasFilter("[ArrivalId] IS NOT NULL");
+        receipt.HasOne<CustomerGoodsArrivalRow>().WithMany().HasForeignKey(x => new { x.CompanyId, x.ArrivalId, x.OwnerPartyId })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id, x.OwnerPartyId }).OnDelete(DeleteBehavior.Restrict);
+        receipt.HasOne<OrganizationCompanyReference>().WithMany().HasForeignKey(x => x.CompanyId)
+            .OnDelete(DeleteBehavior.Restrict);
+        LocationOf(receipt);
+        receipt.HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);
+
+        var line = modelBuilder.Entity<CustomerGoodsReceiptLineRow>();
+        line.ToTable("CustomerGoodsReceiptLines", Schema, table =>
+        {
+            table.HasCheckConstraint("CK_CustomerGoodsReceiptLines_Quantity",
+                "[LineNumber] >= 1 AND [QuantityKg] > 0 AND ([PieceCount] IS NULL OR [PieceCount] > 0)");
+            table.HasCheckConstraint("CK_CustomerGoodsReceiptLines_Text", "LEN([ProductCode]) > 0 AND LEN([ProductName]) > 0");
+        });
+        line.HasKey(x => new { x.CompanyId, x.LineId });
+        line.Property(x => x.ProductCode).HasMaxLength(256).IsRequired();
+        line.Property(x => x.ProductName).HasMaxLength(512).IsRequired();
+        line.Property(x => x.QuantityKg).HasPrecision(18, 3);
+        line.HasIndex(x => new { x.CompanyId, x.ReceiptId, x.LineNumber }).IsUnique();
+        line.HasOne<CustomerGoodsReceiptRow>().WithMany().HasForeignKey(x => new { x.CompanyId, x.ReceiptId })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        line.HasOne<MovementRow>().WithMany().HasForeignKey(x => new { x.CompanyId, x.LineId })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        LabelOf(line);
+        line.HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);
+
+        var reversal = modelBuilder.Entity<CustomerGoodsReceiptReversalRow>();
+        reversal.ToTable("CustomerGoodsReceiptReversals", Schema, table =>
+        {
+            table.HasCheckConstraint("CK_CustomerGoodsReceiptReversals_Movement", "[MovementId] <> [LineId]");
+            table.HasCheckConstraint("CK_CustomerGoodsReceiptReversals_Text",
+                "LEN(LTRIM(RTRIM([Reason]))) > 0 AND LEN([PayloadHash]) = 64 AND LEN([ReversedBy]) > 0 AND LEN([CorrelationId]) > 0");
+        });
+        reversal.HasKey(x => new { x.CompanyId, x.LineId });
+        reversal.Property(x => x.Reason).HasMaxLength(1000).IsRequired();
+        reversal.Property(x => x.PayloadHash).HasMaxLength(64).IsUnicode(false).IsRequired();
+        reversal.Property(x => x.ReversedBy).HasMaxLength(128).IsRequired();
+        reversal.Property(x => x.CorrelationId).HasMaxLength(128).IsRequired();
+        reversal.HasIndex(x => new { x.CompanyId, x.MovementId }).IsUnique();
+        reversal.HasOne<CustomerGoodsReceiptLineRow>().WithMany().HasForeignKey(x => new { x.CompanyId, x.LineId })
+            .HasPrincipalKey(x => new { x.CompanyId, x.LineId }).OnDelete(DeleteBehavior.Restrict);
+        reversal.HasOne<MovementRow>().WithMany().HasForeignKey(x => new { x.CompanyId, x.MovementId })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        reversal.HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);
+    }
+
+    /// <summary>
+    /// AG-042: a document is a number and a date together, and no reference is an empty text. Whether they may be missing is
+    /// the domain's evidence rule (Q-20261222-11), so the schema accepts null.
+    /// </summary>
+    internal const string CustomerGoodsReceiptEvidenceCheck =
+        "LEN([DocumentNumber]) > 0 AND LEN([WeighingTicketNumber]) > 0";
+
     private void ConfigureStockScraps(ModelBuilder modelBuilder)
     {
         var scrap = modelBuilder.Entity<StockScrapRow>();

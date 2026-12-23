@@ -31,6 +31,20 @@ public sealed class ManufacturingOutputPieceCountingRuleTests
             ProductTheoreticalKilogramsPerUnitAnswerV1.Without(ProductTheoreticalKilogramsPerUnitOutcomeV1.NoSource,
                 ProductTheoreticalKilogramsPerUnitCodesV1.UnitNotOnCard), Company, Product));
 
+    /// <summary>AG-020: the family decides, not the units on the card: a tube sold by the kilogram is counted, a sheet is not.</summary>
+    [Theory]
+    [InlineData(true, ManufacturingOutputPieceCountingV1.Counted, ManufacturingOutputPieceCountingV1.SourceMissing)]
+    [InlineData(false, ManufacturingOutputPieceCountingV1.NotCounted, ManufacturingOutputPieceCountingV1.NotCounted)]
+    public void A_card_without_the_piece_unit_is_counted_by_its_family(bool tracksPieces, string withFigure, string withoutFigure)
+    {
+        var found = Found(Company, Product, SettingsUnitIdentitiesV1.Piece, ProductPhysicalUnitKindV1.Piece)
+            with { UnitOnCard = false, TracksPieces = tracksPieces };
+        var missing = ProductTheoreticalKilogramsPerUnitAnswerV1.Without(ProductTheoreticalKilogramsPerUnitOutcomeV1.NoSource,
+            ProductTheoreticalKilogramsPerUnitCodesV1.UnitNotOnCard) with { TracksPieces = tracksPieces };
+        Assert.Equal((withFigure, withoutFigure), (ManufacturingOutputPieceCountingRuleV1.Classify(found, Company, Product),
+            ManufacturingOutputPieceCountingRuleV1.Classify(missing, Company, Product)));
+    }
+
     [Theory]
     [InlineData(ProductTheoreticalKilogramsPerUnitOutcomeV1.NoSource, ProductTheoreticalKilogramsPerUnitCodesV1.NoSource)]
     [InlineData(ProductTheoreticalKilogramsPerUnitOutcomeV1.Refused, ProductTheoreticalKilogramsPerUnitCodesV1.WeightConflict)]

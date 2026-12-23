@@ -134,6 +134,8 @@ public sealed class WorkDecisionException(int status, string? code = null, bool 
     public string? Code { get; } = code;
     public bool Replayed { get; } = replayed;
     public string? OriginalCorrelationId { get; } = original;
+    /// <summary>Inventory's own answer to a stock-count shortage it could not value; Work never fills it.</summary>
+    public InventoryStockCountUnpricedLabelsV1? UnpricedLabels { get; init; }
 }
 
 /// <summary>Request-local additional fence, never a grant. Re-entrant Identity reads still use the real authority.

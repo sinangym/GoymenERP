@@ -8,10 +8,12 @@ import {
   approvePlan,
   cancelPlan,
   changePlanDueDate,
+  changePlanSalesOrderLink,
   createOrder,
   decisionReason,
   rejectPlan,
   revisePlan,
+  samePlanSalesOrderLine,
   pendingPlanLifecycleKey,
   readPendingPlanLifecycle,
   releasePendingPlanLifecycle,
@@ -26,6 +28,8 @@ import type { ProductionPlanView } from './contract'
 import { TARGET_BASIS_LABEL } from './manufacturingText'
 import { DUE_DATE_TEXT, dueDateFailureText } from './dueDateText'
 import { DueDateEditor, DueDateFacts } from './DueDateEditor'
+import { SalesOrderLinkEditor } from './SalesOrderLinkEditor'
+import { SALES_ORDER_LINK_TEXT, salesOrderLinkFailureText } from './salesOrderLinkText'
 import { CUT_LINE_TEXT, PLAN_EDIT_TEXT, revisionFailureText } from './planEditText'
 import { PLAN_STATUS_LABEL } from './planListText'
 import { lifecycleFailureText, lifecycleUnknownText, PLAN_DETAIL_TEXT, PLAN_FORM_TEXT } from './planText'
@@ -63,6 +67,8 @@ type RefreshExpectation =
   | { readonly kind: 'cancelled'; readonly cancelled: ProductionPlanView }
   /** F-010a: the termin changed; the plan's version did not move, its termin revision did. */
   | { readonly kind: 'due-dated'; readonly dueDated: ProductionPlanView }
+  /** AG-041: the sales order link changed; only its own revision moved. */
+  | { readonly kind: 'sales-linked'; readonly linked: ProductionPlanView }
   | { readonly kind: 'conflict'; readonly failure: string }
 
 function newId(): string {
@@ -81,12 +87,14 @@ function failureText(
 ): string {
   if (kind === 'revise') return revisionFailureText(outcome.status, outcome.code, outcome.field, process)
   if (kind === 'due-date') return dueDateFailureText(outcome.status, outcome.code)
+  if (kind === 'sales-order-link') return salesOrderLinkFailureText(outcome.status, outcome.code)
   return lifecycleFailureText(kind, outcome.status, outcome.code)
 }
 
 function unknownText(kind: PlanLifecycleSnapshot['kind']): string {
   if (kind === 'revise') return PLAN_EDIT_TEXT.unknown
   if (kind === 'due-date') return DUE_DATE_TEXT.unknown
+  if (kind === 'sales-order-link') return SALES_ORDER_LINK_TEXT.unknown
   return lifecycleUnknownText(kind)
 }
 
@@ -186,7 +194,7 @@ function PlanDetail({ namespace, planId }: { readonly namespace: string | null; 
   const allowed = useCallback((kind: PlanLifecycleSnapshot['kind']) =>
     kind === 'approve' || kind === 'reject' ? canApprove
       : kind === 'cancel' ? canCancel
-        : kind === 'revise' || kind === 'due-date' ? canEdit : canCreateOrder,
+        : kind === 'revise' || kind === 'due-date' || kind === 'sales-order-link' ? canEdit : canCreateOrder,
   [canApprove, canCancel, canCreateOrder, canEdit])
 
   const refreshPlan = useCallback(async (expectation: RefreshExpectation) => {
@@ -231,6 +239,16 @@ function PlanDetail({ namespace, planId }: { readonly namespace: string | null; 
       })
       return
     }
+    if (isCurrent && expectation.kind === 'sales-linked' && fresh.version === expectation.linked.version
+      && fresh.salesOrderLinkRevision === expectation.linked.salesOrderLinkRevision
+      && samePlanSalesOrderLine(fresh.salesOrderLink, expectation.linked.salesOrderLink)) {
+      queryClient.setQueryData(queryKey, refreshed)
+      setAttempt({
+        phase: 'applied',
+        message: fresh.salesOrderLink === null ? SALES_ORDER_LINK_TEXT.removedRefreshed : SALES_ORDER_LINK_TEXT.linkedRefreshed,
+      })
+      return
+    }
     if (isCurrent && expectation.kind === 'conflict') {
       queryClient.setQueryData(queryKey, refreshed)
       await queryClient.invalidateQueries({ queryKey: historyKey })
@@ -250,6 +268,8 @@ function PlanDetail({ namespace, planId }: { readonly namespace: string | null; 
               ? PLAN_DETAIL_TEXT.cancelledRefreshPending
               : expectation.kind === 'due-dated'
                 ? DUE_DATE_TEXT.refreshPending
+                : expectation.kind === 'sales-linked'
+                ? SALES_ORDER_LINK_TEXT.refreshPending
                 : PLAN_DETAIL_TEXT.conflictRefreshPending(expectation.failure),
     })
   }, [boundary, companyId, historyKey, planId, queryClient, queryKey])
@@ -287,6 +307,8 @@ function PlanDetail({ namespace, planId }: { readonly namespace: string | null; 
             ? await revisePlan(companyId, planId, pending.snapshot)
             : pending.snapshot.kind === 'due-date'
               ? await changePlanDueDate(companyId, planId, pending.snapshot)
+              : pending.snapshot.kind === 'sales-order-link'
+              ? await changePlanSalesOrderLink(companyId, planId, pending.snapshot)
               : await createOrder(companyId, planId, pending.snapshot)
     if (commandGeneration !== generation.current) return
     inFlight.current = false
@@ -324,6 +346,10 @@ function PlanDetail({ namespace, planId }: { readonly namespace: string | null; 
     }
     if (pending.snapshot.kind === 'due-date') {
       await refreshPlan({ kind: 'due-dated', dueDated: outcome.resource as ProductionPlanView })
+      return
+    }
+    if (pending.snapshot.kind === 'sales-order-link') {
+      await refreshPlan({ kind: 'sales-linked', linked: outcome.resource as ProductionPlanView })
       return
     }
     if (pending.snapshot.kind === 'revise') {
@@ -405,7 +431,7 @@ function PlanDetail({ namespace, planId }: { readonly namespace: string | null; 
         <div><dt>{PLAN_DETAIL_TEXT.version}</dt><dd>{plan.version}</dd></div>
         <div><dt>{PLAN_FORM_TEXT.workCenter}</dt><dd className={styles.mono}>{plan.workCenterId}</dd></div>
         <div><dt>{PLAN_DETAIL_TEXT.process}</dt><dd>{plan.process}</dd></div>
-        {/* U2-b / API-16: read-only; the link is what Sales answered when it was made (ids only, no customer name). */}
+        {/* U2-b / API-16: the link is what Sales answered when it was made (ids only, no customer name). */}
         <div>
           <dt>{PLAN_DETAIL_TEXT.salesOrderLink}</dt>
           <dd>
@@ -576,6 +602,22 @@ function PlanDetail({ namespace, planId }: { readonly namespace: string | null; 
                   expectedVersion: plan.version,
                   expectedDueDateRevision: plan.dueDateRevision,
                   requestedDueDate,
+                })}
+              />
+            ) : null}
+            {!editing ? (
+              <SalesOrderLinkEditor
+                key={`link:${plan.version}:${plan.salesOrderLinkRevision}`}
+                plan={plan}
+                canChange={canEdit}
+                busy={busy}
+                sending={busy && attempt.phase === 'sending' && attempt.pending.snapshot.kind === 'sales-order-link'}
+                onSubmit={(line) => start({
+                  kind: 'sales-order-link',
+                  idempotencyKey: newId(),
+                  expectedVersion: plan.version,
+                  expectedLinkRevision: plan.salesOrderLinkRevision,
+                  line,
                 })}
               />
             ) : null}

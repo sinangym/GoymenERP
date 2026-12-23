@@ -41,7 +41,7 @@ public sealed partial class ManufacturingSqlServerRelationalAcceptanceTests
         await using (var store = run.Store(CompanyA))
         {
             await store.Plans.SavePlanAsync(plan, Metadata(run));
-            await store.Revisions.RevisePlanAsync(plan.Id, 1, workCenter, ManufacturingProcess.Slitting,
+            await store.Revisions.RevisePlanAsync(plan.Id, 1, workCenter, ManufacturingProcess.ColdRolling,
                 [new PlannedInput(RollA, Kg(9_000m), 7)], null, "legacy teknik kaynak", Metadata(run));
         }
 
@@ -83,7 +83,7 @@ public sealed partial class ManufacturingSqlServerRelationalAcceptanceTests
     {
         await using var run = await Run.StartAsync();
         var workCenter = await run.WorkCenterOfAsync(CompanyA);
-        var plan = new ProductionPlan(Guid.NewGuid(), CompanyA, workCenter, ManufacturingProcess.Slitting,
+        var plan = new ProductionPlan(Guid.NewGuid(), CompanyA, workCenter, ManufacturingProcess.ColdRolling,
             [new PlannedInput(RollA, Kg(10_000m), 7, TechnicalSnapshot())]);
         await using (var store = run.Store(CompanyA))
         {
@@ -120,7 +120,7 @@ public sealed partial class ManufacturingSqlServerRelationalAcceptanceTests
         await using (var store = run.Store(CompanyA))
         {
             await store.Plans.SavePlanAsync(plan, Metadata(run));
-            await store.Revisions.RevisePlanAsync(plan.Id, 1, workCenter, ManufacturingProcess.Slitting,
+            await store.Revisions.RevisePlanAsync(plan.Id, 1, workCenter, ManufacturingProcess.ColdRolling,
                 [new PlannedInput(RollA, Kg(9_000m), 8, TechnicalSnapshot())], null,
                 "revision teknik kaynak", Metadata(run));
         }
@@ -154,12 +154,12 @@ public sealed partial class ManufacturingSqlServerRelationalAcceptanceTests
     {
         await using var run = await Run.StartAsync();
         var workCenter = await run.WorkCenterOfAsync(CompanyA);
-        var plan = new ProductionPlan(Guid.NewGuid(), CompanyA, workCenter, ManufacturingProcess.Slitting,
+        var plan = new ProductionPlan(Guid.NewGuid(), CompanyA, workCenter, ManufacturingProcess.ColdRolling,
             [new PlannedInput(RollA, Kg(10_000m), 7, TechnicalSnapshot())]);
         await using (var store = run.Store(CompanyA))
         {
             await store.Plans.SavePlanAsync(plan, Metadata(run));
-            await store.Revisions.RevisePlanAsync(plan.Id, 1, workCenter, ManufacturingProcess.Slitting,
+            await store.Revisions.RevisePlanAsync(plan.Id, 1, workCenter, ManufacturingProcess.ColdRolling,
                 [new PlannedInput(RollA, Kg(9_000m), 8, TechnicalSnapshot())], null,
                 "partial constraint", Metadata(run));
         }

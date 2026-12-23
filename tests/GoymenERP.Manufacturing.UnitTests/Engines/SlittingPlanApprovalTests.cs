@@ -1,5 +1,6 @@
 using GoymenERP.Modules.Manufacturing.Domain.Common;
 using GoymenERP.Modules.Manufacturing.Domain.Engines;
+using GoymenERP.Modules.Manufacturing.Domain.Orders;
 using GoymenERP.Modules.Manufacturing.Domain.Plans;
 
 namespace GoymenERP.Manufacturing.UnitTests.Engines;
@@ -14,6 +15,7 @@ public sealed class SlittingPlanApprovalTests
     private static readonly Guid Company = Guid.Parse("6f000000-0000-4000-8000-00000000000a");
     private static readonly Guid WorkCenter = Guid.Parse("6f100000-0000-4000-8000-000000000001");
     private static readonly Guid Roll = Guid.Parse("6f200000-0000-4000-8000-000000000001");
+    private static readonly Guid OtherRoll = Guid.Parse("6f200000-0000-4000-8000-000000000002");
     private static readonly Guid Approver = Guid.Parse("6f300000-0000-4000-8000-000000000001");
     private static readonly DateTimeOffset At = new(2026, 9, 19, 12, 0, 0, TimeSpan.Zero);
 
@@ -36,13 +38,106 @@ public sealed class SlittingPlanApprovalTests
     }
 
     [Fact]
-    public void A_plan_without_a_spec_is_approved_as_before()
+    public void A_slitting_plan_without_bands_is_refused_even_with_every_outside_value_and_nothing_changes()
     {
         var plan = Plan(spec: null);
 
-        plan.WithDueDate().Approve(1, Approver, At);
+        var refusal = Assert.Throws<ManufacturingRuleException>(
+            () => plan.WithDueDate().Approve(1, Approver, At, Known()));
 
+        Assert.Equal((ManufacturingRuleCodes.PlanParametersUnavailable, SlittingApprovalGate.SpecParameter),
+            (refusal.Code, Assert.Single(refusal.Parameters)));
+        Assert.Equal((PlanStatus.Draft, 1L, (Guid?)null), (plan.Status, plan.Version, plan.ApprovedByUserId));
+
+        // The way on: the draft is cancelled and a new plan is prepared with its bands.
+        plan.Cancel(1, Approver, At, "SENTETIK bant tanimi yok");
+        var next = Plan(new SlittingSpec(GoldenLines));
+        next.WithDueDate().Approve(1, Approver, At, Known());
+        Assert.Equal((PlanStatus.Cancelled, PlanStatus.Approved), (plan.Status, next.Status));
+    }
+
+    [Theory]
+    [InlineData(ManufacturingProcess.TubeProfile)]
+    [InlineData(ManufacturingProcess.Paint)]
+    [InlineData(ManufacturingProcess.ColdRolling)]
+    public void Another_process_has_no_bands_and_is_approved_as_before(ManufacturingProcess process)
+    {
+        var plan = new ProductionPlan(Guid.NewGuid(), Company, WorkCenter, process, [new PlannedInput(Roll, new Kilograms(28750m))]);
+        plan.WithDueDate().Approve(1, Approver, At);
         Assert.Equal((PlanStatus.Approved, 2L), (plan.Status, plan.Version));
+    }
+
+    [Theory]
+    [InlineData(410, 3, true)] // 1230 mm: exactly the net width
+    [InlineData(310, 4, false)] // 1240 mm: inside the gross 1250, over the net 1230
+    public void The_bands_are_measured_against_the_net_width_never_the_gross(int bandMm, int count, bool fits)
+    {
+        var plan = Plan(new SlittingSpec([new SlitLine(bandMm, count)], netUsableWidthMm: 1230m), Input(Roll, 1250m));
+        void Approve() => plan.WithDueDate().Approve(1, Approver, At, Gross1250());
+        if (fits)
+        {
+            Approve();
+            Assert.Equal((PlanStatus.Approved, 2L), (plan.Status, plan.Version));
+            return;
+        }
+
+        var refusal = Assert.Throws<ManufacturingRuleException>(Approve);
+        Assert.Equal((ManufacturingRuleCodes.PlanEngineRefused, $"{EngineCodes.UsedWidthExceedsNetWidth},lines"),
+            (refusal.Code, string.Join(',', refusal.Parameters)));
+        Assert.Equal((PlanStatus.Draft, 1L), (plan.Status, plan.Version));
+    }
+
+    [Fact]
+    public void Without_a_net_width_the_gross_width_does_not_stand_in_for_it()
+    {
+        var plan = Plan(new SlittingSpec([new SlitLine(410m, 3)]), Input(Roll, 1250m));
+        var refusal = Assert.Throws<ManufacturingRuleException>(() => plan.WithDueDate().Approve(1, Approver, At, Gross1250()));
+        Assert.Equal((ManufacturingRuleCodes.PlanParametersUnavailable, "netUsableWidthMm"),
+            (refusal.Code, Assert.Single(refusal.Parameters)));
+    }
+
+    [Fact]
+    public void A_net_width_no_roll_can_give_is_refused_when_the_plan_is_prepared_or_revised()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new SlittingSpec([new SlitLine(410m, 3)], netUsableWidthMm: 0m));
+
+        var spec = new SlittingSpec([new SlitLine(410m, 3)], netUsableWidthMm: 1230m);
+        // The first roll is 1250 mm wide; a second one of 1220 mm cannot give 1230 mm.
+        AssertNetWidthRefused(() => Plan(spec, Input(Roll, 1250m), Input(OtherRoll, 1220m)));
+
+        var plan = Plan(spec, Input(Roll, 1250m));
+        AssertNetWidthRefused(() => plan.Revise(1, WorkCenter, ManufacturingProcess.Slitting,
+            [Input(Roll, 1250m), Input(OtherRoll, 1220m)], target: null));
+        Assert.Equal((1L, 1), (plan.Version, plan.Inputs.Count));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_reapproval_needs_the_bands_too_while_the_stored_approval_stays_readable(bool withBands)
+    {
+        var spec = withBands ? new SlittingSpec([new SlitLine(410m, 3)], netUsableWidthMm: 1230m) : null;
+        var plan = ProductionPlan.Restore(Guid.NewGuid(), Company, WorkCenter, ManufacturingProcess.Slitting,
+            [Input(Roll, 1250m)], target: null, Approver, At, version: 2, spec, parameterSnapshot: Settings());
+        Assert.Equal(PlanStatus.Approved, plan.Status);
+        var order = ProductionOrder.FromApprovedPlan(Guid.NewGuid(), plan);
+        order.Cancel(order.Version, Approver, At, "SENTETIK iptal");
+        plan.ReleaseCancelledOrder(order.Id);
+        plan.Revise(plan.Version, WorkCenter, ManufacturingProcess.Slitting, [Input(OtherRoll, 1250m)], target: null);
+        var version = plan.Version;
+
+        void Reapprove() => plan.Reapprove(version, Approver, At, Settings(), Gross1250());
+        if (withBands)
+        {
+            Reapprove();
+            Assert.Single(plan.Reapprovals);
+            return;
+        }
+
+        var refusal = Assert.Throws<ManufacturingRuleException>(Reapprove);
+        Assert.Equal((ManufacturingRuleCodes.PlanParametersUnavailable, SlittingApprovalGate.SpecParameter),
+            (refusal.Code, Assert.Single(refusal.Parameters)));
+        Assert.Equal((version, true, 0), (plan.Version, plan.RequiresReapproval, plan.Reapprovals.Count));
     }
 
     [Fact]
@@ -151,6 +246,23 @@ public sealed class SlittingPlanApprovalTests
 
     private static ProductionPlan Plan(SlittingSpec? spec) => new(Guid.NewGuid(), Company, WorkCenter,
         ManufacturingProcess.Slitting, [new PlannedInput(Roll, new Kilograms(28750m))], target: null, spec);
+
+    private static ProductionPlan Plan(SlittingSpec spec, params PlannedInput[] inputs) => new(Guid.NewGuid(), Company,
+        WorkCenter, ManufacturingProcess.Slitting, inputs, target: null, spec);
+
+    private static PlannedInput Input(Guid roll, decimal widthMm) => CutPlanFacts.Input(Company, roll, 1000m, widthMm);
+
+    private static PlanParameterSnapshotV1 Settings() => CutPlanFacts.Settings(process: ManufacturingProcess.Slitting);
+
+    /// <summary>Every outside value but the net width, with a gross width of 1250 mm.</summary>
+    private static SlittingPlanParameters Gross1250()
+    {
+        var roll = KnownRoll() with { NetUsableWidthMm = null, ParentWidthMm = 1250m };
+        return Known() with { Rolls = new Dictionary<Guid, SlittingRollParameters> { [Roll] = roll, [OtherRoll] = roll } };
+    }
+
+    private static void AssertNetWidthRefused(Action action) =>
+        Assert.Equal(ManufacturingRuleCodes.PlanNetWidthExceedsParent, Assert.Throws<ManufacturingRuleException>(action).Code);
 
     private static SlittingRollParameters KnownRoll() => new(
         LabelUsable: true, NetUsableWidthMm: 1500m, ParentWidthMm: 1500m, ThicknessMm: 1.25m, DensityKgPerCubicMetre: 7850m);

@@ -124,6 +124,7 @@ export const OPENING_BATCH_ISSUE_TEXT: Readonly<Record<string, string>> = {
   label_code_taken: 'Etiket kodu başka bir etikette kullanılıyor.',
   quantity_invalid: 'Kg pozitif ve en çok 3 ondalıklı olmalı.',
   piece_count_invalid: 'Adet pozitif tam sayı olmalı.',
+  piece_count_required: 'Bu ürün kg ile birlikte adetle de sayılır; adet zorunlu.',
   value_invalid: 'Tartım esası yalnız Weighed (tartıldı) ya da Theoretical (teorik kg) olabilir.',
   note_required: 'Tartılmamış (teorik kg) etikette not zorunlu.',
   owner_party_unknown: 'Sahip cari kodu bu şirkette bir cari hesabına düşmüyor.',

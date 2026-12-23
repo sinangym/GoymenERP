@@ -34,7 +34,7 @@ public sealed partial class ManufacturingCommandServiceTests
             // URT-D39: null/null is intentionally not matching Settings proof. Reuse the existing
             // captured-profile/owner-provider fixture so this case reaches the authority boundary.
             var profile = CapturedProfile(new PlanParameterValueV1("densityKgPerCubicMetre", "kg/m3", 7850m, null));
-            plan.Approve(plan.Version, OtherActor, At, null, profile);
+            plan = plan.ApprovedOrStored(OtherActor, At, null, profile);
             var order = ProductionOrder.FromApprovedPlan(Guid.NewGuid(), plan);
             order.Cancel(order.Version, Actor, At, "Synthetic cancelled order");
             plan.ReleaseCancelledOrder(order.Id);

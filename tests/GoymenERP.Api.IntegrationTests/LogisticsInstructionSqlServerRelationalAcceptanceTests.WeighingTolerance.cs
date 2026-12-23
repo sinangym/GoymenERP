@@ -49,23 +49,21 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
     }
 
     /// <summary>
-    /// GEÇİCİ güvenli durma, kararın tamamı değil: SAT-D319 (4) eksik kg'ın "kantar farkı" girişiyle tamamlanıp satışın
-    /// geçmesini ister (SAT-D322/D342 ayrılmış stok dahil). Tamamlama girişi H diliminde.
+    /// SAT-D529 / SAT-D530: a mistyped scale weight has no upper limit in Stock, so the instruction and order blocks must stop it.
     /// </summary>
     [SqlServerFact]
-    public async Task A_weighing_without_free_stock_stops_the_shipment_and_writes_nothing()
+    public async Task A_tenfold_mistyped_weighing_is_refused_before_stock_and_writes_nothing()
     {
         await using var run = await Run.StartAsync();
-        await using var weighed = await WeighedLine.StartAsync(run, "SYN-WEIGH-NOSTOCK", orderCap: "100000", balance: 12_000m);
-        var (status, text) = await weighed.LoadAsync("7040", "nostock");
+        await using var weighed = await WeighedLine.StartAsync(run, "SYN-WEIGH-TYPO", orderCap: "100000", balance: 12_100m);
+        var (status, text) = await weighed.LoadAsync("7040", "typo");
         Assert.True(status == HttpStatusCode.OK, text);
 
-        var (refused, body) = await weighed.ShipAsync("12040", "nostock-ship");
+        var (refused, body) = await weighed.ShipAsync("120400", "typo-ship");
 
         Assert.True(refused == HttpStatusCode.Conflict, body);
-        Assert.Contains("inventory_definite_shipment_weighing_stock_short", body);
         Assert.Equal((12_040m, 0m, 40m), await weighed.LineAsync());
-        Assert.Equal((12_000m, 12_000m, 12_000m), await weighed.StockAsync());
+        Assert.Equal((12_100m, 12_000m, 12_000m), await weighed.StockAsync());
     }
 
     [SqlServerFact]

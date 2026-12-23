@@ -292,9 +292,12 @@ public sealed partial class InventoryStore : IInventoryStockCountWriterV1, IInve
                 var reserved = await dbContext.Allocations.AsNoTracking()
                     .Where(row => row.LabelId == countRow.LabelId
                         && row.Status == (int)StockAllocationStatus.Active)
-                    .SumAsync(row => (decimal?)row.RemainingKg, cancellationToken) ?? 0m;
+                    .Select(row => new { row.RemainingKg, row.RemainingPieces })
+                    .ToListAsync(cancellationToken);
                 await RequireFreshAuthorityAsync(freshAuthorityFence, cancellationToken);
-                if (reserved > count.Counted.Value)
+                // MRK-181: the counted stock must cover the pieces the active allocations hold too, by the shared rule.
+                if (!StockAllocation.ExitLeavesActiveAllocations(count.Counted.Value, count.CountedPieces?.Value,
+                        reserved.Sum(row => row.RemainingKg), reserved.Sum(row => row.RemainingPieces ?? 0)))
                 {
                     throw StockCountError(409, InventoryStockCountCodesV1.AllocationConflict);
                 }
@@ -318,9 +321,13 @@ public sealed partial class InventoryStore : IInventoryStockCountWriterV1, IInve
             }
             catch (InventoryStoreException exception)
             {
+                var unpriced = exception.Code == InventoryStockCountCodesV1.CostNotCalculated
+                    ? await UnpricedLabelsAsync(movement.Lines[0].Position, exception.LabelIds, cancellationToken) : null;
                 await RequireFreshAuthorityAsync(freshAuthorityFence, cancellationToken);
                 throw exception.Code switch
                 {
+                    InventoryStockCountCodesV1.CostNotCalculated =>
+                        new InventoryStockCountException(409, exception.Code, exception) { UnpricedLabels = unpriced },
                     InventoryScaleCodes.ScaleExceeded => StockCountError(400, exception.Code, exception),
                     InventoryStoreCodes.DuplicateSource or InventoryStoreCodes.SourceGrainMismatch
                         or InventoryStoreCodes.ConcurrentChange =>
@@ -762,6 +769,30 @@ public sealed partial class InventoryStore : IInventoryStockCountWriterV1, IInve
         {
             throw StockCountError(400, InventoryStockCountCodesV1.ValidationFailed);
         }
+    }
+
+    /// <summary>
+    /// The pool's unpriced labels that hold the company's own stock at this location now; null when none is known (the
+    /// pool is unreadable for another reason). A lineage's label elsewhere is not something this count waits for.
+    /// </summary>
+    private async Task<InventoryStockCountUnpricedLabelsV1?> UnpricedLabelsAsync(
+        StockPosition position, IReadOnlyList<Guid> labelIds, CancellationToken cancellationToken)
+    {
+        var codes = new List<string>();
+        foreach (var batch in labelIds.Chunk(256))
+        {
+            codes.AddRange(await dbContext.Labels.AsNoTracking()
+                .Where(label => batch.Contains(label.Id) && dbContext.Balances.Any(balance => balance.LabelId == label.Id
+                    && balance.LocationId == position.LocationId && balance.ProductId == position.ProductId
+                    && balance.OwnerKind == (int)position.Owner.Kind && balance.OwnerId == position.Owner.Id
+                    && balance.CustodianKind == (int)position.Custodian.Kind && balance.CustodianId == position.Custodian.Id
+                    && balance.QuantityKg > 0m))
+                .Select(label => label.Code)
+                .ToListAsync(cancellationToken));
+        }
+
+        return codes.Count == 0 ? null : new(
+            [.. codes.Order(StringComparer.Ordinal).Take(InventoryStockCountUnpricedLabelsV1.MaxCodes)], codes.Count);
     }
 
     private static InventoryStockCountException StockCountError(int status, string code, Exception? inner = null) =>

@@ -26,7 +26,7 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence;
 /// Inventory's single-use participant in the central host's already-open definite-shipment
 /// transaction. It flushes Inventory rows but never commits, rolls back or closes borrowed handles.
 /// </summary>
-public sealed class InventoryDefiniteShipmentParticipant : IInventoryDefiniteShipmentParticipantV1
+public sealed partial class InventoryDefiniteShipmentParticipant : IInventoryDefiniteShipmentParticipantV1
 {
     private static readonly JsonSerializerOptions Json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
     private readonly InventoryDbContext context;
@@ -96,6 +96,25 @@ public sealed class InventoryDefiniteShipmentParticipant : IInventoryDefiniteShi
         InventoryDefiniteShipmentRequestV1 request,
         InventoryCommandMetadata metadata,
         CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return await StageCoreAsync(request, metadata, cancellationToken);
+        }
+        catch (Exception victim) when (InventoryStore.IsDeadlockVictim(victim))
+        {
+            // SQL Server has rolled the owner's transaction back: nothing of this attempt remains, so the owner answers the
+            // retryable conflict (same key, one effect) instead of a raw database error.
+            throw Refused(409, InventoryDefiniteShipmentCodesV1.ConcurrentChange,
+                new InventoryStoreException(InventoryStoreCodes.ConcurrentChange,
+                    "Aynı stokta başka bir işlem sürüyordu; hiçbir şey kaydedilmedi.", victim));
+        }
+    }
+
+    private async Task<InventoryDefiniteShipmentResultV1> StageCoreAsync(
+        InventoryDefiniteShipmentRequestV1 request,
+        InventoryCommandMetadata metadata,
+        CancellationToken cancellationToken)
     {
         EnsureActive();
         if (Interlocked.Exchange(ref started, 1) != 0)
@@ -187,6 +206,15 @@ public sealed class InventoryDefiniteShipmentParticipant : IInventoryDefiniteShi
             throw Refused(400, InventoryDefiniteShipmentCodesV1.InvalidQuantity);
         }
 
+        // SAT-D320 (3): every remaining piece at a lower scale weight goes with that weight; the rest is free stock again.
+        var reservedKg = allocation.Remaining.Value;
+        var shortWeighed = allocation.LowerToShortWeighing(expectedAllocationVersion, request.LabelId, quantity, pieces);
+        var weighing = await ReadWeighingDifferenceAsync(request, allocation, position, quantity, pieces, cancellationToken);
+        if (weighing.EntryKg > 0m)
+        {
+            allocation.RaiseToWeighed(expectedAllocationVersion, request.LabelId, quantity, pieces);
+        }
+
         try
         {
             // KLN-D119 / SAT-D434 (AK-4b): an allocation that holds pieces gives them up with its kilograms.
@@ -224,39 +252,16 @@ public sealed class InventoryDefiniteShipmentParticipant : IInventoryDefiniteShi
             new StockSourceReference("logistics.definite-shipment", request.ShipmentId,
                 request.LoadingInstructionLineId),
             [new StockMovementLine(position, StockDirection.Out, quantity, pieces)], CostResult.NotCalculated);
-        InventoryWriteOutcome movementOutcome;
-        try
+        if (weighing.EntryKg > 0m)
         {
-            movementOutcome = await store.StageMovementAsync(movement, metadata, recordAudit: false, cancellationToken);
-        }
-        catch (InventoryRuleException exception) when (exception.Code == InventoryRuleCodes.NegativePhysicalStock)
-        {
-            throw Refused(409, InventoryDefiniteShipmentCodesV1.PhysicalStockInsufficient, exception);
-        }
-        catch (InventoryRuleException exception) when (exception.Code is InventoryRuleCodes.PieceCountRequired
-            or InventoryRuleCodes.PieceCountNotTracked or InventoryRuleCodes.NegativePieceCount
-            or InventoryRuleCodes.InvalidPieceCount)
-        {
-            // KLN-D119: an unknown, extra or impossible piece count for this label is the request's quantity fault.
-            throw Refused(400, InventoryDefiniteShipmentCodesV1.InvalidQuantity, exception);
-        }
-        catch (InventoryStoreException exception) when (exception.Code is
-            InventoryStoreCodes.MovementIdConflict or InventoryStoreCodes.DuplicateSource)
-        {
-            throw Refused(409, InventoryDefiniteShipmentCodesV1.IdempotencyConflict);
-        }
-        catch (InventoryStoreException exception) when (exception.Code == InventoryStoreCodes.ConcurrentChange)
-        {
-            throw Refused(409, InventoryDefiniteShipmentCodesV1.ConcurrentChange);
-        }
-        catch (Exception exception) when (exception is InventoryStoreException or InventoryRuleException)
-        {
-            throw Refused(503, InventoryDefiniteShipmentCodesV1.Unavailable);
+            await StageOrRefuseAsync(WeighingEntryMovement(request, weighing, position, pieces), metadata, cancellationToken);
+            store.UseWeighingEntry(movement.Id, weighing.MovementId, weighing.EntryKg);
         }
 
-        if (movementOutcome != InventoryWriteOutcome.Recorded)
+        await StageOrRefuseAsync(movement, metadata, cancellationToken);
+        if (weighing.EntryKg > 0m)
         {
-            throw Refused(409, InventoryDefiniteShipmentCodesV1.IdempotencyConflict);
+            AnnounceWeighingEntry(request, weighing, position, metadata);
         }
 
         var versionBefore = allocationRow.Version;
@@ -274,7 +279,11 @@ public sealed class InventoryDefiniteShipmentParticipant : IInventoryDefiniteShi
             allocation.Id, allocation.Version.ToString(CultureInfo.InvariantCulture), allocation.Remaining.ToString(),
             label.Id, labelRow.Version.ToString(CultureInfo.InvariantCulture), request.MovementId, outboxMessageId,
             IsReplay: false, OriginalCorrelationId: metadata.CorrelationId,
-            AllocationRaisedKg: raisedKg > 0m ? Kilograms.Positive(raisedKg).ToString() : null);
+            WeighingEntryKg: Kilograms.Of(weighing.EntryKg).ToString(), PhysicalKgBefore: Kilograms.Of(weighing.LabelKg).ToString(),
+            WeighingEntryMovementId: weighing.EntryKg > 0m ? weighing.MovementId : null,
+            WeighingRaisedKg: weighing.EntryKg > 0m ? Kilograms.Of(quantity.Value - reservedKg).ToString() : null,
+            // A weighing-difference entry records its own raise (WeighingRaisedKg); this one is the below-band excess only.
+            AllocationRaisedKg: weighing.EntryKg <= 0m && raisedKg > 0m ? Kilograms.Positive(raisedKg).ToString() : null);
         var payload = new InventoryDefiniteShipmentRecordedV1(companyId, request.ShipmentId,
             request.LoadingInstructionId, request.LoadingInstructionLineId, allocation.Id,
             result.AllocationVersion, label.Id, result.LabelVersion, request.MovementId, quantity.ToString(),
@@ -317,6 +326,18 @@ public sealed class InventoryDefiniteShipmentParticipant : IInventoryDefiniteShi
                 request.ShipmentId,
                 request.MovementId,
                 outboxMessageId,
+                shortWeighing = shortWeighed
+                    ? new { reservedKg, weighedKg = quantity.Value, differenceKg = reservedKg - quantity.Value }
+                    : null,
+                weighingDifference = weighing.EntryKg > 0m
+                    ? new
+                    {
+                        labelKg = weighing.LabelKg,
+                        weighedKg = quantity.Value,
+                        entryKg = weighing.EntryKg,
+                        entryMovementId = weighing.MovementId,
+                    }
+                    : null,
             }, Json));
 
         if (onStaged is not null)
@@ -336,12 +357,50 @@ public sealed class InventoryDefiniteShipmentParticipant : IInventoryDefiniteShi
         {
             throw Refused(409, InventoryDefiniteShipmentCodesV1.ConcurrentChange);
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException exception) when (!InventoryStore.IsDeadlockVictim(exception))
         {
             throw Refused(503, InventoryDefiniteShipmentCodesV1.Unavailable);
         }
 
         return result;
+    }
+
+    private async Task StageOrRefuseAsync(StockMovement movement, InventoryCommandMetadata metadata, CancellationToken cancellationToken)
+    {
+        InventoryWriteOutcome movementOutcome;
+        try
+        {
+            movementOutcome = await store.StageMovementAsync(movement, metadata, recordAudit: false, cancellationToken);
+        }
+        catch (InventoryRuleException exception) when (exception.Code == InventoryRuleCodes.NegativePhysicalStock)
+        {
+            throw Refused(409, InventoryDefiniteShipmentCodesV1.PhysicalStockInsufficient, exception);
+        }
+        catch (InventoryRuleException exception) when (exception.Code is InventoryRuleCodes.PieceCountRequired
+            or InventoryRuleCodes.PieceCountNotTracked or InventoryRuleCodes.NegativePieceCount
+            or InventoryRuleCodes.InvalidPieceCount)
+        {
+            // KLN-D119: an unknown, extra or impossible piece count for this label is the request's quantity fault.
+            throw Refused(400, InventoryDefiniteShipmentCodesV1.InvalidQuantity, exception);
+        }
+        catch (InventoryStoreException exception) when (exception.Code is
+            InventoryStoreCodes.MovementIdConflict or InventoryStoreCodes.DuplicateSource)
+        {
+            throw Refused(409, InventoryDefiniteShipmentCodesV1.IdempotencyConflict);
+        }
+        catch (InventoryStoreException exception) when (exception.Code == InventoryStoreCodes.ConcurrentChange)
+        {
+            throw Refused(409, InventoryDefiniteShipmentCodesV1.ConcurrentChange);
+        }
+        catch (Exception exception) when (exception is InventoryStoreException or InventoryRuleException)
+        {
+            throw Refused(503, InventoryDefiniteShipmentCodesV1.Unavailable);
+        }
+
+        if (movementOutcome != InventoryWriteOutcome.Recorded)
+        {
+            throw Refused(409, InventoryDefiniteShipmentCodesV1.IdempotencyConflict);
+        }
     }
 
     private async Task<MaterialLabel> RestoreLabelAsync(LabelRow row, CancellationToken cancellationToken)
@@ -391,7 +450,18 @@ public sealed class InventoryDefiniteShipmentParticipant : IInventoryDefiniteShi
     private static string RequestHash(InventoryDefiniteShipmentRequestV1 request)
     {
         var core = KilogramRequestContent(request);
-        // The weighing excess is part of the content only when there is one, so earlier keys replay unchanged.
+        // Each joins the hash only when given, so earlier keys replay unchanged.
+        if (request is { RecordWeighingDifference: true, WeighingExcessKg: { } bothExcess })
+        {
+            return Hash(JsonSerializer.Serialize(new { core, pieceCount = request.PieceCount, recordWeighingDifference = true,
+                weighingExcessKg = bothExcess }, Json));
+        }
+
+        if (request.RecordWeighingDifference)
+        {
+            return Hash(JsonSerializer.Serialize(new { core, pieceCount = request.PieceCount, recordWeighingDifference = true }, Json));
+        }
+
         if (request.WeighingExcessKg is { } excess)
         {
             return Hash(JsonSerializer.Serialize(new { core, pieceCount = request.PieceCount, weighingExcessKg = excess }, Json));

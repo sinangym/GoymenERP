@@ -479,7 +479,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Re-fingerprinted for B5a: +1 stock opening v2 SQL fact, ordinal-sorted (2ba504b4… -> 28a7a4ab…).
                 // B5 review fixes: +1 supplier-owned opening SQL fact, ordinal-sorted (28a7a4ab… -> 7d3cf981…).
                 // E sevk/fatura: branch facts added, ordinal-sorted (7d3cf981 -> e831aaad).
-                "64a9a21bd6115f2677e77b810f6654ae9e6e129aed0720514952c7d7d4527537",
+                "317b495026d67665ad3c13f97223f2af928c604f19713b51cb85d418e2b02941",
 
             // logistics
             // AT-053: +4 weighbridge SQL facts (81c1ff0b… -> 264898d7…).
@@ -503,7 +503,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Closure regressions: +2 native SQL facts; measured 9e24b41f -> d0fe3eb8; execution and K3 pending.
                 // E sevk/fatura: branch facts added, ordinal-sorted (e30a9bc0 -> a356c545).
                 // AG-081: +3 cancellation race/refusal facts (a356c545… -> 01b3dc2e…)
-                "ed6d6a3a8d4cbca19923643f86a2b7cbfe03e468d415d4bf60e5acb34e01d352",
+                "8590bf0e57d620788b3ebe79975a6791af27fb998c7365f2be6a433e3aeca2a0",
 
             // manufacturing
             // MFG close: owner-added closure/tolerance SQL facts extend the exact Manufacturing discovery inventory.
@@ -1686,7 +1686,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
             {
                 // AG-081: the reversal of one definite shipment in the caller's transaction; company-filtered Inventory context on that connection, one company/shipment sp_getapplock, parameterized; no commit of its own. K3 review pending.
                 ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/Persistence/InventoryDefiniteShipmentReversalParticipant.cs"] =
-                    new("2f988a9ac9f73aa9c46844834a1cce71fbd8530085858556e67107c68933c70f",
+                    new("54da2e5d0e4cdedd7e48c57815dfde8cd096ad436b0fdd6fddac31cb8437ddec",
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["System.Data.Common"] = 1, ["Microsoft.Data.SqlClient"] = 1, ["DbConnection"] = 3, ["CreateCommand"] = 1 }),
                 // AG-178: one allocation by id through the company-filtered store; no query-filter bypass. K3 review pending.
                 ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/InventoryPhysicalAllocationReadService.cs"] =
@@ -1698,7 +1698,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["System.Data.Common"] = 1, ["DbConnection"] = 1 }),
                 // E sevk/fatura: DbException is only a catch filter (a database failure keeps the runner's answer). No access. K3 review pending.
                 ["src/backend/Modules/Logistics/GoymenERP.Modules.Logistics.Application/LogisticsInstructionService.Realization.cs"] =
-                    new("8dbe2964b25aaf60becc85796e93e1eb0cfb0866f62cd7979e9f427c99058718",
+                    new("b35c931aaf4d2743286ec8d1b88f44ffe11af28d9aaabb4090f79a0e23306199",
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["System.Data.Common"] = 1 }),
                 // E sevk/fatura: the shipment payment participant's port signature only. K3 review pending.
                 ["src/backend/Modules/Sales/GoymenERP.Modules.Sales.Application/Contracts/SalesShipmentPaymentGateContractsV1.cs"] =
@@ -2480,7 +2480,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // Re-fingerprinted for B-01: a definite shipment refuses a non-Sales (plan-input) allocation; provider tokens unchanged.
                         // Re-fingerprinted for AK-2 (KLN-D119): optional piece count threaded through; same database API use.
                         // Re-fingerprinted for AK-4b (KLN-D119): the shipment consumes the allocation's pieces with its kilograms (StockAllocation.Consume) and stores the remaining pieces; same borrowed transaction, no new database API (8db571bd… -> f73f2cb7…).
-                        "2e80e190372450bdf1f64a27fc7692c0c920e9e735f84129be437f3fc899c78d",
+                        "ad1a52a46a925cd083adffa075cad655a60a427bac29c48522a456d5a3d9f02e",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["System.Data.Common"] = 1,
@@ -3717,7 +3717,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // Re-fingerprinted for tren-1 wave 3 (integration, stok_lojistik): the unload weighing slice registered (c695b524… -> 1069a748…).
                         // Re-fingerprinted for tren-1 W5 (integration): the seven team merges combined; value from the guard output (1069a748… -> 0e7a30b4…).
                 // Source candidate cf039b3eb: measured f0357864 -> 0f83f414; semantic K3 acceptance remains pending.
-                        "e5181e2b3e60d5da6cd003745ad18e55f075a9a33dfa8fcaee84eff093ea7937",
+                        "a48aa15e8f351dac92598756ca1a8a6a46d184c956aee89cb8eceb07fa389978",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["EnsureCreatedAsync"] = 1,
@@ -3731,7 +3731,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Source candidate cf039b3eb: measured 2003fa0a -> c44ea4b1; semantic K3 acceptance remains pending.
                         // Measured closure source: c44ea4b1 -> cf6650dc; existing API counts retained; full K3 pending.
                         // E sevk/fatura (AG-178, AG-176.1, AG-081, AG-062, sevk satır kilidi): re-pinned for the reviewed branch change; K3 review pending.
-                        "6605cc10b12c162a93132360d1f399ee875f2a09e2ad909249ec098f4a452aad",
+                        "c1f617c462e619c448ffe9209c8117146e557b2b8838a0f62a8ac950e294d6b3",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["System.Data.Common"] = 1,

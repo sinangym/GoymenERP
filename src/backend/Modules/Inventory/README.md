@@ -48,6 +48,12 @@ release, and the INV-AL-1 change below) with their OpenAPI operations. The host 
 compares the approved line's company/product/version, then revalidates authority/company/actor immediately before
 the single owner save.
 
+MRK-181: an input issue and a stock count approval must also leave the **pieces** the other active allocations hold.
+Limit: a production plan's own allocation (`manufacturing.plan-input`) reserves kilograms only and protects no pieces.
+On a piece-tracking label a Sales reservation may therefore take the pieces the plan needs (100 kg / 10 pieces: plan
+60 kg, then Sales 40 kg / 8 pieces). The plan's later issue of 60 kg / 6 pieces is refused (409), because it would leave
+4 pieces for 8 reserved ones; nothing leaves the stock.
+
 ### INV-AL-1 change — revise an existing allocation (2026-09-28)
 
 Decision basis: Master v3 §25.4 ("Tahsisi görüntüle/revize et/serbest bırak" from the stock row / label), AT-063
@@ -691,6 +697,7 @@ Refs: KLN-D20, KLN-D25 (6)/(7), KLN-D27, LOJ-D10, LOJ-D11.
 | `TransferAccept` | 9 | one accepted INV-R20 line; the captured buckets enter the validated target | In |
 | `ManufacturingOutputReversal` | 10 | the reversal of a manufacturing output receipt (F-009 D1, `AddInventoryManufacturingOutputReversal`); free unallocated kg at the output position only, no cost | one Out |
 | `TransferDispatchCancellation` | 11 | the cancellation of one in-transit INV-R20 dispatch (B-22b, `AddInventoryTransferDispatchCancellation`); every dispatched bucket back to its exact source bucket | In |
+| `CustomerGoodsReceiptReversal` | 18 | the undo of one untouched customer goods receipt line (AG-042, `AddCustomerGoodsReceipts`); free, unallocated, whole piece only, no cost | one Out |
 
 A new kind widens `CK_Movements_Kind` in its own migration and its `Down` narrows it back only when no row of that kind
 exists. An allocation change, a split/merge and a label version bump write NO movement.
@@ -1023,3 +1030,72 @@ contain model/guard/native-command sources; real SQL, full CI and independent K3
 - 20261129150137_BindUnorderedBaseCostSharesToInvoiceLines: existing immutable cost evidence now retains each fiscal invoice line of a shared actual acceptance. No value, quantity, table, trigger or historic row is rewritten. Down first refuses duplicate old-grain evidence with locked THROW 52492. Generated migration; SQL and full K3 pending.
 
 - 20261130092718_BindUnorderedBaseCostSharesToReceiptLines: generated widened native key/index retain existing physical movement and receipt-line cost identity. No column, data backfill, quantity or historic value is changed. Down refuses collapse of distinct physical lines with locked THROW 52539 before DDL. Real SQL and exact-head K3 acceptance pending.
+
+## Customer goods receipt (AG-042, URT-D38)
+
+A customer's own goods arrive for subcontract processing without a purchase order: `POST /api/v1/inventory/customer-goods-receipts`
+records the document and one label per weighed piece in one transaction. Every piece is stocked with the customer as owner and
+the company as keeper by an ordinary `Receipt` movement, so it never enters the company's stock value, a company sale refuses
+it and a subcontract order takes only the same customer's piece (existing ownership guards).
+
+- **Papers (Q-20261222-11 = A).** The customer's document number and date and the weighing ticket are mandatory together; the
+  columns are `NOT NULL`. Nothing relaxes it.
+- **Waiting goods.** Goods that arrive without one of them get only a waiting record: `POST …/customer-goods-receipts/arrivals`
+  (arrival time, temporary reference unique in the company, customer, missing paper, responsible person, waiting place; the
+  declared kg is the customer's word). It writes no lot, label, movement, balance, allocation, cost or finance row and permits no
+  dispatch without papers. `GET …/arrivals` lists the goods that still wait. A receipt with `arrivalId` completes one record: the
+  unique index on `(CompanyId, ArrivalId)` allows one receipt, the foreign key allows only the same customer. If that receipt is
+  undone the record stays completed; the goods are then received by a new receipt without `arrivalId`. A waiting record cannot be
+  closed in another way yet (goods that leave again stay listed).
+- **Undo.** `POST …/{receiptId}/lines/{lineId}/reversal` writes one movement of kind 18. The whole piece must still stand free,
+  unallocated and unchanged where it was received; otherwise 409 and nothing is written.
+- **Permissions** (registered, company-wide, not Critical, not granted): `inventory.customer-goods-receipt.record`,
+  `inventory.customer-goods-receipt.reverse`. Lists and details use `inventory.labels.read` + `inventory.balances.read`. The record
+  form also reads the customer list (`counterparty.parties.read`).
+- **Migration** `20261222143321_AddCustomerGoodsReceipts`: four tables and `CK_Movements_Kind` 1–18. `Down` refuses with 52633
+  while a waiting record, a receipt or a movement of kind 17 or 18 exists (forward fix).
+
+### Weight residue — the last pieces weighed below the book (SAT-D320 (3))
+
+Every piece of an allocation may leave at a lower scale weight (40 pieces / 500 kg at 495 kg): the shipment lowers the
+allocation to the scale weight, the difference is free stock again, and the audit row keeps reserved, weighed and difference
+kilograms. No limit refuses it. When those were the label's last pieces, the label holds 0 pieces and 5 kg. Only that shipment
+creates this state, never while another bucket of the label counts pieces; every other movement still keeps pieces and
+kilograms zero together or positive together.
+
+- The residue serves no allocation and no second shipment. It stays in the stock lists and in the product's physical kilograms.
+- A stock count takes it to zero and zero, and only that; a second person approves as for every difference.
+- Cancelling the shipment gives 40 pieces / 500 kg before the count and 40 pieces / 495 kg after it.
+- **Migration** `20261222225500_AllowShipmentWeightResidue` widens `CK_Balances_PieceCount` and `CK_StockCounts_PieceCount`. `Down`
+  refuses with 52663 while a residue or its count exists (forward fix).
+- **Weighing difference (SAT-D322, SAT-D530):** when the scale reads more than the live stock of the label a shipment empties, the missing
+  kilograms enter as `WeighingDifferenceEntry` (kind 19) in the same transaction, at the current average, so stock ends at zero and
+  the average does not move. They enter that label whatever other stock the product has, whatever else is reserved on the
+  label and however large the difference is; whether the invoice waits is decided in Logistics from the note's total.
+  `RecordWeighingDifference` on the request allows it; without it the shipment is refused as before. On a label with pieces nothing
+  enters while another reservation keeps some of them: those pieces would be left without kilograms. Without a
+  readable average only the kilograms are recorded and nothing is announced. The cancellation takes the entry back
+  (`WeighingDifferenceEntryReversal`, kind 20). Events: `inventory.weighing-difference-entry.valued.v1` and `….reversed.v1`.
+- **Migration** `20261223003000_AddWeighingDifferenceMovementKinds` widens `CK_Movements_Kind` to 20. `Down` refuses with 52662 while
+  a kind 19 or 20 movement exists (forward fix).
+- **Shipments without a cost:** a shipment that leaves while its Turkish-lira cost is unavailable writes `inventory.ShipmentCostBases`
+  in the same save: the priced stock with its value, every entry still without a cost with its kilograms at the location, and the
+  purchase invoices already counted. It cannot be rebuilt later and never changes. `GET /api/v1/inventory/shipment-costs/waiting`
+  (`inventory.average-cost.read`) lists them until the shipment is cancelled; what no later cost can complete is
+  `ManualValuation` with its reason. `ShipmentCostCompletionCalculator` holds the completion rule; nothing calls it: how a waiting
+  shipment is completed is open with the owner.
+- **Delivered events:** `InventoryOutboxContractV1.Publishes` is the one list `InventoryOutboxEventSource` hands to other modules and
+  the host declares; `NotDelivered` names the rest with the reason. A unit test reads every outbox write and fails on a type in
+  neither. `inventory.shipment-cost.completed.v1` is declared and not written yet.
+- **Label codes:** `IInventoryLabelCodeRegisterReadPortV1` answers which codes a company already holds, compared as the unique index
+  compares them, so Purchasing and Manufacturing can ask before they propose one (KLN-D41, URT-D62). The host adapter still has to
+  be registered.
+- **Migration** `20261223013839_AddShipmentCostBases` adds the table. `Down` refuses with 52664 while a row exists (forward fix).
+
+### AG-020 — pieces of a new label (KIM-D66, KIM-D128)
+
+`InventoryProductStockAnswer.TracksPieces` (Product's dimension family) makes the piece count required on a **new** label of
+the opening count (`lines[i].pieceCount` `piece_count_required`, 400), the opening file (the same code on the line's
+`pieceCount`) and the customer goods receipt (400). The count is asked for, never derived from the kilograms. Labels recorded
+earlier without pieces are not changed and are still counted, moved and issued in kilograms; there is no command that adds a
+piece count to such a label.

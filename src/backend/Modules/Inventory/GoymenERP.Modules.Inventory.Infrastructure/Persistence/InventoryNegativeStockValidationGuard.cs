@@ -12,7 +12,8 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence;
 /// resource avoids reversed acquisition in multi-product commands. Its lifetime is exactly the caller's TX.
 /// The small borrowed context writes ONLY the technical guard: it must not flush the caller's staged
 /// movements, allocation changes or pending audit. No connection, transaction or outer commit is owned here.
-/// A guard insertion/update race is reported as the existing concurrent-change refusal; validation never succeeds on it.
+/// A guard insertion/update race or a deadlock (1205) on the guard is reported as the existing concurrent-change refusal;
+/// validation never succeeds on it.
 /// </summary>
 internal static class InventoryNegativeStockValidationGuard
 {
@@ -25,15 +26,15 @@ internal static class InventoryNegativeStockValidationGuard
             .UseSqlServer(owner.Database.GetDbConnection(), contextOwnsConnection: false).Options;
         await using var guard = new InventoryDbContext(options, company);
         await guard.Database.UseTransactionAsync(transaction, token);
-        var row = await guard.NegativeStockValidationGuards.SingleOrDefaultAsync(
-            item => item.CompanyId == companyId, token);
-        if (row is null)
-            guard.NegativeStockValidationGuards.Add(new NegativeStockValidationGuardRow() { CompanyId = companyId, Version = 1 });
-        else row.Version = checked(row.Version + 1);
         // A real UPDATE/INSERT holds the SQL write lock until the borrowed transaction ends, including RCSI.
         // Version is optimistic concurrency proof: a competing reader never overwrites a newer guard.
         try
         {
+            var row = await guard.NegativeStockValidationGuards.SingleOrDefaultAsync(
+                item => item.CompanyId == companyId, token);
+            if (row is null)
+                guard.NegativeStockValidationGuards.Add(new NegativeStockValidationGuardRow() { CompanyId = companyId, Version = 1 });
+            else row.Version = checked(row.Version + 1);
             await guard.SaveChangesAsync(token);
         }
         catch (DbUpdateConcurrencyException exception)
@@ -45,9 +46,16 @@ internal static class InventoryNegativeStockValidationGuard
             && sql.Message.Contains("'PK_NegativeStockValidationGuards'", StringComparison.Ordinal))
         {
             // Only this company guard's first-insert collision is a concurrent change. The caller still
-            // owns rollback; no retry, timeout/deadlock mapping, or independent business write occurs here.
+            // owns rollback; no retry, timeout mapping, or independent business write occurs here.
             throw new InventoryStoreException(InventoryStoreCodes.ConcurrentChange,
                 "Fiziksel stok doğrulaması başka bir işlemle değişti; hiçbir şey kaydedilmedi.", exception);
+        }
+        catch (Exception exception) when (InventoryStore.IsDeadlockVictim(exception))
+        {
+            // SQL Server ended a lock cycle by rolling the caller's whole transaction back, so nothing of it remains: the
+            // caller answers its retryable conflict instead of a server error. Never retried inside that dead transaction.
+            throw new InventoryStoreException(InventoryStoreCodes.ConcurrentChange,
+                "Aynı stokta başka bir işlem sürüyordu; hiçbir şey kaydedilmedi.", exception);
         }
     }
 }

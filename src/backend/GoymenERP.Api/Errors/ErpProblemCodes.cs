@@ -13,4 +13,7 @@ public static class ErpProblemCodes
     public const string InternalError = "internal_error";
 
     public const string ServiceUnavailable = "service_unavailable";
+
+    /// <summary>SQL Server rolled the transaction back to end a lock cycle: retry with the same idempotency key.</summary>
+    public const string TransientConflict = "erp_transient_conflict";
 }

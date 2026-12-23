@@ -25,6 +25,15 @@ public interface IInventoryDefiniteShipmentParticipantV1 : IAsyncDisposable
 /// the number of pieces leaving a piece-tracking label: required for such a label (omitted → refused, fail-closed) and
 /// refused on a kg-only label; both answer 400 <see cref="InventoryDefiniteShipmentCodesV1.InvalidQuantity"/>. Callers before
 /// AK-4 omit it and kg-only labels ship exactly as before.
+/// <para>
+/// <c>RecordWeighingDifference</c> (SAT-D322, SAT-D530) lets the kilograms the scale read above the label's live stock enter that
+/// label with the shipment, whatever the difference, the product's other stock or the label's other reservations. False refuses
+/// such a shipment as before. The owner's rate is not asked here: Logistics decides from the note's total whether the invoice waits.
+/// </para>
+/// <para>
+/// <c>WeighingExcessKg</c> (SAT-D319) is what the scale read above the reservation: while the label physically holds the weight, up
+/// to that many kilograms come from the label itself and nothing enters. Only above the label's stock does the entry apply.
+/// </para>
 /// </summary>
 public sealed record InventoryDefiniteShipmentRequestV1(
     Guid CompanyId,
@@ -39,12 +48,17 @@ public sealed record InventoryDefiniteShipmentRequestV1(
     string QuantityKg,
     DateTimeOffset OccurredAtUtc,
     int? PieceCount = null,
+    bool RecordWeighingDifference = false,
     string? WeighingExcessKg = null);
 
 /// <summary>
 /// Inventory's staged answer. It is uncommitted until the host atomically persists the Logistics
 /// shipped share and commits its transaction. A replay returns the original identities and
 /// versions without a second consumption, movement, audit or outbox message.
+/// <para>
+/// <c>WeighingEntryKg</c> is the weighing difference that entered with this shipment ("0" = none; null = a shipment recorded before
+/// the rule, so unknown), <c>PhysicalKgBefore</c> the label's stock before it, <c>WeighingRaisedKg</c> what the allocation was raised by.
+/// </para>
 /// </summary>
 public sealed record InventoryDefiniteShipmentResultV1(
     Guid CompanyId,
@@ -58,6 +72,10 @@ public sealed record InventoryDefiniteShipmentResultV1(
     Guid OutboxMessageId,
     bool IsReplay,
     string OriginalCorrelationId,
+    string? WeighingEntryKg = null,
+    string? PhysicalKgBefore = null,
+    Guid? WeighingEntryMovementId = null,
+    string? WeighingRaisedKg = null,
     // SAT-D319: kilograms this shipment added to its reservation for the scale's real weight; a cancel takes them out again.
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     string? AllocationRaisedKg = null);

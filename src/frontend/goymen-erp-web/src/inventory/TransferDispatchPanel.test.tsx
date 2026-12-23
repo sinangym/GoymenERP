@@ -165,7 +165,7 @@ describe('transfer flow immutable retry and context isolation', () => {
     let sends = 0; let original: TransferOutgoingDocument | null = null
     commandReply = async (request) => {
       const payload = JSON.parse(String(request.init?.body)); original ??= draft(payload.documentId)
-      if (++sends === 1) return json({}, 503)
+      if (++sends === 1) return json({ status: 503, code: 'erp_transient_conflict' }, 503, { 'Retry-After': '1' })
       owner = { document: original, association: 1, departureVersion: 1 }
       return json(recorded(original, true), 201, { 'Idempotency-Replayed': 'true', 'Idempotency-Original-Correlation-Id': 'synthetic-original' })
     }

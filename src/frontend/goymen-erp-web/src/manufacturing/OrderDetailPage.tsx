@@ -27,7 +27,7 @@
 
 import { MassBalanceExplanationToggle } from './CalculationExplanationPanels'
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQueries, useQuery } from '@tanstack/react-query'
 import { useParams } from 'react-router'
 import {
   fetchManufacturingOutputLocations,
@@ -54,6 +54,7 @@ import {
   OUTPUT_CLASSES,
   REMNANT_CLASSIFICATIONS,
   calendarDate,
+  countsPieces,
   isKilogramText,
   outputLineKey,
   parsePieceCount,
@@ -79,6 +80,9 @@ import {
 import { MANUFACTURING_CAPABILITY } from './capabilities'
 import { OrderCostTracePanel } from './OrderCostTracePanel'
 import { OutputPieceTable } from './OutputPieceTable'
+import { orderRollOwners, rollOwnerOf } from './rollOwner'
+import { RollOwnerNotice } from './RollOwnerNotice'
+import { ROLL_OWNER_TEXT } from './rollOwnerText'
 import { OUTPUT_PIECE_TEXT } from './outputPieceText'
 import { OrderCostPanel } from './OrderCostPanel'
 import { CostGenerationPanel } from './CostGenerationPanel'
@@ -1154,18 +1158,33 @@ function FactSection({
   const needsInventoryState = (returnSelected || outputSelected) && canReadInventoryLabel
   const timing = factTiming(form.occurredAt)
   const effectiveOn = timing?.effectiveOn ?? null
-  const labelQuery = useQuery({
-    queryKey: ['manufacturing-parent-label', companyId, form.parentRollId],
-    enabled: needsInventoryState && form.parentRollId.length > 0,
-    queryFn: async ({ signal }) => {
+  const labelRead = (parentRollId: string, enabled: boolean) => ({
+    queryKey: ['manufacturing-parent-label', companyId, parentRollId],
+    enabled,
+    queryFn: async ({ signal }: { readonly signal: AbortSignal }) => {
       const security = boundary.capture()
-      const outcome = await fetchInventoryLabelDetail(companyId, form.parentRollId, signal)
+      const outcome = await fetchInventoryLabelDetail(companyId, parentRollId, signal)
       if (outcome.type === 'http' && (outcome.status === 401 || outcome.status === 403)) {
         boundary.report(outcome.status, security)
       }
       return outcome
     },
   })
+  const labelQuery = useQuery(labelRead(form.parentRollId, needsInventoryState && form.parentRollId.length > 0))
+  // Only an output or a process loss of an order with several rolls can be booked on another owner's material.
+  // Read once a roll is chosen, together with its own label read, so the chosen roll is asked for once.
+  const needsOwners = canReadInventoryLabel && order.rolls.length > 1 && form.parentRollId.length > 0
+    && (outputSelected || form.kind === 'process-losses')
+  const ownerReads = useQueries({
+    queries: order.rolls.map((roll) => labelRead(roll.parentRollId, needsOwners)),
+  })
+  const owners = needsOwners
+    ? ownerReads.map((read) => read.data === undefined ? undefined
+      : read.data.type === 'ok-single' ? rollOwnerOf(read.data.data, order.orderId) : null)
+    : []
+  const rollOwners = orderRollOwners(owners).kind
+  const selectedOwner = owners[order.rolls.findIndex((roll) => roll.parentRollId === form.parentRollId)] ?? null
+  const [ownerQuestion, setOwnerQuestion] = useState(false)
   const labelState = !needsInventoryState || form.parentRollId.length === 0
     ? null
     : (labelQuery.isPending
@@ -1250,7 +1269,7 @@ function FactSection({
   }, [canReadInventoryLabel, onRefresh, refetchLabel])
 
   const send = useCallback(
-    async (snapshot: FactSnapshot, resends: number) => {
+    async (snapshot: FactSnapshot, resends: number, clearRoll: boolean) => {
       // RESERVE FIRST, synchronously, before the request can be in flight.
       reservePendingFact(storeKey, { snapshot, resends })
       const security = boundary.capture()
@@ -1266,6 +1285,9 @@ function FactSection({
           pieceCount: '',
         }))
         await refreshReads(snapshot)
+        // A mixed order never keeps the last roll chosen: the next record starts with the roll and its owner.
+        if (clearRoll) setForm((current) =>
+          current.parentRollId === snapshot.parentRollId ? { ...current, parentRollId: '' } : current)
       } else if (
         outcome.type === 'failed' &&
         (outcome.failure.kind === 'version-conflict' || outcome.failure.kind === 'label-version-conflict' ||
@@ -1280,6 +1302,11 @@ function FactSection({
 
   const submit = (event: React.FormEvent) => {
     event.preventDefault()
+    record(false)
+  }
+
+  const record = (ownerConfirmed: boolean) => {
+    setOwnerQuestion(false)
     if (busy || unresolved || closed) return
     // A submit refused here mints NO id and NO key: nothing was attempted.
     if (form.parentRollId.length === 0) return setError(ROLL_REQUIRED)
@@ -1297,17 +1324,17 @@ function FactSection({
     if (outputSelected && selectedProduct === undefined) return setError(OUTPUT_INVENTORY_TEXT.productRequired)
     if (outputSelected && selectedLocation === undefined) return setError(OUTPUT_INVENTORY_TEXT.locationRequired)
     if (outputSelected && form.initialBlock === '') return setError(OUTPUT_INVENTORY_TEXT.blockRequired)
-    // AK-7b (URT-D112): the selector said what the declaration will ask of this product. A product without a
-    // theoretical kg/piece source would be refused: nothing is sent. Only a counted product carries a piece count.
-    if (outputSelected && selectedProduct?.pieceCounting === 'SourceMissing')
-      return setError(OUTPUT_PIECE_TEXT.sourceMissingSubmit)
-    const counted = outputSelected && selectedProduct?.pieceCounting === 'Counted'
+    // AK-7b (URT-D112): the selector said what the declaration will ask of this product. Only a
+    // counted product carries a piece count, with or without a theoretical kg/piece on its card.
+    const counted = outputSelected && countsPieces(selectedProduct?.pieceCounting)
     const inventoryInput = form.kind === 'input-issues' || returnSelected
     const pieceCount = counted ? parsePieceCount(form.pieceCount, 1)
       : inventoryInput ? parsePieceCount(form.pieceCount, 0) : null
     if (pieceCount === undefined) return setError(inventoryInput ? FACT_FORM_TEXT.pieceCountFormat : OUTPUT_PIECE_TEXT.pieceCountFormat)
     if (counted && pieceCount === null) return setError(OUTPUT_PIECE_TEXT.pieceCountRequired)
+    if (rollOwners === 'loading') return setError(ROLL_OWNER_TEXT.loading)
     setError(null)
+    if (rollOwners === 'mixed' && !ownerConfirmed) return setOwnerQuestion(true)
     const common = {
       factId: newId(),
       idempotencyKey: newId(),
@@ -1357,19 +1384,20 @@ function FactSection({
             }
           : { ...common, kind: form.kind, movementId: null, expectedParentLabelVersion: null }
     dispatch({ type: 'SUBMIT', snapshot })
-    void send(snapshot, 0)
+    void send(snapshot, 0, rollOwners === 'mixed')
   }
 
   const resend = useCallback(() => {
     if (attempt.phase !== 'unknown') return
     const { snapshot, resends } = attempt
     dispatch({ type: 'RESEND' })
-    void send(snapshot, resends + 1)
-  }, [attempt, send])
+    void send(snapshot, resends + 1, rollOwners === 'mixed')
+  }, [attempt, rollOwners, send])
 
   const frozen = busy || unresolved || closed
   const update = (patch: Partial<FormValues>) => {
     if (attempt.phase === 'applied' || attempt.phase === 'failed') dispatch({ type: 'RESET' })
+    setOwnerQuestion(false)
     setForm((current) => ({ ...current, ...patch }))
   }
 
@@ -1593,7 +1621,7 @@ function FactSection({
                   ? <span role="alert">{OUTPUT_INVENTORY_TEXT.locationUnavailable}</span> : null}
                 {locations?.searchWindowFull ? <span className={styles.help}>{OUTPUT_INVENTORY_TEXT.moreMatches}</span> : null}
               </div>
-              {selectedProduct?.pieceCounting === 'Counted' ? (
+              {countsPieces(selectedProduct?.pieceCounting) ? (
                 <div className={styles.control}>
                   <label htmlFor="mfg-output-piece-count">{OUTPUT_PIECE_TEXT.pieceCount}</label>
                   <input
@@ -1612,7 +1640,7 @@ function FactSection({
                 </div>
               ) : null}
               {selectedProduct?.pieceCounting === 'SourceMissing' ? (
-                <p role="alert" data-testid="mfg-output-piece-source-missing">{OUTPUT_PIECE_TEXT.sourceMissing}</p>
+                <p role="status" data-testid="mfg-output-piece-source-missing">{OUTPUT_PIECE_TEXT.sourceMissing}</p>
               ) : null}
               {selectedProduct?.pieceCounting === 'Unavailable' ? (
                 <p role="status" data-testid="mfg-output-piece-unavailable">{OUTPUT_PIECE_TEXT.unavailable}</p>
@@ -1680,6 +1708,16 @@ function FactSection({
             onRetry={() => void labelQuery.refetch()}
           />
         ) : null}
+        {rollOwners === 'mixed' ? (
+          <RollOwnerNotice
+            owner={selectedOwner}
+            companyId={companyId}
+            confirming={ownerQuestion && !frozen}
+            onConfirm={() => record(true)}
+            onCancel={() => setOwnerQuestion(false)}
+          />
+        ) : null}
+        {rollOwners === 'unreadable' ? <p role="status" className={styles.noticeWarn}>{ROLL_OWNER_TEXT.unreadable}</p> : null}
         {error !== null ? (
           <p className={styles.error} role="alert">
             {error}

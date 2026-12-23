@@ -623,6 +623,28 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         Assert.Equal(52552, refusedDown.Number);
     }
 
+    /// <summary>AG-020 (KIM-D66, KIM-D128): a file line of a family counted in pieces needs its count; another family does not.</summary>
+    [SqlServerFact]
+    public async Task Opening_batch_asks_for_the_pieces_of_a_family_counted_in_pieces()
+    {
+        await using var run = await Run.StartAsync();
+        var location = await run.LocationOfAsync(CompanyA);
+        var locationCode = await run.ScalarAsync<string>("SELECT Code FROM organization.Locations WHERE Id = @id", ("@id", location));
+        var codes = new BatchCodes(locationCode, location, ("SYN-BORU", Product), ("SYN-SAC", OtherProduct));
+        await using var scope = BatchService(run, run.Actor, codes, batchProducts: new Products { Counted = Product });
+
+        var preview = await scope.Service.PreviewAsync("SYN-adet.csv", Encoding.UTF8.GetBytes(
+            string.Join(',', InventoryOpeningBatchFormatV1.Columns) + "\n"
+            + $"SAYIM,P-1,{locationCode},SYN-BORU-1,SYN-BORU,MIKRO-1,,,100,,Weighed,,\n"
+            + $"SAYIM,P-2,{locationCode},SYN-BORU-2,SYN-BORU,MIKRO-1,,,100,10,Weighed,,\n"
+            + $"SAYIM,P-3,{locationCode},SYN-BORU-3,SYN-BORU,MIKRO-1,,,100,0,Weighed,,\n"
+            + $"SAYIM,P-4,{locationCode},SYN-SAC-1,SYN-SAC,MIKRO-1,,,20,,Weighed,,\n"), CountedOn, default);
+
+        Assert.Equal([(2, "pieceCount", InventoryOpeningBatchCodesV1.PieceCountRequired),
+                (4, "pieceCount", InventoryOpeningBatchCodesV1.PieceCountInvalid)],
+            preview.Issues.Select(issue => (issue.LineNumber, issue.Field, issue.Code)));
+    }
+
     private static byte[] Csv(string locationCode, params (string System, string Source, string Label, string Product, string Kg)[] lines) =>
         Encoding.UTF8.GetBytes(string.Join(',', InventoryOpeningBatchFormatV1.Columns) + "\n"
             + string.Concat(lines.Select(line => $"{line.System},{line.Source},{locationCode},{line.Label},{line.Product},MIKRO-1,,,{line.Kg},,Weighed,,\n")));
@@ -635,7 +657,8 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
     /// </summary>
     private static BatchScope BatchService(Run run, Guid actor, BatchCodes codes, IInventoryLocationStatusPort? batchLocations = null,
         IInventoryProductStockPort? coreProducts = null, IInventoryLocationStatusPort? coreLocations = null, Guid? company = null,
-        IInterceptor? interceptor = null, IInventoryOpeningOwnerAccountPortV1? ownerAccounts = null)
+        IInterceptor? interceptor = null, IInventoryOpeningOwnerAccountPortV1? ownerAccounts = null,
+        IInventoryProductStockPort? batchProducts = null)
     {
         var companyId = company ?? CompanyA;
         var store = interceptor is null ? run.Store(companyId) : run.Store(companyId, interceptor);
@@ -646,7 +669,8 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         var active = new Locations((codes.LocationId, InventoryLocationStatus.Active));
         var counts = new InventoryOpeningCommandService(store.DbContext, store.Store, coreLocations ?? active,
             coreProducts ?? new Products(), context, user, authority, TimeProvider.System, ownerAccounts ?? new OwnerAccounts());
-        return new BatchScope(store, counts, new InventoryOpeningBatchService(store.Store, counts, codes, batchLocations ?? active, new Products(),
+        return new BatchScope(store, counts, new InventoryOpeningBatchService(store.Store, counts, codes, batchLocations ?? active,
+            batchProducts ?? new Products(),
             context, user, authority, ownerAccounts ?? new OwnerAccounts()));
     }
 

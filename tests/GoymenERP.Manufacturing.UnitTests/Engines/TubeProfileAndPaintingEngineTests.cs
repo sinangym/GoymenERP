@@ -1,4 +1,6 @@
+using System.Globalization;
 using GoymenERP.Modules.Manufacturing.Domain.Engines;
+using GoymenERP.Modules.Manufacturing.Domain.Engines.Balance;
 using GoymenERP.Modules.Manufacturing.Domain.Engines.Painting;
 using GoymenERP.Modules.Manufacturing.Domain.Engines.TubeProfile;
 
@@ -39,7 +41,32 @@ public sealed class TubeProfileAndPaintingEngineTests
         Assert.Equal((EngineCodes.CountNotPositive, "totalPieces"),
             Refusal(TubeProfileEngineV1.Mass(new TubeMassInputV1(0, 12.345m))));
         Assert.Equal((EngineCodes.PrecisionExceeded, "unitKg"),
-            Refusal(TubeProfileEngineV1.Mass(new TubeMassInputV1(1000, 12.3456m))));
+            Refusal(TubeProfileEngineV1.Mass(new TubeMassInputV1(1000, 12.34567m))));
+    }
+
+    [Theory]
+    [InlineData("1.2345", 3, "3.704")] // 3.7035: the midpoint goes away from zero
+    [InlineData("1.2340", 3, "3.702")]
+    [InlineData("1.2335", 3, "3.701")] // 3.7005; a unit kg rounded first would give 3.702
+    [InlineData("1.2344", 1000, "1234.4")] // rounded first: 1234
+    [InlineData("1.23450", 3, "3.704")] // a trailing zero is not a digit (Ö2)
+    public void Tube_mass_takes_four_decimals_a_piece_and_rounds_only_the_total(string unitKg, int pieces, string totalKg)
+    {
+        var mass = TubeProfileEngineV1.Mass(new TubeMassInputV1(pieces, decimal.Parse(unitKg, CultureInfo.InvariantCulture)));
+        Assert.Equal(EngineOutcome.Computed, mass.Outcome);
+        Assert.Equal(decimal.Parse(totalKg, CultureInfo.InvariantCulture), mass.Value!.TotalKg);
+        Assert.Equal("GDC-TUB/2 (master v3 §28.6)", mass.Value.FormulaVersion);
+    }
+
+    [Fact]
+    public void A_fifth_decimal_a_piece_is_refused_and_the_other_measures_keep_three()
+    {
+        Assert.Equal((EngineCodes.PrecisionExceeded, "unitKg"),
+            Refusal(TubeProfileEngineV1.Mass(new TubeMassInputV1(3, 1.23456m))));
+        Assert.Equal((EngineCodes.PrecisionExceeded, "pieceLengthMm"),
+            Refusal(TubeProfileEngineV1.Run(new TubeRunInputV1(1, 3, 6000.0001m, 30m))));
+        Assert.Equal((EngineCodes.PrecisionExceeded, "actualKg"),
+            Refusal(MassBalanceEngineV1.ActualUnitMass(new ActualUnitMassInputV1(3.7035m, 3))));
     }
 
     [Fact]

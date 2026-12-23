@@ -23,9 +23,11 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             var saved = await scope.Store.RecordBaseStockScrapAsync(request, record, _ => Task.CompletedTask);
             Assert.Equal("PendingApproval", saved.Scrap.Status); Assert.Equal("3", saved.Scrap.BookQuantity);
             Assert.Equal("2", saved.Scrap.RemainingQuantity);
-            // The legacy KG adapter cannot project a base quantity as kilograms or poison its page.
-            Assert.Empty(await scope.Store.ReadStockScrapsAsync(approve.ActorId, null, null, 20, CancellationToken.None));
-            Assert.Null(await scope.Store.ReadStockScrapAsync(request.ScrapId, approve.ActorId, CancellationToken.None));
+            // The approver sees the request in its own unit; it is never projected as kilograms.
+            var listed = Assert.Single(await scope.Store.ReadStockScrapsAsync(approve.ActorId, null, null, 20, CancellationToken.None));
+            Assert.Equal((null, null, null), (listed.BookKg, listed.ScrapKg, listed.RemainingKg));
+            Assert.Equal(("3", "1", "2"), (listed.BaseQuantity!.BookQuantity, listed.BaseQuantity.ScrapQuantity, listed.BaseQuantity.RemainingQuantity));
+            Assert.Equal(listed, await scope.Store.ReadStockScrapAsync(request.ScrapId, approve.ActorId, CancellationToken.None));
         }
         Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.StockScraps WHERE QuantityKind=2 AND BookKg IS NULL AND ScrapKg IS NULL"));
         Assert.Equal(52377, (await Assert.ThrowsAsync<Microsoft.Data.SqlClient.SqlException>(() => run.ExecuteAsync(guard))).Number);

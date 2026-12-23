@@ -156,6 +156,7 @@ export const NAV_CAPABILITIES: readonly CapabilityId[] = [
   'cari.opening-batches.prepare',
   'cari.opening-batches.approve',
   'inventory.stock-positions.list',
+  'inventory.customer-goods-receipts.list',
   'inventory.subcontract-allocations.release-unused',
   'inventory.stock-transfer.write',
   'inventory.stock-transfer.overage-approve',
@@ -415,6 +416,7 @@ export const CAPABILITY_NAV_LABEL: Record<CapabilityId, string> = {
   'cari.opening-batches.prepare': 'Cari açılış dosyası',
   'cari.opening-batches.approve': 'Cari açılış onayları',
   'inventory.stock-positions.list': 'Stok / malzeme pozisyonu',
+  'inventory.customer-goods-receipts.list': 'Müşteri malı',
   'inventory.subcontract-allocations.release-unused': 'Kullanılmayan fason ayırmayı bırak',
   'inventory.stock-transfer.write': 'Depo transferi planlama',
   'inventory.stock-transfer.overage-approve': 'Transfer fazla kabul onayları',
@@ -820,6 +822,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     label: 'Stok & Lojistik',
     entries: [
       'inventory.stock-positions.list',
+      'inventory.customer-goods-receipts.list',
       'inventory.subcontract-allocations.release-unused',
       'inventory.stock-transfer.write',
       'inventory.stock-transfer.loss-record',

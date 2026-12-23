@@ -24,12 +24,12 @@ public sealed class InventoryShellCapabilityProviderTests
     {
         var provider = new InventoryShellCapabilityProvider();
         var declarations = provider.GetDeclarations();
-        Assert.Equal(27, declarations.Count);
+        Assert.Equal(30, declarations.Count);
         var declaration = Assert.Single(declarations,
             item => item.CapabilityId == InventoryShellCapabilityProvider.OpeningStockCapabilityId);
 
         Assert.Equal("INVENTORY", provider.Owner);
-        Assert.Equal("1.23", provider.ContractVersion);
+        Assert.Equal("1.24", provider.ContractVersion);
         Assert.Equal(ErpPermissions.InventoryOpeningStockRecord, declaration.CapabilityId);
         Assert.Equal("inventory.opening-stock", declaration.RouteId);
         Assert.Equal("/stok/acilis", declaration.RoutePath);
@@ -40,6 +40,28 @@ public sealed class InventoryShellCapabilityProviderTests
         Assert.Equal([ErpPermissions.InventoryOpeningStockRecord], declaration.RequiredPermissions);
         Assert.True(declaration.ImplementationAvailable);
         Assert.Null(declaration.ParentCapabilityId);
+    }
+
+    [Fact]
+    public void Customer_goods_receipts_are_a_read_route_with_separate_record_and_undo_controls()
+    {
+        var declarations = new InventoryShellCapabilityProvider().GetDeclarations();
+        var list = Assert.Single(declarations, item => item.CapabilityId == "inventory.customer-goods-receipts.list");
+        var record = Assert.Single(declarations, item => item.CapabilityId == "inventory.customer-goods-receipt.record");
+        var reverse = Assert.Single(declarations, item => item.CapabilityId == "inventory.customer-goods-receipt.reverse");
+
+        Assert.Equal("/stok/musteri-mali", list.RoutePath);
+        Assert.Null(list.ParentCapabilityId);
+        string[] read = [ErpPermissions.InventoryLabelsRead, ErpPermissions.InventoryBalancesRead];
+        Assert.Equal(read, list.RequiredPermissions);
+        Assert.Equal([.. read, ErpPermissions.InventoryCustomerGoodsReceiptRecord], record.RequiredPermissions);
+        Assert.Equal([.. read, ErpPermissions.InventoryCustomerGoodsReceiptReverse], reverse.RequiredPermissions);
+        Assert.All([record, reverse], control =>
+        {
+            Assert.Equal(list.CapabilityId, control.ParentCapabilityId);
+            Assert.Equal(list.RoutePath, control.RoutePath);
+            Assert.Equal(ShellCapabilityScopeRequirement.CompanyWide, control.ScopeRequirement);
+        });
     }
 
     [Fact]

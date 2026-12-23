@@ -164,12 +164,15 @@ internal sealed class InventoryMovementTimelineService(
                     or StockMovementKind.TransferDispatchCancellation or StockMovementKind.TransferReceiptOverage
                     or StockMovementKind.DefiniteShipmentReversal
                     && direction != StockDirection.In
+                || kind is StockMovementKind.WeighingDifferenceEntry or StockMovementKind.WeighingDifferenceEntryReversal
+                    && (block == BlockState.Blocked
+                        || direction != (kind == StockMovementKind.WeighingDifferenceEntry ? StockDirection.In : StockDirection.Out))
                 || kind == StockMovementKind.Issue && (direction != StockDirection.Out || block == BlockState.Blocked)
                 || kind == StockMovementKind.TransferDispatch && direction != StockDirection.Out
                 || kind == StockMovementKind.Scrap && direction != StockDirection.Out
                 || kind == StockMovementKind.TransferReceiptShortage && direction != StockDirection.Out
                 || kind == StockMovementKind.SupplierReturnExit && direction != StockDirection.Out
-                || kind == StockMovementKind.ManufacturingOutputReversal
+                || kind is StockMovementKind.ManufacturingOutputReversal or StockMovementKind.CustomerGoodsReceiptReversal
                     && (direction != StockDirection.Out || block == BlockState.Blocked))
             {
                 return false;
@@ -180,7 +183,9 @@ internal sealed class InventoryMovementTimelineService(
                 movement.Lines.Select(line => line.Sequence).Order())
             || ((kind is StockMovementKind.Scrap or StockMovementKind.CountAdjustment
                     or StockMovementKind.ManufacturingOutputReversal or StockMovementKind.TransferReceiptShortage
-                    or StockMovementKind.TransferReceiptOverage or StockMovementKind.SupplierReturnExit)
+                    or StockMovementKind.TransferReceiptOverage or StockMovementKind.SupplierReturnExit
+                    or StockMovementKind.CustomerGoodsReceiptReversal
+                    or StockMovementKind.WeighingDifferenceEntry or StockMovementKind.WeighingDifferenceEntryReversal)
                 && movement.Lines.Count != 1)
             || (kind == StockMovementKind.TransferTransitLoss && movement.Lines.Count % 2 != 0))
         {

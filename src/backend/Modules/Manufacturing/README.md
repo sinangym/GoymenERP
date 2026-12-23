@@ -295,18 +295,19 @@ Readiness, from the registries at `9ebb9916`: no locked decision forbids editing
 
 Pure, decimal, versioned calculators on the same core and under the same rules as the MFG-6 / MFG-7 engines: no I/O, no rounding, a missing input `Unavailable` and named, a single wrong value refused with a code, Ö2 on kg / nominal mm.
 
-- **`TubeProfileEngineV1` (`GDC-TUB/1`, master v3 §28.6):**
+- **`TubeProfileEngineV1` (`GDC-TUB/2`, master v3 §28.6):**
 
 | ID | Master | Call |
 |---|---|---|
 | TUB-001 pieces | `PaketSayısı × PaketİçiAdet` | `Run` (exact) |
 | TUB-002 metres | `ToplamAdet × Boy(mm) / 1000` | `Run` |
 | TUB-003 running minutes | `ToplamMetre / HatHızı(m/dk)` | `Run` |
-| TUB-004 kg | `BirimKg × ToplamAdet` | `Mass` |
+| TUB-004 kg | `BirimKg × ToplamAdet` | `Mass` (unit kg ≤ 4 decimals; total rounded to 3) |
 
   - **Unit kg** (§28.6: the product / package master's; the geometric estimate is lower priority) is `Unavailable(unitKg)` until Product supplies it. This engine never estimates it.
   - TUB-004 is its own call, so a missing unit mass never hides the length and time.
-  - **Carried (SİPARİŞ #344 INFO-1), for `GDC-TUB/2`:** `Mass` takes the unit kg as an Ö2 kg value (≤ 3 decimals), so 12,3456 is refused. Ö2's rule is for kg **quantities**; §28.1 (not locked) suggests 4–6 decimals for a unit kg, which comes from the Product master. Once Product's unit-kg precision is decided, the unit kg's scale changes with it, as a new version. No precision is chosen here.
+  - **Unit kg precision (AG-182, `GDC-TUB/2`; closes SİPARİŞ #344 INFO-1):** the unit kg carries at most 4 decimals and is never pre-rounded; the total is rounded once to 3 decimals, half away from zero (1,2345 × 3 = 3,7035 → 3,704). A 5th decimal is refused. Kg quantities and nominal mm keep Ö2's 3 decimals in every engine.
+  - **Old plans (AG-182):** a plan read is recalculated by the current engine from its captured parameters; only the stored answer of a repeated same-key command can still show the earlier `GDC-TUB/1` text.
   - **TUB-003 is the running time only.** Set-up, die change, planned stops and cleaning are not part of it; the capacity calendar adds them (§28.6).
 - **`PaintingEngineV1` (`GDC-PNT/1`, master v3 §28.7):**
 
@@ -560,9 +561,13 @@ Host registration: `IManufacturingPaintSelectionSourceV1` → `ManufacturingPain
 
 A counted product's output is declared with its piece count and the weighed kg (`DeclareInventoryOutputRequestV1.PieceCount`).
 The command asks the Product owner (`IProductTheoreticalKilogramsPerUnitReadPortV1`, Settings piece identity): a found
-figure makes the product counted (pieces required, `manufacturing_output_pieces_required`); a card without the piece unit
-makes it uncounted (pieces refused, `manufacturing_output_pieces_not_applicable`); a card naming the piece unit without a
-figure, or with conflicting weight rows, refuses fail-closed (`manufacturing_output_piece_kg_source_missing`); an
+figure makes the product counted (pieces required, `manufacturing_output_pieces_required`). AG-020: for a family counted in
+pieces (tube, profile, long product, mesh) this holds whatever units the card names; in any other family a card without
+the piece unit makes it uncounted (pieces refused, `manufacturing_output_pieces_not_applicable`). A counted product whose card
+gives no figure (no dimension, weight-table row, unit profile or policy, or a family Product has no
+kg/piece formula for, e.g. flat bar, angle or solid bar), or whose weight rows conflict, is declared all the
+same with its pieces and weighed kg: the theoretical kg per piece stays empty (never guessed, zero or derived from the
+weighing), the read shows the real kg/piece and no deviation, the audit says `deviationCalculable: false`; an
 unreadable owner answers 503. The theoretical kg per piece and its source versions are captured on the fact (snapshot).
 Cost stays per kg (`ProductionReceiptCostCalculatorV1` unchanged). A correction names the pieces it takes back
 (`CorrectOutputRequestV1.PieceCount`, zero allowed); the net kg and net pieces reach zero together. The order read lists
@@ -570,7 +575,8 @@ counted outputs (`OrderViewV1.OutputPieces`) with real kg/piece (BAL-006), devia
 (`OutputPieceDeviationCalculatorV1`, ASSUMPTION-AK7-1 display scale); no threshold is applied (URT-D51 (5) open).
 Migration `20261122095554_AddManufacturingOutputPieces` (EF CLI) adds nullable columns and checks only, no backfill; Down
 first refuses with **THROW 52061** while a counted output or counted reversal exists (forward fix). SQL tests are written;
-runtime **NOT_RUN** locally.
+runtime **NOT_RUN** locally. Migration `20261222195520_AllowManufacturingOutputPiecesWithoutTheoreticalKg` only widens
+`CK_Facts_OutputPieces` for a counted output without a theoretical figure; Down refuses with **THROW 52658** while one exists.
 
 AK-7b: the host (`ManufacturingInventoryReturnOutputHost`) hands the fact's pieces to Inventory in the same transaction —
 `InventoryManufacturingOutputRequestV2.PieceCount` opens the output label with pieces + weighed kg and

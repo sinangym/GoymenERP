@@ -125,11 +125,13 @@ internal static class InventoryLabelDispositionReader
         StockMovementKind.Receipt or StockMovementKind.Return or StockMovementKind.TransferAccept
             or StockMovementKind.TransferDispatchCancellation
             or StockMovementKind.TransferReceiptOverage
-            or StockMovementKind.DefiniteShipmentReversal => direction == StockDirection.In,
+            or StockMovementKind.DefiniteShipmentReversal or StockMovementKind.WeighingDifferenceEntry => direction == StockDirection.In,
         StockMovementKind.Issue or StockMovementKind.Scrap or StockMovementKind.TransferDispatch
             or StockMovementKind.ManufacturingOutputReversal
             or StockMovementKind.TransferReceiptShortage
-            or StockMovementKind.SupplierReturnExit or StockMovementKind.PurchaseAcceptanceReversal => direction == StockDirection.Out,
+            or StockMovementKind.SupplierReturnExit or StockMovementKind.PurchaseAcceptanceReversal
+                or StockMovementKind.CustomerGoodsReceiptReversal
+                or StockMovementKind.WeighingDifferenceEntryReversal => direction == StockDirection.Out,
         _ => true,
     };
 

@@ -124,12 +124,61 @@ public sealed partial class StockLedgerTests
         Assert.Equal(InventoryRuleCodes.InvalidPieceCount, Assert.Throws<InventoryRuleException>(() => StockLedger.FromStoredBalances(
             [new StockBalance(Position(), Kilograms.Of(10m), PieceCount.Of(1)), new StockBalance(blocked, Kilograms.Of(5m))])).Code);
         Assert.Equal(InventoryRuleCodes.InvalidPieceCount, Assert.Throws<InventoryRuleException>(() => StockLedger.FromStoredBalances(
-            [new StockBalance(Position(), Kilograms.Of(10m), PieceCount.Zero)])).Code);
+            [new StockBalance(Position(), Kilograms.Zero, PieceCount.Of(1))])).Code);
         var ledger = StockLedger.FromStoredBalances(
             [new StockBalance(Position(), Kilograms.Of(10m), PieceCount.Of(2)), new StockBalance(blocked, Kilograms.Zero, PieceCount.Zero)]);
         Assert.True(ledger.TracksPieces(Label1));
         Assert.Equal(InventoryRuleCodes.PieceCountRequired,
             Assert.Throws<InventoryRuleException>(() => ledger.Apply(Issue(Position(), 1m))).Code);
+    }
+
+    [Fact]
+    public void Only_a_definite_shipment_of_the_last_pieces_leaves_kilograms_without_a_piece()
+    {
+        StockLedger Stocked()
+        {
+            var stocked = new StockLedger();
+            stocked.Apply(Movement(StockMovementKind.Receipt, InPieces(Position(), 500m, 40)));
+            return stocked;
+        }
+
+        StockMovement Shipment(decimal kilograms, int pieces) => new(Guid.NewGuid(), CompanyA, StockMovementKind.Issue, At,
+            new StockSourceReference(StockMovementSourceKinds.DefiniteShipment, Guid.NewGuid()),
+            [OutPieces(Position(), kilograms, pieces)]);
+
+        var ledger = Stocked();
+        ledger.Apply(Shipment(495m, 40));
+
+        Assert.Equal((5m, (PieceCount?)PieceCount.Zero), (ledger.QuantityAt(Position()).Value, ledger.PiecesAt(Position())));
+        // The rest is not shipped again: neither as a piece nor as kilograms without one.
+        Assert.Equal(InventoryRuleCodes.NegativePieceCount,
+            Assert.Throws<InventoryRuleException>(() => ledger.Apply(Shipment(5m, 1))).Code);
+        Assert.Equal(InventoryRuleCodes.InvalidPieceCount,
+            Assert.Throws<InventoryRuleException>(() => ledger.Apply(Shipment(2m, 0))).Code);
+        // Pieces without kilograms, and the same exit from any other source, stay refused.
+        Assert.Equal(InventoryRuleCodes.InvalidPieceCount,
+            Assert.Throws<InventoryRuleException>(() => Stocked().Apply(Shipment(500m, 39))).Code);
+        Assert.Equal(InventoryRuleCodes.InvalidPieceCount, Assert.Throws<InventoryRuleException>(
+            () => Stocked().Apply(Movement(StockMovementKind.Issue, OutPieces(Position(), 495m, 40)))).Code);
+
+        // A stored residue is a valid state, and a count takes it to zero and zero.
+        var stored = StockLedger.FromStoredBalances(ledger.Balances);
+        stored.Apply(Movement(StockMovementKind.CountAdjustment, OutPieces(Position(), 5m, 0)));
+        Assert.Empty(stored.Balances);
+    }
+
+    [Fact]
+    public void The_last_free_pieces_do_not_leave_kilograms_while_the_label_still_holds_blocked_pieces()
+    {
+        var ledger = new StockLedger();
+        ledger.Apply(Movement(StockMovementKind.Receipt, InPieces(Position(), 500m, 40)));
+        ledger.Apply(Movement(StockMovementKind.Block, OutPieces(Position(), 125m, 10),
+            InPieces(Position(block: BlockState.Blocked), 125m, 10)));
+
+        Assert.Equal(InventoryRuleCodes.InvalidPieceCount, Assert.Throws<InventoryRuleException>(() => ledger.Apply(
+            new StockMovement(Guid.NewGuid(), CompanyA, StockMovementKind.Issue, At,
+                new StockSourceReference(StockMovementSourceKinds.DefiniteShipment, Guid.NewGuid()),
+                [OutPieces(Position(), 370m, 30)]))).Code);
     }
 
     [Fact]

@@ -34,7 +34,7 @@ public sealed partial class ManufacturingCommandServiceTests
         var plan = new ProductionPlan(Guid.NewGuid(), Company, WorkCenter, ManufacturingProcess.Slitting,
             [new PlannedInput(Roll, new Kilograms(1000m), commercialContext:
                 new PlanCommercialContextSnapshotV1(Party, PartyAccount, "party-v1", "account-v1"))]);
-        plan.WithDueDate().Approve(plan.Version, Actor, At);
+        plan = plan.ApprovedOrStored(Actor, At);
         if (linked)
         {
             plan.ChangeSalesOrderLink(plan.Version, plan.SalesOrderLinkRevision,

@@ -16,6 +16,7 @@ public sealed partial class OpenApiContractGenerationTests
     private static readonly IReadOnlyDictionary<string, string> EndpointProblemResponses =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
+            ["DecideInventoryStockCountV1:409"] = "#/components/schemas/InventoryStockCountDecisionConflictProblemContract",
             ["IssueManufacturingInputV1:409"] = $"#/components/schemas/{InputIssueConflictProblem}",
         };
 

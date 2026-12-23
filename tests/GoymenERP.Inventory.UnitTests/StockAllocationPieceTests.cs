@@ -91,6 +91,36 @@ public sealed class StockAllocationPieceTests
     }
 
     [Fact]
+    public void Every_piece_at_a_lower_scale_weight_lowers_the_reservation_and_its_cancellation_restores_what_left()
+    {
+        var allocation = StockAllocation.Create(AllocationId, Position(), Kilograms.Positive(500m), PieceCount.Of(40));
+
+        Assert.True(allocation.LowerToShortWeighing(1, LabelId, Kilograms.Positive(495m), PieceCount.Of(40)));
+        allocation.Consume(1, LabelId, Kilograms.Positive(495m), PieceCount.Of(40));
+
+        Assert.Equal((495m, 0m, 0, StockAllocationStatus.Consumed, 2L), (allocation.Allocated.Value, allocation.Remaining.Value,
+            allocation.RemainingPieces!.Value.Value, allocation.Status, allocation.Version));
+        allocation.RestoreShipped(Kilograms.Positive(495m), PieceCount.Of(40));
+        Assert.Equal((495m, 40, StockAllocationStatus.Active),
+            (allocation.Remaining.Value, allocation.RemainingPieces!.Value.Value, allocation.Status));
+    }
+
+    [Theory]
+    [InlineData(1, 495, 30)] // some pieces stay: the reserved kilograms stay with them
+    [InlineData(1, 500, 40)] // nothing is missing
+    [InlineData(1, 505, 40)] // more than reserved is not this rule
+    [InlineData(2, 495, 40)] // a stale version
+    public void A_reservation_is_lowered_only_when_every_piece_leaves_below_its_kilograms(int version, int kilograms, int pieces)
+    {
+        var allocation = StockAllocation.Create(AllocationId, Position(), Kilograms.Positive(500m), PieceCount.Of(40));
+
+        Assert.False(allocation.LowerToShortWeighing(version, LabelId, Kilograms.Positive(kilograms), PieceCount.Of(pieces)));
+
+        Assert.Equal((500m, 500m, 40, 1L), (allocation.Allocated.Value, allocation.Remaining.Value,
+            allocation.RemainingPieces!.Value.Value, allocation.Version));
+    }
+
+    [Fact]
     public void An_allocation_without_pieces_is_consumed_exactly_as_before_whatever_pieces_the_shipment_names()
     {
         var silent = Restore(remainingKg: 100m);

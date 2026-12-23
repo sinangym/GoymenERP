@@ -44,6 +44,16 @@ export function technicalDraft(references?: ProductReferences): TechnicalDraft {
     attributesChanged: false, stockChanged: false, purchaseChanged: false, salesChanged: false,
     closedUnits: closedUnitsOf(references) }
 }
+/**
+ * KIM-D94: a NEW card's sales unit is prefilled with the kilogram the unit catalogue offers, once its family is chosen; a
+ * product sold by the piece gets "adet" by hand. A unit the person already chose or cleared stays, a stored card is never
+ * defaulted, and without exactly one readable kilogram unit nothing is prefilled.
+ */
+export function withDefaultSalesUnit(draft: TechnicalDraft, options: ProductReferenceOptions | null): TechnicalDraft {
+  if (draft.salesChanged || draft.sales !== '' || options === null || options.unavailableCatalogs.includes('units')) return draft
+  const kilograms = options.technical?.units.filter(unit => unit.isKilogram) ?? []
+  return kilograms.length === 1 ? { ...draft, sales: kilograms[0].id, salesChanged: true } : draft
+}
 function closedUnitsOf(references?: ProductReferences): Partial<Record<ClosedUnitRole, string>> {
   const stored: Partial<Record<ClosedUnitRole, string>> = {}
   for (const role of CLOSED_UNIT_ROLES) {

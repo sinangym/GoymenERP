@@ -13,6 +13,7 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence;
 /// a later committed row from advancing past an earlier still-open producer transaction. Registration never starts Work.</summary>
 public sealed class InventoryOutboxEventSource(InventoryDbContext db, ICompanyContext company) : IWorkOutboxEventSourceV1
 {
+    private static readonly string[] PublishedTypes = [.. InventoryOutboxContractV1.Publishes.Select(item => item.EventType)];
     internal const string HorizonQuery = "SELECT MIN_ACTIVE_ROWVERSION() AS [Value]";
 
     public async Task<IReadOnlyList<WorkOutboxEventV1>> ReadAfterAsync(string? afterPosition, int maxCount,
@@ -37,10 +38,7 @@ public sealed class InventoryOutboxEventSource(InventoryDbContext db, ICompanyCo
         var horizon = horizons.Count == 1 && horizons[0] is { Length: sizeof(ulong) } bytes
             ? BinaryPrimitives.ReadUInt64BigEndian(bytes) : throw new InvalidOperationException("Inventory outbox horizon unavailable.");
         var rows = await db.OutboxMessages.AsNoTracking().Where(row => row.CompanyId == companyId && row.Position > after
-            && row.Position < horizon && row.SchemaVersion == 1
-            && (row.EventType == InventoryFutureAllocationReleasedOutboxV1.EventType
-                || row.EventType == InventoryOutboxContractV1.ManufacturingCostDifferenceProposed
-                || row.EventType == InventoryPurchaseInvoiceCostDifferenceV1.EventType))
+            && row.Position < horizon && row.SchemaVersion == 1 && PublishedTypes.Contains(row.EventType))
             .OrderBy(row => row.Position).Take(maxCount).ToListAsync(cancellationToken);
         if (!SameCompany(companyId)) throw new InvalidOperationException("Inventory outbox company changed during read.");
         var result = rows.Select(row => new WorkOutboxEventV1(row.Id, row.CompanyId, row.EventType, row.SchemaVersion, row.PayloadJson,

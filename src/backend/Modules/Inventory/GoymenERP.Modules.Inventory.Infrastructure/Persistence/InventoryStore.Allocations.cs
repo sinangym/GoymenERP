@@ -486,7 +486,7 @@ public sealed partial class InventoryStore
             && long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out version) && version > 0;
     }
 
-    private static bool TryQuantity(string? value, out Kilograms quantity)
+    internal static bool TryQuantity(string? value, out Kilograms quantity)
     {
         quantity = Kilograms.Zero;
         if (string.IsNullOrEmpty(value) || value.Length > 40

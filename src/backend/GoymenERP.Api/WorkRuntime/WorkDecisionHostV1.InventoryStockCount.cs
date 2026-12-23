@@ -68,6 +68,6 @@ public sealed partial class WorkDecisionHostV1
                 throw new WorkDecisionException(503);
             return new(snapshot.CompanyId, InventoryStockCount, id, count.Status, answer.IsReplay, answer.OriginalCorrelationId);
         }
-        catch (InventoryStockCountException error) { throw new WorkDecisionException(error.Status, error.Code); }
+        catch (InventoryStockCountException error) { throw new WorkDecisionException(error.Status, error.Code) { UnpricedLabels = error.UnpricedLabels }; }
     }
 }

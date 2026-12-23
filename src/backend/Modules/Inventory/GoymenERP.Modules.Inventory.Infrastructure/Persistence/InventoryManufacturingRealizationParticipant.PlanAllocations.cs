@@ -195,10 +195,10 @@ public sealed partial class InventoryManufacturingRealizationParticipant
     /// <summary>
     /// API-21: an input issue that names its plan-input allocation consumes it. The allocation must be an active
     /// plan input of this exact label and position; the issue may take at most its remaining kg, and the physical
-    /// balance must still cover it after every OTHER active allocation of the position.
+    /// balance must still cover it, in kg and in pieces (MRK-181), after every OTHER active allocation of the position.
     /// </summary>
     private async Task<StockPosition> ConsumePlanAllocationAsync(Guid allocationId, Guid planId, ParentLabel parent,
-        Kilograms quantity, StockSourceReference issueSource, InventoryCommandMetadata metadata,
+        Kilograms quantity, PieceCount? pieces, StockSourceReference issueSource, InventoryCommandMetadata metadata,
         CancellationToken cancellationToken)
     {
         var row = await context.Allocations.SingleOrDefaultAsync(candidate => candidate.Id == allocationId,
@@ -223,7 +223,7 @@ public sealed partial class InventoryManufacturingRealizationParticipant
             throw Refused(409, InventoryManufacturingRealizationCodesV1.AllocationExceeded);
         }
 
-        var others = await ActiveAllocatedKgAsync(parent.Label.Id, source, cancellationToken) - row.RemainingKg;
+        var (others, otherPieces) = await OtherActiveAllocationsAsync(parent.Label.Id, source, row.Id, cancellationToken);
         if (quantity.Value > source.QuantityKg - others)
         {
             // SAT-D318: the issue's own allocation counts as available to it, so only the other demands' active kg
@@ -232,14 +232,26 @@ public sealed partial class InventoryManufacturingRealizationParticipant
                 others);
         }
 
+        RequireIssueLeavesReservedPieces(source, quantity, pieces, others, otherPieces);
+
         var versionBefore = row.Version;
         try
         {
             var allocation = RestoreAllocation(row, parent.Label);
-            allocation.Consume(row.Version, parent.Label.Id, quantity);
+            allocation.Consume(row.Version, parent.Label.Id, quantity, pieces);
             row.RemainingKg = allocation.Remaining.Value;
+            row.RemainingPieces = allocation.RemainingPieces?.Value;
             row.Status = (int)allocation.Status;
             row.Version = allocation.Version;
+        }
+        catch (StockAllocationException exception) when (exception.Failure == StockAllocationFailure.PiecesInsufficient)
+        {
+            throw Refused(409, InventoryManufacturingRealizationCodesV1.AllocationExceeded);
+        }
+        catch (StockAllocationException exception) when (exception.Failure
+            is StockAllocationFailure.PiecesRequired or StockAllocationFailure.PiecesInvalid)
+        {
+            throw Refused(400, InventoryManufacturingRealizationCodesV1.InvalidQuantity);
         }
         catch (Exception exception) when (exception is InventoryRuleException or ArgumentException
             or StockAllocationException)
@@ -287,6 +299,52 @@ public sealed partial class InventoryManufacturingRealizationParticipant
         .SumAsync(row => (decimal?)row.RemainingKg, cancellationToken) ?? 0m;
 
     /// <summary>
+    /// MRK-181: the kg and the pieces every OTHER active allocation still holds on this exact Free position; the issue's
+    /// own allocation, when it has one, is available to it and is left out. An allocation without pieces holds none.
+    /// </summary>
+    private async Task<(decimal Kg, int Pieces)> OtherActiveAllocationsAsync(Guid labelId, BalanceRow source,
+        Guid? ownAllocationId, CancellationToken cancellationToken)
+    {
+        var held = await context.Allocations.AsNoTracking()
+            .Where(row => row.LabelId == labelId
+                && row.OwnerKind == source.OwnerKind && row.OwnerId == source.OwnerId
+                && row.CustodianKind == source.CustodianKind && row.CustodianId == source.CustodianId
+                && row.LocationId == source.LocationId && row.Block == (int)BlockState.Free
+                && row.Status == (int)StockAllocationStatus.Active)
+            .Select(row => new { row.Id, row.RemainingKg, row.RemainingPieces })
+            .ToListAsync(cancellationToken);
+        var others = held.Where(row => row.Id != ownAllocationId).ToArray();
+        return (others.Sum(row => row.RemainingKg), others.Sum(row => row.RemainingPieces ?? 0));
+    }
+
+    /// <summary>
+    /// MRK-181 / KLN-D119: what an input issue leaves on the position must cover the pieces the other allocations hold, by
+    /// the same rule as every other exit (<see cref="StockAllocation.ExitLeavesActiveAllocations"/>). On a piece-tracking
+    /// label an unstated piece count is never read as free pieces. More pieces than the label has is the stock ledger's
+    /// own refusal, and a kg-only label keeps its kg rule alone.
+    /// </summary>
+    private static void RequireIssueLeavesReservedPieces(BalanceRow source, Kilograms quantity, PieceCount? pieces,
+        decimal reservedKg, int reservedPieces)
+    {
+        if (source.PieceCount is not { } physical)
+        {
+            return;
+        }
+
+        if (pieces is not { } issued)
+        {
+            throw Refused(400, InventoryManufacturingRealizationCodesV1.InvalidQuantity);
+        }
+
+        if (issued.Value <= physical && !StockAllocation.ExitLeavesActiveAllocations(
+                source.QuantityKg - quantity.Value, physical - issued.Value, reservedKg, reservedPieces))
+        {
+            // No kg detail: the kilograms are enough, only the pieces are not.
+            throw Refused(409, InventoryManufacturingRealizationCodesV1.PhysicalStockInsufficient);
+        }
+    }
+
+    /// <summary>
     /// URT-D22: custody is always the company's. Company stock serves a company input; customer-owned stock serves only
     /// the input the plan names for that same customer. Manufacturing has already verified the fason order's customer.
     /// </summary>
@@ -314,5 +372,7 @@ public sealed partial class InventoryManufacturingRealizationParticipant
                 new StockCustodian((StockPartyKind)row.CustodianKind, row.CustodianId),
                 row.LocationId, label, (BlockState)row.Block),
             Kilograms.Positive(row.AllocatedKg), Kilograms.Of(row.RemainingKg), row.Version,
-            (StockAllocationStatus)row.Status);
+            (StockAllocationStatus)row.Status,
+            row.AllocatedPieces is { } allocated ? PieceCount.Of(allocated) : null,
+            row.RemainingPieces is { } remaining ? PieceCount.Of(remaining) : null);
 }

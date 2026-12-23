@@ -104,7 +104,8 @@ public static class ProductRuntimeExtensions
         services.AddScoped<ProductUnitProfileAdapter>();
         services.AddScoped<IProductSalesEligibilityV1>(provider => CreateEligibility<IProductSalesEligibilityV1>(provider,
             (company, user, authority, records, policy, units) =>
-                new ProductSalesEligibilityService(company, user, authority, records, policy, units),
+                new ProductSalesEligibilityService(company, user, authority, records, policy, units,
+                    provider.GetService<IProductPurchaseUnitConversionV1>()),
             () => new UnconfiguredProductEligibility()));
         services.AddScoped<IProductSalesCandidateReader, SqlProductSalesCandidateReader>();
         services.AddScoped<IProductSalesCandidatesV1>(provider =>

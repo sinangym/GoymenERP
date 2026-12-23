@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Text.Json;
+using GoymenERP.Api.Endpoints;
 using GoymenERP.Api.WorkRuntime;
 using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.Observability;
@@ -7,6 +8,10 @@ using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.BuildingBlocks.Work;
 using GoymenERP.Modules.Inventory.Application;
 using GoymenERP.Modules.Work.Infrastructure.Delegations;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 using H = GoymenERP.Api.IntegrationTests.WorkInventoryTransferLossDecisionHostTests;
 
 namespace GoymenERP.Api.IntegrationTests;
@@ -52,6 +57,38 @@ public sealed class WorkInventoryStockCountDecisionHostTests
         Assert.Equal(409, (await Assert.ThrowsAsync<WorkDecisionException>(() => r.Host.DecideAsync(
             WorkDecisionHostV1.InventoryStockCount, Id, new(version, true, "Doğrulandı"), "key", default))).Status);
         Assert.Null(r.Body);
+    }
+
+    [Theory]
+    [InlineData(InventoryStockCountCodesV1.CostNotCalculated, true)]
+    [InlineData(InventoryStockCountCodesV1.CostNotCalculated, false)]
+    [InlineData(InventoryStockCountCodesV1.Stale, false)]
+    public async Task Only_the_missing_cost_refusal_reaches_the_approver_with_its_code_and_labels(string code, bool named)
+    {
+        var r = new Rig { Transform = _ => throw new InventoryStockCountException(409, code)
+            { UnpricedLabels = named ? new(["SENTETIK-B"], 1) : null } };
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Testing" });
+        builder.Services.AddSingleton(r.Host);
+        await using var app = builder.Build();
+        app.MapWorkDecisionEndpoints();
+        var endpoint = ((IEndpointRouteBuilder)app).DataSources.SelectMany(source => source.Endpoints)
+            .Single(row => row.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName == "DecideWorkApprovalV1");
+        var http = new DefaultHttpContext { RequestServices = app.Services };
+        http.Request.RouteValues = new() { ["kind"] = WorkDecisionHostV1.InventoryStockCount, ["id"] = Id.ToString() };
+        http.Request.Headers["Idempotency-Key"] = "SENTETIK-key";
+        http.Request.ContentType = "application/json";
+        http.Request.Body = new MemoryStream("""{"expectedVersion":"1","approve":true,"reason":"SENTETIK"}"""u8.ToArray());
+        http.Response.Body = new MemoryStream();
+
+        await endpoint.RequestDelegate!(http);
+
+        http.Response.Body.Position = 0;
+        using var body = await JsonDocument.ParseAsync(http.Response.Body);
+        Assert.Equal(409, http.Response.StatusCode);
+        Assert.Equal(code == InventoryStockCountCodesV1.CostNotCalculated ? code : null,
+            body.RootElement.TryGetProperty("code", out var sent) ? sent.GetString() : null);
+        Assert.Equal(named, body.RootElement.TryGetProperty("unpricedLabels", out var labels));
+        if (named) Assert.Equal("""{"codes":["SENTETIK-B"],"total":1}""", labels.GetRawText());
     }
 
     [Fact]

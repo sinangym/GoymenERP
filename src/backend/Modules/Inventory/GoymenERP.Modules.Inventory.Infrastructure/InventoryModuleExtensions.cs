@@ -89,10 +89,12 @@ public static class InventoryModuleExtensions
         services.AddScoped<InventoryAverageCostLedgerWriter>();
         services.AddScoped<IInventoryManufacturingPlanAllocationReadPortV1, InventoryManufacturingPlanAllocationReadPort>();
         services.AddScoped<IInventoryLabelDispositionReadPortV1, InventoryLabelDispositionReadPort>();
+        services.AddScoped<IInventoryLabelCodeRegisterReadPortV1, InventoryLabelCodeRegisterReadPort>();
         services.AddScoped<IInventoryFirstReceiptExchangeRateReadPortV1, InventoryFirstReceiptExchangeRateReadPort>();
         services.AddScoped<IInventoryManufacturingCostReadPortV1, InventoryManufacturingCostReadPort>();
         services.AddScoped<IInventoryManufacturingConsumedCostLineageReadPortV1, InventoryManufacturingConsumedCostLineageReadPort>();
         services.AddScoped<IInventoryShipmentCostReadPortV1, InventoryShipmentCostReadPort>();
+        services.AddScoped<IInventoryWaitingShipmentCostListV1, InventoryWaitingShipmentCostService>();
         services.AddScoped<IInventorySubcontractOrderDeliveryProofReadPortV1, InventorySubcontractOrderDeliveryProofReadPortV1>();
         services.AddScoped<IInventoryFreeQuantityReadPortV1, InventoryFreeQuantityReadPort>();
         // STK-S24: per-product physical kg for the Logistics weighing-difference record (read only; Api host adapter).
@@ -106,6 +108,8 @@ public static class InventoryModuleExtensions
         // P2-b (YOL-D51): the opening-count file as a hash-bound batch; approval records through the same opening core.
         services.AddScoped<InventoryOpeningBatchService>();
         services.AddScoped<IInventoryOpeningBatchServiceV1>(provider => provider.GetRequiredService<InventoryOpeningBatchService>());
+        // URT-D38 (AG-042): the customer goods receipt; its owner, location and product ports are the opening's host adapters.
+        services.AddScoped<IInventoryCustomerGoodsReceiptServiceV1, InventoryCustomerGoodsReceiptService>();
         services.AddInventoryStockPositions();
         services.AddInventoryLabelDetails();
         services.AddInventoryMovementTimeline();

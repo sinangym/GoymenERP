@@ -278,12 +278,12 @@ public sealed class ProductSalesEligibilityServiceTests
     }
 
     [Theory]
-    [InlineData("stock")]
+    [InlineData("piece")]
     [InlineData("other")]
-    public async Task Order_unit_other_than_the_products_sales_unit_is_not_offered(string orderUnit)
+    public async Task An_order_unit_the_card_gives_no_kilograms_for_is_not_offered(string orderUnit)
     {
         var world = new World();
-        var id = orderUnit == "stock" ? StockUnitId : Guid.NewGuid();
+        var id = orderUnit == "piece" ? SettingsUnitIdentitiesV1.Piece : Guid.NewGuid();
         var result = await world.Service().EvaluateAsync(Selection with { OrderUnitId = id }, default);
         AssertRejected(result, "orderUnitId", ProductSalesEligibilityService.UnsupportedOrderUnitCode);
         Assert.Equal(0, world.Family.Calls);
@@ -536,7 +536,10 @@ public sealed class ProductSalesEligibilityServiceTests
         public ProductSalesEligibilityService Service(IProductFamilyRequirementPolicyV1? policy = null,
             IErpAuthorityRevalidationService? authority = null) =>
             new(Company, User, authority ?? Authorization, Records, policy ?? Family,
-                new ProductUnitProfileAdapter(Settings, Company));
+                new ProductUnitProfileAdapter(Settings, Company), Conversions);
+
+        /// <summary>AG-020: the owner's own conversion source; null leaves only the card's sales unit and the kilogram.</summary>
+        public IProductPurchaseUnitConversionV1? Conversions { get; set; }
 
         public void Change(string change)
         {

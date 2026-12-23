@@ -360,6 +360,17 @@ export type PlanLifecycleSnapshot =
       readonly expectedDueDateRevision: number
       readonly requestedDueDate: string | null
     }
+  /**
+   * AG-041 (U2-b / API-16): links the plan to an approved sales order line, moves the link, or removes it (`line` null).
+   * The plan version does not move; the link revision read with it is sent back. Held in memory only, like the approval.
+   */
+  | {
+      readonly kind: 'sales-order-link'
+      readonly idempotencyKey: string
+      readonly expectedVersion: number
+      readonly expectedLinkRevision: number
+      readonly line: { readonly salesOrderId: string; readonly salesOrderLineId: string } | null
+    }
 
 export type PlanLifecycleOutcome<T> =
   | {
@@ -1035,4 +1046,56 @@ export async function changePlanDueDate(
     return { type: 'unknown', reason: 'undecodable' }
   }
   return { type: 'applied', resource: plan, ...metadata }
+}
+
+/**
+ * AG-041 (U2-b / API-16): `POST /plans/{planId}/sales-order-link`. Only an answer for exactly this plan, at the same
+ * version, one link revision on and with exactly the sent line (or no link) is applied; anything else is unknown and the
+ * same frozen attempt may be sent again.
+ */
+export async function changePlanSalesOrderLink(
+  companyId: string,
+  planId: string,
+  snapshot: Extract<PlanLifecycleSnapshot, { kind: 'sales-order-link' }>,
+  signal?: AbortSignal,
+): Promise<PlanLifecycleOutcome<ProductionPlanView>> {
+  const result = await lifecycleRequest(
+    `${MANUFACTURING_BASE}/plans/${encodeURIComponent(planId)}/sales-order-link`,
+    companyId,
+    snapshot.idempotencyKey,
+    {
+      expectedVersion: snapshot.expectedVersion,
+      expectedLinkRevision: snapshot.expectedLinkRevision,
+      salesOrderId: snapshot.line?.salesOrderId ?? null,
+      salesOrderLineId: snapshot.line?.salesOrderLineId ?? null,
+    },
+    200,
+    signal,
+  )
+  if (result.type === 'unknown') return result
+  if (result.response.status !== 200) return lifecycleFailure(result.response, result.body)
+  const metadata = replayMetadata(result.response.headers)
+  const plan = decodePlan(result.body)
+  if (
+    metadata === null ||
+    plan === null ||
+    plan.planId !== planId ||
+    plan.companyId !== companyId ||
+    plan.status === 'Cancelled' ||
+    plan.version !== snapshot.expectedVersion ||
+    plan.salesOrderLinkRevision !== snapshot.expectedLinkRevision + 1 ||
+    !samePlanSalesOrderLine(plan.salesOrderLink, snapshot.line)
+  ) {
+    return { type: 'unknown', reason: 'undecodable' }
+  }
+  return { type: 'applied', resource: plan, ...metadata }
+}
+
+type PlanSalesOrderLine = { readonly salesOrderId: string; readonly salesOrderLineId: string } | null
+
+/** The same sales order line, or no link on both sides. */
+export function samePlanSalesOrderLine(left: PlanSalesOrderLine, right: PlanSalesOrderLine): boolean {
+  if (left === null || right === null) return left === right
+  return left.salesOrderId.toLowerCase() === right.salesOrderId.toLowerCase()
+    && left.salesOrderLineId.toLowerCase() === right.salesOrderLineId.toLowerCase()
 }

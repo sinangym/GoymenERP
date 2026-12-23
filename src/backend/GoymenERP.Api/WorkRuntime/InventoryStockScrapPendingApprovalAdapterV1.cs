@@ -1,9 +1,11 @@
 using GoymenERP.Modules.Inventory.Application;
+using GoymenERP.Modules.Settings.Application.Contracts.V1;
 
 namespace GoymenERP.Api.WorkRuntime;
 
 internal sealed class InventoryStockScrapPendingApprovalAdapterV1(
-    IInventoryStockScrapPendingApprovalReadServiceV1 owner)
+    IInventoryStockScrapPendingApprovalReadServiceV1 owner,
+    ISettingsUnitIdentityCatalogV1 units)
     : INativeApprovalReadAdapterV1
 {
     public string Kind => NativeApprovalKindsV1.InventoryStockScrap;
@@ -18,7 +20,8 @@ internal sealed class InventoryStockScrapPendingApprovalAdapterV1(
         {
             return StrictFailure<NativeApprovalReadPageV1>(result.Outcome, result.Resource);
         }
-        if (!TryMapPage(context, result.Resource, out var page))
+        var codes = await UnitCodesAsync(result.Resource?.Items, cancellationToken);
+        if (!TryMapPage(context, result.Resource, codes, out var page))
         {
             return new(NativeApprovalReadOutcomeV1.Unavailable, null);
         }
@@ -40,8 +43,9 @@ internal sealed class InventoryStockScrapPendingApprovalAdapterV1(
         {
             return StrictFailure<NativeApprovalReadDetailV1>(result.Outcome, result.Resource);
         }
+        var codes = await UnitCodesAsync(result.Resource is null ? null : [result.Resource.Item], cancellationToken);
         if (result.Resource is null
-            || !TryMapItem(context, approvalId, result.Resource.Item, out var item))
+            || !TryMapItem(context, approvalId, result.Resource.Item, codes, out var item))
         {
             return new(NativeApprovalReadOutcomeV1.Unavailable, null);
         }
@@ -49,9 +53,40 @@ internal sealed class InventoryStockScrapPendingApprovalAdapterV1(
             new InventoryStockScrapNativeApprovalReadDetailV1(item));
     }
 
+    /// <summary>
+    /// The Settings-owned unit codes (adet, m) of the page's piece and metre requests; the read needs no permission. A unit
+    /// without a code is left out: only that request goes without a unit name (never a guessed one), the others are still listed.
+    /// </summary>
+    private async Task<IReadOnlyDictionary<Guid, string>> UnitCodesAsync(
+        IEnumerable<InventoryStockScrapPendingApprovalItemV1?>? items,
+        CancellationToken cancellationToken)
+    {
+        var codes = new Dictionary<Guid, string>();
+        foreach (var unitId in (items ?? []).Select(item => item?.BaseQuantity?.UnitId).OfType<Guid>().Distinct())
+        {
+            UnitIdentityV1? identity;
+            try
+            {
+                identity = await units.ReadAsync(unitId, cancellationToken);
+            }
+            catch (SettingsPrerequisiteException)
+            {
+                continue;
+            }
+
+            if (identity is { IsKilogram: false } && identity.UnitId == unitId && !string.IsNullOrWhiteSpace(identity.Code))
+            {
+                codes.Add(unitId, identity.Code);
+            }
+        }
+
+        return codes;
+    }
+
     private static bool TryMapPage(
         NativeApprovalReadContextV1 context,
         InventoryStockScrapPendingApprovalPageV1? source,
+        IReadOnlyDictionary<Guid, string> unitCodes,
         out NativeApprovalReadPageV1 page)
     {
         page = null!;
@@ -70,7 +105,7 @@ internal sealed class InventoryStockScrapPendingApprovalAdapterV1(
             var sourceItem = source.Items[index];
             if (sourceItem is null
                 || !seen.Add(sourceItem.ScrapId)
-                || !TryMapItem(context, sourceItem.ScrapId, sourceItem, out var item))
+                || !TryMapItem(context, sourceItem.ScrapId, sourceItem, unitCodes, out var item))
             {
                 return false;
             }
@@ -85,6 +120,7 @@ internal sealed class InventoryStockScrapPendingApprovalAdapterV1(
         NativeApprovalReadContextV1 context,
         Guid approvalId,
         InventoryStockScrapPendingApprovalItemV1? source,
+        IReadOnlyDictionary<Guid, string> unitCodes,
         out InventoryStockScrapNativeApprovalReadItemV1 item)
     {
         item = null!;
@@ -102,9 +138,7 @@ internal sealed class InventoryStockScrapPendingApprovalAdapterV1(
             || string.IsNullOrWhiteSpace(source.OwnerKind)
             || string.IsNullOrWhiteSpace(source.CustodianKind)
             || string.IsNullOrWhiteSpace(source.Block)
-            || string.IsNullOrWhiteSpace(source.BookKg)
-            || string.IsNullOrWhiteSpace(source.ScrapKg)
-            || string.IsNullOrWhiteSpace(source.RemainingKg)
+            || !InventoryPendingApprovalReadContractV1.HasOneScrapQuantity(source)
             || string.IsNullOrWhiteSpace(source.Reason)
             || string.IsNullOrWhiteSpace(source.SubmittedBy)
             || string.Equals(source.SubmittedBy, context.ActorId, StringComparison.Ordinal))
@@ -132,7 +166,11 @@ internal sealed class InventoryStockScrapPendingApprovalAdapterV1(
             source.Reason,
             context.IncludeInventoryLabelCode ? source.LabelCode : null,
             source.SubmittedBy,
-            source.SubmittedAtUtc);
+            source.SubmittedAtUtc,
+            source.BaseQuantity is { } native
+                ? new(native.UnitId, unitCodes.GetValueOrDefault(native.UnitId), native.UnitProfileId, native.UnitProfileVersion, native.QuantityScale, native.BookQuantity,
+                    native.ScrapQuantity, native.RemainingQuantity)
+                : null);
         return true;
     }
 

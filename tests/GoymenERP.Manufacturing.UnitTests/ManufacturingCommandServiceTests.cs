@@ -2554,7 +2554,7 @@ public sealed partial class ManufacturingCommandServiceTests
         var approved = new ProductionPlan(Guid.NewGuid(), Company, WorkCenter, ManufacturingProcess.Slitting,
             [new PlannedInput(Roll, new Kilograms(1000m))]);
         approved.RecordPreparer(OtherActor.ToString("D"));
-        approved.WithDueDate().Approve(approved.Version, Guid.NewGuid(), new DateTimeOffset(2026, 11, 1, 8, 0, 0, TimeSpan.Zero));
+        approved = approved.ApprovedOrStored(Guid.NewGuid(), new DateTimeOffset(2026, 11, 1, 8, 0, 0, TimeSpan.Zero));
         fixture.Store.Plans[approved.Id] = approved;
         foreach (var expectedVersion in new[] { approved.Version - 1, approved.Version })
         {
@@ -2573,7 +2573,7 @@ public sealed partial class ManufacturingCommandServiceTests
         var plan = new ProductionPlan(Guid.NewGuid(), Company, WorkCenter, ManufacturingProcess.Slitting,
             [new PlannedInput(Roll, new Kilograms(1000m))]);
         plan.RecordPreparer(OtherActor.ToString("D"));
-        plan.WithDueDate().Approve(plan.Version, Guid.NewGuid(), new DateTimeOffset(2026, 11, 1, 8, 0, 0, TimeSpan.Zero));
+        plan = plan.ApprovedOrStored(Guid.NewGuid(), new DateTimeOffset(2026, 11, 1, 8, 0, 0, TimeSpan.Zero));
         fixture.Store.Plans[plan.Id] = plan;
         var version = plan.Version;
         var service = new ManufacturingCommandService(fixture.Store, fixture.Store, fixture.Store,
@@ -3373,7 +3373,7 @@ public sealed partial class ManufacturingCommandServiceTests
         {
             var plan = new ProductionPlan(Guid.NewGuid(), Company, WorkCenter, ManufacturingProcess.Slitting,
                 [new PlannedInput(Roll, new Kilograms(1000m))]);
-            plan.WithDueDate().Approve(plan.Version, Actor, At);
+            plan = plan.ApprovedOrStored(Actor, At);
             var order = ProductionOrder.FromApprovedPlan(Guid.NewGuid(), plan);
             Store.Orders[order.Id] = order;
             await Task.CompletedTask;

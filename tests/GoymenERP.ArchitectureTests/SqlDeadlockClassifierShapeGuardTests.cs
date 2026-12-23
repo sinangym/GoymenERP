@@ -26,7 +26,9 @@ public sealed partial class SqlDeadlockClassifierShapeGuardTests
     /// </summary>
     private static readonly string[] ChainWalkingClassifiers =
     [
+        "src/backend/GoymenERP.Api/Errors/ErpUnhandledExceptionHandler.cs",
         "src/backend/Modules/AiKnowledge/GoymenERP.Modules.AiKnowledge.Infrastructure/AiFeedbackPersistenceV1.cs",
+        "src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/Persistence/InventoryStore.StockCountSafety.cs",
         "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.Invoices.cs",
     ];
 

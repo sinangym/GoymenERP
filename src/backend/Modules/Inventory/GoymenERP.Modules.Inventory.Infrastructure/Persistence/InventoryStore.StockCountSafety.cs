@@ -1,5 +1,6 @@
 using System.Data;
 using GoymenERP.Modules.Inventory.Application;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
@@ -110,10 +111,11 @@ public sealed partial class InventoryStore
                         }
                     }
                     if (exception is DbUpdateException update
-                        && (update is DbUpdateConcurrencyException || IsUniqueConstraintViolation(update)))
+                            && (update is DbUpdateConcurrencyException || IsUniqueConstraintViolation(update))
+                        || IsDeadlockVictim(exception))
                     {
-                        if (replayOnly) throw StockCountError(409, InventoryStockCountCodesV1.ConcurrentChange, update);
-                        throw new StockCountSaveRace(update);
+                        if (replayOnly) throw StockCountError(409, InventoryStockCountCodesV1.ConcurrentChange, exception);
+                        throw new StockCountSaveRace(exception);
                     }
                     await RecordPhysicalRefusalAfterRollbackAsync(exception);
                     throw;
@@ -126,6 +128,14 @@ public sealed partial class InventoryStore
                 negativeCountBoundaries.Clear();
             }
         }
+    }
+
+    /// <summary>SQL Server ended a lock cycle by rolling this transaction back (1205), whichever read or write carried it.</summary>
+    internal static bool IsDeadlockVictim(Exception? exception)
+    {
+        for (Exception? current = exception; current is not null; current = current.InnerException)
+            if (current is SqlException { Number: 1205 }) return true;
+        return false;
     }
 
     private sealed class StockCountSaveRace(Exception inner) : Exception("Stock count save race.", inner);

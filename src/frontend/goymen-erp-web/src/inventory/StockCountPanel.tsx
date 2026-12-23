@@ -126,7 +126,7 @@ export function StockCountPanel({ label, companyId, namespace, routeEntry, actor
       if (outcome.status === 401 || outcome.status === 403) boundary.report(outcome.status, security)
       // The server says the viewer recorded it: stop offering a decision the next click would meet again.
       if (pending.kind === 'decide' && outcome.status === 409 && outcome.code === 'inventory_stock_count_self_approval') remember(pending.countId)
-      setAttempt({ phase: 'failed', message: stockCountRefusalText(outcome.status, outcome.code) })
+      setAttempt({ phase: 'failed', message: outcome.detail ?? stockCountRefusalText(outcome.status, outcome.code) })
       void counts.refetch()
       return
     }

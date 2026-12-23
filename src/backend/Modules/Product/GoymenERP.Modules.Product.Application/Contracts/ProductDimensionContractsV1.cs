@@ -132,6 +132,15 @@ public static class ProductDimensionSectionKindsV1
         _ => null,
     };
 
+    /// <summary>
+    /// AG-020 (KIM-D66, KIM-D93, KIM-D98, KIM-D128): the families whose stock is counted in kilograms AND pieces whatever the
+    /// card's sales unit is: tubes, box profiles, every long product and welded mesh. Cut sheet, coil, band and wire rod are not
+    /// among them. A new label of such a product names its pieces; a label recorded without pieces stays as it is.
+    /// </summary>
+    public static bool TracksPieces(string? sectionKind) => sectionKind is RoundTube or Profile or ErwTube or PaintedErwTube
+        or ErwProfile or PaintedErwProfile or EqualAngle or UnequalAngle or FlatBar or NarrowFlatBar or RoundBar or SquareBar
+        or HexBar or TeeBar or StructuralProfile or Rebar or WeldedMesh;
+
     /// <summary>URN-D16: a profile (and an ERW / painted ERW profile) card is not saved without its table kg/m.</summary>
     public static bool RequiresTableWeight(string? sectionKind) => WeightTableKind(sectionKind) == Profile;
 }

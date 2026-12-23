@@ -33,8 +33,8 @@ public sealed class OutputReversalTests
             new CutToLengthLine(SecondCutLine, 2, 2500m, 2),
         ]);
         var plan = new ProductionPlan(Guid.NewGuid(), Company, WorkCenter, ManufacturingProcess.CutToLength,
-            [new PlannedInput(Roll, Kg(1_000m))], target, cutToLengthSpec: spec);
-        plan.WithDueDate().Approve(plan.Version, Planner, DateTimeOffset.UnixEpoch);
+            [CutPlanFacts.Input(Company, Roll, 1_000m)], target, cutToLengthSpec: spec);
+        plan = plan.ApprovedOrStored(Planner, DateTimeOffset.UnixEpoch, null, CutPlanFacts.Settings());
         return ProductionOrder.FromApprovedPlan(Guid.NewGuid(), plan);
     }
 
@@ -43,7 +43,7 @@ public sealed class OutputReversalTests
     {
         var plan = new ProductionPlan(Guid.NewGuid(), Company, WorkCenter, ManufacturingProcess.Slitting,
             [new PlannedInput(Roll, Kg(1_000m))]);
-        plan.WithDueDate().Approve(plan.Version, Planner, DateTimeOffset.UnixEpoch);
+        plan = plan.ApprovedOrStored(Planner, DateTimeOffset.UnixEpoch);
         return ProductionOrder.FromApprovedPlan(Guid.NewGuid(), plan);
     }
 
