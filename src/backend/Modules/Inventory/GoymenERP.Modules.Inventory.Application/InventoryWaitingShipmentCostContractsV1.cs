@@ -21,7 +21,7 @@ public sealed record InventoryWaitingShipmentCostPageV1(Guid CompanyId, IReadOnl
     Guid? NextAfter);
 
 /// <param name="State">One of <see cref="InventoryWaitingShipmentCostStatesV1"/>.</param>
-/// <param name="Reason">Why nothing can complete it, one of <see cref="InventoryWaitingShipmentCostReasonsV1"/>; null while it waits.</param>
+/// <param name="Reason">Why nothing can complete it, one of <see cref="InventoryWaitingShipmentCostReasonsV1"/>; null while it waits for a first cost.</param>
 /// <param name="WeighingEntryKg">The part of <paramref name="ShippedKg"/> that entered as a weighing difference without a value.</param>
 /// <param name="Entries">The stock without a cost when the shipment left; some of it may have a cost by now.</param>
 public sealed record InventoryWaitingShipmentCostV1(Guid ShipmentId, Guid MovementId, DateTimeOffset ShippedAtUtc, Guid ProductId,
@@ -50,6 +50,8 @@ public static class InventoryWaitingShipmentCostReasonsV1
     public const string StockNotRecorded = "stock_not_recorded";
     /// <summary>The customer brought goods of this shipment back before its cost was known.</summary>
     public const string ReturnedBeforeCost = "returned_before_cost";
+    /// <summary>Waiting: the invoice that had given the cost was cancelled; the right one completes it.</summary>
+    public const string InvoiceCancelled = "invoice_cancelled";
 }
 
 public static class InventoryWaitingShipmentCostCodesV1

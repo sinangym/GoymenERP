@@ -176,7 +176,17 @@ public sealed partial class InventoryStore
                 {
                     var original = await dbContext.MovementCostStamps.AsNoTracking().SingleOrDefaultAsync(row => row.MovementId == issue
                         && row.LineNumber == 1 && row.CurrencyId == currency, token);
-                    if (original is { Status: (int)InventoryMovementCostStampStatusV1.Known })
+                    var correction = original is null || currency != SettingsCurrencyIdentitiesV1.TurkishLira ? null
+                        : await LastCorrectionAsync(dbContext, issue, token);
+                    // SAT-D544: the invoice behind the sale was cancelled; the goods come back with the cost in force, or wait with it.
+                    if (correction is { ResultJson: null })
+                    {
+                        exactUnit = correction.UnitCostPerKg is { } corrected ? ExactCostRatio.Of(corrected) : null;
+                        sourceVersion = exactUnit is null ? null : 1;
+                        knownZeroReceipt = exactUnit is { Sign: 0 };
+                        CopyCurrency(stamp, original!);
+                    }
+                    else if (correction is null && original is { Status: (int)InventoryMovementCostStampStatusV1.Known })
                     {
                         unit = original.UnitCostPerKg; sourceVersion = original.LedgerVersion;
                         exactUnit = StampUnit(original);

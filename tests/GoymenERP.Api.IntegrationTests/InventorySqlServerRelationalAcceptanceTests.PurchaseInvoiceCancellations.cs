@@ -1,5 +1,6 @@
 using System.Data.Common;
 using System.Globalization;
+using System.Text.Json;
 using GoymenERP.BuildingBlocks.Messaging;
 using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.Modules.Audit.Application.Contracts;
@@ -8,6 +9,7 @@ using GoymenERP.Modules.Inventory.Domain.Movements;
 using GoymenERP.Modules.Inventory.Domain.Stock;
 using GoymenERP.Modules.Inventory.Infrastructure.Persistence;
 using GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations;
+using GoymenERP.Modules.Settings.Application.Contracts.V1;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
@@ -16,7 +18,7 @@ using Codes = GoymenERP.Modules.Inventory.Application.InventoryPurchaseInvoiceCa
 
 namespace GoymenERP.Api.IntegrationTests;
 
-/// <summary>YOL-D153, the part that needs no open decision: a cancelled invoice whose whole difference is still in the stock.</summary>
+/// <summary>YOL-D253, a cancelled invoice whose whole difference is still in the stock; SAT-D544: one whose goods were sold.</summary>
 public sealed partial class InventorySqlServerRelationalAcceptanceTests
 {
     [SqlServerFact]
@@ -73,53 +75,206 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         Assert.Equal((8m, 10.5m), await AverageAsync(run, receipt));
     }
 
+    /// <summary>SAT-D544, example a: 1.000 kg, 480 instead of 48 TL/kg, 700 kg sold, the earlier cost was 48.</summary>
+    [CounterpartySqlServerTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_cancelled_invoice_returns_the_rest_to_its_earlier_cost_and_corrects_the_sold_part_apart(bool clocksDisagree)
+    {
+        await using var run = await Run.StartAsync();
+        var guard = Assert.IsType<SqlOperation>(new AddShipmentCostCorrections().DownOperations[0]).Sql;
+        await run.ExecuteAsync(guard);
+        var receipt = await SeedInvoiceCostReceipt(run, 48m, documentsComplete: true, quantity: "1000");
+        var wrong = InvoiceCostEvent(receipt, 1000m, 480_000m);
+        // The average's versions tell what was sold after the invoice; a clock may not.
+        if (clocksDisagree) await ApplyInvoiceCostAtAsync(run, wrong, new AheadClock()); else await ApplyInvoiceCost(run, wrong);
+        var sale = await ShipReceiptAsync(run, receipt, 700m, 700m);
+        Assert.Equal((300m, 480m), await AverageAsync(run, receipt));
+        var request = CancellationOf(wrong);
+
+        var result = await CancelInvoiceCostAsync(run, request);
+        var replay = await CancelInvoiceCostAsync(run, request);
+
+        Assert.Equal((300m, 48m), await AverageAsync(run, receipt));
+        Assert.True(replay.IsReplay);
+        Assert.Equal(-129_600m, Exact(Assert.Single(result.Positions).PoolValueEffect.Value()));
+        var corrected = Assert.Single(result.Shipments!);
+        Assert.Equal((sale.ShipmentId, sale.MovementId, 1, 480m, 48m, -302_400m), (corrected.ShipmentId, corrected.MovementId, corrected.Sequence,
+            corrected.PreviousUnitCostPerKg, corrected.UnitCostPerKg, Exact(corrected.CostOfSalesAdjustment.Value())));
+        var announced = Assert.Single(await ReversedCostsAsync(run));
+        Assert.Equal((result.CostOfSalesEventId, request.CancellationId, (Guid?)wrong.EventId, -129_600m, (Guid?)null, 0m), (announced.EventId,
+            announced.CancellationId, announced.InvoiceCostEventId, Exact(announced.StockValueEffect.Value()), announced.ReversedCostDifferenceEventId,
+            Exact(announced.ReversedCostDifferenceEffect.Value())));
+        Assert.Equal(corrected, Assert.Single(announced.Shipments));
+        Assert.Equal(52721, (await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(guard))).Number);
+        await using (var reads = run.Context(CompanyA))
+        {
+            var cost = await ShipmentCostReader(reads, CompanyA).GetByShipmentAsync(CompanyA, sale.ShipmentId);
+            Assert.Null(cost.LateCompletion);
+            Assert.Equal(corrected, Assert.Single(cost.Corrections!));
+            Assert.Empty((await WaitingCostsAsync(reads, CompanyA))!.Items);
+        }
+
+        // The right invoice agrees with the earlier cost: nothing is corrected a second time.
+        var right = InvoiceCostEvent(receipt, 1000m, 48_000m);
+        await ApplyInvoiceCost(run, right);
+        await ApplyInvoiceCost(run, right);
+        await ApplyInvoiceCost(run, wrong);
+        Assert.Equal((300m, 48m), await AverageAsync(run, receipt));
+        await using var verify = run.Context(CompanyA);
+        Assert.Equal(1, await verify.ShipmentCostCorrections.CountAsync());
+        Assert.Single(await ReversedCostsAsync(run));
+    }
+
+    /// <summary>SAT-D544, example b: no earlier cost, 400 kg sold at 480, then 100 kg more while the right cost, 48, is not known.</summary>
     [SqlServerFact]
-    public async Task An_invoice_is_not_cancelled_after_goods_left_and_nothing_is_written()
+    public async Task Goods_whose_only_cost_was_cancelled_wait_with_their_sales_until_the_right_invoice_comes()
+    {
+        await using var run = await Run.StartAsync();
+        var receipt = await SeedInvoiceCostReceipt(run, null, documentsComplete: true, quantity: "1000");
+        var wrong = InvoiceCostEvent(receipt, 1000m, 480_000m);
+        await ApplyInvoiceCostCore(run, wrong, new FirstCostPrerequisites());
+        var first = await ShipReceiptAsync(run, receipt, 400m, 400m);
+
+        var result = await CancelInvoiceCostAsync(run, CancellationOf(wrong));
+
+        Assert.Equal((-288_000m, -192_000m), (Exact(Assert.Single(result.Positions).PoolValueEffect.Value()),
+            Exact(Assert.Single(result.Shipments!).CostOfSalesAdjustment.Value())));
+        Assert.Null(result.Shipments![0].UnitCostPerKg);
+        var second = await ShipReceiptAsync(run, receipt, 100m, 100m);
+        await using (var reads = run.Context(CompanyA))
+        {
+            var waiting = (await WaitingCostsAsync(reads, CompanyA))!.Items;
+            Assert.Equal(new[] { first.MovementId, second.MovementId }.Order(), waiting.Select(row => row.MovementId).Order());
+            Assert.All(waiting, row => Assert.Equal(InventoryWaitingShipmentCostStatesV1.Waiting, row.State));
+            Assert.Equal(InventoryWaitingShipmentCostReasonsV1.InvoiceCancelled, waiting.Single(row => row.MovementId == first.MovementId).Reason);
+            Assert.Null((await ShipmentCostReader(reads, CompanyA).GetByShipmentAsync(CompanyA, first.ShipmentId)).LateCompletion);
+        }
+
+        var right = InvoiceCostEvent(receipt, 1000m, 48_000m);
+        await ApplyInvoiceCostCore(run, right, new FirstCostPrerequisites());
+        await ApplyInvoiceCostCore(run, right, new FirstCostPrerequisites());
+
+        await using (var reads = run.Context(CompanyA))
+        {
+            Assert.Empty((await WaitingCostsAsync(reads, CompanyA))!.Items);
+            Assert.Equal((48m, 500m), await ReceiptPoolAsync(reads, receipt));
+            foreach (var (sale, value) in new[] { (first, 19_200m), (second, 4_800m) })
+            {
+                var late = (await ShipmentCostReader(reads, CompanyA).GetByShipmentAsync(CompanyA, sale.ShipmentId)).LateCompletion!;
+                // The right invoice charges the sold kilograms itself; the shipments add nothing to that.
+                Assert.Equal((48m, value, 0m), (late.UnitCostTl, Exact(late.ShipmentValueTl.Value()), Exact(late.CostOfSalesAdjustmentTl.Value())));
+            }
+
+            var charged = JsonSerializer.Deserialize<InventoryPurchaseInvoiceCostApplicationResultV1>((await reads.OutboxMessages.AsNoTracking()
+                .SingleAsync(row => row.EventType == InventoryPurchaseInvoiceCostDifferenceV1.EventType)).PayloadJson, WeighingJson)!;
+            Assert.Equal(24_000m, Exact(charged.UnabsorbedTlDifference.Value()));
+            Assert.Equal(2, await reads.OutboxMessages.CountAsync(row => row.EventType == InventoryShipmentCostCompletedOutboxV1.EventType));
+            Assert.Equal(new[] { 1, 2 }, await reads.ShipmentCostCorrections.OrderBy(row => row.Sequence).Select(row => row.Sequence).ToArrayAsync());
+        }
+
+        // The right one is cancelled as well: both sales were made before it, so its own charge and its stock value go, and all waits again.
+        var again = await CancelInvoiceCostAsync(run, CancellationOf(right));
+        Assert.Equal(-24_000m, Exact(Assert.Single(again.Positions).PoolValueEffect.Value()));
+        Assert.Equal(-24_000m, Exact((await ReversedCostsAsync(run)).Single(row => row.EventId == again.CostOfSalesEventId).ReversedCostDifferenceEffect.Value()));
+        await using (var reads = run.Context(CompanyA))
+        {
+            Assert.Equal(2, (await WaitingCostsAsync(reads, CompanyA))!.Items.Count);
+        }
+
+        await ApplyInvoiceCostCore(run, InvoiceCostEvent(receipt, 1000m, 50_000m), new FirstCostPrerequisites());
+        await using var last = run.Context(CompanyA);
+        Assert.Empty((await WaitingCostsAsync(last, CompanyA))!.Items);
+        Assert.Equal((50m, 500m), await ReceiptPoolAsync(last, receipt));
+        var final = await ShipmentCostReader(last, CompanyA).GetByShipmentAsync(CompanyA, second.ShipmentId);
+        Assert.Equal((50m, 1), (final.LateCompletion!.UnitCostTl, final.Corrections!.Count));
+    }
+
+    [CounterpartySqlServerTheory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    public async Task Sold_goods_come_back_at_the_cost_in_force_after_the_cancellation(bool earlierCost, bool soldBeforeInvoice)
+    {
+        await using var run = await Run.StartAsync();
+        var receipt = await SeedInvoiceCostReceipt(run, earlierCost ? 10m : null, documentsComplete: true);
+        var wrong = InvoiceCostEvent(receipt, 4m, 60m);
+        InventoryDefiniteShipmentResultV1? sale = null;
+        if (soldBeforeInvoice) sale = await ShipReceiptAsync(run, receipt, 4m);
+        await ApplyInvoiceCostCore(run, wrong, new FirstCostPrerequisites());
+        sale ??= await ShipReceiptAsync(run, receipt, 4m);
+
+        var result = await CancelInvoiceCostAsync(run, CancellationOf(wrong));
+
+        // Goods sold before the invoice were charged by it alone, so their shipment takes nothing back itself.
+        Assert.Equal(earlierCost ? -20m : soldBeforeInvoice ? 0m : -60m, Exact(Assert.Single(result.Shipments!).CostOfSalesAdjustment.Value()));
+        await ReverseShipmentAsync(run, new(CompanyA, sale.ShipmentId, Guid.NewGuid(), Guid.NewGuid(), At.AddHours(3), GoodsBackOn,
+            GoodsBackReference), Metadata(run));
+        await using (var reads = run.Context(CompanyA))
+        {
+            if (earlierCost) Assert.Equal((10m, 4m), await ReceiptPoolAsync(reads, receipt));
+            else Assert.NotEqual((int)InventoryMovementCostStampStatusV1.Known, (await reads.MovementCostStamps.AsNoTracking()
+                .Where(row => row.CurrencyId == SettingsCurrencyIdentitiesV1.TurkishLira).OrderByDescending(row => row.RecordedAtUtc).FirstAsync()).Status);
+        }
+
+        if (earlierCost) return;
+        // The goods are in stock again without a cost; the right invoice gives it to them.
+        await ApplyInvoiceCostCore(run, InvoiceCostEvent(receipt, 4m, 48m), new FirstCostPrerequisites());
+        await using var last = run.Context(CompanyA);
+        Assert.Equal((12m, 4m), await ReceiptPoolAsync(last, receipt));
+    }
+
+    [SqlServerFact]
+    public async Task An_invoice_whose_goods_were_all_sold_before_it_takes_only_its_own_charge_back()
     {
         await using var run = await Run.StartAsync();
         var receipt = await SeedInvoiceCostReceipt(run, 10m);
+        await ShipInvoicedGoodsAsync(run, receipt, 4m);
         var wrong = InvoiceCostEvent(receipt, 4m, 60m);
         await ApplyInvoiceCost(run, wrong);
-        await ShipInvoicedGoodsAsync(run, receipt, 1m);
 
-        await AssertCancellationRefusedAsync(run, wrong, Codes.GoodsLeft);
+        var result = await CancelInvoiceCostAsync(run, CancellationOf(wrong));
 
-        Assert.Equal((3m, 15m), await AverageAsync(run, receipt));
+        Assert.Empty(result.Positions);
+        Assert.Null(result.Shipments);
+        var announced = Assert.Single(await ReversedCostsAsync(run));
+        Assert.NotNull(announced.ReversedCostDifferenceEventId);
+        Assert.Empty(announced.Shipments);
+        Assert.Equal((0m, -20m), (Exact(announced.StockValueEffect.Value()), Exact(announced.ReversedCostDifferenceEffect.Value())));
     }
 
     [SqlServerFact]
-    public async Task Goods_that_left_are_found_by_the_average_versions_when_the_recorded_times_disagree()
-    {
-        await using var run = await Run.StartAsync();
-        var receipt = await SeedInvoiceCostReceipt(run, 10m);
-        var wrong = InvoiceCostEvent(receipt, 4m, 60m);
-        await ApplyInvoiceCostAtAsync(run, wrong, new AheadClock());
-        await ShipInvoicedGoodsAsync(run, receipt, 1m);
-
-        await AssertCancellationRefusedAsync(run, wrong, Codes.StockCostChanged);
-
-        Assert.Equal((3m, 15m), await AverageAsync(run, receipt));
-    }
-
-    [SqlServerFact]
-    public async Task An_invoice_is_not_cancelled_when_its_difference_went_to_sold_goods_or_it_gave_the_first_cost()
+    public async Task An_invoice_is_not_cancelled_when_sold_goods_lay_with_another_receipt_or_left_another_way()
     {
         await using (var run = await Run.StartAsync())
         {
             var receipt = await SeedInvoiceCostReceipt(run, 10m);
-            await ShipInvoicedGoodsAsync(run, receipt, 4m);
             var wrong = InvoiceCostEvent(receipt, 4m, 60m);
             await ApplyInvoiceCost(run, wrong);
-            await AssertCancellationRefusedAsync(run, wrong, Codes.DifferenceNotInStock);
+            await SeedInvoiceCostReceipt(run, 10m);
+            await ShipInvoicedGoodsAsync(run, receipt, 1m);
+            var before = await AverageAsync(run, receipt);
+            await AssertCancellationRefusedAsync(run, wrong, Codes.CostMixed);
+            Assert.Equal(before, await AverageAsync(run, receipt));
+        }
+
+        await using (var run = await Run.StartAsync())
+        {
+            var receipt = await SeedInvoiceCostReceipt(run, 10m);
+            var wrong = InvoiceCostEvent(receipt, 4m, 60m);
+            await ApplyInvoiceCost(run, wrong);
+            await ShipInvoicedGoodsAsync(run, receipt, 1m);
+            await ShipInvoicedGoodsAsync(run, receipt, 1m, sourceKind: "SENTETIK-production");
+            await AssertCancellationRefusedAsync(run, wrong, Codes.GoodsLeft);
+            Assert.Equal((2m, 15m), await AverageAsync(run, receipt));
         }
 
         await using (var run = await Run.StartAsync())
         {
             var receipt = await SeedInvoiceCostReceipt(run, null);
-            var first = InvoiceCostEvent(receipt, 4m, 60m);
-            await ApplyInvoiceCostCore(run, first, new FirstCostPrerequisites());
-            await AssertCancellationRefusedAsync(run, first, Codes.FirstCost);
-            Assert.Equal((4m, 15m), await AverageAsync(run, receipt));
+            var half = InvoiceCostEvent(receipt, 2m, 30m);
+            await ApplyInvoiceCostCore(run, half, new FirstCostPrerequisites());
+            await AssertCancellationRefusedAsync(run, half, Codes.CostMixed);
         }
     }
 
@@ -195,13 +350,22 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         Assert.False(await verify.PurchaseInvoiceCostReversals.AnyAsync());
     }
 
-    private static async Task ShipInvoicedGoodsAsync(Run run, InventoryGoodsReceiptRequestV1 receipt, decimal kilograms)
+    private static async Task<InventoryPurchaseInvoiceCostReversedV1[]> ReversedCostsAsync(Run run)
+    {
+        await using var reads = run.Context(CompanyA);
+        return [.. (await reads.OutboxMessages.AsNoTracking().Where(row => row.EventType == InventoryPurchaseInvoiceCostReversedOutboxV1.EventType)
+            .Select(row => row.PayloadJson).ToListAsync())
+            .Select(json => JsonSerializer.Deserialize<InventoryPurchaseInvoiceCostReversedV1>(json, WeighingJson)!)];
+    }
+
+    private static async Task ShipInvoicedGoodsAsync(Run run, InventoryGoodsReceiptRequestV1 receipt,
+        decimal kilograms, string sourceKind = InventoryLabelDispositionReader.DefiniteShipmentSourceKind)
     {
         await using var owner = run.Store(CompanyA);
         var label = (await owner.Labels.FindLabelAsync(receipt.LabelId))!;
-        await owner.Store.RecordMovementAsync(Movement(CompanyA, StockMovementKind.Issue,
-            new StockSourceReference(InventoryLabelDispositionReader.DefiniteShipmentSourceKind, Guid.NewGuid(), Guid.NewGuid()),
-            Out(Position(CompanyA, receipt.LocationId, label, BlockState.Free), kilograms)), Metadata(run));
+        var movement = Movement(CompanyA, StockMovementKind.Issue, new StockSourceReference(sourceKind, Guid.NewGuid(), Guid.NewGuid()),
+            Out(Position(CompanyA, receipt.LocationId, label, BlockState.Free), kilograms));
+        await owner.Store.RecordMovementAsync(movement, Metadata(run));
     }
 
     private static async Task ApplyInvoiceCostAtAsync(Run run, WorkInboxEventV1 envelope, TimeProvider clock)

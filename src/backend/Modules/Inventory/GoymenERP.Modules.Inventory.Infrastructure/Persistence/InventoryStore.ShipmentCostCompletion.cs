@@ -14,6 +14,10 @@ internal sealed record ShipmentCostCompletionCause(string CompletedBy, string Co
 
 public sealed partial class InventoryStore
 {
+    /// <param name="Reopened">Null for a shipment that never had a cost.</param>
+    private sealed record WaitingShipment(ShipmentCostBasisRow Basis, MovementRow Movement, MovementLineRow Line, MovementCostStampRow Stamp,
+        ShipmentCostCorrectionRow? Reopened);
+
     private const decimal AverageLimit = 100_000_000_000_000m;
 
     /// <summary>
@@ -37,10 +41,24 @@ public sealed partial class InventoryStore
                 && !context.Movements.Any(back => back.SourceId == basis.MovementId
                     && (back.Kind == (int)StockMovementKind.DefiniteShipmentReversal
                         || back.Kind == (int)StockMovementKind.Return && back.SourceKind == InventoryCustomerReturnContractV1.SourceKind))
-            orderby movement.OccurredAtUtc, movement.Id
-            select new { Basis = basis, Movement = movement, Line = line, Stamp = stamp }).ToListAsync(token);
+            select new WaitingShipment(basis, movement, line, stamp, null)).ToListAsync(token);
+        // SAT-D544: sold at the cost of an invoice that was cancelled since; nothing of that cost is left in the stock or in the sale.
+        waiting.AddRange((await (from correction in context.ShipmentCostCorrections.AsNoTracking()
+            join movement in context.Movements.AsNoTracking() on correction.MovementId equals movement.Id
+            join line in context.MovementLines.AsNoTracking() on correction.MovementId equals line.MovementId
+            join stamp in context.MovementCostStamps.AsNoTracking()
+                on new { line.MovementId, line.LineNumber } equals new { stamp.MovementId, stamp.LineNumber }
+            where correction.BasisJson != null && productIds.Contains(line.ProductId)
+                && stamp.CurrencyId == SettingsCurrencyIdentitiesV1.TurkishLira
+                && !context.ShipmentCostCorrections.Any(later => later.MovementId == correction.MovementId && later.Sequence > correction.Sequence)
+                && !context.Movements.Any(back => back.SourceId == correction.MovementId
+                    && (back.Kind == (int)StockMovementKind.DefiniteShipmentReversal
+                        || back.Kind == (int)StockMovementKind.Return && back.SourceKind == InventoryCustomerReturnContractV1.SourceKind))
+            select new { correction, movement, line, stamp }).ToListAsync(token)).Select(row => new WaitingShipment(
+                new ShipmentCostBasisRow { CompanyId = companyId, MovementId = row.movement.Id, BasisJson = row.correction.BasisJson },
+                row.movement, row.line, row.stamp, row.correction)));
         var completed = new List<ShipmentCostCompletionRow>();
-        foreach (var shipment in waiting)
+        foreach (var shipment in waiting.OrderBy(row => row.Movement.OccurredAtUtc).ThenBy(row => row.Movement.Id))
         {
             var pool = await ReadCostPoolAsync(context, company, shipment.Line.LocationId, shipment.Line.ProductId,
                 SettingsCurrencyIdentitiesV1.TurkishLira, token);
@@ -63,7 +81,7 @@ public sealed partial class InventoryStore
                 }
             }
 
-            var poolValueOut = shipment.Stamp.PoolEffectJson is { } effect
+            var poolValueOut = shipment.Reopened is null && shipment.Stamp.PoolEffectJson is { } effect
                 ? JsonSerializer.Deserialize<MovementPoolEffect>(effect, CostJson)!.RecordedValue.Value().Multiply(-1m) : ExactCostRatio.Of(0m);
             var result = ShipmentCostCompletionCalculator.Calculate(basis.ToBasis(), units, shipment.Line.QuantityKg,
                 shipment.Basis.WeighingEntryKg, poolValueOut, recognized,
@@ -91,7 +109,22 @@ public sealed partial class InventoryStore
                 CorrelationId = cause.CorrelationId,
                 CompletedAtUtc = clock.GetUtcNow(),
             };
-            context.ShipmentCostCompletions.Add(row);
+            if (shipment.Reopened is { } reopened)
+            {
+                context.ShipmentCostCorrections.Add(new ShipmentCostCorrectionRow
+                {
+                    CompanyId = companyId, MovementId = row.MovementId, Sequence = reopened.Sequence + 1, Id = row.Id,
+                    Kind = (int)ShipmentCostCorrectionKind.CostGiven, UnitCostPerKg = unit,
+                    CostOfSalesAdjustmentJson = JsonSerializer.Serialize(Ratio(result.CostOfSalesAdjustment!), CostJson),
+                    ResultJson = row.ResultJson, RecordedBy = row.CompletedBy, CorrelationId = row.CorrelationId, CausationId = cause.CausationId,
+                    RecordedAtUtc = row.CompletedAtUtc,
+                });
+            }
+            else
+            {
+                context.ShipmentCostCompletions.Add(row);
+            }
+
             Announce(context, row, shipment.Movement, cause);
             if (shipment.Basis.WeighingEntryMovementId is { } entryId)
             {
@@ -245,10 +278,14 @@ public sealed partial class InventoryStore
     /// <summary>
     /// The completed cost of this shipment movement, or of its weighing-difference entry; goods that come back enter with it.
     /// </summary>
-    private async Task<ShipmentCostCompletionRow?> CompletedCostAsync(Guid movementId, Guid currency, CancellationToken token) =>
-        currency != SettingsCurrencyIdentitiesV1.TurkishLira ? null
+    private async Task<ShipmentCostCompletionRow?> CompletedCostAsync(Guid movementId, Guid currency, CancellationToken token)
+    {
+        if (currency != SettingsCurrencyIdentitiesV1.TurkishLira) return null;
+        return await LastCorrectionAsync(dbContext, movementId, token) is { } correction
+            ? correction.ResultJson is null ? null : correction.AsCompletion()
             : await (from completion in dbContext.ShipmentCostCompletions.AsNoTracking()
                 join basis in dbContext.ShipmentCostBases.AsNoTracking() on completion.MovementId equals basis.MovementId
                 where basis.MovementId == movementId || basis.WeighingEntryMovementId == movementId
                 select completion).SingleOrDefaultAsync(token);
+    }
 }

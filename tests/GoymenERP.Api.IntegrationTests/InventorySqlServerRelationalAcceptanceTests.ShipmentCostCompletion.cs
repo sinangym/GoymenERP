@@ -122,13 +122,15 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
 
     private static DateOnly IstanbulDay(DateTimeOffset instant) => DateOnly.FromDateTime(instant.ToOffset(TimeSpan.FromHours(3)).DateTime);
 
-    private static async Task<InventoryDefiniteShipmentResultV1> ShipReceiptAsync(Run run, InventoryGoodsReceiptRequestV1 receipt, decimal kg)
+    private static async Task<InventoryDefiniteShipmentResultV1> ShipReceiptAsync(Run run, InventoryGoodsReceiptRequestV1 receipt, decimal kg,
+        decimal? reservedKg = null)
     {
         var allocationId = Guid.NewGuid();
         await using (var owner = run.Store(CompanyA))
         {
             await owner.Store.CreateAsync(new(allocationId, Guid.NewGuid(), Guid.NewGuid(), receipt.ProductId, "product-v1", receipt.LabelId,
-                await LabelVersionAsync(owner.DbContext, receipt.LabelId), receipt.QuantityKg, "Sentetik onaylı satış talebi referansı.", null),
+                await LabelVersionAsync(owner.DbContext, receipt.LabelId),
+                reservedKg?.ToString(CultureInfo.InvariantCulture) ?? receipt.QuantityKg, "Sentetik onaylı satış talebi referansı.", null),
                 Metadata(run));
         }
 

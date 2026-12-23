@@ -260,7 +260,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             await ReceiptEffectsAsync(run, foreignSeed, foreignReceipt, foreignCorrelation));
     }
 
-    private static async Task<GoodsReceiptAcceptanceSeed> SeedGoodsReceiptPurchaseOrderAsync(Run run)
+    private static async Task<GoodsReceiptAcceptanceSeed> SeedGoodsReceiptPurchaseOrderAsync(Run run, decimal orderedKg = 10m)
     {
         var company = new CompanyContext();
         company.Set(CompanyA);
@@ -281,7 +281,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         var lineId = Guid.NewGuid();
         var order = PurchaseOrder.Create(orderId, CompanyA, GoodsReceiptSupplier, GoodsReceiptTime);
         order.AddLine(order.Version, lineId, GoodsReceiptProduct, GoodsReceiptUnit,
-            Quantity.Of(10m, QuantityUnit.Kilogram), sourceRequestLineId: null, GoodsReceiptTime);
+            Quantity.Of(orderedKg, QuantityUnit.Kilogram), sourceRequestLineId: null, GoodsReceiptTime);
         await store.StoreOrderAsync(
             GoodsReceiptPurchaseEnvelope(run, $"goods-receipt-seed-create-{Guid.NewGuid():N}",
                 $"goods-receipt-seed-create-{Guid.NewGuid():N}") with { PermissionCode = ErpPermissions.PurchasingOrdersCreate },

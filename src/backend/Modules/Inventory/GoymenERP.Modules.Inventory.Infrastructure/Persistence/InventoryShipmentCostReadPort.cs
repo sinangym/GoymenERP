@@ -140,10 +140,15 @@ public sealed class InventoryShipmentCostReadPort(InventoryDbContext db, ICompan
                     OriginalEnvelope = envelope.PayloadJson, StampEvidence = stamp?.EvidenceJson,
                     StampRecordedAtUtc = stamp?.RecordedAtUtc, StampCurrencySourceVersion = stamp?.CurrencySourceVersion,
                     Line = answer }, Json))));
-            var completion = await db.ShipmentCostCompletions.AsNoTracking().SingleOrDefaultAsync(row => row.MovementId == movementId, cancellationToken);
+            var corrections = await db.ShipmentCostCorrections.AsNoTracking().Where(row => row.MovementId == movementId)
+                .OrderBy(row => row.Sequence).ToArrayAsync(cancellationToken);
+            var completion = corrections is [.., { } last] ? last.ResultJson is null ? null : last.AsCompletion()
+                : await db.ShipmentCostCompletions.AsNoTracking().SingleOrDefaultAsync(row => row.MovementId == movementId, cancellationToken);
             if (!SameCompany(companyId)) return Failure(InventoryShipmentCostReadOutcomeV1.Unreadable, companyId, shipmentId, movementId);
             return new InventoryShipmentCostReadV1(InventoryShipmentCostReadOutcomeV1.Available, companyId, shipmentId, movementId, [answer], Version + "/" + fingerprint,
-                LateCompletion: completion is null ? null : LateCompletion(completion, stamp!.RecordedAtUtc));
+                LateCompletion: completion is null ? null : LateCompletion(completion, stamp!.RecordedAtUtc),
+                Corrections: corrections.Length == 0 ? null : [.. corrections.Where(row => row.ResultJson is null).Select(row =>
+                    InventoryStore.CorrectionView(row, shipmentId, line.ProductId, movement.OccurredAtUtc, line.QuantityKg))]);
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception) { return Failure(InventoryShipmentCostReadOutcomeV1.Unreadable, companyId, shipmentId, movementId); }

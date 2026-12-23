@@ -373,6 +373,7 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
         ConfigureMovementCosting(modelBuilder);
         ConfigurePurchaseInvoiceCosts(modelBuilder);
         ConfigureShipmentCostBases(modelBuilder);
+        ConfigureShipmentCostCorrections(modelBuilder);
         ConfigureShipmentCostCompletions(modelBuilder);
         ConfigureShipmentShortfalls(modelBuilder);
         ConfigureOutboxMessages(modelBuilder);

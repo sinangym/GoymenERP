@@ -30,4 +30,17 @@ public sealed class InventoryPurchaseInvoiceCancellationTests
         Assert.Contains("THROW 52715", Assert.IsType<SqlOperation>(migration.DownOperations[0]).Sql, StringComparison.Ordinal);
         Assert.Single(migration.DownOperations.OfType<SqlOperation>());
     }
+
+    [Fact]
+    public void The_correction_migration_adds_one_table_and_its_Down_refuses_first()
+    {
+        var migration = new AddShipmentCostCorrections();
+
+        var table = Assert.Single(migration.UpOperations.OfType<CreateTableOperation>());
+        Assert.Equal("ShipmentCostCorrections", table.Name);
+        Assert.Equal(InventoryDbContext.ShipmentCostCorrectionCheck, Assert.Single(table.CheckConstraints).Sql);
+        Assert.Empty(migration.UpOperations.OfType<SqlOperation>());
+        Assert.Contains("THROW 52721", Assert.IsType<SqlOperation>(migration.DownOperations[0]).Sql, StringComparison.Ordinal);
+        Assert.Single(migration.DownOperations.OfType<SqlOperation>());
+    }
 }

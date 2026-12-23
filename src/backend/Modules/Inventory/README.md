@@ -972,16 +972,27 @@ STK-S3 source checkpoint: EF-generated `20261117140912_AddInventorySubcontractDe
 
 Down first refuses with **THROW 51926** while either proof table contains rows. Database UPDATE/DELETE guards use **51927** (application) and **51928** (receipt effect); the immutable child FK also prevents parent deletion. Two Up trigger SQL operations and one Down guard require K3 review; no guard allowlist has been broadened. Exact unabsorbed position differences are persisted once in `inventory.purchase-invoice-cost-difference.proposed.v1`; they are not rounded into or treated as a posted journal. Accounting source proposal, first recognition decisions, central composition/pins and real SQL acceptance remain separate work. Runtime/SQL **NOT_RUN**.
 
-**Cancelling a finalized invoice (YOL-D153, the part that needs no open decision).** Purchasing calls
+**Cancelling a finalized invoice (YOL-D253, SAT-D544).** Purchasing calls
 `IInventoryPurchaseInvoiceCancellationParticipantV1` in its own open Serializable transaction, before the cancellation is final. The
-invoice's cost leaves the average again only when its whole difference is still in the stock and nothing left the location since;
-the value removed is the one really recorded, so an untouched average returns exactly. Later receipts and other invoices keep
-their own value. Every other case is refused (409) before anything is written: `…_cost_not_applied` (the event is not processed
-yet), `…_first_cost` (also goods without an order), `…_goods_left` (issue, transfer, count, scrap, production, return),
-`…_difference_not_in_stock`, `…_stock_cost_changed`. The recorded times name an exit; the average's own version chain proves it
-without a clock. A cancelled invoice's receipt shares stay recorded but are no longer counted, so a corrected invoice (new invoice
-and admission id) can take the same goods. Which cost the remaining goods keep after a sale, or goods without any other cost, is
-**open** (K05). Migration `AddPurchaseInvoiceCostReversals`; `Down` refuses with 52715 while one reversal exists.
+physical receipt stays; only the invoice's cost leaves. A cancelled invoice's receipt shares stay recorded but are no longer counted,
+so a corrected invoice (new invoice and admission id) can take the same goods.
+
+- **Nothing left the location since the invoice:** the value really recorded is taken out again, so an untouched average returns
+  exactly; later receipts and other invoices keep their own value. The average's own version chain proves it without a clock.
+- **Goods were sold since:** only when every kilogram at that place since those receipts came from them, at one cost, and left by
+  definite shipments alone. The rest goes back to its earlier cost and the sold part is corrected on its own (1.000 kg, 480 instead
+  of 48 TL/kg, 700 kg sold: stock −129.600, cost of sales −302.400). Without an earlier cost the rest and all its sales wait
+  (`invoice_cancelled` on the waiting list); the next invoice charges the sold kilograms itself and completes the shipments.
+- **What the invoice had charged to the cost of sales itself** is undone whole and named by its event.
+- **Refused (409) before anything is written:** `…_cost_not_applied`, `…_first_cost` (goods without an order whose unit is not the
+  kilogram), `…_goods_left` (production, transfer, count, scrap, return, weighing difference), `…_cost_mixed` (another receipt or
+  cost at the same place, or a partly invoiced receipt), `…_stock_cost_changed`.
+
+`inventory.ShipmentCostCorrections` keeps, in order, what a cancelled invoice took from a shipment and the cost that came later; the
+stamp and the first completion never change, and the last row is the cost in force (cost read, waiting list, goods that come back).
+`inventory.purchase-invoice-cost.reversed.v1` is written in the same transaction when sold goods are affected: its
+`reversedCostDifferenceEffect` and the shipments' `costOfSalesAdjustment` are different amounts. Migrations
+`AddPurchaseInvoiceCostReversals` (`Down` 52715) and `AddShipmentCostCorrections` (`Down` 52721) refuse while a row exists.
 
 ### AK-1 / AK-2 — piece count on the label (KLN-D119)
 

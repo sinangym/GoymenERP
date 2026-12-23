@@ -24,6 +24,7 @@ public static class InventoryOutboxContractV1
         new(InventoryWeighingDifferenceOutboxV1.ValuedEventType, InventoryWeighingDifferenceOutboxV1.SchemaVersion),
         new(InventoryWeighingDifferenceOutboxV1.ReversedEventType, InventoryWeighingDifferenceOutboxV1.SchemaVersion),
         new(InventoryShipmentCostCompletedOutboxV1.EventType, InventoryShipmentCostCompletedOutboxV1.SchemaVersion),
+        new(InventoryPurchaseInvoiceCostReversedOutboxV1.EventType, InventoryPurchaseInvoiceCostReversedOutboxV1.SchemaVersion),
     ]);
 
     /// <summary>Stored but not handed over: no module subscribes to them today. The reason says who answers instead.</summary>

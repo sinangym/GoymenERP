@@ -1,7 +1,7 @@
 namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence;
 
 /// <summary>
-/// One cancelled invoice whose cost left the average again (YOL-D153). The application and its receipt effects stay as recorded;
+/// One cancelled invoice whose cost left the average again (YOL-D253). The application and its receipt effects stay as recorded;
 /// while this row exists the effects no longer count, so a corrected invoice can take the same receipt share.
 /// </summary>
 internal sealed class PurchaseInvoiceCostReversalRow : IInventoryTenantRow

@@ -25,6 +25,8 @@ public sealed partial class InventoryOutboxDeliveryTests
             InventoryFutureAllocationConvertedOutboxV1.EventType),
         ("InventoryGoodsReceiptReversalParticipant.cs", "Codes.EventType", InventoryGoodsReceiptReversalCodesV1.EventType),
         ("InventoryManufacturingCostGenerationParticipant.cs", "DifferenceEvent", InventoryOutboxContractV1.ManufacturingCostDifferenceProposed),
+        ("InventoryPurchaseInvoiceCancellationParticipant.SoldGoods.cs", "InventoryPurchaseInvoiceCostReversedOutboxV1.EventType",
+            InventoryPurchaseInvoiceCostReversedOutboxV1.EventType),
         ("InventoryPurchaseInvoiceCostStoreV1.cs", "InventoryPurchaseInvoiceCostDifferenceV1.EventType", InventoryPurchaseInvoiceCostDifferenceV1.EventType),
         ("InventoryStore.ShipmentCostCompletion.cs", "InventoryShipmentCostCompletedOutboxV1.EventType", InventoryShipmentCostCompletedOutboxV1.EventType),
         ("InventoryStore.ShipmentCostCompletion.cs", "InventoryWeighingDifferenceOutboxV1.ValuedEventType",

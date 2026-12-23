@@ -18,11 +18,12 @@ using Microsoft.EntityFrameworkCore;
 namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence;
 
 /// <summary>
-/// YOL-D153: takes a cancelled invoice's cost difference back out of the average, only while the whole difference is still in the
-/// stock and nothing left the location since. Every other case is refused before a write; which cost the goods keep there is open.
+/// YOL-D253: takes a cancelled invoice's cost difference back out of the average while the whole difference is still in the stock.
+/// SAT-D544: goods that were only sold since, and never lay with goods of another cost, go back to the cost they had before; the sold part
+/// is corrected on its own. Everything else is refused before a write.
 /// Purchasing's transaction alone commits or rolls back.
 /// </summary>
-public sealed class InventoryPurchaseInvoiceCancellationParticipant : IInventoryPurchaseInvoiceCancellationParticipantV1
+public sealed partial class InventoryPurchaseInvoiceCancellationParticipant : IInventoryPurchaseInvoiceCancellationParticipantV1
 {
     private const string EventType = "inventory.purchase-invoice-cost.reversed.v1";
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -116,8 +117,7 @@ public sealed class InventoryPurchaseInvoiceCancellationParticipant : IInventory
         }
 
         var applied = Read<InventoryPurchaseInvoiceCostApplicationResultV1>(application.ResultJson);
-        if (applied.InitialRecognitions is { Count: > 0 } || applied.UnorderedBaseUnitRecognitions is { Count: > 0 }
-            || applied.UnorderedBaseUnitInvoiceShares is { Count: > 0 })
+        if (applied.UnorderedBaseUnitRecognitions is { Count: > 0 } || applied.UnorderedBaseUnitInvoiceShares is { Count: > 0 })
         {
             throw Refused(409, InventoryPurchaseInvoiceCancellationCodesV1.FirstCost);
         }
@@ -127,24 +127,46 @@ public sealed class InventoryPurchaseInvoiceCancellationParticipant : IInventory
             throw Refused(503, InventoryPurchaseInvoiceCancellationCodesV1.Unavailable);
         }
 
-        if (applied.CostDifferenceEventId is not null || applied.Positions.Any(position => position.UnabsorbedDifference.Value().Sign != 0))
+        // An invoice that gave the stock nothing has nothing to take back here; what it gave to the cost of sales is its own event.
+        var changed = applied.Positions.Where(position => position.RecordedPoolValueEffect.Value().Sign != 0).ToArray();
+        var untouched = new HashSet<InventoryPurchaseInvoiceCostPositionResultV1>();
+        var sold = new Dictionary<InventoryPurchaseInvoiceCostPositionResultV1, SoldGoods>();
+        foreach (var position in changed)
         {
-            throw Refused(409, InventoryPurchaseInvoiceCancellationCodesV1.DifferenceNotInStock);
+            if (await IsWholeInStockAsync(application, position, cancellationToken)) untouched.Add(position);
+            else sold.Add(position, await TraceKnownAsync(applied, position, cancellationToken));
         }
 
-        foreach (var position in applied.Positions)
+        var first = new List<SoldGoods>();
+        foreach (var group in (applied.InitialRecognitions ?? []).SelectMany(line => line.Receipts.Select(receipt => (line, receipt)))
+            .GroupBy(row => (row.line.ProductId, row.receipt.ReceiptLocationId)))
         {
-            await RequireNothingLeftAsync(application, position, cancellationToken);
+            first.Add(await TraceFirstCostAsync(applied, group.Key.ProductId, group.Key.ReceiptLocationId,
+                [.. group.Select(row => row.receipt)], cancellationToken));
         }
 
+        // Every refusal is behind; only now does anything change.
+        var now = clock.GetUtcNow();
         var positions = new List<InventoryPurchaseInvoiceCancellationPositionV1>();
-        foreach (var position in applied.Positions)
+        var corrections = new List<InventoryShipmentCostCorrectionV1>();
+        foreach (var position in changed)
         {
-            positions.Add(await TakeBackAsync(position, cancellationToken));
+            positions.Add(untouched.Contains(position) ? await TakeBackAsync(position, cancellationToken)
+                : await ReturnToPreviousCostAsync(application, position, sold[position], corrections, metadata, now, cancellationToken));
         }
 
+        foreach (var goods in first)
+        {
+            if (await WithdrawFirstCostAsync(application, goods, corrections, metadata, now, cancellationToken) is { } position)
+            {
+                positions.Add(position);
+            }
+        }
+
+        Guid? costOfSalesEvent = corrections.Count > 0 || applied.CostDifferenceEventId is not null ? Guid.NewGuid() : null;
         var result = new InventoryPurchaseInvoiceCancellationResultV1(company.CompanyId, request.CancellationId, request.InvoiceId,
-            application.SourceEventId, positions, IsReplay: false, metadata.CorrelationId);
+            application.SourceEventId, positions, IsReplay: false, metadata.CorrelationId, costOfSalesEvent,
+            corrections.Count == 0 ? null : corrections);
         var resultJson = JsonSerializer.Serialize(result, Json);
         context.PurchaseInvoiceCostReversals.Add(new PurchaseInvoiceCostReversalRow
         {
@@ -157,8 +179,13 @@ public sealed class InventoryPurchaseInvoiceCancellationParticipant : IInventory
             CancelledOn = request.CancelledOn,
             CancelledBy = metadata.ActorId,
             CorrelationId = metadata.CorrelationId,
-            RecordedAtUtc = clock.GetUtcNow(),
+            RecordedAtUtc = now,
         });
+        if (costOfSalesEvent is { } eventId)
+        {
+            Announce(eventId, request, application, applied, positions, corrections, metadata, now);
+        }
+
         audit.Enqueue(new AuditEventDraft(company.CompanyId, EventType, InventoryPurchaseInvoiceCostDifferenceV1.AggregateType,
             request.InvoiceId.ToString("D"), "Reversed", request.FinalizedInvoiceVersion, request.FinalizedInvoiceVersion,
             AuditActorTypes.User, metadata.ActorId, metadata.PermissionCode, metadata.RoleCodes, application.ResultJson, resultJson,
@@ -182,7 +209,7 @@ public sealed class InventoryPurchaseInvoiceCancellationParticipant : IInventory
     /// invoice must belong to a receipt, another invoice or another cancellation: those add or remove their own exact value and leave this
     /// invoice's value whole. Any other writer took goods out at, or recalculated, the average that contained this invoice.
     /// </summary>
-    private async Task RequireNothingLeftAsync(PurchaseInvoiceCostApplicationRow application,
+    private async Task<bool> IsWholeInStockAsync(PurchaseInvoiceCostApplicationRow application,
         InventoryPurchaseInvoiceCostPositionResultV1 position, CancellationToken token)
     {
         var lines = from line in context.MovementLines.AsNoTracking()
@@ -192,17 +219,19 @@ public sealed class InventoryPurchaseInvoiceCancellationParticipant : IInventory
         if (await lines.AnyAsync(row => row.line.Direction == (int)StockDirection.Out && !NotAnExit.Contains(row.movement.Kind)
             && row.movement.RecordedAtUtc >= application.RecordedAtUtc, token))
         {
-            throw Refused(409, InventoryPurchaseInvoiceCancellationCodesV1.GoodsLeft);
+            return false;
         }
 
         var completions = await (from row in lines
             join completion in context.ShipmentCostCompletions.AsNoTracking() on row.movement.Id equals completion.MovementId
             select completion.ResultJson).ToListAsync(token);
-        var changed = position.RecordedPoolValueEffect.Value().Sign != 0;
-        if (completions.Select(json => Read<StoredShipmentCostCompletion>(json).PoolVersion)
-            .Any(version => version > position.PoolVersion || changed && version == position.PoolVersion))
+        completions.AddRange(await (from row in lines
+            join correction in context.ShipmentCostCorrections.AsNoTracking() on row.movement.Id equals correction.MovementId
+            where correction.ResultJson != null
+            select correction.ResultJson).ToListAsync(token));
+        if (completions.Select(json => Read<StoredShipmentCostCompletion>(json).PoolVersion).Any(version => version >= position.PoolVersion))
         {
-            throw Refused(409, InventoryPurchaseInvoiceCancellationCodesV1.StockCostChanged);
+            return false;
         }
 
         var explained = (await (from row in lines
@@ -229,9 +258,11 @@ public sealed class InventoryPurchaseInvoiceCancellationParticipant : IInventory
         {
             if (!explained.Contains(version))
             {
-                throw Refused(409, InventoryPurchaseInvoiceCancellationCodesV1.StockCostChanged);
+                return false;
             }
         }
+
+        return true;
 
         bool Same(Guid product, Guid location) => product == position.ProductId && location == position.LocationId;
     }

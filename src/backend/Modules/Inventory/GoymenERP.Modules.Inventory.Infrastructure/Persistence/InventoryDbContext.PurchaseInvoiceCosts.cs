@@ -57,7 +57,7 @@ public sealed partial class InventoryDbContext
         effect.Property(row => row.ResultJson).HasColumnType("nvarchar(max)").IsRequired();
         effect.HasOne<PurchaseInvoiceCostApplicationRow>().WithMany().HasForeignKey(row => new { row.CompanyId, row.SourceEventId }).OnDelete(DeleteBehavior.Restrict);
         effect.HasOne<MovementLineRow>().WithMany().HasForeignKey(row => new { row.CompanyId, row.MovementId, LineNumber = row.MovementLineNumber }).OnDelete(DeleteBehavior.Restrict);
-        // YOL-D153: a cancelled invoice's shares stay recorded but no reader counts them, so its corrected invoice can take them.
+        // YOL-D253: a cancelled invoice's shares stay recorded but no reader counts them, so its corrected invoice can take them.
         effect.HasQueryFilter(row => row.CompanyId == companyContext.CompanyId && !PurchaseInvoiceCostReversals.Any(reversal =>
             reversal.CompanyId == row.CompanyId && reversal.SourceEventId == row.SourceEventId));
 

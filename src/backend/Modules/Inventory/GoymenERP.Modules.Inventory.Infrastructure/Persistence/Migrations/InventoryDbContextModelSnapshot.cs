@@ -4420,6 +4420,76 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("GoymenERP.Modules.Inventory.Infrastructure.Persistence.ShipmentCostCorrectionRow", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("MovementId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Sequence")
+                        .HasColumnType("int");
+
+                    b.Property<string>("BasisJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid?>("CancelledInvoiceEventId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("CausationId")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("CorrelationId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("CostOfSalesAdjustmentJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("PreviousUnitCostPerKg")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<DateTimeOffset>("RecordedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("RecordedBy")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("ResultJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<decimal?>("UnitCostPerKg")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.HasKey("CompanyId", "MovementId", "Sequence");
+
+                    b.HasIndex("CompanyId", "Id")
+                        .IsUnique();
+
+                    b.HasIndex("CompanyId", "CancelledInvoiceEventId", "MovementId")
+                        .IsUnique()
+                        .HasFilter("[CancelledInvoiceEventId] IS NOT NULL");
+
+                    b.ToTable("ShipmentCostCorrections", "inventory", t =>
+                        {
+                            t.HasCheckConstraint("CK_ShipmentCostCorrections_State", "[Sequence] >= 1 AND ISJSON([CostOfSalesAdjustmentJson], OBJECT) = 1 AND LEN([RecordedBy]) > 0 AND DATEPART(TZOFFSET,[RecordedAtUtc]) = 0 AND (([Kind] = 1 AND [CancelledInvoiceEventId] IS NOT NULL AND [PreviousUnitCostPerKg] >= 0 AND [ResultJson] IS NULL AND (([UnitCostPerKg] >= 0 AND [BasisJson] IS NULL) OR ([UnitCostPerKg] IS NULL AND [BasisJson] IS NOT NULL AND ISJSON([BasisJson], OBJECT) = 1))) OR ([Kind] = 2 AND [CancelledInvoiceEventId] IS NULL AND [PreviousUnitCostPerKg] IS NULL AND [UnitCostPerKg] >= 0 AND [BasisJson] IS NULL AND [ResultJson] IS NOT NULL AND ISJSON([ResultJson], OBJECT) = 1))");
+                        });
+                });
+
             modelBuilder.Entity("GoymenERP.Modules.Inventory.Infrastructure.Persistence.ShipmentShortfallRow", b =>
                 {
                     b.Property<Guid>("CompanyId")
@@ -6134,6 +6204,21 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
                     b.HasOne("GoymenERP.Modules.Inventory.Infrastructure.Persistence.ShipmentCostBasisRow", null)
                         .WithOne()
                         .HasForeignKey("GoymenERP.Modules.Inventory.Infrastructure.Persistence.ShipmentCostCompletionRow", "CompanyId", "MovementId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Inventory.Infrastructure.Persistence.ShipmentCostCorrectionRow", b =>
+                {
+                    b.HasOne("GoymenERP.Modules.Inventory.Infrastructure.Persistence.PurchaseInvoiceCostReversalRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "CancelledInvoiceEventId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("GoymenERP.Modules.Inventory.Infrastructure.Persistence.MovementRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "MovementId")
+                        .HasPrincipalKey("CompanyId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

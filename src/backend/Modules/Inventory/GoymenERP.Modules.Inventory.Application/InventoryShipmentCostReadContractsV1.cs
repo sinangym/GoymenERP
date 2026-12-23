@@ -21,14 +21,19 @@ public sealed record InventoryShipmentCostLineV1(int MovementLineNumber, Guid Lo
 /// </summary>
 public sealed record InventoryShipmentCostReadV1(InventoryShipmentCostReadOutcomeV1 Outcome, Guid CompanyId,
     Guid ShipmentId, Guid MovementId, IReadOnlyList<InventoryShipmentCostLineV1> Lines, string SourceVersion,
-    string? Reason = null, InventoryShipmentCostLateCompletionV1? LateCompletion = null);
+    string? Reason = null, InventoryShipmentCostLateCompletionV1? LateCompletion = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<InventoryShipmentCostCorrectionV1>? Corrections = null);
 
 /// <summary>
 /// The cost a shipment got after it had left without one. The line's original stamp stays Unavailable and
 /// <c>SourceVersion</c> keeps describing that original evidence, so a consumer reads this value separately.
 /// Null while it waits (SAT-D534: at the average of the day of the sale, once every part of that stock has its cost).
 /// </summary>
-/// <param name="CompletionId">Stable; one shipment has one completion, shared with its weighing difference.</param>
+/// <param name="CompletionId">
+/// Stable, shared with the weighing difference. A shipment whose invoice was cancelled waits again and gets a new completion with a new
+/// id (SAT-D544); the read gives the one in force, or none while it waits. <c>Corrections</c> lists what cancelled invoices took back.
+/// </param>
 /// <param name="UnitCostTl">Null when the exact ratio is no decimal.</param>
 /// <param name="AverageAsOf">The moment whose stock gives the average: the shipment's.</param>
 /// <param name="ShipmentValueTl">The whole shipment at that average, a weighing difference included. To show and reconcile, not to post.</param>

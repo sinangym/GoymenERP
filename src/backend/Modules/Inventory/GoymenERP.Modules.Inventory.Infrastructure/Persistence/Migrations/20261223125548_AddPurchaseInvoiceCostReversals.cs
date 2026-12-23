@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
 {
     /// <summary>
-    /// YOL-D153: one cancelled purchase invoice whose cost left the average again. Dropping it would count the cancelled invoice's
+    /// YOL-D253: one cancelled purchase invoice whose cost left the average again. Dropping it would count the cancelled invoice's
     /// receipt shares a second time.
     /// </summary>
     public partial class AddPurchaseInvoiceCostReversals : Migration
