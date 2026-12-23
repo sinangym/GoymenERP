@@ -1487,3 +1487,24 @@ Decided after the slice (EK6, EK7):
 
 Not decided (NEEDS-SINAN):
 - NEEDS-SINAN: the grant of `finance.expense-payment.approve` (and the other approval permissions); no grant is made here.
+
+## IP-27: yayında olmayan dokuz Finans bildiriminin açılması (Shell 1.39)
+
+Sinan kararı (Issue #1189 yorum 7739934987 madde 3, yorum 7740303026): koddaki staged (`ImplementationAvailable:
+false`) ekranlar kabul kanıtıyla normal sunucuda yayına alınır; izin verilmez. Finance 1.39 şu dokuz bildirimi kimlik,
+rota, ekran, izin, bağlam ve kapsam değiştirmeden yayımlar:
+
+| Ekran | Bildirim | İzin (hepsi şirket geneli) |
+|---|---|---|
+| F-47 Krediler `/finans/krediler` | `finance.credits.workspace`; kontroller `.propose`, `.approve` | `finance.credits.read` (+ `.propose` / `.approve`) |
+| F-005 Resmî satış faturaları `/finans/resmi-satis-faturalari` | `finance.official-sales-invoices.record`; kontrol `.withdraw` | `.record` (+ `.withdraw`) |
+| F-005 onay `/finans/resmi-satis-faturasi-onaylari` | `finance.official-sales-invoices.approve` | `.approve` |
+| F-32 döviz defter değeri hazırla / onay | `finance.cash-exchange-book-values.prepare` / `.approve` | `accounting.normal-journal.draft.create` / `.approve` |
+| F-32 cari bakiye devri `/finans/cari-bakiye-devri` | `finance.party-balance-transfers.record` | `.record` + `finance.party-ledger.read` + `.amount.read` |
+
+Kabul kanıtı: gerçek SQL izin matrisi
+`FinanceShellCapabilitySqlServerRelationalAcceptanceTests.The_published_IP27_Finance_screens_open_only_for_their_exact_company_wide_permission_sets`
+(her AND tarafı tek başına, şirket ayrımı, saha kapsamı) ve `fin01` tarayıcı suite'inde
+`fin01-ip27-published-screens.spec.ts` (hazırlayan/onaylayan ayrımı, yetkisiz persona için not-found). İzinler yalnız
+suite'in SENTETIK tek kullanımlık personalarındadır; gerçek rol, S-1a rol paketi (ROL-D30) veya üretim kullanıcısı
+bu PR'la izin almaz. Kredi kullanım/geri ödeme/tahakkuk akışı FIN-SC47'deki PARTIAL kapsamında kalır.

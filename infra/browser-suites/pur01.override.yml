@@ -25,6 +25,11 @@
 # so the browser journey can cancel an approved order's unaccepted remainder from the order detail. ALS-D66 (EK10) proposes
 # the name to the approvers (Satın Alma Müdürü, Genel Müdür, Admin); the real grant stays a human gate, so only this SENTETIK
 # approver holds it here and no real user, production role or seeded role receives it.
+# IP-27 (Purchasing 1.28, Issue #1189 7739934987 item 3 / 7740303026): the disposable creator additionally holds the
+# incoming invoice maker names (purchasing.invoices.read + purchasing.orders.price.read, .import, .match, .finalize) and
+# the disposable approver the checker names (purchasing.invoices.read + purchasing.orders.price.read,
+# .approve-variance, purchasing.unordered-commercial-review.decide). The reader holds none of them. No real user,
+# production role or Sinan role package (ROL-D30) receives any of them.
 services:
   api:
     environment:
@@ -85,6 +90,10 @@ services:
       IdentitySeed__Roles__5__Permissions__1: purchasing.orders.approve
       IdentitySeed__Roles__5__Permissions__2: purchasing.requests.approve
       IdentitySeed__Roles__5__Permissions__3: purchasing.orders.cancel
+      IdentitySeed__Roles__5__Permissions__4: purchasing.invoices.read
+      IdentitySeed__Roles__5__Permissions__5: purchasing.orders.price.read
+      IdentitySeed__Roles__5__Permissions__6: purchasing.invoices.approve-variance
+      IdentitySeed__Roles__5__Permissions__7: purchasing.unordered-commercial-review.decide
       IdentitySeed__Roles__6__Id: b3000000-0000-4000-8000-000000000602
       IdentitySeed__Roles__6__Code: BROWSER_PUR01_READER
       IdentitySeed__Roles__6__Name: SENTETIK browser-suite:pur01 Purchasing reader
@@ -101,6 +110,11 @@ services:
       IdentitySeed__Roles__7__Permissions__4: documents.files.read
       IdentitySeed__Roles__7__Permissions__5: documents.files.upload
       IdentitySeed__Roles__7__Permissions__6: purchasing.requests.withdraw
+      IdentitySeed__Roles__7__Permissions__7: purchasing.invoices.read
+      IdentitySeed__Roles__7__Permissions__8: purchasing.orders.price.read
+      IdentitySeed__Roles__7__Permissions__9: purchasing.invoices.import
+      IdentitySeed__Roles__7__Permissions__10: purchasing.invoices.match
+      IdentitySeed__Roles__7__Permissions__11: purchasing.invoices.finalize
       IdentitySeed__Roles__8__Id: b3000000-0000-4000-8000-000000000604
       IdentitySeed__Roles__8__Code: BROWSER_PUR01_RECEIVER
       IdentitySeed__Roles__8__Name: SENTETIK browser-suite:pur01 Purchasing goods receiver
