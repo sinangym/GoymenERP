@@ -41,7 +41,8 @@ public sealed partial class LogisticsInstructionService(
     ILogisticsRealizationTransactionRunnerV1? realization = null,
     ISalesShipmentRiskGateReadPortV1? shipmentRiskGate = null,
     ISalesOverDeliveryGatePortV1? overDeliveryGate = null,
-    ILogisticsWeighingTolerancePortV1? weighingTolerance = null) : ILogisticsInstructionService, ILogisticsRealizationServiceV1,
+    ILogisticsWeighingTolerancePortV1? weighingTolerance = null,
+    ILogisticsWeighingDifferencePolicyReadPortV1? weighingDifferencePolicy = null) : ILogisticsInstructionService, ILogisticsRealizationServiceV1,
     IApprovedDispatchInvoiceSourceV1
 {
     private const int DefaultPageSize = 50;

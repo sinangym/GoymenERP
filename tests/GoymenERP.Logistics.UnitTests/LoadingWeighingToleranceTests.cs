@@ -38,6 +38,17 @@ public sealed class LoadingWeighingToleranceTests
         Assert.Throws<LogisticsRuleException>(() => Load(kilograms, kilogramLine, 12_001m, QuantityUnit.Kilogram, null));
     }
 
+    [Theory]
+    [InlineData("0.5", "0.005")]
+    [InlineData("0.0001", "0.000001")]
+    [InlineData("100", "1")]
+    [InlineData("0", null)]
+    [InlineData("100.5", null)]
+    [InlineData(null, null)]
+    public void The_settings_percent_reaches_inventory_as_a_ratio(string? percent, string? ratio) => Assert.Equal(ratio,
+        GoymenERP.Modules.Logistics.Application.Contracts.LogisticsWeighingDifferenceLimit.RatioText(
+            percent is null ? null : decimal.Parse(percent, System.Globalization.CultureInfo.InvariantCulture)));
+
     private static (LoadingInstruction, Guid) Issued(QuantityUnit unit, decimal instructed)
     {
         var instruction = LoadingInstruction.Create(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), At);

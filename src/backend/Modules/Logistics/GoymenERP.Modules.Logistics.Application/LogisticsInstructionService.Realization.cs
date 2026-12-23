@@ -118,7 +118,8 @@ public sealed partial class LogisticsInstructionService
                 var stockRequest = new LogisticsShipmentStockRequestV1(scope.CompanyId, request.ShipmentId, instructionId, lineId,
                     allocation.AllocationId, request.ExpectedAllocationVersion, allocation.LabelId, request.ExpectedLabelVersion,
                     request.MovementId, piece ? request.QuantityKg! : request.Quantity, request.OccurredAtUtc,
-                    shippedPieces, WeighingExcess(line, quantity.Value));
+                    shippedPieces, WeighingExcess(line, quantity.Value),
+                    await ReadWeighingDifferenceLimitAsync(scope, permission, stored, token));
                 var staged = await GuardedAsync(scope, permission, () => stock.StageAsync(stockRequest, envelope, token), token);
                 if (staged is null || staged.CompanyId != scope.CompanyId || staged.ShipmentId != request.ShipmentId
                     || staged.AllocationId != allocation.AllocationId || staged.LabelId != allocation.LabelId
@@ -208,6 +209,19 @@ public sealed partial class LogisticsInstructionService
         SalesShipmentPaymentHoldReasonV1.NoCollection => SalesShipmentPaymentProblemCodesV1.NoCollection,
         _ => SalesShipmentPaymentProblemCodesV1.SourceUnavailable,
     };
+
+    private async Task<string?> ReadWeighingDifferenceLimitAsync(Scope scope, string? permission, StoredLoadingInstruction stored,
+        CancellationToken cancellationToken)
+    {
+        if (weighingDifferencePolicy is null || stored.Instruction.IsContractProcessingDelivery)
+        {
+            return null;
+        }
+
+        var policy = await GuardedAsync(scope, permission,
+            () => weighingDifferencePolicy.ReadAsync(scope.CompanyId, cancellationToken), cancellationToken);
+        return LogisticsWeighingDifferenceLimit.RatioText(policy.ExcessApprovalRatePercent);
+    }
 
     /// <summary>
     /// SAT-D332: a kilogram line's weighed excess below the block percent of the order line may ship; from the approval percent

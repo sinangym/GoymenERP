@@ -3709,7 +3709,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // Re-fingerprinted for tren-1 wave 3 (integration, stok_lojistik): the unload weighing slice registered (c695b524… -> 1069a748…).
                         // Re-fingerprinted for tren-1 W5 (integration): the seven team merges combined; value from the guard output (1069a748… -> 0e7a30b4…).
                 // Source candidate cf039b3eb: measured f0357864 -> 0f83f414; semantic K3 acceptance remains pending.
-                        "a48aa15e8f351dac92598756ca1a8a6a46d184c956aee89cb8eceb07fa389978",
+                        "e5181e2b3e60d5da6cd003745ad18e55f075a9a33dfa8fcaee84eff093ea7937",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["EnsureCreatedAsync"] = 1,

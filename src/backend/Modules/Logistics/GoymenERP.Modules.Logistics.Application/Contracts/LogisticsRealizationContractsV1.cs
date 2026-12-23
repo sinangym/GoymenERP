@@ -143,7 +143,8 @@ public interface ILogisticsWeighingTolerancePortV1
 public sealed record LogisticsShipmentStockRequestV1(
     Guid CompanyId, Guid ShipmentId, Guid LoadingInstructionId, Guid LoadingInstructionLineId,
     Guid AllocationId, string ExpectedAllocationVersion, Guid LabelId, string ExpectedLabelVersion,
-    Guid MovementId, string QuantityKg, DateTimeOffset OccurredAtUtc, int? PieceCount = null, string? WeighingExcessKg = null);
+    Guid MovementId, string QuantityKg, DateTimeOffset OccurredAtUtc, int? PieceCount = null, string? WeighingExcessKg = null,
+    string? WeighingDifferenceLimit = null);
 
 public sealed record LogisticsShipmentStockResultV1(
     Guid CompanyId, Guid ShipmentId, Guid AllocationId, Guid LabelId, Guid MovementId, Guid OutboxMessageId,
@@ -213,4 +214,16 @@ public static class LogisticsRealizationJson
             throw new JsonException("Exact positive decimal quantity and UTC event time are required.");
         }
     }
+}
+
+/// <summary>
+/// SAT-D344: Settings publishes the weighing-difference approval rate as a PERCENT ("0.5" is 0.5%); Inventory's definite shipment
+/// takes it as a RATIO ("0.005"). This is the only place the two meet. Null (unreadable or out of range) sends nothing, so
+/// Inventory keeps refusing as before.
+/// </summary>
+public static class LogisticsWeighingDifferenceLimit
+{
+    public static string? RatioText(decimal? ratePercent) => ratePercent is { } percent && percent > 0m && percent <= 100m
+        ? (percent / 100m).ToString("0.########", System.Globalization.CultureInfo.InvariantCulture)
+        : null;
 }

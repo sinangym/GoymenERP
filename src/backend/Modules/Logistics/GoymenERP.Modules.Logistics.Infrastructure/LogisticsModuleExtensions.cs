@@ -160,7 +160,8 @@ public static class LogisticsModuleExtensions
         // WP4 (SAT-D475): Sales registers the over-delivery gate; without it a definite shipment answers 503 (fail-closed).
         serviceProvider.GetService<ISalesOverDeliveryGatePortV1>(),
         // SAT-D319: without the Settings tolerance adapter every excess keeps the approval path.
-        serviceProvider.GetService<ILogisticsWeighingTolerancePortV1>());
+        serviceProvider.GetService<ILogisticsWeighingTolerancePortV1>(),
+        serviceProvider.GetService<ILogisticsWeighingDifferencePolicyReadPortV1>());
 
     /// <summary>Applies Logistics's migrations. Its foreign keys need Organization's tables first.</summary>
     public static async Task InitializeLogisticsModuleAsync(this IServiceProvider services, CancellationToken cancellationToken = default)
