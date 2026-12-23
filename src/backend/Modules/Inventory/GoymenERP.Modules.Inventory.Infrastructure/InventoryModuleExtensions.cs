@@ -98,6 +98,9 @@ public static class InventoryModuleExtensions
         services.AddScoped<IInventoryWaitingShipmentCostListV1, InventoryWaitingShipmentCostService>();
         services.AddScoped<IInventoryShipmentShortfallStoreV1>(serviceProvider => serviceProvider.GetRequiredService<InventoryStore>());
         services.AddScoped<IInventoryShipmentShortfallServiceV1, InventoryShipmentShortfallService>();
+        services.AddScoped<IInventoryCustomerReturnStockStoreV1>(serviceProvider => serviceProvider.GetRequiredService<InventoryStore>());
+        services.AddScoped<IInventoryCustomerReturnStockServiceV1, InventoryCustomerReturnStockService>();
+        services.AddScoped<IInventoryCustomerReturnStockReadPortV1, InventoryCustomerReturnStockReadPort>();
         services.AddScoped<IInventorySubcontractOrderDeliveryProofReadPortV1, InventorySubcontractOrderDeliveryProofReadPortV1>();
         services.AddScoped<IInventoryFreeQuantityReadPortV1, InventoryFreeQuantityReadPort>();
         // STK-S24: per-product physical kg for the Logistics weighing-difference record (read only; Api host adapter).

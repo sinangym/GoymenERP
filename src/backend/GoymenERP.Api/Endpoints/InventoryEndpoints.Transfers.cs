@@ -760,6 +760,7 @@ public static partial class InventoryEndpoints
                 InventoryTransferCodesV1.OutgoingDocumentVersionConflict,
                 InventoryTransferSubcontractCodesV1.OrderNotOpen,
                 InventoryTransferSubcontractCodesV1.DestinationPurposeUndecided,
+                InventoryCustomerReturnStockCodesV1.Held,
                 InventoryTransferSubcontractCodesV1.ExcessChanged,
             },
             new HashSet<string>(StringComparer.Ordinal)

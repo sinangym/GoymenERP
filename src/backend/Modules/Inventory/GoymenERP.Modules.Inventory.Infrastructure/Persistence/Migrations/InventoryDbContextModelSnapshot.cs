@@ -851,6 +851,147 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("GoymenERP.Modules.Inventory.Infrastructure.Persistence.CustomerReturnStockDecisionRow", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("AcceptedKg")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<int?>("AcceptedPieces")
+                        .HasColumnType("int");
+
+                    b.Property<string>("CorrelationId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<Guid>("CustomerReturnId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("DecidedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("DecidedBy")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("ReceivedBy")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<decimal>("RejectedKg")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<int?>("RejectedPieces")
+                        .HasColumnType("int");
+
+                    b.Property<Guid?>("ReleaseMovementId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Sequence")
+                        .HasColumnType("int");
+
+                    b.HasKey("CompanyId", "Id");
+
+                    b.HasIndex("CompanyId", "ReleaseMovementId");
+
+                    b.HasIndex("CompanyId", "CustomerReturnId", "Sequence")
+                        .IsUnique();
+
+                    b.ToTable("CustomerReturnStockDecisions", "inventory", t =>
+                        {
+                            t.HasCheckConstraint("CK_CustomerReturnStockDecisions_Values", "[Sequence] >= 1 AND [AcceptedKg] >= 0 AND [RejectedKg] >= 0 AND [AcceptedKg] + [RejectedKg] > 0 AND LEN(LTRIM(RTRIM([Reason]))) > 0 AND LEN([CorrelationId]) > 0 AND (([AcceptedKg] > 0 AND [ReleaseMovementId] IS NOT NULL) OR ([AcceptedKg] = 0 AND [ReleaseMovementId] IS NULL)) AND LEN([DecidedBy]) > 0 AND [DecidedBy] COLLATE Latin1_General_100_BIN2 <> [ReceivedBy] COLLATE Latin1_General_100_BIN2");
+                        });
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Inventory.Infrastructure.Persistence.CustomerReturnStockRow", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CustomerReturnId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("AcceptedKg")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<int?>("AcceptedPieces")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("LabelId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("ReceivedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("ReceivedBy")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<decimal>("RejectedKg")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<int?>("RejectedPieces")
+                        .HasColumnType("int");
+
+                    b.Property<string>("RequestedBy")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<Guid>("ReturnMovementId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("ReturnedKg")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<int?>("ReturnedPieces")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("SentBackKg")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<int?>("SentBackPieces")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("SourceShipmentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("CompanyId", "CustomerReturnId");
+
+                    b.HasIndex("CompanyId", "LabelId");
+
+                    b.HasIndex("CompanyId", "ReturnMovementId")
+                        .IsUnique();
+
+                    b.ToTable("CustomerReturnStocks", "inventory", t =>
+                        {
+                            t.HasCheckConstraint("CK_CustomerReturnStocks_Values", "[ReturnedKg] > 0 AND [AcceptedKg] >= 0 AND [SentBackKg] >= 0 AND [SentBackKg] <= [RejectedKg] AND [AcceptedKg] + [RejectedKg] <= [ReturnedKg] AND [Version] >= 1 AND LEN([ReceivedBy]) > 0 AND (([ReturnedPieces] IS NULL AND [AcceptedPieces] IS NULL AND [RejectedPieces] IS NULL AND [SentBackPieces] IS NULL) OR ([ReturnedPieces] IS NOT NULL AND [AcceptedPieces] IS NOT NULL AND [RejectedPieces] IS NOT NULL AND [SentBackPieces] IS NOT NULL AND [AcceptedPieces] >= 0 AND [SentBackPieces] >= 0 AND [SentBackPieces] <= [RejectedPieces] AND [AcceptedPieces] + [RejectedPieces] <= [ReturnedPieces]))");
+                        });
+                });
+
             modelBuilder.Entity("GoymenERP.Modules.Inventory.Infrastructure.Persistence.ExactCostPoolRow", b =>
                 {
                     b.Property<Guid>("CompanyId")
@@ -5369,6 +5510,38 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
                         .HasForeignKey("CompanyId", "ArrivalId", "OwnerPartyId")
                         .HasPrincipalKey("CompanyId", "Id", "OwnerPartyId")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Inventory.Infrastructure.Persistence.CustomerReturnStockDecisionRow", b =>
+                {
+                    b.HasOne("GoymenERP.Modules.Inventory.Infrastructure.Persistence.CustomerReturnStockRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "CustomerReturnId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GoymenERP.Modules.Inventory.Infrastructure.Persistence.MovementRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "ReleaseMovementId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Inventory.Infrastructure.Persistence.CustomerReturnStockRow", b =>
+                {
+                    b.HasOne("GoymenERP.Modules.Inventory.Infrastructure.Persistence.LabelRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "LabelId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GoymenERP.Modules.Inventory.Infrastructure.Persistence.MovementRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "ReturnMovementId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("GoymenERP.Modules.Inventory.Infrastructure.Persistence.ExactCostPoolRow", b =>

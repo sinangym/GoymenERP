@@ -68,6 +68,11 @@ public sealed partial class InventoryStore
             }
         }
 
+        if (await HoldsReturnAsync(sourceIds, cancellationToken))
+        {
+            throw GenealogyError(409, InventoryCustomerReturnStockCodesV1.Held);
+        }
+
         var balances = await dbContext.Balances
             .Where(row => sourceIds.Contains(row.LabelId) && row.QuantityKg > 0m)
             .ToListAsync(cancellationToken);

@@ -336,6 +336,7 @@ public sealed partial class InventoryStore(
             .DistinctBy(position => (position.ProductId, position.LocationId)))
             await ObservePhysicalCountBoundaryAsync(position.ProductId, position.LocationId, cancellationToken);
 
+        await RequireNoHeldReturnTakenAsync(movement, cancellationToken);
         var labelIds = movement.Lines.Select(line => line.Position.LabelId).Distinct().ToArray();
         var labels = await dbContext.Labels.Where(row => labelIds.Contains(row.Id)).ToListAsync(cancellationToken);
         foreach (var line in movement.Lines)

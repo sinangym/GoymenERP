@@ -1184,3 +1184,19 @@ the opening count (`lines[i].pieceCount` `piece_count_required`, 400), the openi
 `pieceCount`) and the customer goods receipt (400). The count is asked for, never derived from the kilograms. Labels recorded
 earlier without pieces are not changed and are still counted, moved and issued in kilograms; there is no command that adds a
 piece count to such a label.
+
+## Customer return stock (SAT-D546)
+
+- **The goods enter blocked.** A customer return writes its `Return` movement into the *blocked* stock and one `CustomerReturnStocks` row that
+  counts what was received, accepted, rejected and sent back. Receiving the goods gives nobody a credit by itself.
+- **Nothing else takes them.** While goods of a return wait for a decision or are rejected, `StageMovementAsync` refuses every movement that
+  takes blocked stock below them with `inventory_customer_return_stock_held` (409): transfer, production, subcontractor, scrap, supplier return
+  and receipt reversal. Splitting or merging the label is refused too. Only an approved stock count still corrects the quantity.
+- **Decision.** `POST /api/v1/inventory/customer-returns/{id}/stock-decisions` accepts and rejects parts in one step; what is left keeps
+  waiting. Accepted goods move Blocked → Free. The decider is neither who received the return nor who requested it, and gives a reason. The
+  permission is `inventory.stock-count.approve` until a name of its own is decided (ASSUMPTION-SATD546-1).
+- **Reads.** `GET …/customer-returns/open`, `GET …/{id}/stock`, and `IInventoryCustomerReturnStockReadPortV1` for Logistics: null means the
+  return has no such record (recorded before this change), an unreadable record is an error and never "nothing waits".
+- **Limits.** A label that has free and held blocked goods at once cannot be counted, scrapped, split or transferred until the decision and the
+  sending are done. After a count shortage the figures of the return stay; a release beyond the blocked stock answers 409.
+- **Migration** `20261223153120_AddCustomerReturnStocks`; `Down` refuses with 52724 while a row exists.

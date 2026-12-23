@@ -525,6 +525,7 @@ public sealed partial class InventoryGoodsReceiptReversalParticipant : IInventor
         InventoryStoreCodes.MovementIdConflict or InventoryStoreCodes.DuplicateSource or InventoryStoreCodes.SourceGrainMismatch
             => Error(409, Codes.IdempotencyConflict, inner),
         InventoryStoreCodes.ConcurrentChange => Error(409, Codes.ConcurrentChange, inner),
+        InventoryCustomerReturnStockCodesV1.Held => Error(409, Codes.StockNotAvailable, inner),
         InventoryScaleCodes.ProfileUnusable => Error(503, Codes.QuantityProfileUnavailable, inner),
         _ when code.StartsWith("settings_", StringComparison.Ordinal) => Error(503, Codes.QuantityProfileUnavailable, inner),
         _ => Error(503, Codes.Unavailable, inner),

@@ -117,7 +117,12 @@ public sealed partial class InventoryStore
                     "{}", MovementAudit(movement, PayloadHash(movement)), $"Stok hareketi ({movement.Kind})");
             }
             catch (Exception error) when (error is InventoryStoreException or InventoryRuleException)
-            { await fence(token); throw StockScrapError(503, InventoryStockScrapCodesV1.Unavailable, error); }
+            {
+                await fence(token);
+                throw error is InventoryStoreException { Code: InventoryCustomerReturnStockCodesV1.Held }
+                    ? StockScrapError(409, InventoryCustomerReturnStockCodesV1.Held, error)
+                    : StockScrapError(503, InventoryStockScrapCodesV1.Unavailable, error);
+            }
             movementId = movement.Id;
         }
         var decided = new StockScrapDecisionRow { CompanyId = companyContext.CompanyId, ScrapId = row.Id, Decision = decision, Reason = reason,

@@ -234,6 +234,23 @@ public sealed class InventoryCustomerReturnParticipant : IInventoryCustomerRetur
             CausationId = metadata.CausationId,
             RecordedAtUtc = clock.GetUtcNow(),
         });
+        context.CustomerReturnStocks.Add(new CustomerReturnStockRow
+        {
+            CompanyId = companyId,
+            CustomerReturnId = request.CustomerReturnId,
+            SourceShipmentId = request.SourceShipmentId,
+            ReturnMovementId = movement.Id,
+            LabelId = trace.Position.LabelId,
+            ReturnedKg = quantity.Value,
+            ReturnedPieces = pieces?.Value,
+            AcceptedPieces = pieces is null ? null : 0,
+            RejectedPieces = pieces is null ? null : 0,
+            SentBackPieces = pieces is null ? null : 0,
+            ReceivedBy = metadata.ActorId,
+            RequestedBy = request.RequestedBy,
+            ReceivedAtUtc = request.OccurredAtUtc,
+            Version = 1,
+        });
         context.Commands.Add(new InventoryCommandRow
         {
             CompanyId = companyId,
@@ -274,7 +291,7 @@ public sealed class InventoryCustomerReturnParticipant : IInventoryCustomerRetur
                 inventoryMovementId = movement.Id,
                 outboxMessageId,
             }, Json),
-            "Onaylı müşteri iadesinin özgün etikete stok dönüşü",
+            "Onaylı müşteri iadesi özgün etikete bloke girdi; kabul kararı bekliyor",
             ApprovalContextJson: null,
             AuditAiInvolvement.None,
             AiContextJson: null,
@@ -382,7 +399,8 @@ public sealed class InventoryCustomerReturnParticipant : IInventoryCustomerRetur
             new StockCustodian((StockPartyKind)line.CustodianKind, line.CustodianId),
             line.LocationId,
             label,
-            BlockState.Free);
+            // SAT-D546: the goods lie blocked where they left until a second person has decided them.
+            BlockState.Blocked);
         return new ShipmentTrace(movement.Id, line.QuantityKg, position, labelRow, line.PieceCount);
     }
 
@@ -440,7 +458,8 @@ public sealed class InventoryCustomerReturnParticipant : IInventoryCustomerRetur
         && row.OwnerKind == (int)position.Owner.Kind && row.OwnerId == position.Owner.Id
         && row.CustodianKind == (int)position.Custodian.Kind && row.CustodianId == position.Custodian.Id
         && row.LocationId == position.LocationId && row.LabelId == position.LabelId
-        && row.ProductId == position.ProductId && row.Block == (int)BlockState.Free
+        && row.ProductId == position.ProductId
+        && row.Block is (int)BlockState.Free or (int)BlockState.Blocked // free: returned before SAT-D546
         && row.QuantityKg > 0m;
 
     private async Task<MaterialLabel> RestoreLabelAsync(LabelRow row, CancellationToken cancellationToken)

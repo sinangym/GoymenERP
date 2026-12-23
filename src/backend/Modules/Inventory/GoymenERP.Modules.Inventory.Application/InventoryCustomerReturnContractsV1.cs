@@ -23,7 +23,8 @@ public interface IInventoryCustomerReturnParticipantV1 : IAsyncDisposable
 /// AK-2b) is the number of returned pieces: required exactly when the original shipment line carried pieces and refused
 /// otherwise (400 <see cref="InventoryCustomerReturnCodesV1.InvalidQuantity"/>); all returns of one shipment line never take
 /// more pieces than it shipped (409 <see cref="InventoryCustomerReturnCodesV1.ReturnExceedsShipment"/>), and the last
-/// kilograms bring back the last pieces. Sales before AK-4 omits it and kg-only shipments return exactly as before.
+/// kilograms bring back the last pieces. The goods enter blocked (SAT-D546); neither the actor nor <c>RequestedBy</c>, whoever asked for
+/// the return, may decide them afterwards. Sales before AK-4 omits it and kg-only shipments return exactly as before.
 /// </summary>
 public sealed record InventoryCustomerReturnRequestV1(
     Guid CompanyId,
@@ -33,7 +34,8 @@ public sealed record InventoryCustomerReturnRequestV1(
     Guid InventoryMovementId,
     string QuantityKg,
     DateTimeOffset OccurredAtUtc,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? PieceCount = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? PieceCount = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? RequestedBy = null);
 
 /// <summary>The exact Inventory identities staged by one approved customer return.</summary>
 public sealed record InventoryCustomerReturnResultV1(
@@ -117,6 +119,7 @@ public static class InventoryCustomerReturnContractV1
             || request.CustomerReturnId == Guid.Empty || request.SourceShipmentId == Guid.Empty
             || request.LoadingInstructionLineId == Guid.Empty || request.InventoryMovementId == Guid.Empty
             || request.CustomerReturnId == request.InventoryMovementId
+            || request.RequestedBy is not null && !ValidIdentity(request.RequestedBy)
             || request.OccurredAtUtc.Offset != TimeSpan.Zero)
         {
             throw Refused(400, InventoryCustomerReturnCodesV1.InvalidRequest);

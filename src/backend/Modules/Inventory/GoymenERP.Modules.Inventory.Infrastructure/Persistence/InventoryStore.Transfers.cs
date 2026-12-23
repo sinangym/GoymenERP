@@ -646,6 +646,7 @@ public sealed partial class InventoryStore : IInventoryTransferWriterV1, IInvent
                 InventoryStoreCodes.ConcurrentChange or InventoryStoreCodes.DuplicateSource
                     or InventoryStoreCodes.SourceGrainMismatch =>
                     TransferError(409, InventoryTransferCodesV1.ConcurrentChange, exception),
+                InventoryCustomerReturnStockCodesV1.Held => TransferError(409, exception.Code, exception),
                 _ => TransferError(503, InventoryTransferCodesV1.Unavailable, exception),
             };
         }

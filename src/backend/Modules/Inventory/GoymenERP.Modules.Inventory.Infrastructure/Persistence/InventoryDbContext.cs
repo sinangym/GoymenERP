@@ -376,6 +376,7 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
         ConfigureShipmentCostCorrections(modelBuilder);
         ConfigureShipmentCostCompletions(modelBuilder);
         ConfigureShipmentShortfalls(modelBuilder);
+        ConfigureCustomerReturnStocks(modelBuilder);
         ConfigureOutboxMessages(modelBuilder);
         ConfigureOpeningCounts(modelBuilder);
         ConfigureCommands(modelBuilder);
@@ -1988,6 +1989,12 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
                     [
                         nameof(ShipmentShortfallRow.Status), nameof(ShipmentShortfallRow.DecidedBy),
                         nameof(ShipmentShortfallRow.DecidedAtUtc), nameof(ShipmentShortfallRow.DecisionReason),
+                    ],
+                    CustomerReturnStockRow =>
+                    [
+                        nameof(CustomerReturnStockRow.AcceptedKg), nameof(CustomerReturnStockRow.AcceptedPieces),
+                        nameof(CustomerReturnStockRow.RejectedKg), nameof(CustomerReturnStockRow.RejectedPieces),
+                        nameof(CustomerReturnStockRow.SentBackKg), nameof(CustomerReturnStockRow.SentBackPieces),
                     ],
                     LabelRow =>
                     [

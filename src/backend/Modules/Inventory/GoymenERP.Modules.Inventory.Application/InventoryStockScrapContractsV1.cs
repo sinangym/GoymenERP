@@ -259,6 +259,7 @@ public static class InventoryStockScrapHttpCodesV1
         InventoryStockScrapCodesV1.NotOwnStock,
         InventoryStockScrapCodesV1.ScrapConflict,
         InventoryStockScrapCodesV1.AllocationConflict,
+        InventoryCustomerReturnStockCodesV1.Held,
         InventoryStockScrapCodesV1.ConcurrentChange);
 
     public static IReadOnlySet<string> DecideStatus409Codes { get; } = Set(
@@ -267,6 +268,7 @@ public static class InventoryStockScrapHttpCodesV1
         InventoryStockScrapCodesV1.SelfApproval,
         InventoryStockScrapCodesV1.Stale,
         InventoryStockScrapCodesV1.AllocationConflict,
+        InventoryCustomerReturnStockCodesV1.Held,
         InventoryStockScrapCodesV1.ConcurrentChange);
 
     /// <summary>

@@ -646,6 +646,7 @@ public sealed partial class InventorySupplierReturnExitParticipant : IInventoryS
             Refused(409, InventorySupplierReturnExitCodesV1.IdempotencyConflict),
         InventoryStoreCodes.ConcurrentChange =>
             Refused(409, InventorySupplierReturnExitCodesV1.ConcurrentChange),
+        InventoryCustomerReturnStockCodesV1.Held => Refused(409, InventorySupplierReturnExitCodesV1.StockNotAvailable),
         InventoryScaleCodes.ScaleExceeded =>
             Refused(400, InventorySupplierReturnExitCodesV1.InvalidQuantity),
         InventoryScaleCodes.ProfileUnusable =>
