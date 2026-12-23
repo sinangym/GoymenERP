@@ -1,3 +1,5 @@
+using System.IO.Compression;
+using System.Text;
 using System.Text.Json;
 using GoymenERP.Api.Shell;
 using GoymenERP.BrowserSuiteFixtureTool.Shared;
@@ -36,9 +38,16 @@ public sealed class MfgBrowserSeed : IBrowserSuiteFixture
     public const string ReaderActor = "mfg-reader";
     /// <summary>MFG-ORD: the close is its own authority — read + close, and no fact permission.</summary>
     public const string CloserActor = "mfg-closer";
+    /// <summary>URT-D2 (U2-d): the plan's preparer never approves it; a separate SENTETIK actor holding only the plan
+    /// read and approve names (and the reads the plan screen needs) approves the plans the recorder prepares.</summary>
+    public const string ApproverActor = "mfg-approver";
     public const string OrganizationActor = "company-a-user";
     public const string CariActor = "group-bootstrap-admin";
+    // Seed-only persona holding product.paint-memberships.manage (mfg.override.yml); no browser test signs in as it.
+    private const string PaintMembershipActor = "mfg-paint-membership";
     private const int CustomerRole = 1;
+    private const int SupplierRole = 2;
+    private const string PaintMembershipsPath = "/api/v1/product-paint-memberships";
     public const string WorkCenterCode = "WC-SLIT";
 
     public static readonly Guid CompanyGdc = Guid.Parse("10000000-0000-0000-0000-000000000001");
@@ -80,12 +89,16 @@ public sealed class MfgBrowserSeed : IBrowserSuiteFixture
     private static readonly ParentRollFixture ProcessCutToLengthRoll = Roll(15);
     private static readonly ParentRollFixture CustomerOwnedRoll = Roll(16);
     private static readonly ParentRollFixture SlittingSpecRoll = Roll(17);
+    // An approval reserves its roll, so each browser test that approves a plan owns its roll: these two keep the
+    // closed-and-reopened and the edited-then-approved plan journeys off the roll the in-list approval reserves.
+    private static readonly ParentRollFixture PlanClosedRoll = Roll(18);
+    private static readonly ParentRollFixture PlanEditedRoll = Roll(19);
     private static readonly ParentRollFixture[] CaseRolls =
     [
         IssueRoll, ReplayRoll, ConflictRoll, ListRoll, CloseRoll,
         PlanCreateRoll, PlanReplayRoll, PlanRefusalRoll, OutputUiRoll,
         ProcessSlittingRoll, ProcessColdRollingRoll, ProcessTubeProfileRoll, ProcessPaintRoll,
-        ProcessCutToLengthRoll, SlittingSpecRoll,
+        ProcessCutToLengthRoll, SlittingSpecRoll, PlanClosedRoll, PlanEditedRoll,
     ];
 
     private const string ManufacturingPath = "/api/v1/manufacturing";
@@ -100,6 +113,7 @@ public sealed class MfgBrowserSeed : IBrowserSuiteFixture
     {
         await EnsureProductAuthorityAsync(context, cancellationToken);
         var product = await EnsureGenuineProductAsync(context, cancellationToken);
+        await EnsurePaintSelectionSourcesAsync(context, cancellationToken);
 
         var workCenters = await context.GetJsonAsync(
             OrganizationActor, CompanyGdc, "/api/v1/organization/work-centers", cancellationToken);
@@ -344,8 +358,10 @@ public sealed class MfgBrowserSeed : IBrowserSuiteFixture
             throw new InvalidOperationException(
                 "The customer-owned plan did not capture the exact genuine Product and Settings snapshot.");
         }
+        // URT-D66 / URT-D70: a plan is approved only with a termin not before the Istanbul business day; the recorder keeps it.
+        await EnterTerminAsync(context, CustomerPlanId, customerPlan, "customer-owned-plan-termin", cancellationToken);
         var approvedCustomerPlan = await context.PostJsonAsync(
-            RecorderActor,
+            ApproverActor,
             CompanyGdc,
             $"{ManufacturingPath}/plans/{CustomerPlanId:D}/approval",
             new { expectedVersion = 1 },
@@ -447,8 +463,10 @@ public sealed class MfgBrowserSeed : IBrowserSuiteFixture
             cancellationToken);
         RequireString(plan, "status", "Draft", "Approved");
 
+        // URT-D66 / URT-D70: a plan is approved only with a termin not before the Istanbul business day; the recorder keeps it.
+        await EnterTerminAsync(context, PlanId, plan, "plan-termin", cancellationToken);
         var approved = await context.PostJsonAsync(
-            RecorderActor,
+            ApproverActor,
             CompanyGdc,
             $"{ManufacturingPath}/plans/{PlanId:D}/approval",
             new { expectedVersion = 1 },
@@ -474,6 +492,7 @@ public sealed class MfgBrowserSeed : IBrowserSuiteFixture
             ["recorderActor"] = RecorderActor,
             ["readerActor"] = ReaderActor,
             ["closerActor"] = CloserActor,
+            ["approverActor"] = ApproverActor,
             ["companyId"] = CompanyGdc.ToString("D"),
             ["workCenterId"] = workCenterId.ToString("D"),
             ["orderId"] = OrderId.ToString("D"),
@@ -626,6 +645,85 @@ public sealed class MfgBrowserSeed : IBrowserSuiteFixture
 
     private sealed record GenuineProduct(Guid ProductId, string ProductVersion);
 
+    /// <summary>
+    /// URT-D25 / BS-10: a paint-line plan names a paint product from Product's explicit company paint membership list
+    /// and a supplier from Cari. A fresh company has no list (the catalog answers NoSource and the plan form says the
+    /// sources cannot be read), so the seed imports one through the REAL validate-then-apply workbook path and opens one
+    /// SENTETIK supplier. Membership is an explicit list with no product-type classification, so the suite's own active
+    /// SAC-1 card is its only member.
+    /// </summary>
+    private static async Task EnsurePaintSelectionSourcesAsync(
+        BrowserSuiteFixtureContext context,
+        CancellationToken cancellationToken)
+    {
+        const string fileName = "sentetik-mfg-boya-uyeligi.xlsx";
+        var content = Convert.ToBase64String(PaintMembershipWorkbook("SAC-1"));
+        var preview = await context.PostJsonAsync(
+            PaintMembershipActor,
+            CompanyGdc,
+            $"{PaintMembershipsPath}/imports/validate",
+            new { fileName, contentBase64 = content, productCodeColumn = (string?)null },
+            "paint-membership-validate",
+            cancellationToken);
+        if (preview.GetProperty("errors").GetArrayLength() != 0
+            || preview.GetProperty("rows").GetArrayLength() != 1
+            || preview.GetProperty("sourceRowCount").GetInt32() != 1)
+        {
+            throw new InvalidOperationException("The paint membership workbook preview is not the single SAC-1 row.");
+        }
+
+        var applied = await context.PostJsonAsync(
+            PaintMembershipActor,
+            CompanyGdc,
+            $"{PaintMembershipsPath}/imports",
+            new
+            {
+                expectedVersion = preview.GetProperty("version").GetString(),
+                fileName,
+                contentBase64 = content,
+                productCodeColumn = preview.GetProperty("productCodeColumn").GetString(),
+                fileSha256 = preview.GetProperty("fileSha256").GetString(),
+                previewToken = preview.GetProperty("previewToken").GetString(),
+                sourceLabel = "SENTETIK browser-suite:mfg boya uyelik listesi",
+                reason = "SENTETIK browser-suite:mfg boya secimi kabulu",
+            },
+            "paint-membership-apply",
+            cancellationToken);
+        if (applied.GetProperty("changedEntries").GetArrayLength() != 1)
+        {
+            throw new InvalidOperationException("The paint membership import did not add exactly SAC-1.");
+        }
+
+        await CariBrowserSeed.OpenPartyWithAccountAsync(
+            context, CariActor, CompanyGdc, "paint-supplier-party", "Boya tedarikcisi", SupplierRole, cancellationToken);
+    }
+
+    /// <summary>The smallest workbook Product's reader accepts: one sheet, the default product code header, one code.</summary>
+    private static byte[] PaintMembershipWorkbook(string productCode)
+    {
+        using var stream = new MemoryStream();
+        using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            void Entry(string path, string xml)
+            {
+                var entry = archive.CreateEntry(path);
+                entry.LastWriteTime = new DateTimeOffset(1980, 1, 1, 0, 0, 0, TimeSpan.Zero);
+                using var writer = new StreamWriter(entry.Open(), new UTF8Encoding(false));
+                writer.Write(xml);
+            }
+
+            Entry("[Content_Types].xml", "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"xml\" ContentType=\"application/xml\"/></Types>");
+            Entry("xl/workbook.xml", "<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheets><sheet name=\"Boya\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>");
+            Entry("xl/_rels/workbook.xml.rels", "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet1.xml\"/></Relationships>");
+            Entry("xl/worksheets/sheet1.xml", "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>"
+                + "<row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t>" + ProductPaintMembershipLimitsV1.DefaultProductCodeColumn + "</t></is></c></row>"
+                + "<row r=\"2\"><c r=\"A2\" t=\"inlineStr\"><is><t>" + System.Security.SecurityElement.Escape(productCode)
+                + "</t></is></c></row></sheetData></worksheet>");
+        }
+
+        return stream.ToArray();
+    }
+
     private static ParentRollFixture Roll(int suffix) => new(
         Guid.Parse($"c3000000-0000-4000-8000-{suffix:D12}"),
         Guid.Parse($"c3200000-0000-4000-8000-{suffix:D12}"),
@@ -641,5 +739,28 @@ public sealed class MfgBrowserSeed : IBrowserSuiteFixture
             throw new InvalidOperationException(
                 $"The seed expected {property} in [{string.Join(", ", allowed)}], the API answered '{value}'.");
         }
+    }
+
+    /// <summary>The fixed SENTETIK termin lead from the Istanbul business day (the browser spec's TERMIN_LEAD_DAYS).</summary>
+    private const int TerminLeadDays = 7;
+
+    private static async Task EnterTerminAsync(
+        BrowserSuiteFixtureContext context, Guid planId, JsonElement plan, string step, CancellationToken cancellationToken)
+    {
+        TimeZoneInfo istanbul = TimeZoneInfo.FindSystemTimeZoneById("Europe/Istanbul");
+        DateOnly termin = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, istanbul).DateTime)
+            .AddDays(TerminLeadDays);
+        await context.PostJsonAsync(
+            RecorderActor,
+            CompanyGdc,
+            $"{ManufacturingPath}/plans/{planId:D}/due-date",
+            new
+            {
+                expectedVersion = plan.GetProperty("version").GetInt64(),
+                expectedDueDateRevision = plan.GetProperty("dueDateRevision").GetInt64(),
+                requestedDueDate = termin.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+            },
+            step,
+            cancellationToken);
     }
 }

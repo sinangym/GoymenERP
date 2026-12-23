@@ -11,6 +11,8 @@
  *                   permissions and the existing owner permissions needed by the real plan form and its
  *                   opening-stock fixture
  *   readerActor   — Development user holding only manufacturing.orders.read there
+ *   approverActor — Development user holding the plan read and approve names (URT-D2: the recorder prepares the
+ *                   plans and never approves them; this separate actor does)
  *   closerActor   — Development user holding manufacturing.orders.read + manufacturing.orders.close,
  *                   and no fact permission (MFG-ORD: closing is its own authority)
  *   companyId     — the company whose approved kilogram profile the real Settings provider answers
@@ -53,6 +55,8 @@ export interface MfgRolls {
   readonly planRefusal: MfgRollSeed
   readonly outputUi: MfgRollSeed
   readonly slittingSpec: MfgRollSeed
+  readonly planClosed: MfgRollSeed
+  readonly planEdited: MfgRollSeed
   readonly process: Readonly<Record<MfgProcess, MfgRollSeed>>
 }
 
@@ -77,6 +81,7 @@ export interface MfgSeed {
   readonly recorderActor: string
   readonly readerActor: string
   readonly closerActor: string
+  readonly approverActor: string
   readonly companyId: string
   readonly workCenterId: string
   readonly orderId: string
@@ -152,6 +157,7 @@ export function readEnvironment(): MfgEnvironment {
     recorderActor: text(raw, 'recorderActor'),
     readerActor: text(raw, 'readerActor'),
     closerActor: text(raw, 'closerActor'),
+    approverActor: text(raw, 'approverActor'),
     companyId: text(raw, 'companyId', true),
     workCenterId: text(raw, 'workCenterId', true),
     orderId: text(raw, 'orderId', true),
@@ -171,6 +177,16 @@ export function readEnvironment(): MfgEnvironment {
       slittingSpec: {
         labelId: 'c3000000-0000-4000-8000-000000000017',
         labelCode: 'SYN-MFG-ROLL-17',
+      },
+      // Like slittingSpec: MfgBrowserSeed opens one roll per approving plan journey, because an approval reserves
+      // its roll and a later approval on the same roll is refused (409) by Inventory.
+      planClosed: {
+        labelId: 'c3000000-0000-4000-8000-000000000018',
+        labelCode: 'SYN-MFG-ROLL-18',
+      },
+      planEdited: {
+        labelId: 'c3000000-0000-4000-8000-000000000019',
+        labelCode: 'SYN-MFG-ROLL-19',
       },
       process: {
         Slitting: processRoll('Slitting'),
@@ -201,9 +217,9 @@ export function readEnvironment(): MfgEnvironment {
       },
     },
   }
-  // Three distinct authorities: recording a fact, reading, and closing (MFG-ORD).
-  if (new Set([seed.recorderActor, seed.readerActor, seed.closerActor]).size !== 3) {
-    throw new Error('BROWSER_E2E_MFG_SEED must bind a distinct recorder, reader and closer')
+  // Four distinct authorities: recording a fact, reading, closing (MFG-ORD) and approving a plan (URT-D2).
+  if (new Set([seed.recorderActor, seed.readerActor, seed.closerActor, seed.approverActor]).size !== 4) {
+    throw new Error('BROWSER_E2E_MFG_SEED must bind a distinct recorder, reader, closer and plan approver')
   }
   return { apiBaseUrl, testedCommit, seed }
 }
