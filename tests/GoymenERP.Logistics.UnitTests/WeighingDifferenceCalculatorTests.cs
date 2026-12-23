@@ -46,7 +46,7 @@ public sealed class WeighingDifferenceCalculatorTests
         Assert.Equal(WeighingDifferenceDecision.ApprovalRequired, evaluation.Decision);
         Assert.Equal(8m, evaluation.TotalExcessKg.Value);
         Assert.Equal(0.8m, WeighingDifferenceCalculator.ExcessRatioPercent(evaluation.TotalExcessKg.Value,
-            evaluation.TheoreticalKg.Value));
+            evaluation.TheoreticalKg.Value, 0m));
     }
 
     [Fact]

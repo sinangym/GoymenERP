@@ -172,15 +172,18 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
     [SqlServerFact]
     public async Task Weighed_kilograms_entered_into_stock_wait_for_approval_from_the_rate_and_pass_below_it()
     {
-        foreach (var (shipped, entered, decision, status) in new[]
+        // The label holds 12 000 system kg: 12 060 is exactly the 0.5 % the screen must then also show.
+        foreach (var (shipped, entered, ratio, decision, status) in new[]
         {
-            ("12200", 100m, "ApprovalRequired", "PendingApproval"),
-            ("12130", 30m, "WithinRate", "Recorded"),
+            ("12120", 120m, 1m, "ApprovalRequired", "PendingApproval"),
+            ("12060", 60m, 0.5m, "ApprovalRequired", "PendingApproval"),
+            ("12059", 59m, 59m * 100m / 12_000m, "WithinRate", "Recorded"),
+            ("12050", 50m, 50m * 100m / 12_000m, "WithinRate", "Recorded"),
         })
         {
             await using var run = await Run.StartAsync();
             await using var weighed = await WeighedLine.StartAsync(run, "SYN-WEIGH-INV" + shipped, orderCap: "100000",
-                balance: 12_100m);
+                balance: 12_000m);
             var (loadStatus, loadBody) = await weighed.LoadAsync(decimal.Parse(shipped) - 5_000m + "", "inv-load");
             Assert.True(loadStatus == HttpStatusCode.OK, loadBody);
             var (shipStatus, shipBody) = await weighed.ShipAsync(shipped, "inv-ship");
@@ -194,6 +197,13 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
 
             Assert.Contains($"\"decision\":\"{decision}\"", record, StringComparison.Ordinal);
             Assert.Contains($"\"status\":\"{status}\"", record, StringComparison.Ordinal);
+            using (var json = System.Text.Json.JsonDocument.Parse(record))
+            {
+                var shown = json.RootElement.GetProperty("record").GetProperty("excessRatioPercent");
+                var value = decimal.Parse(shown.ToString(), System.Globalization.CultureInfo.InvariantCulture);
+                Assert.Equal(Math.Round(ratio, 3), Math.Round(value, 3));
+            }
+
             Assert.Equal(entered, await run.ScalarAsync<decimal>(
                 "SELECT EnteredKg FROM logistics.WeighingDifferenceProducts WHERE RecordId = @id", ("@id", recordId)));
             var refused = await Assert.ThrowsAsync<Microsoft.Data.SqlClient.SqlException>(() => run.ExecuteAsync(guard));

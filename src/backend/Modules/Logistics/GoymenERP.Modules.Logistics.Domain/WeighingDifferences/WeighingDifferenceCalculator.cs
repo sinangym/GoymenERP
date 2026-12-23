@@ -194,9 +194,12 @@ public static class WeighingDifferenceCalculator
             totalExcess, rate, decision);
     }
 
-    /// <summary>The excess as a percentage of the note total, for display only; decisions never use this rounded view.</summary>
-    public static decimal? ExcessRatioPercent(decimal totalExcessKg, decimal theoreticalKg) =>
-        theoreticalKg <= 0m ? null : totalExcessKg * PercentScale / theoreticalKg;
+    /// <summary>
+    /// The excess as a percentage of the note's system kg (note total less the entered kg), the same base the decision uses;
+    /// for display only, decisions never use this rounded view.
+    /// </summary>
+    public static decimal? ExcessRatioPercent(decimal totalExcessKg, decimal theoreticalKg, decimal enteredKg) =>
+        theoreticalKg - enteredKg <= 0m ? null : totalExcessKg * PercentScale / (theoreticalKg - enteredKg);
 
     private static WeighingDifferenceBandLevel Band(decimal absoluteDifference, decimal theoretical,
         WeighingDifferenceBands? bands)
