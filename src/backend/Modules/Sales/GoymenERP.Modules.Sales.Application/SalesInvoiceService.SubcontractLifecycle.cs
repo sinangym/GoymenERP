@@ -129,7 +129,8 @@ public sealed partial class SalesInvoiceService : ISalesSubcontractInvoiceLifecy
                         item.DueDate, Text(item.Amount, invoice.Header.AmountScale),
                         item.FunctionalAmount is { } functional ? Text(functional, invoice.Rate!.FunctionalScale) : null))],
                     invoice.Match!.OfficialNo, invoice.Match.Ettn,
-                    invoice.Match.HasCompleteSourceProof(scope.CompanyId) ? invoice.Match.InvoiceDate : null);
+                    invoice.Match.HasCompleteSourceProof(scope.CompanyId) ? invoice.Match.InvoiceDate : null,
+                    SalesEarlierDocumentProofV1.Closes([invoice.Source.SalesOrderId]));
                 SalesFinanceAdmissionAnswerV1 answer;
                 try { answer = await financeAdmission.AdmitAsync(offer, token) ?? SalesFinanceAdmissionAnswerV1.Unavailable; }
                 catch (Exception exception) when (exception is not OperationCanceledException)
