@@ -56,8 +56,18 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             var announced = JsonSerializer.Deserialize<InventoryShipmentCostCompletedV1>((await reads.OutboxMessages.AsNoTracking()
                 .SingleAsync(row => row.EventType == InventoryShipmentCostCompletedOutboxV1.EventType)).PayloadJson, WeighingJson)!;
             Assert.Equal((shipment.ShipmentId, shipment.MovementId, late.CompletionId), (announced.ShipmentId, announced.MovementId, announced.CompletionId));
-            Assert.Equal(entryKg > 0m ? 1 : 0, await reads.OutboxMessages.CountAsync(row =>
-                row.EventType == InventoryWeighingDifferenceOutboxV1.ValuedEventType));
+            // Both days travel: the sale's month may be closed when the cost comes.
+            var days = (IstanbulDay(At.AddHours(2)), IstanbulDay(late.CompletedAtUtc));
+            Assert.NotEqual(days.Item1, days.Item2);
+            Assert.Equal(days, (announced.SaleDate, announced.CompletedOn));
+            var valued = await reads.OutboxMessages.AsNoTracking().Where(row =>
+                row.EventType == InventoryWeighingDifferenceOutboxV1.ValuedEventType).Select(row => row.PayloadJson).ToListAsync();
+            Assert.Equal(entryKg > 0m ? 1 : 0, valued.Count);
+            Assert.All(valued, json =>
+            {
+                var entry = JsonSerializer.Deserialize<InventoryWeighingDifferenceEntryValuedV1>(json, WeighingJson)!;
+                Assert.Equal((days.Item1, (DateOnly?)days.Item2), (entry.SaleDate, entry.CompletedOn));
+            });
             // Accounting finds the stock exit again: what the label gave and what entered with the shipment.
             var physical = (await reads.OutboxMessages.AsNoTracking().Select(row => row.PayloadJson).ToListAsync())
                 .Where(json => json.Contains("weighingEntryKg", StringComparison.Ordinal) && json.Contains("physicalSourceJson", StringComparison.Ordinal));
@@ -100,6 +110,8 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         Assert.Equal((35m, 40m * kg, -5m * kg), (row.UnitCostPerKg, Exact(stored.RecognizedShare.Value()),
             Exact(stored.CostOfSalesAdjustment.Value())));
     }
+
+    private static DateOnly IstanbulDay(DateTimeOffset instant) => DateOnly.FromDateTime(instant.ToOffset(TimeSpan.FromHours(3)).DateTime);
 
     private static async Task<InventoryDefiniteShipmentResultV1> ShipReceiptAsync(Run run, InventoryGoodsReceiptRequestV1 receipt, decimal kg)
     {

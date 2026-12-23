@@ -14,4 +14,7 @@ public static class InventoryShipmentCostCompletedOutboxV1
 }
 
 /// <param name="CompletionId">The same id as <c>LateCompletion.CompletionId</c> and the weighing difference's.</param>
-public sealed record InventoryShipmentCostCompletedV1(Guid EventId, Guid CompanyId, Guid ShipmentId, Guid MovementId, Guid CompletionId);
+/// <param name="SaleDate">The Istanbul day of the shipment.</param>
+/// <param name="CompletedOn">The Istanbul day the missing cost came; the month of the sale may be closed by then.</param>
+public sealed record InventoryShipmentCostCompletedV1(Guid EventId, Guid CompanyId, Guid ShipmentId, Guid MovementId, Guid CompletionId,
+    DateOnly SaleDate, DateOnly CompletedOn);

@@ -127,7 +127,8 @@ public sealed partial class InventoryStore
             AggregateVersion = 1,
             Sequence = 1,
             PayloadJson = JsonSerializer.Serialize(new InventoryShipmentCostCompletedV1(eventId, row.CompanyId, shipment.SourceId,
-                row.MovementId, row.Id), CostJson),
+                row.MovementId, row.Id, InventoryWeighingDifferenceOutbox.BusinessDate(shipment.OccurredAtUtc),
+                InventoryWeighingDifferenceOutbox.BusinessDate(row.CompletedAtUtc)), CostJson),
             OccurredAtUtc = cause.OccurredAtUtc,
             CorrelationId = cause.CorrelationId,
             CausationId = cause.CausationId,
@@ -146,7 +147,8 @@ public sealed partial class InventoryStore
                 line.ProductId, line.LabelId, Domain.Quantities.Kilograms.Of(entryKg).ToString(), stamp.CurrencyId,
                 InventoryExactCostRatioV1.From(ExactCostRatio.Of(row.UnitCostPerKg)), InventoryExactCostRatioV1.From(value),
                 row.UnitCostPerKg, InventoryExactCostRatioV1.ScalarOf(value), stamp.RecordedAtUtc, ledgerVersion,
-                InventoryWeighingDifferenceOutbox.BusinessDate(shipment.OccurredAtUtc), row.Id, shipment.RecordedBy, row.CompletedBy), CostJson),
+                InventoryWeighingDifferenceOutbox.BusinessDate(shipment.OccurredAtUtc), row.Id, shipment.RecordedBy, row.CompletedBy,
+                InventoryWeighingDifferenceOutbox.BusinessDate(row.CompletedAtUtc)), CostJson),
             cause.OccurredAtUtc, row.CompletedAtUtc,
             new InventoryCommandMetadata(row.CompletedBy, string.Empty, [], cause.CorrelationId, cause.CausationId, string.Empty, string.Empty)));
     }

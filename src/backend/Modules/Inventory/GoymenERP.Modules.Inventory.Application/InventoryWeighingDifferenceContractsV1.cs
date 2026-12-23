@@ -27,6 +27,7 @@ public static class InventoryWeighingDifferenceOutboxV1
 /// </summary>
 /// <param name="RecordedBy">The user who recorded the shipment, also when the value came later.</param>
 /// <param name="CompletedBy">With <paramref name="CompletionId"/>: the user whose command brought the missing cost; otherwise null.</param>
+/// <param name="CompletedOn">With <paramref name="CompletionId"/>: the Istanbul day the missing cost came, next to <paramref name="SaleDate"/>.</param>
 public sealed record InventoryWeighingDifferenceEntryValuedV1(
     Guid EventId,
     Guid CompanyId,
@@ -47,7 +48,8 @@ public sealed record InventoryWeighingDifferenceEntryValuedV1(
     DateOnly SaleDate,
     Guid? CompletionId,
     string RecordedBy,
-    string? CompletedBy = null);
+    string? CompletedBy = null,
+    DateOnly? CompletedOn = null);
 
 public sealed record InventoryWeighingDifferenceEntryReversedV1(
     Guid EventId,
