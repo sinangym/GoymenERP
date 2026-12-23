@@ -55,9 +55,33 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
         Assert.Equal(cancel.ShipmentId, Assert.Single(payments.Reversed).ShipmentId);
     }
 
+    [SqlServerFact]
+    public async Task A_deadlock_victim_shipment_is_a_concurrent_change_that_writes_nothing_and_can_be_sent_again()
+    {
+        await using var run = await Run.StartAsync();
+        var fixture = await SeedHostedShipmentAsync(run, "SYN-PAY-DEADLOCK");
+        var actor = await run.GrantAsync("SYN-PAY-DEADLOCK-ACTOR", CompanyA, LogisticsPermissionManifestV1.ShipmentsRecord,
+            ErpPermissions.InventoryPhysicalAllocationWrite);
+        var payments = new FakePayments { DeadlockOnce = true };
+        await using var host = HostedShipmentHost(run, fixture, new HostedAllocationReads(fixture), actor,
+            configure: services => services.AddSingleton<ISalesShipmentPaymentParticipantFactoryV1>(payments));
+        using var client = HostedClientFor(host, actor, CompanyA);
+        var shipmentId = Guid.NewGuid();
+        var movementId = Guid.NewGuid();
+
+        using var victim = await client.SendAsync(CreateHostedShipmentRequest(fixture, "1", "deadlock", shipmentId, movementId).Message);
+        var body = await victim.Content.ReadAsStringAsync();
+        using var again = await client.SendAsync(CreateHostedShipmentRequest(fixture, "1", "deadlock", shipmentId, movementId).Message);
+
+        Assert.True(victim.StatusCode == HttpStatusCode.Conflict, body);
+        Assert.Contains(LogisticsProblemCodesV1.ConcurrentChange, body);
+        Assert.True(again.StatusCode == HttpStatusCode.OK, await again.Content.ReadAsStringAsync());
+    }
+
     private sealed class FakePayments : ISalesShipmentPaymentParticipantFactoryV1, ISalesShipmentPaymentParticipantV1
     {
         public SalesShipmentPaymentHoldReasonV1? Hold { get; set; }
+        public bool DeadlockOnce { get; set; }
         public List<SalesShipmentPaymentStageRequestV1> Staged { get; } = [];
         public List<SalesShipmentPaymentReverseRequestV1> Reversed { get; } = [];
 
@@ -68,6 +92,12 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
             CancellationToken cancellationToken = default)
         {
             Staged.Add(request);
+            if (DeadlockOnce)
+            {
+                DeadlockOnce = false;
+                throw DeadlockVictimException();
+            }
+
             return Task.FromResult(new SalesShipmentPaymentGateReadV1(request.LoadingInstructionId, request.ShipmentId, SalesPaymentTermsV1.Cash,
                 Hold is null ? SalesShipmentPaymentResultV1.Covered : SalesShipmentPaymentResultV1.Hold, Hold, false, false,
                 SalesShipmentPaymentGateContractV1.Version));

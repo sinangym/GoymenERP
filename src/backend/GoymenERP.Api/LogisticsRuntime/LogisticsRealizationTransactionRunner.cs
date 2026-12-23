@@ -10,6 +10,7 @@ using GoymenERP.Modules.Inventory.Infrastructure.Persistence;
 using GoymenERP.Modules.Logistics.Application.Contracts;
 using GoymenERP.Modules.Logistics.Infrastructure.Persistence;
 using GoymenERP.Modules.Settings.Application.Contracts.V1;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
@@ -148,9 +149,18 @@ internal sealed class LogisticsRealizationTransactionRunner(
                 try { await InventoryNegativeStockAttemptRecording.AfterRollbackAsync(services, cause); }
                 catch (Exception) { throw new LogisticsInstructionServiceException(503, LogisticsRealizationCodesV1.Unavailable); }
             }
+            // The deadlock victim wrote nothing (rolled back above): the same request may simply be sent again.
+            if (rolledBack && IsDeadlockVictim(cause))
+                throw new LogisticsInstructionServiceException(409, LogisticsProblemCodesV1.ConcurrentChange, innerException: exception);
             throw;
         }
     }
+
+    private static bool IsDeadlockVictim(Exception error) => error
+        is SqlException { Number: 1205 }
+        or DbUpdateException { InnerException: SqlException { Number: 1205 } }
+        or InvalidOperationException { InnerException: SqlException { Number: 1205 } }
+        or InvalidOperationException { InnerException: DbUpdateException { InnerException: SqlException { Number: 1205 } } };
 
     private static bool IsPhysicalGuardConflict(InventoryDefiniteShipmentException error) => error.Status == 409
         && error.Code == InventoryDefiniteShipmentCodesV1.ConcurrentChange

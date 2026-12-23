@@ -245,6 +245,8 @@ export interface InstructionLine {
   readonly shippedNotDelivered: string
   readonly isBlocked: boolean
   readonly approvedPlanExcess?: string
+  /** SAT-D319: kilograms weighed above the instruction inside the tolerance (no approval). */
+  readonly toleratedWeighingExcess?: string
   /**
    * AK-4 (KLN-D119): a piece (non-kg) line's physical kilograms loaded / shipped so far (exact text, "0" is a value). The backend
    * writes both on a piece line and neither on a kg line, whose quantities already are kg — so their presence marks a piece line.
@@ -643,9 +645,10 @@ const presentOptional = (value: unknown, keys: readonly string[]): string[] =>
   typeof value === 'object' && value !== null && !Array.isArray(value) ? keys.filter((key) => Object.hasOwn(value, key)) : []
 
 function decodeLine(value: unknown): InstructionLine | null {
-  const optional = presentOptional(value, ['approvedPlanExcess', 'loadedKg', 'shippedKg'])
+  const optional = presentOptional(value, ['approvedPlanExcess', 'loadedKg', 'shippedKg', 'toleratedWeighingExcess'])
   const hasExcess = optional.includes('approvedPlanExcess')
   const hasKg = optional.includes('loadedKg')
+  const hasTolerated = optional.includes('toleratedWeighingExcess')
   // AK-4: the two physical-kg members travel together (a piece line) or not at all (a kg line).
   if (hasKg !== optional.includes('shippedKg')) return null
   const o = exact(value, [...LINE_KEYS, ...optional])
@@ -667,6 +670,7 @@ function decodeLine(value: unknown): InstructionLine | null {
     !isQuantityText(o.shippedNotDelivered) ||
     typeof o.isBlocked !== 'boolean' ||
     hasExcess && !isPositiveQuantityText(o.approvedPlanExcess) ||
+    hasTolerated && !isPositiveQuantityText(o.toleratedWeighingExcess) ||
     hasKg && (!isQuantityText(o.loadedKg) || !isQuantityText(o.shippedKg))
   ) {
     return null
@@ -689,6 +693,7 @@ function decodeLine(value: unknown): InstructionLine | null {
     isBlocked: o.isBlocked,
     ...(hasExcess ? { approvedPlanExcess: o.approvedPlanExcess as string } : {}),
     ...(hasKg ? { loadedKg: o.loadedKg as string, shippedKg: o.shippedKg as string } : {}),
+    ...(hasTolerated ? { toleratedWeighingExcess: o.toleratedWeighingExcess as string } : {}),
   }
 }
 
