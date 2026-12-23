@@ -1093,6 +1093,10 @@ kilograms zero together or positive together.
   stand apart as `WeighingEntryKg` (absent when there were none). Known limits: Turkish
   lira only; an excess shipment that came back with more than its label ever held cannot take a first invoice cost; a part priced by an approved opening cost keeps
   waiting; a production cost reversed afterwards does not change a completion.
+- **Cost of a customer return:** `IInventoryCustomerReturnCostReadPortV1.GetAsync` gives Accounting, by the customer return's id, the
+  kilograms, the time the goods entered the warehouse and the Turkish-lira cost they came back at: the cost their shipment left with
+  (or was completed with before the return). Example: 10 kg left at 15 TL/kg, 4 kg came back: 60 TL. A return of goods whose cost was
+  still unknown answers `Unavailable`; its shipment is listed for manual valuation. The port posts nothing.
 - **One owner per production order (URT-D122):** a plan whose rolls have different owners is not allocated, and an input issue of a
   roll of another owner than a roll the order still holds is refused; both answer 409 `inventory_manufacturing_allocation_owner_mismatch`
   and write nothing. A roll that went back whole no longer counts. Orders that already mix owners keep their outputs and returns.
