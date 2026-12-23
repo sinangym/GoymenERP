@@ -58,6 +58,10 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             Assert.Equal((shipment.ShipmentId, shipment.MovementId, late.CompletionId), (announced.ShipmentId, announced.MovementId, announced.CompletionId));
             Assert.Equal(entryKg > 0m ? 1 : 0, await reads.OutboxMessages.CountAsync(row =>
                 row.EventType == InventoryWeighingDifferenceOutboxV1.ValuedEventType));
+            // Accounting finds the stock exit again: what the label gave and what entered with the shipment.
+            var physical = (await reads.OutboxMessages.AsNoTracking().Select(row => row.PayloadJson).ToListAsync())
+                .Where(json => json.Contains("weighingEntryKg", StringComparison.Ordinal) && json.Contains("physicalSourceJson", StringComparison.Ordinal));
+            Assert.Equal(entryKg > 0m && !pricedLeaves ? 1 : 0, physical.Count());
         }
 
         Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM audit.AuditEvents WHERE EventType = @type",

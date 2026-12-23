@@ -1089,7 +1089,8 @@ kilograms zero together or positive together.
   `inventory.shipment-cost.completed.v1` is written. Accounting posts only `CostOfSalesAdjustmentTl`; the late cost has already
   announced its own share. A shipment whose goods came back before its cost was known is listed for manual valuation. Goods that
   come back later enter at the completed cost. In the cost lineage a shipment's source kilograms are what its
-  label gave, without the kilograms that entered as a weighing difference: those were never bought or produced. Known limits: Turkish
+  label gave, without the kilograms that entered as a weighing difference: those were never bought or produced and
+  stand apart as `WeighingEntryKg` (absent when there were none). Known limits: Turkish
   lira only; an excess shipment that came back with more than its label ever held cannot take a first invoice cost; a part priced by an approved opening cost keeps
   waiting; a production cost reversed afterwards does not change a completion.
 - **One owner per production order (URT-D122):** a plan whose rolls have different owners is not allocated, and an input issue of a

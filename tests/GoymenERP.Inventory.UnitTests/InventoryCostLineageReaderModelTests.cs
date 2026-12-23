@@ -367,6 +367,33 @@ public sealed class InventoryCostLineageReaderModelTests
         Assert.Equal(cancellation.Token, exception.CancellationToken);
     }
 
+    // SAT-D530: 500 kg in the book left at 505 kg on the scale. The 5 kg were never bought: the source of the shipment stays 500 kg.
+    [Theory]
+    [InlineData(0, 500, 500, 5)]
+    [InlineData(100, 400, 500, 5)]
+    [InlineData(503, 0, 503, 2)]
+    [InlineData(505, 0, 505, null)]
+    public void Kilograms_that_entered_as_a_weighing_difference_are_named_apart_from_what_the_label_gave(int returnedKg, int netKg,
+        int sourceKg, int? enteredKg)
+    {
+        var world = new World();
+        world.Receipt(Root, 500m);
+        var entry = world.Move(Root, StockMovementKind.WeighingDifferenceEntry, StockDirection.In, 5m, StockMovementSourceKinds.WeighingDifference);
+        var shipment = world.Shipment(Root, 505m);
+        var index = world.Movements.FindIndex(row => row.MovementId == entry);
+        var issue = world.Movements.Single(row => row.MovementId == shipment);
+        world.Movements[index] = world.Movements[index] with { SourceId = issue.SourceId, SourceLineId = issue.SourceLineId };
+        if (returnedKg > 0) world.CustomerReturn(Root, returnedKg, shipment);
+
+        var snapshot = Value(world);
+
+        var captured = Assert.Single(snapshot.Shipments);
+        Assert.Equal((sourceKg, enteredKg), (captured.QuantityKg, captured.WeighingEntryKg));
+        Assert.Equal(0, ExactCostRatio.Of(netKg).CompareTo(captured.NetRootQuantityKg));
+        Assert.Equal(0, ExactCostRatio.Of(netKg).CompareTo(snapshot.NetShippedKg!));
+        Assert.Equal(505m, captured.QuantityKg + (captured.WeighingEntryKg ?? 0m));
+    }
+
     private static InventoryCostLineageSnapshot Value(World world)
     {
         var snapshot = world.Read();

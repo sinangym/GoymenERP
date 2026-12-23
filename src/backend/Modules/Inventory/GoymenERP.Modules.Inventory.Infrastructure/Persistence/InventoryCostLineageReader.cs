@@ -19,7 +19,8 @@ internal sealed record InventoryCostLineageReturnSnapshot(Guid ReturnId, Guid Mo
 internal sealed record InventoryCostLineageShipmentSnapshot(Guid ShipmentId, Guid MovementId, int LineNumber,
     Guid LoadingInstructionLineId, Guid LabelId, Guid ProductId, string ProductVersion, StockOwner Owner,
     StockCustodian Custodian, Guid LocationId, BlockState Block, decimal QuantityKg, ExactCostRatio RootShare,
-    ExactCostRatio NetRootQuantityKg, IReadOnlyList<InventoryCostLineageReturnSnapshot> Returns, DateTimeOffset RecordedAtUtc);
+    ExactCostRatio NetRootQuantityKg, IReadOnlyList<InventoryCostLineageReturnSnapshot> Returns, DateTimeOffset RecordedAtUtc,
+    decimal? WeighingEntryKg);
 
 internal sealed class InventoryCostLineageLabelSnapshot
 {
@@ -421,7 +422,8 @@ internal static class InventoryCostLineageReader
             {
                 var movement = movements[issue.MovementId];
                 var share = coefficients[issue.LabelId];
-                var sourceKg = issue.QuantityKg - enteredByIssue.GetValueOrDefault(issue.MovementId);
+                var enteredKg = enteredByIssue.GetValueOrDefault(issue.MovementId);
+                var sourceKg = issue.QuantityKg - enteredKg;
                 var returned = returnedByIssue.GetValueOrDefault(issue.MovementId) ?? ExactCostRatio.Of(0m);
                 var returnSnapshots = returns.Where(row => movements[row.MovementId].SourceId == issue.MovementId)
                     .OrderBy(row => row.MovementId).ThenBy(row => row.LineNumber)
@@ -431,7 +433,8 @@ internal static class InventoryCostLineageReader
                     movement.SourceLineId!.Value, issue.LabelId, issue.ProductId, labels[issue.LabelId].ProductVersion!,
                     new StockOwner((StockPartyKind)issue.OwnerKind, issue.OwnerId), new StockCustodian((StockPartyKind)issue.CustodianKind, issue.CustodianId),
                     issue.LocationId, (BlockState)issue.Block, sourceKg, share,
-                    ExactCostRatio.Of(sourceKg).Subtract(returned).Multiply(share), Array.AsReadOnly(returnSnapshots), movement.RecordedAtUtc);
+                    ExactCostRatio.Of(sourceKg).Subtract(returned).Multiply(share), Array.AsReadOnly(returnSnapshots), movement.RecordedAtUtc,
+                    enteredKg > 0m ? enteredKg : null);
             }).ToArray();
         return new InventoryCostLineageSnapshot(InventoryCostLineageOutcome.Value, companyId, productId, rootLabelId, snapshots, remainingKg, shippedKg, returnedKg,
             null, shipmentSnapshots);

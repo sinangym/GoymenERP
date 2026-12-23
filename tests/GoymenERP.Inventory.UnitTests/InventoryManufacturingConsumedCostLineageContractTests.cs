@@ -27,6 +27,17 @@ public sealed class InventoryManufacturingConsumedCostLineageContractTests
     }
 
     [Fact]
+    public void Entered_weighing_kilograms_are_part_of_the_evidence_and_absent_from_it_when_there_were_none()
+    {
+        var plain = Create(Shipment());
+        var entered = Create(Shipment() with { WeighingEntryKg = 5m });
+        Assert.DoesNotContain("weighingEntryKg", JsonSerializer.Serialize(plain, Json), StringComparison.Ordinal);
+        Assert.True(Valid(JsonSerializer.Deserialize<InventoryManufacturingConsumedCostLineageV1>(JsonSerializer.Serialize(entered, Json), Json)!));
+        Assert.False(Valid(entered with { Shipments = [entered.Shipments[0] with { WeighingEntryKg = 6m }] }));
+        Assert.Throws<InvalidOperationException>(() => Create(Shipment() with { WeighingEntryKg = 0m }));
+    }
+
+    [Fact]
     public void Changed_root_movement_return_quantity_or_recorded_time_cannot_reuse_the_original_evidence_hash()
     {
         var evidence = Create(Shipment()); var shipment = Assert.Single(evidence.Shipments);

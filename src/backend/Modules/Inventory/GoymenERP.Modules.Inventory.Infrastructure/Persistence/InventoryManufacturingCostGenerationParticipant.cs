@@ -246,7 +246,8 @@ public sealed class InventoryManufacturingCostGenerationParticipant : IInventory
                 shipment.Custodian.Kind, shipment.Custodian.Id, shipment.LocationId, shipment.Block, shipment.QuantityKg,
                 Ratio(shipment.RootShare), Ratio(shipment.NetRootQuantityKg), Array.AsReadOnly(shipment.Returns.Select(item =>
                     new InventoryManufacturingConsumedCostReturnV1(item.ReturnId, item.MovementId, item.LineNumber,
-                        item.SourceIssueMovementId, item.QuantityKg, item.RecordedAtUtc)).ToArray()), shipment.RecordedAtUtc)).ToArray()));
+                        item.SourceIssueMovementId, item.QuantityKg, item.RecordedAtUtc)).ToArray()), shipment.RecordedAtUtc,
+                WeighingEntryKg: shipment.WeighingEntryKg)).ToArray()));
         return new InventoryManufacturingCostGenerationOutputResultV1(output.OutputId, output.ReceiptMovementId, output.LabelId, output.NetQuantityKg, Scalar(remaining), Scalar(consumed),
             recognized ? output.TlUnitCostPerKg : null, sign * remainingTl, sign * consumedTl,
             recognized ? output.UsdUnitCostPerKg : null, positions, recognized ? output.TlAmount : null, poolEffects, Ratio(remaining), Ratio(consumed),
