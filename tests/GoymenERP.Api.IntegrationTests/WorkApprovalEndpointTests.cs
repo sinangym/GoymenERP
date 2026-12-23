@@ -7,6 +7,8 @@ using GoymenERP.BuildingBlocks.Observability;
 using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Finance.Contracts;
 using GoymenERP.Modules.Inventory.Application;
+using GoymenERP.Modules.Settings.Application;
+using GoymenERP.Modules.Settings.Application.Contracts.V1;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -242,7 +244,7 @@ public sealed class WorkApprovalEndpointTests(GoymenErpApiFactory factory)
             Company, "checker", "corr-legacy", null);
         var enrichedContext = legacyContext with { IncludeInventoryLabelCode = true };
         var count = new InventoryStockCountPendingApprovalAdapterV1(new CountOwner());
-        var scrap = new InventoryStockScrapPendingApprovalAdapterV1(new ScrapOwner());
+        var scrap = new InventoryStockScrapPendingApprovalAdapterV1(new ScrapOwner(), new ApprovedSettingsUnitIdentityCatalog());
 
         var legacyCount = Assert.IsType<InventoryStockCountNativeApprovalReadItemV1>(
             Assert.Single((await count.ListAsync(legacyContext, null, default)).Resource!.Items));
@@ -263,23 +265,24 @@ public sealed class WorkApprovalEndpointTests(GoymenErpApiFactory factory)
     public async Task A_piece_scrap_is_written_with_its_own_unit_and_no_kilogram_member_and_a_kilogram_scrap_is_unchanged()
     {
         var context = new NativeApprovalReadContextV1(Company, "checker", "corr-scrap-unit", null) { IncludeInventoryLabelCode = true };
-        var unit = Guid.Parse("73000000-0000-0000-0000-000000000001");
+        var unit = SettingsUnitIdentitiesV1.Piece;
         var pieces = ScrapSource() with
         {
             BookKg = null, ScrapKg = null, RemainingKg = null,
             BaseQuantity = new(unit, Guid.Parse("73000000-0000-0000-0000-000000000002"), "1", 0, "3", "1", "2"),
         };
-        var adapter = new InventoryStockScrapPendingApprovalAdapterV1(new ScrapOwner(pieces));
+        var adapter = new InventoryStockScrapPendingApprovalAdapterV1(new ScrapOwner(pieces), new ApprovedSettingsUnitIdentityCatalog());
         async Task<JsonElement> Item(InventoryStockScrapPendingApprovalAdapterV1 source) => JsonSerializer.SerializeToElement(
             Assert.Single((await source.ListAsync(context, null, default)).Resource!.Items), JsonSerializerOptions.Web);
 
         var native = await Item(adapter);
-        var kilogram = await Item(new InventoryStockScrapPendingApprovalAdapterV1(new ScrapOwner()));
+        var kilogram = await Item(new InventoryStockScrapPendingApprovalAdapterV1(new ScrapOwner(), new ApprovedSettingsUnitIdentityCatalog()));
 
         Assert.Equal(("3", "1", "2", unit), (native.GetProperty("baseQuantity").GetProperty("bookQuantity").GetString(),
             native.GetProperty("baseQuantity").GetProperty("scrapQuantity").GetString(),
             native.GetProperty("baseQuantity").GetProperty("remainingQuantity").GetString(),
             native.GetProperty("baseQuantity").GetProperty("unitId").GetGuid()));
+        Assert.Equal("adet", native.GetProperty("baseQuantity").GetProperty("unitCode").GetString());
         foreach (var name in new[] { "bookKg", "scrapKg", "remainingKg" })
         {
             Assert.False(native.TryGetProperty(name, out _));
@@ -291,6 +294,27 @@ public sealed class WorkApprovalEndpointTests(GoymenErpApiFactory factory)
             new GoymenERP.BuildingBlocks.Work.WorkInboxSourceContextV1(Company, "checker", "corr-scrap-unit", null), 10, default);
         var rule = Assert.Single(Assert.Single(inbox.Items!).Rules);
         Assert.Equal((1m, unit.ToString("D")), (decimal.Parse(rule.Actual!, System.Globalization.CultureInfo.InvariantCulture), rule.Unit));
+    }
+
+    [Fact]
+    public async Task A_scrap_in_metres_is_named_and_one_in_a_unit_without_a_code_is_unavailable_not_guessed()
+    {
+        var context = new NativeApprovalReadContextV1(Company, "checker", "corr-scrap-unit", null);
+        InventoryStockScrapPendingApprovalAdapterV1 Adapter(Guid unit) => new(new ScrapOwner(ScrapSource() with
+        {
+            BookKg = null, ScrapKg = null, RemainingKg = null,
+            BaseQuantity = new(unit, Guid.Parse("73000000-0000-0000-0000-000000000002"), "1", 3, "3.5", "1.25", "2.25"),
+        }), new ApprovedSettingsUnitIdentityCatalog());
+
+        var metre = Assert.IsType<InventoryStockScrapNativeApprovalReadItemV1>(Assert.Single(
+            (await Adapter(SettingsUnitIdentitiesV1.Metre).ListAsync(context, null, default)).Resource!.Items));
+        Assert.Equal("m", metre.BaseQuantity!.UnitCode);
+        foreach (var unit in new[] { Guid.Parse("73000000-0000-0000-0000-000000000001"), SettingsUnitIdentitiesV1.Kilogram })
+        {
+            var page = await Adapter(unit).ListAsync(context, null, default);
+            Assert.Equal(NativeApprovalReadOutcomeV1.Unavailable, page.Outcome);
+            Assert.Null(page.Resource);
+        }
     }
 
     [Theory]

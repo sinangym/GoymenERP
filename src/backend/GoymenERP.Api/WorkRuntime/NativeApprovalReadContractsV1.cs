@@ -142,9 +142,10 @@ internal sealed record InventoryStockCountNativeApprovalReadItemV1(
     public override string Kind => NativeApprovalKindsV1.InventoryStockCount;
 }
 
-/// <summary>A scrap request's figures in the label's own base unit (piece, metre…); exact text, never kilograms.</summary>
+/// <summary>A scrap request's figures in the label's own base unit (piece, metre…); exact text, never kilograms. <c>unitCode</c> is Settings' label.</summary>
 internal sealed record InventoryStockScrapBaseQuantityReadV1(
     Guid UnitId,
+    string UnitCode,
     Guid UnitProfileId,
     string UnitProfileVersion,
     int QuantityScale,
