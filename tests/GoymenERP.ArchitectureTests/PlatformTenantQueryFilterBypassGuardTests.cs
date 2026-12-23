@@ -503,7 +503,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Closure regressions: +2 native SQL facts; measured 9e24b41f -> d0fe3eb8; execution and K3 pending.
                 // E sevk/fatura: branch facts added, ordinal-sorted (e30a9bc0 -> a356c545).
                 // AG-081: +3 cancellation race/refusal facts (a356c545… -> 01b3dc2e…)
-                "8590bf0e57d620788b3ebe79975a6791af27fb998c7365f2be6a433e3aeca2a0",
+                "414a1f1891f87d13e9bfbf461fa0ad07ac2f69e2d9e590c2c871306f2b145a76",
 
             // manufacturing
             // MFG close: owner-added closure/tolerance SQL facts extend the exact Manufacturing discovery inventory.
@@ -1074,7 +1074,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Re-fingerprinted for tren-1 W5 (integration): the seven team merges combined; value from the guard output (d4a4b458… -> c4c0fbbc…).
                 // Source candidate cf039b3eb: measured 1641a2f2 -> 4b7329bb; semantic K3 acceptance remains pending.
                 // E sevk/fatura (AG-178, AG-176.1, AG-081, AG-062, sevk satır kilidi): re-pinned for the reviewed branch change; K3 review pending.
-                "a075a82e9aabd4eafb74336e1094ca22cd27c7c678bd5f183c8a2d653e210e10",
+                "fb30b1c39ddf9bd2069581bc5497daa1b4dc43e1558db4ef81caa873d6e42dc1",
             // PUR-4a: company-scoped like Organization; every tenant row (requests and their lines, orders and their
             // lines, attempts) and AuditEvent carries the CompanyId filter. A standard entry, not an exception.
             // Re-measured for A1-1: the request's decision columns, the decision and maker-checker checks and the write
@@ -3307,7 +3307,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                  + "Persistence/LogisticsWeighingDifferenceStore.cs"] =
                     new(
                 // Source candidate cf039b3eb: measured 5dc21988 -> b991bca6; semantic K3 acceptance remains pending.
-                        "9302c2020efbcb759845790276bbf2580de085b8f4067afa7454397a816803fa",
+                        "2acba9c1a2201c2e5123c0013c100df8a2587ba53a56310324a2afd8777cd8ad",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                         ["Microsoft.Data.SqlClient"] = 1
@@ -5228,6 +5228,10 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // SAT-D319: Down refuses (52657) while a tolerated weighing excess exists. K3 review pending.
                 ["src/backend/Modules/Logistics/GoymenERP.Modules.Logistics.Infrastructure/Persistence/Migrations/20261222221311_AddToleratedWeighingExcess.cs"] =
                     new("c1fd51657a98948421121f0cf7dcd1759edcc38db6650a9dd56bf7cbf09238f2",
+                        new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
+                // SAT-D530: Down refuses (52685) while kilograms entered by a weighing are recorded. K3 review pending.
+                ["src/backend/Modules/Logistics/GoymenERP.Modules.Logistics.Infrastructure/Persistence/Migrations/20261223101501_AddWeighingDifferenceEnteredKg.cs"] =
+                    new("e69527438d2a997c12e19580c6d90d3a9a56423f70489e900a77dbad992053b3",
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // B3 native supplier evidence: Down refuses retained history (52190); one SQL call, no history deletion; K3/SQL pending.
                 ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/Migrations/20261130014746_RetainPurchaseSupplierConfirmations.cs"] =
