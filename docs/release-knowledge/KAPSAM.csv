@@ -2,3 +2,13 @@ tur,anahtar,not_kimligi,arac
 uc-nokta,GET /api/v1/ai/agents,RK-AI-DIJITAL-EKIP,-
 uc-nokta,POST /api/v1/finance/expense-payments/{paymentId}/recorded-approval,RK-FINANS-MASRAF-ODEMESI-DORT-GOZ,-
 uc-nokta,POST /api/v1/finance/expense-payments/{paymentId}/recorded-rejection,RK-FINANS-MASRAF-ODEMESI-DORT-GOZ,-
+uc-nokta,GET /api/v1/accounting/mikro-export/owners,RK-MUHASEBE-MIKRO-AKTARIM,-
+uc-nokta,POST /api/v1/accounting/mikro-export/owners,RK-MUHASEBE-MIKRO-AKTARIM,-
+uc-nokta,GET /api/v1/accounting/mikro-export/rows,RK-MUHASEBE-MIKRO-AKTARIM,-
+uc-nokta,POST /api/v1/accounting/mikro-export/rows/preparation,RK-MUHASEBE-MIKRO-AKTARIM,-
+uc-nokta,POST /api/v1/accounting/mikro-export/rows/mikro-numbers,RK-MUHASEBE-MIKRO-AKTARIM,-
+uc-nokta,POST /api/v1/accounting/mikro-export/rows/{journalId}/mikro-number-correction,RK-MUHASEBE-MIKRO-AKTARIM,-
+uc-nokta,POST /api/v1/accounting/mikro-export/rows/{journalId}/rejection,RK-MUHASEBE-MIKRO-AKTARIM,-
+uc-nokta,POST /api/v1/accounting/mikro-export/rows/{journalId}/repreparation,RK-MUHASEBE-MIKRO-AKTARIM,-
+uc-nokta,POST /api/v1/accounting/mikro-export/batches,RK-MUHASEBE-MIKRO-AKTARIM,-
+uc-nokta,GET /api/v1/accounting/mikro-export/batches/{batchId},RK-MUHASEBE-MIKRO-AKTARIM,-

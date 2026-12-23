@@ -203,9 +203,43 @@ public sealed class AccountingPersistenceModelTests
                 "20261117205436_AddPostedPurchaseCostAttribution", "20261117213704_AllowCashExchangeJournalSources",
                 "20261117223234_AddInventoryCostComponentCancellations", "20261117232712_AddInvoiceCogsClaimSuccessions",
                 "20261126223339_AddStaleCostProposalClosure", "20261128190952_AddAccountingFiscalClassificationRevisions",
-                "20261129111600_AddAccountingFiscalCorrections"],
-            context.Database.GetMigrations().TakeLast(16));
+                "20261129111600_AddAccountingFiscalCorrections", "20261219174745_AddMikroExport"],
+            context.Database.GetMigrations().TakeLast(17));
         Assert.False(context.Database.HasPendingModelChanges());
+    }
+
+    [Fact]
+    public void Mikro_export_tables_hold_one_row_per_journal_one_number_per_company_and_a_forward_fix_down()
+    {
+        using var context = Context();
+        var model = context.GetService<IDesignTimeModel>().Model;
+        var row = model.FindEntityType(typeof(AccountingMikroExportRow))!;
+        Assert.Equal("MikroExportRows", row.GetTableName());
+        Assert.Equal(["CompanyId", "JournalId"], row.FindPrimaryKey()!.Properties.Select(x => x.Name));
+        var checks = row.GetCheckConstraints().ToDictionary(x => x.ModelName, x => x.Sql);
+        Assert.Equal(AccountingDbContext.MikroExportRowStateCheck, checks["CK_MikroExportRows_State"]);
+        Assert.Equal(AccountingDbContext.MikroExportRowIdentityCheck, checks["CK_MikroExportRows_Identity"]);
+        var number = Assert.Single(row.GetIndexes(), x => x.GetDatabaseName() == "UX_MikroExportRows_MikroVoucherNo");
+        Assert.True(number.IsUnique);
+        Assert.Equal("[MikroVoucherNo] IS NOT NULL", number.GetFilter());
+        Assert.Equal(["CompanyId", "MikroVoucherNo"], number.Properties.Select(x => x.Name));
+        Assert.Contains(row.GetForeignKeys(), key => key.PrincipalEntityType.ClrType == typeof(JournalRow)
+            && key.Properties.Select(x => x.Name).SequenceEqual(["CompanyId", "JournalId"]) && key.DeleteBehavior == DeleteBehavior.Restrict);
+        Assert.True(row.FindProperty(nameof(AccountingMikroExportRow.Version))!.IsConcurrencyToken);
+        var owner = model.FindEntityType(typeof(AccountingMikroExportOwnerRow))!;
+        Assert.Equal(["CompanyId", "SourceKind"], owner.FindPrimaryKey()!.Properties.Select(x => x.Name));
+        Assert.Equal(AccountingDbContext.MikroExportOwnerCheck, Assert.Single(owner.GetCheckConstraints()).Sql);
+        var batch = model.FindEntityType(typeof(AccountingMikroExportBatchRow))!;
+        Assert.Equal(AccountingDbContext.MikroExportBatchCheck, Assert.Single(batch.GetCheckConstraints()).Sql);
+        foreach (var type in new[] { row, owner, batch }) Assert.NotEmpty(type.GetDeclaredQueryFilters());
+
+        var migration = new GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations.AddMikroExport();
+        Assert.DoesNotContain(migration.UpOperations, x => x is SqlOperation);
+        var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]);
+        Assert.Contains("THROW 52672", guard.Sql, StringComparison.Ordinal);
+        Assert.Contains("[accounting].[MikroExportRows]", guard.Sql, StringComparison.Ordinal);
+        Assert.Single(migration.DownOperations, x => x is SqlOperation);
+        Assert.Equal(3, migration.DownOperations.OfType<DropTableOperation>().Count());
     }
 
     [Fact]

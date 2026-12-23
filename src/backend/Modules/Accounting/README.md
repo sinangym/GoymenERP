@@ -708,3 +708,53 @@ Missing frozen source-line proof, missing mapping or a posted voucher remains cl
 consumption/posting, actual-audit rollback, approval race and a tiny positive NET with zero-money quantity portions; not yet executed here.
 
 CORRECTION-MIN: `20261129111600_AddAccountingFiscalCorrections` adds company-scoped frozen proposals and native journal provenance. Down refuses with **THROW 52420** before any drop while a correction row exists; empty stores may roll back. No automatic Mikro export or verified external reconciliation is inferred. Migration generated locally; actual SQL acceptance is pending.
+
+## İP-17 / K1 — Mikro aktarım çekirdeği (FNS-D138, FNS-D200, FNS-D140, KIM-D92)
+
+Dosya biçiminden bağımsız çekirdek. `MikroExportOwners` şirket bazında **kaynak türü → tek kayıt sahibi** tablosudur
+(`Erp` = ERP fişi Mikro'ya gider, `Mikro` = olay Mikro'da tutulur, ERP fişi aktarılmaz; `effectiveFrom` öncesindeki fiş
+gitmez). Değer seçilmez; satırı yetkili kişi `POST …/mikro-export/owners` ile beklenen sürümle yazar. Kaynak türü fişin
+nereden geldiğinin olgusudur: fatura fişi dondurulmuş fişin belge türüyle (`sales-invoice`/`purchase-invoice`), satıra
+bağlı amaç (`amaç:satır:sürüm`) amacıyla, diğerleri `PostingPurpose` ile adlanır.
+
+`MikroExportRows` her kesinleşmiş fiş için bir satırdır: Hazır(1) → Dosyada(2) → Mikro'da(3), Dosyada → Reddedildi(4)
+(gerekçeli) → yeniden hazırla; Kuyruk(5) tipli gerekçeyle (`source_kind_unclassified`, `owner_undefined`,
+`owner_is_mikro`, `owner_not_effective`, `account_plan_missing`, `account_unmapped`, `counterparty_code_missing`).
+Ters ve düzeltme fişi kendi satırıdır; satır silinmez. Mikro fiş numarası şirkette tekildir (filtreli tekil indeks);
+yanlış numara gerekçeli düzeltme komutuyla değişir ve denetimde kalır. `MikroExportBatches` partinin kanonik belgesini
+(`accounting-mikro-export-canonical.v1`) ve SHA-256'sını dondurur. Hesap kodu etkin onaylı Mikro planından, Cari kodu
+Counterparty sahibinin okumasından (`counterparty.parties.read` ölçülür; satışta satış, alışta alış kodu) gelir.
+
+İzinler `accounting.mikro-export.read|manage|owners.manage` kayıtlıdır, hiçbir role verilmez (NEEDS-SINAN #1189
+7871442056). **Migration** `20261219174745_AddMikroExport`: Up yalnız DDL; Down herhangi bir satır, parti veya sahip
+satırı varken **THROW 52672** ile reddeder (forward fix); boş depo geri alınabilir. Down guard yalnız üç Mikro tablosuna bakar;
+`accounting.Commands` içindeki `accounting.mikro-export.*` komut kayıtları silinmez. Boş depoda Down + yeniden Up
+yapılırsa eski idempotency anahtarları artık olmayan satırlara ait ilk cevabı tekrar verir; yeniden denemede yeni
+anahtar kullanılmalıdır.
+
+**Hazırla adımı ve imleç.** `POST …/rows/preparation?afterJournalId=` bir adımdır: satırı olmayan en çok 200 yeni fiş
+satır alır ve açık (Hazır/Kuyruk) satırlar `JournalId` sırasında imleçten sonra en çok 1000'er yeniden değerlendirilir.
+Cevaptaki `nextAfterJournalId` pencere dolduysa sonraki adımın imlecidir, tarama sona erdiyse `null`'dır; `hasMore`
+yeni fiş kaldıkça ya da imleç doluyken `true`'dur. İstemci `afterJournalId = nextAfterJournalId` ile `hasMore` false
+olana kadar tekrarlar; imleç yalnız ileri gider, yeni fişler her adımda azalır, döngü biter. İmleç idempotency
+payload hash'ine dahildir (aynı anahtar başka imleçle `idempotency_conflict`). Kalıcı `owner_is_mikro` satırları
+pencereyi doldursa da arkadaki satırlar imleçle değerlendirilir. Pencere ve Cari kodları serializable transaction'dan
+önce (yetki fence'iyle) okunur; transaction içinde yalnız bu anahtarlar yeniden okunur. Cari kodları
+Counterparty'den en çok 500'lük parçalarla okunur; sınır aşımı yetki reddi (403) değil, kaynağın kapasite cevabıdır.
+Cari okuması `counterparty.parties.read`'i şirket geneli ölçer; dar kapsam reddedilir (kod boş sanılmaz).
+
+**Zincir ve yarış.** Fatura fişinin tersi ya da düzeltmesi (tersin düzeltmesi, düzeltmenin tersi…) bağlantılarını asıl
+fişe kadar yürür ve asıl fişin dondurulmuş belgesinden sınıflanır; kırık ya da 64 halkadan uzun zincir
+`source_kind_unclassified` ile kuyruğa düşer. Aynı anahtarla eşzamanlı iki istekte kaybeden, kazanan kayıtlıysa onun
+cevabını replay olarak alır; değilse 409 `concurrent_change`. `GET …/owners` sahip satırlarının yanında aktarım
+satırlarında görülen kaynak türlerini (`observedSourceKinds`) listeler; sahip tablosundaki yazım hatası görünür olur.
+
+**Bugünkü davranış — karar bekleyenler (NEEDS-SINAN adayları, kod politika seçmez):**
+
+- Sahip tablosu geçmiş tutmaz. Bir kaynak türünün sahibi `Erp`'ten `Mikro`'ya çevrilirse, henüz aktarılmamış (Hazır/
+  Kuyruk) eski tarihli fişleri de bir sonraki hazırlamada `owner_is_mikro` olur ve aktarılmaz; `Mikro` satırındaki
+  `effectiveFrom` değerlendirmede kullanılmaz. Çift kayıt doğmaz, eksik kayıt riski vardır.
+- Ters ya da düzeltme fişi, bağlı olduğu asıl fiş Dosyada/Mikro'da olmadan partiye girebilir (asıl fiş reddedilmiş ya
+  da kuyrukta olabilir); sıra kontrolü yoktur.
+- Fatura dışı fişlerde (tahsilat/ödeme, kontrol hesabı istisna fişi) Cari bilinmez; 120/320 satırı Cari kodu olmadan
+  Hazır olabilir ve kanonik belgede `counterpartyMikroCode` boş gider. Format dilimi ve sahip kararı bunu ele alır.

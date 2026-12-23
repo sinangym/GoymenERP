@@ -1557,6 +1557,20 @@ public static class ErpPermissions
     public const string AccountingAccountPlanRead = "accounting.account-plan.read";
 
     /// <summary>
+    /// İP-17 / K1 (FNS-D138, FNS-D200): the Accounting owner's Mikro export names: read the export rows, batches and
+    /// owner table; manage the rows (prepare, batch, Mikro voucher number write-back and correction, reject, re-prepare);
+    /// manage the single-owner table. Registered, not granted: which persona holds them is a human grant decision
+    /// (NEEDS-SINAN #1189 7871442056). Company-wide only; not Critical.
+    /// </summary>
+    public const string AccountingMikroExportRead = "accounting.mikro-export.read";
+
+    /// <inheritdoc cref="AccountingMikroExportRead"/>
+    public const string AccountingMikroExportManage = "accounting.mikro-export.manage";
+
+    /// <inheritdoc cref="AccountingMikroExportRead"/>
+    public const string AccountingMikroExportOwnersManage = "accounting.mikro-export.owners.manage";
+
+    /// <summary>
     /// SAT-D65/D68/D69/D70 (Sinan, 2026-10-27, <c>SINAN_KARARLARI_2026-10-27_SATIS_EK11.md</c>): ONE separate name for editing
     /// the Sales discount limit groups, their limits (fixed, or linked group + extra points) and the person → limit group
     /// bindings, and for reading them — the Settings owner's name (<c>SettingsPermissionManifestV1.SalesDiscountLimitsManage</c>).
@@ -2116,6 +2130,9 @@ public static class ErpPermissions
             AccountingPostingMappingsActivate,
             AccountingFiscalClassificationsManage,
             AccountingAccountPlanRead,
+            AccountingMikroExportRead,
+            AccountingMikroExportManage,
+            AccountingMikroExportOwnersManage,
             FinanceBankAccountRead,
             FinanceBankAccountPropose,
             FinanceBankAccountApprove,
@@ -2460,6 +2477,9 @@ public static class ErpPermissions
             AccountingPostingMappingsActivate,
             AccountingFiscalClassificationsManage,
             AccountingAccountPlanRead,
+            AccountingMikroExportRead,
+            AccountingMikroExportManage,
+            AccountingMikroExportOwnersManage,
             FinanceBankAccountRead,
             FinanceBankAccountPropose,
             FinanceBankAccountApprove,
