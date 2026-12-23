@@ -206,7 +206,7 @@ public sealed partial class LogisticsInstructionService(
                         line.Source.LineId, line.UnitId, resolved.SalesOrderVersion,
                         SalesLineQuantity(resolved.MaximumAggregateQuantityText), resolved.MaximumAggregateQuantityText,
                         quantity.Value, request.Quantity, resolved.SourceOwner, resolved.SourceId, resolved.SourceVersion, resolved.EffectiveOn,
-                        tolerance?.ApprovalPercent);
+                        tolerance?.BlockPercent);
                     // Both measures are needed: without the order line's limit (b) cannot be checked, so nothing is tolerated.
                     weighingApprovalPercent = tolerance?.ApprovalPercent;
                     if (tolerated && over * 100m >= tolerance!.WarnPercent * line.InstructedQuantity.Value)

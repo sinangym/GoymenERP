@@ -503,7 +503,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Closure regressions: +2 native SQL facts; measured 9e24b41f -> d0fe3eb8; execution and K3 pending.
                 // E sevk/fatura: branch facts added, ordinal-sorted (e30a9bc0 -> a356c545).
                 // AG-081: +3 cancellation race/refusal facts (a356c545… -> 01b3dc2e…)
-                "b0538006ca4a2d5ad3990f0f5d26dc0d3c53c5418b2b85b867bba5c53a4f0241",
+                "4c6db6f8735c3825fecca82a0d02e9435ba009f222632a58906894c0ab75383e",
 
             // manufacturing
             // MFG close: owner-added closure/tolerance SQL facts extend the exact Manufacturing discovery inventory.
@@ -3822,7 +3822,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // Re-fingerprinted for tren-1 W5 (integration): the seven team merges combined; value from the guard output (e0254929… -> ea2ff89e…).
                 // Source candidate cf039b3eb: measured 0ecbf165 -> 90f77e47; semantic K3 acceptance remains pending.
                         // E sevk/fatura (AG-178, AG-176.1, AG-081, AG-062, sevk satır kilidi): re-pinned for the reviewed branch change; K3 review pending.
-                        "aef838f8d6b34f97f672d47afb9c6427dd6b04ec00b0cf350e4567773ed91e11",
+                        "589695af2cfbbadb5e92c8bc910a7f29bddb9f77d78bd854d7b4a6c0ce759f1b",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1

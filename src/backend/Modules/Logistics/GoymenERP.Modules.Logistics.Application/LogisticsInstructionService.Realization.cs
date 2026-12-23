@@ -210,6 +210,24 @@ public sealed partial class LogisticsInstructionService
     };
 
     /// <summary>
+    /// SAT-D332: a kilogram line's weighed excess below the block percent of the order line may ship; from the approval percent
+    /// on, the Sales over-delivery gate (read right after) asks for the approval. Without a readable tolerance nothing passes.
+    /// </summary>
+    private async Task<bool> WeighedExcessShippableAsync(Scope scope, string? permission, StoredLoadingInstruction stored,
+        LoadingInstructionLine line, decimal over, decimal cap, CancellationToken cancellationToken)
+    {
+        if (line.InstructedQuantity.Unit != QuantityUnit.Kilogram || stored.Instruction.IsContractProcessingDelivery
+            || weighingTolerance is null)
+        {
+            return false;
+        }
+
+        var tolerance = await GuardedAsync(scope, permission,
+            () => weighingTolerance.FindAsync(scope.CompanyId, stored.EffectiveOn, cancellationToken), cancellationToken);
+        return tolerance is not null && over * 100m < tolerance.BlockPercent * cap;
+    }
+
+    /// <summary>
     /// SAT-D319: the part of this shipment (before it was marked) that lies in the line's tolerated weighing excess; the
     /// stock participant may take that much from the label's free kilograms. Null when none of it does.
     /// </summary>
@@ -362,7 +380,8 @@ public sealed partial class LogisticsInstructionService
                 throw new LogisticsInstructionServiceException(503, LogisticsProblemCodesV1.ReferenceProviderInvalid);
             }
 
-            if (shipped + shipmentQuantity > cap)
+            var over = shipped + shipmentQuantity - cap;
+            if (over > 0m && !await WeighedExcessShippableAsync(scope, permission, stored, line, over, cap, cancellationToken))
             {
                 throw new LogisticsInstructionServiceException(409, LogisticsProblemCodesV1.OrderLineAggregateLimitExceeded,
                     [new("quantity", "sales_shipping_cap_exceeded")]);

@@ -69,16 +69,72 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
     }
 
     [SqlServerFact]
-    public async Task A_weighing_that_takes_the_order_line_past_two_percent_is_refused()
+    public async Task A_weighing_two_to_three_percent_over_the_order_line_loads_and_ships_only_after_the_over_delivery_approval()
     {
         await using var run = await Run.StartAsync();
-        // 12 040 against an order line of 11 800 is 2.03% over it, while it is only 0.33% over the instruction.
-        await using var weighed = await WeighedLine.StartAsync(run, "SYN-WEIGH-ORDER", orderCap: "11800", balance: 12_100m);
+        var gate = new SwitchableOverDeliveryGate { Held = true };
+        // 12 040 against an order line of 11 750 is 2.47% over it, while it is only 0.33% over the instruction.
+        await using var weighed = await WeighedLine.StartAsync(run, "SYN-WEIGH-ORDER", orderCap: "11750", balance: 12_100m, overDelivery: gate);
+        var (status, text) = await weighed.LoadAsync("7040", "order");
+        Assert.True(status == HttpStatusCode.OK, text);
 
-        var (refused, text) = await weighed.LoadAsync("7040", "order");
+        var (held, heldBody) = await weighed.ShipAsync("12040", "order-held");
+        gate.Held = false;
+        var (shipped, body) = await weighed.ShipAsync("12040", "order-approved");
+
+        Assert.True(held == HttpStatusCode.Conflict, heldBody);
+        Assert.True(heldBody.Contains(LogisticsOverDeliveryGateCodesV1.ApprovalPending, StringComparison.Ordinal), heldBody);
+        Assert.True(shipped == HttpStatusCode.OK, body);
+    }
+
+    [SqlServerFact]
+    public async Task A_weighing_below_two_percent_over_the_order_line_loads_and_ships_without_an_approval()
+    {
+        await using var run = await Run.StartAsync();
+        // 12 040 against an order line of 11 900 is 1.18% over it.
+        await using var weighed = await WeighedLine.StartAsync(run, "SYN-WEIGH-BELOW", orderCap: "11900", balance: 12_100m);
+        var (status, text) = await weighed.LoadAsync("7040", "below");
+        Assert.True(status == HttpStatusCode.OK, text);
+
+        var (shipped, body) = await weighed.ShipAsync("12040", "below-ship");
+
+        Assert.True(shipped == HttpStatusCode.OK, body);
+    }
+
+    [SqlServerFact]
+    public async Task A_weighing_from_three_percent_over_the_order_line_is_refused_at_loading()
+    {
+        await using var run = await Run.StartAsync();
+        // 12 040 against an order line of 11 650 is 3.35% over it, while it is only 0.33% over the instruction.
+        await using var weighed = await WeighedLine.StartAsync(run, "SYN-WEIGH-BLOCK", orderCap: "11650", balance: 12_100m);
+
+        var (refused, text) = await weighed.LoadAsync("7040", "block");
 
         Assert.True(refused == HttpStatusCode.Conflict, text);
         Assert.Equal((5_000m, 0m, 0m), await weighed.LineAsync());
+    }
+
+    [SqlServerFact]
+    public async Task Two_loads_of_the_same_line_at_once_leave_exactly_one_of_them()
+    {
+        await using var run = await Run.StartAsync();
+        await using var weighed = await WeighedLine.StartAsync(run, "SYN-WEIGH-RACE", orderCap: "100000", balance: 12_100m);
+
+        var answers = await Task.WhenAll(weighed.LoadAsync("7040", "race-a"), weighed.LoadAsync("7040", "race-b"));
+
+        Assert.Single(answers, answer => answer.Item1 == HttpStatusCode.OK);
+        Assert.Single(answers, answer => answer.Item1 == HttpStatusCode.Conflict);
+        Assert.Equal((12_040m, 0m, 40m), await weighed.LineAsync());
+    }
+
+    private sealed class SwitchableOverDeliveryGate : ISalesOverDeliveryGatePortV1
+    {
+        public bool Held { get; set; }
+
+        public Task<SalesOverDeliveryGateReadV1> EvaluateAsync(SalesOverDeliveryGateRequestV1 request,
+            CancellationToken cancellationToken = default) => Task.FromResult(new SalesOverDeliveryGateReadV1(request.OrderId,
+                request.LineId, Held ? SalesOverDeliveryGateResultV1.Held : SalesOverDeliveryGateResultV1.Pass, Held ? 1 : null,
+                SalesOverDeliveryGateContractV1.Version));
     }
 
     [SqlServerFact]
@@ -100,7 +156,7 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
     private sealed class FixedWeighingTolerance : ILogisticsWeighingTolerancePortV1
     {
         public Task<LogisticsWeighingToleranceV1?> FindAsync(Guid companyId, DateOnly effectiveOn, CancellationToken cancellationToken = default) =>
-            Task.FromResult<LogisticsWeighingToleranceV1?>(new(1m, 2m));
+            Task.FromResult<LogisticsWeighingToleranceV1?>(new(1m, 2m, 3m));
     }
 
     /// <summary>A 12 000 kg instruction with 5 000 kg already loaded and 12 000 kg reserved for its order line.</summary>
@@ -112,7 +168,8 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
         private HostedShipmentFixture fixture = null!;
         private string version = null!;
 
-        public static async Task<WeighedLine> StartAsync(Run run, string code, string orderCap, decimal balance)
+        public static async Task<WeighedLine> StartAsync(Run run, string code, string orderCap, decimal balance,
+            ISalesOverDeliveryGatePortV1? overDelivery = null)
         {
             var fixture = await SeedHostedShipmentAsync(run, code, instructed: 12_000m, loaded: 5_000m, balance: balance, allocated: 12_000m);
             var actor = await run.GrantAsync(code + "-ACTOR", CompanyA, LogisticsPermissionManifestV1.LoadsRecord,
@@ -123,6 +180,11 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
                 services.AddSingleton<ISalesOrderLineReferencePortV1>(new HostedSalesLine(fixture, orderCap));
                 services.RemoveAll<ILogisticsWeighingTolerancePortV1>();
                 services.AddSingleton<ILogisticsWeighingTolerancePortV1>(new FixedWeighingTolerance());
+                if (overDelivery is not null)
+                {
+                    services.RemoveAll<ISalesOverDeliveryGatePortV1>();
+                    services.AddSingleton(overDelivery);
+                }
             });
             return new()
             {

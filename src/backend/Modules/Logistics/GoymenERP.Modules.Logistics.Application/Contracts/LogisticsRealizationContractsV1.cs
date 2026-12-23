@@ -133,7 +133,7 @@ public sealed record LogisticsShipmentAllocationV1(
     string? RemainingKg = null, int? RemainingPieces = null);
 
 /// <summary>SAT-D319: the Settings delivery tolerance as the weighing tolerance reads it; null means no tolerance.</summary>
-public sealed record LogisticsWeighingToleranceV1(decimal WarnPercent, decimal ApprovalPercent);
+public sealed record LogisticsWeighingToleranceV1(decimal WarnPercent, decimal ApprovalPercent, decimal BlockPercent);
 
 public interface ILogisticsWeighingTolerancePortV1
 {

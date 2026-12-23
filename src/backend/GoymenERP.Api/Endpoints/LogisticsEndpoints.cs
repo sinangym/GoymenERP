@@ -721,7 +721,7 @@ public sealed class SettingsLogisticsWeighingTolerancePortV1(ISettingsSalesPolic
             return policy is { IsActive: true } && policy.CompanyId == companyId && policy.EffectiveFrom <= effectiveOn
                 && (policy.EffectiveThrough is not { } through || through >= effectiveOn)
                 && policy.WarnPercent >= 0m && policy.WarnPercent <= policy.ApprovalPercent && policy.ApprovalPercent <= policy.BlockPercent
-                ? new(policy.WarnPercent, policy.ApprovalPercent)
+                ? new(policy.WarnPercent, policy.ApprovalPercent, policy.BlockPercent)
                 : null;
         }
         catch (Exception exception) when (exception is not OperationCanceledException)

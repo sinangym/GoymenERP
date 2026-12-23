@@ -770,9 +770,10 @@ public sealed partial class LogisticsStore(LogisticsDbContext dbContext, ICompan
         // F-020: loads recorded on an instruction that was cancelled afterwards no longer count against the order line.
         var loaded = await ActiveLinesOf(limit.OrderId, limit.OrderLineId, limit.UnitId)
             .SumAsync(row => (decimal?)row.Loaded, cancellationToken) ?? 0m;
-        // SAT-D319 (b): the order line's cumulative may also pass by less than the approval percent of a real weighing.
+        // SAT-D332: a weighed load may take the order line's cumulative above its maximum below the block percent; from the
+        // approval percent on, the Sales over-delivery gate asks for the approval before anything is shipped (SAT-D475).
         var over = loaded + limit.RequestedLoadQuantity - limit.MaximumAggregateQuantity;
-        if (over > 0m && !(limit.WeighingApprovalPercent is { } percent && over * 100m < percent * limit.MaximumAggregateQuantity))
+        if (over > 0m && !(limit.WeighingBlockPercent is { } percent && over * 100m < percent * limit.MaximumAggregateQuantity))
         {
             throw Refused(LogisticsStoreCodes.AggregateLimitExceeded,
                 "Sales satırının tüm yükleme talimatlarındaki yüklenen toplamı güncel owner-resolved maksimumu aşıyor.");
