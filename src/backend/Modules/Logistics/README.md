@@ -218,8 +218,8 @@ are not touched by it.
 
 ## Kantar farkı toleransı (SAT-D16, SAT-D319)
 
-Kilogram satırında yükleme, talimatı ve sipariş satırının birikimli miktarını Ayarlar teslim toleransının **onay eşiğinden az** (başlangıç %2) aşarsa plan üstü onayı istenmez; fazla miktar satırda `ToleratedWeighingExcess` olarak tutulur ve uyarı eşiğinden (%1) itibaren denetim kaydına uyarı yazılır (uyarı şimdilik yalnız talimat ölçüsüne bakar). Eşik ve üstü bugünkü onay yolundadır. Onaylı istisnası olan satırda, adet satırında ve fason teslimde tolerans yoktur. Sipariş birikimi aşımı onayla da geçilmez (bugünkü üst sınır davranışı). Sevkte Envanter, fazlayı yalnız aynı etiketin aynı konumdaki serbest kg'ından alır.
+Kilogram satırında yükleme, talimatı ve sipariş satırının birikimli miktarını Ayarlar teslim toleransının **onay eşiğinden az** (başlangıç %2) aşarsa plan üstü onayı istenmez; fazla miktar satırda `ToleratedWeighingExcess` olarak tutulur ve uyarı eşiğinden (%1) itibaren denetim kaydına uyarı yazılır (uyarı şimdilik yalnız talimat ölçüsüne bakar). Eşik ve üstü bugünkü onay yolundadır. Onaylı istisnası olan satırda, adet satırında ve fason teslimde tolerans yoktur. Sipariş birikimi aşımı onayla da geçilmez (bugünkü üst sınır davranışı). Sevkte Envanter, fazlayı aynı etiketin aynı konumdaki fiziksel kg'ı yetiyorsa geçirir; kg başka siparişe ayrılmış olsa da (SAT-D322/D342) serbest geçici eksi görünür, fiziksel stok eksiye düşmez, başka etiket ve blokeli kg sayılmaz.
 
-**SAT-D319 dilimi eksik:** serbest kg yetmezse sevk `inventory_definite_shipment_weighing_stock_short` ile durur ve hiçbir şey yazılmaz. Karardaki "kantar farkı" stok girişi (%0,5 altı kendiliğinden, %0,5 ve üstü Satış Müdürü onayı) henüz yazılmadı.
+**SAT-D319 dilimi eksik:** etiketin fiziksel kg'ı yetmezse sevk `inventory_definite_shipment_weighing_stock_short` ile durur ve hiçbir şey yazılmaz. Karardaki "kantar farkı" stok girişi (%0,5 altı kendiliğinden, %0,5 ve üstü Satış Müdürü onayı) henüz yazılmadı.
 
 Göç `AddToleratedWeighingExcess`: bir satırda tolere edilmiş fazla varken `Down` **THROW 52657** ile durur (forward fix).

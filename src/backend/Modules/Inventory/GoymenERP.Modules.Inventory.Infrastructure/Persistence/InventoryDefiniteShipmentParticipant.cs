@@ -195,7 +195,7 @@ public sealed class InventoryDefiniteShipmentParticipant : IInventoryDefiniteShi
                 && decimal.TryParse(weighed, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var allowed)
                 && short_ <= allowed)
             {
-                await RequireFreeForWeighingAsync(allocationRow, short_, cancellationToken);
+                await RequirePhysicalForWeighingAsync(allocationRow, quantity.Value, cancellationToken);
                 allocation.ConsumeWithWeighingExcess(expectedAllocationVersion, request.LabelId, quantity, Kilograms.Positive(short_), pieces);
             }
             else
@@ -368,10 +368,11 @@ public sealed class InventoryDefiniteShipmentParticipant : IInventoryDefiniteShi
 
     /// <summary>KLN-D119: the piece count joins the hash only when given, so every piece-less request keeps its stored hash.</summary>
     /// <summary>
-    /// Only unreserved kilograms of this label at this position, in this state: never another order's reservation, never
-    /// another label, and no stock is created.
+    /// SAT-D322/D325/D342: a real weighing passes when this label physically holds it at this position in this state, even if
+    /// part of it is reserved for another order (free stock is then shown negative for a while). Physical stock never goes
+    /// below zero, another label or a blocked state is never used, and no stock is created.
     /// </summary>
-    private async Task RequireFreeForWeighingAsync(AllocationRow row, decimal excess, CancellationToken cancellationToken)
+    private async Task RequirePhysicalForWeighingAsync(AllocationRow row, decimal weighed, CancellationToken cancellationToken)
     {
         var physical = await context.Balances.AsNoTracking()
             .Where(candidate => candidate.LabelId == row.LabelId && candidate.Block == row.Block
@@ -379,13 +380,7 @@ public sealed class InventoryDefiniteShipmentParticipant : IInventoryDefiniteShi
                 && candidate.CustodianKind == row.CustodianKind && candidate.CustodianId == row.CustodianId
                 && candidate.LocationId == row.LocationId)
             .SumAsync(candidate => candidate.QuantityKg, cancellationToken);
-        var reserved = await context.Allocations.AsNoTracking()
-            .Where(candidate => candidate.LabelId == row.LabelId && candidate.Block == row.Block
-                && candidate.OwnerKind == row.OwnerKind && candidate.OwnerId == row.OwnerId
-                && candidate.CustodianKind == row.CustodianKind && candidate.CustodianId == row.CustodianId
-                && candidate.LocationId == row.LocationId && candidate.Status == (int)StockAllocationStatus.Active)
-            .SumAsync(candidate => candidate.RemainingKg, cancellationToken);
-        if (excess > physical - reserved)
+        if (weighed > physical)
         {
             throw Refused(409, InventoryDefiniteShipmentCodesV1.WeighingStockShort);
         }
