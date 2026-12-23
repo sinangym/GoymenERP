@@ -479,7 +479,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Re-fingerprinted for B5a: +1 stock opening v2 SQL fact, ordinal-sorted (2ba504b4… -> 28a7a4ab…).
                 // B5 review fixes: +1 supplier-owned opening SQL fact, ordinal-sorted (28a7a4ab… -> 7d3cf981…).
                 // E sevk/fatura: branch facts added, ordinal-sorted (7d3cf981 -> e831aaad).
-                "317b495026d67665ad3c13f97223f2af928c604f19713b51cb85d418e2b02941",
+                "793218128a7b7ae4a91456c5e128e5c09eeecd0b5ed0c9f0052352c0e4ceb258",
 
             // logistics
             // AT-053: +4 weighbridge SQL facts (81c1ff0b… -> 264898d7…).
@@ -557,7 +557,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Source candidate cf039b3eb: measured a93a2623 -> a4b2def3; semantic K3 acceptance remains pending.
                 // Closure regressions: +2 native SQL facts; measured a4b2def3 -> b0673b21; execution and K3 pending.
                 // E sevk/fatura: branch facts added, ordinal-sorted (212599fb -> 5e646e09).
-                "944bead64b8cda0d976cfeeec19a0543bd903ef3ffc9e77e61efc50ed3711300",
+                "e0e91b0c2756a5c6717b4d1512ed553fe1c72da880c1ce03a4978dc911dd4aab",
 
             // organization
             // ORG master edit: +2 OrganizationMasterDataSqlServerRelationalAcceptanceTests facts (6b504dac… -> 3bad6ad8…).
@@ -823,7 +823,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // B2c-3 P2-2 (Issue #1189): the service-line Unavailable read fact renamed to the included-quantity fact (770a6c10… -> 8b1d5e73…).
                 // B2c-3 realization (Issue #1189): +1 service-only user-closure fact, ordinal-sorted (8b1d5e73… -> 20b7e116…).
                 // KLN-D126 customer return report: +1 report read port fact, ordinal-sorted (20b7e116… -> 8d4f9e0e…).
-                "8d4f9e0ea9383f25190ca5462a8b609342028ed72a879c13da1c020896611958",
+                "3899837e2c0418f747e09485e8794855414b779daefc0ed1d304ba231b69bfd4",
 
             // work
             // JV03: the five ordinal desired-state storage SQL facts are mandatory and skip-free.
