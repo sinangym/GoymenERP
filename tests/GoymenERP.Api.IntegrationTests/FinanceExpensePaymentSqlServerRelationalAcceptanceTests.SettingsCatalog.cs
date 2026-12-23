@@ -181,7 +181,7 @@ public sealed partial class FinanceExpensePaymentSqlServerRelationalAcceptanceTe
             auditScope = run.Factory.Services.CreateScope(); auditScope.ServiceProvider.GetRequiredService<ICompanyContext>().Set(companyId);
             var audit = auditScope.ServiceProvider.GetRequiredService<AuditEventCollector>(); Writer = auditScope.ServiceProvider.GetRequiredService<IAuditTransactionWriterV1>();
             Db = new(new DbContextOptionsBuilder<FinanceDbContext>().UseSqlServer(run.Factory.DatabaseConnectionString,
-                sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", FinanceDbContext.Schema)).AddInterceptors(new AuditSaveChangesInterceptor(audit, company)).Options, company);
+                sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", FinanceDbContext.Schema)).AddInterceptors(new AuditSaveChangesInterceptor(audit, company), LegacyExpensePaymentDraftsInterceptor.Instance).Options, company);
             settings = new(new DbContextOptionsBuilder<SettingsDbContext>().UseSqlServer(run.Factory.DatabaseConnectionString,
                 sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", SettingsDbContext.Schema)).Options, company);
             Reader = new(new SettingsReferenceListReaderV1(settings, company, user));

@@ -415,7 +415,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // E-35 #1414 review: +2 cash receipt SQL facts (late-fence rollback, dated cash balance guard), ordinal-sorted
                 // (2a6e595e -> 48f499e4); with the cash receipt facts re-measured on the tren-12 combined tree (c57a5091 -> 45c4b688).
                 // FNS-D214 review: +1 cash receipt SQL fact (day covered, latest balance short), ordinal-sorted (45c4b688 -> 919ab6da).
-                "919ab6da42e4e8e0ceeb129334876b968402c7ae55607985c2afb199cb9433f0",
+                // #1445 (R16 candidate A): +5 record-first expense payment SQL facts, ordinal-sorted (919ab6da -> 258c22c9).
+                "258c22c980294c07c931db21264031f62d148727f2c36d342a002956bc20cc28",
 
             // identity
             // SY-01/SY-02: +2 IdentityAccessViewSqlServerRelationalAcceptanceTests facts (b159330c… -> a521143a…).
@@ -1199,7 +1200,10 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
             // E-35: TreasuryKind checks on the five money tables, the cash receipt approval check and pending-approval index,
             // and the recorded cash receipt's approve/reject transition in the immutability guard (a564a6f5 -> 8dedab6b).
             // E-35 #1414 review: comment-only (the rejection's row holds the rejecter and reason) (ddbe0b6e -> f2c95a6f).
-            "f2c95a6fd92f3885711516e9618597cccc66fbbfce332e3349eb3aa93996f5b2",
+            // FNS-D208/D213 (#1445): the company-filtered, append-only ExpensePaymentRejections table (shape check, unique per
+            // payment, account index, Restrict foreign keys), the record-first branches of the expense payment shape check, the
+            // RecordApproval concurrency token and its immutability transitions; no filter bypass added (f2c95a6f -> defdb5c9).
+            "defdb5c95ff8ee70967634bda92f708949a9e9996b1b398f589d9cbe6ff0ae51",
             // ACC-3 (#298): company-scoped like Organization; every tenant row and AuditEvent
             // carries the CompanyId filter. A standard entry, not an exception.
             // Re-measured for ACC-V0a: the ADR-011 command log (Commands) is mapped here, company-scoped with the
@@ -1508,7 +1512,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Train-2 exact target-typed result sites, no explicit context construction; source fingerprint required; K3 pending.
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/CashTransferService.cs"] = ("FinanceDbContext", 2),
                 // Train-2 exact target-typed result sites, no explicit context construction; source fingerprint required; K3 pending.
-                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/ExpensePaymentService.cs"] = ("FinanceDbContext", 5),
+                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/ExpensePaymentService.cs"] = ("FinanceDbContext", 9),
                 // Train-2 exact target-typed result sites, no explicit context construction; source fingerprint required; K3 pending.
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceBankAccountService.cs"] = ("FinanceDbContext", 4),
                 // Train-2 exact target-typed result sites, no explicit context construction; source fingerprint required; K3 pending.
@@ -2655,7 +2659,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // tren-8 combined tree (FinanceModuleExtensions): re-fingerprinted on the train head (dd1a498e -> 0ee08b30).
                         // tren-9 combined tree (FinanceModuleExtensions, #1307/#1317/#1325/#1326/#1333): re-fingerprinted on the train head (0ee08b30 -> 7d2e45ae).
                         // E-35 Onaylarım: registers FinanceCashReceiptWorkInboxSourceV1; no database API added (5f03863d -> 566b7e2e).
-                        "566b7e2ebe072dbd87c3d7ea4f09306384a94b146318dc3ec090051d3efdcc48",
+                        // FNS-D208/D210/D213 (#1445): registers FinanceRecordedExpensePaymentWorkInboxSourceV1 and the expense payment
+                        // record approval service; no database API added (566b7e2e -> 8c810af3).
+                        "8c810af36dddf3e6d21e791c34cad44d5fec1c87e4cf78d708795539c8858b98",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["EnsureCreatedAsync"] = 1,
@@ -2766,7 +2772,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // Re-fingerprinted for tren-1 W7: owner transaction or response changes; existing API counts retained; K3 review pending.
                 // Source candidate cf039b3eb: measured ecc74c33 -> 241069ec; semantic K3 acceptance remains pending.
                         // FNS-D217: cash expense payment dated after the business day refused at draft save and record; no database API added (241069ec -> d390142e).
-                        "d390142e087203615fdf8e7b6a4336a312844626c2d315ac9643878759590247",
+                        // FNS-D208/D213/D215 (#1445): record-first approval and rejection; one company-filtered read of
+                        // ExpensePaymentRejections, SqlClient count unchanged; no database API added (d390142e -> 361fedc5).
+                        "361fedc53529bbe9dc54edaf7ed5a79f82ffbf90838e35cded862964ebd3a45b",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1
@@ -3023,7 +3031,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // Re-fingerprinted for tren-1 wave 3 (integration): the team slices combined; token counts checked by the guard (26545122… -> 557774c7…).
                 // Source candidate cf039b3eb: measured 557774c7 -> 4643316e; semantic K3 acceptance remains pending.
                         // tren-12 combined tree (AiAskService, #1388 AI-D78 egress gate wiring): re-fingerprinted with guard_fingerprint.py on the train head; the three .Find calls are unchanged in-memory catalog lookups (d2dc3e67 -> 29c9e674).
-                        "29c9e674cc86176764aaafa6ef2f2fbf1126eb009dff0b39c8017e1eaeee6c7e",
+                        // tren-13 (#1465 AI-D87, 507943f1: the planner's tool list is filtered by the user's company-wide permissions;
+                        // RevalidatePermissionScopeAsync only): the three .Find calls are unchanged AiToolCatalog dictionary lookups (29c9e674 -> b1612c8f).
+                        "b1612c8f09d03d930e5115fbe3665728b6956245867edf8892e64bb6700c671b",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             [".Find"] = 3 // All three are in-memory tool catalog lookups, never DbSet.Find.
@@ -7313,6 +7323,11 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // migration) while a rejection exists (forward fix). One SQL call, no data rewrite.
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261214230133_AddCashReceiptRejections.cs"] =
                     new("a95c40e0e61c95ff80f258e821ddbff1d8b21237fa3c14746bef605da56edf0b", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
+                // FNS-D208/D213/D215 (#1445): the record-first expense payment approval column and rejection record (pure DDL Up); the
+                // Down refuses (52596 / 52597, used by no other migration) while a rejection or a record-first payment exists
+                // (forward fix). One SQL call, no data rewrite. K3 review pending.
+                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261215110653_AddExpensePaymentRecordApproval.cs"] =
+                    new("234f732d4b2bbeda8279d52524afc806a10fab3c23b08c334fe8eabb794c5feb", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // #1326 (tren-9): nullable company-unique bank account code; the Down refuses (52577, used by no other migration) while
                 // a bank account carries a code (forward fix). Up is pure DDL; one SQL call, no data rewrite. K3 review pending.
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261212183211_AddBankAccountCode.cs"] =

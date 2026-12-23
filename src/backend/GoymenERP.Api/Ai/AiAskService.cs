@@ -150,9 +150,11 @@ public sealed partial class AiAskService(
         AiModelPlanV1 plan;
         try
         {
-            var available = catalog.Descriptors
-                .Where(descriptor => descriptor.DataClass <= limits.MaxDataClass
-                    && (recordContext is null || descriptor.ToolId == recordContext.ToolId && descriptor.Version == recordContext.ToolVersion))
+            // AI-D87: the planner sees only the tools this user may run; the call is still re-checked before it runs.
+            var available = (await GrantedDescriptorsAsync(catalog.Descriptors
+                    .Where(descriptor => descriptor.DataClass <= limits.MaxDataClass
+                        && (recordContext is null || descriptor.ToolId == recordContext.ToolId && descriptor.Version == recordContext.ToolVersion)),
+                    companyId, cancellationToken))
                 .Select(descriptor => new AiModelToolV1(descriptor.ToolId, descriptor.Version, descriptor.DataClass, descriptor.FieldAllowlist, descriptor.Description))
                 .ToArray();
             plan = await provider.PlanAsync(new AiModelRequestV1(question, available, hint), cancellationToken);
@@ -531,6 +533,36 @@ public sealed partial class AiAskService(
             && string.Equals(source.ToolVersion, descriptor.Version, StringComparison.Ordinal)
             && source.DataClass <= descriptor.DataClass
             && source.DataClass <= limits.MaxDataClass);
+
+    /// <summary>The descriptors whose every required permission this user holds company wide (AI-D87).</summary>
+    private async Task<IReadOnlyList<AiToolDescriptorV1>> GrantedDescriptorsAsync(
+        IEnumerable<AiToolDescriptorV1> descriptors, Guid companyId, CancellationToken cancellationToken)
+    {
+        var granted = new Dictionary<string, bool>(StringComparer.Ordinal);
+        var result = new List<AiToolDescriptorV1>();
+        foreach (var descriptor in descriptors)
+        {
+            var all = true;
+            foreach (var permission in descriptor.RequiredPermissions)
+            {
+                if (!granted.TryGetValue(permission, out var held))
+                {
+                    held = IsCompanyWideGrant(await authority.RevalidatePermissionScopeAsync(permission, companyId, cancellationToken));
+                    granted[permission] = held;
+                }
+
+                if (!held)
+                {
+                    all = false;
+                    break;
+                }
+            }
+
+            if (all) result.Add(descriptor);
+        }
+
+        return result;
+    }
 
     private static bool IsCompanyWideGrant(PermissionScope? scope) => scope is { IsGranted: true, IsCompanyWide: true };
 

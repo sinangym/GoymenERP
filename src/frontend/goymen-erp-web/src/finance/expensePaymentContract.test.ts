@@ -247,3 +247,39 @@ it('preserves the native calendar default while accepting an explicit caller-own
  expect(decodeExpensePaymentView(value,COMPANY,date=>date==='0001-01-01'||date==='0001-01-02').ok).toBe(true)
  expect(decodeExpensePaymentView({...value,unexpected:true},COMPANY,()=>true).ok).toBe(false)
 })
+
+// FNS-D208/D213/D215: the after-record state of a record-first payment.
+describe('expense payment record-first decoder', () => {
+  const none = { decidedBy: null, decidedAtUtc: null, rejectionReason: null, reversalOn: null }
+  const recorded = (recordApproval: Record<string, unknown>, patch: Record<string, unknown> = {}) => draft({
+    status: 'Recorded', recordedBy: 'recorder-b', recordedAtUtc: '2026-11-10T09:00:00+00:00', paymentConfirmed: true,
+    version: '2', recordApproval, ...patch,
+  })
+
+  it('accepts a record-first draft, a pending, an approved and a rejected payment', () => {
+    expect(decodeExpensePaymentView(draft({ recordApproval: { status: 'AwaitingRecord', ...none } }), COMPANY).ok).toBe(true)
+    expect(decodeExpensePaymentView(recorded({ status: 'Pending', ...none }), COMPANY).ok).toBe(true)
+    const approved = decodeExpensePaymentView(recorded(
+      { status: 'Approved', ...none, decidedBy: 'checker-c', decidedAtUtc: '2026-11-11T09:00:00+00:00' },
+      { approvedBy: 'checker-c', approvedAtUtc: '2026-11-11T09:00:00+00:00' }), COMPANY)
+    expect(approved.ok && approved.value.recordApproval?.status).toBe('Approved')
+    const rejected = decodeExpensePaymentView(recorded({ status: 'Rejected', decidedBy: 'checker-c',
+      decidedAtUtc: '2026-12-15T09:00:00+00:00', rejectionReason: 'SENTETIK', reversalOn: '2026-12-15' }), COMPANY)
+    expect(rejected.ok && rejected.value.recordApproval?.reversalOn).toBe('2026-12-15')
+  })
+
+  it('refuses a decision by the recorder, a rejection without its reversal day and a pending payment with an approver', () => {
+    expect(decodeExpensePaymentView(recorded(
+      { status: 'Approved', ...none, decidedBy: 'recorder-b', decidedAtUtc: '2026-11-11T09:00:00+00:00' },
+      { approvedBy: 'recorder-b', approvedAtUtc: '2026-11-11T09:00:00+00:00' }), COMPANY).ok).toBe(false)
+    expect(decodeExpensePaymentView(recorded({ status: 'Rejected', decidedBy: 'recorder-b',
+      decidedAtUtc: '2026-12-15T09:00:00+00:00', rejectionReason: 'SENTETIK', reversalOn: '2026-12-15' }), COMPANY).ok).toBe(false)
+    expect(decodeExpensePaymentView(recorded({ status: 'Rejected', decidedBy: 'checker-c',
+      decidedAtUtc: '2026-12-15T09:00:00+00:00', rejectionReason: 'SENTETIK', reversalOn: null }), COMPANY).ok).toBe(false)
+    expect(decodeExpensePaymentView(recorded({ status: 'Pending', ...none },
+      { approvedBy: 'checker-c', approvedAtUtc: '2026-11-11T09:00:00+00:00' }), COMPANY).ok).toBe(false)
+    expect(decodeExpensePaymentView(draft({ recordApproval: { status: 'Pending', ...none } }), COMPANY).ok).toBe(false)
+    expect(decodeExpensePaymentView(draft({ recordApproval: { status: 'AwaitingRecord', ...none, extra: 1 } }), COMPANY).ok)
+      .toBe(false)
+  })
+})

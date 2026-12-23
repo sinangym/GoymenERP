@@ -99,12 +99,14 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 new("\\b(?:catalog|decisionIndex|index|package|ReportingCatalogV1)(?<api>\\s*\\.\\s*Find)\\s*\\(", 1),
             ]),
             // AiToolCatalog / AiDecisionIndex / AiReleaseKnowledge / IAiApprovedEmailOwner / ReportingCatalogV1 native read, not DbSet.Find.
-            ["src/backend/GoymenERP.Api/Ai/Knowledge/DecisionLookupAiTool.cs"] = new("b931692a8dbf5c4a038d12a807371a691b43e5b3b5e983a4ab66b6225d231ff0",
+            // tren-13 (#1428 AI-D78, a172708e: cloud label and redaction policy @3): index.Find is the unchanged AiDecisionIndex dictionary read (b931692a -> 1752fe0a).
+            ["src/backend/GoymenERP.Api/Ai/Knowledge/DecisionLookupAiTool.cs"] = new("1752fe0a239f5974d0cad914436a12f65d48d7989369ee4831eb6e2e567c04af",
             [
                 new("\\b(?:catalog|decisionIndex|index|package|ReportingCatalogV1)(?<api>\\s*\\.\\s*Find)\\s*\\(", 1),
             ]),
             // AiToolCatalog / AiDecisionIndex / AiReleaseKnowledge / IAiApprovedEmailOwner / ReportingCatalogV1 native read, not DbSet.Find.
-            ["src/backend/GoymenERP.Api/Ai/Knowledge/ReleaseKnowledgeLookupAiTool.cs"] = new("f7dc2517306777de0e32abcc89843d44d6e4299ea4d84854e8682d296d3b0260",
+            // tren-13 (#1428 AI-D78, a172708e: cloud label and redaction policy @3): package.Find is the unchanged AiReleaseKnowledge dictionary read (f7dc2517 -> 24504b07).
+            ["src/backend/GoymenERP.Api/Ai/Knowledge/ReleaseKnowledgeLookupAiTool.cs"] = new("24504b07c7156e714ec43838423ca71e794266f5b0fb0410ed974e046874325b",
             [
                 new("\\b(?:catalog|decisionIndex|index|package|ReportingCatalogV1)(?<api>\\s*\\.\\s*Find)\\s*\\(", 1),
             ]),

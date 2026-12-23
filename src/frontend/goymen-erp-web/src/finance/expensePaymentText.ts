@@ -5,11 +5,11 @@ import { issueText as commonIssueText } from './financeText'
  * the item's identity, never this text.
  */
 
-import type { ExpensePaymentSourceKind, ExpensePaymentStatus } from './expensePaymentContract'
+import type { ExpensePaymentRecordApprovalStatus, ExpensePaymentSourceKind, ExpensePaymentStatus } from './expensePaymentContract'
 
 export const EXPENSE_PAYMENT_TEXT = {
   heading: 'Masraf Ödemeleri',
-  intro: 'Cariye bağlı olmayan ödemeler. Kayıt hazırlanır, ayrı bir kişi onaylar ve ödeme gerçekleştiğinde kesin kayda alınır.',
+  intro: 'Cariye bağlı olmayan ödemeler. Ödeme hazırlanır ve gerçekleştiğinde kesin kayda alınır; ardından kaydedenden farklı bir kişi Onaylarım\'da onaylar veya reddeder.',
   subject: 'masraf ödemeleri',
   listCaption: 'Masraf ödemeleri, en yeni önce',
   nextPageSubject: 'sonraki sayfa',
@@ -64,6 +64,15 @@ export const EXPENSE_PAYMENT_TEXT = {
   recordConfirm: 'Ödemenin bankadan veya kasadan çıktığını onaylıyorum.',
   recordNeedsConfirm: 'Kesin kayıt için ödemenin çıktığını onaylayın.',
   balanceNote: 'Kesin kayıtta hesabın güncel bakiyesi sunucuda denetlenir; bakiye yetmiyorsa veya okunamıyorsa kayıt reddedilir.',
+  // FNS-D208/D213/D215: the decision after the record.
+  recordFirstHint: 'Bu ödeme önce kesin kayda alınır; onay kayıttan sonra, kaydedenden farklı bir kişi tarafından verilir.',
+  recordApprovalPending: 'Ödeme kaydedildi ve onay bekliyor. Onay veya ret Onaylarım\'da, kaydeden, hazırlayan ve taslağı düzelten kişilerden farklı bir kişi tarafından verilir.',
+  recordApprovalHeading: 'Kayıt sonrası onay',
+  recordApprovalDecidedBy: 'Karar veren',
+  recordApprovalDecidedAt: 'Karar',
+  rejectionReason: 'Ret gerekçesi',
+  reversalOn: 'Ters kayıt tarihi',
+  rejectedNote: 'Ödeme reddedildi; aynı tutar ret günü tarihiyle ters kayıtla aynı hesaba geri alındı.',
   preparedBy: 'Hazırlayan',
   approvedBy: 'Onaylayan',
   recordedBy: 'Kaydeden',
@@ -103,6 +112,16 @@ export const STATUS_LABEL: Record<ExpensePaymentStatus, string> = {
   Recorded: 'Kesin kayıtlı',
 }
 
+/** FNS-D208: the status of a recorded record-first payment names where its after-record decision stands. */
+export const RECORD_APPROVAL_LABEL: Record<Exclude<ExpensePaymentRecordApprovalStatus, 'AwaitingRecord'>, string> = {
+  Pending: 'Kaydedildi, onay bekliyor',
+  Approved: 'Kaydedildi, onaylandı',
+  Rejected: 'Reddedildi, ters kayıtla geri alındı',
+}
+
+/** FNS-D225: a payment recorded before the record-first order counts as approved; no approver is invented for it. */
+export const PRE_RULE_RECORDED_LABEL = 'Kaydedildi (kural öncesi, onaylı sayılır)'
+
 /** FNS-D25: one item today. An unknown code is shown as unknown, never guessed. */
 const EXPENSE_ITEM_LABEL: Readonly<Record<string, string>> = { 'general-expense': 'Masraf' }
 
@@ -123,6 +142,13 @@ const ISSUE_MESSAGE: Readonly<Record<string, string>> = {
   expense_payment_treasury_account_passivation_pending:
     'Seçilen kasanın pasife alma talebi onay bekliyor; bu kasadan yeni ödeme kaydedilemez.',
   expense_payment_not_approved: 'Ödeme onaylanmadan kesin kayda alınamaz.',
+  expense_payment_not_draft: 'Yalnız taslak durumundaki ödeme kesin kayda alınabilir.',
+  expense_payment_records_first: 'Bu ödeme önce kesin kayda alınır; onay kayıttan sonra verilir.',
+  expense_payment_not_pending: 'Ödeme kayıt sonrası onay beklemiyor.',
+  finance_approver_is_recorder: 'Ödemeyi kaydeden kişi onay veya ret kararı veremez.',
+  expense_payment_rejection_not_business_day: 'Ret günü değişti; kaydı yenileyip yeniden deneyin.',
+  finance_reversal_before_payment: 'Ödeme tarihi henüz gelmediği için ters kayıt yapılamaz.',
+  cash_movement_future_dated: 'Kasa hareketi bugünden ileri bir tarihle kaydedilemez.',
   expense_payment_not_confirmed: 'Ödemenin çıktığını onaylamanız gerekir.',
   payment_not_found: 'Ödeme bulunamadı.',
   payment_not_draft: 'Yalnız taslak değiştirilebilir.',

@@ -98,7 +98,7 @@ public sealed partial class FinanceExpensePaymentSqlServerRelationalAcceptanceTe
             var collector=auditScope.ServiceProvider.GetRequiredService<AuditEventCollector>();Writer=auditScope.ServiceProvider.GetRequiredService<IAuditTransactionWriterV1>();
             var options=new DbContextOptionsBuilder<FinanceDbContext>().UseSqlServer(run.Factory.DatabaseConnectionString,
                 sql=>sql.MigrationsHistoryTable("__EFMigrationsHistory",FinanceDbContext.Schema));
-            options.AddInterceptors(new AuditSaveChangesInterceptor(collector,company));if(extra.Length>0)options.AddInterceptors(extra);
+            options.AddInterceptors(new AuditSaveChangesInterceptor(collector,company),LegacyExpensePaymentDraftsInterceptor.Instance);if(extra.Length>0)options.AddInterceptors(extra);
             Database=new(options.Options,company);
             var service=new ExpensePaymentService(Database,company,user,permissions,new SingleExpenseItemCatalog(),new SyntheticBalance(TreasuryBalanceOutcome.Sufficient),
                 new SyntheticSettings(CompanyA),new SyntheticOpenPeriod(),collector,new(FinanceMoneyOperations.ExpensePaymentV1),

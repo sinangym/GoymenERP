@@ -49,7 +49,21 @@ public static partial class AiClosedContentRecognizersV1
     [GeneratedRegex(@"(?:%\s?" + Number + @")|(?:" + Number + @"\s?%)", RegexOptions.CultureInvariant)]
     private static partial Regex Percent();
 
-    [GeneratedRegex(@"(?<![0-9])(?:[0-9]{1,2}[./\-][0-9]{1,2}[./\-][0-9]{2,4}|[0-9]{4}-[0-9]{2}-[0-9]{2})(?![0-9])|(?<![0-9])[0-9]{1,2}\s+(?:ocak|subat|mart|nisan|mayis|haziran|temmuz|agustos|eylul|ekim|kasim|aralik)(?:\s+[0-9]{2,4})?", RegexOptions.CultureInvariant)]
+    /// <summary>
+    /// A clock time written right after a date ("08.30", "14:45"): hour 00–23, minutes 00–59, not glued to more digits or
+    /// separators, and not followed by a currency or unit word (then it is an amount or a quantity, not a time).
+    /// </summary>
+    private const string ClockAfterDate =
+        @"(?<![0-9])(?:[01]?[0-9]|2[0-3])[.:][0-5][0-9](?![0-9]|[.,:][0-9])(?!\s*(?:" + Currency + "|(?:" + UnitWords + @")(?![\p{L}])))";
+
+    /// <summary>
+    /// A calendar date, with the clock time or time range that belongs to it ("15.01.2027 08.30 14.45"): with the date
+    /// closed the times of that day go with it, so a time left beside a masked date never reads as part of a number.
+    /// The year after a month name is taken only when no clock follows it, so "28 şubat 08.30" is a date and a time, and
+    /// only as two digits or 19xx/20xx not followed by a currency or unit word, so a count or an amount after a month
+    /// name stays outside the date ("5 Mart 1250 adet", "1 Ocak 2000 TL").
+    /// </summary>
+    [GeneratedRegex(@"(?:(?<![0-9])(?:[0-9]{1,2}[./\-][0-9]{1,2}[./\-][0-9]{2,4}|[0-9]{4}-[0-9]{2}-[0-9]{2})(?![0-9])|(?<![0-9])[0-9]{1,2}\s+(?:ocak|subat|mart|nisan|mayis|haziran|temmuz|agustos|eylul|ekim|kasim|aralik)(?:\s+(?:19|20)?[0-9]{2}(?![0-9]|[.:][0-9])(?!\s*(?:" + Currency + "|(?:" + UnitWords + @")(?![\p{L}]))))?)(?:[ \t\u00A0]+" + ClockAfterDate + @"(?:(?:[ \t\u00A0]*[-\u2013][ \t\u00A0]*|[ \t\u00A0]+)" + ClockAfterDate + ")?)?", RegexOptions.CultureInvariant)]
     private static partial Regex DateValue();
 
     [GeneratedRegex(@"(?<![\p{L}])(?:" + UnitWords + @")(?![\p{L}])", RegexOptions.CultureInvariant)]

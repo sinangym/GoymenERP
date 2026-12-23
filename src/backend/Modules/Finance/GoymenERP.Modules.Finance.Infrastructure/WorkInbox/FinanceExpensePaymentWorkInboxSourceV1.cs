@@ -47,7 +47,8 @@ internal sealed partial class FinanceExpensePaymentWorkInboxSourceV1(
         Guid companyId, int maxCount, CancellationToken cancellationToken)
     {
         var rows = await dbContext.ExpensePayments.AsNoTracking()
-            .Where(row => row.CompanyId == companyId && row.Status == ExpensePaymentStatuses.Draft)
+            // FNS-D208: only a draft prepared before the record-first order waits for this pre-record approval.
+            .Where(row => row.CompanyId == companyId && row.Status == ExpensePaymentStatuses.Draft && row.RecordApproval == null)
             .OrderBy(row => row.PreparedAtUtc).ThenBy(row => row.Id)
             .Take(maxCount + 1)
             .ToListAsync(cancellationToken);
