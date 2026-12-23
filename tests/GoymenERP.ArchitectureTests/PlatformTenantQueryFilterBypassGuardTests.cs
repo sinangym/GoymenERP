@@ -503,7 +503,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Closure regressions: +2 native SQL facts; measured 9e24b41f -> d0fe3eb8; execution and K3 pending.
                 // E sevk/fatura: branch facts added, ordinal-sorted (e30a9bc0 -> a356c545).
                 // AG-081: +3 cancellation race/refusal facts (a356c545… -> 01b3dc2e…)
-                "414a1f1891f87d13e9bfbf461fa0ad07ac2f69e2d9e590c2c871306f2b145a76",
+                "1c751821030b6e5024336c98f4fceece84790082ebd5e21e63aa85686c2a2900",
 
             // manufacturing
             // MFG close: owner-added closure/tolerance SQL facts extend the exact Manufacturing discovery inventory.
@@ -1698,7 +1698,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["System.Data.Common"] = 1, ["DbConnection"] = 1 }),
                 // E sevk/fatura: DbException is only a catch filter (a database failure keeps the runner's answer). No access. K3 review pending.
                 ["src/backend/Modules/Logistics/GoymenERP.Modules.Logistics.Application/LogisticsInstructionService.Realization.cs"] =
-                    new("b35c931aaf4d2743286ec8d1b88f44ffe11af28d9aaabb4090f79a0e23306199",
+                    new("e88d9b4cedba7c0a77115d35dc6fdd58278f41ada403944332d9e2c56a7fd107",
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["System.Data.Common"] = 1 }),
                 // E sevk/fatura: the shipment payment participant's port signature only. K3 review pending.
                 ["src/backend/Modules/Sales/GoymenERP.Modules.Sales.Application/Contracts/SalesShipmentPaymentGateContractsV1.cs"] =
@@ -1829,7 +1829,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
                 ["src/backend/Modules/Manufacturing/GoymenERP.Modules.Manufacturing.Infrastructure/WorkInbox/ManufacturingPlanWorkInboxSourceV1.cs"] = new("03d15e55651319ef3613e426bd476a0f85e33252b267dd858068e8c7c079b823", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
-                ["src/backend/Modules/Logistics/GoymenERP.Modules.Logistics.Infrastructure/WorkInbox/LogisticsWeighingDifferenceWorkInboxSourceV1.cs"] = new("93f2cc0927e537d60e2722812c57f27bbf6b759488132385ed5a17dee653250f", new Dictionary<string, int>(StringComparer.Ordinal)),
+                ["src/backend/Modules/Logistics/GoymenERP.Modules.Logistics.Infrastructure/WorkInbox/LogisticsWeighingDifferenceWorkInboxSourceV1.cs"] = new("a23b1f3fbb91bc7421260bfbae45d2cdf613148799cd4ab2c0c31704989a3dce", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
                 ["src/backend/Modules/Logistics/GoymenERP.Modules.Logistics.Infrastructure/WorkInbox/LogisticsPlanExcessWorkInboxSourceV1.cs"] = new("70c6245744629e67c6f164e8bf4d44a678063e3358afe0bf16ff1f7340dcdd73", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
