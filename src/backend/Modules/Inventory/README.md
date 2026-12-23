@@ -957,6 +957,17 @@ STK-S3 source checkpoint: EF-generated `20261117140912_AddInventorySubcontractDe
 
 Down first refuses with **THROW 51926** while either proof table contains rows. Database UPDATE/DELETE guards use **51927** (application) and **51928** (receipt effect); the immutable child FK also prevents parent deletion. Two Up trigger SQL operations and one Down guard require K3 review; no guard allowlist has been broadened. Exact unabsorbed position differences are persisted once in `inventory.purchase-invoice-cost-difference.proposed.v1`; they are not rounded into or treated as a posted journal. Accounting source proposal, first recognition decisions, central composition/pins and real SQL acceptance remain separate work. Runtime/SQL **NOT_RUN**.
 
+**Cancelling a finalized invoice (YOL-D153, the part that needs no open decision).** Purchasing calls
+`IInventoryPurchaseInvoiceCancellationParticipantV1` in its own open Serializable transaction, before the cancellation is final. The
+invoice's cost leaves the average again only when its whole difference is still in the stock and nothing left the location since;
+the value removed is the one really recorded, so an untouched average returns exactly. Later receipts and other invoices keep
+their own value. Every other case is refused (409) before anything is written: `…_cost_not_applied` (the event is not processed
+yet), `…_first_cost` (also goods without an order), `…_goods_left` (issue, transfer, count, scrap, production, return),
+`…_difference_not_in_stock`, `…_stock_cost_changed`. The recorded times name an exit; the average's own version chain proves it
+without a clock. A cancelled invoice's receipt shares stay recorded but are no longer counted, so a corrected invoice (new invoice
+and admission id) can take the same goods. Which cost the remaining goods keep after a sale, or goods without any other cost, is
+**open** (K05). Migration `AddPurchaseInvoiceCostReversals`; `Down` refuses with 52715 while one reversal exists.
+
 ### AK-1 / AK-2 — piece count on the label (KLN-D119)
 
 - AK-1: `IInventoryKilogramsPerUnitSourceV1` now receives the policy date; the host registers

@@ -4169,6 +4169,59 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("GoymenERP.Modules.Inventory.Infrastructure.Persistence.PurchaseInvoiceCostReversalRow", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("SourceEventId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CancellationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("CancelledBy")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<DateOnly>("CancelledOn")
+                        .HasColumnType("date");
+
+                    b.Property<string>("CorrelationId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTimeOffset>("RecordedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("RequestSha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("ResultJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("CompanyId", "SourceEventId");
+
+                    b.HasIndex("CompanyId", "CancellationId")
+                        .IsUnique();
+
+                    b.ToTable("PurchaseInvoiceCostReversals", "inventory", t =>
+                        {
+                            t.HasCheckConstraint("CK_PurchaseInvoiceCostReversals_Values", "[CancellationId] <> '00000000-0000-0000-0000-000000000000' AND LEN([RequestSha256]) = 64 AND ISJSON([ResultJson], OBJECT) = 1 AND LEN([Reason]) > 0 AND LEN([CancelledBy]) > 0 AND DATEPART(TZOFFSET,[RecordedAtUtc]) = 0");
+                        });
+                });
+
             modelBuilder.Entity("GoymenERP.Modules.Inventory.Infrastructure.Persistence.PurchaseInvoiceReceiptCostEffectRow", b =>
                 {
                     b.Property<Guid>("CompanyId")
@@ -5944,6 +5997,15 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
                     b.HasOne("GoymenERP.Modules.Inventory.Infrastructure.Persistence.OrganizationCompanyReference", null)
                         .WithMany()
                         .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Inventory.Infrastructure.Persistence.PurchaseInvoiceCostReversalRow", b =>
+                {
+                    b.HasOne("GoymenERP.Modules.Inventory.Infrastructure.Persistence.PurchaseInvoiceCostApplicationRow", null)
+                        .WithOne()
+                        .HasForeignKey("GoymenERP.Modules.Inventory.Infrastructure.Persistence.PurchaseInvoiceCostReversalRow", "CompanyId", "SourceEventId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

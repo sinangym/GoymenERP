@@ -19,6 +19,11 @@ public sealed partial class InventoryDbContext
     internal DbSet<PurchaseInvoiceCostApplicationRow> PurchaseInvoiceCostApplications => Set<PurchaseInvoiceCostApplicationRow>();
     internal DbSet<PurchaseInvoiceReceiptCostEffectRow> PurchaseInvoiceReceiptCostEffects => Set<PurchaseInvoiceReceiptCostEffectRow>();
 
+    internal DbSet<PurchaseInvoiceCostReversalRow> PurchaseInvoiceCostReversals => Set<PurchaseInvoiceCostReversalRow>();
+    internal const string PurchaseInvoiceCostReversalCheck = "[CancellationId] <> '00000000-0000-0000-0000-000000000000' "
+        + "AND LEN([RequestSha256]) = 64 AND ISJSON([ResultJson], OBJECT) = 1 AND LEN([Reason]) > 0 AND LEN([CancelledBy]) > 0 "
+        + "AND DATEPART(TZOFFSET,[RecordedAtUtc]) = 0";
+
     private void ConfigurePurchaseInvoiceCosts(ModelBuilder modelBuilder)
     {
         var source = modelBuilder.Entity<PurchaseInvoiceCostApplicationRow>();
@@ -52,6 +57,22 @@ public sealed partial class InventoryDbContext
         effect.Property(row => row.ResultJson).HasColumnType("nvarchar(max)").IsRequired();
         effect.HasOne<PurchaseInvoiceCostApplicationRow>().WithMany().HasForeignKey(row => new { row.CompanyId, row.SourceEventId }).OnDelete(DeleteBehavior.Restrict);
         effect.HasOne<MovementLineRow>().WithMany().HasForeignKey(row => new { row.CompanyId, row.MovementId, LineNumber = row.MovementLineNumber }).OnDelete(DeleteBehavior.Restrict);
-        effect.HasQueryFilter(row => row.CompanyId == companyContext.CompanyId);
+        // YOL-D153: a cancelled invoice's shares stay recorded but no reader counts them, so its corrected invoice can take them.
+        effect.HasQueryFilter(row => row.CompanyId == companyContext.CompanyId && !PurchaseInvoiceCostReversals.Any(reversal =>
+            reversal.CompanyId == row.CompanyId && reversal.SourceEventId == row.SourceEventId));
+
+        var reversal = modelBuilder.Entity<PurchaseInvoiceCostReversalRow>();
+        reversal.ToTable("PurchaseInvoiceCostReversals", Schema,
+            table => table.HasCheckConstraint("CK_PurchaseInvoiceCostReversals_Values", PurchaseInvoiceCostReversalCheck));
+        reversal.HasKey(row => new { row.CompanyId, row.SourceEventId });
+        reversal.HasIndex(row => new { row.CompanyId, row.CancellationId }).IsUnique();
+        reversal.Property(row => row.RequestSha256).HasMaxLength(64).IsUnicode(false);
+        reversal.Property(row => row.ResultJson).HasColumnType("nvarchar(max)");
+        reversal.Property(row => row.Reason).HasMaxLength(1000);
+        reversal.Property(row => row.CancelledBy).HasMaxLength(128);
+        reversal.Property(row => row.CorrelationId).HasMaxLength(128);
+        reversal.HasOne<PurchaseInvoiceCostApplicationRow>().WithOne()
+            .HasForeignKey<PurchaseInvoiceCostReversalRow>(row => new { row.CompanyId, row.SourceEventId }).OnDelete(DeleteBehavior.Restrict);
+        reversal.HasQueryFilter(row => row.CompanyId == companyContext.CompanyId);
     }
 }
