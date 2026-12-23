@@ -11,6 +11,7 @@
 import { describe, expect, it } from 'vitest'
 import { matchPath } from 'react-router'
 import { LOGISTICS_CAPABILITY, LOGISTICS_NAV_LABEL, LOGISTICS_ROUTE, LOGISTICS_SCREEN_ID, instructionDetailRoute } from './capabilities'
+import { DISPATCH_KG_CAPABILITY } from './dispatchKilogramsContract'
 
 const nodeProcess = (globalThis as unknown as {
   readonly process: { readonly cwd: () => string; readonly getBuiltinModule: (name: string) => unknown }
@@ -59,9 +60,9 @@ describe('Logistics lane ↔ backend shell provider', () => {
 
   it('preserves accepted route availability and stages the two new plan-excess purposes', () => {
     // The declaration form ends with `)`; the provider's doc comment mentions the same words inside `<c>…</c>`.
-    expect(constant('OwnerContractVersion')).toBe('1.17')
+    expect(constant('OwnerContractVersion')).toBe('1.18')
     // Published native screens/child controls and paired Work purposes; the two legacy plan-excess purposes remain staged.
-    expect((providerText.match(/ImplementationAvailable: true[),]/g) ?? []).length).toBe(17)
+    expect((providerText.match(/ImplementationAvailable: true[),]/g) ?? []).length).toBe(18)
     expect((providerText.match(/ImplementationAvailable: false/g) ?? []).length).toBe(2)
   })
 
@@ -87,7 +88,7 @@ describe('Logistics lane ↔ backend shell provider', () => {
   it('pins the shipment and delivery child controls to detail with separate authorities', () => {
     expect(constant('ShipmentCapabilityId')).toBe('logistics.shipments.record')
     expect(constant('DeliveryCapabilityId')).toBe('logistics.deliveries.record')
-    expect((providerText.match(/ParentCapabilityId: DetailCapabilityId/g) ?? []).length).toBe(8)
+    expect((providerText.match(/ParentCapabilityId: DetailCapabilityId/g) ?? []).length).toBe(9)
 
     const shipment = declaration('ShipmentCapabilityId')
     expect(shipment).toContain('DetailCapabilityId, DetailRoutePath, DetailScreenId')
@@ -193,4 +194,17 @@ it('pairs the native return weighing control with existing weighing authority an
   expect(weighing).not.toContain('InventoryPhysicalAllocationWrite')
   expect(weighing).toContain('ImplementationAvailable: true')
   expect(weighing).toContain('ParentCapabilityId: DetailCapabilityId')
+})
+
+it('declares the dispatch note weighing-difference read as a detail control under its existing read name only', () => {
+  expect(constant('WeighingDifferenceReadCapabilityId')).toBe(DISPATCH_KG_CAPABILITY.read)
+  const read = declaration('WeighingDifferenceReadCapabilityId')
+  expect(read).toContain('DetailCapabilityId, DetailRoutePath, DetailScreenId')
+  expect(read).toContain('ShellCapabilityScopeRequirement.CompanyWide')
+  for (const permission of ['InstructionsRead', 'WeighingDifferencesRead'])
+    expect(read).toContain(`LogisticsPermissionManifestV1.${permission}`)
+  for (const permission of ['WeighingDifferencesRecord', 'WeighingDifferencesApprove'])
+    expect(read).not.toContain(`LogisticsPermissionManifestV1.${permission}`)
+  expect(read).toContain('ImplementationAvailable: true')
+  expect(read).toContain('ParentCapabilityId: DetailCapabilityId')
 })

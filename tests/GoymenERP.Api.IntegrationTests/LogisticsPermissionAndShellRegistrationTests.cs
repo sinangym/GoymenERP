@@ -114,7 +114,8 @@ public sealed class LogisticsPermissionAndShellRegistrationTests
             .ToArray();
         // The list, the new-instruction workspace and the detail are published; each still requires its owner permission.
         // AT-025: plus the operations work list's two separate sections (L-01 sales, L-09 purchase), each behind its own name.
-        Assert.Equal(27, logistics.Length);
+        // 1.18: plus the dispatch note weighing-difference read control under the detail.
+        Assert.Equal(28, logistics.Length);
         string[] published =
         [
             "logistics.customer-return.work-decision",
@@ -134,10 +135,15 @@ public sealed class LogisticsPermissionAndShellRegistrationTests
             "logistics.shipments.record",
             "logistics.transfer-departures.record",
             "logistics.weighing-difference.work-decision",
+            "logistics.weighing-differences.read",
         ];
         Assert.Equal(published, logistics.Where(item => item.Declaration.ImplementationAvailable)
             .Select(item => item.Declaration.CapabilityId).Order(StringComparer.Ordinal).ToArray());
-        Assert.Equal(8, logistics.Count(item => item.Declaration.ParentCapabilityId == LogisticsShellCapabilityProvider.DetailCapabilityId));
+        Assert.Equal(9, logistics.Count(item => item.Declaration.ParentCapabilityId == LogisticsShellCapabilityProvider.DetailCapabilityId));
+        Assert.Equal(
+            [LogisticsPermissionManifestV1.InstructionsRead, LogisticsPermissionManifestV1.WeighingDifferencesRead],
+            logistics.Single(item => item.Declaration.CapabilityId == LogisticsShellCapabilityProvider.WeighingDifferenceReadCapabilityId)
+                .Declaration.RequiredPermissions);
 
         var declarations = logistics.ToDictionary(item => item.Declaration.CapabilityId, item => item.Declaration,
             StringComparer.Ordinal);

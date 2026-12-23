@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import type { ShellState } from '../shell/shellState'
+import { hasCapability, type ShellState } from '../shell/shellState'
 import { classifyOutcome, type ViewOutcome } from '../shell/uiState'
 import { StateBlock } from '../shell/StateBlock'
 import { useAuthBoundary } from '../shell/useAuthBoundary'
@@ -11,7 +11,7 @@ import { OWNER_KIND } from '../documents/contract'
 import { DISPATCH_NOTE_STATUS, type DispatchNote } from './contract'
 import { attemptBinding, applyOutcome, beginSend, decideSubmit, generateAttemptKey, generateClientId, isOutcomeStillUnknown, liveSnapshot, type AttemptSnapshot, type AttemptState } from './instructionAttempt'
 import { kgApprovePath, kgRecordPath, readDispatchKilograms, sendDispatchKilograms } from './dispatchKilogramsApi'
-import { KG_GUID, KG_TEXT, type DispatchKilograms, type KgCommand, type KgDocument, type KgResponse, type RecordKilograms } from './dispatchKilogramsContract'
+import { DISPATCH_KG_CAPABILITY, KG_GUID, KG_TEXT, type DispatchKilograms, type KgCommand, type KgDocument, type KgResponse, type RecordKilograms } from './dispatchKilogramsContract'
 import { recallKgAttempt, rememberKgAttempt } from './pendingDispatchKilograms'
 import { DISPATCH_KG_TEXT as T } from './dispatchKilogramsText'
 import styles from './LogisticsPages.module.css'
@@ -27,16 +27,18 @@ function readMessage<TData>(result: ViewOutcome<TData>): string | null {
   }
 }
 /**
- * The weighing-difference read publishes no shell capability, so the panel learns it is forbidden only from a 403. Reporting
- * that 403 refreshes the shell's authority, which remounts the panel (its key carries the request fence): re-reading on every
- * mount would loop 403 → refresh → remount. A forbidden read is therefore remembered per session, user, company, note and the
- * server's capability generation: a remount under the same authority does not read again; a changed authority (a new generation,
- * e.g. after a grant) reads once more. While the shell is re-reading the authority (no generation) nothing is read.
+ * The weighing-difference read is a detail control (Logistics 1.18, `logistics.weighing-differences.read`): without the
+ * capability the panel issues NO read and renders nothing. Before 1.18 the read had no capability, so an actor without the
+ * grant got a 403 here; reporting it re-fenced the shell, which strips the capabilities and re-reads them only on the next
+ * route entry, so the whole instruction page stayed "not found" (l04 L04-09/L04-10). A 403 under the capability is now a real
+ * revocation and is reported. A forbidden read is still remembered per session, user, company, note and capability
+ * generation, so a remount under the same authority does not read again; a new generation reads once more.
  */
 const forbiddenReads = new Set<string>()
 export function resetForbiddenDispatchKilogramReadsForTests(): void { forbiddenReads.clear() }
 
 export function DispatchKilogramsPanel(props: { readonly shell: ShellState; readonly note: DispatchNote; readonly companyId: string }) {
+  if (!hasCapability(props.shell, DISPATCH_KG_CAPABILITY.read)) return null
   const binding = attemptBinding(props.shell, `dispatch-kilograms:${props.note.dispatchNoteId}`)
   if (binding === null) return null
   return <KilogramPanel key={`${binding}|${props.shell.requestFenceGeneration}|${props.shell.routeEntryGeneration}`} {...props} binding={binding} />
