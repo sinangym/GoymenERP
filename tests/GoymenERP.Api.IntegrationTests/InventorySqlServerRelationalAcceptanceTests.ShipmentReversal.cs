@@ -55,7 +55,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         var shipment = await SeedShipmentCostReadAsync(run);
         var labelId = shipment.Request.LabelId;
         var request = new InventoryDefiniteShipmentReversalRequestV1(CompanyA, shipment.Request.ShipmentId, Guid.NewGuid(),
-            Guid.NewGuid(), At.AddHours(3));
+            Guid.NewGuid(), At.AddHours(3), GoodsBackOn, GoodsBackReference);
         var metadata = Metadata(run);
         Task<int> MovementsAsync() => run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.Movements WHERE Id = @id",
             ("@id", request.MovementId));
