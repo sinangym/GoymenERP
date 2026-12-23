@@ -62,7 +62,7 @@ public sealed class ErpUnhandledExceptionHandler(
     /// <summary>1205 anywhere in the chain: SQL Server has already rolled the transaction back.</summary>
     internal static bool IsDeadlockVictim(Exception? exception)
     {
-        for (var current = exception; current is not null; current = current.InnerException)
+        for (Exception? current = exception; current is not null; current = current.InnerException)
         {
             if (current is SqlException { Number: 1205 })
             {

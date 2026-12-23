@@ -133,7 +133,7 @@ public sealed partial class InventoryStore
     /// <summary>SQL Server ended a lock cycle by rolling this transaction back (1205), whichever read or write carried it.</summary>
     internal static bool IsDeadlockVictim(Exception? exception)
     {
-        for (var current = exception; current is not null; current = current.InnerException)
+        for (Exception? current = exception; current is not null; current = current.InnerException)
             if (current is SqlException { Number: 1205 }) return true;
         return false;
     }
