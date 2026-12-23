@@ -114,6 +114,16 @@ public enum StockMovementKind
     /// <see cref="Receipt"/> stays as the history; this is the new, linked movement that corrects it.
     /// </summary>
     CustomerGoodsReceiptReversal = 18,
+
+    /// <summary>
+    /// SAT-D322: the weighing difference (kantar farkı) of a definite shipment that weighed more than its label's live stock.
+    /// Exactly one In line on the label's own Free position, recorded with the shipment's <see cref="Issue"/> in one transaction;
+    /// it adds kilograms only, never a piece.
+    /// </summary>
+    WeighingDifferenceEntry = 19,
+
+    /// <summary>The cancelled shipment's weighing difference leaves again: exactly one Out line of the entry's kilograms.</summary>
+    WeighingDifferenceEntryReversal = 20,
 }
 
 public enum StockDirection
@@ -138,6 +148,12 @@ public static class StockMovementSourceKinds
 {
     /// <summary>The Issue of a definite shipment line (KLN-D119 / SAT-D320 (3)).</summary>
     public const string DefiniteShipment = "logistics.definite-shipment";
+
+    /// <summary>The weighing difference of a definite shipment line; the source is that shipment line.</summary>
+    public const string WeighingDifference = "inventory.weighing-difference";
+
+    /// <summary>The reversal of one weighing difference; the source is the entry movement.</summary>
+    public const string WeighingDifferenceReversal = "inventory.weighing-difference-reversal";
 }
 
 /// <summary>
@@ -372,6 +388,16 @@ public sealed class StockMovement
                 if (lines.Length != 1 || lines[0].Direction != StockDirection.In)
                 {
                     throw Invalid("Sevk iptali ters hareketi tek satırdır: sevkin çıktığı pozisyona giriş.");
+                }
+
+                break;
+            case StockMovementKind.WeighingDifferenceEntry:
+            case StockMovementKind.WeighingDifferenceEntryReversal:
+                var expected = Kind == StockMovementKind.WeighingDifferenceEntry ? StockDirection.In : StockDirection.Out;
+                if (lines.Length != 1 || lines[0].Direction != expected || lines[0].Position.Block != BlockState.Free
+                    || lines[0].Pieces is { Value: not 0 })
+                {
+                    throw Invalid("Kantar farkı tek satırdır: serbest pozisyona adetsiz giriş, geri alınırken çıkış.");
                 }
 
                 break;

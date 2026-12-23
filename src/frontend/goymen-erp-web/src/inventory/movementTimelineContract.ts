@@ -15,6 +15,8 @@ export const MOVEMENT_KINDS = [
   'DefiniteShipmentReversal',
   // StockMovementKind 18 (AG-042): the undo of a customer goods receipt line.
   'CustomerGoodsReceiptReversal',
+  // StockMovementKind 19–20 (SAT-D322): the weighing difference of a definite shipment and its reversal.
+  'WeighingDifferenceEntry', 'WeighingDifferenceEntryReversal',
 ] as const
 
 /**
@@ -46,7 +48,10 @@ export function movementLinesFitKind(kind: InventoryMovementKind, lines: readonl
         && lines[index + 1].direction === 'Out' && samePosition(item, lines[index + 1]) && item.quantityKg === lines[index + 1].quantityKg))
     case 'ManufacturingOutputReversal':
     case 'CustomerGoodsReceiptReversal':
+    case 'WeighingDifferenceEntryReversal':
       return lines.length === 1 && lines[0].direction === 'Out' && lines[0].block === 'Free'
+    case 'WeighingDifferenceEntry':
+      return lines.length === 1 && lines[0].direction === 'In' && lines[0].block === 'Free'
     case 'CountAdjustment':
       return lines.length === 1
     case 'Block':

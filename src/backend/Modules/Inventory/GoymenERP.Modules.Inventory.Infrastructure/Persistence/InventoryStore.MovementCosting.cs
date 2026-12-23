@@ -26,6 +26,13 @@ public sealed partial class InventoryStore
     // AK-8b (K3-B2): the invoiced/pending attribution of a foreign-label exit is retained with its movement's cost evidence.
     internal void UseSupplierReturnLineageSelection(Guid movementId, InventorySupplierReturnLineageSelectionProofV1 proof) => supplierReturnLineageSelections.Add(movementId, proof);
 
+    private readonly Dictionary<Guid, (Guid EntryMovementId, decimal Kg)> weighingEntries = [];
+    internal const string WeighingAverageUnreadable = "weighing_difference_average_unreadable";
+
+    /// <summary>SAT-D322: this shipment movement (or its reversal) carries the kilograms of a weighing-difference entry.</summary>
+    internal void UseWeighingEntry(Guid shipmentMovementId, Guid entryMovementId, decimal kg) =>
+        weighingEntries.Add(shipmentMovementId, (entryMovementId, kg));
+
     /// <summary>
     /// Called after physical-domain validation, before changing the tracked balances. Stamp and cost-pool updates are part
     /// of the same Inventory save. Missing valuations never discard a physical event. A partial priced pool is private:
@@ -65,12 +72,20 @@ public sealed partial class InventoryStore
                 var poolKey = (position.LocationId, position.ProductId, currency);
                 if (!pools.TryGetValue(poolKey, out var pool))
                     pool = await ReadCostPoolAsync(dbContext, companyContext, position.LocationId, position.ProductId, currency, token);
+                // A weighing difference without a value never joined the priced pool; its own shipment takes it out the same way.
+                var valuelessKg = await ValuelessWeighingKgAsync(movement.Id, currency, token);
+                if (valuelessKg > 0m && line.Direction == StockDirection.Out)
+                    pool = pool with
+                    {
+                        PhysicalKg = pool.PhysicalKg - valuelessKg,
+                        CostedKg = pool.CostedKg.Subtract(pool.PricedQuantity(position.LabelId, valuelessKg)),
+                    };
                 ExactAverageCostPool? afterPosition = pool.ExactPosition;
                 var afterVersion = pool.Version;
                 var costedDelta = ExactCostRatio.Of(0m);
                 var incoming = line.Direction == StockDirection.In;
                 var originalCostExit = movement.Kind is StockMovementKind.SupplierReturnExit or StockMovementKind.PurchaseAcceptanceReversal
-                    or StockMovementKind.TransferReceiptShortage;
+                    or StockMovementKind.TransferReceiptShortage or StockMovementKind.WeighingDifferenceEntryReversal;
                 decimal? unit = null;
                 ExactCostRatio? exactUnit = null;
                 ExactCostRatio? reversalPoolUnit = null;
@@ -97,6 +112,35 @@ public sealed partial class InventoryStore
                         knownZeroReceipt = incoming && unit == 0m;
                     }
                     else stamp.Reason = "stock_count_average_unreadable";
+                }
+                else if (movement.Kind == StockMovementKind.WeighingDifferenceEntry)
+                {
+                    // At the current average, so the average does not move. Without a readable average only the kilograms are recorded:
+                    // no pending share is opened, because they leave again with the shipment in this same transaction.
+                    if (!pool.IsComplete || pool.ExactPosition is null)
+                    {
+                        stamp.Reason = WeighingAverageUnreadable;
+                        dbContext.MovementCostStamps.Add(stamp);
+                        continue;
+                    }
+
+                    unit = pool.ExactPosition.AverageCostPerKg;
+                    sourceVersion = pool.Version;
+                    knownZeroReceipt = unit == 0m;
+                }
+                else if (movement.Kind == StockMovementKind.WeighingDifferenceEntryReversal)
+                {
+                    var original = await dbContext.MovementCostStamps.AsNoTracking().SingleOrDefaultAsync(row =>
+                        row.MovementId == movement.Source.Id && row.LineNumber == 1 && row.CurrencyId == currency, token);
+                    if (original is not { Status: (int)InventoryMovementCostStampStatusV1.Known })
+                    {
+                        stamp.Reason = WeighingAverageUnreadable;
+                        dbContext.MovementCostStamps.Add(stamp);
+                        continue;
+                    }
+
+                    unit = original.UnitCostPerKg; exactUnit = StampUnit(original); sourceVersion = original.LedgerVersion;
+                    CopyCurrency(stamp, original);
                 }
                 else if (movement.Kind is StockMovementKind.TransferAccept or StockMovementKind.TransferDispatchCancellation
                     or StockMovementKind.TransferReceiptShortage or StockMovementKind.TransferTransitLoss)
@@ -239,7 +283,7 @@ public sealed partial class InventoryStore
                         && !pool.IsComplete
                         ? selected.Selected.Where(x => x.SourceEventId is not null).Aggregate(ExactCostRatio.Of(0m),
                             (sum, x) => sum.Add(x.QuantityKg.Value()))
-                        : pool.PricedQuantity(position.LabelId, kg);
+                        : pool.PricedQuantity(position.LabelId, kg - valuelessKg);
                     if (pricedKg.Sign > 0)
                     {
                         ExactAverageCostPool? after = null;
@@ -294,6 +338,7 @@ public sealed partial class InventoryStore
                 dbContext.MovementCostStamps.Add(stamp);
 
                 bool InheritedPending() => (movement.Kind is StockMovementKind.TransferAccept or StockMovementKind.TransferDispatchCancellation
+                    || movement.Kind == StockMovementKind.DefiniteShipmentReversal
                     || movement.Source.Kind == InventoryManufacturingRealizationContractV1.InputReturnSourceKind || IsCustomerReturn(movement))
                     && pool.UnpricedShares.GetValueOrDefault(position.LabelId)?.Sign > 0;
                 void RecordPending(string reason)
@@ -312,7 +357,7 @@ public sealed partial class InventoryStore
                     var priced = effect.PricedQuantityKgRatio.Value().Multiply(kg).Divide(originalKg);
                     var value = effect.RecordedValue.Value().Multiply(-kg).Divide(originalKg);
                     if (priced.Sign <= 0 || priced.CompareTo(ExactCostRatio.Of(kg)) > 0 || value.Sign < 0) return;
-                    var originalUnpricedFraction = ExactCostRatio.Of(1m).Subtract(priced.Divide(kg));
+                    var originalUnpricedFraction = ExactCostRatio.Of(1m).Subtract(priced.Divide(kg - valuelessKg));
                     if (originalUnpricedFraction.CompareTo(pool.UnpricedShares.GetValueOrDefault(position.LabelId, ExactCostRatio.Of(0m))) != 0)
                     { partialSourceChanged = true; CopyCurrency(stamp, original); return; }
                     restoredPricedKg = priced; restoredPricedValue = value; CopyCurrency(stamp, original);
@@ -322,6 +367,17 @@ public sealed partial class InventoryStore
 
         static bool IsCustomerReturn(StockMovement candidate) => candidate.Kind == StockMovementKind.Return
             && candidate.Source.Kind == InventoryCustomerReturnContractV1.SourceKind;
+    }
+
+    /// <summary>The weighing-difference kilograms this shipment movement carries without a value in this currency.</summary>
+    private async Task<decimal> ValuelessWeighingKgAsync(Guid movementId, Guid currency, CancellationToken token)
+    {
+        if (!weighingEntries.TryGetValue(movementId, out var entry)) return 0m;
+        var stamp = dbContext.MovementCostStamps.Local.SingleOrDefault(row => row.MovementId == entry.EntryMovementId
+                && row.CurrencyId == currency)
+            ?? await dbContext.MovementCostStamps.AsNoTracking().SingleOrDefaultAsync(row => row.MovementId == entry.EntryMovementId
+                && row.LineNumber == 1 && row.CurrencyId == currency, token);
+        return stamp is { Status: (int)InventoryMovementCostStampStatusV1.Known } ? 0m : entry.Kg;
     }
 
     private MovementCostStampRow NewStamp(Guid movement, int line, Guid currency, InventoryIssueCostCurrencyV1 proof,

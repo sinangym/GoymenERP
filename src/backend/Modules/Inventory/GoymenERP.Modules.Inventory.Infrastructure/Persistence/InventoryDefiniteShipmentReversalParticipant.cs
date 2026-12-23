@@ -26,7 +26,7 @@ using Outbox = GoymenERP.Modules.Inventory.Application.InventoryDefiniteShipment
 namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence;
 
 /// <summary>AG-081: the reversing side of <see cref="InventoryDefiniteShipmentParticipant"/> (same borrowed-handle rules).</summary>
-public sealed class InventoryDefiniteShipmentReversalParticipant : IInventoryDefiniteShipmentReversalParticipantV1
+public sealed partial class InventoryDefiniteShipmentReversalParticipant : IInventoryDefiniteShipmentReversalParticipantV1
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private readonly InventoryDbContext context;
@@ -213,7 +213,15 @@ public sealed class InventoryDefiniteShipmentReversalParticipant : IInventoryDef
 
         var versionBefore = allocationRow.Version;
         var remainingBefore = allocationRow.RemainingKg;
-        try { allocation.RestoreShipped(quantity, pieces); }
+        var weighing = await ReadWeighingEntryAsync(shipped, line, cancellationToken);
+        try
+        {
+            allocation.RestoreShipped(quantity, pieces);
+            if (weighing is not null)
+            {
+                allocation.LowerRaised(weighing.Raised);
+            }
+        }
         catch (StockAllocationException exception)
         {
             throw Refused(409, Codes.AllocationState, exception);
@@ -224,10 +232,20 @@ public sealed class InventoryDefiniteShipmentReversalParticipant : IInventoryDef
             [new StockMovementLine(position, StockDirection.In, quantity, pieces)], CostResult.NotCalculated);
         try
         {
+            if (weighing is not null)
+            {
+                store.UseWeighingEntry(movement.Id, weighing.MovementId, weighing.Quantity.Value);
+            }
+
             if (await store.StageMovementAsync(movement, metadata, recordAudit: false, cancellationToken)
                 != InventoryWriteOutcome.Recorded)
             {
                 throw Refused(409, Codes.IdempotencyConflict);
+            }
+
+            if (weighing is not null)
+            {
+                await StageWeighingReversalAsync(weighing, request, position, pieces, metadata, cancellationToken);
             }
         }
         catch (InventoryStoreException exception) when (exception.Code == InventoryStoreCodes.DuplicateSource)
@@ -247,6 +265,7 @@ public sealed class InventoryDefiniteShipmentReversalParticipant : IInventoryDef
             throw Refused(503, Codes.Unavailable, exception);
         }
 
+        allocationRow.AllocatedKg = allocation.Allocated.Value;
         allocationRow.RemainingKg = allocation.Remaining.Value;
         allocationRow.RemainingPieces = allocation.RemainingPieces?.Value;
         allocationRow.Status = (int)allocation.Status;
@@ -301,6 +320,12 @@ public sealed class InventoryDefiniteShipmentReversalParticipant : IInventoryDef
                 request.CancellationId,
                 request.MovementId,
                 outboxMessageId,
+                weighingDifference = weighing is null ? null : new
+                {
+                    entryKg = weighing.Quantity.Value,
+                    entryMovementId = weighing.MovementId,
+                    reversalMovementId = weighing.ReversalMovementId,
+                },
             }, Json),
             "Kesin sevk iptali stok girişi ve ayırma geri alma", ApprovalContextJson: null, AuditAiInvolvement.None,
             AiContextJson: null, metadata.SourceChannel, metadata.ClientIpAddress, metadata.UserAgent, metadata.CorrelationId,
@@ -355,6 +380,9 @@ public sealed class InventoryDefiniteShipmentReversalParticipant : IInventoryDef
                                && movement.RecordedAtUtc >= original.RecordedAtUtc
                                && movement.Kind != (int)StockMovementKind.Block && movement.Kind != (int)StockMovementKind.Release
                                && movement.Kind != (int)StockMovementKind.DefiniteShipmentReversal
+                               // SAT-D322: a shipment's own weighing difference belongs to that shipment.
+                               && movement.Kind != (int)StockMovementKind.WeighingDifferenceEntry
+                               && movement.Kind != (int)StockMovementKind.WeighingDifferenceEntryReversal
                                && !(movement.Kind == (int)StockMovementKind.Issue
                                    && movement.SourceKind == InventoryLabelDispositionReader.DefiniteShipmentSourceKind)
                                // SAT-D320 (3): the count that took the shipment's own weight residue to zero is no move of goods.

@@ -1068,6 +1068,14 @@ kilograms zero together or positive together.
 - Cancelling the shipment gives 40 pieces / 500 kg before the count and 40 pieces / 495 kg after it.
 - **Migration** `20261222225500_AllowShipmentWeightResidue` widens `CK_Balances_PieceCount` and `CK_StockCounts_PieceCount`. `Down`
   refuses with 52663 while a residue or its count exists (forward fix).
+- **Weighing difference (SAT-D322):** when the scale reads more than the live stock of the label a shipment empties, the missing
+  kilograms enter as `WeighingDifferenceEntry` (kind 19) in the same transaction, at the current average, so stock ends at zero and
+  the average does not move. `WeighingDifferenceLimit` on the request is the owner's Settings rate; without it, from that rate on
+  (S04-2, open) or when other stock of the product could have covered it (S04-7, open) the shipment is refused as before. Without a
+  readable average only the kilograms are recorded and nothing is announced. The cancellation takes the entry back
+  (`WeighingDifferenceEntryReversal`, kind 20). Events: `inventory.weighing-difference-entry.valued.v1` and `….reversed.v1`.
+- **Migration** `20261223003000_AddWeighingDifferenceMovementKinds` widens `CK_Movements_Kind` to 20. `Down` refuses with 52662 while
+  a kind 19 or 20 movement exists (forward fix).
 
 ### AG-020 — pieces of a new label (KIM-D66, KIM-D128)
 

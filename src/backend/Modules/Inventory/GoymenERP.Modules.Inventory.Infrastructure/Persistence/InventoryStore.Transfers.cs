@@ -816,7 +816,7 @@ public sealed partial class InventoryStore : IInventoryTransferWriterV1, IInvent
         {
             // The guard is acquired before movement staging, so its technical loser must use
             // the same transfer refusal as staging. The owning transaction still rolls back.
-            // Other store failures and SQL timeout/deadlock errors are deliberately not mapped here.
+            // A deadlock on the guard arrives as the same code; other store failures and SQL timeouts are not mapped here.
             throw TransferError(409, InventoryTransferCodesV1.ConcurrentChange, exception);
         }
     }

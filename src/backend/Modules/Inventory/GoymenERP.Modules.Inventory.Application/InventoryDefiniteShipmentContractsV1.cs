@@ -25,6 +25,11 @@ public interface IInventoryDefiniteShipmentParticipantV1 : IAsyncDisposable
 /// the number of pieces leaving a piece-tracking label: required for such a label (omitted → refused, fail-closed) and
 /// refused on a kg-only label; both answer 400 <see cref="InventoryDefiniteShipmentCodesV1.InvalidQuantity"/>. Callers before
 /// AK-4 omit it and kg-only labels ship exactly as before.
+/// <para>
+/// <c>WeighingDifferenceLimit</c> (SAT-D322) is the owner's Settings rate as a decimal fraction ("0.005" is 0.5 %). When the scale
+/// read more than the label's live stock, the missing kilograms enter with the shipment while they are strictly below that share of
+/// the live stock. Without it, or from that share on, the shipment is refused as before.
+/// </para>
 /// </summary>
 public sealed record InventoryDefiniteShipmentRequestV1(
     Guid CompanyId,
@@ -38,12 +43,17 @@ public sealed record InventoryDefiniteShipmentRequestV1(
     Guid MovementId,
     string QuantityKg,
     DateTimeOffset OccurredAtUtc,
-    int? PieceCount = null);
+    int? PieceCount = null,
+    string? WeighingDifferenceLimit = null);
 
 /// <summary>
 /// Inventory's staged answer. It is uncommitted until the host atomically persists the Logistics
 /// shipped share and commits its transaction. A replay returns the original identities and
 /// versions without a second consumption, movement, audit or outbox message.
+/// <para>
+/// <c>WeighingEntryKg</c> is the weighing difference that entered with this shipment ("0" = none; null = a shipment recorded before
+/// the rule, so unknown), <c>PhysicalKgBefore</c> the label's stock before it, <c>WeighingRaisedKg</c> what the allocation was raised by.
+/// </para>
 /// </summary>
 public sealed record InventoryDefiniteShipmentResultV1(
     Guid CompanyId,
@@ -56,7 +66,11 @@ public sealed record InventoryDefiniteShipmentResultV1(
     Guid MovementId,
     Guid OutboxMessageId,
     bool IsReplay,
-    string OriginalCorrelationId);
+    string OriginalCorrelationId,
+    string? WeighingEntryKg = null,
+    string? PhysicalKgBefore = null,
+    Guid? WeighingEntryMovementId = null,
+    string? WeighingRaisedKg = null);
 
 /// <summary>Closed refusal channel of the Inventory participant. No code discloses another company's facts.</summary>
 public static class InventoryDefiniteShipmentCodesV1
@@ -173,6 +187,7 @@ public static class InventoryDefiniteShipmentContractV1
         }
 
         RequireMetadata(metadata);
+        _ = WeighingDifferenceLimit(request);
         try
         {
             if (string.IsNullOrEmpty(request.QuantityKg) || request.QuantityKg.Length > 40
@@ -191,6 +206,21 @@ public static class InventoryDefiniteShipmentContractV1
         {
             throw Refused(400, InventoryDefiniteShipmentCodesV1.InvalidQuantity);
         }
+    }
+
+    /// <summary>The limit as a fraction from 0 to below 1, or null when the caller gave none.</summary>
+    public static decimal? WeighingDifferenceLimit(InventoryDefiniteShipmentRequestV1 request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (request.WeighingDifferenceLimit is not { } text)
+        {
+            return null;
+        }
+
+        return text.Length is > 0 and <= 20 && text.All(character => char.IsAsciiDigit(character) || character == '.')
+            && decimal.TryParse(text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var limit) && limit < 1m
+            ? limit
+            : throw Refused(400, InventoryDefiniteShipmentCodesV1.InvalidRequest);
     }
 
     private static void RequireVersion(string value)
