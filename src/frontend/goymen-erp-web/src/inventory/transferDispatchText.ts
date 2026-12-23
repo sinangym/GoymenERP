@@ -21,6 +21,7 @@ export const TRANSFER_DISPATCH_TEXT = {
   noPlan: 'Yeni belge ve sevk işlemleri yalnız plan durumundaki transfer için açılır.',
   subcontractOver: (label: string, ordered: string, sent: string) =>
     `Uyarı: etiket ${label} siparişte ${ordered} kg, transferde ${sent} kg. Siparişten fazla gönderiyorsunuz.`,
+  subcontractNotCompared: 'Bu transfer kg ile tutulmuyor; siparişteki kilo ile karşılaştırılamadı.',
   refusedByCode: {
     inventory_transfer_subcontract_order_required: 'Dış konuma çıkış için fason siparişi seçin. Fasoncu olmayan dış depoya çıkış şimdilik kapalı.',
     inventory_transfer_subcontract_order_not_found: 'Seçilen fason siparişi bulunamadı. Listeyi yenileyip başka sipariş seçin.',

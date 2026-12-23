@@ -15,12 +15,13 @@ const usable = (order: ServiceOrder, partyId: string) => order.kind === 'OwnMate
 const millionths = (value: string) => { const [whole, part = ''] = value.split('.'); return BigInt(whole! + part.padEnd(6, '0')) }
 const over = (order: ServiceOrder, labels: readonly LabelKilograms[]) => labels.flatMap(({ labelId, kilograms }) => {
   const material = order.materials.find((item) => item.labelId.toLowerCase() === labelId.toLowerCase())
-  return material !== undefined && millionths(kilograms) > millionths(material.quantityKg) ? [{ labelId, kilograms, ordered: material.quantityKg }] : []
+  return material !== undefined && kilograms !== null && millionths(kilograms) > millionths(material.quantityKg) ? [{ labelId, kilograms, ordered: material.quantityKg }] : []
 })
-export interface LabelKilograms { readonly labelId: string; readonly kilograms: string }
+/** `kilograms` is null when the transfer counts the goods in another unit; nothing is converted here. */
+export interface LabelKilograms { readonly labelId: string; readonly kilograms: string | null }
 
-export function SubcontractOrderField({ shell, companyId, partyId, labels = [], value, onChange }: {
-  readonly shell: ShellState; readonly companyId: string; readonly partyId: string; readonly labels?: readonly LabelKilograms[]; readonly value: string; readonly onChange: (value: string) => void
+export function SubcontractOrderField({ shell, companyId, partyId, labels, value, onChange }: {
+  readonly shell: ShellState; readonly companyId: string; readonly partyId: string; readonly labels: readonly LabelKilograms[]; readonly value: string; readonly onChange: (value: string) => void
 }) {
   const boundary = useAuthBoundary(); const canList = hasCapability(shell, SERVICE_ORDER_CAPABILITY.list)
   const query = useQuery({ queryKey: ['transfer-subcontract-orders', companyId, partyId, shell.sessionEpoch, shell.routeEntryGeneration], enabled: canList, retry: false,
@@ -41,5 +42,6 @@ export function SubcontractOrderField({ shell, companyId, partyId, labels = [], 
     {orders.map((order) => <option key={order.orderId} value={order.orderId}>{order.documentNumber} · {order.businessDate}</option>)}
   </select>}</Field>
     {chosen === undefined ? null : over(chosen, labels).map((item) => <p key={item.labelId} role="status">{T.subcontractOver(item.labelId, item.ordered, item.kilograms)}</p>)}
+    {chosen !== undefined && labels.some((label) => label.kilograms === null) ? <p role="status">{T.subcontractNotCompared}</p> : null}
   </>
 }

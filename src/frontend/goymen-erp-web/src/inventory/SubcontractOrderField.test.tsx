@@ -84,6 +84,10 @@ it('warns, without stopping the goods, when a label carries more kilograms than 
   fireEvent.change(select, { target: { value: DOC } }); expect(screen.queryByText(/^Uyarı/)).toBeNull()
   await send(ORDER); await waitFor(() => expect(posts).toHaveLength(1))
 })
+it('says that a transfer kept in another unit cannot be compared with the kilograms of the order', async () => {
+  mount(panels[1][1]); const select = await screen.findByLabelText(T.subcontractOrder); expect(screen.queryByText(T.subcontractNotCompared)).toBeNull()
+  fireEvent.change(select, { target: { value: ORDER } }); expect(await screen.findByText(T.subcontractNotCompared)).toBeTruthy()
+})
 it('names the missing order, the missing right and an unreadable list apart', async () => {
   orders = () => json([]); const first = mount(panels[0][1]); expect(await screen.findByText(T.subcontractNone)).toBeTruthy(); first.unmount(); client.clear()
   orders = () => json({}, 503); const second = mount(panels[0][1]); await screen.findByRole('button', { name: T.dispatch })
