@@ -109,6 +109,15 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         // 25 + 15 TL for the two halves: both invoices' own charges count.
         Assert.Equal((35m, 40m * kg, -5m * kg), (row.UnitCostPerKg, Exact(stored.RecognizedShare.Value()),
             Exact(stored.CostOfSalesAdjustment.Value())));
+
+        // The next invoice of the same product has nothing to do with the completed shipment: it goes through and leaves it alone.
+        var next = await SeedInvoiceCostReceipt(run, null, documentsComplete: true);
+        await ApplyInvoiceCostCore(run, InvoiceCostEvent(next, 4m, 65m * kg), new FirstCostPrerequisites());
+
+        await using var later = run.Context(CompanyA);
+        Assert.Equal(row.ResultJson, (await later.ShipmentCostCompletions.AsNoTracking().SingleAsync()).ResultJson);
+        Assert.Equal(1, await later.OutboxMessages.CountAsync(message => message.EventType == InventoryShipmentCostCompletedOutboxV1.EventType));
+        Assert.Equal((50m, 2m * kg), await ReceiptPoolAsync(later, next));
     }
 
     private static DateOnly IstanbulDay(DateTimeOffset instant) => DateOnly.FromDateTime(instant.ToOffset(TimeSpan.FromHours(3)).DateTime);
