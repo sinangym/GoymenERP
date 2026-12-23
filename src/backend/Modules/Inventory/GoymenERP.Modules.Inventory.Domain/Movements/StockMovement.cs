@@ -133,6 +133,13 @@ public enum StockSourceGrain
     Line = 2,
 }
 
+/// <summary>The source kind tokens a stock rule itself depends on.</summary>
+public static class StockMovementSourceKinds
+{
+    /// <summary>The Issue of a definite shipment line (KLN-D119 / SAT-D320 (3)).</summary>
+    public const string DefiniteShipment = "logistics.definite-shipment";
+}
+
 /// <summary>
 /// What caused the movement, by the causing module's identity (§5: one owner, one source), and
 /// optionally which line of that source. One source (or source line) causes at most one movement

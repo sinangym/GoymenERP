@@ -97,6 +97,25 @@ public sealed class InventoryDefiniteShipmentParticipant : IInventoryDefiniteShi
         InventoryCommandMetadata metadata,
         CancellationToken cancellationToken = default)
     {
+        try
+        {
+            return await StageCoreAsync(request, metadata, cancellationToken);
+        }
+        catch (Exception victim) when (InventoryStore.IsDeadlockVictim(victim))
+        {
+            // SQL Server has rolled the owner's transaction back: nothing of this attempt remains, so the owner answers the
+            // retryable conflict (same key, one effect) instead of a raw database error.
+            throw Refused(409, InventoryDefiniteShipmentCodesV1.ConcurrentChange,
+                new InventoryStoreException(InventoryStoreCodes.ConcurrentChange,
+                    "Aynı stokta başka bir işlem sürüyordu; hiçbir şey kaydedilmedi.", victim));
+        }
+    }
+
+    private async Task<InventoryDefiniteShipmentResultV1> StageCoreAsync(
+        InventoryDefiniteShipmentRequestV1 request,
+        InventoryCommandMetadata metadata,
+        CancellationToken cancellationToken)
+    {
         EnsureActive();
         if (Interlocked.Exchange(ref started, 1) != 0)
         {
@@ -187,6 +206,9 @@ public sealed class InventoryDefiniteShipmentParticipant : IInventoryDefiniteShi
             throw Refused(400, InventoryDefiniteShipmentCodesV1.InvalidQuantity);
         }
 
+        // SAT-D320 (3): every remaining piece at a lower scale weight goes with that weight; the rest is free stock again.
+        var reservedKg = allocation.Remaining.Value;
+        var shortWeighed = allocation.LowerToShortWeighing(expectedAllocationVersion, request.LabelId, quantity, pieces);
         try
         {
             // KLN-D119 / SAT-D434 (AK-4b): an allocation that holds pieces gives them up with its kilograms.
@@ -250,6 +272,7 @@ public sealed class InventoryDefiniteShipmentParticipant : IInventoryDefiniteShi
 
         var versionBefore = allocationRow.Version;
         var remainingBefore = allocationRow.RemainingKg;
+        allocationRow.AllocatedKg = allocation.Allocated.Value;
         allocationRow.RemainingKg = allocation.Remaining.Value;
         allocationRow.RemainingPieces = allocation.RemainingPieces?.Value;
         allocationRow.Status = (int)allocation.Status;
@@ -303,6 +326,9 @@ public sealed class InventoryDefiniteShipmentParticipant : IInventoryDefiniteShi
                 request.ShipmentId,
                 request.MovementId,
                 outboxMessageId,
+                shortWeighing = shortWeighed
+                    ? new { reservedKg, weighedKg = quantity.Value, differenceKg = reservedKg - quantity.Value }
+                    : null,
             }, Json));
 
         if (onStaged is not null)
@@ -322,7 +348,7 @@ public sealed class InventoryDefiniteShipmentParticipant : IInventoryDefiniteShi
         {
             throw Refused(409, InventoryDefiniteShipmentCodesV1.ConcurrentChange);
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException exception) when (!InventoryStore.IsDeadlockVictim(exception))
         {
             throw Refused(503, InventoryDefiniteShipmentCodesV1.Unavailable);
         }

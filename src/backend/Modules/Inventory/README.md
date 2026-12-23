@@ -1055,6 +1055,20 @@ it and a subcontract order takes only the same customer's piece (existing owners
 - **Migration** `20261222143321_AddCustomerGoodsReceipts`: four tables and `CK_Movements_Kind` 1–18. `Down` refuses with 52633
   while a waiting record, a receipt or a movement of kind 17 or 18 exists (forward fix).
 
+### Weight residue — the last pieces weighed below the book (SAT-D320 (3))
+
+Every piece of an allocation may leave at a lower scale weight (40 pieces / 500 kg at 495 kg): the shipment lowers the
+allocation to the scale weight, the difference is free stock again, and the audit row keeps reserved, weighed and difference
+kilograms. No limit refuses it. When those were the label's last pieces, the label holds 0 pieces and 5 kg. Only that shipment
+creates this state, never while another bucket of the label counts pieces; every other movement still keeps pieces and
+kilograms zero together or positive together.
+
+- The residue serves no allocation and no second shipment. It stays in the stock lists and in the product's physical kilograms.
+- A stock count takes it to zero and zero, and only that; a second person approves as for every difference.
+- Cancelling the shipment gives 40 pieces / 500 kg before the count and 40 pieces / 495 kg after it.
+- **Migration** `20261222225500_AllowShipmentWeightResidue` widens `CK_Balances_PieceCount` and `CK_StockCounts_PieceCount`. `Down`
+  refuses with 52663 while a residue or its count exists (forward fix).
+
 ### AG-020 — pieces of a new label (KIM-D66, KIM-D128)
 
 `InventoryProductStockAnswer.TracksPieces` (Product's dimension family) makes the piece count required on a **new** label of

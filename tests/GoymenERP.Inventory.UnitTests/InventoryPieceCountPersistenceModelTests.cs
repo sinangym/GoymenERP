@@ -54,6 +54,20 @@ public sealed class InventoryPieceCountPersistenceModelTests
         Assert.Equal(6, migration.DownOperations.OfType<DropColumnOperation>().Count());
     }
 
+    [Fact]
+    public void The_weight_residue_migration_only_widens_two_checks_and_its_Down_refuses_first()
+    {
+        var migration = new AllowShipmentWeightResidue();
+
+        Assert.Empty(migration.UpOperations.OfType<SqlOperation>());
+        Assert.Equal(4, migration.UpOperations.Count);
+        Assert.Equal([InventoryDbContext.BalancePieceCountCheck, InventoryDbContext.StockCountPieceCountCheck],
+            migration.UpOperations.OfType<AddCheckConstraintOperation>().Select(check => check.Sql));
+        var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]);
+        Assert.Single(migration.DownOperations.OfType<SqlOperation>());
+        Assert.Contains("THROW 52663", guard.Sql, StringComparison.Ordinal);
+    }
+
     private static string ExpectedCheck(string name) => name switch
     {
         "CK_Balances_PieceCount" => InventoryDbContext.BalancePieceCountCheck,

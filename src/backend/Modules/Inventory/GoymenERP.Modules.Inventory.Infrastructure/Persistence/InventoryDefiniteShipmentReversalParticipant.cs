@@ -342,6 +342,10 @@ public sealed class InventoryDefiniteShipmentReversalParticipant : IInventoryDef
                                && movement.Kind != (int)StockMovementKind.DefiniteShipmentReversal
                                && !(movement.Kind == (int)StockMovementKind.Issue
                                    && movement.SourceKind == InventoryLabelDispositionReader.DefiniteShipmentSourceKind)
+                               // SAT-D320 (3): the count that took the shipment's own weight residue to zero is no move of goods.
+                               && !(movement.Kind == (int)StockMovementKind.CountAdjustment
+                                   && context.StockCounts.Any(count => count.Id == movement.SourceId && count.LabelId == labelId
+                                       && count.BookPieceCount == 0 && count.CountedPieceCount == 0 && count.CountedKg == 0m))
                            select movement.Id).AnyAsync(cancellationToken);
         var returned = await context.Movements.AnyAsync(movement => movement.Kind == (int)StockMovementKind.Return
             && movement.SourceId == original.Id, cancellationToken);

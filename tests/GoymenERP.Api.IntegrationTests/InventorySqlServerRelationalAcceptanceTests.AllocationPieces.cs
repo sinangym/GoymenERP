@@ -181,13 +181,13 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             return result;
         }
 
-        // The allocation holds pieces: a shipment that names none, more than it holds, or every piece with kilograms left
-        // over is refused and nothing moves.
+        // The allocation holds pieces: a shipment that names none, more than it holds, or every kilogram with pieces left
+        // over is refused and nothing moves (every piece at a lower scale weight is a sale, SAT-D320 (3)).
         var missing = await Assert.ThrowsAsync<InventoryDefiniteShipmentException>(() => StageAsync(Ship("1", "40", null)));
         Assert.Equal((400, InventoryDefiniteShipmentCodesV1.InvalidQuantity), (missing.Status, missing.Code));
         var tooMany = await Assert.ThrowsAsync<InventoryDefiniteShipmentException>(() => StageAsync(Ship("1", "40", 9)));
         Assert.Equal((409, InventoryDefiniteShipmentCodesV1.AllocationInsufficient), (tooMany.Status, tooMany.Code));
-        var outOfStep = await Assert.ThrowsAsync<InventoryDefiniteShipmentException>(() => StageAsync(Ship("1", "40", 8)));
+        var outOfStep = await Assert.ThrowsAsync<InventoryDefiniteShipmentException>(() => StageAsync(Ship("1", "80", 7)));
         Assert.Equal((400, InventoryDefiniteShipmentCodesV1.InvalidQuantity), (outOfStep.Status, outOfStep.Code));
         Assert.Equal(0, await run.ScalarAsync<int>(
             "SELECT COUNT(*) FROM inventory.Movements WHERE Kind = @kind", ("@kind", (int)StockMovementKind.Issue)));
@@ -246,7 +246,8 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
     };
 
     /// <summary>A company-owned, company-held free label that tracks pieces from its receipt.</summary>
-    private static async Task<PhysicalSource> SeedPieceSourceAsync(Run run, string code, decimal kilograms, int pieces)
+    private static async Task<PhysicalSource> SeedPieceSourceAsync(Run run, string code, decimal kilograms, int pieces,
+        decimal? tlPerKg = null)
     {
         var location = await run.LocationOfAsync(CompanyA);
         var label = NewLabel(CompanyA, code);
@@ -256,8 +257,21 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             var seedMetadata = Metadata(run) with { CorrelationId = $"seed-{Guid.NewGuid():N}" };
             await scope.Lots.SaveLotAsync(new MaterialLot(LotA, CompanyA, Product), [], seedMetadata);
             await scope.Labels.SaveLabelAsync(label, seedMetadata);
-            await scope.Movements.RecordMovementAsync(
-                Movement(CompanyA, StockMovementKind.Receipt, InPieces(position, kilograms, pieces)), seedMetadata);
+            if (tlPerKg is { } tl)
+            {
+                var acceptance = Guid.NewGuid();
+                var receipt = Movement(CompanyA, StockMovementKind.Receipt,
+                    new StockSourceReference(InventoryGoodsReceiptContractV1.SourceKind, acceptance), InPieces(position, kilograms, pieces));
+                scope.Store.UseReceiptCost(receipt.Id, new(CompanyA, acceptance, Guid.NewGuid(), Guid.NewGuid(), null, null, tl, null,
+                    new(InventoryIssueCostCurrencyStatusV1.FunctionalCurrency, null, null, null, "SENTETIK-entry-v1", null),
+                    "SENTETIK-cost-v1", "{}", null, "SENTETIK no USD price"));
+                await scope.Store.RecordMovementAsync(receipt, seedMetadata);
+            }
+            else
+            {
+                await scope.Movements.RecordMovementAsync(
+                    Movement(CompanyA, StockMovementKind.Receipt, InPieces(position, kilograms, pieces)), seedMetadata);
+            }
         }
 
         var version = await run.ScalarAsync<long>("SELECT Version FROM inventory.Labels WHERE Id = @id", ("@id", label.Id));
