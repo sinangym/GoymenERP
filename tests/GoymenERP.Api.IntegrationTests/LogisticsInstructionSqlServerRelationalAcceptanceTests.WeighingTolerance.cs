@@ -115,6 +115,20 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
     }
 
     [SqlServerFact]
+    public async Task A_weighing_at_exactly_three_percent_over_the_order_line_is_refused_and_one_kilogram_less_loads()
+    {
+        await using var run = await Run.StartAsync();
+        // 10 300 against an order line of 10 000 is exactly the 3% block percent; the limit is inclusive.
+        await using var weighed = await WeighedLine.StartAsync(run, "SYN-WEIGH-EDGE", orderCap: "10000", balance: 12_100m);
+
+        var (refused, text) = await weighed.LoadAsync("5300", "edge");
+        var (accepted, body) = await weighed.LoadAsync("5299", "edge-below");
+
+        Assert.True(refused == HttpStatusCode.Conflict, text);
+        Assert.True(accepted == HttpStatusCode.OK, body);
+    }
+
+    [SqlServerFact]
     public async Task Two_loads_of_the_same_line_at_once_leave_exactly_one_of_them()
     {
         await using var run = await Run.StartAsync();
