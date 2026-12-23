@@ -25,7 +25,7 @@
  *          kept verbatim; the first answer is withheld, the same snapshot is re-sent under the same key and
  *          answered as a replay; the detail is the real read; no price text on any screen
  *   L04-02 preparer issues it (Draft → Issued)
- *   L04-03 loader: a load within the remainder; a load over it (409 cap); a stale second tab (409 version,
+ *   L04-03 loader: a load within the remainder; a load over it without a plan excess (409, SAT-D406); a stale second tab (409 version,
  *          re-read); the same load id under a new key (409 duplicate)
  *   L04-04 loader on the seeded instruction: the blocked line refuses (409), the open line takes a load
  *   L04-05 loader: a definite shipment (withheld answer, reopen, replay) and a partial delivery; AT-024: the Sales
@@ -363,11 +363,13 @@ test('L04-03 the loader records within the remainder; over it is refused; a stal
   expect(first.map((answer) => answer.status())).toEqual([200])
   await expect(version(page)).toHaveText('4')
 
-  // Over the remainder (3 > 2): the §13 cap, terminal 409, nothing changed.
+  // Over the remainder (3 > 2) without a plan excess selection: SAT-D406 (Sinan, 16 Nov EK20 42.16) — a load over the
+  // instructed remainder is not blocked outright but needs an approved plan excess; with none selected the server
+  // answers terminal 409 logistics_plan_excess_approval_required and nothing changes.
   const over = await recordLoad(page, lineId, '3')
-  await expect(loadNotice(page)).toContainText('talimat kalanını aşıyor')
+  await expect(loadNotice(page)).toContainText('Plan üstü sevk için bu satırın onaylı ve yeterli ek miktarı bulunmuyor')
   expect(over.map((answer) => answer.status())).toEqual([409])
-  expect(((await over[0].json()) as { code?: unknown }).code).toBe('logistics_load_exceeds_instructed')
+  expect(((await over[0].json()) as { code?: unknown }).code).toBe('logistics_plan_excess_approval_required')
   await expect(page.getByTestId('logistics-line-1-loaded')).toHaveText('2.5')
   await expect(version(page)).toHaveText('4')
 
@@ -426,6 +428,8 @@ test('L04-04 on the seeded instruction the blocked line refuses a load and the o
   // The blocked line cannot even be chosen in the form (fail-closed on the screen, D2)…
   await expect(loadForm(page).getByLabel('Satır').locator(`option[value="${blockedLineId}"]`)).toBeDisabled()
   // …and the real route refuses it as the terminal logistics_line_blocked (the server's own rule, same actor, own key).
+  // The load stays within the blocked line's own remainder, so the block is what is measured: over the remainder the
+  // server first asks for an approved plan excess (SAT-D406) and never reaches the block rule.
   const refused = await page.request.post(`${env.apiBaseUrl}${INSTRUCTIONS_PATH}/${instructionId}/lines/${blockedLineId}/loads`, {
     headers: {
       [DEVELOPMENT_USER_HEADER]: loaderActor,
@@ -434,8 +438,9 @@ test('L04-04 on the seeded instruction the blocked line refuses a load and the o
       'Idempotency-Key': `browser-suite:l04:blocked:${Date.now()}`,
       'Content-Type': 'application/json',
     },
-    data: { expectedVersion: before.instruction.version, loadId: crypto.randomUUID(), quantity: '1', measurement: 'Measured' },
+    data: { expectedVersion: before.instruction.version, loadId: crypto.randomUUID(), quantity: blocked.remainingToLoad, measurement: 'Measured' },
   })
+  expect(Number(blocked.remainingToLoad)).toBeGreaterThan(0)
   expect(refused.status()).toBe(409)
   expect(((await refused.json()) as { code?: unknown }).code).toBe('logistics_line_blocked')
 
@@ -563,7 +568,9 @@ test('L04-05 the purchase-receipt label crosses allocation, one stock exit, ship
     const sales = await page.context().newPage()
     await signInAs(sales, SALES_READER_ACTOR)
     await openSalesProgress(sales)
-    await expectSalesProgress(sales, { shipped: '2', delivered: '0', remaining: ORDERED, excess: '0' })
+    // KLN-D100 (+ KLN-D106): the open quantity is ordered − shipped (the order's delivered counter moves at the shipment's
+    // stock-out); the separate delivery record is displayed only. So after a 2 kg shipment 4 of the 6 remain.
+    await expectSalesProgress(sales, { shipped: '2', delivered: '0', remaining: '4', excess: '0' })
 
     await page.goto(LIST_ROUTE)
     await openDetail(page, createdId)
@@ -591,7 +598,8 @@ test('L04-05 the purchase-receipt label crosses allocation, one stock exit, ship
     })
 
     // AT-024, after the delivery: the order opened again shows it (read afresh from Logistics), and so does a reload.
-    const deliveredAfter = { shipped: '2', delivered: '1.5', remaining: '4.5', excess: '0' }
+    // KLN-D100: a 1.5 kg delivery of the 2 kg shipment changes only the displayed delivery record; 6 − 2 = 4 stays open.
+    const deliveredAfter = { shipped: '2', delivered: '1.5', remaining: '4', excess: '0' }
     await openSalesProgress(sales)
     await expectSalesProgress(sales, deliveredAfter)
     await openSalesProgress(sales, true)
@@ -1005,17 +1013,30 @@ test('L04-09 AT-055: the loader drafts a dispatch note from the definite shipmen
     await expect(sales.getByTestId(`logistics-dispatch-note-${sent.dispatchNoteId}`)).toBeVisible({ timeout: 30_000 })
     await sales.close()
 
-    // Lifecycle (user decision 2026-09-30): the loader approves the draft in the detail — the server assigns the company series
-    // number — then records the hand-entered e-İrsaliye number, then cancels it with a reason. The cancelled note stays visible
-    // with its number, and its shipment is released: a NEW draft is prepared from the same shipment (correction = cancel + new).
+    // Lifecycle (user decision 2026-09-30, ROL-D14): a separate approver approves the draft in the detail — the server assigns
+    // the company series number; the preparing loader may not (logistics_dispatch_note_self_approval). The loader then records
+    // the hand-entered e-İrsaliye number and cancels it with a reason. The cancelled note stays visible with its number, and its
+    // shipment is released: a NEW draft is prepared from the same shipment (correction = cancel + new).
     const notePath = `${draftPath}/${sent.dispatchNoteId}`
-    const panel = page.getByTestId(`logistics-dispatch-note-lifecycle-${sent.dispatchNoteId}`)
-    const approveAnswer = page.waitForResponse((response) => response.request().method() === 'POST'
+    // ROL-D14 (WP6): the owner refuses the approval by the draft's preparer (logistics_dispatch_note_self_approval); the
+    // instruction preparer, a different actor, holds the approval in this suite (l04.override.yml BROWSER_L04_PREPARER).
+    const approver = await page.context().newPage()
+    await signInAs(approver, preparerActor)
+    await openDetail(approver, createdId)
+    const approveAnswer = approver.waitForResponse((response) => response.request().method() === 'POST'
       && new URL(response.url()).pathname === `${notePath}/approve`)
-    await panel.getByTestId('logistics-dispatch-note-approve').click()
+    await approver.getByTestId(`logistics-dispatch-note-lifecycle-${sent.dispatchNoteId}`)
+      .getByTestId('logistics-dispatch-note-approve').click()
     const approved = await approveAnswer
     expect(approved.status()).toBe(200)
     expect(approved.request().postDataJSON()).toEqual({ expectedVersion: reading.instruction.version })
+    await expect(approver.getByTestId(`logistics-dispatch-note-${sent.dispatchNoteId}`)
+      .getByTestId('logistics-dispatch-note-status')).toHaveText('Onaylandı')
+    await approver.close()
+
+    // The loader reopens the detail and continues on the approved note.
+    await openDetail(page, createdId)
+    const panel = page.getByTestId(`logistics-dispatch-note-lifecycle-${sent.dispatchNoteId}`)
     await expect(block.getByTestId('logistics-dispatch-note-status')).toHaveText('Onaylandı')
     await expect(block.getByTestId('logistics-dispatch-note-number')).toHaveText(/^IRS-\d{6}$/)
     const erpNumber = (await block.getByTestId('logistics-dispatch-note-number').textContent()) ?? ''
