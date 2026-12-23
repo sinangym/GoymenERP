@@ -107,6 +107,7 @@ finance.manual-receipt.amount.read,finance,hayır,evet,,,,,,,,,,,,+,,,,,KARARLI,
 finance.manual-receipt.record,finance,hayır,evet,,,,,,,,,,,,+,,,,,KARARLI,ROL-D9: tahsilat kaydı Finans rolünde. Onay adımı yok (ROL-D11 kabul).
 finance.manual-receipt.reverse.propose,finance,hayır,evet,,,,,,,,,,,,+,,,,,ÖNERİ,SAT-D196.
 finance.manual-receipt.reverse.approve,finance,hayır,evet,K,,,,,,,,,,,,K,,,,ÖNERİ,SAT-D196/D197; öneren onaylayamaz.
+finance.manual-receipt.approve,finance,hayır,evet,,,,,,,,,,,,,,,,,YOK,"FNS-D210 (Sinan 14 Aralık 2026, KASA K6): kayıt sonrası tahsilat onayı (banka ve kasa için ortak ad); kaydeden onaylayamaz (FNS-D204). Rol ataması NEEDS-SINAN (KASA Sınırlar); hiçbir role öneri yok."
 finance.manual-bank-payment.draft.save,finance,hayır,evet,,,,,,,,,,,,+,,,,,ÖNERİ,SAT-D196 (oluşturma).
 finance.manual-bank-payment.draft.read,finance,hayır,evet,+,,,,,,,,,,,+,+,,,,ÖNERİ,Oluşturma + onayın gerektirdiği okuma (SAT-D197).
 finance.manual-bank-payment.approve,finance,hayır,evet,K,,,,,,,,,,,,K,,,,ÖNERİ,SAT-D196/D197; hazırlayan onaylayamaz. Banka hesabı öneren kişi bu onayı almamalı.
@@ -119,6 +120,7 @@ finance.expense-payment.approve,finance,hayır,evet,K,,,,,,,,,,,,K,,,,ÖNERİ,SA
 finance.expense-payment.record,finance,hayır,evet,,,,,,,,,,,,+,,,,,ÖNERİ,Onaylı masrafın kaydı; NEEDS-SINAN (kart 'record' kuralı).
 finance.cash-transfers.read,finance,hayır,evet,+,,,,,,,,,,,+,+,,,,ÖNERİ,Virman okuması.
 finance.cash-transfers.commit,finance,hayır,evet,,,,,,,,,,,,+,,,,,KARARLI,"ROL-D11: tek adımda kalır (kabul edilen risk, SoD-12)."
+finance.cash-transfers.approve,finance,hayır,evet,,,,,,,,,,,,,,,,,YOK,"FNS-D208/D221 (Sinan 14–15 Aralık 2026, KASA K5 ve EK3): virman ve döviz bozdurma onayı; kaydeden onaylayamaz. Rol ataması NEEDS-SINAN (KASA Sınırlar, FNS-D210 grant kartı); hiçbir role öneri yok."
 finance.customer-instrument.read,finance,hayır,evet,+,,,,,,,,,,,+,+,,,,ÖNERİ,Çek/senet okuması.
 finance.customer-instrument.amount.read,finance,hayır,evet,+,,,,,,,,,,,+,+,,,,ÖNERİ,Çek/senet tutarı.
 finance.customer-instrument.receive,finance,hayır,evet,,,,,,,,,,,,+,,,,,KARARLI,ROL-D11: çek/senet kayıtları tek adımda kalır.
