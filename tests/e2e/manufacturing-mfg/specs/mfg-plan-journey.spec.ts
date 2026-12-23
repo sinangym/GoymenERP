@@ -7,7 +7,7 @@
  */
 
 import { randomUUID } from 'node:crypto'
-import { expect, request, test, type APIRequestContext, type BrowserContext, type Page, type Request, type Route } from '@playwright/test'
+import { expect, request, test, type APIRequestContext, type BrowserContext, type Page, type Request, type Response, type Route } from '@playwright/test'
 import { apiAs, readOrder, readParentRollCandidate } from '../src/arrange.js'
 import { readEnvironment, type MfgRollSeed } from '../src/env.js'
 
@@ -242,6 +242,46 @@ function watchAnswers(page: Page): Request[] {
 
 function expectEveryAnswerRewritten(answered: readonly Request[], rewritten: ReadonlySet<Request>) {
   expect(answered.filter((request) => !rewritten.has(request)).map((request) => request.url())).toEqual([])
+}
+
+/**
+ * URT-D2 (U2-d): a plan's preparer never approves it. The recorder prepared the plan; in the same tab the Development
+ * identity becomes the separate SENTETIK plan approver (its own fresh session), the screen re-reads the plan and the
+ * approver approves it; then the recorder's own session comes back and the screen re-reads the approved plan.
+ */
+async function approveAsSeparateApprover(
+  page: Page,
+  identity: BrowserIdentityController,
+  planId: string,
+  onApproverScreen: (approved: Response) => Promise<void> = async () => {},
+): Promise<Response> {
+  const preparer = identity.current()
+  identity.set(env.seed.approverActor, randomUUID())
+  const approverRead = page.waitForResponse(
+    (response) => PLAN_GET_RE.test(response.url()) && response.url().endsWith(planId) && response.request().method() === 'GET',
+  )
+  await page.reload()
+  expect((await approverRead).status()).toBe(200)
+  const approvalResponse = page.waitForResponse(
+    (response) => PLAN_APPROVAL_RE.test(response.url()) && response.request().method() === 'POST',
+  )
+  const approvedFreshRead = page.waitForResponse(
+    (response) => PLAN_GET_RE.test(response.url()) && response.url().endsWith(planId) && response.request().method() === 'GET',
+  )
+  await page.getByRole('button', { name: 'Planı onayla', exact: true }).click()
+  const approved = await approvalResponse
+  expect(approved.status()).toBe(200)
+  expect((await approvedFreshRead).status()).toBe(200)
+  await expect(page.getByText('Plan onaylandı ve güncel kayıt yeniden okundu.', { exact: true })).toBeVisible()
+  await onApproverScreen(approved)
+  identity.set(preparer.actor, preparer.sessionId)
+  const preparerRead = page.waitForResponse(
+    (response) => PLAN_GET_RE.test(response.url()) && response.url().endsWith(planId) && response.request().method() === 'GET',
+  )
+  await page.reload()
+  expect((await preparerRead).status()).toBe(200)
+  await expect(page.getByText('Onaylı', { exact: true })).toBeVisible()
+  return approved
 }
 
 function storedPlanInputRows(page: Page) {
@@ -585,7 +625,8 @@ test.describe('MFG plan create and reopen (real Inventory parent roll)', () => {
   })
 
   test('the in-list action saves, reopens and approves the plan, then creates and opens its order', async ({ page, context }) => {
-    const rewritten = await asActor(context, env.seed.recorderActor)
+    const identity = await asSessionActor(context, env.seed.recorderActor)
+    const rewritten = identity.rewritten
     const answered = watchAnswers(page)
     const candidate = await openPlanForm(page, env.seed.rolls.planCreate)
 
@@ -639,21 +680,10 @@ test.describe('MFG plan create and reopen (real Inventory parent roll)', () => {
     // URT-D66 (2), URT-D70: the plan is approved only with a termin that is not before today's business day.
     await enterTermin(page, body.planId)
 
-    const approvalResponse = page.waitForResponse(
-      (response) => PLAN_APPROVAL_RE.test(response.url()) && response.request().method() === 'POST',
-    )
-    const approvedFreshRead = page.waitForResponse(
-      (response) => PLAN_GET_RE.test(response.url()) && response.url().endsWith(body.planId)
-        && response.request().method() === 'GET',
-    )
-    await page.getByRole('button', { name: 'Planı onayla', exact: true }).click()
-    const approved = await approvalResponse
-    expect(approved.status()).toBe(200)
+    // URT-D2: the separate SENTETIK plan approver approves; the recorder resumes for the order.
+    const approved = await approveAsSeparateApprover(page, identity, body.planId)
     expect(approved.request().headers()['idempotency-key']).toMatch(/^[0-9a-f-]{36}$/)
     expect(approved.request().postDataJSON()).toEqual({ expectedVersion: 1 })
-    expect((await approvedFreshRead).status()).toBe(200)
-    await expect(page.getByText('Plan onaylandı ve güncel kayıt yeniden okundu.', { exact: true })).toBeVisible()
-    await expect(page.getByText('Onaylı', { exact: true })).toBeVisible()
 
     const orderResponse = page.waitForResponse(
       (response) => ORDER_POST_RE.test(response.url()) && response.request().method() === 'POST',
@@ -692,7 +722,8 @@ test.describe('MFG plan create and reopen (real Inventory parent roll)', () => {
   })
 
   test('a saved plan whose screen was closed is found in the plan list, reopened, approved and ordered', async ({ page, context }) => {
-    const rewritten = await asActor(context, env.seed.recorderActor)
+    const identity = await asSessionActor(context, env.seed.recorderActor)
+    const rewritten = identity.rewritten
     const answered = watchAnswers(page)
     const candidate = await openPlanForm(page, env.seed.rolls.planCreate)
 
@@ -744,12 +775,8 @@ test.describe('MFG plan create and reopen (real Inventory parent roll)', () => {
 
     // Downstream: enter the termin (URT-D66 (2), URT-D70), approve, then create the order from the reopened plan.
     await enterTermin(page, body.planId)
-    const approvalResponse = page.waitForResponse(
-      (response) => PLAN_APPROVAL_RE.test(response.url()) && response.request().method() === 'POST',
-    )
-    await page.getByRole('button', { name: 'Planı onayla', exact: true }).click()
-    expect((await approvalResponse).status()).toBe(200)
-    await expect(page.getByText('Plan onaylandı ve güncel kayıt yeniden okundu.', { exact: true })).toBeVisible()
+    // URT-D2: the separate SENTETIK plan approver approves; the recorder resumes for the order.
+    await approveAsSeparateApprover(page, identity, body.planId)
 
     const orderResponse = page.waitForResponse(
       (response) => ORDER_POST_RE.test(response.url()) && response.request().method() === 'POST',
@@ -1999,7 +2026,8 @@ test.describe('MFG plan create and reopen (real Inventory parent roll)', () => {
   })
 
   test('a draft plan is edited, closed and reopened with its history, and the approval and order read the edit', async ({ page, context }) => {
-    const rewritten = await asActor(context, env.seed.recorderActor)
+    const identity = await asSessionActor(context, env.seed.recorderActor)
+    const rewritten = identity.rewritten
     const answered = watchAnswers(page)
     const candidate = await openPlanForm(page, env.seed.rolls.planCreate)
 
@@ -2212,12 +2240,8 @@ test.describe('MFG plan create and reopen (real Inventory parent roll)', () => {
     // The next steps read the edited plan: the termin leaves the plan version as it is (its own revision), the
     // approval names version 2 and the order snapshots 800 kg.
     await enterTermin(page, body.planId)
-    const approvalResponse = page.waitForResponse(
-      (response) => PLAN_APPROVAL_RE.test(response.url()) && response.request().method() === 'POST',
-    )
-    await page.getByRole('button', { name: 'Planı onayla', exact: true }).click()
-    const approval = await approvalResponse
-    expect(approval.status()).toBe(200)
+    // URT-D2: the separate SENTETIK plan approver approves; the recorder resumes for the order.
+    const approval = await approveAsSeparateApprover(page, identity, body.planId)
     expect(approval.request().postDataJSON()).toEqual({ expectedVersion: 2 })
     await expect(page.getByText('Onaylı plan düzenlenmez', { exact: false })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Planı düzenle', exact: true })).toHaveCount(0)

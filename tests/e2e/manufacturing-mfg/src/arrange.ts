@@ -42,6 +42,12 @@ export async function apiAs(env: MfgEnvironment, actor: string): Promise<APIRequ
   })
 }
 
+/** A termin a week after today's Istanbul business day (the plan journey's TERMIN_LEAD_DAYS rule). */
+function terminAhead(): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul', year: 'numeric', month: '2-digit', day: '2-digit' })
+    .format(new Date(Date.now() + 7 * 24 * 60 * 60 * 1000))
+}
+
 async function post(api: APIRequestContext, path: string, body: unknown, status: number): Promise<Record<string, unknown>> {
   const response = await api.post(`/api/v1/manufacturing${path}`, {
     data: body,
@@ -85,13 +91,25 @@ export async function arrangeOpenOrder(
     const candidate = await readParentRollCandidate(env, roll)
     const rollId = candidate.labelId
     const planId = randomUUID()
-    await post(api, '/plans', {
+    const plan = await post(api, '/plans', {
       planId,
       workCenterId,
       inputs: [{ parentRollId: rollId, plannedKg: '1000', expectedLabelVersion: candidate.labelVersion }],
       target: null,
     }, 201)
-    await post(api, `/plans/${planId}/approval`, { expectedVersion: 1 }, 200)
+    // URT-D66 / URT-D70: a plan is approved only with a termin not before the Istanbul business day; the recorder keeps it.
+    await post(api, `/plans/${planId}/due-date`, {
+      expectedVersion: plan.version,
+      expectedDueDateRevision: plan.dueDateRevision,
+      requestedDueDate: terminAhead(),
+    }, 200)
+    // URT-D2 (U2-d): the recorder prepared the plan, so a separate actor approves it; the order is the recorder's again.
+    const approver = await apiAs(env, env.seed.approverActor)
+    try {
+      await post(approver, `/plans/${planId}/approval`, { expectedVersion: 1 }, 200)
+    } finally {
+      await approver.dispose()
+    }
     const orderId = randomUUID()
     const order = await post(api, '/orders', { orderId, planId }, 201)
     return { orderId, rollId, version: order.version as number }
