@@ -15,6 +15,17 @@ export const TRANSFER_DISPATCH_TEXT = {
   unknown: 'Sonuç belirsiz. Bu ekrandaki “Aynı isteği tekrar gönder” düğmesini kullanın; yeni işlem açmayın, sayfayı yenilemeyin. Böylece işlem iki kez kaydedilmez.',
   retry: 'Aynı isteği tekrar gönder', otherPending: 'Başka bir transfer için sonucu kesinleşmemiş işlem var. O transferi seçerek aynı isteği tekrar gönderin.',
   invalid: 'Geçerli sevk zamanını veya belge iptal gerekçesini girin.', refused: 'İstek kabul edilmedi. Bilgileri kontrol edin.',
+  subcontractSubject: 'fason siparişleri', subcontractOrder: 'Fason siparişi', subcontractChoose: 'Sipariş seçin',
+  subcontractNone: 'Bu fasoncunun onaylı ve açık fason siparişi yok. Önce Satın Alma’da sipariş açılıp onaylanmalı. Fasoncu olmayan dış depoya çıkış şimdilik kapalı.',
+  subcontractNoRead: 'Fason siparişlerini görme yetkiniz yok. Dış konuma çıkışı, siparişleri görebilen bir kullanıcı yapmalı.',
   noPlan: 'Yeni belge ve sevk işlemleri yalnız plan durumundaki transfer için açılır.',
+  subcontractOver: (label: string, ordered: string, sent: string) =>
+    `Uyarı: etiket ${label} siparişte ${ordered} kg, transferde ${sent} kg. Siparişten fazla gönderiyorsunuz.`,
+  refusedByCode: {
+    inventory_transfer_subcontract_order_required: 'Dış konuma çıkış için fason siparişi seçin. Fasoncu olmayan dış depoya çıkış şimdilik kapalı.',
+    inventory_transfer_subcontract_order_not_found: 'Seçilen fason siparişi bulunamadı. Listeyi yenileyip başka sipariş seçin.',
+    inventory_transfer_subcontract_order_mismatch: 'Seçilen sipariş bu fasoncuya ait değil veya transferdeki etiketlerden biri siparişte yok. Mal çıkmadı.',
+    inventory_transfer_subcontract_order_not_open: 'Seçilen fason siparişi onaylı ve açık değil (taslak, iptal veya kapanmış). Mal çıkmadı.',
+  } as Readonly<Record<string, string>>,
   status: { Draft: 'Taslak', Effective: 'Kesinleşmiş', Cancelled: 'İptal edilmiş' },
 } as const

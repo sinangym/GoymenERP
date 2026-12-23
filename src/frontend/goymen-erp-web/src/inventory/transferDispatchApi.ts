@@ -21,7 +21,7 @@ export type TransferDispatchCommand =
   | { readonly kind: 'create'; readonly payload: { readonly documentId: string; readonly transferId: string; readonly orderedTransferLineIds: readonly string[]; readonly eDispatchNumber: null; readonly eDispatchAssociation: 1 } }
   | { readonly kind: 'finalize'; readonly document: TransferOutgoingDocument; readonly payload: { readonly expectedVersion: number } }
   | { readonly kind: 'cancel'; readonly document: TransferOutgoingDocument; readonly payload: { readonly expectedVersion: number; readonly reason: string } }
-  | { readonly kind: 'dispatch'; readonly document: TransferOutgoingDocument; readonly payload: { readonly expectedTransferVersion: string; readonly dispatchedAtUtc: string; readonly outgoingDocumentId: string; readonly expectedOutgoingDocumentVersion: string } }
+  | { readonly kind: 'dispatch'; readonly document: TransferOutgoingDocument; readonly payload: { readonly expectedTransferVersion: string; readonly dispatchedAtUtc: string; readonly outgoingDocumentId: string; readonly expectedOutgoingDocumentVersion: string; readonly subcontractOrderId?: string } }
 export interface TransferDispatchSnapshot {
   readonly binding: string; readonly companyId: string; readonly actorId: string; readonly transfer: TransferDetail
   readonly command: TransferDispatchCommand; readonly key: string; readonly fingerprint: string
@@ -168,7 +168,7 @@ export async function sendTransferDispatch(snapshot: TransferDispatchSnapshot): 
 export type TransferDispatchAttempt = { readonly phase: 'idle' }
   | { readonly phase: 'sending'; readonly snapshot: TransferDispatchSnapshot; readonly unresolved: boolean }
   | { readonly phase: 'unknown'; readonly snapshot: TransferDispatchSnapshot; readonly reason: Extract<TransferDispatchOutcome, { type: 'unknown' }>['reason'] }
-  | { readonly phase: 'failed'; readonly snapshot: TransferDispatchSnapshot; readonly status: number; readonly unresolved: boolean }
+  | { readonly phase: 'failed'; readonly snapshot: TransferDispatchSnapshot; readonly status: number; readonly code: string | null; readonly unresolved: boolean }
   | { readonly phase: 'completed'; readonly snapshot: TransferDispatchSnapshot; readonly replayed: boolean }
 const idle: TransferDispatchAttempt = Object.freeze({ phase: 'idle' })
 const attempts = new Map<string, TransferDispatchAttempt>(); const listeners = new Map<string, Set<() => void>>()
@@ -185,6 +185,11 @@ export function subscribeTransferDispatchAttempt(binding: string | null, callbac
 }
 function publish(binding: string, value: TransferDispatchAttempt) { attempts.set(binding, value); listeners.get(binding)?.forEach((callback) => callback()) }
 export const transferDispatchFrozen = (value: TransferDispatchAttempt) => value.phase === 'sending' || value.phase === 'unknown' || value.phase === 'failed' && value.unresolved
+/** URT-D17: goods for an outside party leave only on its approved, open subcontract order. The server checks again. */
+export const needsSubcontractOrder = (transfer: { readonly destinationCustodianKind: string }) => transfer.destinationCustodianKind === 'Counterparty'
+/** An outside party's goods name their order; a transfer between own warehouses names none. */
+export const validSubcontractOrder = (transfer: { readonly destinationCustodianKind: string }, orderId: unknown) =>
+  needsSubcontractOrder(transfer) ? isTransferGuid(orderId) : orderId === undefined
 function validDispatchCommand(transfer: TransferDetail, command: TransferDispatchCommand): boolean {
   if (!validDispatchTransfer(transfer)) return false
   const planned = transfer.status === 'Planned' && transfer.dispatchedAtUtc === null && transfer.lines.every((line) => line.status === 'Planned')
@@ -195,7 +200,7 @@ function validDispatchCommand(transfer: TransferDetail, command: TransferDispatc
   if (command.kind === 'dispatch') return planned && command.document.status === 'Effective' && command.document.eDispatchNumber === null
     && command.payload.expectedTransferVersion === transfer.version && isTransferVersion(command.payload.expectedTransferVersion)
     && id(command.payload.outgoingDocumentId, command.document.documentId) && command.payload.expectedOutgoingDocumentVersion === String(command.document.version)
-    && transferDispatchUtc(command.payload.dispatchedAtUtc)
+    && transferDispatchUtc(command.payload.dispatchedAtUtc) && validSubcontractOrder(transfer, command.payload.subcontractOrderId)
   return command.payload.expectedVersion === command.document.version && (command.kind === 'finalize'
     ? planned && command.document.status === 'Draft' && command.document.eDispatchNumber === null
     : command.document.status !== 'Cancelled' && text(command.payload.reason, 500) && command.payload.reason === command.payload.reason.trim())
@@ -225,7 +230,7 @@ export function finishTransferDispatchAttempt(snapshot: TransferDispatchSnapshot
   const unresolved = current.phase === 'unknown' || current.unresolved
   if (outcome.type === 'applied') publish(snapshot.binding, { phase: 'completed', snapshot, replayed: outcome.replayed })
   else if (outcome.type === 'unknown') publish(snapshot.binding, { phase: 'unknown', snapshot, reason: outcome.reason })
-  else publish(snapshot.binding, { phase: 'failed', snapshot, status: outcome.status, unresolved: unresolved || outcome.status === 401 || outcome.status === 403 })
+  else publish(snapshot.binding, { phase: 'failed', snapshot, status: outcome.status, code: outcome.code, unresolved: unresolved || outcome.status === 401 || outcome.status === 403 })
 }
 export function leaveTransferDispatchAttempt(binding: string | null) {
   const current = transferDispatchAttempt(binding)

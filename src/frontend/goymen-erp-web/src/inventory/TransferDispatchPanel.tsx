@@ -8,11 +8,12 @@ import { classifyOutcome } from '../shell/uiState'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
 import type { TransferDetail } from './transferContract'
-import { beginTransferDispatchAttempt, fetchTransferOutgoing, finishTransferDispatchAttempt, leaveTransferDispatchAttempt,
+import { beginTransferDispatchAttempt, fetchTransferOutgoing, needsSubcontractOrder, finishTransferDispatchAttempt, leaveTransferDispatchAttempt,
   sendTransferDispatch, subscribeTransferDispatchAttempt, transferDispatchAttempt, transferDispatchBinding, transferDispatchFrozen,
   transferDispatchUtc, validDispatchTransfer, TRANSFER_DISPATCH_CAPABILITIES as CAP, type TransferDispatchCommand,
   type TransferDispatchSnapshot } from './transferDispatchApi'
 import { TRANSFER_DISPATCH_TEXT as T } from './transferDispatchText'
+import { SubcontractOrderField } from './SubcontractOrderField'
 import styles from './inventory.module.css'
 
 interface Props { readonly transfer: TransferDetail; readonly onChanged: () => void }
@@ -31,7 +32,7 @@ function Workspace({ transfer, onChanged, shell, namespace }: Props & { readonly
     () => transferDispatchAttempt(binding), () => transferDispatchAttempt(null))
   const frozen = transferDispatchFrozen(attempt); const alive = useRef(false)
   useLayoutEffect(() => { alive.current = true; return () => { alive.current = false; leaveTransferDispatchAttempt(binding) } }, [binding])
-  const [reason, setReason] = useState(''); const [occurred, setOccurred] = useState(''); const [error, setError] = useState<string | null>(null)
+  const [reason, setReason] = useState(''); const [occurred, setOccurred] = useState(''); const [order, setOrder] = useState(''); const [error, setError] = useState<string | null>(null)
   const documentQuery = useQuery({ queryKey: [namespace, shell.routeEntryGeneration, 'transfer-outgoing-document', transfer.transferId, transfer.version, transfer.lines.map((line) => line.lineId)], retry: false,
     queryFn: async ({ signal }) => {
       const security = boundary.capture(); const result = await fetchTransferOutgoing(transfer, signal)
@@ -53,7 +54,7 @@ function Workspace({ transfer, onChanged, shell, namespace }: Props & { readonly
     if (outcome.type === 'refused') boundary.report(outcome.status, security)
     finishTransferDispatchAttempt(snapshot, outcome)
     if (!alive.current || outcome.type !== 'applied') return
-    setError(null); setReason(''); setOccurred(''); void documentQuery.refetch(); onChanged()
+    setError(null); setReason(''); setOccurred(''); setOrder(''); void documentQuery.refetch(); onChanged()
   }
   function start(command: TransferDispatchCommand) {
     if (!ready || !can(command.kind) || shell.activeContext === null) return
@@ -71,8 +72,10 @@ function Workspace({ transfer, onChanged, shell, namespace }: Props & { readonly
     const date = occurred === '' ? null : new Date(occurred)
     const at = date !== null && Number.isFinite(date.getTime()) ? date.toISOString() : null
     if (!transferDispatchUtc(at)) { setError(T.invalid); return }
+    if (needsSubcontractOrder(transfer) && order === '') { setError(T.refusedByCode.inventory_transfer_subcontract_order_required); return }
     start({ kind: 'dispatch', document, payload: { expectedTransferVersion: transfer.version, dispatchedAtUtc: at,
-      outgoingDocumentId: document.documentId, expectedOutgoingDocumentVersion: String(document.version) } })
+      outgoingDocumentId: document.documentId, expectedOutgoingDocumentVersion: String(document.version),
+      ...(needsSubcontractOrder(transfer) ? { subcontractOrderId: order } : {}) } })
   }
   function cancel(event: FormEvent) {
     event.preventDefault(); if (document === null || !ready || document.status === 'Cancelled') return
@@ -91,7 +94,8 @@ function Workspace({ transfer, onChanged, shell, namespace }: Props & { readonly
       <StateBlock subject={T.subject} state={attempt.phase === 'unknown' ? { kind: attempt.reason } : classifyOutcome({ type: 'http', status: attempt.status })} />
       <Button type="button" disabled={!can(attempt.snapshot.command.kind)} onClick={() => retry(attempt.snapshot)}>{T.retry}</Button>
     </div> : null}
-    {sameTarget && attempt.phase === 'failed' && !attempt.unresolved ? attempt.status === 400 || attempt.status === 415 || attempt.status === 422
+    {sameTarget && attempt.phase === 'failed' && !attempt.unresolved ? attempt.code !== null && Object.hasOwn(T.refusedByCode, attempt.code) ? <p role="alert">{T.refusedByCode[attempt.code]}</p>
+      : attempt.status === 400 || attempt.status === 415 || attempt.status === 422
       ? <p role="alert">{T.refused}</p> : <StateBlock subject={T.subject} state={classifyOutcome({ type: 'http', status: attempt.status })} /> : null}
     {error === null ? null : <p role="alert">{error}</p>}
     <Button type="button" disabled={frozen || documentQuery.isFetching} onClick={() => { setError(null); void documentQuery.refetch() }}>{T.refresh}</Button>
@@ -112,6 +116,8 @@ function Workspace({ transfer, onChanged, shell, namespace }: Props & { readonly
         {planned && notLinked && document.status === 'Effective' && can('dispatch') ? <form className={styles.form} onSubmit={dispatch}>
           <fieldset disabled={!ready}><legend>{T.dispatch}</legend><Field label={T.dispatchedAt}>{(control) => <input {...control} type="datetime-local" step="1"
             value={occurred} onChange={(event) => setOccurred(event.currentTarget.value)} />}</Field>
+            {needsSubcontractOrder(transfer) ? <SubcontractOrderField shell={shell} companyId={transfer.companyId} partyId={transfer.destinationCustodianId}
+              labels={transfer.lines.map((line) => ({ labelId: line.labelId, kilograms: line.plannedKg }))} value={order} onChange={setOrder} /> : null}
             <Button type="submit" variant="primary">{T.dispatch}</Button></fieldset></form> : null}
         {document.status !== 'Cancelled' && can('cancel') ? <form className={styles.form} onSubmit={cancel}>
           <fieldset disabled={!ready}><legend>{T.cancel}</legend><p>{T.cancelNote}</p><Field label={T.cancelReason}>{(control) => <textarea {...control} maxLength={500}

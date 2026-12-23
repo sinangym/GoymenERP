@@ -2,7 +2,7 @@ import { API_BASE, inventoryHeaders } from './api'
 import type { CommandOutcome } from '../settings/discountLimitApi'
 import { isTransferGuid, isTransferVersion } from './transferContract'
 import { baseObject, baseExact, decodeBaseTransfer, type BaseTransfer } from './transferBaseV2Contract'
-import { decodeTransferOutgoingDocumentForOwner, transferDispatchUtc, TRANSFER_OUTGOING_PATH, type TransferOutgoingDocument, type TransferOutgoingOwner } from './transferDispatchApi'
+import { decodeTransferOutgoingDocumentForOwner, transferDispatchUtc, validSubcontractOrder, TRANSFER_OUTGOING_PATH, type TransferOutgoingDocument, type TransferOutgoingOwner } from './transferDispatchApi'
 
 export const baseOutgoingOwner = (transfer: BaseTransfer): TransferOutgoingOwner => ({
   companyId: transfer.companyId, transferId: transfer.transferId, lineIds: transfer.lines.map(line => line.lineId),
@@ -11,7 +11,7 @@ interface Proof { readonly transfer: BaseTransfer; readonly actorId: string }
 export type BaseTransferAction = Proof & (
   | { readonly kind: 'outgoing-create'; readonly payload: { readonly documentId: string; readonly transferId: string; readonly orderedTransferLineIds: readonly string[]; readonly eDispatchNumber: null; readonly eDispatchAssociation: 1 } }
   | { readonly kind: 'outgoing-finalize'; readonly document: TransferOutgoingDocument; readonly payload: { readonly expectedVersion: number } }
-  | { readonly kind: 'dispatch'; readonly document: TransferOutgoingDocument; readonly payload: { readonly expectedTransferVersion: string; readonly dispatchedAtUtc: string; readonly outgoingDocumentId: string; readonly expectedOutgoingDocumentVersion: string } }
+  | { readonly kind: 'dispatch'; readonly document: TransferOutgoingDocument; readonly payload: { readonly expectedTransferVersion: string; readonly dispatchedAtUtc: string; readonly outgoingDocumentId: string; readonly expectedOutgoingDocumentVersion: string; readonly subcontractOrderId?: string } }
   | { readonly kind: 'cancel-dispatch'; readonly payload: { readonly expectedTransferVersion: string; readonly cancelledAtUtc: string; readonly reason: string } }
 )
 export type BaseTransferActionResult = { readonly kind: 'document'; readonly document: TransferOutgoingDocument } | { readonly kind: 'transfer'; readonly transfer: BaseTransfer }
@@ -34,7 +34,8 @@ export function isBaseTransferAction(value: unknown): value is BaseTransferActio
   if (document === null || document.eDispatchNumber !== null || t.status !== 'Planned') return false
   if (value.kind === 'outgoing-finalize') return document.status === 'Draft' && baseExact(p,['expectedVersion']) && p.expectedVersion === document.version
   return value.kind === 'dispatch' && document.status === 'Effective'
-    && baseExact(p,['expectedTransferVersion','dispatchedAtUtc','outgoingDocumentId','expectedOutgoingDocumentVersion'])
+    && baseExact(p,['expectedTransferVersion','dispatchedAtUtc','outgoingDocumentId','expectedOutgoingDocumentVersion', ...(t.destinationCustodianKind === 'Counterparty' ? ['subcontractOrderId'] : [])])
+    && validSubcontractOrder(t, p.subcontractOrderId)
     && p.expectedTransferVersion === t.version && isTransferVersion(p.expectedTransferVersion) && transferDispatchUtc(p.dispatchedAtUtc)
     && p.outgoingDocumentId === document.documentId && p.expectedOutgoingDocumentVersion === String(document.version)
 }

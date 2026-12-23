@@ -11,8 +11,9 @@ import { useScopedCommandAttempt } from '../settings/useCommandAttempt'
 import { INVENTORY_TRANSFER_CANCEL_CAPABILITY } from './capabilities'
 import type { BaseTransfer } from './transferBaseV2Contract'
 import { baseOutgoingOwner, isBaseTransferAction, sendBaseTransferAction, type BaseTransferAction, type BaseTransferActionResult } from './transferBaseV2ActionApi'
-import { fetchTransferOutgoingForOwner, transferDispatchUtc, TRANSFER_DISPATCH_CAPABILITIES as CAP } from './transferDispatchApi'
+import { fetchTransferOutgoingForOwner, needsSubcontractOrder, transferDispatchUtc, TRANSFER_DISPATCH_CAPABILITIES as CAP } from './transferDispatchApi'
 import { TRANSFER_DISPATCH_TEXT as D } from './transferDispatchText'
+import { SubcontractOrderField } from './SubcontractOrderField'
 import { BASE_TRANSFER_TEXT as T } from './transferBaseV2Text'
 import styles from './inventory.module.css'
 
@@ -20,7 +21,7 @@ interface Props { readonly transfer: BaseTransfer; readonly namespace: string; r
 export function BaseUnitTransferDispatchPanel({ transfer, namespace, onChanged }: Props) {
   const shell = useShellState(), boundary = useAuthBoundary(), alive = useRef(false)
   useLayoutEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
-  const [at, setAt] = useState(''), [reason, setReason] = useState(''), [error, setError] = useState(false)
+  const [at, setAt] = useState(''), [order, setOrder] = useState(''), [reason, setReason] = useState(''), [error, setError] = useState(false)
   const attempt = useScopedCommandAttempt<BaseTransferAction, BaseTransferActionResult>('inventory.transfer.action.v2',
     (request, key) => sendBaseTransferAction(transfer.companyId, request, key), isBaseTransferAction)
   const frozen = attempt.status.kind === 'busy' || attempt.hasPendingRetry
@@ -43,7 +44,7 @@ export function BaseUnitTransferDispatchPanel({ transfer, namespace, onChanged }
     if (request === undefined && (!sameTarget || pending === null || !can(pending.kind)) || request !== undefined && !can(request.kind)) return
     const result = request === undefined ? await attempt.retry() : await attempt.run(request)
     if (!alive.current || result.type !== 'applied') return
-    setError(false); setReason(''); setAt(''); void query.refetch(); onChanged()
+    setError(false); setReason(''); setAt(''); setOrder(''); void query.refetch(); onChanged()
   }
   function start(action: BaseTransferAction) { if (ready && isBaseTransferAction(action)) void execute(action); else setError(true) }
   function submit(event: FormEvent, kind: 'dispatch' | 'cancel-dispatch') {
@@ -53,6 +54,7 @@ export function BaseUnitTransferDispatchPanel({ transfer, namespace, onChanged }
     const proof = { transfer, actorId: shell.activeContext.userId }
     if (kind === 'dispatch' && document !== null && view?.association === 1) start({ ...proof, kind, document, payload: {
       expectedTransferVersion: transfer.version, dispatchedAtUtc: utc, outgoingDocumentId: document.documentId, expectedOutgoingDocumentVersion: String(document.version),
+      ...(needsSubcontractOrder(transfer) ? { subcontractOrderId: order } : {}),
     } })
     else if (kind === 'cancel-dispatch') start({ ...proof, kind, payload: { expectedTransferVersion: transfer.version, cancelledAtUtc: utc, reason: reason.trim() } })
     else setError(true)
@@ -63,7 +65,8 @@ export function BaseUnitTransferDispatchPanel({ transfer, namespace, onChanged }
     {attempt.hasPendingRetry && sameTarget && attempt.status.kind !== 'busy' ? <div><p role="alert">{T.unknown}</p>
       <Button type="button" disabled={pending === null || !can(pending.kind)} onClick={() => void execute()}>{T.retry}</Button></div> : null}
     {!sameTarget && frozen ? <p role="alert">{D.otherPending}</p> : null}
-    {attempt.status.kind === 'refused' ? <StateBlock subject={D.heading} state={classifyOutcome({ type: 'http', status: attempt.status.status })} /> : null}
+    {attempt.status.kind === 'refused' ? attempt.status.code !== null && Object.hasOwn(D.refusedByCode, attempt.status.code)
+      ? <p role="alert">{D.refusedByCode[attempt.status.code]}</p> : <StateBlock subject={D.heading} state={classifyOutcome({ type: 'http', status: attempt.status.status })} /> : null}
     {attempt.status.kind === 'applied' ? <p role="status">{T.actionSaved}</p> : null}
     {error ? <p role="alert">{T.actionInvalid}</p> : null}
     {!canRead ? <p>{D.noRead}</p> : <>
@@ -81,6 +84,7 @@ export function BaseUnitTransferDispatchPanel({ transfer, namespace, onChanged }
             payload: { expectedVersion: document.version } })}>{D.finalize}</Button></> : null}
         {planned && view.association === 1 && document.status === 'Effective' && can('dispatch') ? <form onSubmit={event => submit(event, 'dispatch')}>
           <fieldset disabled={!ready}><legend>{D.dispatch}</legend><Field label={D.dispatchedAt}>{control => <input {...control} type="datetime-local" step="1" value={at} onChange={event => setAt(event.target.value)} />}</Field>
+            {needsSubcontractOrder(transfer) ? <SubcontractOrderField shell={shell} companyId={transfer.companyId} partyId={transfer.destinationCustodianId} value={order} onChange={setOrder} /> : null}
             <Button type="submit">{D.dispatch}</Button></fieldset></form> : null}
       </>}
     </>}
