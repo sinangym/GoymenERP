@@ -38,7 +38,7 @@ public sealed class LogisticsWeighingDifferenceServiceTests
         Assert.Equal(1, view.Products.Single().TargetLineNo);
         Assert.Equal(["actor", "shipper"], view.EnteredBy.ToArray());
         Assert.Equal([LogisticsPermissionManifestV1.WeighingDifferencesRecord], scope.InitialPermissions);
-        Assert.Equal(4, scope.FreshPermissions.Count);
+        Assert.Equal(5, scope.FreshPermissions.Count);
         Assert.All(scope.FreshPermissions, permission => Assert.Equal(LogisticsPermissionManifestV1.WeighingDifferencesRecord, permission));
         Assert.Equal([Product], stock.RequestedProducts.ToArray());
         Assert.Same(store.Source, store.ExpectedSource);
@@ -407,6 +407,12 @@ public sealed class LogisticsWeighingDifferenceServiceTests
 
     private sealed class FakeStock(LogisticsWeighingDifferenceStockReadV1 read) : ILogisticsWeighingDifferenceStockReadPortV1
     {
+        public IReadOnlyDictionary<Guid, decimal> Entered { get; set; } = new Dictionary<Guid, decimal>();
+
+        public Task<LogisticsWeighingDifferenceStockReadV1> ReadEnteredAsync(Guid companyId,
+            IReadOnlyCollection<Guid> shipmentIds, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new LogisticsWeighingDifferenceStockReadV1(true, Entered));
+
         public List<Guid> RequestedProducts { get; } = [];
 
         public Task<LogisticsWeighingDifferenceStockReadV1> ReadAsync(Guid companyId, IReadOnlyCollection<Guid> productIds,
