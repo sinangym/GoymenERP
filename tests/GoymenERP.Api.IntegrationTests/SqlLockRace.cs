@@ -31,24 +31,29 @@ internal static class SqlLockRace
     /// A higher-priority session holds the label; the command takes the company's stock guard and waits for the label; the session
     /// then asks for the guard. SQL Server must break that real cycle by rolling the command back (1205).
     /// </summary>
-    internal static async Task<T> AsVictimAsync<T>(string connectionString, Guid companyId, Guid labelId, Func<Task<T>> command)
+    internal static Task<T> AsVictimAsync<T>(string connectionString, Guid companyId, Guid labelId, Func<Task<T>> command) =>
+        AsVictimAsync(connectionString, "UPDATE inventory.Labels SET UpdatedAtUtc = UpdatedAtUtc WHERE Id = @id", labelId,
+            "UPDATE inventory.NegativeStockValidationGuards SET Version = Version WHERE CompanyId = @id", companyId, command);
+
+    /// <summary>The same cycle with other locks: <paramref name="held"/> is what the command waits for, <paramref name="wanted"/>
+    /// what it already holds.</summary>
+    internal static async Task<T> AsVictimAsync<T>(string connectionString, string held, Guid heldId, string wanted, Guid wantedId,
+        Func<Task<T>> command)
     {
         await using var connection = new SqlConnection(connectionString);
         await connection.OpenAsync();
         await using var priority = new SqlCommand("SET DEADLOCK_PRIORITY HIGH", connection);
         await priority.ExecuteNonQueryAsync();
         await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync();
-        await using var label = new SqlCommand("UPDATE inventory.Labels SET UpdatedAtUtc = UpdatedAtUtc WHERE Id = @id",
-            connection, transaction);
-        label.Parameters.AddWithValue("@id", labelId);
-        Assert.Equal(1, await label.ExecuteNonQueryAsync());
+        await using var first = new SqlCommand(held, connection, transaction);
+        first.Parameters.AddWithValue("@id", heldId);
+        Assert.Equal(1, await first.ExecuteNonQueryAsync());
         var victim = command();
         await UntilBlockedAsync(connectionString, victim);
-        await using var guard = new SqlCommand(
-            "UPDATE inventory.NegativeStockValidationGuards SET Version = Version WHERE CompanyId = @company", connection, transaction);
-        guard.Parameters.AddWithValue("@company", companyId);
-        guard.CommandTimeout = 120;
-        await guard.ExecuteNonQueryAsync();
+        await using var second = new SqlCommand(wanted, connection, transaction);
+        second.Parameters.AddWithValue("@id", wantedId);
+        second.CommandTimeout = 120;
+        await second.ExecuteNonQueryAsync();
         await transaction.RollbackAsync();
         return await victim;
     }

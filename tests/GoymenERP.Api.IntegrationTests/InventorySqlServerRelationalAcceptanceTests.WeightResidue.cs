@@ -2,6 +2,7 @@ using GoymenERP.Modules.Inventory.Application;
 using GoymenERP.Modules.Inventory.Infrastructure.Persistence;
 using GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations;
 using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
 
 namespace GoymenERP.Api.IntegrationTests;
@@ -248,6 +249,30 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         Assert.True((await DecideRaceCountAsync(run, race.CountId, decider)).IsReplay);
         Assert.Equal((40, 503m), await PiecesAndKilogramsAsync(run, race.Label.LabelId));
         Assert.Equal(1, await CountMovementsAsync(run, race.CountId));
+    }
+
+    [SqlServerFact]
+    public async Task A_deadlock_on_the_company_stock_lock_is_a_concurrent_change_and_the_next_transaction_takes_it()
+    {
+        await using var run = await Run.StartAsync();
+        var label = await SeedPieceSourceAsync(run, "SYN-VICTIM-GUARD", 500m, 40);
+        async Task<bool> LockAfterTheLabelAsync()
+        {
+            await using var context = run.Context(CompanyA);
+            await using var transaction = await context.Database.BeginTransactionAsync();
+            await context.Database.ExecuteSqlAsync($"UPDATE inventory.Labels SET UpdatedAtUtc = UpdatedAtUtc WHERE Id = {label.LabelId}");
+            await InventoryNegativeStockValidationGuard.AcquireAsync(context, CompanyA, CancellationToken.None);
+            await transaction.CommitAsync();
+            return true;
+        }
+
+        var refused = await Assert.ThrowsAsync<InventoryStoreException>(() => SqlLockRace.AsVictimAsync(
+            run.Factory.DatabaseConnectionString,
+            "UPDATE inventory.NegativeStockValidationGuards SET Version = Version WHERE CompanyId = @id", CompanyA,
+            "UPDATE inventory.Labels SET UpdatedAtUtc = UpdatedAtUtc WHERE Id = @id", label.LabelId, LockAfterTheLabelAsync));
+        Assert.Equal(InventoryStoreCodes.ConcurrentChange, refused.Code);
+        Assert.True(SqlLockRace.CarriesVictim(refused));
+        Assert.True(await LockAfterTheLabelAsync());
     }
 
     private sealed record CountRace(PhysicalSource Label, Guid AllocationId, Guid CountId);

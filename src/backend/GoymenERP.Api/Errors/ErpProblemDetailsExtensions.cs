@@ -88,6 +88,16 @@ public static class ErpProblemDetailsExtensions
                     "İşlem tamamlanamadı. Destek için korelasyon kodunu paylaşın.",
                     "https://www.rfc-editor.org/rfc/rfc9110#section-15.6.1");
                 break;
+            case StatusCodes.Status503ServiceUnavailable
+                when ErpUnhandledExceptionHandler.IsDeadlockVictim(context.Exception):
+                SetSafePlatformProblem(
+                    context.ProblemDetails,
+                    statusCode,
+                    ErpProblemCodes.TransientConflict,
+                    "Aynı kayıtta başka bir işlem sürüyordu.",
+                    "İşlem tamamlanamadı. Lütfen yeniden deneyin.",
+                    "https://www.rfc-editor.org/rfc/rfc9110#section-15.6.4");
+                break;
             case StatusCodes.Status503ServiceUnavailable:
                 SetSafePlatformProblem(
                     context.ProblemDetails,
