@@ -16,17 +16,21 @@ using GoymenERP.Modules.Logistics.Application.Contracts;
 using GoymenERP.Modules.Sales.Application.Contracts;
 using GoymenERP.Modules.Sales.Domain;
 using GoymenERP.Modules.Sales.Domain.Drafts;
+using GoymenERP.Modules.Sales.Domain.Invoices;
 using GoymenERP.Modules.Settings.Application;
 using GoymenERP.Modules.Settings.Application.Contracts.V1;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace GoymenERP.Api.IntegrationTests;
 
 /// <summary>
 /// KLN-D119 / KIM-D128 over HTTP on real SQL: an order line of 40 pieces is allocated, instructed, loaded, shipped, put on a
 /// dispatch note and invoiced through the real endpoints and owners. The scale reads 495 kg: stock leaves in both quantities, the
-/// note carries both, the invoice bills the 40 ordered pieces. The order, the opening label and the credit limit are SENTETIK
-/// inputs; the vehicle's own weighbridge record and the kilogram excess of a kilogram line are not part of this test.
+/// note carries both, the invoice bills the 40 ordered pieces and is finalized. The order, the opening label, the credit limit and
+/// the official document are SENTETIK inputs; the vehicle's own weighbridge record and an excess that free stock does not cover
+/// are not part of this test.
 /// </summary>
 public sealed partial class SalesOrderUserCloseSqlServerRelationalAcceptanceTests
 {
@@ -37,17 +41,22 @@ public sealed partial class SalesOrderUserCloseSqlServerRelationalAcceptanceTest
     // Tube: the label's last 40 pieces, booked with 500 kg.
     [SqlServerFact]
     public Task A_tube_order_in_pieces_ships_the_weighed_kilograms_and_is_invoiced_in_pieces() =>
-        ShipAndInvoicePieceOrder("BORU", 500m, 40, "500", 5m, 0);
+        ShipAndInvoicePieceOrder("BORU", 500m, 40, "500", 5m, 0, "495", "0");
 
     // Flat bar: 40 of 100 pieces booked with 1.237,5 kg.
     [SqlServerFact]
     public Task A_flat_bar_order_in_pieces_ships_the_weighed_kilograms_and_is_invoiced_in_pieces() =>
-        ShipAndInvoicePieceOrder("LAMA", 1237.5m, 100, "495", 742.5m, 60);
+        ShipAndInvoicePieceOrder("LAMA", 1237.5m, 100, "495", 742.5m, 60, "497", "2");
 
     private static async Task ShipAndInvoicePieceOrder(string shape, decimal bookKg, int bookPieces,
-        string allocatedKg, decimal remainingKg, int remainingPieces)
+        string allocatedKg, decimal remainingKg, int remainingPieces, string scaleKg, string differenceKg)
     {
-        await using var run = await Run.StartAsync();
+        var official = new SyntheticOfficialInvoices();
+        await using var run = await Run.StartAsync(configure: services =>
+        {
+            services.RemoveAll<ISalesOfficialInvoiceReadPortV1>();
+            services.AddSingleton<ISalesOfficialInvoiceReadPortV1>(official);
+        });
         var (party, account) = await CreatePhysicalClosureCustomer(run);
         var order = await CreatePieceOrder(run, party, account, shape);
         var orderLine = Assert.Single(order.Lines).Id;
@@ -58,9 +67,11 @@ public sealed partial class SalesOrderUserCloseSqlServerRelationalAcceptanceTest
             LogisticsPermissionManifestV1.LoadsRecord, LogisticsPermissionManifestV1.ShipmentsRecord,
             LogisticsPermissionManifestV1.DispatchNotesCreate, LogisticsPermissionManifestV1.WeighingDifferencesRecord,
             SalesPermissionManifestV1.InvoicesWrite,
-            SalesPermissionManifestV1.InvoicesRead, SalesPermissionManifestV1.OrdersPriceRead);
+            SalesPermissionManifestV1.InvoicesRead, SalesPermissionManifestV1.InvoicesFinalize,
+            SalesPermissionManifestV1.OrdersPriceRead);
         var checker = await run.GrantAsync(TestUsers.GroupAdmin, CompanyA, LogisticsPermissionManifestV1.DispatchNotesApprove,
-            LogisticsPermissionManifestV1.InstructionsRead);
+            LogisticsPermissionManifestV1.InstructionsRead, SalesPermissionManifestV1.InvoicesApprove,
+            SalesPermissionManifestV1.InvoicesMatch, SalesPermissionManifestV1.InvoicesRead, SalesPermissionManifestV1.OrdersPriceRead);
         using var client = run.Client(worker, CompanyA);
         using var approver = run.Client(checker, CompanyA);
 
@@ -99,10 +110,15 @@ public sealed partial class SalesOrderUserCloseSqlServerRelationalAcceptanceTest
         var note = Guid.NewGuid();
         var drafted = await PostPieceStep(client, $"{path}/dispatch-notes", $"{shape}-note",
             new CreateDispatchNoteRequest(PieceVersion(shipped), note, [shipment]));
-        // SAT-D322 (1): the invoice waits for the note's scale record; the scale agrees with the shipped 495 kg here.
+        // SAT-D322 (1): the invoice waits for the note's scale record. 497 kg on a 495 kg note: free stock of the product covers
+        // the 2 kg, so nothing waits for approval; the record gives the line 497 kg while the note keeps the shipped 495 kg.
         var scale = await PostPieceStep(client, "/api/v1/logistics/weighing-differences", $"{shape}-scale",
-            new RecordDispatchKilogramsWire(Guid.NewGuid(), note, [new(Product, "495")], null));
-        Assert.Equal("0", scale.GetProperty("record").GetProperty("differenceKg").GetString());
+            new RecordDispatchKilogramsWire(Guid.NewGuid(), note, [new(Product, scaleKg)], null));
+        var recorded = scale.GetProperty("record");
+        Assert.Equal((differenceKg, "0", "NoExcess"), (recorded.GetProperty("differenceKg").GetString(),
+            recorded.GetProperty("totalExcessKg").GetString(), recorded.GetProperty("decision").GetString()));
+        Assert.Equal(scaleKg, Assert.Single(recorded.GetProperty("kilogramAllocation").GetProperty("lines").EnumerateArray())
+            .GetProperty("kilograms").GetString());
         await PostPieceStep(approver, $"{path}/dispatch-notes/{note:D}/approve", $"{shape}-note-approve",
             new ApproveDispatchNoteRequest(PieceVersion(drafted)));
         Assert.Equal((40m, 495m), (
@@ -117,6 +133,33 @@ public sealed partial class SalesOrderUserCloseSqlServerRelationalAcceptanceTest
             await run.ScalarAsync<decimal>("SELECT Quantity FROM sales.InvoiceLines WHERE InvoiceId=@id", ("@id", invoiceId)),
             await run.ScalarAsync<Guid>("SELECT UnitId FROM sales.InvoiceLines WHERE InvoiceId=@id", ("@id", invoiceId))));
         Assert.Equal(400m, await run.ScalarAsync<decimal>("SELECT NetAmount FROM sales.InvoiceLines WHERE InvoiceId=@id", ("@id", invoiceId)));
+
+        // Submission, another user's approval and official match, finalization: 400 + 20 % VAT. No step moves stock again.
+        var invoicePath = $"{SalesEndpoints.InvoicesPath}/{invoiceId:D}";
+        var submitted = await PostPieceStep(client, $"{invoicePath}/submission", $"{shape}-invoice-submit", new { expectedVersion = InvoiceVersion(invoice) });
+        var approved = await PostPieceStep(approver, $"{invoicePath}/approval", $"{shape}-invoice-approve", new { expectedVersion = InvoiceVersion(submitted) });
+        official.Facts = new("SENTETIK-" + shape, Guid.NewGuid().ToString("D"), party, SettingsCurrencyIdentitiesV1.TurkishLira, 480m, 480m,
+            80m, 0m, PieceOrderDay, new(CompanyA, Guid.NewGuid(), "approved-import", "SENTETIK-v1", PieceOrderTime, null, null, null,
+                Guid.NewGuid(), new string('a', 64), false));
+        var matched = await PostPieceStep(approver, $"{invoicePath}/external-match", $"{shape}-invoice-match",
+            new MatchSalesInvoiceRequest(InvoiceVersion(approved), official.Facts.OfficialNo, official.Facts.Ettn));
+        var finalized = await PostPieceStep(client, $"{invoicePath}/finalization", $"{shape}-invoice-final", new { expectedVersion = InvoiceVersion(matched) });
+        Assert.Equal("Finalized", finalized.GetProperty("state").GetString());
+        Assert.Equal(40m, await run.ScalarAsync<decimal>("SELECT Quantity FROM sales.InvoiceLines WHERE InvoiceId=@id", ("@id", invoiceId)));
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.Movements WHERE SourceId=@id", ("@id", shipment)));
+    }
+
+    private static string InvoiceVersion(JsonElement invoice) => invoice.GetProperty("version").GetString()!;
+
+    /// <summary>The official document of the invoice (its import and approval belong to Finance and are not part of this test).</summary>
+    private sealed class SyntheticOfficialInvoices : ISalesOfficialInvoiceReadPortV1
+    {
+        public SalesOfficialInvoiceFacts? Facts { get; set; }
+
+        public Task<SalesOfficialInvoiceAnswerV1> LookupAsync(Guid companyId, string officialNo, string ettn, CancellationToken cancellationToken = default) =>
+            Task.FromResult(Facts is { } facts && facts.OfficialNo == officialNo && facts.Ettn == ettn && companyId == CompanyA
+                ? new SalesOfficialInvoiceAnswerV1(SalesOfficialInvoiceOutcomeV1.Found, facts)
+                : SalesOfficialInvoiceAnswerV1.NotFound);
     }
 
     private static JsonElement PieceInstruction(JsonElement response) =>
