@@ -63,6 +63,8 @@ public static class LogisticsRealizationDependenciesV1
         "inventory_label_not_releasable",
         "inventory_physical_stock_insufficient",
         "inventory_definite_shipment_owner_not_company",
+        "inventory_definite_shipment_weighing_stock_short",
+        "inventory_definite_shipment_weighing_pieces_remain",
         "inventory_definite_shipment_idempotency_conflict",
         "inventory_definite_shipment_concurrent_change",
     };

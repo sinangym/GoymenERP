@@ -30,11 +30,17 @@ public sealed record InventoryPurchaseFirstCostLabelV1(Guid LabelId, long Versio
 public sealed record InventoryPurchaseFirstCostPhysicalPositionV1(StockPartyKind OwnerKind, Guid OwnerId,
     StockPartyKind CustodianKind, Guid CustodianId, Guid LocationId, BlockState Block, decimal QuantityKg);
 
+/// <param name="PhysicalQuantityKg">The kilograms the label itself gave to the shipment, the ones the invoice can pay for.</param>
+/// <param name="WeighingEntryKg">
+/// SAT-D530: the kilograms that entered with this shipment because the scale read more than the label held. The stock exit is
+/// <c>PhysicalQuantityKg + WeighingEntryKg</c>. Null, and absent from the evidence, when there was none.
+/// </param>
 public sealed record InventoryPurchaseFirstCostShipmentV1(Guid ShipmentId, Guid MovementId, int MovementLineNumber,
     Guid LoadingInstructionLineId, Guid LabelId, Guid ProductId, string ProductVersion, Guid LocationId,
     decimal PhysicalQuantityKg, InventoryExactCostRatioV1 RootShare, InventoryExactCostRatioV1 NetRootQuantityKg,
     IReadOnlyList<InventoryPurchaseFirstCostReturnV1> Returns, DateTimeOffset RecordedAtUtc,
-    long? ProvenOriginalSequence = null);
+    long? ProvenOriginalSequence = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] decimal? WeighingEntryKg = null);
 
 public sealed record InventoryPurchaseFirstCostReturnV1(Guid ReturnId, Guid MovementId, int MovementLineNumber,
     Guid SourceIssueMovementId, decimal QuantityKg, DateTimeOffset RecordedAtUtc);

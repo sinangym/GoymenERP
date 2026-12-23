@@ -96,7 +96,8 @@ public sealed partial class InventoryPurchaseInvoiceCostStoreV1
                 shipment.LineNumber, shipment.LoadingInstructionLineId, shipment.LabelId, shipment.ProductId, shipment.ProductVersion,
                 shipment.LocationId, shipment.QuantityKg, Ratio(shipment.RootShare), Ratio(shipment.NetRootQuantityKg),
                 shipment.Returns.Select(item => new InventoryPurchaseFirstCostReturnV1(item.ReturnId, item.MovementId,
-                    item.LineNumber, item.SourceIssueMovementId, item.QuantityKg, item.RecordedAtUtc)).ToArray(), shipment.RecordedAtUtc)).ToArray(),
+                    item.LineNumber, item.SourceIssueMovementId, item.QuantityKg, item.RecordedAtUtc)).ToArray(), shipment.RecordedAtUtc,
+                WeighingEntryKg: shipment.WeighingEntryKg)).ToArray(),
             basis.Reversals.Count == 0 ? null : basis.Reversals,
             basis.Cohort is null ? null : new(Ratio(rootKg), Ratio(remainingKg), Ratio(purchaseQuantity), basis.Cohort.Preview));
         var physicalJson = JsonSerializer.Serialize(physicalSource, Json);

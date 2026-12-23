@@ -94,6 +94,7 @@ public static class InventoryModuleExtensions
         services.AddScoped<IInventoryManufacturingCostReadPortV1, InventoryManufacturingCostReadPort>();
         services.AddScoped<IInventoryManufacturingConsumedCostLineageReadPortV1, InventoryManufacturingConsumedCostLineageReadPort>();
         services.AddScoped<IInventoryShipmentCostReadPortV1, InventoryShipmentCostReadPort>();
+        services.AddScoped<IInventoryCustomerReturnCostReadPortV1, InventoryCustomerReturnCostReadPort>();
         services.AddScoped<IInventoryWaitingShipmentCostListV1, InventoryWaitingShipmentCostService>();
         services.AddScoped<IInventorySubcontractOrderDeliveryProofReadPortV1, InventorySubcontractOrderDeliveryProofReadPortV1>();
         services.AddScoped<IInventoryFreeQuantityReadPortV1, InventoryFreeQuantityReadPort>();
