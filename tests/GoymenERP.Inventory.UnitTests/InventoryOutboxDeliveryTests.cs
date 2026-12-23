@@ -13,6 +13,9 @@ public sealed partial class InventoryOutboxDeliveryTests
     private static readonly (string File, string Expression, string EventType)[] Writers =
     [
         ("InventoryCustomerReturnParticipant.cs", "InventoryCustomerReturnOutboxV1.EventType", InventoryCustomerReturnOutboxV1.EventType),
+        // One write site, two directions: the sending and its cancellation.
+        ("InventoryCustomerReturnSendBackParticipant.cs", "eventType", InventoryCustomerReturnSendBackContractV1.RecordedEventType),
+        ("InventoryCustomerReturnSendBackParticipant.cs", "eventType", InventoryCustomerReturnSendBackContractV1.CancelledEventType),
         ("InventoryDefiniteShipmentParticipant.WeighingDifference.cs", "InventoryWeighingDifferenceOutboxV1.ValuedEventType",
             InventoryWeighingDifferenceOutboxV1.ValuedEventType),
         ("InventoryDefiniteShipmentParticipant.cs", "InventoryDefiniteShipmentOutboxV1.EventType", InventoryDefiniteShipmentOutboxV1.EventType),
@@ -63,7 +66,7 @@ public sealed partial class InventoryOutboxDeliveryTests
         }
 
         Assert.True(unreadable.Count == 0, "Outbox writes this test cannot read; write them like the others: " + string.Join(", ", unreadable));
-        Assert.Equal(Writers.Select(item => (item.File, item.Expression)).Order(), found.Order());
+        Assert.Equal(Writers.Select(item => (item.File, item.Expression)).Distinct().Order(), found.Order());
 
         var delivered = InventoryOutboxContractV1.Publishes.Select(item => item.EventType).ToArray();
         Assert.Equal(Writers.Select(item => item.EventType).Distinct().Order(StringComparer.Ordinal),

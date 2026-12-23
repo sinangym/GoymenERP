@@ -450,7 +450,20 @@ public sealed class InventoryCustomerReturnParticipant : IInventoryCustomerRetur
             }
         }
 
-        return (lines.Sum(row => row.QuantityKg), lines.Sum(row => row.PieceCount ?? 0));
+        // SAT-D546: goods that were rejected and sent back are with the customer again and may come back once more.
+        var sentBack = await context.CustomerReturnStocks.AsNoTracking().Where(row => movementIds.Contains(row.ReturnMovementId))
+            .Select(row => new { row.SentBackKg, Pieces = row.SentBackPieces ?? 0 }).ToListAsync(cancellationToken);
+        return (lines.Sum(row => row.QuantityKg) - sentBack.Sum(row => row.SentBackKg),
+            lines.Sum(row => row.PieceCount ?? 0) - sentBack.Sum(row => row.Pieces));
+    }
+
+    /// <summary>What one shipment's returns brought back and did not send to the customer again.</summary>
+    internal static async Task<decimal> ReturnedAndHereKgAsync(InventoryDbContext context, Guid shipmentMovementId, CancellationToken cancellationToken)
+    {
+        var returns = context.Movements.AsNoTracking().Where(row => row.Kind == (int)StockMovementKind.Return
+            && row.SourceKind == InventoryCustomerReturnContractV1.SourceKind && row.SourceId == shipmentMovementId).Select(row => row.Id);
+        return await context.MovementLines.AsNoTracking().Where(row => returns.Contains(row.MovementId)).SumAsync(row => row.QuantityKg, cancellationToken)
+            - await context.CustomerReturnStocks.AsNoTracking().Where(row => returns.Contains(row.ReturnMovementId)).SumAsync(row => row.SentBackKg, cancellationToken);
     }
 
     private static bool Matches(MovementLineRow row, StockPosition position) =>

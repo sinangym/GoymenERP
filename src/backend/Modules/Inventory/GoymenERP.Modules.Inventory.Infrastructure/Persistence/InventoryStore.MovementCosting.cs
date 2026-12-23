@@ -54,7 +54,8 @@ public sealed partial class InventoryStore
                 var kg = line.Quantity.Value;
                 var proof = receiptCostInputs.GetValueOrDefault(movement.Id);
                 var sourceIssue = returnIssueCostInputs.GetValueOrDefault(movement.Id);
-                if (IsCustomerReturn(movement) || movement.Kind == StockMovementKind.DefiniteShipmentReversal)
+                if (IsCustomerReturn(movement) || movement.Kind is StockMovementKind.DefiniteShipmentReversal
+                    or StockMovementKind.CustomerReturnSendBackCancellation)
                     sourceIssue = movement.Source.Id;
                 var entryCurrency = proof?.Currency ?? await EntryCurrencyAsync(position.LabelId, token);
                 var stamp = NewStamp(movement.Id, number, currency, entryCurrency, proof?.EvidenceJson ?? "{}", metadata);
@@ -171,7 +172,8 @@ public sealed partial class InventoryStore
                     catch (InvalidOperationException) { unit = null; exactUnit = null; stamp.Reason = "receipt_cost_proof_conflict"; }
                 }
                 else if (incoming && (movement.Source.Kind == InventoryManufacturingRealizationContractV1.InputReturnSourceKind
-                        || IsCustomerReturn(movement) || movement.Kind == StockMovementKind.DefiniteShipmentReversal)
+                        || IsCustomerReturn(movement) || movement.Kind is StockMovementKind.DefiniteShipmentReversal
+                            or StockMovementKind.CustomerReturnSendBackCancellation)
                     && sourceIssue is { } issue)
                 {
                     var original = await dbContext.MovementCostStamps.AsNoTracking().SingleOrDefaultAsync(row => row.MovementId == issue
@@ -234,6 +236,31 @@ public sealed partial class InventoryStore
                         stamp.ForeignUnitCostRatioJson = null; stamp.EntryExchangeRateRatioJson = null;
                         stamp.CurrencySourceVersion = $"inventory.supplier-return-approved-cost.v1/{movement.Id:D}";
                         stamp.CurrencyReason = null;
+                    }
+                }
+                else if (movement.Kind == StockMovementKind.CustomerReturnSendBack)
+                {
+                    // SAT-D546: the goods leave with the cost they came back with, so sending them back undoes the return exactly.
+                    // When the priced stock no longer holds that value, they leave at its average like any other exit.
+                    var entered = await dbContext.MovementCostStamps.AsNoTracking().SingleOrDefaultAsync(row => row.MovementId == movement.Source.Id
+                        && row.LineNumber == 1 && row.CurrencyId == currency, token);
+                    if (entered is { Status: (int)InventoryMovementCostStampStatusV1.Known } && pool.IsConsistent && pool.ExactPosition is { } priced
+                        && Leaves(priced, StampUnit(entered)))
+                    {
+                        unit = entered.UnitCostPerKg; exactUnit = StampUnit(entered); sourceVersion = entered.LedgerVersion;
+                        CopyCurrency(stamp, entered);
+                        originalCostExit = true;
+                    }
+                    else if (pool.IsComplete && pool.ExactPosition is not null)
+                    {
+                        unit = pool.ExactPosition.AverageCostPerKg; sourceVersion = pool.Version;
+                    }
+
+                    bool Leaves(ExactAverageCostPool stock, ExactCostRatio cost)
+                    {
+                        var left = stock.QuantityKg.Subtract(ExactCostRatio.Of(kg));
+                        var value = stock.Value.Subtract(cost.Multiply(kg));
+                        return left.Sign > 0 && value.Sign > 0 || left.Sign == 0 && value.Sign == 0;
                     }
                 }
                 else if (!incoming && (movement.Kind is StockMovementKind.Issue or StockMovementKind.Scrap
@@ -366,7 +393,7 @@ public sealed partial class InventoryStore
                 RecordShipmentCostBasis(movement, stamp, pool, valuelessKg);
 
                 bool InheritedPending() => (movement.Kind is StockMovementKind.TransferAccept or StockMovementKind.TransferDispatchCancellation
-                    || movement.Kind == StockMovementKind.DefiniteShipmentReversal
+                    || movement.Kind is StockMovementKind.DefiniteShipmentReversal or StockMovementKind.CustomerReturnSendBackCancellation
                     || movement.Source.Kind == InventoryManufacturingRealizationContractV1.InputReturnSourceKind || IsCustomerReturn(movement))
                     && pool.UnpricedShares.GetValueOrDefault(position.LabelId)?.Sign > 0;
                 void RecordPending(string reason)

@@ -146,13 +146,16 @@ public sealed partial class InventoryStore : IInventoryCustomerReturnStockStoreV
         return (At(BlockState.Blocked), At(BlockState.Free));
     }
 
+    internal async Task<StockPosition> BlockedReturnPositionAsync(CustomerReturnStockRow row, CancellationToken cancellationToken) =>
+        (await ReturnedPositionAsync(row, cancellationToken)).Blocked;
+
     /// <summary>
     /// Goods that wait for a decision or for sending back leave the blocked stock only by exactly that: every other command, whatever
     /// screen it comes from, is refused, a scrap included (rejected goods are still the customer's). A count corrects their kilograms.
     /// </summary>
     private async Task RequireNoHeldReturnTakenAsync(StockMovement movement, CancellationToken cancellationToken)
     {
-        if (movement.Kind == StockMovementKind.CountAdjustment
+        if (movement.Kind is StockMovementKind.CountAdjustment or StockMovementKind.CustomerReturnSendBack
             || movement.Kind == StockMovementKind.Release && movement.Source.Kind == InventoryCustomerReturnStockApiV1.ReleaseSourceKind)
         {
             return;

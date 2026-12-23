@@ -710,7 +710,7 @@ Refs: KLN-D20, KLN-D25 (6)/(7), KLN-D27, LOJ-D10, LOJ-D11.
 
 ## Movement kinds and rollback signal (reference)
 
-`StockMovementKind` (stored as `inventory.Movements.Kind`, `CK_Movements_Kind` = `[Kind] BETWEEN 1 AND 11`):
+`StockMovementKind` (stored as `inventory.Movements.Kind`, `CK_Movements_Kind` = `[Kind] BETWEEN 1 AND 22`):
 
 | Kind | Value | Written by | Lines |
 |---|---|---|---|
@@ -725,6 +725,8 @@ Refs: KLN-D20, KLN-D25 (6)/(7), KLN-D27, LOJ-D10, LOJ-D11.
 | `TransferAccept` | 9 | one accepted INV-R20 line; the captured buckets enter the validated target | In |
 | `ManufacturingOutputReversal` | 10 | the reversal of a manufacturing output receipt (F-009 D1, `AddInventoryManufacturingOutputReversal`); free unallocated kg at the output position only, no cost | one Out |
 | `TransferDispatchCancellation` | 11 | the cancellation of one in-transit INV-R20 dispatch (B-22b, `AddInventoryTransferDispatchCancellation`); every dispatched bucket back to its exact source bucket | In |
+| `CustomerReturnSendBack` | 21 | rejected customer-return goods go back to the customer (SAT-D546); blocked stock only | one Out |
+| `CustomerReturnSendBackCancellation` | 22 | that sending cancelled; blocked stock only | one In |
 | `CustomerGoodsReceiptReversal` | 18 | the undo of one untouched customer goods receipt line (AG-042, `AddCustomerGoodsReceipts`); free, unallocated, whole piece only, no cost | one Out |
 
 A new kind widens `CK_Movements_Kind` in its own migration and its `Down` narrows it back only when no row of that kind
@@ -1195,8 +1197,14 @@ piece count to such a label.
 - **Decision.** `POST /api/v1/inventory/customer-returns/{id}/stock-decisions` accepts and rejects parts in one step; what is left keeps
   waiting. Accepted goods move Blocked → Free. The decider is neither who received the return nor who requested it, and gives a reason. The
   permission is `inventory.stock-count.approve` until a name of its own is decided (ASSUMPTION-SATD546-1).
+- **Sending rejected goods back.** `InventoryCustomerReturnSendBackParticipant` works in the transaction of the Logistics dispatch.
+  `StageAsync` takes rejected goods out of the blocked stock (`CustomerReturnSendBack`, 21), in parts if needed; `CancelAsync` brings the same
+  goods back as rejected and blocked, once (`CustomerReturnSendBackCancellation`, 22). Neither is a sale. The goods leave at the cost their
+  return entered with; when the priced stock no longer holds that value they leave at its average. Goods sent back may be returned again; then
+  that sending can no longer be cancelled.
 - **Reads.** `GET …/customer-returns/open`, `GET …/{id}/stock`, and `IInventoryCustomerReturnStockReadPortV1` for Logistics: null means the
   return has no such record (recorded before this change), an unreadable record is an error and never "nothing waits".
 - **Limits.** A label that has free and held blocked goods at once cannot be counted, scrapped, split or transferred until the decision and the
   sending are done. After a count shortage the figures of the return stay; a release beyond the blocked stock answers 409.
 - **Migration** `20261223153120_AddCustomerReturnStocks`; `Down` refuses with 52724 while a row exists.
+  `20261223154307_AddCustomerReturnSendBacks` widens the movement kinds to 22; its `Down` refuses with 52727 while a sending exists.

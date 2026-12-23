@@ -33,6 +33,8 @@ public static class InventoryOutboxContractV1
         [InventoryDefiniteShipmentOutboxV1.EventType] = "Evidence for Inventory's own cost reads; Logistics publishes the shipment.",
         [InventoryDefiniteShipmentReversalOutboxV1.EventType] = "Belongs to the transaction of the Logistics command that cancels the shipment.",
         [InventoryCustomerReturnOutboxV1.EventType] = "Written in the transaction of the Logistics command that receives the return.",
+        [InventoryCustomerReturnSendBackContractV1.RecordedEventType] = "Written in the transaction of the Logistics command that sends the rejected goods back.",
+        [InventoryCustomerReturnSendBackContractV1.CancelledEventType] = "Written in the transaction of the Logistics command that cancels that sending.",
         [InventorySupplierReturnExitOutboxV1.EventType] = "Written in the transaction of the Purchasing command that sends the goods back.",
         [InventoryGoodsReceiptReversalCodesV1.EventType] = "Written in the transaction of the Purchasing command that reverses the receipt.",
         [InventorySubcontractDeliveryContractV1.EventType] = "Written in the transaction of the Logistics command that delivers to the subcontractor.",

@@ -1,4 +1,9 @@
+using GoymenERP.Modules.Inventory.Domain;
+using GoymenERP.Modules.Inventory.Domain.Costing;
 using GoymenERP.Modules.Inventory.Domain.CustomerReturns;
+using GoymenERP.Modules.Inventory.Domain.Movements;
+using GoymenERP.Modules.Inventory.Domain.Quantities;
+using GoymenERP.Modules.Inventory.Domain.Stock;
 
 namespace GoymenERP.Inventory.UnitTests;
 
@@ -55,6 +60,21 @@ public sealed class CustomerReturnStockTests
     {
         Assert.Equal(CustomerReturnStockRefusal.ExceedsRejected, Counted.SendBack(new(10m, 1)).Refusal);
         Assert.Equal(CustomerReturnStockRefusal.ExceedsRejected, Decided(Counted, new(1000m, 100), new(0m, 0)).SendBack(new(10m, 1)).Refusal);
+    }
+
+    [Theory]
+    [InlineData(StockMovementKind.CustomerReturnSendBack, StockDirection.Out)]
+    [InlineData(StockMovementKind.CustomerReturnSendBackCancellation, StockDirection.In)]
+    public void A_sending_and_its_cancellation_move_one_line_of_blocked_stock(StockMovementKind kind, StockDirection way)
+    {
+        var position = InventoryFixture.Position(block: BlockState.Blocked);
+        Assert.Equal(kind, Move(new StockMovementLine(position, way, Kilograms.Positive(10m))).Kind);
+        Assert.Throws<InventoryRuleException>(() => Move(new StockMovementLine(InventoryFixture.Position(), way, Kilograms.Positive(10m))));
+        Assert.Throws<InventoryRuleException>(() => Move(new StockMovementLine(position,
+            way == StockDirection.In ? StockDirection.Out : StockDirection.In, Kilograms.Positive(10m))));
+
+        StockMovement Move(StockMovementLine line) => new(Guid.NewGuid(), InventoryFixture.CompanyA, kind, new DateTimeOffset(2026, 12, 23, 9, 0, 0, TimeSpan.Zero),
+            new StockSourceReference("SENTETIK", Guid.NewGuid(), Guid.NewGuid()), [line], CostResult.NotCalculated);
     }
 
     private static CustomerReturnStock Decided(CustomerReturnStock stock, ReturnedGoods accepted, ReturnedGoods rejected) =>

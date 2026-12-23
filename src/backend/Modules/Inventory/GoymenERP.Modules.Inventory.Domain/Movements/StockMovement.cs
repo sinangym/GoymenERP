@@ -124,6 +124,15 @@ public enum StockMovementKind
 
     /// <summary>The cancelled shipment's weighing difference leaves again: exactly one Out line of the entry's kilograms.</summary>
     WeighingDifferenceEntryReversal = 20,
+
+    /// <summary>
+    /// SAT-D546: rejected goods of a customer return go back to that customer. Exactly one Out line from the blocked stock; it is
+    /// neither a sale nor a supplier return and never passes the free stock.
+    /// </summary>
+    CustomerReturnSendBack = 21,
+
+    /// <summary>The dispatch was cancelled: the same goods come back into the blocked stock, exactly one In line.</summary>
+    CustomerReturnSendBackCancellation = 22,
 }
 
 public enum StockDirection
@@ -398,6 +407,15 @@ public sealed class StockMovement
                     || lines[0].Pieces is { Value: not 0 })
                 {
                     throw Invalid("Kantar farkı tek satırdır: serbest pozisyona adetsiz giriş, geri alınırken çıkış.");
+                }
+
+                break;
+            case StockMovementKind.CustomerReturnSendBack:
+            case StockMovementKind.CustomerReturnSendBackCancellation:
+                var way = Kind == StockMovementKind.CustomerReturnSendBack ? StockDirection.Out : StockDirection.In;
+                if (lines.Length != 1 || lines[0].Direction != way || lines[0].Position.Block != BlockState.Blocked)
+                {
+                    throw Invalid("Müşteriye geri gönderme tek satırdır: bloke stoktan çıkış, iptalinde bloke stoka giriş.");
                 }
 
                 break;

@@ -162,6 +162,8 @@ describe('decodeInventoryMovementTimelinePage', () => {
       CustomerGoodsReceiptReversal: { ok: [out], bad: [line({ direction: 'Out', block: 'Blocked' })] },
       WeighingDifferenceEntry: { ok: [line()], bad: [line({ block: 'Blocked' })] },
       WeighingDifferenceEntryReversal: { ok: [out], bad: [line()] },
+      CustomerReturnSendBack: { ok: [line({ direction: 'Out', block: 'Blocked' })], bad: [out] },
+      CustomerReturnSendBackCancellation: { ok: [line({ block: 'Blocked' })], bad: [line()] },
     }
     expect(Object.keys(shapes).sort()).toEqual([...MOVEMENT_KINDS].sort())
     for (const [kind, { ok, bad }] of Object.entries(shapes)) {

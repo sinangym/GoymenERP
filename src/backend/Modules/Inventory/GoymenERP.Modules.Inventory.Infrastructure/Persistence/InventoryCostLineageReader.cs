@@ -353,6 +353,23 @@ internal static class InventoryCostLineageReader
             if (!shipments.Remove(reversal.SourceId, out var cancelled)) return Fault();
             shippedByLabel[cancelled.LabelId] = shippedByLabel[cancelled.LabelId].Subtract(ExactCostRatio.Of(cancelled.QuantityKg));
         }
+        // SAT-D546: returned goods that were rejected and sent back are with the customer again, unless that sending was cancelled.
+        var sendings = lines.Where(row => movements[row.MovementId].Kind is (int)StockMovementKind.CustomerReturnSendBack
+            or (int)StockMovementKind.CustomerReturnSendBackCancellation).ToDictionary(row => row.MovementId);
+        foreach (var line in sendings.Values)
+        {
+            var movement = movements[line.MovementId];
+            var cancelled = movement.Kind == (int)StockMovementKind.CustomerReturnSendBackCancellation;
+            if (cancelled && !sendings.ContainsKey(movement.SourceId)) return Fault();
+            var returnId = cancelled ? movements[movement.SourceId].SourceId : movement.SourceId;
+            var index = returns.FindIndex(row => row.MovementId == returnId && row.LabelId == line.LabelId);
+            if (index < 0) return Fault();
+            var change = cancelled ? line.QuantityKg : -line.QuantityKg;
+            returns[index] = returns[index] with { QuantityKg = returns[index].QuantityKg + change };
+            returnsByLabel[line.LabelId] = returnsByLabel[line.LabelId].Add(ExactCostRatio.Of(change));
+        }
+        if (returns.Any(row => row.QuantityKg < 0m)) return Fault();
+        returns.RemoveAll(row => row.QuantityKg == 0m);
         var returnedByIssue = new Dictionary<Guid, ExactCostRatio>();
         foreach (var returned in returns)
         {
@@ -457,11 +474,13 @@ internal static class InventoryCostLineageReader
         {
             StockMovementKind.Receipt or StockMovementKind.Return or StockMovementKind.TransferAccept
                 or StockMovementKind.TransferDispatchCancellation or StockMovementKind.TransferReceiptOverage
-                or StockMovementKind.DefiniteShipmentReversal or StockMovementKind.WeighingDifferenceEntry => direction == (int)StockDirection.In,
+                or StockMovementKind.DefiniteShipmentReversal or StockMovementKind.WeighingDifferenceEntry
+                or StockMovementKind.CustomerReturnSendBackCancellation => direction == (int)StockDirection.In,
             StockMovementKind.Issue or StockMovementKind.Scrap or StockMovementKind.TransferDispatch
                 or StockMovementKind.ManufacturingOutputReversal or StockMovementKind.TransferReceiptShortage
                 or StockMovementKind.SupplierReturnExit or StockMovementKind.PurchaseAcceptanceReversal
                 or StockMovementKind.CustomerGoodsReceiptReversal
+                or StockMovementKind.CustomerReturnSendBack
                 or StockMovementKind.WeighingDifferenceEntryReversal => direction == (int)StockDirection.Out,
             _ => true,
         });

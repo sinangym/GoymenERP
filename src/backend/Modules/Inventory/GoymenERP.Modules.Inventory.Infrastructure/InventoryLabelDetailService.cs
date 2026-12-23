@@ -346,11 +346,14 @@ internal sealed partial class InventoryLabelDetailService(
                     || ((kind is StockMovementKind.Receipt or StockMovementKind.Return or StockMovementKind.TransferAccept
                             or StockMovementKind.TransferDispatchCancellation
                             or StockMovementKind.TransferReceiptOverage
-                            or StockMovementKind.DefiniteShipmentReversal)
+                            or StockMovementKind.DefiniteShipmentReversal or StockMovementKind.CustomerReturnSendBackCancellation)
                         && direction != StockDirection.In)
                     || kind is StockMovementKind.WeighingDifferenceEntry or StockMovementKind.WeighingDifferenceEntryReversal
                         && (block == BlockState.Blocked || movement.Lines.Count != 1
                             || direction != (kind == StockMovementKind.WeighingDifferenceEntry ? StockDirection.In : StockDirection.Out))
+                    || kind is StockMovementKind.CustomerReturnSendBack or StockMovementKind.CustomerReturnSendBackCancellation
+                        && (block != BlockState.Blocked || movement.Lines.Count != 1
+                            || direction != (kind == StockMovementKind.CustomerReturnSendBack ? StockDirection.Out : StockDirection.In))
                     || kind == StockMovementKind.Issue && (direction != StockDirection.Out || block == BlockState.Blocked)
                     || kind == StockMovementKind.TransferDispatch && direction != StockDirection.Out
                     || kind == StockMovementKind.Scrap && (direction != StockDirection.Out || movement.Lines.Count != 1)
