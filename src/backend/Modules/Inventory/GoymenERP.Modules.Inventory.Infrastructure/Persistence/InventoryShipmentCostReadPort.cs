@@ -156,9 +156,7 @@ public sealed class InventoryShipmentCostReadPort(InventoryDbContext db, ICompan
 
     private static InventoryShipmentCostLateCompletionV1 LateCompletion(ShipmentCostCompletionRow row, DateTimeOffset averageAsOf)
     {
-        var stored = JsonSerializer.Deserialize<StoredShipmentCostCompletion>(row.ResultJson, Json);
-        if (stored?.FormatVersion != StoredShipmentCostCompletion.CurrentFormat)
-            throw new InvalidOperationException("The recorded shipment cost completion has an unknown format.");
+        var stored = StoredShipmentCostCompletion.Read(row.ResultJson, Json);
         return new(row.Id, 1, row.UnitCostPerKg, InventoryExactCostRatioV1.From(Domain.Costing.ExactCostRatio.Of(row.UnitCostPerKg)), averageAsOf,
             row.CompletedAtUtc, stored.ShipmentValue, stored.WeighingEntryValue, stored.CostOfSalesAdjustment, row.CompletedBy);
     }

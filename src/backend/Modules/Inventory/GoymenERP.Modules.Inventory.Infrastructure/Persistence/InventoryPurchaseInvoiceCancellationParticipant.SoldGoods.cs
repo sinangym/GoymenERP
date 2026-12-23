@@ -189,7 +189,7 @@ public sealed partial class InventoryPurchaseInvoiceCancellationParticipant
                 : await context.ShipmentCostCorrections.AsNoTracking().Where(row => row.MovementId == sale.Movement.Id && row.BasisJson != null)
                     .OrderByDescending(row => row.Sequence).Select(row => row.BasisJson).FirstAsync(token);
             corrections.Add(await CorrectAsync(application, sale, completion.UnitCostPerKg, null,
-                Read<StoredShipmentCostCompletion>(completion.ResultJson).CostOfSalesAdjustment.Value().Multiply(-1m), basis, metadata, now, token));
+                StoredShipmentCostCompletion.Read(completion.ResultJson, Json).CostOfSalesAdjustment.Value().Multiply(-1m), basis, metadata, now, token));
         }
 
         var stock = goods.Receipts.ToDictionary(row => row.Key, row => row.Value.Kilograms

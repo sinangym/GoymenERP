@@ -269,7 +269,7 @@ public sealed partial class InventoryStore
     /// <summary>What a kilogram of a completed shipment brings back when it returns.</summary>
     private async Task<ExactCostRatio> CompletedReturnUnitAsync(ShipmentCostCompletionRow row, CancellationToken token)
     {
-        var stored = JsonSerializer.Deserialize<StoredShipmentCostCompletion>(row.ResultJson, CostJson)!;
+        var stored = StoredShipmentCostCompletion.Read(row.ResultJson, CostJson);
         var shippedKg = await dbContext.MovementLines.AsNoTracking().Where(line => line.MovementId == row.MovementId && line.LineNumber == 1)
             .Select(line => line.QuantityKg).SingleAsync(token);
         return ShipmentCostCompletionCalculator.ReturnUnitCost(stored.ShipmentValue.Value(), stored.RoundingLeftInStock.Value(), shippedKg);

@@ -229,7 +229,7 @@ public sealed partial class InventoryPurchaseInvoiceCancellationParticipant : II
             join correction in context.ShipmentCostCorrections.AsNoTracking() on row.movement.Id equals correction.MovementId
             where correction.ResultJson != null
             select correction.ResultJson).ToListAsync(token));
-        if (completions.Select(json => Read<StoredShipmentCostCompletion>(json).PoolVersion).Any(version => version >= position.PoolVersion))
+        if (completions.Select(json => StoredShipmentCostCompletion.Read(json, Json).PoolVersion).Any(version => version >= position.PoolVersion))
         {
             return false;
         }

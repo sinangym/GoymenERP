@@ -1,6 +1,8 @@
+using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.Modules.Inventory.Application;
 using GoymenERP.Modules.Inventory.Domain.Quantities;
 using GoymenERP.Modules.Inventory.Domain.Transfers;
+using GoymenERP.Modules.Inventory.Infrastructure;
 using GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -93,6 +95,51 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             return await scope.Store.DispatchAsync(plan.TransferId, dispatch, EffectiveOutgoing(plan, dispatch),
                 InventoryTransferSourceScaleSetting.Off, Metadata(run), Authorized, outside: storage);
         }
+    }
+
+    /// <summary>K04-2 on real SQL: nobody has said yet what the outside warehouse is, so 5.000 kg stay; as storage it takes them.</summary>
+    [SqlServerFact]
+    public async Task Goods_stay_while_the_kind_of_the_outside_warehouse_is_undecided()
+    {
+        await using var run = await Run.StartAsync();
+        var source = await SeedFreePhysicalSourceAsync(run, CompanyA, "SYN-UNDECIDED", 5000m);
+        var plan = TransferPlan(source, await run.LocationOfAsync(CompanyA), await TransferLocationAsync(run, CompanyA, offset: 1), "5000")
+            with { DestinationCustodianKind = "Counterparty", DestinationCustodianId = Guid.NewGuid() };
+        await using (var scope = run.Store(CompanyA)) await scope.Store.PlanAsync(plan, Metadata(run), Authorized);
+
+        var refused = await Assert.ThrowsAsync<InventoryTransferException>(() => DispatchAsync(InventoryTransferDestinationPurposeV1.Undecided));
+        Assert.Equal((409, InventoryTransferSubcontractCodesV1.DestinationPurposeUndecided), (refused.Status, refused.Code));
+        Assert.Equal((5000m, 0), (await TransferLabelKgAsync(run, source.LabelId),
+            await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.TransferDispatches")));
+
+        Assert.Equal("InTransit", (await DispatchAsync(InventoryTransferDestinationPurposeV1.Storage)).Transfer.Status);
+        Assert.Equal(0m, await TransferLabelKgAsync(run, source.LabelId));
+
+        async Task<InventoryTransferResultV1> DispatchAsync(InventoryTransferDestinationPurposeV1 purpose)
+        {
+            await using var scope = run.Store(CompanyA);
+            var company = new CompanyContext();
+            company.Set(CompanyA);
+            var service = new InventoryTransferCommandService(company, new PurchaseDocumentNumberSqlTestOwner.FixedActor(CompanyA, Metadata(run).ActorId),
+                new PurchaseDocumentNumberSqlTestOwner.DirectStoreAuthority(), new CardOf(purpose), scope.Store, scope.Store, new CurrentDocument());
+            return await service.DispatchAsync(plan.TransferId, TransferDispatch(), Metadata(run));
+        }
+    }
+
+    private sealed class CardOf(InventoryTransferDestinationPurposeV1 purpose) : IInventoryTransferDestinationPortV1, IInventoryTransferDestinationPurposePortV1
+    {
+        public Task<InventoryTransferDestinationStatusV1> CheckAsync(Guid companyId, Guid locationId, string custodianKind, Guid custodianId,
+            CancellationToken cancellationToken = default) => Task.FromResult(InventoryTransferDestinationStatusV1.Active);
+
+        public Task<InventoryTransferDestinationPurposeV1?> ReadPurposeAsync(Guid companyId, Guid locationId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<InventoryTransferDestinationPurposeV1?>(purpose);
+    }
+
+    private sealed class CurrentDocument : IInventoryTransferOutgoingDocumentProofPortV1
+    {
+        public Task<InventoryTransferOutgoingDocumentProofV1> ReadAsync(InventoryTransferOutgoingDocumentProofQueryV1 query,
+            CancellationToken cancellationToken = default) => Task.FromResult(InventoryTransferOutgoingDocumentProofV1.Match(query,
+                new(query.CompanyId, query.TransferId, query.DocumentId, query.ExpectedDocumentVersion, query.OrderedTransferLineIds)));
     }
 
     /// <summary>

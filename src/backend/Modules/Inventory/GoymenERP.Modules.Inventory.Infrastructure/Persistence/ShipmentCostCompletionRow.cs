@@ -1,3 +1,4 @@
+using System.Text.Json;
 using GoymenERP.Modules.Inventory.Application;
 using Microsoft.EntityFrameworkCore;
 
@@ -26,7 +27,13 @@ internal sealed record StoredShipmentCostCompletion(int FormatVersion, Inventory
     InventoryExactCostRatioV1 UnabsorbedDifference, InventoryExactCostRatioV1 RecordedPoolValueEffect,
     InventoryExactCostRatioV1 CostOfSalesAdjustment, long PoolVersion, InventoryExactCostRatioV1 RoundingLeftInStock)
 {
-    public const int CurrentFormat = 1;
+    /// <summary>2: the rounding left in the stock is part of the stored amounts. Format 1 lacks it and is refused, never read as zero.</summary>
+    public const int CurrentFormat = 2;
+    public const string UnsupportedFormat = "inventory_shipment_cost_completion_format_unsupported";
+
+    public static StoredShipmentCostCompletion Read(string json, JsonSerializerOptions options) =>
+        JsonSerializer.Deserialize<StoredShipmentCostCompletion>(json, options) is { FormatVersion: CurrentFormat, RoundingLeftInStock: not null } stored
+            ? stored : throw new InventoryStoreException(UnsupportedFormat, "Sevk maliyeti kaydı bu sürümün okuyabildiği biçimde değil.");
 }
 
 public sealed partial class InventoryDbContext
