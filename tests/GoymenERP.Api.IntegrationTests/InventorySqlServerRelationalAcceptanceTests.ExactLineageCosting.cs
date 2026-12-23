@@ -308,11 +308,12 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         Assert.True(await final.Movements.AnyAsync(row => row.Id == returned.InventoryMovementId
             && row.Kind == (int)StockMovementKind.Return && row.SourceKind == InventoryCustomerReturnContractV1.SourceKind));
         // SAT-D303: a return enters at the cost its shipment left with. The shipment left without one; the recognition gave it one
-        // (SAT-D534), so the pool stays readable and its average does not move.
-        await AssertExactLineagePoolAsync(run, fixture, "3", "1", 10.0017m, complete: true);
+        // (SAT-D534): 10 TL, as every kilogram here cost 10. The 2 kg left hold 20.00333 TL, because the recognition charged 3.33 TL
+        // for the shipped third of 10 TL and left the rounding remainder in the stock: (20.00333 + 10) / 3 = 10.0011.
+        await AssertExactLineagePoolAsync(run, fixture, "3", "1", 10.0011m, complete: true);
         var stamp = await final.MovementCostStamps.AsNoTracking().SingleAsync(row => row.MovementId == returned.InventoryMovementId
             && row.CurrencyId == SettingsCurrencyIdentitiesV1.TurkishLira);
-        Assert.Equal(((int)InventoryMovementCostStampStatusV1.Known, 10.0017m), (stamp.Status, stamp.UnitCostPerKg));
+        Assert.Equal(((int)InventoryMovementCostStampStatusV1.Known, 10m), (stamp.Status, stamp.UnitCostPerKg));
         Assert.False(await final.PendingMovementCosts.AsNoTracking().AnyAsync(row => row.MovementId == returned.InventoryMovementId));
         Assert.Equal(originalRecognition, JsonSerializer.Serialize(await final.MovementCostRecognitions.AsNoTracking().SingleAsync(row =>
             row.GenerationId == recognized.GenerationId && row.CurrencyId == SettingsCurrencyIdentitiesV1.TurkishLira), ExactLineageJson));
