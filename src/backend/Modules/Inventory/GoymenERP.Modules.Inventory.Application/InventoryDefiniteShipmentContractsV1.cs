@@ -27,11 +27,11 @@ public interface IInventoryDefiniteShipmentParticipantV1 : IAsyncDisposable
 /// AK-4 omit it and kg-only labels ship exactly as before.
 /// <para>
 /// <c>WeighingDifferenceLimit</c> (SAT-D322) is the owner's Settings rate as a decimal fraction ("0.005" is 0.5 %). When the scale
-/// read more than the label's live stock, the missing kilograms enter with the shipment while they are strictly below that share of
-/// the live stock. Without it, or from that share on, the shipment is refused as before. Settings keeps this rate as a percentage
-/// ("0.5"), so the caller divides it by 100. A value that is not above 0 and below
-/// <see cref="InventoryDefiniteShipmentContractV1.ImplausibleWeighingDifferenceLimit"/> counts as no limit: an undivided "0.5" would
-/// otherwise let half the label's stock enter.
+/// read more than the label's live stock, the missing kilograms enter that label with the shipment (SAT-D530), at the limit and
+/// above it too: the limit decides in Logistics whether the invoice waits. Without it the shipment is refused as before. Settings
+/// keeps this rate as a percentage ("0.5"), so the caller divides it by 100. A value that is not above 0 and below
+/// <see cref="InventoryDefiniteShipmentContractV1.ImplausibleWeighingDifferenceLimit"/> counts as no limit: it is a caller's
+/// percentage sent undivided.
 /// </para>
 /// </summary>
 public sealed record InventoryDefiniteShipmentRequestV1(

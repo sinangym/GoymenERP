@@ -323,8 +323,6 @@ public sealed partial class InventoryDefiniteShipmentParticipant : IInventoryDef
                         entryKg = weighing.EntryKg,
                         entryMovementId = weighing.MovementId,
                         limit = request.WeighingDifferenceLimit,
-                        otherProductKg = weighing.OtherProductKg,
-                        productTotalSufficed = weighing.OtherProductKg >= weighing.EntryKg,
                     }
                     : null,
             }, Json));

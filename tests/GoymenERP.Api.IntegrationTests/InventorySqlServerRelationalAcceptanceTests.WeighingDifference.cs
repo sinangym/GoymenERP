@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using GoymenERP.Modules.Inventory.Application;
 using GoymenERP.Modules.Inventory.Domain.Movements;
@@ -80,11 +81,12 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
     }
 
     [SqlServerFact]
-    public async Task A_difference_at_the_limit_without_a_limit_or_covered_by_other_stock_is_refused_as_before_and_writes_nothing()
+    public async Task A_difference_without_a_usable_limit_is_refused_and_writes_nothing()
     {
         await using var run = await Run.StartAsync();
         var (label, allocationId) = await SeedWeighedLabelAsync(run, "SYN-WEIGH-REFUSED", 30m);
-        async Task RefusedAsync(string kilograms, string? limit)
+        // The last limit is half a percent sent as Settings stores it, not as a fraction.
+        foreach (var (kilograms, limit) in new (string, string?)[] { ("12040", null), ("12000.001", "0"), ("12040", "0.5") })
         {
             var refused = await Assert.ThrowsAsync<InventoryDefiniteShipmentException>(() => ShipPiecesAsync(run, label, allocationId,
                 Guid.NewGuid(), kilograms, 40, weighingLimit: limit));
@@ -92,20 +94,35 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             Assert.Equal((40, 12_000m), await PiecesAndKilogramsAsync(run, label.LabelId));
         }
 
-        await RefusedAsync("12040", null);
-        await RefusedAsync("12060", HalfPercent);
-        await RefusedAsync("12000.001", "0");
-        // Half a percent sent as Settings stores it, not as a fraction.
-        await RefusedAsync("12040", "0.5");
-        await SeedPieceSourceAsync(run, "SYN-WEIGH-OTHER", 40m, 1, 30m);
-        await RefusedAsync("12040", HalfPercent);
         Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.Movements WHERE Kind IN (2, 19)"));
         Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.OutboxMessages WHERE EventType IN (@valued, @shipped)",
             ("@valued", InventoryWeighingDifferenceOutboxV1.ValuedEventType), ("@shipped", InventoryDefiniteShipmentOutboxV1.EventType)));
+    }
 
-        // Other stock that could not have covered the difference changes nothing.
-        var shipped = await ShipPiecesAsync(run, label, allocationId, Guid.NewGuid(), "12041", 40, weighingLimit: HalfPercent);
-        Assert.Equal("41", shipped.WeighingEntryKg);
+    // SAT-D530: 12,000 kg in the book; 12,060 is exactly half a percent, 12,120 is one percent.
+    [CounterpartySqlServerTheory]
+    [InlineData("12040", 40)]
+    [InlineData("12060", 60)]
+    [InlineData("12120", 120)]
+    public async Task The_excess_enters_the_weighed_label_at_any_size_and_no_other_label_gives_it(string scaleKg, int entryKg)
+    {
+        await using var run = await Run.StartAsync();
+        var (label, allocationId) = await SeedWeighedLabelAsync(run, "SYN-WEIGH-OWN", 30m);
+        var other = await SeedPieceSourceAsync(run, "SYN-WEIGH-OTHER", 2_000m, 10, 30m);
+        var shipmentId = Guid.NewGuid();
+
+        var shipped = await ShipPiecesAsync(run, label, allocationId, shipmentId, scaleKg, 40, weighingLimit: HalfPercent);
+
+        Assert.Equal((entryKg.ToString(CultureInfo.InvariantCulture), "12000"), (shipped.WeighingEntryKg, shipped.PhysicalKgBefore));
+        Assert.Equal((0, 0m), await PiecesAndKilogramsAsync(run, label.LabelId));
+        Assert.Equal((10, 2_000m), await PiecesAndKilogramsAsync(run, other.LabelId));
+        Assert.Equal((30m, 2_000m), await PricedPoolAsync(run));
+
+        await ReverseShipmentAsync(run, new(CompanyA, shipmentId, Guid.NewGuid(), Guid.NewGuid(), At.AddHours(3)), Metadata(run));
+
+        Assert.Equal((40, 12_000m), await PiecesAndKilogramsAsync(run, label.LabelId));
+        Assert.Equal((30m, 14_000m), await PricedPoolAsync(run));
+        await RequireAllocationBackAsync(run, allocationId);
     }
 
     [SqlServerFact]

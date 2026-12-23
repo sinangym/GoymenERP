@@ -13,13 +13,12 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence;
 public sealed partial class InventoryDefiniteShipmentParticipant
 {
     /// <summary>SAT-D322: the label's live stock and the kilograms the scale read above it. <c>EntryKg</c> 0 = nothing enters.</summary>
-    private sealed record WeighingDifference(decimal LabelKg, decimal EntryKg, decimal OtherProductKg, Guid MovementId);
+    private sealed record WeighingDifference(decimal LabelKg, decimal EntryKg, Guid MovementId);
 
     /// <summary>
     /// Read under the company's stock lock, so the stock is live and not the loading's copy. Something enters only when the whole
-    /// label leaves with this allocation, the difference is below the owner's limit and the rest of the product could not have
-    /// covered it. OPEN: from the limit on (S04-2) and with enough other stock of the product (S04-7) the owner has not decided;
-    /// until then nothing enters and the shipment is refused as before.
+    /// label leaves with this allocation. SAT-D530: the kilograms enter this label whatever other stock the product has and however
+    /// large the difference is; from the owner's limit on, Logistics keeps the invoice waiting, the goods still leave.
     /// </summary>
     private async Task<WeighingDifference> ReadWeighingDifferenceAsync(InventoryDefiniteShipmentRequestV1 request,
         StockAllocation allocation, StockPosition position, Kilograms weighed, PieceCount? pieces, CancellationToken cancellationToken)
@@ -27,10 +26,10 @@ public sealed partial class InventoryDefiniteShipmentParticipant
         var buckets = await context.Balances.AsNoTracking().Where(row => row.LabelId == request.LabelId && row.QuantityKg != 0m)
             .ToArrayAsync(cancellationToken);
         var labelKg = buckets.Sum(row => row.QuantityKg);
-        var none = new WeighingDifference(labelKg, 0m, 0m, Guid.Empty);
+        var none = new WeighingDifference(labelKg, 0m, Guid.Empty);
         var entryKg = weighed.Value - labelKg;
-        if (InventoryDefiniteShipmentContractV1.WeighingDifferenceLimit(request) is not { } limit || entryKg <= 0m
-            || entryKg >= limit * labelKg || buckets is not [var bucket] || position.Block != BlockState.Free
+        if (InventoryDefiniteShipmentContractV1.WeighingDifferenceLimit(request) is null || entryKg <= 0m
+            || buckets is not [var bucket] || position.Block != BlockState.Free
             || bucket.Block != (int)BlockState.Free || bucket.LocationId != position.LocationId
             || bucket.OwnerKind != (int)position.Owner.Kind || bucket.OwnerId != position.Owner.Id
             || bucket.CustodianKind != (int)position.Custodian.Kind || bucket.CustodianId != position.Custodian.Id
@@ -42,11 +41,7 @@ public sealed partial class InventoryDefiniteShipmentParticipant
             return none;
         }
 
-        var otherProductKg = await context.Balances.AsNoTracking().Where(row => row.ProductId == position.ProductId
-                && row.LabelId != request.LabelId && row.OwnerKind == (int)StockPartyKind.Company && row.OwnerId == companyId
-                && row.CustodianKind == (int)StockPartyKind.Company && row.CustodianId == companyId)
-            .SumAsync(row => row.QuantityKg, cancellationToken);
-        return otherProductKg >= entryKg ? none : new(labelKg, entryKg, otherProductKg, Guid.NewGuid());
+        return new(labelKg, entryKg, Guid.NewGuid());
     }
 
     private StockMovement WeighingEntryMovement(InventoryDefiniteShipmentRequestV1 request, WeighingDifference weighing,
