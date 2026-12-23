@@ -35,7 +35,8 @@ public sealed class InventoryCustomerReturnCostReadPort(InventoryDbContext db, I
                 return Failure(InventoryShipmentCostReadOutcomeV1.NotFound);
             if (commands is not [var command] || movements is not [var movement])
                 return Failure(InventoryShipmentCostReadOutcomeV1.Unreadable);
-            var lines = await db.MovementLines.AsNoTracking().Where(row => row.MovementId == movement.Id).ToArrayAsync(cancellationToken);
+            var lines = await db.MovementLines.AsNoTracking().Where(row => row.CompanyId == companyId && row.MovementId == movement.Id)
+                .ToArrayAsync(cancellationToken);
             var result = JsonSerializer.Deserialize<InventoryCustomerReturnResultV1>(command.ResultJson, Json);
             if (lines is not [var line] || result is null || movement.Kind != (int)StockMovementKind.Return
                 || line.LineNumber != 1 || line.Direction != (int)StockDirection.In || line.QuantityKg <= 0m
@@ -44,7 +45,7 @@ public sealed class InventoryCustomerReturnCostReadPort(InventoryDbContext db, I
                 || result.QuantityKg != line.QuantityKg.ToString("0.###", CultureInfo.InvariantCulture)
                 || command.CorrelationId != movement.CorrelationId)
                 return Failure(InventoryShipmentCostReadOutcomeV1.Unreadable);
-            var envelope = await db.OutboxMessages.AsNoTracking().SingleOrDefaultAsync(row => row.Id == result.OutboxMessageId
+            var envelope = await db.OutboxMessages.AsNoTracking().SingleOrDefaultAsync(row => row.CompanyId == companyId && row.Id == result.OutboxMessageId
                 && row.EventType == InventoryCustomerReturnOutboxV1.EventType, cancellationToken);
             var recorded = envelope is null ? null : JsonSerializer.Deserialize<InventoryCustomerReturnRecordedV1>(envelope.PayloadJson, Json);
             if (envelope is null || recorded is null || recorded.CompanyId != companyId || recorded.CustomerReturnId != customerReturnId
@@ -53,7 +54,7 @@ public sealed class InventoryCustomerReturnCostReadPort(InventoryDbContext db, I
                 || recorded.ProductId != line.ProductId || recorded.LocationId != line.LocationId
                 || recorded.QuantityKg != result.QuantityKg || recorded.OccurredAtUtc != movement.OccurredAtUtc)
                 return Failure(InventoryShipmentCostReadOutcomeV1.Unreadable);
-            var stamp = await db.MovementCostStamps.AsNoTracking().SingleOrDefaultAsync(row => row.MovementId == movement.Id
+            var stamp = await db.MovementCostStamps.AsNoTracking().SingleOrDefaultAsync(row => row.CompanyId == companyId && row.MovementId == movement.Id
                 && row.LineNumber == 1 && row.CurrencyId == SettingsCurrencyIdentitiesV1.TurkishLira, cancellationToken);
             var tl = InventoryMovementCostStampProjection.Read(stamp, line.QuantityKg, SettingsCurrencyIdentitiesV1.TurkishLira);
             var answer = new InventoryCustomerReturnCostV1(recorded.SourceShipmentId, recorded.LoadingInstructionLineId, movement.SourceId,

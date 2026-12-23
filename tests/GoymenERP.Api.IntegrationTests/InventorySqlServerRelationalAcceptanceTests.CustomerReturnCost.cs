@@ -43,6 +43,47 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         Assert.Equal(InventoryShipmentCostReadOutcomeV1.Unreadable, (await reader.GetAsync(CompanyA, request.CustomerReturnId)).Outcome);
     }
 
+    [SqlServerFact]
+    public async Task A_customer_return_whose_command_or_event_names_another_record_answers_no_cost()
+    {
+        await using var run = await Run.StartAsync();
+        var shipment = await SeedShipmentCostReadAsync(run);
+        var request = CustomerReturnOf(shipment.Request, "4");
+        var returned = await CommitReturnAsync(run, request, Metadata(run));
+        await using var reads = run.Context(CompanyA);
+        var reader = CustomerReturnCostReader(reads, CompanyA);
+        var result = ("Commands", "ResultJson", "CommandName = 'inventory.customer-return.stage.v1'");
+        var recorded = ("OutboxMessages", "PayloadJson", $"Id = '{returned.OutboxMessageId}'");
+        var other = Guid.NewGuid().ToString("D");
+        ((string Table, string Column, string Row) Record, string Field, string Value, string Wrong)[] cases =
+        [
+            (result, "originalShipmentMovementId", $"{shipment.Request.MovementId:D}", other),
+            (result, "inventoryMovementId", $"{returned.InventoryMovementId:D}", other),
+            (result, "originalLabelId", $"{returned.OriginalLabelId:D}", other),
+            (recorded, "originalShipmentMovementId", $"{shipment.Request.MovementId:D}", other),
+            (recorded, "inventoryMovementId", $"{returned.InventoryMovementId:D}", other),
+            (recorded, "sourceShipmentId", $"{shipment.Request.ShipmentId:D}", other),
+            (recorded, "quantityKg", "4", "5"),
+        ];
+        Assert.Equal(InventoryShipmentCostReadOutcomeV1.Available, (await reader.GetAsync(CompanyA, request.CustomerReturnId)).Outcome);
+
+        foreach (var (record, field, value, wrong) in cases)
+        {
+            await ReplaceAsync(record, field, value, wrong);
+            var answer = await reader.GetAsync(CompanyA, request.CustomerReturnId);
+            await ReplaceAsync(record, field, wrong, value);
+
+            Assert.Equal((record.Table, field, InventoryShipmentCostReadOutcomeV1.Unreadable), (record.Table, field, answer.Outcome));
+            Assert.Equal((record.Table, field, InventoryShipmentCostReadOutcomeV1.Available),
+                (record.Table, field, (await reader.GetAsync(CompanyA, request.CustomerReturnId)).Outcome));
+        }
+
+        async Task ReplaceAsync((string Table, string Column, string Row) record, string field, string from, string to) =>
+            Assert.Equal(1, await run.ScalarAsync<int>($"UPDATE inventory.{record.Table} SET {record.Column} = REPLACE({record.Column}, "
+                + $"'\"{field}\":\"{from}\"', '\"{field}\":\"{to}\"') WHERE {record.Row} AND {record.Column} LIKE '%\"{field}\":\"{from}\"%'; "
+                + "SELECT @@ROWCOUNT"));
+    }
+
     [CounterpartySqlServerTheory]
     [InlineData(true)]
     [InlineData(false)]
