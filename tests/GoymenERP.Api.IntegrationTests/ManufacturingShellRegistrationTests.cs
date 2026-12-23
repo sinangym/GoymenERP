@@ -74,16 +74,15 @@ public sealed class ManufacturingShellRegistrationTests
         ];
         Assert.Equal(expected,
             manufacturing.Select(item => item.Declaration.CapabilityId).Order(StringComparer.Ordinal).ToArray());
-        Assert.All(manufacturing, item => Assert.Equal(
-            item.Declaration.CapabilityId != ManufacturingShellCapabilityProvider.ReopenCapabilityId,
-            item.Declaration.ImplementationAvailable));
+        // IP-27 (Manufacturing 1.16): the reopen control is published too.
+        Assert.All(manufacturing, item => Assert.True(item.Declaration.ImplementationAvailable));
     }
 
     [Fact]
     public void Work_plan_purpose_is_a_standalone_approval_route_and_does_not_replace_native_browse_routes()
     {
         var provider = new ManufacturingShellCapabilityProvider();
-        Assert.Equal("1.15", provider.ContractVersion);
+        Assert.Equal("1.16", provider.ContractVersion);
         var declarations = provider.GetDeclarations();
         var purpose = Assert.Single(declarations, item => item.CapabilityId == ManufacturingShellCapabilityProvider.PlanWorkDecisionCapabilityId);
         Assert.True(purpose.ImplementationAvailable);
