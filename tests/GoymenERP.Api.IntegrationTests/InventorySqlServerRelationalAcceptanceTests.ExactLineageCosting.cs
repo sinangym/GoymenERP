@@ -276,7 +276,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
     }
 
     [SqlServerFact]
-    public async Task A_partial_customer_return_after_recognition_keeps_the_physical_return_but_makes_changed_cost_provenance_unreadable()
+    public async Task A_partial_customer_return_after_recognition_enters_at_the_cost_the_recognition_gave_its_shipment()
     {
         await using var run = await Run.StartAsync();
         var fixture = await ArrangeExactLineageCostingAsync(run);
@@ -307,29 +307,14 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         Assert.Equal(3m, await final.Balances.Where(row => row.LabelId == fixture.MixedLabelId).SumAsync(row => row.QuantityKg));
         Assert.True(await final.Movements.AnyAsync(row => row.Id == returned.InventoryMovementId
             && row.Kind == (int)StockMovementKind.Return && row.SourceKind == InventoryCustomerReturnContractV1.SourceKind));
-        var exact = await final.ExactCostPools.AsNoTracking().SingleAsync(row => row.LocationId == fixture.LocationId
-            && row.ProductId == Product && row.CurrencyId == SettingsCurrencyIdentitiesV1.TurkishLira);
-        Assert.Equal((int)AverageCostStatus.Unreadable, exact.Status);
-        Assert.Equal((int)AverageCostUnreadableReason.Return, exact.UnreadableReason);
-        Assert.Null(exact.AverageCostPerKg);
-        Assert.Null(exact.QuantityRatioJson);
-        var legacy = await final.AverageCostLedger.AsNoTracking().SingleAsync(row => row.LocationId == fixture.LocationId && row.ProductId == Product);
-        Assert.Equal((int)AverageCostStatus.Unreadable, legacy.Status);
-        Assert.Null(legacy.AverageCostPerKg);
-        Assert.Null(legacy.QuantityKg);
-        var published = await new InventoryAverageCostReadPort(final, ExactLineageCompany(CompanyA)).ReadAsync(fixture.LocationId, Product);
-        Assert.Equal(InventoryAverageCostReadStatusV1.Unreadable, published.Status);
-        Assert.Equal(InventoryAverageCostUnreadableCodesV1.Return, published.UnreadableCode);
-        Assert.Null(published.AverageCostPerKg);
+        // SAT-D303: a return enters at the cost its shipment left with. The shipment left without one; the recognition gave it one
+        // (SAT-D534): 10 TL, as every kilogram here cost 10. The 2 kg left hold 20.00333 TL, because the recognition charged 3.33 TL
+        // for the shipped third of 10 TL and left the rounding remainder in the stock: (20.00333 + 10) / 3 = 10.0011.
+        await AssertExactLineagePoolAsync(run, fixture, "3", "1", 10.0011m, complete: true);
         var stamp = await final.MovementCostStamps.AsNoTracking().SingleAsync(row => row.MovementId == returned.InventoryMovementId
             && row.CurrencyId == SettingsCurrencyIdentitiesV1.TurkishLira);
-        Assert.Equal((int)InventoryMovementCostStampStatusV1.Unavailable, stamp.Status);
-        Assert.Null(stamp.UnitCostPerKg);
-        Assert.Null(stamp.Amount);
-        var freshPending = await final.PendingMovementCosts.AsNoTracking().SingleAsync(row => row.MovementId == returned.InventoryMovementId
-            && row.CurrencyId == SettingsCurrencyIdentitiesV1.TurkishLira);
-        Assert.Equal((fixture.MixedLabelId, 1m), (freshPending.LabelId, freshPending.QuantityKg));
-        Assert.False(string.IsNullOrWhiteSpace(freshPending.Reason));
+        Assert.Equal(((int)InventoryMovementCostStampStatusV1.Known, 10m), (stamp.Status, stamp.UnitCostPerKg));
+        Assert.False(await final.PendingMovementCosts.AsNoTracking().AnyAsync(row => row.MovementId == returned.InventoryMovementId));
         Assert.Equal(originalRecognition, JsonSerializer.Serialize(await final.MovementCostRecognitions.AsNoTracking().SingleAsync(row =>
             row.GenerationId == recognized.GenerationId && row.CurrencyId == SettingsCurrencyIdentitiesV1.TurkishLira), ExactLineageJson));
         var lineage = await InventoryCostLineageReader.ReadAsync(final, CompanyA, Product, fixture.Output.LabelId);
