@@ -41,6 +41,23 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
     }
 
     [SqlServerFact]
+    public async Task The_outbox_source_hands_over_every_declared_type_and_none_of_the_kept_ones()
+    {
+        await using var run = await Run.StartAsync();
+        await using (var connection = new SqlConnection(run.Factory.DatabaseConnectionString))
+        {
+            await connection.OpenAsync();
+            foreach (var type in InventoryOutboxContractV1.NotDelivered.Keys.Concat(InventoryOutboxContractV1.Publishes.Select(item => item.EventType)))
+                await InsertOutboxSourceEventAsync(connection, null, Guid.NewGuid(), CompanyA, type);
+        }
+
+        await using var context = run.Context(CompanyA);
+        var read = await new InventoryOutboxEventSource(context, Company(CompanyA)).ReadAfterAsync(null, 100, CancellationToken.None);
+        Assert.Equal(InventoryOutboxContractV1.Publishes.Select(item => (item.EventType, item.Version)),
+            read.Select(item => (item.EventType, item.Version)));
+    }
+
+    [SqlServerFact]
     public async Task Rolling_back_the_earlier_outbox_producer_releases_the_committed_horizon_without_an_invented_event()
     {
         await using var run = await Run.StartAsync();

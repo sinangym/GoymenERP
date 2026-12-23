@@ -1082,6 +1082,12 @@ kilograms zero together or positive together.
   (`inventory.average-cost.read`) lists them until the shipment is cancelled; what no later cost can complete is
   `ManualValuation` with its reason. `ShipmentCostCompletionCalculator` holds the completion rule; nothing calls it: how a waiting
   shipment is completed is open with the owner.
+- **Delivered events:** `InventoryOutboxContractV1.Publishes` is the one list `InventoryOutboxEventSource` hands to other modules and
+  the host declares; `NotDelivered` names the rest with the reason. A unit test reads every outbox write and fails on a type in
+  neither. `inventory.shipment-cost.completed.v1` is declared and not written yet.
+- **Label codes:** `IInventoryLabelCodeRegisterReadPortV1` answers which codes a company already holds, compared as the unique index
+  compares them, so Purchasing and Manufacturing can ask before they propose one (KLN-D41, URT-D62). The host adapter still has to
+  be registered.
 - **Migration** `20261223013839_AddShipmentCostBases` adds the table. `Down` refuses with 52664 while a row exists (forward fix).
 
 ### AG-020 — pieces of a new label (KIM-D66, KIM-D128)
