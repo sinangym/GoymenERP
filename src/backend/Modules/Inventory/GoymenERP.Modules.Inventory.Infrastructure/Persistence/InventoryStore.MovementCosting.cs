@@ -183,12 +183,12 @@ public sealed partial class InventoryStore
                         knownZeroReceipt = exactUnit.Sign == 0;
                         CopyCurrency(stamp, original);
                     }
-                    // SAT-D534: goods of a completed shipment come back at its completed cost while their own entry still has one.
+                    // SAT-D534: goods of a completed shipment come back with what it really took while their own entry still has a cost.
                     else if (original is not null && !(pool.UnpricedShares.GetValueOrDefault(position.LabelId)?.Sign > 0)
                         && await CompletedCostAsync(issue, currency, token) is { } completion)
                     {
-                        unit = completion.UnitCostPerKg; sourceVersion = 1;
-                        knownZeroReceipt = unit == 0m;
+                        exactUnit = await CompletedReturnUnitAsync(completion, token); sourceVersion = 1;
+                        knownZeroReceipt = exactUnit.Sign == 0;
                         CopyCurrency(stamp, original);
                     }
                     else if (original is not null) await RestorePartialSourceAsync(original);
