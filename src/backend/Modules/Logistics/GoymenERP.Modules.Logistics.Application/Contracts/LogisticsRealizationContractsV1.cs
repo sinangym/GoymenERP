@@ -147,7 +147,10 @@ public sealed record LogisticsShipmentStockRequestV1(
     Guid AllocationId, string ExpectedAllocationVersion, Guid LabelId, string ExpectedLabelVersion,
     Guid MovementId, string QuantityKg, DateTimeOffset OccurredAtUtc, int? PieceCount = null, string? WeighingExcessKg = null,
     // SAT-D529 / SAT-D530: a real weighing may enter the kilograms the label does not hold; the invoice rate is not Stock's business.
-    bool RecordWeighingDifference = false);
+    bool RecordWeighingDifference = false,
+    // SAT-D542: who entered or changed this shipment's kilograms (never the shipper, who travels in the envelope); they
+    // cannot approve its shortfall. Null = someone is unknown, so nobody is assumed innocent.
+    IReadOnlyList<string>? WeightEnteredBy = null);
 
 public sealed record LogisticsShipmentStockResultV1(
     Guid CompanyId, Guid ShipmentId, Guid AllocationId, Guid LabelId, Guid MovementId, Guid OutboxMessageId,

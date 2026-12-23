@@ -119,11 +119,15 @@ public sealed partial class LogisticsInstructionService
                 var result = await GuardedAsync(scope, permission, () => Mutate(token), token)
                     ?? throw new LogisticsInstructionServiceException(404, "not_found");
 
+                var weightEnteredBy = store is ILogisticsWeightEntryActorReadStoreV1 actorStore
+                    ? await GuardedAsync(scope, permission,
+                        () => actorStore.ReadWeightEnteredByAsync(instructionId, lineId, token), token)
+                    : null;
                 var stockRequest = new LogisticsShipmentStockRequestV1(scope.CompanyId, request.ShipmentId, instructionId, lineId,
                     allocation.AllocationId, request.ExpectedAllocationVersion, allocation.LabelId, request.ExpectedLabelVersion,
                     request.MovementId, piece ? request.QuantityKg! : request.Quantity, request.OccurredAtUtc,
                     shippedPieces, WeighingExcess(line, quantity.Value),
-                    !stored.Instruction.IsContractProcessingDelivery);
+                    !stored.Instruction.IsContractProcessingDelivery, weightEnteredBy);
                 var staged = await GuardedAsync(scope, permission, () => stock.StageAsync(stockRequest, envelope, token), token);
                 if (staged is null || staged.CompanyId != scope.CompanyId || staged.ShipmentId != request.ShipmentId
                     || staged.AllocationId != allocation.AllocationId || staged.LabelId != allocation.LabelId
