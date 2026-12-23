@@ -327,7 +327,8 @@ internal sealed class LogisticsRealizationTransactionRunner(
                         request.PieceCount,
                         request.RecordWeighingDifference,
                         request.WeighingExcessKg,
-                        shortfallPercent.Value),
+                        shortfallPercent.Value,
+                        request.WeightEnteredBy),
                     new InventoryCommandMetadata(
                         envelope.ActorId,
                         envelope.PermissionCode,

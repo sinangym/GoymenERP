@@ -1133,6 +1133,8 @@ kilograms zero together or positive together.
 - `POST /api/v1/inventory/shipment-shortfalls` asks (`logistics.shipments.record`), `POST …/{id}/decision` approves or rejects and
   `GET …/pending` lists what waits (both `logistics.weighing-differences.approve`; SAT-D542: the Satış Müdürü, granted by people). Whoever
   entered this or another weight for the same allocation may not decide, and the approver may not ship that weight either.
+  Logistics also names who loaded, weighed or corrected (`WeightEnteredBy`): an approval by one of them does not count, and when
+  someone is unknown a shipment that needs the approval is refused (503).
 - The approval holds for one allocation version and one weight. It moves no stock. The refused shipment keeps its answer under its
   Idempotency-Key, so the approved shipment is sent with a new key.
 - **Migration** `20261223101139_AddShipmentShortfalls` adds `ShipmentShortfalls`; `Down` refuses with 52679 while a row exists.

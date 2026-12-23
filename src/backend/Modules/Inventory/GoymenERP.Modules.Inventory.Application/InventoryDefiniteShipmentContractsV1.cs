@@ -40,6 +40,11 @@ public interface IInventoryDefiniteShipmentParticipantV1 : IAsyncDisposable
 /// person (<see cref="InventoryDefiniteShipmentCodesV1.ShortfallApprovalRequired"/>); without a readable setting such a shipment is
 /// refused as unavailable, never let through.
 /// </para>
+/// <para>
+/// <c>WeightEnteredBy</c> (SAT-D542) names everyone who entered or changed this weight. None of them may be the person who approved
+/// the shortfall. Null means someone is unknown: a shipment that needs the approval is then refused as unavailable. Like the percent
+/// it does not join the replay content.
+/// </para>
 /// </summary>
 public sealed record InventoryDefiniteShipmentRequestV1(
     Guid CompanyId,
@@ -56,7 +61,8 @@ public sealed record InventoryDefiniteShipmentRequestV1(
     int? PieceCount = null,
     bool RecordWeighingDifference = false,
     string? WeighingExcessKg = null,
-    decimal? ShortfallApprovalRatePercent = null);
+    decimal? ShortfallApprovalRatePercent = null,
+    IReadOnlyList<string>? WeightEnteredBy = null);
 
 /// <summary>
 /// Inventory's staged answer. It is uncommitted until the host atomically persists the Logistics

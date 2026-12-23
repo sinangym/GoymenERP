@@ -459,7 +459,7 @@ public sealed partial class InventoryDefiniteShipmentParticipant : IInventoryDef
 
     /// <summary>
     /// SAT-D531. Null: the shortfall is within the company's percent. Otherwise the approval of exactly this allocation version and
-    /// weight, given by someone other than the person who ships it.
+    /// weight, given by someone other than the person who ships it and those who entered the weight (SAT-D542).
     /// </summary>
     private async Task<Guid?> RequireShortfallApprovalAsync(InventoryDefiniteShipmentRequestV1 request, long allocationVersion,
         Kilograms reserved, Kilograms weighed, InventoryCommandMetadata metadata, CancellationToken cancellationToken)
@@ -474,10 +474,16 @@ public sealed partial class InventoryDefiniteShipmentParticipant : IInventoryDef
             return null;
         }
 
+        if (request.WeightEnteredBy is not { } enteredBy)
+        {
+            throw Refused(503, InventoryDefiniteShipmentCodesV1.Unavailable);
+        }
+
         var approval = await context.ShipmentShortfalls.AsNoTracking().SingleOrDefaultAsync(row => row.AllocationId == request.AllocationId
             && row.AllocationVersion == allocationVersion && row.WeighedKg == weighed.Value && row.Status == ShipmentShortfallRow.Approved,
             cancellationToken);
         return approval is not null && !string.Equals(approval.DecidedBy, metadata.ActorId, StringComparison.Ordinal)
+            && !enteredBy.Contains(approval.DecidedBy, StringComparer.Ordinal)
             ? approval.Id
             : throw Refused(409, InventoryDefiniteShipmentCodesV1.ShortfallApprovalRequired);
     }

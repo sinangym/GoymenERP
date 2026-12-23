@@ -17,11 +17,12 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         var label = await SeedPieceSourceAsync(run, "SYN-SHORTFALL", 500m, 40, 30m);
         var allocationId = await AllocateLastPiecesAsync(run, label);
         var shipper = AllocationMetadata(run);
-        async Task<(int Status, string Code)> RefusedAsync(string kilograms, InventoryCommandMetadata? by = null, decimal? rate = 3m)
+        async Task<(int Status, string Code)> RefusedAsync(string kilograms, InventoryCommandMetadata? by = null, decimal? rate = 3m,
+            string? enteredBy = "SENTETIK-tartan")
         {
             var current = await CurrentAsync(run, label);
             var refused = await Assert.ThrowsAsync<InventoryDefiniteShipmentException>(() => ShipPiecesAsync(run, current, allocationId,
-                Guid.NewGuid(), kilograms, 40, metadata: by ?? shipper, shortfallRate: rate));
+                Guid.NewGuid(), kilograms, 40, metadata: by ?? shipper, shortfallRate: rate, enteredBy: enteredBy));
             return (refused.Status, refused.Code);
         }
 
@@ -65,6 +66,9 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         // The approval covers neither another weight nor a shipment by the approver.
         Assert.Equal(waits, await RefusedAsync("479"));
         Assert.Equal(waits, await RefusedAsync("480", Fresh(second)));
+        // SAT-D542: nor an approval by a person who entered the weight; with someone unknown the shipment stops.
+        Assert.Equal(waits, await RefusedAsync("480", enteredBy: second.ActorId));
+        Assert.Equal((503, InventoryDefiniteShipmentCodesV1.Unavailable), await RefusedAsync("480", enteredBy: null));
         Assert.Equal((40, 500m), await PiecesAndKilogramsAsync(run, label.LabelId));
         await ShipPiecesAsync(run, await CurrentAsync(run, label), allocationId, Guid.NewGuid(), "480", 40, metadata: Fresh(shipper));
 
