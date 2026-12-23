@@ -37,7 +37,8 @@ public sealed class InventoryPendingApprovalReadServiceV1Tests
             BaseQuantity = new(Guid.NewGuid(), Guid.NewGuid(), "1", 0, "3", "1", "2"),
         };
         var world = new World();
-        world.Reader.Scraps = [Scrap() with { ScrapId = Guid.NewGuid() }, pieces];
+        // The list is ordered by time, then id: a fixed lower id keeps the other request first.
+        world.Reader.Scraps = [Scrap() with { ScrapId = Guid.Parse("10000000-0000-0000-0000-000000000002") }, pieces];
         world.Reader.Scrap = pieces;
 
         Assert.Equal(pieces, (await world.Scraps.ListAsync(world.Context(), null, default)).Resource!.Items[1]);
