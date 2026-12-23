@@ -1072,8 +1072,8 @@ kilograms zero together or positive together.
   kilograms enter as `WeighingDifferenceEntry` (kind 19) in the same transaction, at the current average, so stock ends at zero and
   the average does not move. They enter that label whatever other stock the product has, whatever else is reserved on the
   label and however large the difference is; whether the invoice waits is decided in Logistics from the note's total.
-  `RecordWeighingDifference` on the request allows it; without it the shipment is refused as before. On a label with pieces nothing
-  enters while another reservation keeps some of them: those pieces would be left without kilograms. Without a
+  `RecordWeighingDifference` on the request allows it; without it the shipment is refused as before. Heavier than the whole
+  label while some of its pieces stay behind is a scale or label mistake: 409 `inventory_definite_shipment_weighing_pieces_remain`. Without a
   readable average only the kilograms are recorded and nothing is announced. The cancellation takes the entry back
   (`WeighingDifferenceEntryReversal`, kind 20). Events: `inventory.weighing-difference-entry.valued.v1` and `….reversed.v1`.
 - **Migration** `20261223003000_AddWeighingDifferenceMovementKinds` widens `CK_Movements_Kind` to 20. `Down` refuses with 52662 while
