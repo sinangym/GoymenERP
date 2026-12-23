@@ -1,7 +1,9 @@
 using GoymenERP.Modules.Inventory.Application;
+using GoymenERP.Modules.Inventory.Domain.Quantities;
 using GoymenERP.Modules.Inventory.Domain.Transfers;
 using GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations;
 using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
 
 namespace GoymenERP.Api.IntegrationTests;
@@ -47,7 +49,8 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         {
             await using var scope = run.Store(CompanyA);
             return await scope.Store.DispatchAsync(plan.TransferId, dispatch, EffectiveOutgoing(plan, dispatch),
-                InventoryTransferSourceScaleSetting.Off, Metadata(run), Authorized);
+                InventoryTransferSourceScaleSetting.Off, Metadata(run), Authorized, outside: new(InventoryTransferDestinationPurposeV1.Subcontractor,
+                    [new(source.LabelId, source.ProductId, 5000m)]));
         }
     }
 
@@ -89,6 +92,144 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             await using var scope = run.Store(CompanyA);
             return await scope.Store.DispatchAsync(plan.TransferId, dispatch, EffectiveOutgoing(plan, dispatch),
                 InventoryTransferSourceScaleSetting.Off, Metadata(run), Authorized, outside: storage);
+        }
+    }
+
+    /// <summary>
+    /// K04-3 on real SQL, one order of 10.000 kg: 5.200 kg leave, a second 5.200 kg coil leaves only with the user's statements and
+    /// is kept with its number, weight and reason; the whole 10.400 kg is still ours outside. A third coil needs an order revision.
+    /// </summary>
+    [SqlServerFact]
+    public async Task Only_the_real_weight_of_whole_coils_may_exceed_a_subcontract_order_and_it_is_kept_with_its_reason()
+    {
+        await using var run = await Run.StartAsync();
+        var guard = Assert.IsType<SqlOperation>(new AddTransferCoilExcesses().DownOperations[0]).Sql;
+        await run.ExecuteAsync(guard);
+        var order = Guid.NewGuid();
+        var party = Guid.NewGuid();
+        var first = await PlanAsync("SYN-COIL-1", 5200m, "SYN-R1");
+        var second = await PlanAsync("SYN-COIL-2", 5200m, "SYN-R2");
+        var third = await PlanAsync("SYN-COIL-3", 400m, "SYN-R3");
+        var sheet = await PlanAsync("SYN-SHEET", 5200m, null);
+        InventorySubcontractOrderMaterialV1[] materials = [Material(first, 5000m), Material(second, 4998m), Material(third, 1m), Material(sheet, 1m)];
+
+        Assert.Equal("InTransit", (await DispatchAsync(first, null)).Transfer.Status);
+        Assert.Equal(("UnavoidableCoilDifference", "400", "10000", "5200", "4800", "5200"), await PreviewAsync(second));
+        await RefusedAsync(second, null, 422, InventoryTransferSubcontractCodesV1.ExcessStatementRequired);
+        var statement = new InventoryWholeCoilExcessV1("400", true, true, " SENTETIK rulo bölünemez ");
+        await RefusedAsync(second, statement with { UnavoidableCoilDifference = false }, 422, InventoryTransferSubcontractCodesV1.ExcessStatementRequired);
+        await RefusedAsync(second, statement with { ExcessCanBeKeptApart = false }, 422, InventoryTransferSubcontractCodesV1.ExcessStatementRequired);
+        await RefusedAsync(second, statement with { Reason = " " }, 422, InventoryTransferSubcontractCodesV1.ExcessStatementRequired);
+        await RefusedAsync(second, statement with { ExcessKg = "399" }, 409, InventoryTransferSubcontractCodesV1.ExcessChanged);
+        Assert.Equal(("OrderRevisionRequired", "400", "10000", "5200", "4800", "5200"), await PreviewAsync(sheet));
+        await RefusedAsync(sheet, statement, 422, InventoryTransferSubcontractCodesV1.ExcessNotAllowed);
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.TransferCoilExcesses"));
+
+        Assert.Equal("InTransit", (await DispatchAsync(second, statement)).Transfer.Status);
+
+        Assert.Equal(("OrderRevisionRequired", "800", "10000", "10400", "0", "400"), await PreviewAsync(third));
+        await RefusedAsync(third, statement with { ExcessKg = "800" }, 422, InventoryTransferSubcontractCodesV1.ExcessNotAllowed);
+        await using (var context = run.Context(CompanyA))
+        {
+            var kept = Assert.Single(await context.TransferCoilExcesses.AsNoTracking().ToListAsync());
+            Assert.Equal((second.TransferId, second.Lines[0].LabelId, order, "SYN-R2", 5200m, 10000m, 5200m, 5200m, 400m, "SENTETIK rulo bölünemez"),
+                (kept.TransferId, kept.LabelId, kept.SubcontractOrderId, kept.CoilNumber, kept.CoilKg, kept.OrderedKg, kept.PreviouslySentKg,
+                    kept.SendingKg, kept.ExcessKg, kept.Reason));
+        }
+
+        // Nothing was written off: both coils are on the way at their real weight and still ours.
+        Assert.Equal(10400m, await run.ScalarAsync<decimal>(
+            "SELECT SUM(QuantityKg) FROM inventory.TransferBuckets WHERE OwnerKind = 1 AND OwnerId = @id", ("@id", CompanyA)));
+        Assert.Equal(52718, (await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(guard))).Number);
+        Assert.Equal(547, (await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(
+            "UPDATE inventory.TransferCoilExcesses SET ExcessKg = 300"))).Number);
+
+        InventorySubcontractOrderMaterialV1 Material(PlanInventoryTransferV1 plan, decimal kilograms) => new(plan.Lines[0].LabelId, Product, kilograms);
+
+        async Task<PlanInventoryTransferV1> PlanAsync(string code, decimal kilograms, string? coil)
+        {
+            var source = await SeedFreePhysicalSourceAsync(run, CompanyA, code, kilograms);
+            if (coil is not null)
+                await run.ExecuteAsync("UPDATE inventory.Labels SET CoilNumber = @coil WHERE Id = @id", ("@coil", coil), ("@id", source.LabelId));
+            var plan = TransferPlan(source, await run.LocationOfAsync(CompanyA), await TransferLocationAsync(run, CompanyA, offset: 1),
+                Kilograms.Of(kilograms).ToString()) with { DestinationCustodianKind = "Counterparty", DestinationCustodianId = party };
+            await using var scope = run.Store(CompanyA);
+            await scope.Store.PlanAsync(plan, Metadata(run), Authorized);
+            return plan;
+        }
+
+        async Task<InventoryTransferResultV1> DispatchAsync(PlanInventoryTransferV1 plan, InventoryWholeCoilExcessV1? excess)
+        {
+            await using var scope = run.Store(CompanyA);
+            var dispatch = TransferDispatch() with { SubcontractOrderId = order, WholeCoilExcess = excess };
+            return await scope.Store.DispatchAsync(plan.TransferId, dispatch, EffectiveOutgoing(plan, dispatch),
+                InventoryTransferSourceScaleSetting.Off, Metadata(run), Authorized, outside: new(InventoryTransferDestinationPurposeV1.Subcontractor, materials));
+        }
+
+        async Task RefusedAsync(PlanInventoryTransferV1 plan, InventoryWholeCoilExcessV1? excess, int status, string code)
+        {
+            var refused = await Assert.ThrowsAsync<InventoryTransferException>(() => DispatchAsync(plan, excess));
+            Assert.Equal((status, code), (refused.Status, refused.Code));
+        }
+
+        async Task<(string, string, string, string, string, string)> PreviewAsync(PlanInventoryTransferV1 plan)
+        {
+            await using var scope = run.Store(CompanyA);
+            var view = (await scope.Store.ReadSubcontractShipmentAsync(plan.TransferId, order, materials))!;
+            var product = Assert.Single(view.Products);
+            Assert.Equal(view.ExcessKg, product.ExcessKg);
+            return (view.Outcome, view.ExcessKg, product.OrderedKg, product.PreviouslySentKg, product.RemainingKg, product.SendingKg);
+        }
+    }
+
+    /// <summary>One order of 5.000 kg, two 5.000 kg shipments at once: one leaves. A cancelled dispatch gives its kilograms back.</summary>
+    [SqlServerFact]
+    public async Task Two_shipments_of_one_order_at_once_do_not_both_use_its_remaining_kilograms()
+    {
+        await using var run = await Run.StartAsync();
+        var order = Guid.NewGuid();
+        var one = await SeedFreePhysicalSourceAsync(run, CompanyA, "SYN-RACE-1", 5000m);
+        var two = await SeedFreePhysicalSourceAsync(run, CompanyA, "SYN-RACE-2", 5000m);
+        InventorySubcontractOrderMaterialV1[] materials = [new(one.LabelId, one.ProductId, 5000m), new(two.LabelId, two.ProductId, 0m)];
+        var plans = new List<PlanInventoryTransferV1>();
+        foreach (var source in new[] { one, two })
+        {
+            var plan = TransferPlan(source, await run.LocationOfAsync(CompanyA), await TransferLocationAsync(run, CompanyA, offset: 1), "5000")
+                with { DestinationCustodianKind = "Counterparty", DestinationCustodianId = Guid.NewGuid() };
+            await using var scope = run.Store(CompanyA);
+            await scope.Store.PlanAsync(plan, Metadata(run), Authorized);
+            plans.Add(plan);
+        }
+
+        var outcomes = await Task.WhenAll(plans.Select(async plan =>
+        {
+            await using var scope = run.Store(CompanyA);
+            var dispatch = TransferDispatch() with { SubcontractOrderId = order };
+            try
+            {
+                return (await scope.Store.DispatchAsync(plan.TransferId, dispatch, EffectiveOutgoing(plan, dispatch), InventoryTransferSourceScaleSetting.Off,
+                    Metadata(run), Authorized, outside: new(InventoryTransferDestinationPurposeV1.Subcontractor, materials))).Transfer.Status;
+            }
+            catch (InventoryTransferException exception)
+            {
+                return exception.Code;
+            }
+        }));
+
+        // The loser may also stop at the lock; whatever stopped it, one shipment left and the order is not exceeded.
+        Assert.Single(outcomes, outcome => outcome == "InTransit");
+        Assert.Contains(outcomes, outcome => outcome is InventoryTransferSubcontractCodesV1.ExcessNotAllowed or InventoryTransferCodesV1.ConcurrentChange);
+        Assert.Equal(5000m, await run.ScalarAsync<decimal>("SELECT SUM(ActualKg) FROM inventory.TransferDispatchLines"));
+        var left = plans[Array.IndexOf(outcomes, "InTransit")];
+        await run.ExecuteAsync("""
+            INSERT inventory.TransferDispatchCancellations (CompanyId, TransferId, MovementId, CancelledAtUtc, Reason, PayloadHash, RecordedAtUtc, RecordedBy, CorrelationId)
+            SELECT CompanyId, TransferId, MovementId, SYSDATETIMEOFFSET(), 'SENTETIK', REPLICATE('a', 64), SYSDATETIMEOFFSET(), 'SENTETIK', 'SENTETIK'
+            FROM inventory.TransferDispatches WHERE TransferId = @id
+            """, ("@id", left.TransferId));
+        await using (var scope = run.Store(CompanyA))
+        {
+            var view = (await scope.Store.ReadSubcontractShipmentAsync(plans.Single(plan => plan != left).TransferId, order, materials))!;
+            Assert.Equal(("WithinOrder", "0", "0"), (view.Outcome, view.ExcessKg, view.Products[0].PreviouslySentKg));
         }
     }
 }

@@ -66,6 +66,12 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
     internal const string TransferDispatchSubcontractOrderCheck =
         "[SubcontractOrderId] IS NULL OR [SubcontractOrderId] <> '00000000-0000-0000-0000-000000000000'";
 
+    /// <summary>K04-3: the excess is what was sent beyond the order, and the order stays short without this coil.</summary>
+    internal const string TransferCoilExcessCheck =
+        "[SubcontractOrderId] <> '00000000-0000-0000-0000-000000000000' AND LEN([CoilNumber]) > 0 AND LEN([Reason]) > 0 AND [CoilKg] > 0 "
+        + "AND [OrderedKg] >= 0 AND [PreviouslySentKg] >= 0 AND [SendingKg] >= [CoilKg] AND [ExcessKg] > 0 "
+        + "AND [ExcessKg] = [PreviouslySentKg] + [SendingKg] - [OrderedKg] AND [ExcessKg] < [CoilKg]";
+
     /// <summary>
     /// KLN-D39 (STK-S30): only a sales order line allocation may hold a substitute ("muadil") label. The explicit
     /// IS NOT NULL keeps a null demand from passing the check as UNKNOWN.
@@ -308,6 +314,8 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
     internal DbSet<InventoryTransferDispatchRow> TransferDispatches => Set<InventoryTransferDispatchRow>();
 
     internal DbSet<InventoryTransferDispatchLineRow> TransferDispatchLines => Set<InventoryTransferDispatchLineRow>();
+
+    internal DbSet<InventoryTransferCoilExcessRow> TransferCoilExcesses => Set<InventoryTransferCoilExcessRow>();
 
     internal DbSet<InventoryTransferBucketRow> TransferBuckets => Set<InventoryTransferBucketRow>();
 
@@ -1396,6 +1404,25 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
         TransferOf(dispatch);
         MovementOf(dispatch);
         dispatch.HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);
+
+        // K04-3: the coils that took a shipment over its subcontract order, insert-only.
+        var coilExcess = modelBuilder.Entity<InventoryTransferCoilExcessRow>();
+        coilExcess.ToTable("TransferCoilExcesses", Schema, table => table.HasCheckConstraint("CK_TransferCoilExcesses_State", TransferCoilExcessCheck));
+        coilExcess.HasKey(x => new { x.CompanyId, x.TransferId, x.LabelId });
+        coilExcess.Property(x => x.CoilNumber).HasMaxLength(64).IsRequired();
+        coilExcess.Property(x => x.CoilKg).HasPrecision(18, 3);
+        coilExcess.Property(x => x.OrderedKg).HasPrecision(18, 3);
+        coilExcess.Property(x => x.PreviouslySentKg).HasPrecision(18, 3);
+        coilExcess.Property(x => x.SendingKg).HasPrecision(18, 3);
+        coilExcess.Property(x => x.ExcessKg).HasPrecision(18, 3);
+        coilExcess.Property(x => x.Reason).HasMaxLength(Application.InventoryWholeCoilExcessV1.MaximumReasonLength).IsRequired();
+        coilExcess.Property(x => x.RecordedBy).HasMaxLength(128).IsRequired();
+        coilExcess.Property(x => x.CorrelationId).HasMaxLength(128).IsRequired();
+        coilExcess.HasOne<LabelRow>().WithMany().HasForeignKey(x => new { x.CompanyId, x.LabelId })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        coilExcess.HasIndex(x => new { x.CompanyId, x.SubcontractOrderId });
+        TransferDispatchOf(coilExcess);
+        coilExcess.HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);
 
         // KLN-D27 (5): one final closure per dispatch (moment and basis), insert-only.
         var closure = modelBuilder.Entity<InventoryTransferDispatchCancelClosureRow>();

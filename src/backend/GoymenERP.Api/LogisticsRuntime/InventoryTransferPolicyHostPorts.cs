@@ -39,7 +39,7 @@ internal sealed class PurchasingInventorySubcontractOrders(IPurchaseSubcontractO
             { Outcome: PurchaseSubcontractOrderOutcomeV1.NotFound or PurchaseSubcontractOrderOutcomeV1.NotSubcontract } => null,
             { Outcome: PurchaseSubcontractOrderOutcomeV1.Available, Order: { } order } when order.CompanyId == companyId =>
                 new(order.OrderId, order.SupplierPartyId, order.IsApproved, order.IsOpen,
-                    order.Materials.Select(material => material.LabelId).ToArray()),
+                    [.. order.Materials.Select(material => new InventorySubcontractOrderMaterialV1(material.LabelId, material.ProductId, material.QuantityKg))]),
             _ => throw new InvalidOperationException("The subcontract order could not be read."),
         };
     }

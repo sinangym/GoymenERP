@@ -12,17 +12,8 @@ import { TRANSFER_DISPATCH_TEXT as T } from './transferDispatchText'
 const usable = (order: ServiceOrder, partyId: string) => order.kind === 'OwnMaterialSubcontract' && order.status === 'Approved' && order.isOpen
   && order.supplierPartyId.toLowerCase() === partyId.toLowerCase()
 
-/** Both figures come from the server as plain decimals with at most six places; they are only compared, never recalculated. */
-const millionths = (value: string) => { const [whole, part = ''] = value.split('.'); return BigInt(whole! + part.padEnd(6, '0')) }
-const over = (order: ServiceOrder, labels: readonly LabelKilograms[]) => labels.flatMap(({ labelId, kilograms }) => {
-  const material = order.materials.find((item) => item.labelId.toLowerCase() === labelId.toLowerCase())
-  return material !== undefined && kilograms !== null && millionths(kilograms) > millionths(material.quantityKg) ? [{ labelId, kilograms, ordered: material.quantityKg }] : []
-})
-/** `kilograms` is null when the transfer counts the goods in another unit; nothing is converted here. */
-export interface LabelKilograms { readonly labelId: string; readonly kilograms: string | null }
-
-export function SubcontractOrderField({ shell, companyId, partyId, labels, value, onChange }: {
-  readonly shell: ShellState; readonly companyId: string; readonly partyId: string; readonly labels: readonly LabelKilograms[]; readonly value: string; readonly onChange: (value: string) => void
+export function SubcontractOrderField({ shell, companyId, partyId, inKilograms, value, onChange }: {
+  readonly shell: ShellState; readonly companyId: string; readonly partyId: string; readonly inKilograms: boolean; readonly value: string; readonly onChange: (value: string) => void
 }) {
   const boundary = useAuthBoundary(); const canList = hasCapability(shell, SERVICE_ORDER_CAPABILITY.list)
   const query = useQuery({ queryKey: ['transfer-subcontract-orders', companyId, partyId, shell.sessionEpoch, shell.routeEntryGeneration], enabled: canList, retry: false,
@@ -43,7 +34,6 @@ export function SubcontractOrderField({ shell, companyId, partyId, labels, value
   const orders = query.data.data.filter((order) => usable(order, partyId))
   const chosen = orders.find((order) => order.orderId === value)
   return <>{orders.length === 0 ? <p role="alert">{T.subcontractNone}</p> : null}{choice(orders)}
-    {chosen === undefined ? null : over(chosen, labels).map((item) => <p key={item.labelId} role="status">{T.subcontractOver(item.labelId, item.ordered, item.kilograms)}</p>)}
-    {chosen !== undefined && labels.some((label) => label.kilograms === null) ? <p role="status">{T.subcontractNotCompared}</p> : null}
+    {chosen !== undefined && !inKilograms ? <p role="alert">{T.subcontractNotCompared}</p> : null}
   </>
 }

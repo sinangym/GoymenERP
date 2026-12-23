@@ -62,7 +62,8 @@ public sealed record DispatchInventoryTransferV1(
     [property: JsonRequired] DateTimeOffset DispatchedAtUtc,
     [property: JsonRequired] Guid OutgoingDocumentId,
     [property: JsonRequired] string ExpectedOutgoingDocumentVersion,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? SubcontractOrderId = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? SubcontractOrderId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] InventoryWholeCoilExcessV1? WholeCoilExcess = null);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record AcceptInventoryTransferLineV1(

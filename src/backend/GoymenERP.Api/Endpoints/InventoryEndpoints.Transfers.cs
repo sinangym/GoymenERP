@@ -13,6 +13,7 @@ public static partial class InventoryEndpoints
     private const string TransferDispatchRoute = InventoryTransferApiV1.Path + "/{transferId:guid}/dispatch";
     private const string TransferCancelDispatchRoute = InventoryTransferApiV1.Path + "/{transferId:guid}/cancel-dispatch";
     private const string TransferByIdRoute = InventoryTransferApiV1.Path + "/{transferId:guid}";
+    private const string TransferSubcontractShipmentRoute = TransferByIdRoute + "/subcontract-orders/{orderId:guid}/shipment";
     private const string TransferReceiveRoute = InventoryTransferApiV1.Path + "/{transferId:guid}/receive-lines/{lineId:guid}";
     private const string TransferOverageDecisionRoute = TransferReceiveRoute + "/overage-decision";
     private const string TransferLossRequestRoute =
@@ -170,6 +171,37 @@ public static partial class InventoryEndpoints
             .ProducesErpUnsupportedMediaType()
             .ProducesErpCodeLessNotFound()
             .ProducesErpConflict([.. InventoryTransferHttpCodes.CancelDispatch.Status409.Order(StringComparer.Ordinal)])
+            .ProducesErpServiceUnavailable()
+            .ProducesErpAuthenticatedProblems();
+
+        // K04-3: what this shipment does to its subcontract order, shown before anything leaves. Reads only.
+        endpoints.MapGet(TransferSubcontractShipmentRoute, async (
+                Guid transferId,
+                Guid orderId,
+                HttpContext httpContext,
+                IInventorySubcontractShipmentQueryV1 shipments,
+                ICorrelationContext correlation,
+                CancellationToken cancellationToken) =>
+            {
+                SetPrivateNoStore(httpContext.Response);
+                try
+                {
+                    return Results.Json(await shipments.PreviewAsync(transferId, orderId, cancellationToken), TransferJson);
+                }
+                catch (InventoryTransferException exception)
+                {
+                    return TransferProblem(httpContext, exception, correlation, InventoryTransferHttpCodes.SubcontractShipment);
+                }
+            })
+            .RequireAuthorization(ErpPermissions.InventoryStockTransferWrite)
+            .RequireCompanyContext()
+            .WithName("GetInventorySubcontractShipmentV1")
+            .WithTags("Inventory")
+            .Produces<InventorySubcontractShipmentV1>(StatusCodes.Status200OK)
+            .ProducesErpBadRequest()
+            .ProducesErpCodeLessNotFound()
+            .ProducesErpConflict([.. InventoryTransferHttpCodes.SubcontractShipment.Status409.Order(StringComparer.Ordinal)])
+            .ProducesErpUnprocessableEntity([.. InventoryTransferHttpCodes.SubcontractShipment.Status422.Order(StringComparer.Ordinal)])
             .ProducesErpServiceUnavailable()
             .ProducesErpAuthenticatedProblems();
 
@@ -728,6 +760,7 @@ public static partial class InventoryEndpoints
                 InventoryTransferCodesV1.OutgoingDocumentVersionConflict,
                 InventoryTransferSubcontractCodesV1.OrderNotOpen,
                 InventoryTransferSubcontractCodesV1.DestinationPurposeUndecided,
+                InventoryTransferSubcontractCodesV1.ExcessChanged,
             },
             new HashSet<string>(StringComparer.Ordinal)
             {
@@ -737,6 +770,23 @@ public static partial class InventoryEndpoints
                 InventoryTransferSubcontractCodesV1.OrderNotFound,
                 InventoryTransferSubcontractCodesV1.OrderMismatch,
                 InventoryTransferSubcontractCodesV1.StorageOwnGoodsOnly,
+                InventoryTransferSubcontractCodesV1.ExcessStatementRequired,
+                InventoryTransferSubcontractCodesV1.ExcessNotAllowed,
+            });
+
+        internal static readonly Operation SubcontractShipment = new(
+            new HashSet<string>(StringComparer.Ordinal),
+            new HashSet<string>(StringComparer.Ordinal)
+            {
+                InventoryTransferCodesV1.TransferStateConflict,
+                InventoryTransferCodesV1.SourcePositionConflict,
+                InventoryTransferSubcontractCodesV1.OrderNotOpen,
+            },
+            new HashSet<string>(StringComparer.Ordinal)
+            {
+                InventoryTransferSubcontractCodesV1.OrderRequired,
+                InventoryTransferSubcontractCodesV1.OrderNotFound,
+                InventoryTransferSubcontractCodesV1.OrderMismatch,
             });
 
         internal static readonly Operation CancelDispatch = new(

@@ -30,7 +30,7 @@ public sealed partial class InventoryTransferTests
             "draft" => order with { IsApproved = false, IsOpen = false },
             "cancelled" => order with { IsApproved = true, IsOpen = false },
             "other-subcontractor" => order with { SubcontractorPartyId = Guid.NewGuid() },
-            "other-material" => order with { MaterialLabelIds = [order.MaterialLabelIds.First()] },
+            "other-material" => order with { Materials = [order.Materials.First()] },
             "other-order-answered" => order with { OrderId = Guid.NewGuid() },
             _ => order,
         };
@@ -51,7 +51,9 @@ public sealed partial class InventoryTransferTests
         await world.Service().DispatchAsync(world.Reader.Result!.TransferId, DispatchRequest(), Transport("actor"));
 
         Assert.Equal((Company, SubcontractOrder), Assert.Single(world.SubcontractOrders.Reads));
-        Assert.Equal(InventoryTransferDestinationPurposeV1.Subcontractor, Assert.Single(world.Writer.Outside)!.Purpose);
+        var outside = Assert.Single(world.Writer.Outside)!;
+        Assert.Equal(InventoryTransferDestinationPurposeV1.Subcontractor, outside.Purpose);
+        Assert.Same(world.SubcontractOrders.Order!.Materials, outside.OrderMaterials);
     }
 
     [Fact]
@@ -129,6 +131,69 @@ public sealed partial class InventoryTransferTests
             Assert.Single(migration.UpOperations.OfType<AddCheckConstraintOperation>()).Sql);
         Assert.Equal(2, migration.UpOperations.Count);
         Assert.Contains("THROW 52681", Assert.IsType<SqlOperation>(migration.DownOperations[0]).Sql, StringComparison.Ordinal);
+        Assert.Single(migration.DownOperations.OfType<SqlOperation>());
+    }
+
+    [Fact]
+    public async Task The_kilograms_are_shown_from_the_order_before_anything_leaves()
+    {
+        var world = new CommandWorld().Dispatchable();
+        var id = world.Reader.Result!.TransferId;
+        var shown = new InventorySubcontractShipmentV1(id, "1", SubcontractOrder, InventorySubcontractShipmentOutcomesV1.WithinOrder, "0", [], []);
+        world.Reader.Shipment = () => shown;
+
+        Assert.Same(shown, await world.Service().PreviewAsync(id, SubcontractOrder));
+
+        var read = Assert.Single(world.Reader.ShipmentReads);
+        Assert.Equal((id, SubcontractOrder), (read.TransferId, read.OrderId));
+        Assert.Same(world.SubcontractOrders.Order!.Materials, read.Materials);
+        Assert.Empty(world.Writer.DispatchBindings);
+    }
+
+    [Theory]
+    [InlineData("own-warehouse", 422, InventoryTransferSubcontractCodesV1.OrderMismatch)]
+    [InlineData("not-open", 409, InventoryTransferSubcontractCodesV1.OrderNotOpen)]
+    [InlineData("gone", 404, InventoryTransferCodesV1.TransferNotFound)]
+    [InlineData("store-refusal", 409, InventoryTransferCodesV1.TransferStateConflict)]
+    [InlineData("store-fault", 503, InventoryTransferCodesV1.Unavailable)]
+    [InlineData("forbidden", 403, InventoryTransferCodesV1.Forbidden)]
+    public async Task The_kilograms_are_not_shown_when_the_order_the_transfer_or_the_right_is_missing(string fault, int status, string code)
+    {
+        var world = new CommandWorld().Dispatchable();
+        if (fault == "own-warehouse") world.Reader.Result = world.Reader.Result! with { DestinationCustodianKind = "Company", DestinationCustodianId = Company };
+        if (fault == "not-open") world.SubcontractOrders.Order = world.SubcontractOrders.Order! with { IsOpen = false };
+        if (fault == "store-refusal") world.Reader.Shipment = () => throw new InventoryTransferException(409, InventoryTransferCodesV1.TransferStateConflict);
+        if (fault == "store-fault") world.Reader.Shipment = () => throw new InvalidOperationException("SENTETIK");
+        if (fault == "forbidden") world.Authority.Granted = false;
+
+        await Refused(world.Service().PreviewAsync(world.Reader.Result!.TransferId, SubcontractOrder), status, code);
+    }
+
+    [Theory]
+    [InlineData("Company")]
+    [InlineData("Counterparty")]
+    public async Task An_excess_statement_without_an_order_is_refused(string destination)
+    {
+        var world = new CommandWorld().Dispatchable();
+        world.Reader.Result = world.Reader.Result! with { DestinationCustodianKind = destination };
+
+        await Refused(world.Service().DispatchAsync(world.Reader.Result.TransferId,
+            DispatchRequest() with { SubcontractOrderId = null, WholeCoilExcess = new("400", true, true, "SENTETIK") }, Transport("actor")), 400,
+            InventoryTransferCodesV1.ValidationFailed);
+
+        Assert.Empty(world.Writer.DispatchBindings);
+    }
+
+    [Fact]
+    public void The_coil_excess_migration_only_adds_its_table_and_its_Down_refuses_first()
+    {
+        var migration = new AddTransferCoilExcesses();
+
+        var table = Assert.Single(migration.UpOperations.OfType<CreateTableOperation>());
+        Assert.Equal("TransferCoilExcesses", table.Name);
+        Assert.Equal(InventoryDbContext.TransferCoilExcessCheck, Assert.Single(table.CheckConstraints).Sql);
+        Assert.All(migration.UpOperations.Skip(1), operation => Assert.IsType<CreateIndexOperation>(operation));
+        Assert.Contains("THROW 52718", Assert.IsType<SqlOperation>(migration.DownOperations[0]).Sql, StringComparison.Ordinal);
         Assert.Single(migration.DownOperations.OfType<SqlOperation>());
     }
 

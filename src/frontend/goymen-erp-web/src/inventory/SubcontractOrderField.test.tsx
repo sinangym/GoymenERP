@@ -13,7 +13,7 @@ import { TRANSFER_DISPATCH_TEXT as T } from './transferDispatchText'
 const C = '11111111-1111-4111-8111-111111111111', ID = '22222222-2222-4222-8222-222222222222', LINE = '33333333-3333-4333-8333-333333333333'
 const DOC = '44444444-4444-4444-8444-444444444444', PARTY = '55555555-5555-4555-8555-555555555555', ORDER = '66666666-6666-4666-8666-666666666666'
 const LABEL = '77777777-7777-4777-8777-777777777777', AT = '2026-11-29T08:00:00Z', ACTOR = 'SENTETIK-actor'
-let shell: ShellState, client: QueryClient, posts: string[], reply: () => Response, orders: () => Response
+let shell: ShellState, client: QueryClient, posts: string[], reply: () => Response, orders: () => Response, shipment: () => Response
 const security = vi.hoisted(() => ({ capture: vi.fn(() => ({ companyId: '11111111-1111-4111-8111-111111111111', sessionEpoch: 1 })), report: vi.fn() }))
 vi.mock('../shell/shellContext', () => ({ useShellState: () => shell }))
 vi.mock('../shell/useAuthBoundary', () => ({ useAuthBoundary: () => security }))
@@ -32,6 +32,10 @@ const order = (id: string, number: string, change: object = {}) => ({ companyId:
     quantity: '5000', acceptedQuantity: '0', unitPrice: null, amount: null }],
   materials: [{ labelId: LABEL, labelVersion: '3', productId: C, productVersion: '1', quantityKg: '5000' }],
   expectedOutputs: [{ productId: C, productVersion: '1', expectedQuantityKg: '4900' }], acceptances: [], ...change })
+const compared = (change: object = {}, sent: object = {}) => ({ transferId: ID, transferVersion: '1', subcontractOrderId: ORDER, outcome: 'WithinOrder', excessKg: '0',
+  products: [{ productId: C, orderedKg: '10000', previouslySentKg: '0', remainingKg: '10000', sendingKg: '5000', excessKg: '0', ...sent }],
+  labels: [{ labelId: LABEL, productId: C, kilograms: '5000', coilNumber: 'SENTETIK-R1', isWholeCoil: true }], ...change })
+const over = (outcome: string) => () => json(compared({ outcome, excessKg: '400' }, { previouslySentKg: '5200', remainingKg: '4800', sendingKg: '5200', excessKg: '400' }))
 const json = (raw: unknown, status = 200) => new Response(JSON.stringify(raw), { status })
 
 beforeEach(() => {
@@ -41,9 +45,11 @@ beforeEach(() => {
       capabilities: ['inventory.stock-transfer.write', 'logistics.transfer-outgoing-documents.read', SERVICE_ORDER_CAPABILITY.list] } }
   client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0, refetchOnWindowFocus: false } } })
   orders = () => json([order(ORDER, 'SENTETIK-FAS-1'), order(DOC, 'SENTETIK-BASKA', { supplierPartyId: ID }), order(LINE, 'SENTETIK-TASLAK', { status: 'Draft', isOpen: false })])
+  shipment = () => json(compared())
   reply = () => json({ code: 'inventory_transfer_subcontract_order_not_open' }, 409)
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     if (init?.method === 'POST') { posts.push(String(init.body)); return reply() }
+    if (String(input).endsWith(`/inventory/transfers/${ID}/subcontract-orders/${ORDER}/shipment`)) return shipment()
     return String(input).includes('/purchasing/service-orders') ? orders() : json({ document, association: 1, departureVersion: 1 })
   }))
 })
@@ -56,6 +62,7 @@ async function send(chosen: string | null) {
   await screen.findByRole('button', { name: T.dispatch })
   fireEvent.change(screen.getByLabelText(T.dispatchedAt), { target: { value: '2026-11-29T11:00:00' } })
   if (chosen !== null) fireEvent.change(await screen.findByLabelText(T.subcontractOrder), { target: { value: chosen } })
+  if (chosen === ORDER) await waitFor(() => expect(screen.queryByText(/yükleniyor/i)).toBeNull())
   fireEvent.click(screen.getByRole('button', { name: T.dispatch }))
 }
 
@@ -82,13 +89,32 @@ it.each(['required', 'not_found', 'mismatch'])('says why the server kept the goo
   mount(panels[0][1]); await screen.findByLabelText(T.subcontractOrder); await send(ORDER)
   expect(await screen.findByText(T.refusedByCode[code]!)).toBeTruthy()
 })
-it('warns, without stopping the goods, when a label carries more kilograms than the order names', async () => {
-  orders = () => json([order(ORDER, 'SENTETIK-AZ', { materials: [{ labelId: LABEL, labelVersion: '3', productId: C, productVersion: '1', quantityKg: '4999.999' }] }),
-    order(DOC, 'SENTETIK-TAM')])
-  mount(panels[0][1]); const select = await screen.findByLabelText(T.subcontractOrder)
-  fireEvent.change(select, { target: { value: ORDER } }); expect(await screen.findByText(T.subcontractOver(LABEL, '4999.999', '5000'))).toBeTruthy()
-  fireEvent.change(select, { target: { value: DOC } }); expect(screen.queryByText(/^Uyarı/)).toBeNull()
-  await send(ORDER); await waitFor(() => expect(posts).toHaveLength(1))
+it('shows what was ordered, sent before, remaining and sent now, and sends no statement within the order', async () => {
+  mount(panels[0][1]); await send(ORDER)
+  expect(await screen.findByText(T.shipmentWithin)).toBeTruthy(); expect(screen.getByRole('table', { name: T.shipmentCaption })).toBeTruthy()
+  await waitFor(() => expect(posts).toHaveLength(1)); expect(JSON.parse(posts[0]!)).not.toHaveProperty('wholeCoilExcess')
+})
+it('sends whole coils over the order only with both statements and a reason', async () => {
+  shipment = over('UnavoidableCoilDifference'); mount(panels[0][1]); await send(ORDER)
+  const needed = T.refusedByCode.inventory_transfer_subcontract_excess_statement_required!
+  expect(await screen.findByText(needed)).toBeTruthy(); expect(screen.getByText(T.shipmentCoil('SENTETIK-R1', '5000'))).toBeTruthy()
+  const press = () => fireEvent.click(screen.getByRole('button', { name: T.dispatch }))
+  fireEvent.click(screen.getByLabelText(T.excessUnavoidable)); press()
+  fireEvent.click(screen.getByLabelText(T.excessSeparable)); press()
+  expect(posts).toHaveLength(0)
+  fireEvent.change(screen.getByLabelText(T.excessReason), { target: { value: ' SENTETIK bölünemez ' } }); press()
+  await waitFor(() => expect(posts).toHaveLength(1))
+  expect(JSON.parse(posts[0]!).wholeCoilExcess).toEqual({ excessKg: '400', unavoidableCoilDifference: true, excessCanBeKeptApart: true, reason: 'SENTETIK bölünemez' })
+})
+it('sends nothing when the order has to be revised first', async () => {
+  shipment = over('OrderRevisionRequired'); mount(panels[0][1]); await send(ORDER)
+  expect((await screen.findAllByText(T.shipmentRevision('400'))).length).toBeGreaterThan(0); expect(screen.queryByLabelText(T.excessUnavoidable)).toBeNull(); expect(posts).toHaveLength(0)
+})
+it.each([['a refusal', () => json({ code: 'inventory_transfer_subcontract_order_not_open' }, 409)], ['no service', () => json(null, 503)],
+  ['an unknown field', () => json({ ...compared(), extra: 1 })], ['another order', () => json(compared({ subcontractOrderId: DOC }))],
+  ['an outcome against its figures', () => json(compared({ outcome: 'UnavoidableCoilDifference' }))]] as const)('sends nothing while the comparison answers with %s', async (_, answer) => {
+  shipment = answer; mount(panels[0][1]); await send(ORDER)
+  expect(await screen.findByText(T.shipmentNotRead)).toBeTruthy(); expect(posts).toHaveLength(0)
 })
 it('says that a transfer kept in another unit cannot be compared with the kilograms of the order', async () => {
   mount(panels[1][1]); const select = await screen.findByLabelText(T.subcontractOrder); expect(screen.queryByText(T.subcontractNotCompared)).toBeNull()

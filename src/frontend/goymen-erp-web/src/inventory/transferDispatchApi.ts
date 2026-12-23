@@ -1,6 +1,7 @@
 import type { ShellState } from '../shell/shellState'
 import type { ViewOutcome } from '../shell/uiState'
 import { API_BASE, inventoryHeaders } from './api'
+import { validWholeCoilExcess, type WholeCoilExcess } from './subcontractShipmentApi'
 import { decodeTransferDetail, isTransferGuid, isTransferVersion, type TransferDetail } from './transferContract'
 
 export const TRANSFER_DISPATCH_CAPABILITIES = {
@@ -21,7 +22,7 @@ export type TransferDispatchCommand =
   | { readonly kind: 'create'; readonly payload: { readonly documentId: string; readonly transferId: string; readonly orderedTransferLineIds: readonly string[]; readonly eDispatchNumber: null; readonly eDispatchAssociation: 1 } }
   | { readonly kind: 'finalize'; readonly document: TransferOutgoingDocument; readonly payload: { readonly expectedVersion: number } }
   | { readonly kind: 'cancel'; readonly document: TransferOutgoingDocument; readonly payload: { readonly expectedVersion: number; readonly reason: string } }
-  | { readonly kind: 'dispatch'; readonly document: TransferOutgoingDocument; readonly payload: { readonly expectedTransferVersion: string; readonly dispatchedAtUtc: string; readonly outgoingDocumentId: string; readonly expectedOutgoingDocumentVersion: string; readonly subcontractOrderId?: string } }
+  | { readonly kind: 'dispatch'; readonly document: TransferOutgoingDocument; readonly payload: { readonly expectedTransferVersion: string; readonly dispatchedAtUtc: string; readonly outgoingDocumentId: string; readonly expectedOutgoingDocumentVersion: string; readonly subcontractOrderId?: string; readonly wholeCoilExcess?: WholeCoilExcess } }
 export interface TransferDispatchSnapshot {
   readonly binding: string; readonly companyId: string; readonly actorId: string; readonly transfer: TransferDetail
   readonly command: TransferDispatchCommand; readonly key: string; readonly fingerprint: string
@@ -187,7 +188,7 @@ function publish(binding: string, value: TransferDispatchAttempt) { attempts.set
 export const transferDispatchFrozen = (value: TransferDispatchAttempt) => value.phase === 'sending' || value.phase === 'unknown' || value.phase === 'failed' && value.unresolved
 /** K04-2: the user says that the goods go to an external warehouse which only stores them; no order is sent then. */
 export const STORAGE_DESTINATION = 'storage'
-export const subcontractOrderPayload = (transfer: { readonly destinationCustodianKind: string }, chosen: string) =>
+export const subcontractOrderPayload = (transfer: { readonly destinationCustodianKind: string }, chosen: string): { readonly subcontractOrderId?: string } =>
   needsSubcontractOrder(transfer) && chosen !== STORAGE_DESTINATION ? { subcontractOrderId: chosen } : {}
 /** URT-D17: a subcontractor's goods leave only on its approved, open order. The server reads the warehouse card and decides. */
 export const needsSubcontractOrder = (transfer: { readonly destinationCustodianKind: string }) => transfer.destinationCustodianKind === 'Counterparty'
@@ -205,6 +206,7 @@ function validDispatchCommand(transfer: TransferDetail, command: TransferDispatc
     && command.payload.expectedTransferVersion === transfer.version && isTransferVersion(command.payload.expectedTransferVersion)
     && id(command.payload.outgoingDocumentId, command.document.documentId) && command.payload.expectedOutgoingDocumentVersion === String(command.document.version)
     && transferDispatchUtc(command.payload.dispatchedAtUtc) && validSubcontractOrder(transfer, command.payload.subcontractOrderId)
+    && (command.payload.wholeCoilExcess === undefined || command.payload.subcontractOrderId !== undefined && validWholeCoilExcess(command.payload.wholeCoilExcess))
   return command.payload.expectedVersion === command.document.version && (command.kind === 'finalize'
     ? planned && command.document.status === 'Draft' && command.document.eDispatchNumber === null
     : command.document.status !== 'Cancelled' && text(command.payload.reason, 500) && command.payload.reason === command.payload.reason.trim())

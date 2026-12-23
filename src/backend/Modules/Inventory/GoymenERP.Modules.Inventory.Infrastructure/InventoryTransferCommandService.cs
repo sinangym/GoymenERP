@@ -148,7 +148,7 @@ public sealed partial class InventoryTransferCommandService : IInventoryTransfer
         // KLN-D25 (7)(f): the source warehouse setting at dispatch is stored with the dispatch.
         var settingAtDispatch = await ReadSourceScaleSettingAsync(scope, transfer.SourceLocationId, cancellationToken);
         var outside = await RequireDestinationPurposeAsync(scope, transfer.DestinationLocationId, transfer.DestinationCustodianKind,
-            transfer.DestinationCustodianId, [.. transfer.Lines.Select(line => line.LabelId)], request.SubcontractOrderId, cancellationToken);
+            transfer.DestinationCustodianId, [.. transfer.Lines.Select(line => line.LabelId)], request, cancellationToken);
         var metadata = await FinalizeAsync(scope, transport, cancellationToken);
         return await writer.DispatchAsync(transferId, request, binding.Effective!,
             InventoryTransferDispatchCancelMapping.ToDomain(settingAtDispatch), metadata,

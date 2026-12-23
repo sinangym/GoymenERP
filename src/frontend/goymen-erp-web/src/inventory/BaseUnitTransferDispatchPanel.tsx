@@ -85,7 +85,7 @@ export function BaseUnitTransferDispatchPanel({ transfer, namespace, onChanged }
         {planned && view.association === 1 && document.status === 'Effective' && can('dispatch') ? <form onSubmit={event => submit(event, 'dispatch')}>
           <fieldset disabled={!ready}><legend>{D.dispatch}</legend><Field label={D.dispatchedAt}>{control => <input {...control} type="datetime-local" step="1" value={at} onChange={event => setAt(event.target.value)} />}</Field>
             {needsSubcontractOrder(transfer) ? <SubcontractOrderField shell={shell} companyId={transfer.companyId} partyId={transfer.destinationCustodianId}
-              labels={transfer.lines.map(line => ({ labelId: line.labelId, kilograms: null }))} value={order} onChange={setOrder} /> : null}
+              inKilograms={false} value={order} onChange={setOrder} /> : null}
             <Button type="submit">{D.dispatch}</Button></fieldset></form> : null}
       </>}
     </>}

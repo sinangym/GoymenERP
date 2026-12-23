@@ -46,15 +46,16 @@ public sealed class InventoryTransferPolicyHostPortTests
     [Fact]
     public async Task A_subcontract_order_keeps_its_party_state_and_labels_and_an_unreadable_one_never_reads_as_missing()
     {
-        var label = Guid.NewGuid();
+        var label = Guid.NewGuid(); var product = Guid.NewGuid();
         var order = new PurchaseSubcontractOrderV1(Company, Guid.NewGuid(), "3", Guid.NewGuid(), Guid.NewGuid(), true, false, [],
-            [new(label, "1", Guid.NewGuid(), "1", 5000m)], []);
+            [new(label, "1", product, "1", 5000m)], []);
         var source = new SubcontractSource { Answer = new(PurchaseSubcontractOrderOutcomeV1.Available, order) };
         var port = new PurchasingInventorySubcontractOrders(source, new PhysicalCompany(), new PhysicalUser());
 
         var read = (await port.ReadAsync(Company, order.OrderId))!;
         Assert.Equal((order.OrderId, order.SupplierPartyId, true, false, label),
             (read.OrderId, read.SubcontractorPartyId, read.IsApproved, read.IsOpen, Assert.Single(read.MaterialLabelIds)));
+        Assert.Equal(new InventorySubcontractOrderMaterialV1(label, product, 5000m), Assert.Single(read.Materials));
 
         source.Answer = new(PurchaseSubcontractOrderOutcomeV1.NotFound, null);
         Assert.Null(await port.ReadAsync(Company, order.OrderId));

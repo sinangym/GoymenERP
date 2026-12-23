@@ -8,12 +8,15 @@ import { classifyOutcome } from '../shell/uiState'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
 import type { TransferDetail } from './transferContract'
-import { beginTransferDispatchAttempt, fetchTransferOutgoing, needsSubcontractOrder, subcontractOrderPayload, finishTransferDispatchAttempt, leaveTransferDispatchAttempt,
+import { STORAGE_DESTINATION, beginTransferDispatchAttempt, fetchTransferOutgoing, needsSubcontractOrder, subcontractOrderPayload, finishTransferDispatchAttempt, leaveTransferDispatchAttempt,
   sendTransferDispatch, subscribeTransferDispatchAttempt, transferDispatchAttempt, transferDispatchBinding, transferDispatchFrozen,
   transferDispatchUtc, validDispatchTransfer, TRANSFER_DISPATCH_CAPABILITIES as CAP, type TransferDispatchCommand,
   type TransferDispatchSnapshot } from './transferDispatchApi'
 import { TRANSFER_DISPATCH_TEXT as T } from './transferDispatchText'
 import { SubcontractOrderField } from './SubcontractOrderField'
+import { SubcontractShipmentCheck } from './SubcontractShipmentCheck'
+import { NO_STATEMENT, useSubcontractShipment } from './subcontractShipmentQuery'
+import { validWholeCoilExcess } from './subcontractShipmentApi'
 import styles from './inventory.module.css'
 
 interface Props { readonly transfer: TransferDetail; readonly onChanged: () => void }
@@ -32,7 +35,10 @@ function Workspace({ transfer, onChanged, shell, namespace }: Props & { readonly
     () => transferDispatchAttempt(binding), () => transferDispatchAttempt(null))
   const frozen = transferDispatchFrozen(attempt); const alive = useRef(false)
   useLayoutEffect(() => { alive.current = true; return () => { alive.current = false; leaveTransferDispatchAttempt(binding) } }, [binding])
-  const [reason, setReason] = useState(''); const [occurred, setOccurred] = useState(''); const [order, setOrder] = useState(''); const [error, setError] = useState<string | null>(null)
+  const [reason, setReason] = useState(''); const [occurred, setOccurred] = useState(''); const [order, setOrder] = useState(''); const [statement, setStatement] = useState(NO_STATEMENT); const [error, setError] = useState<string | null>(null)
+  const shipmentQuery = useSubcontractShipment(shell, transfer.companyId, transfer.transferId, transfer.version,
+    needsSubcontractOrder(transfer) && order !== '' && order !== STORAGE_DESTINATION ? order : null)
+  const chooseOrder = (value: string) => { setOrder(value); setStatement(NO_STATEMENT) }
   const documentQuery = useQuery({ queryKey: [namespace, shell.routeEntryGeneration, 'transfer-outgoing-document', transfer.transferId, transfer.version, transfer.lines.map((line) => line.lineId)], retry: false,
     queryFn: async ({ signal }) => {
       const security = boundary.capture(); const result = await fetchTransferOutgoing(transfer, signal)
@@ -54,7 +60,7 @@ function Workspace({ transfer, onChanged, shell, namespace }: Props & { readonly
     if (outcome.type === 'refused') boundary.report(outcome.status, security)
     finishTransferDispatchAttempt(snapshot, outcome)
     if (!alive.current || outcome.type !== 'applied') return
-    setError(null); setReason(''); setOccurred(''); setOrder(''); void documentQuery.refetch(); onChanged()
+    setError(null); setReason(''); setOccurred(''); chooseOrder(''); void documentQuery.refetch(); onChanged()
   }
   function start(command: TransferDispatchCommand) {
     if (!ready || !can(command.kind) || shell.activeContext === null) return
@@ -73,9 +79,20 @@ function Workspace({ transfer, onChanged, shell, namespace }: Props & { readonly
     const at = date !== null && Number.isFinite(date.getTime()) ? date.toISOString() : null
     if (!transferDispatchUtc(at)) { setError(T.invalid); return }
     if (needsSubcontractOrder(transfer) && order === '') { setError(T.refusedByCode.inventory_transfer_subcontract_order_required); return }
-    start({ kind: 'dispatch', document, payload: { expectedTransferVersion: transfer.version, dispatchedAtUtc: at,
+    const chosen = subcontractOrderPayload(transfer, order); let wholeCoilExcess = {}
+    if (chosen.subcontractOrderId !== undefined) {
+      if (shipmentQuery.isFetching || shipmentQuery.data?.type !== 'ok-single') { setError(T.shipmentNotRead); return }
+      const shipment = shipmentQuery.data.data
+      if (shipment.outcome === 'OrderRevisionRequired') { setError(T.shipmentRevision(shipment.excessKg)); return }
+      if (shipment.outcome === 'UnavoidableCoilDifference') {
+        const stated = { excessKg: shipment.excessKg, unavoidableCoilDifference: statement.unavoidable, excessCanBeKeptApart: statement.separable, reason: statement.reason.trim() }
+        if (!validWholeCoilExcess(stated)) { setError(T.refusedByCode.inventory_transfer_subcontract_excess_statement_required!); return }
+        wholeCoilExcess = { wholeCoilExcess: stated }
+      }
+    }
+    setError(null); start({ kind: 'dispatch', document, payload: { expectedTransferVersion: transfer.version, dispatchedAtUtc: at,
       outgoingDocumentId: document.documentId, expectedOutgoingDocumentVersion: String(document.version),
-      ...subcontractOrderPayload(transfer, order) } })
+      ...chosen, ...wholeCoilExcess } })
   }
   function cancel(event: FormEvent) {
     event.preventDefault(); if (document === null || !ready || document.status === 'Cancelled') return
@@ -117,7 +134,9 @@ function Workspace({ transfer, onChanged, shell, namespace }: Props & { readonly
           <fieldset disabled={!ready}><legend>{T.dispatch}</legend><Field label={T.dispatchedAt}>{(control) => <input {...control} type="datetime-local" step="1"
             value={occurred} onChange={(event) => setOccurred(event.currentTarget.value)} />}</Field>
             {needsSubcontractOrder(transfer) ? <SubcontractOrderField shell={shell} companyId={transfer.companyId} partyId={transfer.destinationCustodianId}
-              labels={transfer.lines.map((line) => ({ labelId: line.labelId, kilograms: line.plannedKg }))} value={order} onChange={setOrder} /> : null}
+              inKilograms value={order} onChange={chooseOrder} /> : null}
+            {needsSubcontractOrder(transfer) && order !== '' && order !== STORAGE_DESTINATION
+              ? <SubcontractShipmentCheck query={shipmentQuery} statement={statement} onChange={setStatement} /> : null}
             <Button type="submit" variant="primary">{T.dispatch}</Button></fieldset></form> : null}
         {document.status !== 'Cancelled' && can('cancel') ? <form className={styles.form} onSubmit={cancel}>
           <fieldset disabled={!ready}><legend>{T.cancel}</legend><p>{T.cancelNote}</p><Field label={T.cancelReason}>{(control) => <textarea {...control} maxLength={500}

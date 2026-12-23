@@ -20,9 +20,15 @@ export const TRANSFER_DISPATCH_TEXT = {
   subcontractNone: 'Bu fasoncunun onaylı ve açık fason siparişi yok. Önce Satın Alma’da sipariş açılıp onaylanmalı.',
   subcontractNoRead: 'Fason siparişlerini görme yetkiniz yok. Fasoncuya çıkışı, siparişleri görebilen bir kullanıcı yapmalı.',
   noPlan: 'Yeni belge ve sevk işlemleri yalnız plan durumundaki transfer için açılır.',
-  subcontractOver: (label: string, ordered: string, sent: string) =>
-    `Uyarı: etiket ${label} siparişte ${ordered} kg, transferde ${sent} kg. Siparişten fazla gönderiyorsunuz.`,
-  subcontractNotCompared: 'Bu transfer kg ile tutulmuyor; siparişteki kilo ile karşılaştırılamadı.',
+  subcontractNotCompared: 'Bu transfer kg ile tutulmuyor; siparişteki kilo ile karşılaştırılamadığı için siparişle fasoncuya çıkarılamaz.',
+  shipmentSubject: 'siparişin kilo karşılaştırması', shipmentCaption: 'Bu çıkış siparişe göre (kg)', shipmentProduct: 'Ürün', shipmentOrdered: 'Sipariş',
+  shipmentPrevious: 'Daha önce sevk edilen', shipmentRemaining: 'Kalan', shipmentSending: 'Bu sevk', shipmentExcess: 'Sipariş üstü',
+  shipmentWithin: 'Bu sevk siparişin içinde kalıyor.', shipmentNotRead: 'Siparişin kilo karşılaştırması okunamadan çıkış yapılamaz.',
+  shipmentRevision: (excess: string) => `Bu sevk siparişi ${excess} kg aşıyor ve fark bölünemeyen rulodan doğmuyor. Önce siparişi artırıp onaylatın. Mal çıkmaz.`,
+  shipmentCoils: (excess: string) => `Ruloların gerçek ağırlığı siparişi ${excess} kg aşıyor. Rulolar bütün olarak sizin stoğunuz kalır; fazla kısım için fason işlem başlatılamaz.`,
+  shipmentCoil: (number: string, kilograms: string) => `Rulo ${number}: ${kilograms} kg`,
+  excessUnavoidable: 'Fark, bölünemeyen rulonun gerçek ağırlığından doğuyor (zorunlu rulo farkı)', excessSeparable: 'Fazla kısım fasoncuda ayrı tutulabilir',
+  excessReason: 'Fazla kilonun gerekçesi',
   refusedByCode: {
     inventory_transfer_subcontract_order_required: 'Bu depo fasoncu olarak kayıtlı. Çıkış için fason siparişi seçin.',
     inventory_transfer_subcontract_order_not_found: 'Seçilen fason siparişi bulunamadı. Listeyi yenileyip başka sipariş seçin.',
@@ -30,6 +36,9 @@ export const TRANSFER_DISPATCH_TEXT = {
     inventory_transfer_destination_kind_undecided: 'Bu dış deponun türü seçilmedi. Önce lokasyon kartında “Fasoncu” ya da “Diğer dış depo” seçilmeli. Mal çıkmadı.',
     inventory_transfer_storage_own_goods_only: 'Diğer dış depoya yalnız kendi malınız çıkar. Transferde başkasına ait mal var. Mal çıkmadı.',
     inventory_transfer_subcontract_order_not_open: 'Seçilen fason siparişi onaylı ve açık değil (taslak, iptal veya kapanmış). Mal çıkmadı.',
+    inventory_transfer_subcontract_excess_statement_required: 'Sevk siparişi aşıyor. İki beyanı işaretleyip gerekçe yazın. Mal çıkmadı.',
+    inventory_transfer_subcontract_excess_not_allowed: 'Sevk siparişi aşıyor ve fark bölünemeyen rulodan doğmuyor. Önce sipariş artırılıp onaylanmalı. Mal çıkmadı.',
+    inventory_transfer_subcontract_excess_changed: 'Siparişe göre kilolar siz bakarken değişti. Siparişi yeniden seçip yeni rakamlara göre onaylayın. Mal çıkmadı.',
   } as Readonly<Record<string, string>>,
   status: { Draft: 'Taslak', Effective: 'Kesinleşmiş', Cancelled: 'İptal edilmiş' },
 } as const

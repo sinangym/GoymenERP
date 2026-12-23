@@ -372,6 +372,7 @@ public sealed partial class InventoryStore : IInventoryTransferWriterV1, IInvent
             CorrelationId = metadata.CorrelationId.Trim(),
         };
         dbContext.TransferDispatches.Add(dispatch);
+        await RequireSubcontractQuantityAsync(row, request, outside, movement, metadata, now, cancellationToken);
         foreach (var line in effect.Lines)
         {
             var planned = lines.Single(candidate => candidate.LineId == line.LineId);
@@ -1048,6 +1049,8 @@ public sealed partial class InventoryStore : IInventoryTransferWriterV1, IInvent
         // The order joins the hash only when there is one, so a key used before the gate keeps its answer.
         if (request.SubcontractOrderId is { } subcontractOrderId)
             payloadHash = GenealogyPayloadHash(new { payloadHash, subcontractOrderId });
+        if (request.WholeCoilExcess is { } wholeCoilExcess)
+            payloadHash = GenealogyPayloadHash(new { payloadHash, wholeCoilExcess });
         return (expectedVersion, documentVersion, document, payloadHash);
     }
 

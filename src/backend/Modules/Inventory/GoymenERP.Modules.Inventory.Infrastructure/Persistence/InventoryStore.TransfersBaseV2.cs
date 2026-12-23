@@ -97,6 +97,8 @@ public sealed partial class InventoryStore : IInventoryTransferWriterV2
         if (!SameOutgoingBinding(proof, header.CompanyId, id, request.OutgoingDocumentId, parsed.DocumentVersion, frame.Lines))
             throw TransferError(503, InventoryTransferCodesV1.Unavailable);
         RequireOutsideDispatch(header, request, outside);
+        // K04-3: a subcontract order names kilograms; goods kept in another unit cannot be compared with it, so they are not sent on it.
+        if (request.SubcontractOrderId is not null) throw TransferError(422, InventoryTransferSubcontractCodesV1.OrderMismatch);
         var reverse = await RequireBaseReverseDispatchAsync(frame, token);
         var physical = new Dictionary<Guid, (LabelRow Label, Guid? Transformation)>();
         if (reverse)

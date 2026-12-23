@@ -833,7 +833,7 @@ public sealed partial class InventoryTransferTests
         {
             Reader.Result = DispatchableTransfer(lineIds.Length == 0 ? [Guid.NewGuid(), Guid.NewGuid()] : lineIds);
             SubcontractOrders.Order = new(SubcontractOrder, TargetCustodian, true, true,
-                Reader.Result.Lines.Select(line => line.LabelId).ToArray());
+                [.. Reader.Result.Lines.Select(line => new InventorySubcontractOrderMaterialV1(line.LabelId, Product, 5000m))]);
             return this;
         }
 
@@ -1055,8 +1055,18 @@ public sealed partial class InventoryTransferTests
         }
     }
 
-    private sealed class TestReader : IInventoryTransferReaderV1, IInventoryTransferOwnGoodsReadPortV1
+    private sealed class TestReader : IInventoryTransferReaderV1, IInventoryTransferOwnGoodsReadPortV1, IInventorySubcontractShipmentReadPortV1
     {
+        public Func<InventorySubcontractShipmentV1?> Shipment { get; set; } = () => null;
+        public List<(Guid TransferId, Guid OrderId, IReadOnlyCollection<InventorySubcontractOrderMaterialV1> Materials)> ShipmentReads { get; } = [];
+
+        public Task<InventorySubcontractShipmentV1?> ReadSubcontractShipmentAsync(Guid transferId, Guid subcontractOrderId,
+            IReadOnlyCollection<InventorySubcontractOrderMaterialV1> materials, CancellationToken cancellationToken = default)
+        {
+            ShipmentReads.Add((transferId, subcontractOrderId, materials));
+            return Task.FromResult(Shipment());
+        }
+
         public bool OwnGoods { get; set; } = true;
         public List<Guid> OwnGoodsReads { get; } = [];
 

@@ -574,9 +574,23 @@ an outside warehouse is for is on its Organization card (K04-2, read again at ev
 above; **storage** takes only the company's own goods, as an ordinary transfer without an order (`…_storage_own_goods_only` 422,
 an order on it is `…_mismatch`); a card without a kind keeps the goods (`inventory_transfer_destination_kind_undecided`, 409) and
 is never read as storage. The store checks both again on the stock that leaves. A dispatch to an own warehouse
-refuses an order. Not decided: sending more kilograms than the order names; the dispatch screen only warns. The order can still be cancelled between the read
+refuses an order. The order can still be cancelled between the read
 and the save. Migration `AddTransferSubcontractOrder` stores the order on the dispatch; `Down` refuses with 52681 while one
 is stored.
+
+**More kilograms than the order (K04-3).** Per product the store compares what leaves plus everything already sent on the order
+with the kilograms ordered (`SubcontractShipmentExcess`, the only calculator). Goods that came back stay counted as sent; a
+cancelled dispatch does not count. An excess is an **unavoidable coil difference** only when every label of that product leaves
+as a whole coil (coil number present, not counted in pieces, the whole label) and the order would stay short without the
+lightest of them: 10.000 kg takes 5.200 + 5.200, never 5.000 + 5.000 + 400. It then leaves only with
+`wholeCoilExcess` = the excess shown, both statements and a reason
+(`inventory_transfer_subcontract_excess_statement_required`, 422; another figure than now is `…_excess_changed`, 409). Everything
+else, divisible goods included, needs a revised and approved order first (`…_excess_not_allowed`, 422). No weighing or sales
+tolerance applies. `GET /api/v1/inventory/transfers/{transferId}/subcontract-orders/{orderId}/shipment` gives the same figures
+before the dispatch. The coils, totals and reason are kept in `TransferCoilExcesses` (migration `AddTransferCoilExcesses`; `Down`
+refuses with 52718 while one is stored); the whole coil stays the company's stock outside. Goods not kept in kilograms cannot be
+compared, so they do not leave on an order. Open: nothing in Inventory yet stops the excess from being consumed at the
+subcontractor; the Purchasing service acceptance is capped by the ordered service quantity.
 
 ### B-22b — dispatch cancellation, "kantardan geçer" setting and departure moment (STK-S5)
 
