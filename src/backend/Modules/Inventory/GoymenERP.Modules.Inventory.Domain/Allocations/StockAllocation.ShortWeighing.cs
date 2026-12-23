@@ -10,8 +10,8 @@ public sealed partial class StockAllocation
     /// (<see cref="RestoreShipped"/>) gives back exactly what left. The difference is free stock again; no movement is made.
     /// <para>
     /// For a stale version, another label or any other piece count nothing changes and <see cref="Consume"/> answers as before.
-    /// The version does not move: lowering and consuming are one step of one command. No shortfall is too large here: the sale
-    /// goes with the scale weight (SAT-D320 (3), SAT-D324 (1)) and the caller records the difference.
+    /// The version does not move: lowering and consuming are one step of one command. The caller records the
+    /// difference and asks <see cref="ShipmentShortfallRule"/> whether it first needs a second person (SAT-D531).
     /// </para>
     /// </summary>
     public bool LowerToShortWeighing(long expectedVersion, Guid labelId, Kilograms weighed, PieceCount? pieces)

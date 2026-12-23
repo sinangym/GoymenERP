@@ -1109,6 +1109,19 @@ kilograms zero together or positive together.
 - **Migration** `20261223013839_AddShipmentCostBases` adds the table. `Down` refuses with 52664 while a row exists (forward fix).
   `20261223085221_AddShipmentCostCompletions` adds `ShipmentCostCompletions`; its `Down` refuses with 52678 while a row exists.
 
+### Shipment far below its reservation (SAT-D531)
+
+- When all reserved pieces leave below their reserved kilograms by **more than** the company's percent (Settings
+  `logistics.weighing-shortfall-approval`, 3), the shipment is refused with
+  `inventory_definite_shipment_shortfall_approval_required` until a second person approves that weight or the weight is
+  corrected. 500 kg reserved at 3 %: 495 and 485 leave, 484.999, 480 and 50 wait. An unreadable percent refuses every short weight (503).
+- `POST /api/v1/inventory/shipment-shortfalls` asks (`logistics.shipments.record`), `POST …/{id}/decision` approves or rejects and
+  `GET …/pending` lists what waits (both `logistics.weighing-differences.approve`; SAT-D542: the Satış Müdürü, granted by people). Whoever
+  entered this or another weight for the same allocation may not decide, and the approver may not ship that weight either.
+- The approval holds for one allocation version and one weight. It moves no stock. The refused shipment keeps its answer under its
+  Idempotency-Key, so the approved shipment is sent with a new key.
+- **Migration** `20261223101139_AddShipmentShortfalls` adds `ShipmentShortfalls`; `Down` refuses with 52679 while a row exists.
+
 ### AG-020 — pieces of a new label (KIM-D66, KIM-D128)
 
 `InventoryProductStockAnswer.TracksPieces` (Product's dimension family) makes the piece count required on a **new** label of

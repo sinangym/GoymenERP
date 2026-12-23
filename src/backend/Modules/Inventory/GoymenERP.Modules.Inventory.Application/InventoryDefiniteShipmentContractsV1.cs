@@ -34,6 +34,12 @@ public interface IInventoryDefiniteShipmentParticipantV1 : IAsyncDisposable
 /// <c>WeighingExcessKg</c> (SAT-D319) is what the scale read above the reservation: while the label physically holds the weight, up
 /// to that many kilograms come from the label itself and nothing enters. Only above the label's stock does the entry apply.
 /// </para>
+/// <para>
+/// <c>ShortfallApprovalRatePercent</c> (SAT-D531) is the company's setting, not part of the shipment, so it does not join the replay
+/// content. When every reserved piece leaves below its reserved kilograms by more than this percent, the shipment waits for a second
+/// person (<see cref="InventoryDefiniteShipmentCodesV1.ShortfallApprovalRequired"/>); without a readable setting such a shipment is
+/// refused as unavailable, never let through.
+/// </para>
 /// </summary>
 public sealed record InventoryDefiniteShipmentRequestV1(
     Guid CompanyId,
@@ -49,7 +55,8 @@ public sealed record InventoryDefiniteShipmentRequestV1(
     DateTimeOffset OccurredAtUtc,
     int? PieceCount = null,
     bool RecordWeighingDifference = false,
-    string? WeighingExcessKg = null);
+    string? WeighingExcessKg = null,
+    decimal? ShortfallApprovalRatePercent = null);
 
 /// <summary>
 /// Inventory's staged answer. It is uncommitted until the host atomically persists the Logistics
@@ -107,6 +114,9 @@ public static class InventoryDefiniteShipmentCodesV1
     /// </summary>
     public const string WeighingPiecesRemain = "inventory_definite_shipment_weighing_pieces_remain";
 
+    /// <summary>SAT-D531: the weight is further below the reserved kilograms than allowed and no second person has approved it.</summary>
+    public const string ShortfallApprovalRequired = "inventory_definite_shipment_shortfall_approval_required";
+
     public const string IdempotencyConflict = "inventory_definite_shipment_idempotency_conflict";
     public const string ConcurrentChange = "inventory_definite_shipment_concurrent_change";
     public const string Unavailable = "inventory_definite_shipment_unavailable";
@@ -115,7 +125,8 @@ public static class InventoryDefiniteShipmentCodesV1
     public static IReadOnlySet<string> Status404Codes { get; } = Set(InvalidReference);
     public static IReadOnlySet<string> Status409Codes { get; } = Set(AllocationVersionConflict, LabelVersionConflict,
         AllocationState, AllocationLabelMismatch, AllocationInsufficient, LabelNotReleasable,
-        PhysicalStockInsufficient, OwnerNotCompany, WeighingStockShort, WeighingPiecesRemain, IdempotencyConflict, ConcurrentChange);
+        PhysicalStockInsufficient, OwnerNotCompany, WeighingStockShort, WeighingPiecesRemain,
+        ShortfallApprovalRequired, IdempotencyConflict, ConcurrentChange);
     public static IReadOnlySet<string> Status503Codes { get; } = Set(Unavailable);
 
     public static bool IsDefined(int status, string code) => status switch

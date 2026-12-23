@@ -17,7 +17,7 @@ internal sealed class CompanyPolicyVersionRow
     /// <summary><c>manufacturing.due-date-buffer</c>: working days (≥ 0).</summary>
     public int? WholeNumberValue { get; set; }
 
-    /// <summary>Separate sales.contract-discount-limit percentage; null for every other key.</summary>
+    /// <summary>The percentage of sales.contract-discount-limit and of each logistics.weighing-* key; null for every other key.</summary>
     public decimal? PercentValue { get; set; }
 
     public bool? VatApplies { get; set; }

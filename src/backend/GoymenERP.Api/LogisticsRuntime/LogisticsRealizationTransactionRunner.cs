@@ -1,5 +1,6 @@
 using System.Data;
 using System.Data.Common;
+using System.Runtime.CompilerServices;
 using GoymenERP.BuildingBlocks.Concurrency;
 using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.Modules.Sales.Application.Contracts;
@@ -209,6 +210,7 @@ internal sealed class LogisticsRealizationTransactionRunner(
         TimeProvider clock) : ILogisticsShipmentStockV1, IAsyncDisposable
     {
         private IInventoryDefiniteShipmentParticipantV1? participant;
+        private StrongBox<decimal?>? shortfallPercent;
         public Exception? PhysicalRefusal { get; private set; }
         private ISalesShipmentPaymentParticipantV1? payment;
 
@@ -303,6 +305,9 @@ internal sealed class LogisticsRealizationTransactionRunner(
                 services.GetRequiredService<ISettingsPrerequisiteProvider>(),
                 cancellationToken,
                 clock);
+            // SAT-D531: read once per shipment, so all its lines are judged by the same percent. Null: Inventory refuses a short weight.
+            shortfallPercent ??= new((await SettingsWeighingDifferencePolicyAdapter.FindAsync(
+                services.GetService<ISettingsWeighingToleranceProviderV1>(), companyId, cancellationToken))?.ShortfallApprovalPercent);
             try
             {
                 var result = await participant.StageAsync(
@@ -321,7 +326,8 @@ internal sealed class LogisticsRealizationTransactionRunner(
                         // AK-4 (KLN-D119): a piece line's shipment names the pieces leaving the label.
                         request.PieceCount,
                         request.WeighingDifferenceLimit is not null,
-                        request.WeighingExcessKg),
+                        request.WeighingExcessKg,
+                        shortfallPercent.Value),
                     new InventoryCommandMetadata(
                         envelope.ActorId,
                         envelope.PermissionCode,

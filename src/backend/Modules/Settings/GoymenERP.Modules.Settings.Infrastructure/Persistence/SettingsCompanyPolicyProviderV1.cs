@@ -158,7 +158,8 @@ public sealed partial class SettingsCompanyPolicyProviderV1 :
 
         if (row is not null && (row.CompanyId != companyId || row.Version <= 0
             || !string.Equals(row.PolicyKey, policyKey, StringComparison.Ordinal)
-            || (policyKey != CompanyPolicyKeysV1.SalesContractDiscountLimit && row.PercentValue is not null)))
+            || (policyKey != CompanyPolicyKeysV1.SalesContractDiscountLimit
+                && SettingsWeighingToleranceLimitsV1.Percents.All(percent => percent.Key != policyKey) && row.PercentValue is not null)))
         {
             throw new SettingsPrerequisiteException(CompanyPolicyProblemCodesV1.ProfileInvalid);
         }
@@ -197,4 +198,12 @@ internal static class CompanyPolicyRowValues
             row.WithholdingPercent, row.WithholdingCode);
         return CompanyPolicyRulesV1.IsValidTaxDefault(value) ? value : null;
     }
+
+    /// <summary>The stored percent of one weighing tolerance; any other shape is refused, never read as a value.</summary>
+    public static decimal WeighingPercent(CompanyPolicyVersionRow row, string name) =>
+        row.PercentValue is { } percent && percent <= 100m
+            && (percent > 0m || percent == 0m && SettingsWeighingToleranceLimitsV1.MayBeZero(name))
+            && row.BooleanValue is null && row.WholeNumberValue is null && row.VatApplies is null && row.VatPercent is null
+            && row.ExemptionCode is null && row.WithholdingApplies is null && row.WithholdingPercent is null && row.WithholdingCode is null
+        ? percent : throw new SettingsPrerequisiteException(CompanyPolicyProblemCodesV1.ProfileInvalid);
 }

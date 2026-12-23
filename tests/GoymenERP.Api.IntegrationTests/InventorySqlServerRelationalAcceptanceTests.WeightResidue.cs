@@ -91,10 +91,10 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
     }
 
     [SqlServerFact]
-    public async Task Every_allocated_piece_ships_at_any_lower_scale_weight_and_the_difference_is_audited_and_free_again()
+    public async Task Every_allocated_piece_ships_at_a_slightly_lower_scale_weight_and_the_difference_is_audited_and_free_again()
     {
         await using var run = await Run.StartAsync();
-        foreach (var (code, weighed, left) in new[] { ("SYN-SHORT-495", "495", 755m), ("SYN-SHORT-480", "480", 770m) })
+        foreach (var (code, weighed, left) in new[] { ("SYN-SHORT-495", "495", 755m), ("SYN-SHORT-485", "485", 765m) })
         {
             var label = await SeedPieceSourceAsync(run, code, 1250m, 100);
             var create = AllocationRequest(label, "500") with { PieceCount = 40 };
@@ -325,7 +325,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
 
     private static async Task<InventoryDefiniteShipmentResultV1> ShipPiecesAsync(Run run, PhysicalSource label, Guid allocationId,
         Guid shipmentId, string kilograms, int pieces, Func<Task>? beforeCommit = null, InventoryCommandMetadata? metadata = null,
-        Guid? movementId = null, Guid? instructionId = null, bool recordWeighing = false)
+        Guid? movementId = null, Guid? instructionId = null, bool recordWeighing = false, decimal? shortfallRate = 3m)
     {
         await using var connection = new SqlConnection(run.Factory.DatabaseConnectionString);
         await connection.OpenAsync();
@@ -334,7 +334,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             Settings(run, CompanyA));
         var result = await participant.StageAsync(new InventoryDefiniteShipmentRequestV1(CompanyA, shipmentId,
             instructionId ?? Guid.NewGuid(), instructionId ?? Guid.NewGuid(), allocationId, "1", label.LabelId,
-            label.LabelVersion.ToString(), movementId ?? Guid.NewGuid(), kilograms, At, pieces, recordWeighing),
+            label.LabelVersion.ToString(), movementId ?? Guid.NewGuid(), kilograms, At, pieces, recordWeighing, ShortfallApprovalRatePercent: shortfallRate),
             metadata ?? AllocationMetadata(run));
         if (beforeCommit is not null) await beforeCommit();
         await transaction.CommitAsync();

@@ -1135,6 +1135,16 @@ format, prefix, counter, role or grant is seeded: until a company records its ca
 cash record is refused with `settings_number_series_format_missing`. The first Down operation refuses with
 **THROW 52588** while any of the four series tables contains a cash series row (forward fix); runtime remains **NOT_RUN**.
 
+## Scale-weight percents of a sales shipment (SAT-D344, SAT-D531, DEC-STK-009)
+
+`GET /api/v1/settings/company-policies/weighing-tolerances` and `POST …/weighing-tolerances/{name}/versions` keep five versioned
+percents in the company policy registry. `excess-approval` starts at 0.5 and `shortfall-approval` at 3 (version `0`, decided
+values); `band-warning`, `band-approval` and `band-block` are empty until recorded (OPEN-004) and must rise (422
+`settings_weighing_bands_not_rising`). Only `shortfall-approval` may be 0. Authority: the existing
+`settings.sales-delivery-tolerances.manage` (ASSUMPTION; same holders as SAT-D355), no new name. A failed read is an error for the
+consumer, never a start value. `AddWeighingTolerancePolicies` (`20261223102522`) widens two CHECKs; `Down` refuses with
+**THROW 52688** while such a version exists.
+
 ## AI gateway policy and usage ledger (WP-A1; AI-D24, AI-D30, AI-D34 d)
 
 | Item | Contract |

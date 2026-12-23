@@ -48,24 +48,22 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
         Assert.Equal((12_150m, 0m, 150m), await weighed.LineAsync());
     }
 
-    /// <summary>
-    /// GEÇİCİ güvenli durma, kararın tamamı değil: SAT-D319 (4) eksik kg'ın "kantar farkı" girişiyle tamamlanıp satışın
-    /// geçmesini ister (SAT-D322/D342 ayrılmış stok dahil). Tamamlama girişi H diliminde.
-    /// </summary>
+    /// <summary>SAT-D319 (4), SAT-D322: the 40 kg that no stock covers enter as a weighing difference, and the sale goes on.</summary>
     [SqlServerFact]
-    public async Task A_weighing_without_free_stock_stops_the_shipment_and_writes_nothing()
+    public async Task A_weighing_without_free_stock_ships_with_a_weighing_entry_for_the_missing_kilograms()
     {
         await using var run = await Run.StartAsync();
         await using var weighed = await WeighedLine.StartAsync(run, "SYN-WEIGH-NOSTOCK", orderCap: "100000", balance: 12_000m);
         var (status, text) = await weighed.LoadAsync("7040", "nostock");
         Assert.True(status == HttpStatusCode.OK, text);
 
-        var (refused, body) = await weighed.ShipAsync("12040", "nostock-ship");
+        var (shipped, body) = await weighed.ShipAsync("12040", "nostock-ship");
 
-        Assert.True(refused == HttpStatusCode.Conflict, body);
-        Assert.Contains("inventory_definite_shipment_weighing_stock_short", body);
-        Assert.Equal((12_040m, 0m, 40m), await weighed.LineAsync());
-        Assert.Equal((12_000m, 12_000m, 12_000m), await weighed.StockAsync());
+        Assert.True(shipped == HttpStatusCode.OK, body);
+        Assert.Equal((12_040m, 12_040m, 40m), await weighed.LineAsync());
+        Assert.Equal((0m, 12_040m, 0m), await weighed.StockAsync());
+        Assert.Equal(40m, await run.ScalarAsync<decimal>("SELECT SUM(l.QuantityKg) FROM inventory.Movements m JOIN inventory.MovementLines l "
+            + "ON l.CompanyId = m.CompanyId AND l.MovementId = m.Id WHERE m.Kind = 19"));
     }
 
     [SqlServerFact]

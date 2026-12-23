@@ -29,7 +29,9 @@ public sealed partial class SettingsDbContext
                 "[PolicyKey] IN ('finance.opening-period', 'manufacturing.due-date-buffer', "
                 + "'sales.subcontract-tax-default', 'purchasing.subcontract-tax-default', 'sales.contract-discount-limit', 'manufacturing.include-scrap-cost', 'work.notification-active-days', "
                 + "'work.approval-duration-hours', 'work.approval-duration-business-days', "
-                + "'work.digest-time-morning', 'work.digest-time-midday', 'work.digest-time-evening')");
+                + "'work.digest-time-morning', 'work.digest-time-midday', 'work.digest-time-evening', "
+                + "'logistics.weighing-excess-approval', 'logistics.weighing-shortfall-approval', "
+                + "'logistics.weighing-band-warning', 'logistics.weighing-band-approval', 'logistics.weighing-band-block')");
             // Each key fills only its own columns: a boolean (opening period), whole working days ≥ 0 (due-date buffer), or
             // the SAT-D381 tax default shape (VAT above 0 up to 100 without an exemption code, or no VAT and no withholding;
             // withholding above 0 up to 100 with an optional code, or neither).
@@ -52,7 +54,12 @@ public sealed partial class SettingsDbContext
                 + "AND (([WithholdingApplies] = 1 AND [WithholdingPercent] IS NOT NULL AND [WithholdingPercent] > 0 "
                 + "AND [WithholdingPercent] <= 100) "
                 + "OR ([WithholdingApplies] = 0 AND [WithholdingPercent] IS NULL AND [WithholdingCode] IS NULL))) "
-                + "OR ([PolicyKey] = 'sales.contract-discount-limit' AND [BooleanValue] IS NULL AND [WholeNumberValue] IS NULL "
+                // SAT-D344, SAT-D531: only the shortfall rate may be zero (then every shortfall waits); Logistics reads a zero elsewhere as no value.
+                + "OR ([PolicyKey] IN ('logistics.weighing-excess-approval', 'logistics.weighing-band-warning', "
+                + "'logistics.weighing-band-approval', 'logistics.weighing-band-block') "
+                + "AND [BooleanValue] IS NULL AND [WholeNumberValue] IS NULL "
+                + "AND [PercentValue] IS NOT NULL AND [PercentValue] > 0 AND [PercentValue] <= 100 AND " + noTax + ") "
+                + "OR ([PolicyKey] IN ('sales.contract-discount-limit', 'logistics.weighing-shortfall-approval') AND [BooleanValue] IS NULL AND [WholeNumberValue] IS NULL "
                 + "AND [PercentValue] IS NOT NULL AND [PercentValue] >= 0 AND [PercentValue] <= 100 AND " + noTax + ")");
             table.HasCheckConstraint("CK_SettingsCompanyPolicyVersions_Codes",
                 "([ExemptionCode] IS NULL OR (LEN([ExemptionCode]) BETWEEN 1 AND 16 AND [ExemptionCode] NOT LIKE '%[^A-Z0-9]%')) "

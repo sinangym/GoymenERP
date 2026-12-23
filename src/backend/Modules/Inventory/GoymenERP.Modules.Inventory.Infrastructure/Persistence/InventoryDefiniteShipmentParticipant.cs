@@ -209,6 +209,9 @@ public sealed partial class InventoryDefiniteShipmentParticipant : IInventoryDef
         // SAT-D320 (3): every remaining piece at a lower scale weight goes with that weight; the rest is free stock again.
         var reservedKg = allocation.Remaining.Value;
         var shortWeighed = allocation.LowerToShortWeighing(expectedAllocationVersion, request.LabelId, quantity, pieces);
+        var shortfallApprovalId = shortWeighed
+            ? await RequireShortfallApprovalAsync(request, allocationRow.Version, Kilograms.Of(reservedKg), quantity, metadata, cancellationToken)
+            : null;
         var weighing = await ReadWeighingDifferenceAsync(request, allocation, position, quantity, pieces, cancellationToken);
         if (weighing.EntryKg > 0m)
         {
@@ -324,7 +327,14 @@ public sealed partial class InventoryDefiniteShipmentParticipant : IInventoryDef
                 request.MovementId,
                 outboxMessageId,
                 shortWeighing = shortWeighed
-                    ? new { reservedKg, weighedKg = quantity.Value, differenceKg = reservedKg - quantity.Value }
+                    ? new
+                    {
+                        reservedKg,
+                        weighedKg = quantity.Value,
+                        differenceKg = reservedKg - quantity.Value,
+                        approvalRatePercent = request.ShortfallApprovalRatePercent,
+                        approvalId = shortfallApprovalId,
+                    }
                     : null,
                 weighingDifference = weighing.EntryKg > 0m
                     ? new
@@ -442,6 +452,31 @@ public sealed partial class InventoryDefiniteShipmentParticipant : IInventoryDef
         {
             throw Refused(409, InventoryDefiniteShipmentCodesV1.WeighingStockShort);
         }
+    }
+
+    /// <summary>
+    /// SAT-D531. Null: the shortfall is within the company's percent. Otherwise the approval of exactly this allocation version and
+    /// weight, given by someone other than the person who ships it.
+    /// </summary>
+    private async Task<Guid?> RequireShortfallApprovalAsync(InventoryDefiniteShipmentRequestV1 request, long allocationVersion,
+        Kilograms reserved, Kilograms weighed, InventoryCommandMetadata metadata, CancellationToken cancellationToken)
+    {
+        if (request.ShortfallApprovalRatePercent is not (>= 0m and <= 100m and var rate))
+        {
+            throw Refused(503, InventoryDefiniteShipmentCodesV1.Unavailable);
+        }
+
+        if (!ShipmentShortfallRule.NeedsApproval(reserved, weighed, rate))
+        {
+            return null;
+        }
+
+        var approval = await context.ShipmentShortfalls.AsNoTracking().SingleOrDefaultAsync(row => row.AllocationId == request.AllocationId
+            && row.AllocationVersion == allocationVersion && row.WeighedKg == weighed.Value && row.Status == ShipmentShortfallRow.Approved,
+            cancellationToken);
+        return approval is not null && !string.Equals(approval.DecidedBy, metadata.ActorId, StringComparison.Ordinal)
+            ? approval.Id
+            : throw Refused(409, InventoryDefiniteShipmentCodesV1.ShortfallApprovalRequired);
     }
 
     private static string RequestHash(InventoryDefiniteShipmentRequestV1 request)

@@ -100,6 +100,7 @@ public static partial class InventoryEndpoints
         endpoints.MapInventoryStockScrapV2Endpoints();
         endpoints.MapInventoryOpeningCostEndpoints();
         MapWaitingShipmentCostEndpoint(endpoints);
+        MapShipmentShortfallEndpoints(endpoints);
         endpoints.MapInventoryOpeningBatchEndpoints();
         MapInventoryTransferEndpoints(endpoints);
         MapInventoryTransferListEndpoint(endpoints);

@@ -52,6 +52,16 @@ public static class CompanyPolicyKeysV1
     public const string WorkDigestTimeMidday = "work.digest-time-midday";
     /// <inheritdoc cref="WorkDigestTimeMorning"/>
     public const string WorkDigestTimeEvening = "work.digest-time-evening";
+    /// <summary>SAT-D344, SAT-D531, DEC-STK-009: the scale-weight percents (<see cref="SettingsWeighingToleranceLimitsV1"/>).</summary>
+    public const string WeighingExcessApproval = "logistics.weighing-excess-approval";
+    /// <inheritdoc cref="WeighingExcessApproval"/>
+    public const string WeighingShortfallApproval = "logistics.weighing-shortfall-approval";
+    /// <inheritdoc cref="WeighingExcessApproval"/>
+    public const string WeighingBandWarning = "logistics.weighing-band-warning";
+    /// <inheritdoc cref="WeighingExcessApproval"/>
+    public const string WeighingBandApproval = "logistics.weighing-band-approval";
+    /// <inheritdoc cref="WeighingExcessApproval"/>
+    public const string WeighingBandBlock = "logistics.weighing-band-block";
     public const int MaximumLength = 64;
 
     public static IReadOnlyList<string> All { get; } =
@@ -64,6 +74,11 @@ public static class CompanyPolicyKeysV1
         WorkDigestTimeMorning,
         WorkDigestTimeMidday,
         WorkDigestTimeEvening,
+        WeighingExcessApproval,
+        WeighingShortfallApproval,
+        WeighingBandWarning,
+        WeighingBandApproval,
+        WeighingBandBlock,
         FinanceOpeningPeriod,
         ManufacturingDueDateBuffer,
         SalesSubcontractTaxDefault,
@@ -90,6 +105,8 @@ public static class CompanyPolicyProblemCodesV1
     public const string ExemptionCodeUnknown = "settings_company_policy_exemption_code_unknown";
     public const string WithholdingCodeUnknown = "settings_company_policy_withholding_code_unknown";
     public const string RateUnknown = "settings_company_policy_tax_rate_unknown";
+    /// <summary>The weighing bands must rise: warning, approval, block.</summary>
+    public const string WeighingBandsNotRising = "settings_weighing_bands_not_rising";
     public const string ProviderUnavailable = "settings_provider_unavailable";
     public const string AccessDenied = "settings_access_denied";
     public const string ProfileInvalid = "settings_profile_invalid";

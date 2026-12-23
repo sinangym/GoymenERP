@@ -362,6 +362,7 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
         ConfigurePurchaseInvoiceCosts(modelBuilder);
         ConfigureShipmentCostBases(modelBuilder);
         ConfigureShipmentCostCompletions(modelBuilder);
+        ConfigureShipmentShortfalls(modelBuilder);
         ConfigureOutboxMessages(modelBuilder);
         ConfigureOpeningCounts(modelBuilder);
         ConfigureCommands(modelBuilder);
@@ -1950,6 +1951,11 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
                 string[] allowed = entry.Entity switch
                 {
                     NegativeStockValidationGuardRow => [nameof(NegativeStockValidationGuardRow.Version)],
+                    ShipmentShortfallRow { Status: not ShipmentShortfallRow.Pending } =>
+                    [
+                        nameof(ShipmentShortfallRow.Status), nameof(ShipmentShortfallRow.DecidedBy),
+                        nameof(ShipmentShortfallRow.DecidedAtUtc), nameof(ShipmentShortfallRow.DecisionReason),
+                    ],
                     LabelRow =>
                     [
                         nameof(LabelRow.Classification), nameof(LabelRow.Version), nameof(LabelRow.UpdatedAtUtc),
