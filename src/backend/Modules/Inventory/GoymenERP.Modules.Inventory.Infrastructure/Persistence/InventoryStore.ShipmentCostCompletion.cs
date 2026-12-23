@@ -152,7 +152,10 @@ public sealed partial class InventoryStore
     }
 
     /// <param name="Unit">The cost per kg of the entry's part that had none when the shipment left.</param>
-    /// <param name="RecognizedShare">What that late cost itself already charged to the cost of sales for this shipment.</param>
+    /// <param name="RecognizedShare">
+    /// What that late cost itself already charged to the cost of sales for this shipment, before its one money rounding: the rounding
+    /// remainder was left in the stock then and stays there.
+    /// </param>
     private sealed record LateCost(ExactCostRatio Unit, ExactCostRatio RecognizedShare);
 
     /// <summary>Null when neither an invoice nor a production cost gives the entry's cost; nothing is estimated.</summary>
@@ -171,7 +174,7 @@ public sealed partial class InventoryStore
                 var receipt = InventoryPurchaseInvoiceCostStoreV1.FirstCostReceipt(effect);
                 value = value.Add(receipt.InvoiceTlValue.Value());
                 kilograms = kilograms.Add(receipt.InvoicedPhysicalKg.Value());
-                share = share.Add(await InvoiceShareAsync(context, companyId, effect, receipt, shipmentMovementId, token));
+                share = share.Add(InvoiceShare(receipt, shipmentMovementId));
             }
 
             return new(value.Divide(kilograms), share);
@@ -189,38 +192,21 @@ public sealed partial class InventoryStore
             var output = JsonSerializer.Deserialize<InventoryManufacturingCostGenerationResultV1>(generation.LastResultJson, CostJson)!
                 .Outputs.Single(row => row.ReceiptMovementId == part.MovementId);
             if (output is not { OriginalTlAmount: { } amount, NetQuantityKg: > 0m }) return null;
-            return new(ExactCostRatio.Of(amount).Divide(output.NetQuantityKg), ShareOf(ExactCostRatio.Of(output.ConsumedTlDifference ?? 0m),
-                output.ConsumedCostLineage?.Shipments.SingleOrDefault(row => row.MovementId == shipmentMovementId)?.NetRootQuantityKg,
-                output.ConsumedCostLineage?.NetShippedRootQuantityKg));
+            var unit = ExactCostRatio.Of(amount).Divide(output.NetQuantityKg);
+            var shipped = output.ConsumedCostLineage?.Shipments.SingleOrDefault(row => row.MovementId == shipmentMovementId);
+            return new(unit, shipped is null ? ExactCostRatio.Of(0m) : unit.Multiply(shipped.NetRootQuantityKg.Value()));
         }
 
         return null;
     }
 
-    private static async Task<ExactCostRatio> InvoiceShareAsync(InventoryDbContext context, Guid companyId, PurchaseInvoiceReceiptCostEffectRow effect,
-        InventoryPurchaseFirstCostReceiptV1 receipt, Guid shipmentMovementId, CancellationToken token)
+    private static ExactCostRatio InvoiceShare(InventoryPurchaseFirstCostReceiptV1 receipt, Guid shipmentMovementId)
     {
         var physical = JsonSerializer.Deserialize<InventoryPurchaseFirstCostPhysicalSourceV1>(receipt.PhysicalSourceJson, CostJson)!;
-        if (physical.Shipments.SingleOrDefault(row => row.MovementId == shipmentMovementId) is not { } shipped)
-        {
-            return ExactCostRatio.Of(0m);
-        }
-
-        var application = context.PurchaseInvoiceCostApplications.Local.SingleOrDefault(row => row.CompanyId == companyId
-                && row.SourceEventId == effect.SourceEventId)
-            ?? await context.PurchaseInvoiceCostApplications.SingleAsync(row => row.SourceEventId == effect.SourceEventId, token);
-        var line = JsonSerializer.Deserialize<InventoryPurchaseInvoiceCostApplicationResultV1>(application.ResultJson, CostJson)!
-            .InitialRecognitions!.Single(row => row.InvoiceLineId == effect.InvoiceLineId);
-        // The announced amount is rounded once for the whole invoice line; each shipment has its exact part of that amount.
-        var exact = line.ConsumedExactTlAmount.Value();
-        return exact.Sign == 0 ? ExactCostRatio.Of(0m)
-            : ShareOf(receipt.ConsumedExactTlAmount.Value().Multiply(ExactCostRatio.Of(line.ConsumedTlAmount)).Divide(exact),
-                shipped.NetRootQuantityKg, physical.NetShippedRootQuantityKg);
+        return physical.Shipments.SingleOrDefault(row => row.MovementId == shipmentMovementId) is { NetRootQuantityKg: var net } && net.Value().Sign > 0
+            ? receipt.ConsumedExactTlAmount.Value().Multiply(net.Value()).Divide(physical.NetShippedRootQuantityKg.Value())
+            : ExactCostRatio.Of(0m);
     }
-
-    private static ExactCostRatio ShareOf(ExactCostRatio amount, InventoryExactCostRatioV1? part, InventoryExactCostRatioV1? whole) =>
-        part is null || whole is null || whole.Value().Sign == 0 ? ExactCostRatio.Of(0m)
-            : amount.Multiply(part.Value()).Divide(whole.Value());
 
     /// <summary>
     /// The completed cost of this shipment movement, or of its weighing-difference entry; goods that come back enter with it.
