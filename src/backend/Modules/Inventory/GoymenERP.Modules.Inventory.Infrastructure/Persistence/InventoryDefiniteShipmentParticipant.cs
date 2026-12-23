@@ -333,7 +333,6 @@ public sealed partial class InventoryDefiniteShipmentParticipant : IInventoryDef
                         weighedKg = quantity.Value,
                         entryKg = weighing.EntryKg,
                         entryMovementId = weighing.MovementId,
-                        limit = request.WeighingDifferenceLimit,
                     }
                     : null,
             }, Json));
@@ -449,15 +448,15 @@ public sealed partial class InventoryDefiniteShipmentParticipant : IInventoryDef
     {
         var core = KilogramRequestContent(request);
         // Each joins the hash only when given, so earlier keys replay unchanged.
-        if (request is { WeighingDifferenceLimit: { } bothLimit, WeighingExcessKg: { } bothExcess })
+        if (request is { RecordWeighingDifference: true, WeighingExcessKg: { } bothExcess })
         {
-            return Hash(JsonSerializer.Serialize(new { core, pieceCount = request.PieceCount, weighingDifferenceLimit = bothLimit,
+            return Hash(JsonSerializer.Serialize(new { core, pieceCount = request.PieceCount, recordWeighingDifference = true,
                 weighingExcessKg = bothExcess }, Json));
         }
 
-        if (request.WeighingDifferenceLimit is { } limit)
+        if (request.RecordWeighingDifference)
         {
-            return Hash(JsonSerializer.Serialize(new { core, pieceCount = request.PieceCount, weighingDifferenceLimit = limit }, Json));
+            return Hash(JsonSerializer.Serialize(new { core, pieceCount = request.PieceCount, recordWeighingDifference = true }, Json));
         }
 
         if (request.WeighingExcessKg is { } excess)

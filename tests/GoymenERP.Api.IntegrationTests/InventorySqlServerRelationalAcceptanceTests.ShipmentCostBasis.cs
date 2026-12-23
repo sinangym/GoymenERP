@@ -24,7 +24,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         var movementId = Guid.NewGuid();
 
         var shipped = await ShipPiecesAsync(run, label, allocationId, shipmentId, "12040", 40, movementId: movementId,
-            weighingLimit: HalfPercent);
+            recordWeighing: true);
 
         await using (var reads = run.Context(CompanyA))
         {
@@ -96,7 +96,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
     {
         await using var run = await Run.StartAsync();
         var (label, allocationId) = await SeedWeighedLabelAsync(run, "SYN-BASIS-KNOWN", 30m);
-        await ShipPiecesAsync(run, label, allocationId, Guid.NewGuid(), "12040", 40, weighingLimit: HalfPercent);
+        await ShipPiecesAsync(run, label, allocationId, Guid.NewGuid(), "12040", 40, recordWeighing: true);
 
         await using var reads = run.Context(CompanyA);
         Assert.Equal(0, await reads.ShipmentCostBases.CountAsync());

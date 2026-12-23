@@ -17,7 +17,6 @@ namespace GoymenERP.Api.IntegrationTests;
 /// </summary>
 public sealed partial class InventorySqlServerRelationalAcceptanceTests
 {
-    private const string HalfPercent = "0.005";
     private const string GoodsBackReference = "SENTETIK-GIRIS";
     private static DateOnly GoodsBackOn => DateOnly.FromDateTime(At.UtcDateTime);
 
@@ -33,7 +32,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         var line = Guid.NewGuid();
         var metadata = AllocationMetadata(run);
         Task<InventoryDefiniteShipmentResultV1> ShipAsync() => ShipPiecesAsync(run, label, allocationId, shipmentId, "12040", 40,
-            metadata: metadata, movementId: movementId, instructionId: line, weighingLimit: HalfPercent);
+            metadata: metadata, movementId: movementId, instructionId: line, recordWeighing: true);
 
         var shipped = await ShipAsync();
         var replay = await ShipAsync();
@@ -83,15 +82,14 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
     }
 
     [SqlServerFact]
-    public async Task A_difference_without_a_usable_limit_is_refused_and_writes_nothing()
+    public async Task A_difference_the_caller_does_not_allow_is_refused_and_writes_nothing()
     {
         await using var run = await Run.StartAsync();
         var (label, allocationId) = await SeedWeighedLabelAsync(run, "SYN-WEIGH-REFUSED", 30m);
-        // The last limit is half a percent sent as Settings stores it, not as a fraction.
-        foreach (var (kilograms, limit) in new (string, string?)[] { ("12040", null), ("12000.001", "0"), ("12040", "0.5") })
+        foreach (var kilograms in new[] { "12040", "12000.001" })
         {
             var refused = await Assert.ThrowsAsync<InventoryDefiniteShipmentException>(() => ShipPiecesAsync(run, label, allocationId,
-                Guid.NewGuid(), kilograms, 40, weighingLimit: limit));
+                Guid.NewGuid(), kilograms, 40));
             Assert.Equal((409, InventoryDefiniteShipmentCodesV1.AllocationInsufficient), (refused.Status, refused.Code));
             Assert.Equal((40, 12_000m), await PiecesAndKilogramsAsync(run, label.LabelId));
         }
@@ -113,7 +111,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         var other = await SeedPieceSourceAsync(run, "SYN-WEIGH-OTHER", 2_000m, 10, 30m);
         var shipmentId = Guid.NewGuid();
 
-        var shipped = await ShipPiecesAsync(run, label, allocationId, shipmentId, scaleKg, 40, weighingLimit: HalfPercent);
+        var shipped = await ShipPiecesAsync(run, label, allocationId, shipmentId, scaleKg, 40, recordWeighing: true);
 
         Assert.Equal((entryKg.ToString(CultureInfo.InvariantCulture), "12000"), (shipped.WeighingEntryKg, shipped.PhysicalKgBefore));
         Assert.Equal((0, 0m), await PiecesAndKilogramsAsync(run, label.LabelId));
@@ -134,12 +132,34 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         var within = await SeedReservedAsync(run, 12_100m, "12000");
         var above = await SeedReservedAsync(run, 12_000m, "12000");
 
-        var taken = await ShipReservedAsync(run, within.Request("12040", "40") with { WeighingDifferenceLimit = HalfPercent }, Metadata(run));
-        var entered = await ShipReservedAsync(run, above.Request("12040", "40") with { WeighingDifferenceLimit = HalfPercent }, Metadata(run));
+        var taken = await ShipReservedAsync(run, within.Request("12040", "40") with { RecordWeighingDifference = true }, Metadata(run));
+        var entered = await ShipReservedAsync(run, above.Request("12040", "40") with { RecordWeighingDifference = true }, Metadata(run));
 
         Assert.Equal(("0", "40"), (taken.WeighingEntryKg, entered.WeighingEntryKg));
         Assert.Equal((12_040m, 0m, 60m), await ReservationAsync(run, within));
         Assert.Equal((12_040m, 0m, 0m), await ReservationAsync(run, above));
+    }
+
+    [SqlServerFact]
+    public async Task The_excess_enters_a_label_that_another_order_also_reserves_and_leaves_that_reservation_whole()
+    {
+        await using var run = await Run.StartAsync();
+        var first = await SeedReservedAsync(run, 1_000m, "600");
+        var second = await ReserveAsync(run, first.LabelId, first.LocationId, "400");
+        first = first with { LabelVersion = second.LabelVersion };
+        var shipment = first.Request("1005", "405") with { RecordWeighingDifference = true };
+
+        var shipped = await ShipReservedAsync(run, shipment, Metadata(run));
+
+        Assert.Equal(("5", "1000", "405"), (shipped.WeighingEntryKg, shipped.PhysicalKgBefore, shipped.WeighingRaisedKg));
+        Assert.Equal((1_005m, 0m, 0m), await ReservationAsync(run, first));
+        Assert.Equal((400m, 400m, 0m), await ReservationAsync(run, second));
+
+        await ReverseShipmentAsync(run, new(CompanyA, shipment.ShipmentId, Guid.NewGuid(), Guid.NewGuid(), At.AddHours(3), GoodsBackOn,
+            GoodsBackReference), Metadata(run));
+
+        Assert.Equal((600m, 600m, 1_000m), await ReservationAsync(run, first));
+        Assert.Equal((400m, 400m, 1_000m), await ReservationAsync(run, second));
     }
 
     [SqlServerFact]
@@ -152,7 +172,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         var pending = await PendingCostsAsync(run);
         var shipmentId = Guid.NewGuid();
 
-        var shipped = await ShipPiecesAsync(run, label, allocationId, shipmentId, "12040", 40, weighingLimit: HalfPercent);
+        var shipped = await ShipPiecesAsync(run, label, allocationId, shipmentId, "12040", 40, recordWeighing: true);
 
         Assert.Equal("40", shipped.WeighingEntryKg);
         Assert.Equal((0, 0m), await PiecesAndKilogramsAsync(run, label.LabelId));
@@ -185,7 +205,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         var (label, allocationId) = await SeedWeighedLabelAsync(run, "SYN-WEIGH-UNPRICED", null);
         var pending = await PendingCostsAsync(run);
         var shipmentId = Guid.NewGuid();
-        await ShipPiecesAsync(run, label, allocationId, shipmentId, "12040", 40, weighingLimit: HalfPercent);
+        await ShipPiecesAsync(run, label, allocationId, shipmentId, "12040", 40, recordWeighing: true);
 
         await ReverseShipmentAsync(run, new(CompanyA, shipmentId, Guid.NewGuid(), Guid.NewGuid(), At.AddHours(3), GoodsBackOn, GoodsBackReference), Metadata(run));
 
@@ -217,7 +237,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         await using var participant = await InventoryDefiniteShipmentParticipant.EnlistAsync(connection, transaction, CompanyA,
             Settings(run, CompanyA));
         await participant.StageAsync(new(CompanyA, Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), allocationId, "3", label.LabelId,
-            (await CurrentAsync(run, label)).LabelVersion.ToString(), Guid.NewGuid(), "12020", At.AddHours(4), 40, HalfPercent),
+            (await CurrentAsync(run, label)).LabelVersion.ToString(), Guid.NewGuid(), "12020", At.AddHours(4), 40, true),
             AllocationMetadata(run));
         await transaction.CommitAsync();
     }

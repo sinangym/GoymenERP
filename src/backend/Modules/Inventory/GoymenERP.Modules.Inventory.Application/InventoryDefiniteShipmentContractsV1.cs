@@ -26,16 +26,13 @@ public interface IInventoryDefiniteShipmentParticipantV1 : IAsyncDisposable
 /// refused on a kg-only label; both answer 400 <see cref="InventoryDefiniteShipmentCodesV1.InvalidQuantity"/>. Callers before
 /// AK-4 omit it and kg-only labels ship exactly as before.
 /// <para>
-/// <c>WeighingDifferenceLimit</c> (SAT-D322) is the owner's Settings rate as a decimal fraction ("0.005" is 0.5 %). When the scale
-/// read more than the label's live stock, the missing kilograms enter that label with the shipment (SAT-D530), at the limit and
-/// above it too: the limit decides in Logistics whether the invoice waits. Without it the shipment is refused as before. Settings
-/// keeps this rate as a percentage ("0.5"), so the caller divides it by 100. A value that is not above 0 and below
-/// <see cref="InventoryDefiniteShipmentContractV1.ImplausibleWeighingDifferenceLimit"/> counts as no limit: it is a caller's
-/// percentage sent undivided.
+/// <c>RecordWeighingDifference</c> (SAT-D322, SAT-D530) lets the kilograms the scale read above the label's live stock enter that
+/// label with the shipment, whatever the difference, the product's other stock or the label's other reservations. False refuses
+/// such a shipment as before. The owner's rate is not asked here: Logistics decides from the note's total whether the invoice waits.
 /// </para>
 /// <para>
 /// <c>WeighingExcessKg</c> (SAT-D319) is what the scale read above the reservation: while the label physically holds the weight, up
-/// to that many kilograms come from the label itself and nothing enters. Only above the label's stock does the limit's entry apply.
+/// to that many kilograms come from the label itself and nothing enters. Only above the label's stock does the entry apply.
 /// </para>
 /// </summary>
 public sealed record InventoryDefiniteShipmentRequestV1(
@@ -51,7 +48,7 @@ public sealed record InventoryDefiniteShipmentRequestV1(
     string QuantityKg,
     DateTimeOffset OccurredAtUtc,
     int? PieceCount = null,
-    string? WeighingDifferenceLimit = null,
+    bool RecordWeighingDifference = false,
     string? WeighingExcessKg = null);
 
 /// <summary>
@@ -198,7 +195,6 @@ public static class InventoryDefiniteShipmentContractV1
         }
 
         RequireMetadata(metadata);
-        _ = WeighingDifferenceLimit(request);
         try
         {
             if (string.IsNullOrEmpty(request.QuantityKg) || request.QuantityKg.Length > 40
@@ -217,24 +213,6 @@ public static class InventoryDefiniteShipmentContractV1
         {
             throw Refused(400, InventoryDefiniteShipmentCodesV1.InvalidQuantity);
         }
-    }
-
-    /// <summary>A guard against a percentage sent as a fraction, not the owner's limit: 10 % and more is never taken.</summary>
-    public const decimal ImplausibleWeighingDifferenceLimit = 0.1m;
-
-    /// <summary>The limit as a fraction, or null when the caller gave none or an implausible one. Text that is no number is refused.</summary>
-    public static decimal? WeighingDifferenceLimit(InventoryDefiniteShipmentRequestV1 request)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        if (request.WeighingDifferenceLimit is not { } text)
-        {
-            return null;
-        }
-
-        return text.Length is > 0 and <= 20 && text.All(character => char.IsAsciiDigit(character) || character == '.')
-            && decimal.TryParse(text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var limit)
-            ? limit is > 0m and < ImplausibleWeighingDifferenceLimit ? limit : null
-            : throw Refused(400, InventoryDefiniteShipmentCodesV1.InvalidRequest);
     }
 
     private static void RequireVersion(string value)

@@ -325,7 +325,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
 
     private static async Task<InventoryDefiniteShipmentResultV1> ShipPiecesAsync(Run run, PhysicalSource label, Guid allocationId,
         Guid shipmentId, string kilograms, int pieces, Func<Task>? beforeCommit = null, InventoryCommandMetadata? metadata = null,
-        Guid? movementId = null, Guid? instructionId = null, string? weighingLimit = null)
+        Guid? movementId = null, Guid? instructionId = null, bool recordWeighing = false)
     {
         await using var connection = new SqlConnection(run.Factory.DatabaseConnectionString);
         await connection.OpenAsync();
@@ -334,7 +334,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             Settings(run, CompanyA));
         var result = await participant.StageAsync(new InventoryDefiniteShipmentRequestV1(CompanyA, shipmentId,
             instructionId ?? Guid.NewGuid(), instructionId ?? Guid.NewGuid(), allocationId, "1", label.LabelId,
-            label.LabelVersion.ToString(), movementId ?? Guid.NewGuid(), kilograms, At, pieces, weighingLimit),
+            label.LabelVersion.ToString(), movementId ?? Guid.NewGuid(), kilograms, At, pieces, recordWeighing),
             metadata ?? AllocationMetadata(run));
         if (beforeCommit is not null) await beforeCommit();
         await transaction.CommitAsync();

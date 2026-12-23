@@ -59,33 +59,6 @@ public sealed class InventoryWeighingDifferenceTests
             (allocation.Allocated.Value, allocation.Remaining.Value, allocation.RemainingPieces!.Value.Value, allocation.Version));
     }
 
-    [Theory]
-    [InlineData("0.005", "0.005")]
-    [InlineData("0.0999", "0.0999")]
-    [InlineData("0", null)]
-    [InlineData("0.1", null)]
-    [InlineData("0.5", null)]
-    [InlineData("1", null)]
-    [InlineData(null, null)]
-    [InlineData("", "refused")]
-    [InlineData("-0.005", "refused")]
-    [InlineData("0,005", "refused")]
-    [InlineData("5e-3", "refused")]
-    public void The_limit_is_a_plausible_fraction_and_a_percentage_sent_by_mistake_counts_as_none(string? text, string? expected)
-    {
-        var request = new InventoryDefiniteShipmentRequestV1(Company, Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
-            "1", Guid.NewGuid(), "1", Guid.NewGuid(), "12040", DateTimeOffset.UnixEpoch, 40, text);
-        if (expected == "refused")
-        {
-            Assert.Equal(InventoryDefiniteShipmentCodesV1.InvalidRequest, Assert.Throws<InventoryDefiniteShipmentException>(() =>
-                InventoryDefiniteShipmentContractV1.WeighingDifferenceLimit(request)).Code);
-            return;
-        }
-
-        Assert.Equal(expected is null ? null : decimal.Parse(expected, System.Globalization.CultureInfo.InvariantCulture),
-            InventoryDefiniteShipmentContractV1.WeighingDifferenceLimit(request));
-    }
-
     [Fact]
     public void The_migration_widens_the_movement_kind_to_20_and_its_Down_refuses_first()
     {

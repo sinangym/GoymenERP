@@ -1070,9 +1070,10 @@ kilograms zero together or positive together.
   refuses with 52663 while a residue or its count exists (forward fix).
 - **Weighing difference (SAT-D322, SAT-D530):** when the scale reads more than the live stock of the label a shipment empties, the missing
   kilograms enter as `WeighingDifferenceEntry` (kind 19) in the same transaction, at the current average, so stock ends at zero and
-  the average does not move. They enter that label whatever other stock the product has and however large the difference is;
-  whether the invoice waits is decided in Logistics from the note's total. `WeighingDifferenceLimit` on the request is the owner's
-  Settings rate; without it the shipment is refused as before. Without a
+  the average does not move. They enter that label whatever other stock the product has, whatever else is reserved on the
+  label and however large the difference is; whether the invoice waits is decided in Logistics from the note's total.
+  `RecordWeighingDifference` on the request allows it; without it the shipment is refused as before. On a label with pieces nothing
+  enters while another reservation keeps some of them: those pieces would be left without kilograms. Without a
   readable average only the kilograms are recorded and nothing is announced. The cancellation takes the entry back
   (`WeighingDifferenceEntryReversal`, kind 20). Events: `inventory.weighing-difference-entry.valued.v1` and `….reversed.v1`.
 - **Migration** `20261223003000_AddWeighingDifferenceMovementKinds` widens `CK_Movements_Kind` to 20. `Down` refuses with 52662 while

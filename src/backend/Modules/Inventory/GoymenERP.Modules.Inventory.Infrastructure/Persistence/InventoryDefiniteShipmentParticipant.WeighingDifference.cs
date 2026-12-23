@@ -18,7 +18,8 @@ public sealed partial class InventoryDefiniteShipmentParticipant
     /// <summary>
     /// Read under the company's stock lock, so the stock is live and not the loading's copy. Something enters only when the whole
     /// label leaves with this allocation. SAT-D530: the kilograms enter this label whatever other stock the product has and however
-    /// large the difference is; from the owner's limit on, Logistics keeps the invoice waiting, the goods still leave.
+    /// large the difference is. Another reservation of the label stays as it is and is short until its own sale (SAT-D325); on a label
+    /// with pieces its pieces would be left without kilograms, so nothing enters there.
     /// </summary>
     private async Task<WeighingDifference> ReadWeighingDifferenceAsync(InventoryDefiniteShipmentRequestV1 request,
         StockAllocation allocation, StockPosition position, Kilograms weighed, PieceCount? pieces, CancellationToken cancellationToken)
@@ -28,15 +29,13 @@ public sealed partial class InventoryDefiniteShipmentParticipant
         var labelKg = buckets.Sum(row => row.QuantityKg);
         var none = new WeighingDifference(labelKg, 0m, Guid.Empty);
         var entryKg = weighed.Value - labelKg;
-        if (InventoryDefiniteShipmentContractV1.WeighingDifferenceLimit(request) is null || entryKg <= 0m
+        if (!request.RecordWeighingDifference || entryKg <= 0m
             || buckets is not [var bucket] || position.Block != BlockState.Free
             || bucket.Block != (int)BlockState.Free || bucket.LocationId != position.LocationId
             || bucket.OwnerKind != (int)position.Owner.Kind || bucket.OwnerId != position.Owner.Id
             || bucket.CustodianKind != (int)position.Custodian.Kind || bucket.CustodianId != position.Custodian.Id
             || bucket.PieceCount != pieces?.Value
-            || !allocation.CanRaiseToWeighed(allocation.Version, request.LabelId, weighed, pieces)
-            || await context.Allocations.AnyAsync(row => row.LabelId == request.LabelId && row.Id != allocation.Id
-                && row.Status == (int)StockAllocationStatus.Active && row.RemainingKg > 0m, cancellationToken))
+            || !allocation.CanRaiseToWeighed(allocation.Version, request.LabelId, weighed, pieces))
         {
             return none;
         }
