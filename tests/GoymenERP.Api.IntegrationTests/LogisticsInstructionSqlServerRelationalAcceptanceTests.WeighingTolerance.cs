@@ -155,7 +155,7 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
 
     private sealed class FixedWeighingTolerance : ILogisticsWeighingTolerancePortV1
     {
-        public Task<LogisticsWeighingToleranceV1?> FindAsync(Guid companyId, DateOnly effectiveOn, CancellationToken cancellationToken = default) =>
+        public Task<LogisticsWeighingToleranceV1?> ReadToleranceAsync(Guid companyId, DateOnly effectiveOn, CancellationToken cancellationToken = default) =>
             Task.FromResult<LogisticsWeighingToleranceV1?>(new(1m, 2m, 3m));
     }
 

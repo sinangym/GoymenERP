@@ -86,7 +86,11 @@ public sealed partial class LogisticsInstructionService
                 // its replay (answered above) never reads the gate again; a port failure is a 503 that records nothing.
                 // Cash covered by collections (S01): a cash customer has no credit limit, so the limit gate is not asked and no
                 // exception is consumed. A cash hold already stopped above; credit terms go through the gate unchanged.
-                var cashCovered = payment is { Result: SalesShipmentPaymentResultV1.Covered or SalesShipmentPaymentResultV1.CoveredWithWeighingDebt };
+                var cashCovered = payment is
+                {
+                    Terms: SalesPaymentTermsV1.Cash,
+                    Result: SalesShipmentPaymentResultV1.Covered or SalesShipmentPaymentResultV1.CoveredWithWeighingDebt,
+                };
                 // The facts still name the definite shipment for its outbox event; no exception number, so none is consumed.
                 var gate = cashCovered
                     ? new LogisticsShipmentRiskGateFactsV1(request.ShipmentId, line.Source.OrderId, instructionId,
@@ -239,7 +243,7 @@ public sealed partial class LogisticsInstructionService
         }
 
         var tolerance = await GuardedAsync(scope, permission,
-            () => weighingTolerance.FindAsync(scope.CompanyId, stored.EffectiveOn, cancellationToken), cancellationToken);
+            () => weighingTolerance.ReadToleranceAsync(scope.CompanyId, stored.EffectiveOn, cancellationToken), cancellationToken);
         return tolerance is not null && over * 100m < tolerance.BlockPercent * cap;
     }
 

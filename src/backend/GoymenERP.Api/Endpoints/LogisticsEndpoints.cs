@@ -708,7 +708,7 @@ public sealed class CounterpartyLogisticsPartyAccountPortV1(ICompanyContext comp
 /// <summary>SAT-D319: the Settings delivery tolerance in force on the date; anything unreadable means no tolerance.</summary>
 public sealed class SettingsLogisticsWeighingTolerancePortV1(ISettingsSalesPolicyProviderV1? settings = null) : ILogisticsWeighingTolerancePortV1
 {
-    public async Task<LogisticsWeighingToleranceV1?> FindAsync(Guid companyId, DateOnly effectiveOn, CancellationToken cancellationToken = default)
+    public async Task<LogisticsWeighingToleranceV1?> ReadToleranceAsync(Guid companyId, DateOnly effectiveOn, CancellationToken cancellationToken = default)
     {
         if (settings is null)
         {

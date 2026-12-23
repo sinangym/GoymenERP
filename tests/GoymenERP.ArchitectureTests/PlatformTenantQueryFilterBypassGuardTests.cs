@@ -479,7 +479,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Re-fingerprinted for B5a: +1 stock opening v2 SQL fact, ordinal-sorted (2ba504b4… -> 28a7a4ab…).
                 // B5 review fixes: +1 supplier-owned opening SQL fact, ordinal-sorted (28a7a4ab… -> 7d3cf981…).
                 // E sevk/fatura: branch facts added, ordinal-sorted (7d3cf981 -> e831aaad).
-                "51af075c73ccc2c61983f648c818fc719b1061d525c81203c43efa8dab6c7c28",
+                "64a9a21bd6115f2677e77b810f6654ae9e6e129aed0720514952c7d7d4527537",
 
             // logistics
             // AT-053: +4 weighbridge SQL facts (81c1ff0b… -> 264898d7…).
@@ -503,7 +503,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Closure regressions: +2 native SQL facts; measured 9e24b41f -> d0fe3eb8; execution and K3 pending.
                 // E sevk/fatura: branch facts added, ordinal-sorted (e30a9bc0 -> a356c545).
                 // AG-081: +3 cancellation race/refusal facts (a356c545… -> 01b3dc2e…)
-                "4c6db6f8735c3825fecca82a0d02e9435ba009f222632a58906894c0ab75383e",
+                "b291cb17f6c2133aaa94797dd8c92438eed87bf391ea1fce00aba40b564e5b23",
 
             // manufacturing
             // MFG close: owner-added closure/tolerance SQL facts extend the exact Manufacturing discovery inventory.
@@ -1686,7 +1686,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
             {
                 // AG-081: the reversal of one definite shipment in the caller's transaction; company-filtered Inventory context on that connection, one company/shipment sp_getapplock, parameterized; no commit of its own. K3 review pending.
                 ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/Persistence/InventoryDefiniteShipmentReversalParticipant.cs"] =
-                    new("83ce98bcab1c31464e534846075080758d065b378e1f603761f3f483aaccf768",
+                    new("2f988a9ac9f73aa9c46844834a1cce71fbd8530085858556e67107c68933c70f",
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["System.Data.Common"] = 1, ["Microsoft.Data.SqlClient"] = 1, ["DbConnection"] = 3, ["CreateCommand"] = 1 }),
                 // AG-178: one allocation by id through the company-filtered store; no query-filter bypass. K3 review pending.
                 ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/InventoryPhysicalAllocationReadService.cs"] =
@@ -1695,6 +1695,14 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // AG-081: read-only "was a shipment cancelled" on the caller's transaction, company-filtered. K3 review pending.
                 ["src/backend/Modules/Logistics/GoymenERP.Modules.Logistics.Infrastructure/Persistence/LogisticsCancelledShipmentReadV1.cs"] =
                     new("fadec29d6fdd6985b10d53866ff2aee0434301461d3a1d9b56a558a60d8ab1ad",
+                        new Dictionary<string, int>(StringComparer.Ordinal) { ["System.Data.Common"] = 1, ["DbConnection"] = 1 }),
+                // E sevk/fatura: DbException is only a catch filter (a database failure keeps the runner's answer). No access. K3 review pending.
+                ["src/backend/Modules/Logistics/GoymenERP.Modules.Logistics.Application/LogisticsInstructionService.Realization.cs"] =
+                    new("8dbe2964b25aaf60becc85796e93e1eb0cfb0866f62cd7979e9f427c99058718",
+                        new Dictionary<string, int>(StringComparer.Ordinal) { ["System.Data.Common"] = 1 }),
+                // E sevk/fatura: the shipment payment participant's port signature only. K3 review pending.
+                ["src/backend/Modules/Sales/GoymenERP.Modules.Sales.Application/Contracts/SalesShipmentPaymentGateContractsV1.cs"] =
+                    new("8ca179caa778d6c5f768d7d56a00407d011d0b916ef1c0dd37f49c7322dcae63",
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["System.Data.Common"] = 1, ["DbConnection"] = 1 }),
                 // AG-081: port signature only. K3 review pending.
                 ["src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/ISalesInvoiceShipmentCommitReadPortV1.cs"] =
@@ -1710,7 +1718,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["Microsoft.Data.SqlClient"] = 1, ["GetDbConnection"] = 1 }),
                 // AG-081: the Serializable composition of cancellation; binds the line lock and the owner participants to its own connection; SqlException 1205 only classified. K3 review pending.
                 ["src/backend/GoymenERP.Api/LogisticsRuntime/LogisticsShipmentCancellationHost.cs"] =
-                    new("79cbcea5768695baf09a219b278e0820817cae03f80158fd40a981e53f4fd862",
+                    new("a1eb068b6ced8746aefb7e9de7ee0da1f1207cf18277ed1df3069d5e7313439d",
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["System.Data.Common"] = 1, ["Microsoft.Data.SqlClient"] = 1, ["GetDbConnection"] = 1, ["DbConnection"] = 1 }),
                 // Owned approval same-key serialization; K3 review pending. One fixed parameterized sp_getapplock
                 // (Exclusive, Transaction owner) on the owned transaction's own connection, before the original-key
@@ -2472,7 +2480,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // Re-fingerprinted for B-01: a definite shipment refuses a non-Sales (plan-input) allocation; provider tokens unchanged.
                         // Re-fingerprinted for AK-2 (KLN-D119): optional piece count threaded through; same database API use.
                         // Re-fingerprinted for AK-4b (KLN-D119): the shipment consumes the allocation's pieces with its kilograms (StockAllocation.Consume) and stores the remaining pieces; same borrowed transaction, no new database API (8db571bd… -> f73f2cb7…).
-                        "b4c8b31f5a95d07ad098d4719b69f53170e114b56d83ae7383a98189bd6c0d54",
+                        "2e80e190372450bdf1f64a27fc7692c0c920e9e735f84129be437f3fc899c78d",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["System.Data.Common"] = 1,
@@ -3729,6 +3737,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                             ["System.Data.Common"] = 1,
                             ["GetDbConnection"] = 1,
                             ["DbConnection"] = 1,
+                            // SqlException 1205 is only classified as a concurrent change; no SQL of its own.
+                            ["Microsoft.Data.SqlClient"] = 1,
                             // AG-178: one allocation by id through the company-scoped reads port; no query-filter bypass.
                             [".FindAsync"] = 1
                         }),

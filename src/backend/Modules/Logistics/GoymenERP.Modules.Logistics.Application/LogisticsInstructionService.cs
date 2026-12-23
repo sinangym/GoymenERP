@@ -193,7 +193,7 @@ public sealed partial class LogisticsInstructionService(
                     && weighingTolerance is not null)
                 {
                     tolerance = await GuardedAsync(scope, bindings.RecordPermission,
-                        () => weighingTolerance.FindAsync(scope.CompanyId, stored.EffectiveOn, cancellationToken), cancellationToken);
+                        () => weighingTolerance.ReadToleranceAsync(scope.CompanyId, stored.EffectiveOn, cancellationToken), cancellationToken);
                 }
 
                 var tolerated = over > 0m && tolerance is not null && line.ApprovedPlanExcessQuantity.IsZero

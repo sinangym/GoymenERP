@@ -113,10 +113,35 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
             + "WHERE EventType = N'logistics.loading-instruction.shipment-recorded.v1' AND AfterJson LIKE N'%cash_covered_by_collections%'"));
     }
 
+    [SqlServerFact]
+    public async Task A_credit_terms_answer_never_skips_the_credit_limit_gate()
+    {
+        await using var run = await Run.StartAsync();
+        var fixture = await SeedHostedShipmentAsync(run, "SYN-PAY-CREDIT");
+        var grant = await GrantRealizationAsync(run, $"SYN-PAY-credit-{Guid.NewGuid():N}");
+        var gate = new HostedRiskGate
+        {
+            Result = SalesShipmentRiskResultV1.Unavailable,
+            HoldReason = SalesShipmentRiskHoldReasonV1.CreditLimitNotSet,
+        };
+        var payments = new FakePayments { Terms = SalesPaymentTermsV1.Credit };
+        await using var host = HostedShipmentHost(run, fixture, new HostedAllocationReads(fixture), grant.Subject, riskGate: gate,
+            configure: services => services.AddSingleton<ISalesShipmentPaymentParticipantFactoryV1>(payments));
+        using var client = HostedClientFor(host, grant.Subject, CompanyA);
+
+        using var refused = await client.SendAsync(
+            CreateHostedShipmentRequest(fixture, "1", "credit", Guid.NewGuid(), Guid.NewGuid()).Message);
+
+        Assert.NotEqual(HttpStatusCode.OK, refused.StatusCode);
+        Assert.Single(gate.Requests);
+        Assert.Equal(0, await run.ScalarAsync<int>(OutboxCount));
+    }
+
     private sealed class FakePayments : ISalesShipmentPaymentParticipantFactoryV1, ISalesShipmentPaymentParticipantV1
     {
         public SalesShipmentPaymentHoldReasonV1? Hold { get; set; }
         public bool DeadlockOnce { get; set; }
+        public SalesPaymentTermsV1 Terms { get; set; } = SalesPaymentTermsV1.Cash;
         public List<SalesShipmentPaymentStageRequestV1> Staged { get; } = [];
         public List<SalesShipmentPaymentReverseRequestV1> Reversed { get; } = [];
 
@@ -133,7 +158,7 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
                 throw DeadlockVictimException();
             }
 
-            return Task.FromResult(new SalesShipmentPaymentGateReadV1(request.LoadingInstructionId, request.ShipmentId, SalesPaymentTermsV1.Cash,
+            return Task.FromResult(new SalesShipmentPaymentGateReadV1(request.LoadingInstructionId, request.ShipmentId, Terms,
                 Hold is null ? SalesShipmentPaymentResultV1.Covered : SalesShipmentPaymentResultV1.Hold, Hold, false, false,
                 SalesShipmentPaymentGateContractV1.Version));
         }

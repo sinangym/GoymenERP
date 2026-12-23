@@ -77,8 +77,8 @@ public sealed class LogisticsShipmentCancellationHost(LogisticsDbContext db, Log
                 if (payments is not null)
                 {
                     await using var payment = await payments.EnlistAsync(connection, transaction, scope.CompanyId, token);
-                    await payment.ReverseAsync(new(scope.CompanyId, shipmentId),
-                        new(scope.ActorId, scope.Permission, [.. scope.Roles], envelope.CorrelationId, envelope.CausationId,
+                    await payment.ReverseAsync(new SalesShipmentPaymentReverseRequestV1(scope.CompanyId, shipmentId),
+                        new SalesShipmentPaymentMetadataV1(scope.ActorId, scope.Permission, [.. scope.Roles], envelope.CorrelationId, envelope.CausationId,
                             envelope.IdempotencyKey, envelope.SourceChannel), token);
                 }
 

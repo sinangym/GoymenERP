@@ -137,7 +137,7 @@ public sealed record LogisticsWeighingToleranceV1(decimal WarnPercent, decimal A
 
 public interface ILogisticsWeighingTolerancePortV1
 {
-    Task<LogisticsWeighingToleranceV1?> FindAsync(Guid companyId, DateOnly effectiveOn, CancellationToken cancellationToken = default);
+    Task<LogisticsWeighingToleranceV1?> ReadToleranceAsync(Guid companyId, DateOnly effectiveOn, CancellationToken cancellationToken = default);
 }
 
 public sealed record LogisticsShipmentStockRequestV1(
