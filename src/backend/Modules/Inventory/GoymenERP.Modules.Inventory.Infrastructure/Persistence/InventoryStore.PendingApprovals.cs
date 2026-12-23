@@ -62,8 +62,7 @@ public sealed partial class InventoryStore : IInventoryPendingApprovalReaderV1
     {
         RequirePendingRead(excludingActorId, afterSubmittedAtUtc, afterScrapId, limit);
         var query = dbContext.StockScraps.AsNoTracking()
-            .Where(row => row.QuantityKind == 1
-                && row.RecordedBy != excludingActorId
+            .Where(row => row.RecordedBy != excludingActorId
                 && !dbContext.StockScrapDecisions.Any(decision => decision.ScrapId == row.Id));
         if (afterSubmittedAtUtc is not null && afterScrapId is not null)
         {
@@ -93,7 +92,6 @@ public sealed partial class InventoryStore : IInventoryPendingApprovalReaderV1
                              on new { candidate.CompanyId, candidate.LabelId }
                              equals new { label.CompanyId, LabelId = label.Id }
                          where candidate.Id == scrapId
-                             && candidate.QuantityKind == 1
                              && candidate.RecordedBy != excludingActorId
                              && !dbContext.StockScrapDecisions.Any(decision => decision.ScrapId == candidate.Id)
                          select new { Row = candidate, LabelCode = label.Code })
@@ -131,6 +129,16 @@ public sealed partial class InventoryStore : IInventoryPendingApprovalReaderV1
         StockScrapRow row,
         string labelCode)
     {
+        if (row.QuantityKind == 2)
+        {
+            var native = BaseStockScrapView(row, decision: null);
+            return new(native.ScrapId, native.CompanyId, native.LabelId, labelCode, native.LabelVersion, native.OwnerKind,
+                native.OwnerId, native.CustodianKind, native.CustodianId, native.LocationId, native.ProductId, native.Block,
+                BookKg: null, ScrapKg: null, RemainingKg: null, native.Reason, row.RecordedBy, native.RecordedAtUtc,
+                new(native.UnitId, native.UnitProfileId, native.UnitProfileVersion, native.QuantityScale, native.BookQuantity,
+                    native.ScrapQuantity, native.RemainingQuantity));
+        }
+
         var view = StockScrapView(row, decision: null);
         return new(
             view.ScrapId,

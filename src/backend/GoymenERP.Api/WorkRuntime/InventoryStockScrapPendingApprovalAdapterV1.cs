@@ -102,9 +102,7 @@ internal sealed class InventoryStockScrapPendingApprovalAdapterV1(
             || string.IsNullOrWhiteSpace(source.OwnerKind)
             || string.IsNullOrWhiteSpace(source.CustodianKind)
             || string.IsNullOrWhiteSpace(source.Block)
-            || string.IsNullOrWhiteSpace(source.BookKg)
-            || string.IsNullOrWhiteSpace(source.ScrapKg)
-            || string.IsNullOrWhiteSpace(source.RemainingKg)
+            || !InventoryPendingApprovalReadContractV1.HasOneScrapQuantity(source)
             || string.IsNullOrWhiteSpace(source.Reason)
             || string.IsNullOrWhiteSpace(source.SubmittedBy)
             || string.Equals(source.SubmittedBy, context.ActorId, StringComparison.Ordinal))
@@ -132,7 +130,11 @@ internal sealed class InventoryStockScrapPendingApprovalAdapterV1(
             source.Reason,
             context.IncludeInventoryLabelCode ? source.LabelCode : null,
             source.SubmittedBy,
-            source.SubmittedAtUtc);
+            source.SubmittedAtUtc,
+            source.BaseQuantity is { } native
+                ? new(native.UnitId, native.UnitProfileId, native.UnitProfileVersion, native.QuantityScale, native.BookQuantity,
+                    native.ScrapQuantity, native.RemainingQuantity)
+                : null);
         return true;
     }
 

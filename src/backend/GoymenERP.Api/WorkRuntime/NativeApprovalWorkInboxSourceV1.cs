@@ -130,12 +130,15 @@ internal sealed class NativeApprovalWorkInboxSourceV1 : IWorkApprovalDecisionSou
                     [new WorkApprovalRuleResultV1(StockCountDifferenceRule, null, counted, difference, KilogramUnit)],
                     InventoryReferences(count.LabelId, count.LabelCode, count.ProductId, count.LocationId));
             case InventoryStockScrapNativeApprovalReadItemV1 scrap:
-                if (Decimal(scrap.ScrapKg) is not { } scrapped)
+                if (Decimal(scrap.BaseQuantity?.ScrapQuantity ?? scrap.ScrapKg) is not { } scrapped)
                 {
                     return null;
                 }
+
+                // A piece or metre request keeps its own unit identity, as the Inventory work source does; it is never called kilograms.
+                var scrapUnit = scrap.BaseQuantity?.UnitId.ToString("D") ?? KilogramUnit;
                 return Build(native.ApprovalId, scrap.LabelCode ?? Short(scrap.LabelId), waitingSince, link, scrap.SubmittedBy,
-                    [new WorkApprovalRuleResultV1(StockScrapRule, null, scrapped, null, KilogramUnit)],
+                    [new WorkApprovalRuleResultV1(StockScrapRule, null, scrapped, null, scrapUnit)],
                     InventoryReferences(scrap.LabelId, scrap.LabelCode, scrap.ProductId, scrap.LocationId));
             default:
                 return null;

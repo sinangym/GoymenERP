@@ -259,6 +259,40 @@ public sealed class WorkApprovalEndpointTests(GoymenErpApiFactory factory)
         Assert.Equal("ETK-D05-SCRAP", enrichedScrap.LabelCode);
     }
 
+    [Fact]
+    public async Task A_piece_scrap_is_written_with_its_own_unit_and_no_kilogram_member_and_a_kilogram_scrap_is_unchanged()
+    {
+        var context = new NativeApprovalReadContextV1(Company, "checker", "corr-scrap-unit", null) { IncludeInventoryLabelCode = true };
+        var unit = Guid.Parse("73000000-0000-0000-0000-000000000001");
+        var pieces = ScrapSource() with
+        {
+            BookKg = null, ScrapKg = null, RemainingKg = null,
+            BaseQuantity = new(unit, Guid.Parse("73000000-0000-0000-0000-000000000002"), "1", 0, "3", "1", "2"),
+        };
+        var adapter = new InventoryStockScrapPendingApprovalAdapterV1(new ScrapOwner(pieces));
+        async Task<JsonElement> Item(InventoryStockScrapPendingApprovalAdapterV1 source) => JsonSerializer.SerializeToElement(
+            Assert.Single((await source.ListAsync(context, null, default)).Resource!.Items), JsonSerializerOptions.Web);
+
+        var native = await Item(adapter);
+        var kilogram = await Item(new InventoryStockScrapPendingApprovalAdapterV1(new ScrapOwner()));
+
+        Assert.Equal(("3", "1", "2", unit), (native.GetProperty("baseQuantity").GetProperty("bookQuantity").GetString(),
+            native.GetProperty("baseQuantity").GetProperty("scrapQuantity").GetString(),
+            native.GetProperty("baseQuantity").GetProperty("remainingQuantity").GetString(),
+            native.GetProperty("baseQuantity").GetProperty("unitId").GetGuid()));
+        foreach (var name in new[] { "bookKg", "scrapKg", "remainingKg" })
+        {
+            Assert.False(native.TryGetProperty(name, out _));
+            Assert.True(kilogram.TryGetProperty(name, out _));
+        }
+        Assert.False(kilogram.TryGetProperty("baseQuantity", out _));
+
+        var inbox = await new NativeApprovalWorkInboxSourceV1(adapter).ListPendingAsync(
+            new GoymenERP.BuildingBlocks.Work.WorkInboxSourceContextV1(Company, "checker", "corr-scrap-unit", null), 10, default);
+        var rule = Assert.Single(Assert.Single(inbox.Items!).Rules);
+        Assert.Equal((1m, unit.ToString("D")), (decimal.Parse(rule.Actual!, System.Globalization.CultureInfo.InvariantCulture), rule.Unit));
+    }
+
     [Theory]
     [InlineData(false, false)]
     [InlineData(false, true)]
@@ -612,7 +646,7 @@ public sealed class WorkApprovalEndpointTests(GoymenErpApiFactory factory)
                     new InventoryStockCountPendingApprovalDetailV1(CountSource())));
     }
 
-    private sealed class ScrapOwner : IInventoryStockScrapPendingApprovalReadServiceV1
+    private sealed class ScrapOwner(InventoryStockScrapPendingApprovalItemV1? item = null) : IInventoryStockScrapPendingApprovalReadServiceV1
     {
         public Task<InventoryPendingApprovalReadResultV1<InventoryStockScrapPendingApprovalPageV1>> ListAsync(
             InventoryPendingApprovalReadContextV1 context,
@@ -620,7 +654,7 @@ public sealed class WorkApprovalEndpointTests(GoymenErpApiFactory factory)
             CancellationToken cancellationToken) => Task.FromResult(new
                 InventoryPendingApprovalReadResultV1<InventoryStockScrapPendingApprovalPageV1>(
                     InventoryPendingApprovalReadOutcomeV1.Found,
-                    new InventoryStockScrapPendingApprovalPageV1(Company, [ScrapSource()], null)));
+                    new InventoryStockScrapPendingApprovalPageV1(Company, [item ?? ScrapSource()], null)));
 
         public Task<InventoryPendingApprovalReadResultV1<InventoryStockScrapPendingApprovalDetailV1>> GetAsync(
             InventoryPendingApprovalReadContextV1 context,
@@ -628,7 +662,7 @@ public sealed class WorkApprovalEndpointTests(GoymenErpApiFactory factory)
             CancellationToken cancellationToken) => Task.FromResult(new
                 InventoryPendingApprovalReadResultV1<InventoryStockScrapPendingApprovalDetailV1>(
                     InventoryPendingApprovalReadOutcomeV1.Found,
-                    new InventoryStockScrapPendingApprovalDetailV1(ScrapSource())));
+                    new InventoryStockScrapPendingApprovalDetailV1(item ?? ScrapSource())));
     }
 
     private static InventoryStockCountPendingApprovalItemV1 CountSource() => new(
