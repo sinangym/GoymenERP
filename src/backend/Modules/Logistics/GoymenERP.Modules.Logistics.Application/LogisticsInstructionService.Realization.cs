@@ -212,6 +212,8 @@ public sealed partial class LogisticsInstructionService
     /// <summary>
     /// SAT-D332: a kilogram line's weighed excess below the block percent of the order line may ship; from the approval percent
     /// on, the Sales over-delivery gate (read right after) asks for the approval. Without a readable tolerance nothing passes.
+    /// SAT-D15: limits are inclusive, so exactly the block percent is already blocked and exactly the approval percent already
+    /// needs the approval (SAT-D332's "above 3%" is its worked example, not a different boundary).
     /// </summary>
     private async Task<bool> WeighedExcessShippableAsync(Scope scope, string? permission, StoredLoadingInstruction stored,
         LoadingInstructionLine line, decimal over, decimal cap, CancellationToken cancellationToken)
