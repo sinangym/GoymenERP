@@ -89,6 +89,7 @@ public static class InventoryModuleExtensions
         services.AddScoped<InventoryAverageCostLedgerWriter>();
         services.AddScoped<IInventoryManufacturingPlanAllocationReadPortV1, InventoryManufacturingPlanAllocationReadPort>();
         services.AddScoped<IInventoryLabelDispositionReadPortV1, InventoryLabelDispositionReadPort>();
+        services.AddScoped<IInventoryLabelCodeRegisterReadPortV1, InventoryLabelCodeRegisterReadPort>();
         services.AddScoped<IInventoryFirstReceiptExchangeRateReadPortV1, InventoryFirstReceiptExchangeRateReadPort>();
         services.AddScoped<IInventoryManufacturingCostReadPortV1, InventoryManufacturingCostReadPort>();
         services.AddScoped<IInventoryManufacturingConsumedCostLineageReadPortV1, InventoryManufacturingConsumedCostLineageReadPort>();
