@@ -91,6 +91,21 @@ public sealed class InventoryDefiniteShipmentReversalParticipant : IInventoryDef
         InventoryDefiniteShipmentReversalRequestV1 request, InventoryCommandMetadata metadata,
         CancellationToken cancellationToken = default)
     {
+        try
+        {
+            return await StageCoreAsync(request, metadata, cancellationToken);
+        }
+        catch (Exception victim) when (InventoryStore.IsDeadlockVictim(victim))
+        {
+            // As for the shipment itself: SQL Server has rolled the owner's transaction back, so the same key may retry.
+            throw Refused(409, Codes.ConcurrentChange, new InventoryStoreException(InventoryStoreCodes.ConcurrentChange,
+                "Aynı stokta başka bir işlem sürüyordu; hiçbir şey kaydedilmedi.", victim));
+        }
+    }
+
+    private async Task<InventoryDefiniteShipmentReversalResultV1> StageCoreAsync(
+        InventoryDefiniteShipmentReversalRequestV1 request, InventoryCommandMetadata metadata, CancellationToken cancellationToken)
+    {
         EnsureActive();
         if (Interlocked.Exchange(ref started, 1) != 0)
         {
@@ -303,7 +318,7 @@ public sealed class InventoryDefiniteShipmentReversalParticipant : IInventoryDef
         {
             throw Refused(409, Codes.ConcurrentChange, exception);
         }
-        catch (DbUpdateException exception)
+        catch (DbUpdateException exception) when (!InventoryStore.IsDeadlockVictim(exception))
         {
             throw Refused(503, Codes.Unavailable, exception);
         }

@@ -49,6 +49,31 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
     }
 
     [SqlServerFact]
+    public async Task A_shipment_cancellation_chosen_as_the_deadlock_victim_answers_a_conflict_and_applies_once_on_retry()
+    {
+        await using var run = await Run.StartAsync();
+        var shipment = await SeedShipmentCostReadAsync(run);
+        var labelId = shipment.Request.LabelId;
+        var request = new InventoryDefiniteShipmentReversalRequestV1(CompanyA, shipment.Request.ShipmentId, Guid.NewGuid(),
+            Guid.NewGuid(), At.AddHours(3));
+        var metadata = Metadata(run);
+        Task<int> MovementsAsync() => run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.Movements WHERE Id = @id",
+            ("@id", request.MovementId));
+
+        var refused = await Assert.ThrowsAsync<InventoryDefiniteShipmentReversalException>(() => SqlLockRace.AsVictimAsync(
+            run.Factory.DatabaseConnectionString, CompanyA, labelId, () => ReverseShipmentAsync(run, request, metadata)));
+        Assert.Equal((409, InventoryDefiniteShipmentReversalCodesV1.ConcurrentChange), (refused.Status, refused.Code));
+        Assert.True(SqlLockRace.CarriesVictim(refused));
+        Assert.Equal(90m, await ReversalLabelKgAsync(run, labelId));
+        Assert.Equal(0, await MovementsAsync());
+
+        Assert.False((await ReverseShipmentAsync(run, request, metadata)).IsReplay);
+        Assert.True((await ReverseShipmentAsync(run, request, metadata)).IsReplay);
+        Assert.Equal(100m, await ReversalLabelKgAsync(run, labelId));
+        Assert.Equal(1, await MovementsAsync());
+    }
+
+    [SqlServerFact]
     public async Task A_shipment_whose_label_moved_afterwards_or_of_another_company_is_not_reversed()
     {
         await using var run = await Run.StartAsync();
