@@ -503,7 +503,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Closure regressions: +2 native SQL facts; measured 9e24b41f -> d0fe3eb8; execution and K3 pending.
                 // E sevk/fatura: branch facts added, ordinal-sorted (e30a9bc0 -> a356c545).
                 // AG-081: +3 cancellation race/refusal facts (a356c545… -> 01b3dc2e…)
-                "30e6e4a118e7b0cb8a4b51041531b54e0e0fbe8dd3f149287a66958ac753b2d4",
+                "b0538006ca4a2d5ad3990f0f5d26dc0d3c53c5418b2b85b867bba5c53a4f0241",
 
             // manufacturing
             // MFG close: owner-added closure/tolerance SQL facts extend the exact Manufacturing discovery inventory.

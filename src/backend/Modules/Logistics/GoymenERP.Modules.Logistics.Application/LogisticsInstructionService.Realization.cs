@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Globalization;
 using System.Text.Json;
 using GoymenERP.Modules.Logistics.Application.Contracts;
@@ -83,26 +84,32 @@ public sealed partial class LogisticsInstructionService
                 // STK-S27 (L-1..L-7, FNS-D30, SAT-D310): the Sales risk gate is read on EVERY execution (a new key, or the same
                 // key after a 503), last before the write and never cached. A stop is a terminal 409 recorded under the key, so
                 // its replay (answered above) never reads the gate again; a port failure is a 503 that records nothing.
-                var gate = await ReadShipmentRiskGateAsync(scope, permission, request.ShipmentId, line.Source.OrderId, instructionId,
-                    // A single-shipment credit-limit exception is a credit customer's instrument only.
-                    payment is null || payment.Result == SalesShipmentPaymentResultV1.NotApplicable || payment.RiskExceptionAllowed, token);
+                // Cash covered by collections (S01): a cash customer has no credit limit, so the limit gate is not asked and no
+                // exception is consumed. A cash hold already stopped above; credit terms go through the gate unchanged.
+                var cashCovered = payment is { Result: SalesShipmentPaymentResultV1.Covered or SalesShipmentPaymentResultV1.CoveredWithWeighingDebt };
+                // The facts still name the definite shipment for its outbox event; no exception number, so none is consumed.
+                var gate = cashCovered
+                    ? new LogisticsShipmentRiskGateFactsV1(request.ShipmentId, line.Source.OrderId, instructionId,
+                        "cash_covered_by_collections", null, "not_applicable", null, SalesShipmentPaymentGateContractV1.Version)
+                    : await ReadShipmentRiskGateAsync(scope, permission, request.ShipmentId, line.Source.OrderId, instructionId, token);
                 // WP4 (SAT-D475): the Sales over-delivery gate, read on every execution after the risk gate and last before the write.
                 // In the approval band Sales opens (or answers) the line's over-delivery request and the shipment stops (recorded 409);
                 // a port failure is a 503 that records nothing.
                 await RequireOverDeliveryGateAsync(scope, permission, envelope, line.Source.OrderId, line.Source.LineId, line.UnitId,
                     quantity.Value, request.ShipmentId, instructionId, token);
+                var shipmentAudit = new LogisticsMutationAudit("logistics.loading-instruction.shipment-recorded.v1", "RecordShipment",
+                    cashCovered ? "Definite shipment recorded; peşin, tahsilatla karşılandı" : "Definite shipment recorded");
                 var gateStore = store as ILogisticsShipmentRiskGateStoreV1
                     ?? throw new LogisticsInstructionServiceException(503, LogisticsShipmentRiskGateCodesV1.GateUnavailable);
                 var expected = long.Parse(request.ExpectedVersion, CultureInfo.InvariantCulture);
                 Task<LogisticsStoreResult?> Mutate(CancellationToken ct) => request.PlanExcessUses is null
                     ? gateStore.MutateInstructionWithShipmentRiskGateAsync(envelope, hash, LogisticsCommands.RecordShipmentV1, instructionId,
                         (instruction, _) => instruction.MarkShipped(expected, request.ShipmentId, lineId, quantity, request.OccurredAtUtc, shippedKg, request.PieceCount),
-                        new LogisticsMutationAudit("logistics.loading-instruction.shipment-recorded.v1", "RecordShipment", "Definite shipment recorded"),
-                        gate, ct)
+                        shipmentAudit, gate, ct)
                     : store is ILogisticsPlanExcessMutationStoreV1 excessStore
                         ? excessStore.MutateWithPlanExcessAsync(envelope, hash, LogisticsCommands.RecordShipmentV1, instructionId,
                             (instruction, _) => instruction.MarkShipped(expected, request.ShipmentId, lineId, quantity, request.OccurredAtUtc, shippedKg, request.PieceCount),
-                            new("logistics.loading-instruction.shipment-recorded.v1", "RecordShipment", "Definite shipment recorded with approved plan exception"),
+                            shipmentAudit with { Reason = shipmentAudit.Reason + " (approved plan exception)" },
                             null, gate, new Dictionary<Guid, IReadOnlyList<LogisticsPlanExcessUseV1>?> { [lineId] = request.PlanExcessUses }, ct)
                         : throw new LogisticsInstructionServiceException(503, LogisticsPlanExcessV1.Unavailable);
                 var result = await GuardedAsync(scope, permission, () => Mutate(token), token)
@@ -141,7 +148,18 @@ public sealed partial class LogisticsInstructionService
             [.. instruction.Lines.Select(candidate => PaymentLine(instruction, candidate))]);
         var metadata = new SalesShipmentPaymentMetadataV1(envelope.ActorId, envelope.PermissionCode, [.. envelope.RoleCodes],
             envelope.CorrelationId, envelope.CausationId, envelope.IdempotencyKey, envelope.SourceChannel);
-        var read = await GuardedAsync(scope, permission, () => stock.StagePaymentGateAsync(stage, metadata, cancellationToken), cancellationToken);
+        SalesShipmentPaymentGateReadV1? read;
+        try
+        {
+            read = await GuardedAsync(scope, permission, () => stock.StagePaymentGateAsync(stage, metadata, cancellationToken), cancellationToken);
+        }
+        // An unreadable gate stops the shipment; it never falls back to the credit-limit gate. Database failures keep their
+        // own path (a deadlock victim is the runner's 409).
+        catch (Exception exception) when (exception is not (OperationCanceledException or LogisticsInstructionServiceException or DbException)
+            && exception.InnerException is not (DbException or { InnerException: DbException }))
+        {
+            throw new LogisticsInstructionServiceException(503, SalesShipmentPaymentProblemCodesV1.SourceUnavailable, innerException: exception);
+        }
         if (read is null)
         {
             return null;
@@ -358,7 +376,7 @@ public sealed partial class LogisticsInstructionService
     /// nothing (L-7, fail-closed, no automatic retry). A stop is a 409 the caller records as terminal.
     /// </summary>
     private async Task<LogisticsShipmentRiskGateFactsV1> ReadShipmentRiskGateAsync(Scope scope, string? permission,
-        Guid shipmentId, Guid salesOrderId, Guid instructionId, bool exceptionAllowed, CancellationToken cancellationToken)
+        Guid shipmentId, Guid salesOrderId, Guid instructionId, CancellationToken cancellationToken)
     {
         var port = shipmentRiskGate
             ?? throw new LogisticsInstructionServiceException(503, LogisticsShipmentRiskGateCodesV1.GateUnavailable);
@@ -373,7 +391,7 @@ public sealed partial class LogisticsInstructionService
             throw new LogisticsInstructionServiceException(503, LogisticsShipmentRiskGateCodesV1.GateUnavailable);
         }
 
-        var decision = LogisticsShipmentRiskGate.Evaluate(read, shipmentId, salesOrderId, instructionId, exceptionAllowed)
+        var decision = LogisticsShipmentRiskGate.Evaluate(read, shipmentId, salesOrderId, instructionId)
             ?? throw new LogisticsInstructionServiceException(503, LogisticsProblemCodesV1.ReferenceProviderInvalid);
         if (decision.Facts is { } facts) return facts;
         throw new LogisticsInstructionServiceException(409, decision.RefusalCode ?? LogisticsShipmentRiskGateCodesV1.RiskUnavailable,
