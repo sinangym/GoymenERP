@@ -24,6 +24,8 @@ public sealed partial class OrganizationDbContext(
 
     public DbSet<Location> Locations => Set<Location>();
 
+    public DbSet<LocationExternalKindChange> LocationExternalKindChanges => Set<LocationExternalKindChange>();
+
     public DbSet<WorkCenter> WorkCenters => Set<WorkCenter>();
 
     public DbSet<WorkCenterCalendar> WorkCenterCalendars => Set<WorkCenterCalendar>();
@@ -90,6 +92,7 @@ public sealed partial class OrganizationDbContext(
         ConfigureCompanyOpening(modelBuilder);
         ConfigureSite(modelBuilder);
         ConfigureLocation(modelBuilder);
+        ConfigureLocationExternalKindChange(modelBuilder);
         ConfigureWorkCenter(modelBuilder);
         ConfigureWorkCenterCalendar(modelBuilder);
         ConfigureCompanyTaxIdChangeRequest(modelBuilder);
@@ -263,10 +266,35 @@ public sealed partial class OrganizationDbContext(
             table.HasCheckConstraint(
                 "CK_Locations_OperatorParty_NotEmpty",
                 "[OperatorPartyId] IS NULL OR [OperatorPartyId] <> '00000000-0000-0000-0000-000000000000'");
+            table.HasCheckConstraint(
+                "CK_Locations_ExternalKind",
+                "[ExternalKind] IS NULL OR ([IsExternal] = 1 AND [ExternalKind] IN ('Subcontractor', 'Storage'))");
         });
+        entity.Property(x => x.ExternalKind).HasConversion<string>().HasMaxLength(16);
         entity.HasOne<Site>()
             .WithMany()
             .HasForeignKey(x => new { x.CompanyId, x.SiteId })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+        entity.HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);
+    }
+
+    private void ConfigureLocationExternalKindChange(ModelBuilder modelBuilder)
+    {
+        var entity = modelBuilder.Entity<LocationExternalKindChange>();
+        entity.ToTable("LocationExternalKindChanges", "organization", table => table.HasCheckConstraint(
+            "CK_LocationExternalKindChanges_Change",
+            "[LocationVersion] > 0 AND [Kind] IN ('Subcontractor', 'Storage') "
+            + "AND ([PreviousKind] IS NULL OR ([PreviousKind] IN ('Subcontractor', 'Storage') AND [PreviousKind] <> [Kind])) "
+            + "AND LEN(LTRIM(RTRIM([ChangedBy]))) > 0 AND LEN(LTRIM(RTRIM([Reason]))) > 0"));
+        entity.HasKey(x => new { x.CompanyId, x.LocationId, x.LocationVersion });
+        entity.Property(x => x.PreviousKind).HasConversion<string>().HasMaxLength(16);
+        entity.Property(x => x.Kind).HasConversion<string>().HasMaxLength(16);
+        entity.Property(x => x.ChangedBy).HasMaxLength(200);
+        entity.Property(x => x.Reason).HasMaxLength(1000);
+        entity.HasOne<Location>()
+            .WithMany()
+            .HasForeignKey(x => new { x.CompanyId, x.LocationId })
             .HasPrincipalKey(x => new { x.CompanyId, x.Id })
             .OnDelete(DeleteBehavior.Restrict);
         entity.HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);

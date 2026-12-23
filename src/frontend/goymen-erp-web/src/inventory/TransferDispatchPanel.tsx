@@ -8,7 +8,7 @@ import { classifyOutcome } from '../shell/uiState'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
 import type { TransferDetail } from './transferContract'
-import { beginTransferDispatchAttempt, fetchTransferOutgoing, needsSubcontractOrder, finishTransferDispatchAttempt, leaveTransferDispatchAttempt,
+import { beginTransferDispatchAttempt, fetchTransferOutgoing, needsSubcontractOrder, subcontractOrderPayload, finishTransferDispatchAttempt, leaveTransferDispatchAttempt,
   sendTransferDispatch, subscribeTransferDispatchAttempt, transferDispatchAttempt, transferDispatchBinding, transferDispatchFrozen,
   transferDispatchUtc, validDispatchTransfer, TRANSFER_DISPATCH_CAPABILITIES as CAP, type TransferDispatchCommand,
   type TransferDispatchSnapshot } from './transferDispatchApi'
@@ -75,7 +75,7 @@ function Workspace({ transfer, onChanged, shell, namespace }: Props & { readonly
     if (needsSubcontractOrder(transfer) && order === '') { setError(T.refusedByCode.inventory_transfer_subcontract_order_required); return }
     start({ kind: 'dispatch', document, payload: { expectedTransferVersion: transfer.version, dispatchedAtUtc: at,
       outgoingDocumentId: document.documentId, expectedOutgoingDocumentVersion: String(document.version),
-      ...(needsSubcontractOrder(transfer) ? { subcontractOrderId: order } : {}) } })
+      ...subcontractOrderPayload(transfer, order) } })
   }
   function cancel(event: FormEvent) {
     event.preventDefault(); if (document === null || !ready || document.status === 'Cancelled') return

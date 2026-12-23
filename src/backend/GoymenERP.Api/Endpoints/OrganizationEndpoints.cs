@@ -405,6 +405,80 @@ public static partial class OrganizationEndpoints
             .ProducesErpServiceUnavailable(OrganizationProblemCodesV1.LocationOperatorDependencyUnavailable)
             .ProducesErpAuthenticatedProblems();
 
+        group.MapPut("/locations/{id:guid}/external-kind", async (
+                Guid id,
+                SetLocationExternalKind command,
+                IOrganizationMasterDataService service,
+                ICurrentUser currentUser,
+                ICompanyContext companyContext,
+                ICorrelationContext correlationContext,
+                HttpContext httpContext,
+                CancellationToken cancellationToken) =>
+        {
+            if (!OrganizationMasterDataRules.IsExternalWarehouseKind(command.Kind)
+                || command.ExpectedVersion <= 0
+                || !OrganizationMasterDataRules.IsValidReason(command.Reason))
+            {
+                return InvalidMasterData("Depo türü (fasoncu ya da diğer dış depo), beklenen sürüm ve 1-1000 karakterlik gerekçe zorunludur.");
+            }
+
+            if (!TryReadCommandMetadata(httpContext, currentUser, companyContext, correlationContext, out var metadata))
+            {
+                return Results.Problem(
+                    title: "Command bilgisi eksik.",
+                    detail: "İşlem için geçerli Idempotency-Key ve correlation bilgisi gerekir.",
+                    statusCode: StatusCodes.Status400BadRequest);
+            }
+
+            var execution = await service.SetLocationExternalKindAsync(id, command, metadata, cancellationToken);
+            if (execution.IsReplay)
+            {
+                httpContext.Response.Headers["Idempotency-Replayed"] = "true";
+                httpContext.Response.Headers["Idempotency-Original-Correlation-Id"] = execution.OriginalCorrelationId;
+            }
+
+            return execution.Response.Result == CommandResult.ExternalKindNotApplicable
+                ? Results.Problem(
+                    title: execution.Response.Title,
+                    detail: execution.Response.Detail,
+                    statusCode: execution.Response.StatusCode,
+                    extensions: new Dictionary<string, object?>
+                    {
+                        ["code"] = OrganizationProblemCodesV1.LocationExternalKindNotApplicable,
+                    })
+                : ToHttpResult(execution.Response);
+        }).RequireCompanyContext()
+            .RequireAuthorization(OrganizationPermissionManifestV1.LocationsWrite)
+            .WithIdempotencyContract(
+                StatusCodes.Status204NoContent,
+                StatusCodes.Status404NotFound,
+                StatusCodes.Status409Conflict,
+                StatusCodes.Status422UnprocessableEntity)
+            .WithName("SetOrganizationLocationExternalKindV1")
+            .Accepts<SetLocationExternalKind>("application/json")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesErpBadRequest()
+            .AllowsCodeLessErpBadRequestBody()
+            .ProducesErpUnsupportedMediaType()
+            .ProducesErpCodeLessNotFound()
+            .ProducesErpCodeLessConflict()
+            .ProducesErpUnprocessableEntity(OrganizationProblemCodesV1.LocationExternalKindNotApplicable)
+            .ProducesErpAuthenticatedProblems();
+
+        group.MapGet("/locations/{id:guid}/external-kind-changes", async (
+                Guid id,
+                IOrganizationMasterDataService service,
+                CancellationToken cancellationToken) =>
+            await service.ReadLocationExternalKindChangesAsync(id, cancellationToken) is { } changes
+                ? Results.Ok(changes)
+                : NotFound())
+            .RequireCompanyContext()
+            .RequireAuthorization(ErpPermissions.OrganizationLocationsRead)
+            .WithName("ListOrganizationLocationExternalKindChangesV1")
+            .Produces<IReadOnlyList<LocationExternalKindChangeView>>(StatusCodes.Status200OK)
+            .ProducesErpCodeLessNotFound()
+            .ProducesErpAuthenticatedProblems();
+
         group.MapPost("/work-centers", async (
                 CreateWorkCenter command,
                 IOrganizationMasterDataService service,

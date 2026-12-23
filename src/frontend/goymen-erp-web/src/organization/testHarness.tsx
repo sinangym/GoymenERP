@@ -194,13 +194,14 @@ export function location(
   siteId: string,
   code: string,
   name: string,
-  overrides: { isExternal?: boolean; isActive?: boolean; version?: number } = {},
+  overrides: { isExternal?: boolean; isActive?: boolean; version?: number; externalKind?: string } = {},
 ) {
   return {
     id,
     siteId,
     code,
     name,
+    ...(overrides.externalKind === undefined ? {} : { externalKind: overrides.externalKind }),
     isExternal: overrides.isExternal ?? false,
     isActive: overrides.isActive ?? true,
     version: overrides.version ?? 1,

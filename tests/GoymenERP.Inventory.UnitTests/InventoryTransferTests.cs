@@ -878,8 +878,19 @@ public sealed partial class InventoryTransferTests
         }
     }
 
-    private sealed class TestDestination : IInventoryTransferDestinationPortV1
+    private sealed class TestDestination : IInventoryTransferDestinationPortV1, IInventoryTransferDestinationPurposePortV1
     {
+        public InventoryTransferDestinationPurposeV1? Purpose { get; set; } = InventoryTransferDestinationPurposeV1.Subcontractor;
+        public bool PurposeFails { get; set; }
+        public List<(Guid CompanyId, Guid LocationId)> PurposeReads { get; } = [];
+
+        public Task<InventoryTransferDestinationPurposeV1?> ReadPurposeAsync(Guid companyId, Guid locationId,
+            CancellationToken cancellationToken = default)
+        {
+            PurposeReads.Add((companyId, locationId));
+            return PurposeFails ? throw new InvalidOperationException("SENTETIK") : Task.FromResult(Purpose);
+        }
+
         public InventoryTransferDestinationStatusV1 Status { get; set; } = InventoryTransferDestinationStatusV1.Active;
         public int Calls { get; private set; }
         public Action? During { get; set; }
@@ -925,14 +936,16 @@ public sealed partial class InventoryTransferTests
             Func<CancellationToken, Task> freshAuthorityFence, CancellationToken cancellationToken = default) =>
             Replay("dispatch", freshAuthorityFence, cancellationToken);
 
+        public List<InventoryTransferOutsideDispatchV1?> Outside { get; } = [];
         public List<InventoryTransferSourceScaleSetting> DispatchSettings { get; } = [];
 
         public Task<InventoryTransferResultV1> DispatchAsync(Guid transferId, DispatchInventoryTransferV1 request,
             InventoryTransferOutgoingDocumentOwnerSnapshotV1 effectiveOutgoingDocument,
             InventoryTransferSourceScaleSetting sourceScaleSettingAtDispatch,
             InventoryCommandMetadata metadata, Func<CancellationToken, Task> freshAuthorityFence,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default, InventoryTransferOutsideDispatchV1? outside = null)
         {
+            Outside.Add(outside);
             DispatchBindings.Add(effectiveOutgoingDocument);
             DispatchSettings.Add(sourceScaleSettingAtDispatch);
             return Answer("dispatch", metadata, freshAuthorityFence, cancellationToken);
@@ -1042,8 +1055,17 @@ public sealed partial class InventoryTransferTests
         }
     }
 
-    private sealed class TestReader : IInventoryTransferReaderV1
+    private sealed class TestReader : IInventoryTransferReaderV1, IInventoryTransferOwnGoodsReadPortV1
     {
+        public bool OwnGoods { get; set; } = true;
+        public List<Guid> OwnGoodsReads { get; } = [];
+
+        public Task<bool> HoldOnlyOwnGoodsAsync(IReadOnlyCollection<Guid> labelIds, CancellationToken cancellationToken = default)
+        {
+            OwnGoodsReads.AddRange(labelIds);
+            return Task.FromResult(OwnGoods);
+        }
+
         public InventoryTransferViewV1? Result { get; set; }
         public InventoryTransferListV1 ListResult { get; set; } = new(Company, [], false);
         public int Calls { get; private set; }

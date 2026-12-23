@@ -27,6 +27,30 @@ public sealed class Location : TenantEntity
 
     public Guid? OperatorPartyId { get; private set; }
 
+    /// <summary>Null on an internal location, and on an external one whose kind nobody chose yet.</summary>
+    public ExternalWarehouseKind? ExternalKind { get; private set; }
+
+    public bool ChooseExternalKind(ExternalWarehouseKind kind)
+    {
+        if (!IsExternal)
+        {
+            throw new InvalidOperationException("Yalnız dış deponun türü seçilir.");
+        }
+
+        if (!Enum.IsDefined(kind))
+        {
+            throw new ArgumentOutOfRangeException(nameof(kind));
+        }
+
+        if (ExternalKind == kind)
+        {
+            return false;
+        }
+
+        ExternalKind = kind;
+        return true;
+    }
+
     public bool AssignOperator(Guid operatorPartyId)
     {
         if (!IsExternal)

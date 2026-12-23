@@ -902,6 +902,7 @@ internal sealed partial class OrganizationMasterDataService(
             location.Name,
             location.IsExternal,
             location.OperatorPartyId,
+            ExternalKind = location.ExternalKind?.ToString(),
             location.IsActive,
             Version = version,
         });

@@ -185,11 +185,15 @@ export function subscribeTransferDispatchAttempt(binding: string | null, callbac
 }
 function publish(binding: string, value: TransferDispatchAttempt) { attempts.set(binding, value); listeners.get(binding)?.forEach((callback) => callback()) }
 export const transferDispatchFrozen = (value: TransferDispatchAttempt) => value.phase === 'sending' || value.phase === 'unknown' || value.phase === 'failed' && value.unresolved
-/** URT-D17: goods for an outside party leave only on its approved, open subcontract order. The server checks again. */
+/** K04-2: the user says that the goods go to an external warehouse which only stores them; no order is sent then. */
+export const STORAGE_DESTINATION = 'storage'
+export const subcontractOrderPayload = (transfer: { readonly destinationCustodianKind: string }, chosen: string) =>
+  needsSubcontractOrder(transfer) && chosen !== STORAGE_DESTINATION ? { subcontractOrderId: chosen } : {}
+/** URT-D17: a subcontractor's goods leave only on its approved, open order. The server reads the warehouse card and decides. */
 export const needsSubcontractOrder = (transfer: { readonly destinationCustodianKind: string }) => transfer.destinationCustodianKind === 'Counterparty'
-/** An outside party's goods name their order; a transfer between own warehouses names none. */
+/** A transfer between own warehouses names no order; one to an outside party may leave it out only for a storage warehouse. */
 export const validSubcontractOrder = (transfer: { readonly destinationCustodianKind: string }, orderId: unknown) =>
-  needsSubcontractOrder(transfer) ? isTransferGuid(orderId) : orderId === undefined
+  orderId === undefined || needsSubcontractOrder(transfer) && isTransferGuid(orderId)
 function validDispatchCommand(transfer: TransferDetail, command: TransferDispatchCommand): boolean {
   if (!validDispatchTransfer(transfer)) return false
   const planned = transfer.status === 'Planned' && transfer.dispatchedAtUtc === null && transfer.lines.every((line) => line.status === 'Planned')

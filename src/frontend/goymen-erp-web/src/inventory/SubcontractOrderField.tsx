@@ -6,6 +6,7 @@ import { hasCapability, type ShellState } from '../shell/shellState'
 import { classifyOutcome } from '../shell/uiState'
 import { useAuthBoundary } from '../shell/useAuthBoundary'
 import { Field } from '../ui/Field'
+import { STORAGE_DESTINATION } from './transferDispatchApi'
 import { TRANSFER_DISPATCH_TEXT as T } from './transferDispatchText'
 
 const usable = (order: ServiceOrder, partyId: string) => order.kind === 'OwnMaterialSubcontract' && order.status === 'Approved' && order.isOpen
@@ -30,17 +31,18 @@ export function SubcontractOrderField({ shell, companyId, partyId, labels, value
       if (result.type === 'http') boundary.report(result.status, security)
       return result
     } })
-  if (!canList) return <p role="alert">{T.subcontractNoRead}</p>
+  const choice = (orders: readonly ServiceOrder[]) => <Field label={T.subcontractOrder}>{(control) => <select {...control} value={value} onChange={(event) => onChange(event.currentTarget.value)}>
+    <option value="">{T.subcontractChoose}</option>
+    {orders.map((order) => <option key={order.orderId} value={order.orderId}>{order.documentNumber} · {order.businessDate}</option>)}
+    <option value={STORAGE_DESTINATION}>{T.subcontractStorage}</option>
+  </select>}</Field>
+  if (!canList) return <><p role="alert">{T.subcontractNoRead}</p>{choice([])}</>
   if (query.isFetching) return <StateBlock subject={T.subcontractSubject} state={{ kind: 'initial-loading' }} />
   if (query.data?.type !== 'ok-single') return <StateBlock subject={T.subcontractSubject} state={classifyOutcome(query.data ?? { type: 'malformed' })}
     onRetry={() => void query.refetch()} />
   const orders = query.data.data.filter((order) => usable(order, partyId))
-  if (orders.length === 0) return <p role="alert">{T.subcontractNone}</p>
   const chosen = orders.find((order) => order.orderId === value)
-  return <><Field label={T.subcontractOrder}>{(control) => <select {...control} value={value} onChange={(event) => onChange(event.currentTarget.value)}>
-    <option value="">{T.subcontractChoose}</option>
-    {orders.map((order) => <option key={order.orderId} value={order.orderId}>{order.documentNumber} · {order.businessDate}</option>)}
-  </select>}</Field>
+  return <>{orders.length === 0 ? <p role="alert">{T.subcontractNone}</p> : null}{choice(orders)}
     {chosen === undefined ? null : over(chosen, labels).map((item) => <p key={item.labelId} role="status">{T.subcontractOver(item.labelId, item.ordered, item.kilograms)}</p>)}
     {chosen !== undefined && labels.some((label) => label.kilograms === null) ? <p role="status">{T.subcontractNotCompared}</p> : null}
   </>

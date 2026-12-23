@@ -293,6 +293,25 @@ export const WORK_CENTER_KIND_OPTIONS: readonly string[] = [
  * The master edit (create and edit sites, locations and work centres). Every message is chosen from a status code
  * or a decoded object; none claims a resulting state — after a save the card is re-read and says what the record is.
  */
+/** K04-2: what an external warehouse is for. */
+export const EXTERNAL_KIND_TEXT = {
+  kind: 'Dış depo türü',
+  choose: 'Dış depo türünü seç',
+  subcontractor: 'Fasoncu',
+  storage: 'Diğer dış depo',
+  undecided: 'Seçilmedi',
+  undecidedNote: 'Bu dış deponun türü seçilmedi. Tür seçilene kadar buraya mal çıkışı yapılamaz.',
+  help: 'Fasoncuya mal yalnız onaylı ve açık fason siparişiyle çıkar. Diğer dış depoya yalnız kendi malınız, depolamak için çıkar.',
+  options: [{ value: 'Subcontractor', label: 'Fasoncu' }, { value: 'Storage', label: 'Diğer dış depo' }],
+  history: 'Dış depo türü değişiklikleri',
+  historyCaption: 'En yeni değişiklik üstte',
+  noChange: 'Henüz tür seçilmedi.',
+  columns: ['Ne zaman', 'Eski tür', 'Yeni tür', 'Kim', 'Gerekçe'],
+} as const
+
+export const externalKindLabel = (kind: 'Subcontractor' | 'Storage' | undefined) =>
+  kind === undefined ? EXTERNAL_KIND_TEXT.undecided : kind === 'Subcontractor' ? EXTERNAL_KIND_TEXT.subcontractor : EXTERNAL_KIND_TEXT.storage
+
 export const MASTER_TEXT = {
   code: 'Kod',
   name: 'Ad',

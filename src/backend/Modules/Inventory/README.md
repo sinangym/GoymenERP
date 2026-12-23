@@ -569,10 +569,11 @@ on its order: the dispatch names `subcontractOrderId`, and the service reads tha
 (`IInventorySubcontractOrderReadPortV1`, host adapter over `IPurchaseSubcontractOrderReadPortV1`) right before the stock is
 written. The order must be approved and open, with the same party, and name every label of the transfer. Codes:
 `inventory_transfer_subcontract_order_required`, `…_not_found`, `…_mismatch` (422) and `…_not_open` (409); none is recorded, the
-same key may be tried again. An unreadable order is 503 and nothing leaves. Every outside location counts, a supplier's depot
-too, because Organization does not say what an outside location is for (**ASSUMPTION-URT-D17-1**). **This is temporary:** until
-the user decides, goods for an outside depot that is no subcontractor do not leave at all; the one condition to open is the
-custodian check in `InventoryTransferCommandService.SubcontractOrder.cs`. A dispatch to an own warehouse
+same key may be tried again. An unreadable order is 503 and nothing leaves. What
+an outside warehouse is for is on its Organization card (K04-2, read again at every dispatch): **subcontractor** needs the order
+above; **storage** takes only the company's own goods, as an ordinary transfer without an order (`…_storage_own_goods_only` 422,
+an order on it is `…_mismatch`); a card without a kind keeps the goods (`inventory_transfer_destination_kind_undecided`, 409) and
+is never read as storage. The store checks both again on the stock that leaves. A dispatch to an own warehouse
 refuses an order. Not decided: sending more kilograms than the order names; the dispatch screen only warns. The order can still be cancelled between the read
 and the save. Migration `AddTransferSubcontractOrder` stores the order on the dispatch; `Down` refuses with 52681 while one
 is stored.

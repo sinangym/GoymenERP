@@ -60,10 +60,12 @@ import {
   REASON_TOO_LONG,
   REPLAYED_DETAIL,
   REPLAYED_TITLE,
+  EXTERNAL_KIND_TEXT,
   actionHeading,
   activeStateLabel,
   confirmActionLabel,
   conflictVersionsText,
+  externalKindLabel,
   externalLabel,
   failureText,
   retryRefusedText,
@@ -75,6 +77,7 @@ import { useShellDispatch, useShellState } from '../shell/shellContext'
 import { contextKey, contextKeyString, hasCapability } from '../shell/shellState'
 import { useAuthBoundary } from '../shell/useAuthBoundary'
 import { StateBlock } from '../shell/StateBlock'
+import { LocationExternalKindSection } from './LocationExternalKindSection'
 import { MasterFormLauncher, MasterRecordForm } from './MasterRecordForm'
 import { MASTER_TEXT, savedNotice } from './organizationText'
 import { refreshOrganizationReads } from './refreshOrganizationReads'
@@ -236,6 +239,15 @@ function LocationDetail({ namespace }: { readonly namespace: string | null }) {
           onRefresh={refreshAll}
         />
       ) : null}
+      {state.data.isExternal ? (
+        <LocationExternalKindSection
+          location={state.data}
+          companyId={activeCompanyId ?? ''}
+          namespace={namespace ?? 'no-context'}
+          canEdit={canEdit}
+          onRefresh={refreshAll}
+        />
+      ) : null}
       {canChangeStatus ? (
         <ActiveStateSection
           location={state.data}
@@ -306,6 +318,12 @@ function LocationCard({ location }: { readonly location: LocationSummary }) {
         <dt>Tür</dt>
         <dd>{externalLabel(location.isExternal)}</dd>
       </div>
+      {location.isExternal ? (
+        <div className={styles.field}>
+          <dt>{EXTERNAL_KIND_TEXT.kind}</dt>
+          <dd>{externalKindLabel(location.externalKind)}</dd>
+        </div>
+      ) : null}
       <div className={styles.field}>
         <dt>Durum</dt>
         <dd>

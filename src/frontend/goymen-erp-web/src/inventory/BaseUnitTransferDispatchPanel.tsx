@@ -11,7 +11,7 @@ import { useScopedCommandAttempt } from '../settings/useCommandAttempt'
 import { INVENTORY_TRANSFER_CANCEL_CAPABILITY } from './capabilities'
 import type { BaseTransfer } from './transferBaseV2Contract'
 import { baseOutgoingOwner, isBaseTransferAction, sendBaseTransferAction, type BaseTransferAction, type BaseTransferActionResult } from './transferBaseV2ActionApi'
-import { fetchTransferOutgoingForOwner, needsSubcontractOrder, transferDispatchUtc, TRANSFER_DISPATCH_CAPABILITIES as CAP } from './transferDispatchApi'
+import { fetchTransferOutgoingForOwner, needsSubcontractOrder, subcontractOrderPayload, transferDispatchUtc, TRANSFER_DISPATCH_CAPABILITIES as CAP } from './transferDispatchApi'
 import { TRANSFER_DISPATCH_TEXT as D } from './transferDispatchText'
 import { SubcontractOrderField } from './SubcontractOrderField'
 import { BASE_TRANSFER_TEXT as T } from './transferBaseV2Text'
@@ -50,11 +50,11 @@ export function BaseUnitTransferDispatchPanel({ transfer, namespace, onChanged }
   function submit(event: FormEvent, kind: 'dispatch' | 'cancel-dispatch') {
     event.preventDefault()
     const date = at === '' ? null : new Date(at), utc = date !== null && Number.isFinite(date.getTime()) ? date.toISOString() : null
-    if (!ready || !transferDispatchUtc(utc) || !shell.activeContext) { setError(true); return }
+    if (!ready || !transferDispatchUtc(utc) || kind === 'dispatch' && needsSubcontractOrder(transfer) && order === '' || !shell.activeContext) { setError(true); return }
     const proof = { transfer, actorId: shell.activeContext.userId }
     if (kind === 'dispatch' && document !== null && view?.association === 1) start({ ...proof, kind, document, payload: {
       expectedTransferVersion: transfer.version, dispatchedAtUtc: utc, outgoingDocumentId: document.documentId, expectedOutgoingDocumentVersion: String(document.version),
-      ...(needsSubcontractOrder(transfer) ? { subcontractOrderId: order } : {}),
+      ...subcontractOrderPayload(transfer, order),
     } })
     else if (kind === 'cancel-dispatch') start({ ...proof, kind, payload: { expectedTransferVersion: transfer.version, cancelledAtUtc: utc, reason: reason.trim() } })
     else setError(true)

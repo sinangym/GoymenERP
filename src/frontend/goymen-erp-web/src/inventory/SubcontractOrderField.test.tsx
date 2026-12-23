@@ -61,7 +61,7 @@ async function send(chosen: string | null) {
 
 it.each(panels)('offers only the open approved orders of this party and sends the chosen one (%s)', async (_name, panel) => {
   mount(panel); const select = await screen.findByLabelText(T.subcontractOrder)
-  expect([...select.querySelectorAll('option')].map((option) => option.value)).toEqual(['', ORDER])
+  expect([...select.querySelectorAll('option')].map((option) => option.value)).toEqual(['', ORDER, 'storage'])
   await send(ORDER)
   await waitFor(() => expect(posts).toHaveLength(1))
   expect(JSON.parse(posts[0]!)).toEqual(expect.objectContaining({ subcontractOrderId: ORDER }))
@@ -70,6 +70,12 @@ it.each(panels)('offers only the open approved orders of this party and sends th
 it.each(panels)('sends nothing while no order is chosen (%s)', async (_name, panel) => {
   mount(panel); await screen.findByLabelText(T.subcontractOrder); await send(null)
   expect((await screen.findAllByRole('alert')).length).toBeGreaterThan(0); expect(posts).toHaveLength(0)
+})
+it.each(panels)('sends no order when the goods only go into storage (%s)', async (_name, panel) => {
+  orders = () => json([]); reply = () => json({ code: 'inventory_transfer_destination_kind_undecided' }, 409)
+  mount(panel); await screen.findByLabelText(T.subcontractOrder); await send('storage')
+  await waitFor(() => expect(posts).toHaveLength(1)); expect(JSON.parse(posts[0]!)).not.toHaveProperty('subcontractOrderId')
+  expect(await screen.findByText(T.refusedByCode.inventory_transfer_destination_kind_undecided!)).toBeTruthy()
 })
 it.each(['required', 'not_found', 'mismatch'])('says why the server kept the goods (%s)', async (reason) => {
   const code = `inventory_transfer_subcontract_order_${reason}`; reply = () => json({ code }, 422)

@@ -160,6 +160,90 @@ public sealed class OrganizationLocationOperatorApiSqlServerRelationalAcceptance
         }
     }
 
+    /// <summary>K04-2 over HTTP on real SQL: an old card is undecided, a choice is kept with its history and cannot be rolled back. SENTETIK.</summary>
+    [SqlServerFact]
+    public async Task An_external_warehouse_kind_is_chosen_read_back_and_protected_over_http()
+    {
+        var baseConnectionString = Environment.GetEnvironmentVariable(
+            SqlServerRelationalAcceptanceTests.ConnectionStringEnvironmentVariable)!;
+        var databaseName = $"GoymenERP_Organization_ExternalKindApi_{Guid.NewGuid():N}";
+        await using var factory = new SqlServerRelationalApiFactory(baseConnectionString, applyTestCompanyBTopologyTemplates: false,
+            databaseName: databaseName);
+        try
+        {
+            using (var health = await factory.CreateClient().GetAsync("/health/live")) health.EnsureSuccessStatusCode();
+            await GrantAsync(factory, TestUsers.NoAssignment, TestCompanyIds.CompanyA, [ErpPermissions.OrganizationLocationsRead,
+                OrganizationPermissionManifestV1.SitesWrite, OrganizationPermissionManifestV1.LocationsWrite]);
+            using var editor = CreateClient(factory, TestUsers.NoAssignment, TestCompanyIds.CompanyA);
+            var site = await CreateAsync<OrganizationCreatedRecord>(editor, HttpMethod.Post, $"{Root}/sites",
+                new CreateSite("SYN-KIND", "Sentetik dış depo", "ExternalWarehouse", "Tür kabulü"));
+            var location = await CreateAsync<OrganizationCreatedRecord>(editor, HttpMethod.Post, $"{Root}/locations",
+                new CreateLocation(site.Id, "SYN-KIND-A", "Sentetik dış alan", "Tür kabulü"));
+            var path = $"{Root}/locations/{location.Id}/external-kind";
+            var down = Assert.IsType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>(
+                new GoymenERP.Modules.Organization.Infrastructure.Persistence.Migrations.AddLocationExternalKind().DownOperations[0]).Sql;
+            await ExecuteAsync(factory.DatabaseConnectionString, down);
+            using (var raw = JsonDocument.Parse(await editor.GetStringAsync($"{Root}/locations/{location.Id}")))
+                Assert.False(raw.RootElement.TryGetProperty("externalKind", out _));
+            Assert.Empty((await ReadChangesAsync())!);
+
+            foreach (var body in new object[] { new { kind = "Depot", expectedVersion = 1, reason = "x" }, new { kind = "Storage", expectedVersion = 1, reason = "" },
+                new { kind = "Storage", expectedVersion = 0, reason = "x" } })
+            {
+                using var bad = await SendAsync(editor, HttpMethod.Put, path, body, Guid.NewGuid().ToString("N"));
+                Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
+            }
+
+            var key = Guid.NewGuid().ToString("N");
+            var command = new SetLocationExternalKind("Storage", 1, "Yalnız depolama");
+            using (var saved = await SendAsync(editor, HttpMethod.Put, path, command, key))
+                Assert.Equal((HttpStatusCode.NoContent, false), (saved.StatusCode, saved.Headers.Contains("Idempotency-Replayed")));
+            using (var replay = await SendAsync(editor, HttpMethod.Put, path, command, key))
+                Assert.Equal((HttpStatusCode.NoContent, true), (replay.StatusCode, replay.Headers.Contains("Idempotency-Replayed")));
+            using (var stale = await SendAsync(editor, HttpMethod.Put, path, command with { Kind = "Subcontractor" }, Guid.NewGuid().ToString("N")))
+                Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+
+            var internalLocation = (await editor.GetFromJsonAsync<PageResult<LocationSummary>>($"{Root}/locations?pageSize=100", Json))!
+                .Items.First(row => !row.IsExternal);
+            using (var refused = await SendAsync(editor, HttpMethod.Put, $"{Root}/locations/{internalLocation.Id}/external-kind",
+                command with { ExpectedVersion = internalLocation.Version }, Guid.NewGuid().ToString("N")))
+            {
+                using var problem = JsonDocument.Parse(await refused.Content.ReadAsStringAsync());
+                Assert.Equal((HttpStatusCode.UnprocessableEntity, OrganizationProblemCodesV1.LocationExternalKindNotApplicable),
+                    (refused.StatusCode, problem.RootElement.GetProperty("code").GetString()));
+            }
+
+            using (var noGrant = CreateClient(factory, TestUsers.Unprovisioned, TestCompanyIds.CompanyA))
+            using (var forbidden = await SendAsync(noGrant, HttpMethod.Put, path, command with { ExpectedVersion = 2 }, Guid.NewGuid().ToString("N")))
+                Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+
+            Assert.Equal(("Storage", 2L), await editor.GetFromJsonAsync<LocationSummary>($"{Root}/locations/{location.Id}", Json) is { } card
+                ? (card.ExternalKind!, card.Version) : default);
+            var change = Assert.Single((await ReadChangesAsync())!);
+            Assert.Equal((2L, null, "Storage", "Yalnız depolama"), (change.LocationVersion, change.PreviousKind, change.Kind, change.Reason));
+            Assert.False(string.IsNullOrWhiteSpace(change.ChangedBy));
+            Assert.Equal(52717, (await Assert.ThrowsAsync<SqlException>(() => ExecuteAsync(factory.DatabaseConnectionString, down))).Number);
+            Assert.Equal(547, (await Assert.ThrowsAsync<SqlException>(() => ExecuteAsync(factory.DatabaseConnectionString,
+                $"UPDATE [organization].[Locations] SET [ExternalKind] = 'Storage' WHERE [Id] = '{internalLocation.Id}'"))).Number);
+
+            async Task<IReadOnlyList<LocationExternalKindChangeView>?> ReadChangesAsync() =>
+                await editor.GetFromJsonAsync<IReadOnlyList<LocationExternalKindChangeView>>($"{path}-changes", Json);
+        }
+        finally
+        {
+            await DropDatabaseAsync(baseConnectionString, databaseName);
+        }
+    }
+
+    private static async Task ExecuteAsync(string connectionString, string sql)
+    {
+        await using var connection = new SqlConnection(connectionString);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        await command.ExecuteNonQueryAsync();
+    }
+
     private static HttpClient CreateClient(
         SqlServerRelationalApiFactory factory,
         string user,

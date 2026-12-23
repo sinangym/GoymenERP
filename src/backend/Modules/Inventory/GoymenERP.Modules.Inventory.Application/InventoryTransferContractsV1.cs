@@ -147,7 +147,8 @@ public interface IInventoryTransferWriterV1
         InventoryTransferSourceScaleSetting sourceScaleSettingAtDispatch,
         InventoryCommandMetadata metadata,
         Func<CancellationToken, Task> freshAuthorityFence,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        InventoryTransferOutsideDispatchV1? outside = null);
 
     /// <summary>
     /// Records a terminal dispatch refusal (a 409 outgoing-document state or version refusal) under the dispatch key with

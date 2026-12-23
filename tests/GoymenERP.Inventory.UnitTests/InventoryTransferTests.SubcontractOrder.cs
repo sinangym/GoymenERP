@@ -51,7 +51,7 @@ public sealed partial class InventoryTransferTests
         await world.Service().DispatchAsync(world.Reader.Result!.TransferId, DispatchRequest(), Transport("actor"));
 
         Assert.Equal((Company, SubcontractOrder), Assert.Single(world.SubcontractOrders.Reads));
-        Assert.Single(world.Writer.DispatchBindings);
+        Assert.Equal(InventoryTransferDestinationPurposeV1.Subcontractor, Assert.Single(world.Writer.Outside)!.Purpose);
     }
 
     [Fact]
@@ -66,7 +66,56 @@ public sealed partial class InventoryTransferTests
             InventoryTransferCodesV1.ValidationFailed);
 
         Assert.Empty(world.SubcontractOrders.Reads);
-        Assert.Single(world.Writer.DispatchBindings);
+        Assert.Null(Assert.Single(world.Writer.Outside));
+    }
+
+    [Theory]
+    [InlineData(InventoryTransferDestinationPurposeV1.Undecided, false, true, 409, InventoryTransferSubcontractCodesV1.DestinationPurposeUndecided)]
+    [InlineData(InventoryTransferDestinationPurposeV1.Undecided, true, true, 409, InventoryTransferSubcontractCodesV1.DestinationPurposeUndecided)]
+    [InlineData(InventoryTransferDestinationPurposeV1.Subcontractor, false, true, 422, InventoryTransferSubcontractCodesV1.OrderRequired)]
+    [InlineData(InventoryTransferDestinationPurposeV1.Storage, true, true, 422, InventoryTransferSubcontractCodesV1.OrderMismatch)]
+    [InlineData(InventoryTransferDestinationPurposeV1.Storage, false, false, 422, InventoryTransferSubcontractCodesV1.StorageOwnGoodsOnly)]
+    [InlineData(InventoryTransferDestinationPurposeV1.Internal, false, true, 503, InventoryTransferCodesV1.Unavailable)]
+    [InlineData(null, false, true, 503, InventoryTransferCodesV1.Unavailable)]
+    public async Task The_kind_on_the_external_warehouse_card_decides_and_a_refusal_records_nothing(
+        InventoryTransferDestinationPurposeV1? purpose, bool withOrder, bool ownGoods, int status, string code)
+    {
+        var world = new CommandWorld().Dispatchable();
+        world.Destination.Purpose = purpose;
+        world.Reader.OwnGoods = ownGoods;
+
+        await Refused(world.Service().DispatchAsync(world.Reader.Result!.TransferId,
+            DispatchRequest() with { SubcontractOrderId = withOrder ? SubcontractOrder : null }, Transport("actor")), status, code);
+
+        Assert.Equal((Company, world.Reader.Result.DestinationLocationId), Assert.Single(world.Destination.PurposeReads));
+        Assert.Empty(world.Writer.DispatchBindings);
+        Assert.Empty(world.Writer.RecordedRefusals);
+    }
+
+    [Fact]
+    public async Task Own_goods_leave_for_a_storage_warehouse_without_an_order()
+    {
+        var world = new CommandWorld().Dispatchable();
+        world.Destination.Purpose = InventoryTransferDestinationPurposeV1.Storage;
+
+        await world.Service().DispatchAsync(world.Reader.Result!.TransferId, DispatchRequest() with { SubcontractOrderId = null },
+            Transport("actor"));
+
+        Assert.Equal(world.Reader.Result.Lines.Select(line => line.LabelId), world.Reader.OwnGoodsReads);
+        Assert.Empty(world.SubcontractOrders.Reads);
+        Assert.Equal(InventoryTransferDestinationPurposeV1.Storage, Assert.Single(world.Writer.Outside)!.Purpose);
+    }
+
+    [Fact]
+    public async Task An_unreadable_warehouse_card_stops_the_goods()
+    {
+        var world = new CommandWorld().Dispatchable();
+        world.Destination.PurposeFails = true;
+
+        await Refused(world.Service().DispatchAsync(world.Reader.Result!.TransferId, DispatchRequest(), Transport("actor")), 503,
+            InventoryTransferCodesV1.Unavailable);
+
+        Assert.Empty(world.Writer.DispatchBindings);
     }
 
     [Fact]

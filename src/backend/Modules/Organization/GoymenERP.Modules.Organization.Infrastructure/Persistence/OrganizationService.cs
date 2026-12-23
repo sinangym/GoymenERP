@@ -101,7 +101,8 @@ internal sealed class OrganizationService(
                 x.IsExternal,
                 x.IsActive,
                 x.Version,
-                x.OperatorPartyId))
+                x.OperatorPartyId,
+                x.ExternalKind == null ? null : x.ExternalKind.ToString()))
             .ToListAsync(cancellationToken);
 
         return new PageResult<LocationSummary>(
@@ -129,7 +130,8 @@ internal sealed class OrganizationService(
                 x.IsExternal,
                 x.IsActive,
                 x.Version,
-                x.OperatorPartyId))
+                x.OperatorPartyId,
+                x.ExternalKind == null ? null : x.ExternalKind.ToString()))
             .SingleOrDefaultAsync(cancellationToken);
     }
 

@@ -28,7 +28,8 @@ public sealed record LocationSummary(
     bool IsExternal,
     bool IsActive,
     long Version,
-    Guid? OperatorPartyId = null);
+    Guid? OperatorPartyId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ExternalKind = null);
 
 /// <param name="CanOpenLocationDetail">
 /// Whether the caller's current <c>organization.locations.read</c> scope reaches THIS
@@ -81,6 +82,20 @@ public sealed record SetLocationOperator(
     [property: JsonRequired] long ExpectedVersion,
     string Reason);
 
+/// <summary><paramref name="Kind"/> is <c>Subcontractor</c> or <c>Storage</c>; a chosen kind is changed, never cleared.</summary>
+public sealed record SetLocationExternalKind(
+    [property: JsonRequired] string Kind,
+    [property: JsonRequired] long ExpectedVersion,
+    string Reason);
+
+public sealed record LocationExternalKindChangeView(
+    long LocationVersion,
+    string? PreviousKind,
+    string Kind,
+    string ChangedBy,
+    DateTimeOffset ChangedAtUtc,
+    string Reason);
+
 public sealed record CommandMetadata(
     Guid CompanyId,
     string ActorId,
@@ -128,6 +143,9 @@ public enum CommandResult
 
     /// <summary>KIM-D48: the company's VKN moved after the correction was staged; it cannot be applied.</summary>
     TaxIdCorrectionStale = 17,
+
+    /// <summary>Only an external warehouse has a kind.</summary>
+    ExternalKindNotApplicable = 18,
 }
 
 public sealed record CommandExecutionResult(
@@ -184,6 +202,11 @@ public static class CommandResponses
                 422,
                 "Lokasyon operatörü uygun değil.",
                 "Seçilen cari bu şirketin harici lokasyon operatörü olarak kullanılamıyor."),
+            CommandResult.ExternalKindNotApplicable => new CommandResponseSnapshot(
+                result,
+                422,
+                "Depo türü seçilemez.",
+                "Fasoncu ya da diğer dış depo türü yalnız dış depoda seçilir."),
             CommandResult.DependencyUnavailable => new CommandResponseSnapshot(
                 result,
                 503,

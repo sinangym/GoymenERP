@@ -633,6 +633,10 @@ namespace GoymenERP.Modules.Organization.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<string>("ExternalKind")
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
 
@@ -674,9 +678,52 @@ namespace GoymenERP.Modules.Organization.Infrastructure.Persistence.Migrations
 
                     b.ToTable("Locations", "organization", t =>
                         {
+                            t.HasCheckConstraint("CK_Locations_ExternalKind", "[ExternalKind] IS NULL OR ([IsExternal] = 1 AND [ExternalKind] IN ('Subcontractor', 'Storage'))");
+
                             t.HasCheckConstraint("CK_Locations_InternalOperatorParty", "[IsExternal] = 1 OR [OperatorPartyId] IS NULL");
 
                             t.HasCheckConstraint("CK_Locations_OperatorParty_NotEmpty", "[OperatorPartyId] IS NULL OR [OperatorPartyId] <> '00000000-0000-0000-0000-000000000000'");
+                        });
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Organization.Domain.Locations.LocationExternalKindChange", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("LocationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("LocationVersion")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset>("ChangedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("ChangedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<string>("PreviousKind")
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.HasKey("CompanyId", "LocationId", "LocationVersion");
+
+                    b.ToTable("LocationExternalKindChanges", "organization", t =>
+                        {
+                            t.HasCheckConstraint("CK_LocationExternalKindChanges_Change", "[LocationVersion] > 0 AND [Kind] IN ('Subcontractor', 'Storage') AND ([PreviousKind] IS NULL OR ([PreviousKind] IN ('Subcontractor', 'Storage') AND [PreviousKind] <> [Kind])) AND LEN(LTRIM(RTRIM([ChangedBy]))) > 0 AND LEN(LTRIM(RTRIM([Reason]))) > 0");
                         });
                 });
 
@@ -918,6 +965,16 @@ namespace GoymenERP.Modules.Organization.Infrastructure.Persistence.Migrations
                     b.HasOne("GoymenERP.Modules.Organization.Domain.Sites.Site", null)
                         .WithMany()
                         .HasForeignKey("CompanyId", "SiteId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Organization.Domain.Locations.LocationExternalKindChange", b =>
+                {
+                    b.HasOne("GoymenERP.Modules.Organization.Domain.Locations.Location", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "LocationId")
                         .HasPrincipalKey("CompanyId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();

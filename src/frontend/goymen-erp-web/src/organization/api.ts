@@ -18,12 +18,14 @@
  */
 
 import {
+  decodeExternalKindChanges,
   decodeLocation,
   decodeLocationPage,
   decodeSites,
   decodeWorkCenterDetail,
   decodeWorkCenters,
   type LocationPage,
+  type ExternalKindChange,
   type LocationSummary,
   type SiteSummary,
   type WorkCenterDetail,
@@ -231,6 +233,19 @@ export async function fetchLocation(
   const location = decodeLocation(result.body)
   if (location === null) return { type: 'malformed' }
   return { type: 'ok-single', data: location }
+}
+
+/** `GET /api/v1/organization/locations/{id}/external-kind-changes` — K04-2, newest first. */
+export async function fetchExternalKindChanges(
+  companyId: string,
+  locationId: string,
+  signal?: AbortSignal,
+): Promise<ViewOutcome<readonly ExternalKindChange[]>> {
+  const result = await read(`/organization/locations/${encodeURIComponent(locationId)}/external-kind-changes`, companyId, signal)
+  if (typeof result === 'string') return transportOutcome(result)
+  if (!result.isOk200) return { type: 'http', status: result.status, body: result.body }
+  const changes = decodeExternalKindChanges(result.body)
+  return changes === null ? { type: 'malformed' } : { type: 'ok-single', data: changes }
 }
 
 /**

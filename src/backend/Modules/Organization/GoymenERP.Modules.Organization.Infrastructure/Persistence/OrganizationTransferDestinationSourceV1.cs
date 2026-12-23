@@ -27,7 +27,8 @@ internal sealed class OrganizationTransferDestinationSourceV1(
                 x.IsActive,
                 x.IsExternal,
                 x.OperatorPartyId,
-                x.Version))
+                x.Version,
+                x.ExternalKind == null ? null : x.ExternalKind.ToString()))
             .SingleOrDefaultAsync(cancellationToken);
     }
 }

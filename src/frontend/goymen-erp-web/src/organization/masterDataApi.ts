@@ -5,6 +5,7 @@
  *   PUT  /api/v1/organization/sites/{id}            {code, name, expectedVersion, reason}   -> 204
  *   POST /api/v1/organization/locations             {siteId, code, name, reason}            -> 201 {id, version}
  *   PUT  /api/v1/organization/locations/{id}        {code, name, expectedVersion, reason}   -> 204
+ *   PUT  /api/v1/organization/locations/{id}/external-kind {kind, expectedVersion, reason}  -> 204
  *   POST /api/v1/organization/work-centers          {locationId, code, name, kind, reason}  -> 201 {id, version}
  *   PUT  /api/v1/organization/work-centers/{id}     {code, name, expectedVersion, reason}   -> 204
  *
@@ -62,6 +63,15 @@ export type MasterCommand =
       readonly reason: string
     }
 
+  /** K04-2: what an external warehouse is for. */
+  | {
+      readonly kind: 'choose-external-kind'
+      readonly id: string
+      readonly externalKind: string
+      readonly expectedVersion: number
+      readonly reason: string
+    }
+
 /** A definite refusal: the command's own terminal answer, or this request turned away at the gate. */
 export type MasterFailure = CommandFailure | { readonly kind: 'code-in-use' }
 
@@ -80,8 +90,16 @@ interface WireRequest {
 
 /** The exact wire body per command, trimmed so the fingerprint the server hashes is the canonical one. */
 export function wireRequest(command: MasterCommand): WireRequest {
-  const text = { code: command.code.trim(), name: command.name.trim() }
   const reason = command.reason.trim()
+  if (command.kind === 'choose-external-kind') {
+    return {
+      method: 'PUT',
+      path: `/organization/locations/${encodeURIComponent(command.id)}/external-kind`,
+      body: { kind: command.externalKind, expectedVersion: versionToken(command.expectedVersion), reason },
+      success: 204,
+    }
+  }
+  const text = { code: command.code.trim(), name: command.name.trim() }
   switch (command.kind) {
     case 'create-site':
       return {
@@ -139,7 +157,8 @@ function classify(status: number, body: unknown, bodyParsed: boolean, replayed: 
   if (status === 404) return { kind: 'not-found' }
   if (status === 415) return { kind: 'unsupported-media' }
   if (status === 422) {
-    // The one coded answer on this surface; a 422 without it is off-contract, not a guess at "code in use".
+    // The coded answers on this surface; a 422 without one is off-contract, not a guess at "code in use".
+    if (isObjectBody(body) && body.code === 'organization_location_external_kind_not_applicable') return { kind: 'validation' }
     return isObjectBody(body) && body.code === CODE_IN_USE ? { kind: 'code-in-use' } : null
   }
   if (status === 409) {

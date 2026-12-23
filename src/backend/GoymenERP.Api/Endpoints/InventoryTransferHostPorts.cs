@@ -1,6 +1,7 @@
 using GoymenERP.Modules.Inventory.Application;
 using GoymenERP.Modules.Inventory.Domain.Stock;
 using GoymenERP.Modules.Organization.Application.Contracts;
+using GoymenERP.Modules.Organization.Domain.Locations;
 
 namespace GoymenERP.Api.Endpoints;
 
@@ -14,7 +15,7 @@ namespace GoymenERP.Api.Endpoints;
 /// fault is not caught here: the transfer command measures it and answers 503 without a stock effect.
 /// </summary>
 public sealed class OrganizationInventoryTransferDestinationPort(IOrganizationTransferDestinationSourceV1 source)
-    : IInventoryTransferDestinationPortV1
+    : IInventoryTransferDestinationPortV1, IInventoryTransferDestinationPurposePortV1
 {
     public async Task<InventoryTransferDestinationStatusV1> CheckAsync(
         Guid companyId,
@@ -43,6 +44,24 @@ public sealed class OrganizationInventoryTransferDestinationPort(IOrganizationTr
         return IsExpectedCustodian(companyId, location, custodianKind, custodianId)
             ? InventoryTransferDestinationStatusV1.Active
             : InventoryTransferDestinationStatusV1.ContextMismatch;
+    }
+
+    /// <summary>K04-2: the kind chosen on the location card. A kind this host does not know is a fault, never storage.</summary>
+    public async Task<InventoryTransferDestinationPurposeV1?> ReadPurposeAsync(Guid companyId, Guid locationId,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (companyId == Guid.Empty || locationId == Guid.Empty) return null;
+        var location = await source.ReadAsync(companyId, locationId, cancellationToken);
+        if (location is null || location.LocationId != locationId) return null;
+        if (!location.IsExternal) return InventoryTransferDestinationPurposeV1.Internal;
+        return location.ExternalKind switch
+        {
+            null => InventoryTransferDestinationPurposeV1.Undecided,
+            nameof(ExternalWarehouseKind.Subcontractor) => InventoryTransferDestinationPurposeV1.Subcontractor,
+            nameof(ExternalWarehouseKind.Storage) => InventoryTransferDestinationPurposeV1.Storage,
+            _ => throw new InvalidOperationException("The external warehouse has an unknown kind."),
+        };
     }
 
     private static bool IsExpectedCustodian(

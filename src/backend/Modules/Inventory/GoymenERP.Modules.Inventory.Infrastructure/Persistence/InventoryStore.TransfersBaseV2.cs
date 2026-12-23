@@ -85,7 +85,7 @@ public sealed partial class InventoryStore : IInventoryTransferWriterV2
 
     public Task<InventoryTransferResultV2> DispatchBaseAsync(Guid id, DispatchInventoryTransferV1 request,
         InventoryTransferOutgoingDocumentOwnerSnapshotV1 proof, InventoryTransferSourceScaleSetting setting, InventoryCommandMetadata metadata,
-        Func<CancellationToken, Task> fence, CancellationToken token = default) => WithinPhysicalValidationTransactionAsync(async () =>
+        Func<CancellationToken, Task> fence, CancellationToken token = default, InventoryTransferOutsideDispatchV1? outside = null) => WithinPhysicalValidationTransactionAsync(async () =>
     {
         RequireTransferCall(metadata);
         if (await ReplayBaseDispatchAsync(id, request, metadata, fence, token) is { } replay) return replay;
@@ -96,7 +96,7 @@ public sealed partial class InventoryStore : IInventoryTransferWriterV2
         var frame = await BaseTransferFrameAsync(header, token);
         if (!SameOutgoingBinding(proof, header.CompanyId, id, request.OutgoingDocumentId, parsed.DocumentVersion, frame.Lines))
             throw TransferError(503, InventoryTransferCodesV1.Unavailable);
-        RequireNamedSubcontractOrder(header, request);
+        RequireOutsideDispatch(header, request, outside);
         var reverse = await RequireBaseReverseDispatchAsync(frame, token);
         var physical = new Dictionary<Guid, (LabelRow Label, Guid? Transformation)>();
         if (reverse)
@@ -132,6 +132,7 @@ public sealed partial class InventoryStore : IInventoryTransferWriterV2
         try { effect = frame.Aggregate.Dispatch(header.Version, request.DispatchedAtUtc, parsed.Document, actual); }
         catch (InventoryRuleException error) { throw TransferError(409, InventoryTransferCodesV1.SourcePositionConflict, error); }
         var movement = effect.Movement(Guid.NewGuid(), header.CompanyId);
+        RequireOwnGoodsForStorage(movement, outside);
         await StageTransferMovementAsync(movement, metadata, fence, token);
         var now = timeProvider.GetUtcNow();
         var dispatch = new InventoryTransferDispatchRow { CompanyId = header.CompanyId, TransferId = id,

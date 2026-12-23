@@ -100,6 +100,20 @@ export interface LocationSummary {
    * rather than writing with a number it cannot vouch for.
    */
   readonly version: number
+  /** K04-2, external warehouses only; absent while nobody has chosen what the warehouse is for. */
+  readonly externalKind?: ExternalWarehouseKind
+}
+
+export type ExternalWarehouseKind = 'Subcontractor' | 'Storage'
+
+/** One kept change of an external warehouse's kind; `previousKind` is null for the first choice. */
+export interface ExternalKindChange {
+  readonly locationVersion: number
+  readonly previousKind: ExternalWarehouseKind | null
+  readonly kind: ExternalWarehouseKind
+  readonly changedBy: string
+  readonly changedAtUtc: string
+  readonly reason: string
 }
 
 export interface LocationPage {
@@ -251,7 +265,27 @@ export function decodeLocation(raw: unknown): LocationSummary | null {
   if (!isNonEmptyString(code) || !isNonEmptyString(name)) return null
   if (typeof isExternal !== 'boolean' || typeof isActive !== 'boolean') return null
   if (!isSafeVersion(version)) return null
-  return { id, siteId, code, name, isExternal, isActive, version }
+  const { externalKind } = raw
+  if (externalKind === undefined || externalKind === null) return { id, siteId, code, name, isExternal, isActive, version }
+  // An unknown kind, or one on an internal location, is not guessed at: the goods rules depend on it.
+  if (!isExternal || !isExternalWarehouseKind(externalKind)) return null
+  return { id, siteId, code, name, isExternal, isActive, version, externalKind }
+}
+
+const isExternalWarehouseKind = (value: unknown): value is ExternalWarehouseKind => value === 'Subcontractor' || value === 'Storage'
+
+export function decodeExternalKindChanges(raw: unknown): readonly ExternalKindChange[] | null {
+  if (!Array.isArray(raw)) return null
+  const changes: ExternalKindChange[] = []
+  for (const entry of raw) {
+    if (!isRecord(entry)) return null
+    const { locationVersion, previousKind, kind, changedBy, changedAtUtc, reason } = entry
+    if (!isSafeVersion(locationVersion) || !(previousKind === null || isExternalWarehouseKind(previousKind)) || !isExternalWarehouseKind(kind)
+      || previousKind === kind || !isNonEmptyString(changedBy) || !isNonEmptyString(reason)
+      || !isNonEmptyString(changedAtUtc) || Number.isNaN(Date.parse(changedAtUtc))) return null
+    changes.push({ locationVersion, previousKind, kind, changedBy, changedAtUtc, reason })
+  }
+  return changes
 }
 
 function isPageCounter(value: unknown): value is number {

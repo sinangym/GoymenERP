@@ -34,7 +34,7 @@ export function isBaseTransferAction(value: unknown): value is BaseTransferActio
   if (document === null || document.eDispatchNumber !== null || t.status !== 'Planned') return false
   if (value.kind === 'outgoing-finalize') return document.status === 'Draft' && baseExact(p,['expectedVersion']) && p.expectedVersion === document.version
   return value.kind === 'dispatch' && document.status === 'Effective'
-    && baseExact(p,['expectedTransferVersion','dispatchedAtUtc','outgoingDocumentId','expectedOutgoingDocumentVersion', ...(t.destinationCustodianKind === 'Counterparty' ? ['subcontractOrderId'] : [])])
+    && baseExact(p,['expectedTransferVersion','dispatchedAtUtc','outgoingDocumentId','expectedOutgoingDocumentVersion', ...(p.subcontractOrderId === undefined ? [] : ['subcontractOrderId'])])
     && validSubcontractOrder(t, p.subcontractOrderId)
     && p.expectedTransferVersion === t.version && isTransferVersion(p.expectedTransferVersion) && transferDispatchUtc(p.dispatchedAtUtc)
     && p.outgoingDocumentId === document.documentId && p.expectedOutgoingDocumentVersion === String(document.version)
