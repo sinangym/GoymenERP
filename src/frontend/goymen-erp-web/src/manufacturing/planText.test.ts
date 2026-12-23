@@ -24,6 +24,9 @@ describe('lifecycleFailureText', () => {
     expect(lifecycleFailureText('approve', 409, 'inventory_manufacturing_allocation_insufficient_free_stock')).toBe(
       'Plan girdileri için stokta yeterli serbest miktar yok; plan onaylanmadı.',
     )
+    expect(lifecycleFailureText('approve', 409, 'inventory_manufacturing_allocation_owner_mismatch')).toContain(
+      'Farklı sahiplerin ruloları aynı üretim emrine alınamaz.',
+    )
     expect(lifecycleFailureText('approve', 409, 'inventory_manufacturing_parent_label_version_conflict')).toBe(
       'Girdi etiketi onay sırasında değişti; plan onaylanmadı. Yeniden deneyin.',
     )

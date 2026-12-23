@@ -104,6 +104,12 @@ public static class InventoryDefiniteShipmentCodesV1
     /// <summary>SAT-D319: the label has not enough free kilograms for the real weighing difference.</summary>
     public const string WeighingStockShort = "inventory_definite_shipment_weighing_stock_short";
 
+    /// <summary>
+    /// SAT-D530: the scale read more than the whole label holds while only some of its pieces leave. The pieces left behind would have
+    /// no kilograms, so a scale or label mistake is to be corrected first.
+    /// </summary>
+    public const string WeighingPiecesRemain = "inventory_definite_shipment_weighing_pieces_remain";
+
     public const string IdempotencyConflict = "inventory_definite_shipment_idempotency_conflict";
     public const string ConcurrentChange = "inventory_definite_shipment_concurrent_change";
     public const string Unavailable = "inventory_definite_shipment_unavailable";
@@ -112,7 +118,7 @@ public static class InventoryDefiniteShipmentCodesV1
     public static IReadOnlySet<string> Status404Codes { get; } = Set(InvalidReference);
     public static IReadOnlySet<string> Status409Codes { get; } = Set(AllocationVersionConflict, LabelVersionConflict,
         AllocationState, AllocationLabelMismatch, AllocationInsufficient, LabelNotReleasable,
-        PhysicalStockInsufficient, OwnerNotCompany, WeighingStockShort, IdempotencyConflict, ConcurrentChange);
+        PhysicalStockInsufficient, OwnerNotCompany, WeighingStockShort, WeighingPiecesRemain, IdempotencyConflict, ConcurrentChange);
     public static IReadOnlySet<string> Status503Codes { get; } = Set(Unavailable);
 
     public static bool IsDefined(int status, string code) => status switch

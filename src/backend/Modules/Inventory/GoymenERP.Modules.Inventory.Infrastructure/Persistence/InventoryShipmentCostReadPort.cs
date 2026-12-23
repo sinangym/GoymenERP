@@ -140,10 +140,22 @@ public sealed class InventoryShipmentCostReadPort(InventoryDbContext db, ICompan
                     OriginalEnvelope = envelope.PayloadJson, StampEvidence = stamp?.EvidenceJson,
                     StampRecordedAtUtc = stamp?.RecordedAtUtc, StampCurrencySourceVersion = stamp?.CurrencySourceVersion,
                     Line = answer }, Json))));
-            return new InventoryShipmentCostReadV1(InventoryShipmentCostReadOutcomeV1.Available, companyId, shipmentId, movementId, [answer], Version + "/" + fingerprint);
+            var completion = await db.ShipmentCostCompletions.AsNoTracking().SingleOrDefaultAsync(row => row.MovementId == movementId, cancellationToken);
+            if (!SameCompany(companyId)) return Failure(InventoryShipmentCostReadOutcomeV1.Unreadable, companyId, shipmentId, movementId);
+            return new InventoryShipmentCostReadV1(InventoryShipmentCostReadOutcomeV1.Available, companyId, shipmentId, movementId, [answer], Version + "/" + fingerprint,
+                LateCompletion: completion is null ? null : LateCompletion(completion, stamp!.RecordedAtUtc));
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception) { return Failure(InventoryShipmentCostReadOutcomeV1.Unreadable, companyId, shipmentId, movementId); }
+    }
+
+    private static InventoryShipmentCostLateCompletionV1 LateCompletion(ShipmentCostCompletionRow row, DateTimeOffset averageAsOf)
+    {
+        var stored = JsonSerializer.Deserialize<StoredShipmentCostCompletion>(row.ResultJson, Json);
+        if (stored?.FormatVersion != StoredShipmentCostCompletion.CurrentFormat)
+            throw new InvalidOperationException("The recorded shipment cost completion has an unknown format.");
+        return new(row.Id, 1, row.UnitCostPerKg, InventoryExactCostRatioV1.From(Domain.Costing.ExactCostRatio.Of(row.UnitCostPerKg)), averageAsOf,
+            row.CompletedAtUtc, stored.ShipmentValue, stored.WeighingEntryValue, stored.CostOfSalesAdjustment, row.CompletedBy);
     }
 
     private bool SameCompany(Guid id) => id != Guid.Empty && company.IsResolved && company.CompanyId == id;

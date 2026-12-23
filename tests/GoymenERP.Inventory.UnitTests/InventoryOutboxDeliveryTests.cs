@@ -26,12 +26,12 @@ public sealed partial class InventoryOutboxDeliveryTests
         ("InventoryGoodsReceiptReversalParticipant.cs", "Codes.EventType", InventoryGoodsReceiptReversalCodesV1.EventType),
         ("InventoryManufacturingCostGenerationParticipant.cs", "DifferenceEvent", InventoryOutboxContractV1.ManufacturingCostDifferenceProposed),
         ("InventoryPurchaseInvoiceCostStoreV1.cs", "InventoryPurchaseInvoiceCostDifferenceV1.EventType", InventoryPurchaseInvoiceCostDifferenceV1.EventType),
+        ("InventoryStore.ShipmentCostCompletion.cs", "InventoryShipmentCostCompletedOutboxV1.EventType", InventoryShipmentCostCompletedOutboxV1.EventType),
+        ("InventoryStore.ShipmentCostCompletion.cs", "InventoryWeighingDifferenceOutboxV1.ValuedEventType",
+            InventoryWeighingDifferenceOutboxV1.ValuedEventType),
         ("InventorySubcontractDeliveryParticipant.cs", "EventType", InventorySubcontractDeliveryContractV1.EventType),
         ("InventorySupplierReturnExitParticipant.cs", "InventorySupplierReturnExitOutboxV1.EventType", InventorySupplierReturnExitOutboxV1.EventType),
     ];
-
-    /// <summary>Declared for a consumer although nothing writes them yet.</summary>
-    private static readonly string[] NotWrittenYet = [InventoryShipmentCostCompletedOutboxV1.EventType];
 
     [GeneratedRegex(@"OutboxMessages\s*\.\s*Add(?:Range|Async|RangeAsync)?\s*\(", RegexOptions.CultureInvariant)]
     private static partial Regex OutboxWrite();
@@ -64,7 +64,7 @@ public sealed partial class InventoryOutboxDeliveryTests
         Assert.Equal(Writers.Select(item => (item.File, item.Expression)).Order(), found.Order());
 
         var delivered = InventoryOutboxContractV1.Publishes.Select(item => item.EventType).ToArray();
-        Assert.Equal(Writers.Select(item => item.EventType).Concat(NotWrittenYet).Order(StringComparer.Ordinal),
+        Assert.Equal(Writers.Select(item => item.EventType).Distinct().Order(StringComparer.Ordinal),
             delivered.Concat(InventoryOutboxContractV1.NotDelivered.Keys).Order(StringComparer.Ordinal));
         Assert.All(InventoryOutboxContractV1.NotDelivered.Values, reason => Assert.False(string.IsNullOrWhiteSpace(reason)));
         // The source reads schema version 1 only.

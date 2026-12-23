@@ -140,10 +140,12 @@ public static class ManufacturingEndpoints
         ManufacturingPlanAllocationCodesV1.LabelIdentityChanged,
     ];
 
-    // Üretim U3-a (API-21): an input issue from its plan allocation may meet the allocation's own refusals.
+    // Üretim U3-a (API-21): an input issue from its plan allocation may meet the allocation's own refusals. URT-D122: and a roll
+    // of another owner than the order's other rolls.
     private static readonly string[] IssueInputConflictCodes =
     [
         .. ConflictCodes,
+        InventoryManufacturingRealizationCodesV1.AllocationOwnerMismatch,
         InventoryManufacturingRealizationCodesV1.AllocationNotUsable,
         InventoryManufacturingRealizationCodesV1.AllocationExceeded,
     ];

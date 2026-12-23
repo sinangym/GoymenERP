@@ -163,6 +163,21 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
     }
 
     [SqlServerFact]
+    public async Task Some_pieces_weighed_above_the_whole_label_are_refused_with_their_own_code()
+    {
+        await using var run = await Run.StartAsync();
+        var label = await SeedPieceSourceAsync(run, "SYN-WEIGH-SOME", 500m, 100, 30m);
+        var create = AllocationRequest(label, "300") with { PieceCount = 60 };
+        await using (var scope = run.Store(CompanyA)) await scope.Store.CreateAsync(create, AllocationMetadata(run));
+
+        var refused = await Assert.ThrowsAsync<InventoryDefiniteShipmentException>(async () => await ShipPiecesAsync(run,
+            await CurrentAsync(run, label), create.AllocationId, Guid.NewGuid(), "505", 60, recordWeighing: true));
+
+        Assert.Equal((409, InventoryDefiniteShipmentCodesV1.WeighingPiecesRemain), (refused.Status, refused.Code));
+        Assert.Equal((100, 500m), await PiecesAndKilogramsAsync(run, label.LabelId));
+    }
+
+    [SqlServerFact]
     public async Task Without_a_readable_average_only_the_kilograms_are_recorded_and_the_priced_pool_stays_whole_through_the_cancellation()
     {
         await using var run = await Run.StartAsync();

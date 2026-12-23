@@ -191,7 +191,10 @@ public static class InventoryManufacturingRealizationCodesV1
     /// <summary>B-01: the plan input asks for more than the label's Free kg left after every active allocation.</summary>
     public const string AllocationInsufficientFreeStock = "inventory_manufacturing_allocation_insufficient_free_stock";
 
-    /// <summary>URT-D22: the stock owner is not the one the plan input names (company stock, or that customer's).</summary>
+    /// <summary>
+    /// URT-D22: the stock owner is not the one the plan input names (company stock, or that customer's). URT-D122: or it is not the
+    /// owner of the order's other parent rolls; one order takes in the material of one owner only.
+    /// </summary>
     public const string AllocationOwnerMismatch = "inventory_manufacturing_allocation_owner_mismatch";
 
     /// <summary>The named allocation is not an active plan input of this label.</summary>

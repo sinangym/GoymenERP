@@ -19,7 +19,7 @@ public sealed partial class InventoryDefiniteShipmentParticipant
     /// Read under the company's stock lock, so the stock is live and not the loading's copy. Something enters only when the whole
     /// label leaves with this allocation. SAT-D530: the kilograms enter this label whatever other stock the product has and however
     /// large the difference is. Another reservation of the label stays as it is and is short until its own sale (SAT-D325); on a label
-    /// with pieces its pieces would be left without kilograms, so nothing enters there.
+    /// with pieces its pieces would be left without kilograms, so that shipment is refused with its own code.
     /// </summary>
     private async Task<WeighingDifference> ReadWeighingDifferenceAsync(InventoryDefiniteShipmentRequestV1 request,
         StockAllocation allocation, StockPosition position, Kilograms weighed, PieceCount? pieces, CancellationToken cancellationToken)
@@ -34,10 +34,14 @@ public sealed partial class InventoryDefiniteShipmentParticipant
             || bucket.Block != (int)BlockState.Free || bucket.LocationId != position.LocationId
             || bucket.OwnerKind != (int)position.Owner.Kind || bucket.OwnerId != position.Owner.Id
             || bucket.CustodianKind != (int)position.Custodian.Kind || bucket.CustodianId != position.Custodian.Id
-            || bucket.PieceCount != pieces?.Value
             || !allocation.CanRaiseToWeighed(allocation.Version, request.LabelId, weighed, pieces))
         {
             return none;
+        }
+
+        if (bucket.PieceCount != pieces?.Value)
+        {
+            throw Refused(409, InventoryDefiniteShipmentCodesV1.WeighingPiecesRemain);
         }
 
         return new(labelKg, entryKg, Guid.NewGuid());

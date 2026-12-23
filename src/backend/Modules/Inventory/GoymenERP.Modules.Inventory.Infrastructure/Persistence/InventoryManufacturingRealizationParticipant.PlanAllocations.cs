@@ -51,6 +51,7 @@ public sealed partial class InventoryManufacturingRealizationParticipant
 
         var now = clock.GetUtcNow();
         var allocations = new List<InventoryManufacturingPlanAllocationV1>(request.Lines.Count);
+        var planOwner = (OwnerKind: 0, OwnerId: Guid.Empty);
         for (var index = 0; index < request.Lines.Count; index++)
         {
             var line = request.Lines[index];
@@ -58,11 +59,14 @@ public sealed partial class InventoryManufacturingRealizationParticipant
             var parent = await LoadParentAsync(line.LabelId, line.ExpectedLabelVersion, requireReleasable: true,
                 cancellationToken);
             var source = await SingleFreeBalanceAsync(parent.Label, cancellationToken);
-            if (!OwnedAsPlanned(source, line))
+            // URT-D122: every roll of a plan, and so of its order, has the same owner.
+            if (!OwnedAsPlanned(source, line)
+                || allocations.Count > 0 && (source.OwnerKind, source.OwnerId) != planOwner)
             {
                 throw Refused(409, InventoryManufacturingRealizationCodesV1.AllocationOwnerMismatch);
             }
 
+            planOwner = (source.OwnerKind, source.OwnerId);
             var active = await ActiveAllocatedKgAsync(parent.Label.Id, source, cancellationToken);
             if (quantity.Value > source.QuantityKg - active)
             {

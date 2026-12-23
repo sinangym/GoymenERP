@@ -250,8 +250,9 @@ public sealed partial class InventoryPersistenceModelTests
                 "BindUnorderedBaseCostSharesToReceiptLines", "AddInventoryOpeningBatches", "AddOpeningCountPiecesAndBatchFacts",
                 "AddDefiniteShipmentReversalMovementKind",
                 "AddCustomerGoodsReceipts",
-                "AllowShipmentWeightResidue", "AddWeighingDifferenceMovementKinds", "AddShipmentCostBases"],
-            context.Database.GetMigrations().TakeLast(19).Select(migration => migration[15..]));
+                "AllowShipmentWeightResidue", "AddWeighingDifferenceMovementKinds", "AddShipmentCostBases",
+                "AddShipmentCostCompletions"],
+            context.Database.GetMigrations().TakeLast(20).Select(migration => migration[15..]));
         Assert.False(context.Database.HasPendingModelChanges());
     }
 

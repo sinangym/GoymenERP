@@ -21,16 +21,21 @@ public enum ShipmentCostCompletionStatus
 
 /// <param name="Missing">Waiting: the entries that still have no cost.</param>
 /// <param name="UnitCost">The average the shipment would have left at, had every entry been priced; rounded as an average is.</param>
-/// <param name="PoolDifference">What the pool gave out with the shipment less what it should have given out (negative = too little).</param>
+/// <param name="PoolDifference">What was taken for the shipment (from the pool or from the late cost itself) less what it should have cost.</param>
 /// <param name="Applied">That difference in today's pool; what no stock carries any more is its unabsorbed part.</param>
+/// <param name="CostOfSalesAdjustment">
+/// Signed: what the cost of sales still gets for this shipment. The late cost's own share is already there, so this is the rest
+/// and never the whole shipment value; with the difference unabsorbed it stays in the cost of sales (SAT-D413).
+/// </param>
 public sealed record ShipmentCostCompletion(ShipmentCostCompletionStatus Status, IReadOnlyList<ShipmentCostBasisPart> Missing,
     decimal? UnitCost = null, ExactCostRatio? ShipmentValue = null, ExactCostRatio? WeighingEntryValue = null,
-    ExactCostRatio? PoolDifference = null, ExactAverageCostLateInvoiceDifferenceResult? Applied = null);
+    ExactCostRatio? PoolDifference = null, ExactAverageCostLateInvoiceDifferenceResult? Applied = null,
+    ExactCostRatio? CostOfSalesAdjustment = null);
 
 /// <summary>
-/// The cost of a shipment that left while part of the stock had no cost: SAT-D323 (5) for the weighing difference and, PROPOSED, the
-/// same average for the shipment itself. Later receipts never enter, later issues are not valued again. OPEN: no decision says how
-/// a waiting shipment is completed; until the owner answers, nothing calls this.
+/// The cost of a shipment that left while part of the stock had no cost: SAT-D534 for the shipment and
+/// SAT-D323 (5) for its weighing difference take the average of the day of the sale; the difference joins today's average the way of
+/// SAT-D385/D413. Later receipts never enter, later issues are not valued again.
 /// </summary>
 public static class ShipmentCostCompletionCalculator
 {
@@ -38,18 +43,20 @@ public static class ShipmentCostCompletionCalculator
     /// <param name="shippedKg">The shipment's kilograms, a weighing difference included.</param>
     /// <param name="weighingEntryKg">The weighing difference that entered with the shipment without a value; 0 when none.</param>
     /// <param name="recordedPoolValueOut">The positive value the pool really gave out with the shipment.</param>
+    /// <param name="recognizedShare">What the late costs themselves already charged to the cost of sales for this shipment.</param>
     public static ShipmentCostCompletion Calculate(ShipmentCostBasis basis,
         IReadOnlyDictionary<(Guid MovementId, int LineNumber), ExactCostRatio> unitCosts, decimal shippedKg, decimal weighingEntryKg,
-        ExactCostRatio recordedPoolValueOut, ExactAverageCostPool currentPool, bool shipmentCancelled)
+        ExactCostRatio recordedPoolValueOut, ExactCostRatio recognizedShare, ExactAverageCostPool currentPool, bool shipmentCancelled)
     {
         ArgumentNullException.ThrowIfNull(basis);
         ArgumentNullException.ThrowIfNull(unitCosts);
         ArgumentNullException.ThrowIfNull(recordedPoolValueOut);
+        ArgumentNullException.ThrowIfNull(recognizedShare);
         ArgumentNullException.ThrowIfNull(currentPool);
         ArgumentOutOfRangeException.ThrowIfNegative(weighingEntryKg);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(shippedKg, weighingEntryKg);
         RequireReconciled(basis, shippedKg - weighingEntryKg);
-        if (recordedPoolValueOut.Sign < 0 || unitCosts.Values.Any(unit => unit.Sign < 0))
+        if (recordedPoolValueOut.Sign < 0 || recognizedShare.Sign < 0 || unitCosts.Values.Any(unit => unit.Sign < 0))
         {
             throw new ArgumentOutOfRangeException(nameof(unitCosts), "A cost is never negative.");
         }
@@ -70,9 +77,10 @@ public static class ShipmentCostCompletionCalculator
         var unit = value.Divide(basis.PhysicalKg).Round(AverageCostPrecision.InternalScale);
         var shipment = ExactCostRatio.Of(shippedKg).Multiply(unit);
         var entry = ExactCostRatio.Of(weighingEntryKg).Multiply(unit);
-        var difference = recordedPoolValueOut.Subtract(shipment.Subtract(entry));
-        return new(ShipmentCostCompletionStatus.Completed, [], unit, shipment, entry, difference,
-            AverageCostLateInvoiceDifferenceCalculator.ApplyExact(currentPool, difference));
+        var difference = recordedPoolValueOut.Add(recognizedShare).Subtract(shipment.Subtract(entry));
+        var applied = AverageCostLateInvoiceDifferenceCalculator.ApplyExact(currentPool, difference);
+        return new(ShipmentCostCompletionStatus.Completed, [], unit, shipment, entry, difference, applied,
+            recordedPoolValueOut.Add(entry).Subtract(applied.AbsorbedDifference));
     }
 
     private static void RequireReconciled(ShipmentCostBasis basis, decimal shippedFromStockKg)
