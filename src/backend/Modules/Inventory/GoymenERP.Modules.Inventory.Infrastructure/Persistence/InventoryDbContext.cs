@@ -102,7 +102,10 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
         + "AND [RemainingPieces] IS NOT NULL AND [AllocatedPieces] > 0 AND [RemainingPieces] >= 0 "
         + "AND [RemainingPieces] <= [AllocatedPieces])";
 
-    /// <summary>KLN-D119 (AK-2): a bucket's piece count is null (no piece tracking) or zero exactly when its kg is zero.</summary>
+    /// <summary>
+    /// KLN-D119 (AK-2): a bucket's piece count is null (no piece tracking); pieces always have kilograms. Kilograms without a
+    /// piece are the weight residue of a definite shipment (SAT-D320 (3)); the ledger refuses them for every other movement.
+    /// </summary>
     internal const string BalancePieceCountCheck =
         "[PieceCount] IS NULL OR ([PieceCount] = 0 AND [QuantityKg] >= 0) OR ([PieceCount] > 0 AND [QuantityKg] > 0)";
 
