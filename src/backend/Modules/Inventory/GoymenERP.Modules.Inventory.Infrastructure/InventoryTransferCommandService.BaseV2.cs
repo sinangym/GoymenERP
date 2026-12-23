@@ -47,6 +47,8 @@ public sealed partial class InventoryTransferCommandService : IInventoryTransfer
             throw refusal;
         }
         var setting = await ReadSourceScaleSettingAsync(scope, transfer.SourceLocationId, token);
+        await RequireSubcontractOrderAsync(scope, transfer.DestinationCustodianKind, transfer.DestinationCustodianId,
+            transfer.Lines.Select(line => line.LabelId), request.SubcontractOrderId, token);
         final = await FinalizeAsync(scope, metadata, token);
         return await BaseTransferWriter.DispatchBaseAsync(id, request, proof.Effective!, InventoryTransferDispatchCancelMapping.ToDomain(setting), final,
             x => FreshAuthorityFenceAsync(scope, x), token);

@@ -54,13 +54,15 @@ public sealed record PlanInventoryTransferV1(
 /// B-22a dispatch request: the Logistics-owned outgoing document is named only by its identity and the exact version the
 /// caller saw (canonical positive integer text). No free-form document kind can select the owner; Inventory asks the
 /// typed <see cref="IInventoryTransferOutgoingDocumentProofPortV1"/> and moves stock only on a current effective proof.
+/// <see cref="SubcontractOrderId"/> is required when the goods go to an outside party, and refused otherwise.
 /// </summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record DispatchInventoryTransferV1(
     [property: JsonRequired] string ExpectedTransferVersion,
     [property: JsonRequired] DateTimeOffset DispatchedAtUtc,
     [property: JsonRequired] Guid OutgoingDocumentId,
-    [property: JsonRequired] string ExpectedOutgoingDocumentVersion);
+    [property: JsonRequired] string ExpectedOutgoingDocumentVersion,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? SubcontractOrderId = null);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record AcceptInventoryTransferLineV1(

@@ -4,6 +4,7 @@ using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Inventory.Application;
 using GoymenERP.Modules.Logistics.Application.Contracts;
 using GoymenERP.Modules.Organization.Application.Contracts;
+using GoymenERP.Modules.Purchasing.Application.Contracts;
 using GoymenERP.Modules.Settings.Application.Contracts.V1;
 
 namespace GoymenERP.Api.LogisticsRuntime;
@@ -16,10 +17,31 @@ public static class InventoryTransferPolicyHostComposition
         services.AddScoped<ISettingsTransferDepartureCapabilityV1, LogisticsSettingsTransferDepartureCapability>();
         services.AddScoped<ILogisticsTransferReferenceSourceV1, InventoryLogisticsTransferReferenceSource>();
         services.AddScoped<IInventoryTransferSourceScaleSettingPortV1, SettingsInventoryTransferScaleSource>();
+        services.AddScoped<IInventorySubcontractOrderReadPortV1, PurchasingInventorySubcontractOrders>();
         services.AddScoped<LogisticsInventoryTransferCancelGate>();
         services.AddScoped<IInventoryTransferDispatchCancelGatePortV1>(sp => sp.GetRequiredService<LogisticsInventoryTransferCancelGate>());
         services.AddScoped<IInventoryTransferDispatchCancelGatePortV2>(sp => sp.GetRequiredService<LogisticsInventoryTransferCancelGate>());
         return services;
+    }
+}
+
+/// <summary>URT-D17: Purchasing's subcontract order as the transfer dispatch needs it; an unreadable order throws.</summary>
+internal sealed class PurchasingInventorySubcontractOrders(IPurchaseSubcontractOrderReadPortV1 orders,
+    ICompanyContext company, ICurrentUser user) : IInventorySubcontractOrderReadPortV1
+{
+    public async Task<InventorySubcontractOrderV1?> ReadAsync(Guid companyId, Guid orderId, CancellationToken cancellationToken = default)
+    {
+        var actor = TransferHostFence.Member(company, user, companyId, cancellationToken);
+        var answer = await orders.GetAsync(companyId, orderId, cancellationToken);
+        TransferHostFence.Still(company, user, companyId, actor, cancellationToken);
+        return answer switch
+        {
+            { Outcome: PurchaseSubcontractOrderOutcomeV1.NotFound or PurchaseSubcontractOrderOutcomeV1.NotSubcontract } => null,
+            { Outcome: PurchaseSubcontractOrderOutcomeV1.Available, Order: { } order } when order.CompanyId == companyId =>
+                new(order.OrderId, order.SupplierPartyId, order.IsApproved, order.IsOpen,
+                    order.Materials.Select(material => material.LabelId).ToArray()),
+            _ => throw new InvalidOperationException("The subcontract order could not be read."),
+        };
     }
 }
 

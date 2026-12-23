@@ -3,6 +3,7 @@ using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Inventory.Application;
 using GoymenERP.Modules.Logistics.Application.Contracts;
+using GoymenERP.Modules.Purchasing.Application.Contracts;
 
 namespace GoymenERP.Api.IntegrationTests;
 
@@ -40,6 +41,39 @@ public sealed class InventoryTransferPolicyHostPortTests
         native.After = () => company.CompanyId = Guid.NewGuid();
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => owner.ReadAsync(Company, Transfer));
         Assert.Equal(0, legacy.Calls);
+    }
+
+    [Fact]
+    public async Task A_subcontract_order_keeps_its_party_state_and_labels_and_an_unreadable_one_never_reads_as_missing()
+    {
+        var label = Guid.NewGuid();
+        var order = new PurchaseSubcontractOrderV1(Company, Guid.NewGuid(), "3", Guid.NewGuid(), Guid.NewGuid(), true, false, [],
+            [new(label, "1", Guid.NewGuid(), "1", 5000m)], []);
+        var source = new SubcontractSource { Answer = new(PurchaseSubcontractOrderOutcomeV1.Available, order) };
+        var port = new PurchasingInventorySubcontractOrders(source, new PhysicalCompany(), new PhysicalUser());
+
+        var read = (await port.ReadAsync(Company, order.OrderId))!;
+        Assert.Equal((order.OrderId, order.SupplierPartyId, true, false, label),
+            (read.OrderId, read.SubcontractorPartyId, read.IsApproved, read.IsOpen, Assert.Single(read.MaterialLabelIds)));
+
+        source.Answer = new(PurchaseSubcontractOrderOutcomeV1.NotFound, null);
+        Assert.Null(await port.ReadAsync(Company, order.OrderId));
+        source.Answer = new(PurchaseSubcontractOrderOutcomeV1.NotSubcontract, null);
+        Assert.Null(await port.ReadAsync(Company, order.OrderId));
+        foreach (var unreadable in (PurchaseSubcontractOrderAnswerV1[])[new(PurchaseSubcontractOrderOutcomeV1.Unavailable, null),
+            new(PurchaseSubcontractOrderOutcomeV1.Available, null),
+            new(PurchaseSubcontractOrderOutcomeV1.Available, order with { CompanyId = Guid.NewGuid() })])
+        {
+            source.Answer = unreadable;
+            await Assert.ThrowsAsync<InvalidOperationException>(() => port.ReadAsync(Company, order.OrderId));
+        }
+    }
+
+    private sealed class SubcontractSource : IPurchaseSubcontractOrderReadPortV1
+    {
+        public PurchaseSubcontractOrderAnswerV1 Answer { get; set; } = null!;
+        public Task<PurchaseSubcontractOrderAnswerV1> GetAsync(Guid companyId, Guid orderId, CancellationToken token = default) =>
+            Task.FromResult(Answer);
     }
 
     private sealed class LegacyReader : IInventoryTransferReaderV1

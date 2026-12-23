@@ -62,6 +62,10 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
     /// <summary>KLN-D25 (7)(f): Off, On or Unreadable (<see cref="Domain.Transfers.InventoryTransferSourceScaleSetting"/>).</summary>
     internal const string TransferDispatchSourceScaleSettingCheck = "[SourceScaleSettingAtDispatch] IN (1, 2, 3)";
 
+    /// <summary>URT-D17: the subcontract order a dispatch left on, when it has one.</summary>
+    internal const string TransferDispatchSubcontractOrderCheck =
+        "[SubcontractOrderId] IS NULL OR [SubcontractOrderId] <> '00000000-0000-0000-0000-000000000000'";
+
     /// <summary>
     /// KLN-D39 (STK-S30): only a sales order line allocation may hold a substitute ("muadil") label. The explicit
     /// IS NOT NULL keeps a null demand from passing the check as UNKNOWN.
@@ -1379,6 +1383,7 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
                 "LEN([DocumentKind]) > 0 AND LEN([PayloadHash]) = 64 AND LEN([RecordedBy]) > 0 AND LEN([CorrelationId]) > 0");
             table.HasCheckConstraint("CK_TransferDispatches_DocumentVersion", TransferDispatchDocumentVersionCheck);
             table.HasCheckConstraint("CK_TransferDispatches_SourceScaleSetting", TransferDispatchSourceScaleSettingCheck);
+            table.HasCheckConstraint("CK_TransferDispatches_SubcontractOrder", TransferDispatchSubcontractOrderCheck);
         });
         dispatch.HasKey(x => new { x.CompanyId, x.TransferId });
         dispatch.Property(x => x.DocumentKind).HasMaxLength(64).IsRequired();

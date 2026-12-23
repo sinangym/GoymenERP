@@ -96,6 +96,7 @@ public sealed partial class InventoryStore : IInventoryTransferWriterV2
         var frame = await BaseTransferFrameAsync(header, token);
         if (!SameOutgoingBinding(proof, header.CompanyId, id, request.OutgoingDocumentId, parsed.DocumentVersion, frame.Lines))
             throw TransferError(503, InventoryTransferCodesV1.Unavailable);
+        RequireNamedSubcontractOrder(header, request);
         var reverse = await RequireBaseReverseDispatchAsync(frame, token);
         var physical = new Dictionary<Guid, (LabelRow Label, Guid? Transformation)>();
         if (reverse)
@@ -136,7 +137,7 @@ public sealed partial class InventoryStore : IInventoryTransferWriterV2
         var dispatch = new InventoryTransferDispatchRow { CompanyId = header.CompanyId, TransferId = id,
             MovementId = movement.Id,
             DocumentKind = parsed.Document.Kind, DocumentId = parsed.Document.Id, DocumentLineId = parsed.Document.LineId, DocumentVersion = parsed.DocumentVersion,
-            DispatchedAtUtc = request.DispatchedAtUtc, SourceScaleSettingAtDispatch = (int)setting,
+            SubcontractOrderId = request.SubcontractOrderId, DispatchedAtUtc = request.DispatchedAtUtc, SourceScaleSettingAtDispatch = (int)setting,
             PayloadHash = BaseTransferHash(id, request), RecordedAtUtc = now, RecordedBy = metadata.ActorId, CorrelationId = metadata.CorrelationId };
         dbContext.TransferDispatches.Add(dispatch);
         foreach (var line in effect.Lines)

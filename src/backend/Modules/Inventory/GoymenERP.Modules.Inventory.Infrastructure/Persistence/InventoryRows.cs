@@ -745,6 +745,9 @@ internal sealed class InventoryTransferDispatchRow : IInventoryTenantRow
     /// recorded before the proof binding existed.
     /// </summary>
     public int? DocumentVersion { get; set; }
+
+    /// <summary>The subcontract order the goods left on; null for a dispatch to an own warehouse or one recorded before the gate.</summary>
+    public Guid? SubcontractOrderId { get; set; }
     public DateTimeOffset DispatchedAtUtc { get; set; }
 
     /// <summary>

@@ -290,6 +290,7 @@ public sealed partial class InventoryStore : IInventoryTransferWriterV1, IInvent
             await RequireFreshAuthorityAsync(freshAuthorityFence, cancellationToken);
             throw TransferError(503, InventoryTransferCodesV1.Unavailable);
         }
+        RequireNamedSubcontractOrder(row, request);
 
         var labelIds = lines.Select(line => line.LabelId).ToArray();
         var hasActiveAllocation = await dbContext.Allocations.AsNoTracking().AnyAsync(
@@ -358,6 +359,7 @@ public sealed partial class InventoryStore : IInventoryTransferWriterV1, IInvent
             DocumentId = document.Id,
             DocumentLineId = document.LineId,
             DocumentVersion = documentVersion,
+            SubcontractOrderId = request.SubcontractOrderId,
             DispatchedAtUtc = request.DispatchedAtUtc,
             SourceScaleSettingAtDispatch = (int)sourceScaleSettingAtDispatch,
             PayloadHash = payloadHash,
@@ -1039,7 +1041,17 @@ public sealed partial class InventoryStore : IInventoryTransferWriterV1, IInvent
             outgoingDocumentId = request.OutgoingDocumentId,
             outgoingDocumentVersion = documentVersion,
         });
+        // The order joins the hash only when there is one, so a key used before the gate keeps its answer.
+        if (request.SubcontractOrderId is { } subcontractOrderId)
+            payloadHash = GenealogyPayloadHash(new { payloadHash, subcontractOrderId });
         return (expectedVersion, documentVersion, document, payloadHash);
+    }
+
+    /// <summary>URT-D17: no caller writes goods out to an outside party without the order the service checked.</summary>
+    private static void RequireNamedSubcontractOrder(InventoryTransferRow transfer, DispatchInventoryTransferV1 request)
+    {
+        if (transfer.DestinationCustodianKind == (int)StockPartyKind.Counterparty && request.SubcontractOrderId is null)
+            throw TransferError(422, InventoryTransferSubcontractCodesV1.OrderRequired);
     }
 
     private static bool SameOutgoingBinding(

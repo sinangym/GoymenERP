@@ -159,6 +159,10 @@ public sealed class InventoryTransferHttpAcceptanceTests(GoymenErpApiFactory fac
     [InlineData(409, InventoryTransferCodesV1.TransferVersionConflict)]
     [InlineData(422, InventoryTransferCodesV1.OutgoingDocumentNotFound)]
     [InlineData(422, InventoryTransferCodesV1.OutgoingDocumentBindingMismatch)]
+    [InlineData(422, InventoryTransferSubcontractCodesV1.OrderRequired)]
+    [InlineData(422, InventoryTransferSubcontractCodesV1.OrderNotFound)]
+    [InlineData(422, InventoryTransferSubcontractCodesV1.OrderMismatch)]
+    [InlineData(409, InventoryTransferSubcontractCodesV1.OrderNotOpen)]
     public async Task Owner_dispatch_refusals_carry_their_closed_code(int status, string code)
     {
         var command = new StubCommand { Failure = new InventoryTransferException(status, code) };

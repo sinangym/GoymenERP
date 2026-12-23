@@ -251,8 +251,9 @@ public sealed partial class InventoryPersistenceModelTests
                 "AddDefiniteShipmentReversalMovementKind",
                 "AddCustomerGoodsReceipts",
                 "AllowShipmentWeightResidue", "AddWeighingDifferenceMovementKinds", "AddShipmentCostBases",
-                "AddShipmentCostCompletions", "AddShipmentShortfalls"],
-            context.Database.GetMigrations().TakeLast(21).Select(migration => migration[15..]));
+                "AddShipmentCostCompletions", "AddShipmentShortfalls",
+                "AddTransferSubcontractOrder"],
+            context.Database.GetMigrations().TakeLast(22).Select(migration => migration[15..]));
         Assert.False(context.Database.HasPendingModelChanges());
     }
 

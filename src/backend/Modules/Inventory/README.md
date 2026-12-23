@@ -561,8 +561,21 @@ stored company, transfer, requested version and ordered lines and stores `Docume
 
 Migration `AddInventoryTransferDispatchDocumentVersion` adds nullable `TransferDispatches.DocumentVersion` with
 `CK_TransferDispatches_DocumentVersion`; its `Down` refuses (THROW 51272) while a proved dispatch row exists (forward
-fix). Not decided here and left fail-closed: reversing an accepted transfer, planned/actual difference or tolerance
-resolution, and subcontract-order binding. Dispatch cancellation is B-22b below.
+fix). Not decided here and left fail-closed: reversing an accepted transfer and planned/actual difference or tolerance
+resolution. Dispatch cancellation is B-22b below.
+
+**Subcontract order (URT-D15, URT-D17, ALS-D158).** Goods for an outside party (destination custodian `Counterparty`) leave only
+on its order: the dispatch names `subcontractOrderId`, and the service reads that order from Purchasing
+(`IInventorySubcontractOrderReadPortV1`, host adapter over `IPurchaseSubcontractOrderReadPortV1`) right before the stock is
+written. The order must be approved and open, with the same party, and name every label of the transfer. Codes:
+`inventory_transfer_subcontract_order_required`, `…_not_found`, `…_mismatch` (422) and `…_not_open` (409); none is recorded, the
+same key may be tried again. An unreadable order is 503 and nothing leaves. Every outside location counts, a supplier's depot
+too, because Organization does not say what an outside location is for (**ASSUMPTION-URT-D17-1**). **This is temporary:** until
+the user decides, goods for an outside depot that is no subcontractor do not leave at all; the one condition to open is the
+custodian check in `InventoryTransferCommandService.SubcontractOrder.cs`. A dispatch to an own warehouse
+refuses an order. Not decided: sending more kilograms than the order names; the dispatch screen only warns. The order can still be cancelled between the read
+and the save. Migration `AddTransferSubcontractOrder` stores the order on the dispatch; `Down` refuses with 52681 while one
+is stored.
 
 ### B-22b — dispatch cancellation, "kantardan geçer" setting and departure moment (STK-S5)
 
@@ -1087,7 +1100,9 @@ kilograms zero together or positive together.
   waiting shipment in its own transaction (`InventoryStore.CompleteWaitingShipmentsAsync`, `inventory.ShipmentCostCompletions`): the
   shipment takes the average of the stock it left, the difference joins today's average (SAT-D385/D413) and
   `inventory.shipment-cost.completed.v1` is written. Accounting posts only `CostOfSalesAdjustmentTl`; the late cost has already
-  announced its own share. A shipment whose goods came back before its cost was known is listed for manual valuation. Goods that
+  announced its own share. A shipment whose goods came back before its cost was known is listed for manual valuation,
+  also when only a part came back (10 kg left, 4 kg returned: the whole shipment stays on the waiting list, `returned_before_cost`,
+  and is never completed automatically). Goods that
   come back later enter at the completed cost. In the cost lineage a shipment's source kilograms are what its
   label gave, without the kilograms that entered as a weighing difference: those were never bought or produced and
   stand apart as `WeighingEntryKg` (absent when there were none). Known limits: Turkish
@@ -1099,7 +1114,7 @@ kilograms zero together or positive together.
   still unknown answers `Unavailable`; its shipment is listed for manual valuation. The port posts nothing.
 - **One owner per production order (URT-D122):** a plan whose rolls have different owners is not allocated, and an input issue of a
   roll of another owner than a roll the order still holds is refused; both answer 409 `inventory_manufacturing_allocation_owner_mismatch`
-  and write nothing. A roll that went back whole no longer counts. Orders that already mix owners keep their outputs and returns.
+  and write nothing. A roll that went back whole no longer counts (**ASSUMPTION-URT-D122-1**). Orders that already mix owners keep their outputs and returns.
 - **Delivered events:** `InventoryOutboxContractV1.Publishes` is the one list `InventoryOutboxEventSource` hands to other modules and
   the host declares; `NotDelivered` names the rest with the reason. A unit test reads every outbox write and fails on a type in
   neither.

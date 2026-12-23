@@ -2073,6 +2073,9 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
                         .HasColumnType("int")
                         .HasDefaultValue(1);
 
+                    b.Property<Guid?>("SubcontractOrderId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.HasKey("CompanyId", "TransferId");
 
                     b.HasIndex("CompanyId", "MovementId")
@@ -2085,6 +2088,8 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_TransferDispatches_Identity", "[MovementId] <> '00000000-0000-0000-0000-000000000000' AND [DocumentId] <> '00000000-0000-0000-0000-000000000000' AND ([DocumentLineId] IS NULL OR [DocumentLineId] <> '00000000-0000-0000-0000-000000000000')");
 
                             t.HasCheckConstraint("CK_TransferDispatches_SourceScaleSetting", "[SourceScaleSettingAtDispatch] IN (1, 2, 3)");
+
+                            t.HasCheckConstraint("CK_TransferDispatches_SubcontractOrder", "[SubcontractOrderId] IS NULL OR [SubcontractOrderId] <> '00000000-0000-0000-0000-000000000000'");
 
                             t.HasCheckConstraint("CK_TransferDispatches_Text", "LEN([DocumentKind]) > 0 AND LEN([PayloadHash]) = 64 AND LEN([RecordedBy]) > 0 AND LEN([CorrelationId]) > 0");
                         });

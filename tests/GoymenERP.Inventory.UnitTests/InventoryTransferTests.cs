@@ -776,7 +776,7 @@ public sealed partial class InventoryTransferTests
     private static readonly Guid OutgoingDocument = Guid.Parse("70000000-0000-0000-0000-000000000001");
 
     private static DispatchInventoryTransferV1 DispatchRequest(string documentVersion = "1") =>
-        new("1", At.AddHours(1), OutgoingDocument, documentVersion);
+        new("1", At.AddHours(1), OutgoingDocument, documentVersion, SubcontractOrder);
 
     private static InventoryTransferViewV1 DispatchableTransfer(params Guid[] lineIds) => TransferView(Company) with
     {
@@ -816,6 +816,8 @@ public sealed partial class InventoryTransferTests
         public TestProof Proof { get; } = new();
         public TestScaleSetting ScaleSetting { get; } = new();
         public TestCancelGate CancelGate { get; } = new();
+        public TestSubcontractOrders SubcontractOrders { get; } = new();
+        public bool WithSubcontractOrders { get; init; } = true;
         public bool Known { get; init; } = true;
         public Func<string, bool>? IsKnown { get; init; }
         public bool WithProofPort { get; init; } = true;
@@ -825,11 +827,13 @@ public sealed partial class InventoryTransferTests
         public InventoryTransferCommandService Service() =>
             new(Context, User, Authority, Destination, Reader, Writer, IsKnown ?? (_ => Known),
                 WithProofPort ? Proof : null, WithScaleSettingPort ? ScaleSetting : null,
-                WithCancelGate ? CancelGate : null);
+                WithCancelGate ? CancelGate : null, WithSubcontractOrders ? SubcontractOrders : null);
 
         public CommandWorld Dispatchable(params Guid[] lineIds)
         {
             Reader.Result = DispatchableTransfer(lineIds.Length == 0 ? [Guid.NewGuid(), Guid.NewGuid()] : lineIds);
+            SubcontractOrders.Order = new(SubcontractOrder, TargetCustodian, true, true,
+                Reader.Result.Lines.Select(line => line.LabelId).ToArray());
             return this;
         }
 

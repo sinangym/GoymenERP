@@ -26,6 +26,7 @@ public sealed partial class InventoryTransferCommandService : IInventoryTransfer
     private readonly IInventoryTransferOutgoingDocumentProofPortV1? outgoingDocumentProof;
     private readonly IInventoryTransferSourceScaleSettingPortV1? sourceScaleSetting;
     private readonly IInventoryTransferDispatchCancelGatePortV1? dispatchCancelGate;
+    private readonly IInventorySubcontractOrderReadPortV1? subcontractOrders;
     private readonly Func<string, bool> isKnownPermission;
 
     public InventoryTransferCommandService(
@@ -37,9 +38,10 @@ public sealed partial class InventoryTransferCommandService : IInventoryTransfer
         IInventoryTransferWriterV1 writer,
         IInventoryTransferOutgoingDocumentProofPortV1? outgoingDocumentProof = null,
         IInventoryTransferSourceScaleSettingPortV1? sourceScaleSetting = null,
-        IInventoryTransferDispatchCancelGatePortV1? dispatchCancelGate = null)
+        IInventoryTransferDispatchCancelGatePortV1? dispatchCancelGate = null,
+        IInventorySubcontractOrderReadPortV1? subcontractOrders = null)
         : this(companyContext, currentUser, authority, destination, reader, writer, ErpPermissions.IsKnown,
-            outgoingDocumentProof, sourceScaleSetting, dispatchCancelGate)
+            outgoingDocumentProof, sourceScaleSetting, dispatchCancelGate, subcontractOrders)
     {
     }
 
@@ -53,11 +55,13 @@ public sealed partial class InventoryTransferCommandService : IInventoryTransfer
         Func<string, bool> isKnownPermission,
         IInventoryTransferOutgoingDocumentProofPortV1? outgoingDocumentProof = null,
         IInventoryTransferSourceScaleSettingPortV1? sourceScaleSetting = null,
-        IInventoryTransferDispatchCancelGatePortV1? dispatchCancelGate = null)
+        IInventoryTransferDispatchCancelGatePortV1? dispatchCancelGate = null,
+        IInventorySubcontractOrderReadPortV1? subcontractOrders = null)
     {
         this.outgoingDocumentProof = outgoingDocumentProof;
         this.sourceScaleSetting = sourceScaleSetting;
         this.dispatchCancelGate = dispatchCancelGate;
+        this.subcontractOrders = subcontractOrders;
         this.companyContext = companyContext ?? throw new ArgumentNullException(nameof(companyContext));
         this.currentUser = currentUser ?? throw new ArgumentNullException(nameof(currentUser));
         this.authority = authority ?? throw new ArgumentNullException(nameof(authority));
@@ -143,6 +147,8 @@ public sealed partial class InventoryTransferCommandService : IInventoryTransfer
 
         // KLN-D25 (7)(f): the source warehouse setting at dispatch is stored with the dispatch.
         var settingAtDispatch = await ReadSourceScaleSettingAsync(scope, transfer.SourceLocationId, cancellationToken);
+        await RequireSubcontractOrderAsync(scope, transfer.DestinationCustodianKind, transfer.DestinationCustodianId,
+            transfer.Lines.Select(line => line.LabelId), request.SubcontractOrderId, cancellationToken);
         var metadata = await FinalizeAsync(scope, transport, cancellationToken);
         return await writer.DispatchAsync(transferId, request, binding.Effective!,
             InventoryTransferDispatchCancelMapping.ToDomain(settingAtDispatch), metadata,

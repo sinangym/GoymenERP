@@ -726,11 +726,15 @@ public static partial class InventoryEndpoints
                 InventoryTransferCodesV1.OutgoingDocumentCancelled,
                 InventoryTransferCodesV1.OutgoingDocumentReversed,
                 InventoryTransferCodesV1.OutgoingDocumentVersionConflict,
+                InventoryTransferSubcontractCodesV1.OrderNotOpen,
             },
             new HashSet<string>(StringComparer.Ordinal)
             {
                 InventoryTransferCodesV1.OutgoingDocumentNotFound,
                 InventoryTransferCodesV1.OutgoingDocumentBindingMismatch,
+                InventoryTransferSubcontractCodesV1.OrderRequired,
+                InventoryTransferSubcontractCodesV1.OrderNotFound,
+                InventoryTransferSubcontractCodesV1.OrderMismatch,
             });
 
         internal static readonly Operation CancelDispatch = new(
