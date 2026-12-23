@@ -239,7 +239,8 @@ export const NAV_CAPABILITIES: readonly CapabilityId[] = [
   /** API-98, KIM-D49: the Settings expense and service type lists, drawn only where the server granted its one name. */
   'settings.reference-lists.manage',
   /** B-14, KIM-D51: the Settings paint color and scrap kind lists, drawn only where the server granted its one name. */
-  'settings.production-reference-lists.manage',
+  'settings.production-reference-lists.manage',  /** İP-15, FNS-D145: the Settings cost centers, drawn only where the server granted its one name. */
+  'settings.cost-centers.manage',
 ]
 
 /** Nav label per capability. Only rendered when the server granted the capability. */
@@ -463,6 +464,7 @@ export const CAPABILITY_NAV_LABEL: Record<CapabilityId, string> = {
   'settings.work-center-capacities.manage': 'İş merkezi kapasitesi',
   'settings.reference-lists.manage': 'Masraf ve hizmet tipleri',
   'settings.production-reference-lists.manage': 'Boya rengi ve hurda türü',
+  'settings.cost-centers.manage': 'Masraf merkezleri',
   // Not these two: a period is proposed from the M-07 list and a journal opened from a row.
   'accounting.periods.propose': '',
   'accounting.journals.detail': '',
@@ -655,7 +657,8 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
     id: 'finance',
     path: settingsCategoryPath('finance'),
     label: 'Finans',
-    entries: ['settings.finance-policies.prepare', 'settings.cash-count-difference-policies.prepare', 'settings.bank-institutions.prepare', 'settings.collateral-types.manage', 'settings.collateral-rate-policies.prepare', 'settings.finance-opening-period.manage'],
+    // İP-15 (FNS-D145): the cost centers close the Finance section.
+    entries: ['settings.finance-policies.prepare', 'settings.cash-count-difference-policies.prepare', 'settings.bank-institutions.prepare', 'settings.collateral-types.manage', 'settings.collateral-rate-policies.prepare', 'settings.finance-opening-period.manage', 'settings.cost-centers.manage'],
   },
   {
     id: 'workflow-ai',

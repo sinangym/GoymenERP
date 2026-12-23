@@ -233,4 +233,17 @@ describe('shell ↔ Settings discount limit screen contract (SAT-D61…D70)', ()
     expect(SETTINGS_CAPABILITY.purchasingReferenceLists).toBe('settings.reference-lists.manage')
     expect(SETTINGS_CAPABILITY.productionReferenceLists).toBe('settings.production-reference-lists.manage')
   })
+
+  it('mirrors the İP-15 cost center id, route and label, one entry in the Ayarlar Finans category', () => {
+    expect(CAPABILITY.settingsCostCenters).toBe(SETTINGS_CAPABILITY.costCenters)
+    expect(SETTINGS_CAPABILITY.costCenters).toBe('settings.cost-centers.manage')
+    expect(CAPABILITY_ROUTE[CAPABILITY.settingsCostCenters]).toBe('/ayarlar/masraf-merkezleri')
+    expect(CAPABILITY_ROUTE[CAPABILITY.settingsCostCenters]).toBe(SETTINGS_ROUTE[SETTINGS_CAPABILITY.costCenters])
+    expect(CAPABILITY_NAV_LABEL[CAPABILITY.settingsCostCenters]).toBe(SETTINGS_NAV_LABEL[SETTINGS_CAPABILITY.costCenters])
+    expect(NAV_CAPABILITIES.filter((item) => item === CAPABILITY.settingsCostCenters)).toHaveLength(1)
+    expect(SETTINGS_SCREENS.filter((item) => item === CAPABILITY.settingsCostCenters)).toHaveLength(1)
+    const categories = SETTINGS_CATEGORIES.filter((category) =>
+      category.entries.some((entry) => entry === CAPABILITY.settingsCostCenters)).map((category) => category.id)
+    expect(categories).toEqual(['finance'])
+  })
 })

@@ -50,7 +50,9 @@ public sealed partial class SettingsShellCapabilityProvider : IShellCapabilityPr
     // 1.22 (WP15, 1.16; the tren-2 merge renumbers WP15's own 1.20 after WP-A1 1.20 and WP-A5 1.21): the legal deadline
     // calendar screen (/ayarlar/yasal-sure-takvimi) on settings.legal-deadline-calendar.manage and the upcoming legal
     // deadlines screen (/ayarlar/yasal-sureler) on settings.legal-deadlines.read. Neither is granted to a role.
-    public const string OwnerContractVersion = "1.22";
+    // 1.23 (İP-15, FNS-D145): the cost center screen (/ayarlar/masraf-merkezleri) on settings.cost-centers.manage alone,
+    // company-wide, in one company; granted to no role here.
+    public const string OwnerContractVersion = "1.23";
     public const string AiGatewayCapabilityId = SettingsAiGatewayPermissionsV1.Manage;
     public const string AiGatewayEventsCapabilityId = "settings.ai-gateway.events.read";
     // Technical screen ids, not additional ERP permissions. Latest ALS-D105 authority decision.
@@ -147,6 +149,13 @@ public sealed partial class SettingsShellCapabilityProvider : IShellCapabilityPr
     public const string ProductionReferenceListsRouteId = SettingsReferenceListPermissionManifestV1.ProductionListsManage;
     public const string ProductionReferenceListsRoutePath = "/ayarlar/uretim-referans-listeleri";
     public const string ProductionReferenceListsScreenId = "AY-URL-01";
+
+    // İP-15 / FNS-D145 (provider 1.23): the company's two-level cost centers (no seed; versions) on
+    // settings.cost-centers.manage alone, company-wide, in one company; granted to no role here.
+    public const string CostCentersCapabilityId = SettingsCostCenterPermissionManifestV1.Manage;
+    public const string CostCentersRouteId = SettingsCostCenterPermissionManifestV1.Manage;
+    public const string CostCentersRoutePath = "/ayarlar/masraf-merkezleri";
+    public const string CostCentersScreenId = "AY-MMK-01";
 
     public string Owner => OwnerId;
 
@@ -392,6 +401,16 @@ public sealed partial class SettingsShellCapabilityProvider : IShellCapabilityPr
                 ShellCapabilityContextRequirement.SingleCompany,
                 ShellCapabilityScopeRequirement.CompanyWide,
                 [SettingsReferenceListPermissionManifestV1.ProductionListsManage],
+                ImplementationAvailable: true),
+            new ShellCapabilityDeclaration(
+                CostCentersCapabilityId,
+                CostCentersRouteId,
+                CostCentersRoutePath,
+                CostCentersScreenId,
+                ShellCapabilityRoutePrecedence.Static,
+                ShellCapabilityContextRequirement.SingleCompany,
+                ShellCapabilityScopeRequirement.CompanyWide,
+                [SettingsCostCenterPermissionManifestV1.Manage],
                 ImplementationAvailable: true),
         ];
     }

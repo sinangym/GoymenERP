@@ -1160,3 +1160,19 @@ without the holiday calendar of a needed year nothing is moved and the item says
 `20261122202227_AddLegalDeadlineCalendars`: Down refuses with `THROW 52280` while a calendar version exists (forward fix).
 
 C5 / AI-D53: `20261128203148_AddAiScheduledMorningTaskPolicyLimit` adds an optional positive active morning-task limit to existing AI gateway policy versions. No default or backfill changes historical versions. Down first refuses with `THROW 52374` while any explicit limit remains; null-only history may roll back. No grant, provider, budget or activation is introduced.
+
+## İP-15 cost centers (FNS-D145, YOL-D72; Sinan #1189 7871291061)
+
+`20261219172444_AddCostCenters` (dotnet ef, pure DDL Up) adds `settings.CostCenters` and `settings.CostCenterVersions`:
+a company-scoped, insert-only two-level list (department → line/plant). The code is unique per company (binary collation)
+and immutable; a department has no parent and a line's parent is fixed at creation (composite same-company foreign key).
+Down first refuses with **THROW 52610** while any cost center exists (forward fix); an empty store rolls back freely.
+
+Routes `GET/POST /api/v1/settings/cost-centers` and `POST /api/v1/settings/cost-centers/{costCenterId}/versions` stand on
+`settings.cost-centers.manage` (company-wide, not Critical, registered, granted to no role; the holder is NEEDS-SINAN).
+Each command takes a reason, Idempotency-Key and (for a version) the expected version; one audit event per real change.
+Nothing is deleted: a cost center is deactivated. ASSUMPTION-IP15-CC-1 (reversible technical rule): a department with an
+active line cannot be deactivated, and a line cannot be added or reactivated under an inactive department.
+`ISettingsCostCenterReaderV1` answers Found / Inactive / NotFound / Unavailable for consumers (expense lines, FNS-D145
+"mandatory on an expense line"); which level an expense line may carry is the consumer's rule. Nothing is seeded: the
+FNS-D145 department names are entered by the company (or the S1b opening file).

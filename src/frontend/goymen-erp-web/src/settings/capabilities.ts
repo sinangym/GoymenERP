@@ -91,6 +91,11 @@ export const SETTINGS_CAPABILITY = {
    * on their own name `settings.production-reference-lists.manage` (company-wide, not Critical, granted to no role here).
    */
   productionReferenceLists: 'settings.production-reference-lists.manage',
+  /**
+   * İP-15, FNS-D145 (provider 1.23): route `/ayarlar/masraf-merkezleri`, the company's two-level cost centers on their own
+   * name `settings.cost-centers.manage` (company-wide, not Critical, granted to no role here; the holder is NEEDS-SINAN).
+   */
+  costCenters: 'settings.cost-centers.manage',
 } as const
 
 /**
@@ -157,6 +162,7 @@ export const SETTINGS_ROUTE: Record<SettingsCapabilityId, string> = {
   [SETTINGS_CAPABILITY.workCenterCapacity]: '/ayarlar/is-merkezi-kapasitesi',
   [SETTINGS_CAPABILITY.purchasingReferenceLists]: '/ayarlar/referans-listeleri',
   [SETTINGS_CAPABILITY.productionReferenceLists]: '/ayarlar/uretim-referans-listeleri',
+  [SETTINGS_CAPABILITY.costCenters]: '/ayarlar/masraf-merkezleri',
 }
 
 export const SETTINGS_NAV_LABEL: Record<SettingsCapabilityId, string> = {
@@ -192,4 +198,5 @@ export const SETTINGS_NAV_LABEL: Record<SettingsCapabilityId, string> = {
   [SETTINGS_CAPABILITY.workCenterCapacity]: 'İş merkezi kapasitesi',
   [SETTINGS_CAPABILITY.purchasingReferenceLists]: 'Masraf ve hizmet tipleri',
   [SETTINGS_CAPABILITY.productionReferenceLists]: 'Boya rengi ve hurda türü',
+  [SETTINGS_CAPABILITY.costCenters]: 'Masraf merkezleri',
 }

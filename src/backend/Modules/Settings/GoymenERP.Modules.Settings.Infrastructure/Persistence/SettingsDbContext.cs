@@ -110,6 +110,7 @@ public sealed partial class SettingsDbContext(DbContextOptions<SettingsDbContext
         ConfigureWorkCenterCapacities(modelBuilder);
         ConfigureReferenceLists(modelBuilder);
         ConfigureCollateralTypes(modelBuilder);
+        ConfigureCostCenters(modelBuilder);
         ConfigureCompanyPolicies(modelBuilder);
         ConfigurePurchaseInvoiceVariancePolicies(modelBuilder);
         ConfigureWarehouseTransferScale(modelBuilder);

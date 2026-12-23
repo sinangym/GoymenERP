@@ -3,7 +3,7 @@
  "schema": "contracts/ai/release-knowledge-v1.schema.json",
  "generator": "tools/generate_ai_release_knowledge.py",
  "source_root": "docs/release-knowledge",
- "source_set_sha256": "dc82fbbb2c98a8324fa8d24fde674d81de2d612c4d122217297f465c65a531f1",
+ "source_set_sha256": "077f7d46be8e15ecdd78962bc1367eee3349df585ef19a56487034a97601d221",
  "sources": [
   {
    "path": "docs/release-knowledge/RK-AI-BELGEDEN-TASLAK-DIS-MODEL.md",
@@ -16,6 +16,10 @@
   {
    "path": "docs/release-knowledge/RK-AI-KAYNAK-ONAY-EKRANI.md",
    "sha256": "cdba698619e22a314ee62042f06092178f1bcbc23f7cde6333d0ce31ac98bb18"
+  },
+  {
+   "path": "docs/release-knowledge/RK-AYARLAR-MASRAF-MERKEZLERI.md",
+   "sha256": "0e851a03ce6b3d1286022714210bd45abc01731d021378f544bfa4a10afe1f61"
   },
   {
    "path": "docs/release-knowledge/RK-FINANS-MASRAF-ODEMESI-DORT-GOZ.md",
@@ -34,15 +38,43 @@
  "mask_policy": "ai-d36-person-name-mask-at-generation@1",
  "cloud_eligibility_basis": "AI-D78, AI-D93, AI-D94: kişisel veri üretimde maskelenir; maskeli kayıt ve para tutarı içeren kayıt bulut adayıdır, kapalı veri türünün tanınan değeri dış çıkışta maskelenir; yalnız maskelenmemiş kişisel veri sinyali taşıyan kayıt yerel kalır; belge adı kullanılmaz",
  "statistics": {
-  "note_count": 3,
+  "note_count": 4,
   "excluded_count": 3,
   "masked_note_count": 0,
   "cloud_eligibility_counts": {
-   "bulut_uygun_aday": 3,
+   "bulut_uygun_aday": 4,
    "yerel_kalir": 0
   }
  },
  "notes": [
+  {
+   "id": "RK-AYARLAR-MASRAF-MERKEZLERI",
+   "title": "Masraf merkezleri: bölüm ve altında hat/tesis",
+   "text": "Ayarlar > Finans > Masraf merkezleri ekranı şirketin masraf merkezlerini iki seviyede tutar: önce bölüm eklenir, sonra etkin bir bölümün altına hat/tesis eklenir. Liste boş başlar; hiçbir bölüm hazır gelmez. Her kaydın şirkette tekil bir kodu vardır; kod, seviye ve bağlı olduğu bölüm sonradan değişmez.\n\nHer bölüm için yedi türden biri seçilir: Üretim, Depo, Satış, Satınalma, Finans/Muhasebe, Yönetim veya Bakım. Tür zorunludur ve sonradan değişmez; gider hesabının ana hesabı bu türden belirlenir. Bölümün kodunu ve adını şirket verir. Hat/tesisin kendi türü yoktur, bağlı olduğu bölümün türünü taşır.\n\nKayıt silinmez. Adı değiştirmek veya kaydı pasif/aktif yapmak yeni bir sürüm olarak, gerekçeyle kaydedilir ve denetim kaydına geçer. Altında etkin hat/tesis olan bölüm pasif yapılamaz; pasif bir bölümün altına hat eklenemez ve hattı yeniden etkinleştirilemez. Bu kurallar aynı anda yapılan işlemlerde de korunur: bölüm pasif yapılırken altına eklenmek istenen hat, işlem bitince yeniden denetlenir. Pasif masraf merkezi yeni kayıtlarda seçilemez.\n\nEkranı yalnız `settings.cost-centers.manage` iznine sahip kişi açar; bu izin hiçbir role hazır verilmez.",
+   "required_permissions": [
+    "settings.cost-centers.manage"
+   ],
+   "evidence": [
+    {
+     "path": "src/backend/GoymenERP.Api/Endpoints/SettingsCostCenterEndpoints.cs",
+     "token": "\"/{costCenterId:guid}/versions\""
+    },
+    {
+     "path": "src/frontend/goymen-erp-web/src/settings/costCenterText.ts",
+     "token": "Masraf merkezleri"
+    }
+   ],
+   "source": {
+    "path": "docs/release-knowledge/RK-AYARLAR-MASRAF-MERKEZLERI.md",
+    "line": 9
+   },
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal"
+  },
   {
    "id": "RK-FINANS-MASRAF-ODEMESI-DORT-GOZ",
    "title": "Masraf ödemesi: önce kayıt, sonra başka kişinin onayı",

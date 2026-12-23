@@ -165,7 +165,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
         // tren-8 combined tree (Program.cs OpenAPI startup): re-fingerprinted on the train head (8f7d37ef -> b9023a46).
         // #1189 7657376509 item 7: passes the Finance risk port to the Sales reference read handler (DI only); no generation,
         // network or hosted-service change (b9023a46 -> 355a9c75).
-        "355a9c75e02cf8a24e23d3edb4bee44636f8dc4a12c99fb29ab612043474c231";
+        // İP-15 (FNS-D145): maps the Settings cost center endpoints; no generation, network or hosted-service change
+        // (355a9c75 -> 05e22871).
+        "05e2287165a4c3ee493d53b5a0d27b980d6cfa218d3c69f1d33202ee56e10aeb";
     private const string ReviewedOpenApiGenerationModeFingerprint =
         "74ff9d4e8033732b06b8b6639699ce97781a967b3a3f658da4c8571d7573da50";
     private const string ReviewedProductManufacturingTechnicalRegistrationPath =
@@ -609,7 +611,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Setup file role catalogue: +1 initial-reference roles SQL fact, ordinal-sorted (a4078787 -> 1ba0df3e).
                 // AiKnowledge terminal-refusal race: +1 deterministic same-key/other-key SQL fact, ordinal-sorted (1ba0df3e -> 24f67b28).
                 // E-35 (FNS-D209): +1 cash receipt/cash voucher series SQL fact, ordinal-sorted (24f67b28 -> 762dbdbd).
-                "762dbdbd39448a2c71973595a72cf78d442c09ca5c0441f836be9bcc93b2cc1e",
+                // İP-15 (FNS-D145): +3 Settings cost center SQL facts (two levels and lifecycle; migration Down guard; cross-company parent FK), ordinal sorted (762dbdbd… -> 56818ef3…).
+                // K3-REVIEW-A P2-1 (#1471): +1 cost center lock-wait SQL fact, ordinal sorted (56818ef3… -> 2e9c12c9…).
+                "2e9c12c9f151b6b93dd5ca633f6438f44c1c9ca9db08b16391014d3b3f76da62",
 
             // product
             // DEC-CAR-003: +4 ProductDeactivationSqlServerRelationalAcceptanceTests facts (d7dbec7f… -> ddeead62…).
@@ -959,7 +963,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Re-fingerprinted for tren-1 W5 (integration): the seven team merges combined; value from the guard output (c7b896e7… -> a0575b35…).
                 // Re-fingerprinted for tren-1 W7: owner append-only schema changes; company filters retained; K3 review pending.
                 // Source candidate cf039b3eb: measured c027ac48 -> 43b7996c; semantic K3 acceptance remains pending.
-                "34c2f96638da932e6d4c863ba64759a55ff0d760d604e3cfb2832e38507d1a7a",
+                // Re-fingerprinted for İP-15 (FNS-D145): ConfigureCostCenters is called; the two cost center tables carry the company in every key/foreign key and the company filter (34c2f966… -> bfc83d35…).
+                "bfc83d35833637f758ec21c235a8ccf39de50cbaeea1c569f2a30cfd3586d6e1",
             // SALES-P2 (#315): company-scoped like Organization; every tenant row and AuditEvent carries the
             // CompanyId filter. A standard entry, not an exception.
             // Re-fingerprinted for DEC-SAL-003: the two delivery-schedule tables (DraftDeliverySchedules,
@@ -3300,6 +3305,32 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // W8: SqlClient is used ONLY to distinguish 2601/2627 from unavailable writes; no SQL or filter bypass added. K3 review pending.
                 // tren-1 W5 fix (reference lists): .FindAsync is ReferenceListReads.FindAsync over the company-filtered Settings context,
                 // not an EF DbSet.Find. W8 adds SqlClient solely for provider classification; K3 review pending.
+                // İP-15 (FNS-D145): SqlClient is used ONLY to tell a unique-key race (2601/2627) from an unavailable store; every
+                // read goes through CostCenterReads over the company-filtered Settings context. No SQL or filter bypass. K3 review pending.
+                ["src/backend/Modules/Settings/GoymenERP.Modules.Settings.Infrastructure/"
+                 + "Persistence/SettingsCostCenterAdministration.cs"] =
+                    new(
+                        // K3-REVIEW-A P2-1 (#1471): the department-state commands run in one transaction under CostCenterDepartmentLock
+                        // (fixed sp_getapplock, parameters only); FNS-D145 department kind; SqlClient use unchanged (9eedcd50 -> abdb2705).
+                        "abdb2705cb8532e6acdff4dadff4ed499ce3d220506e3a30c07df24d7db6b9b1",
+                        new Dictionary<string, int>(StringComparer.Ordinal)
+                        {
+                        ["Microsoft.Data.SqlClient"] = 1,
+                        ["GetDbConnection"] = 1
+                        }),
+                // K3-REVIEW-A P2-1 (#1471): one fixed parameterized sp_getapplock (Exclusive, Transaction owner) on the caller's
+                // own transaction; company-scoped (company, department) resource, no business write, no session lock, released
+                // with the transaction; a negative answer is refused (fail closed). No other command, no query-filter bypass.
+                ["src/backend/Modules/Settings/GoymenERP.Modules.Settings.Infrastructure/"
+                 + "Persistence/CostCenterDepartmentLock.cs"] =
+                    new(
+                        "be488a67d9817baa51778216c186e6f9787a3fcf2559b0e8a4a2a29df9a1b6ac",
+                        new Dictionary<string, int>(StringComparer.Ordinal)
+                        {
+                            ["System.Data.Common"] = 1,
+                            ["DbConnection"] = 1,
+                            ["CreateCommand"] = 1
+                        }),
                 ["src/backend/Modules/Settings/GoymenERP.Modules.Settings.Infrastructure/"
                  + "Persistence/SettingsReferenceListAdministration.cs"] =
                     new(
@@ -4188,7 +4219,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // Re-fingerprinted for tren-1 W6: KIM-S13: register tenant-bound money profile administration and lookup; reviewed API counts unchanged (f985bf2f... -> d9a03cdf...).
                         // Re-fingerprinted for tren-1 W7: in-process owner registrations; activation flags unchanged; K3 review pending.
                 // Source candidate cf039b3eb: measured 2c761031 -> ef2ce54f; semantic K3 acceptance remains pending.
-                        "b7c7ba24222ff1bf744d02d96989374a1c7602b64a6d683aeb584e232bda885e",
+                        // Re-fingerprinted for İP-15 (FNS-D145): the cost center administration and reader are registered (DI-only); the database surface and its counts are unchanged (b7c7ba24… -> c6d08301…).
+                        "c6d0830116230b9bc177cb71a9864c92b6b584c6bdcd1bc981b29038781109f0",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["EnsureCreatedAsync"] = 1,
@@ -7590,6 +7622,10 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // the Down refuses (52588, used by no other migration) while a cash series row exists (forward fix). One SQL call.
                 ["src/backend/Modules/Settings/GoymenERP.Modules.Settings.Infrastructure/Persistence/Migrations/20261214203948_AddCashDocumentNumberSeries.cs"] =
                     new("5264411843474552148a664690e4b473f94ee61a72480d832b11b65385422944", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
+                // İP-15 (FNS-D145): pure DDL Up (two cost center tables); the Down refuses (52610, used by no other migration)
+                // while any cost center exists (forward fix). One SQL call.
+                ["src/backend/Modules/Settings/GoymenERP.Modules.Settings.Infrastructure/Persistence/Migrations/20261219172444_AddCostCenters.cs"] =
+                    new("6aa62a76ab6a12b0114f6009c5f6f5ea178f70ce404e4d08426c568bdc26e6a0", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // Tren-1 W8; K3 review pending. Deployment-time Down refuses recorded owner history loss; Financial policy or bank source history exists; AddFinancePolicyFamilies is not rolled back (forward fix). 1 lexical Sql call(s).
                 ["src/backend/Modules/Settings/GoymenERP.Modules.Settings.Infrastructure/Persistence/Migrations/20261117220044_AddFinancePolicyFamilies.cs"] =
                     new("3d7264a234b9c41fa1738da1f9870b7a2327a55e8ccbf0a79d1e3dbc439f8381", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
