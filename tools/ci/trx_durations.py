@@ -18,6 +18,9 @@ import xml.etree.ElementTree as ET
 
 MAX_TRX_FILES = 128
 MAX_TRX_BYTES = 256 * 1024 * 1024
+MAX_EXPECTED_FILES = 512
+# More small shards may be measured together without expanding the original byte budget.
+MAX_TOTAL_BYTES = MAX_TRX_FILES * MAX_TRX_BYTES
 DURATION = re.compile(r"([0-9]{1,9}):([0-5][0-9]):([0-5][0-9])(?:\.([0-9]{1,9}))?")
 TIMESTAMP = re.compile(
     r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}"
@@ -55,6 +58,10 @@ def _utc(text: str | None) -> datetime | None:
 
 @dataclass
 class Evidence:
+    discovered: int = 0
+    measured: int = 0
+    missing: int = 0
+    over_budget: int = 0
     over_limit: int = 0
     oversize: int = 0
     unreadable: int = 0
@@ -66,7 +73,7 @@ class Evidence:
 
     @property
     def incomplete_files(self) -> bool:
-        return bool(self.over_limit or self.oversize or self.unreadable or self.empty)
+        return bool(self.missing or self.over_budget or self.over_limit or self.oversize or self.unreadable or self.empty)
 
     def span(self) -> str:
         if self.incomplete_files or self.invalid_window or not self.earliest or not self.latest:
@@ -112,16 +119,31 @@ def _read_file(path: Path) -> tuple[dict[str, str], list[tuple[str, float | None
     return owner, durations, info
 
 
-def collect(directory: Path, evidence: Evidence | None = None) -> dict[str, list[float]]:
+def collect(directory: Path, evidence: Evidence | None = None, *,
+            expected_files: int | None = None) -> dict[str, list[float]]:
+    if expected_files is not None and not 1 <= expected_files <= MAX_EXPECTED_FILES:
+        raise ValueError("Invalid expected file count")
+    limit = expected_files if expected_files is not None else MAX_TRX_FILES
     info = evidence if evidence is not None else Evidence()
     classes: dict[str, list[float]] = defaultdict(lambda: [0.0, 0.0])
     files = sorted(directory.rglob("*.trx"))
-    info.over_limit = max(0, len(files) - MAX_TRX_FILES)
-    for path in files[:MAX_TRX_FILES]:
+    info.discovered = len(files)
+    info.missing = max(0, (expected_files or 0) - len(files))
+    info.over_limit = max(0, len(files) - limit)
+    remaining_bytes = MAX_TOTAL_BYTES
+    for path in files[:limit]:
         try:
-            if path.stat().st_size > MAX_TRX_BYTES:
+            if path.is_symlink() or not path.is_file():
+                info.unreadable += 1
+                continue
+            size = path.stat().st_size
+            if size > MAX_TRX_BYTES:
                 info.oversize += 1
                 continue
+            if size > remaining_bytes:
+                info.over_budget += 1
+                continue
+            remaining_bytes -= size
             owner, durations, window = _read_file(path)
         except (ET.ParseError, OSError, LookupError, ValueError):
             info.unreadable += 1
@@ -129,6 +151,7 @@ def collect(directory: Path, evidence: Evidence | None = None) -> dict[str, list
         if not durations:
             info.empty += 1
             continue
+        info.measured += 1
         info.invalid_window += window.invalid_window
         if window.earliest is not None and window.latest is not None:
             info.earliest = min(info.earliest or window.earliest, window.earliest)
@@ -149,12 +172,18 @@ def main() -> int:
     parser.add_argument("--trx-directory", required=True, type=Path)
     parser.add_argument("--label", required=True)
     parser.add_argument("--top", type=int, default=40)
+    parser.add_argument("--expected-files", type=int, help=(
+        f"Expected number of TRX files for this run (1..{MAX_EXPECTED_FILES}). "
+        f"Use as the read limit and flag any mismatch. Default: at most {MAX_TRX_FILES} files."
+    ))
     args = parser.parse_args()
+    if args.expected_files is not None and not 1 <= args.expected_files <= MAX_EXPECTED_FILES:
+        parser.error(f"--expected-files must be between 1 and {MAX_EXPECTED_FILES}")
     if not re.fullmatch(r"[A-Za-z0-9_.:/+-]{1,96}", args.label):
         args.label = "(unknown)"
     info = Evidence()
     try:
-        classes = collect(args.trx_directory, info)
+        classes = collect(args.trx_directory, info, expected_files=args.expected_files)
     except (ET.ParseError, OSError) as error:
         print(f"::warning::TRX duration summary skipped: {type(error).__name__}")
         return 0
@@ -166,7 +195,9 @@ def main() -> int:
     for class_name, (count, seconds) in ranked[: args.top]:
         print(f"TRX-DURATIONS {args.label} {seconds:9.1f}s {int(count):5d} {class_name}")
     if info.incomplete_files or info.invalid_duration or info.invalid_window or not total_tests:
-        print("::warning::TRX duration report incomplete: skipped files, missing or invalid timing, or no results")
+        print("::warning::TRX duration report incomplete: missing or skipped files, invalid timing, or no results")
+    print(f"TRX-FILES expected={args.expected_files or 'unspecified'} discovered={info.discovered}"
+          f" measured={info.measured} missing={info.missing} over_budget={info.over_budget}")
     print(
         f"TRX-MEASUREMENT over_limit={info.over_limit} oversize={info.oversize}"
         f" unreadable={info.unreadable} empty={info.empty} invalid_duration={info.invalid_duration}"

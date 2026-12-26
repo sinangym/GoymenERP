@@ -30,9 +30,11 @@ class DurationEvidenceTests(unittest.TestCase):
     def write(self, name, body):
         (self.root / name).write_text(body, encoding="utf-8")
 
-    def report(self, label="pilot"):
+    def report(self, label="pilot", expected=None):
         out = io.StringIO()
         args = ["report", "--trx-directory", str(self.root), "--label", label]
+        if expected is not None:
+            args += ["--expected-files", str(expected)]
         with patch.object(sys, "argv", args), contextlib.redirect_stdout(out):
             self.assertEqual(durations.main(), 0)
         text = out.getvalue()
@@ -69,6 +71,46 @@ class DurationEvidenceTests(unittest.TestCase):
         self.assertIn("over_limit=1", text)
         self.assertIn("::warning::", text)
         self.assertIn("observed_span_seconds=unknown", text)
+
+    def test_explicit_count_measures_all_shards_in_nested_directories(self):
+        for i in range(217):
+            shard = self.root / f"group-{i % 4}"
+            shard.mkdir(exist_ok=True)
+            self.write(shard / f"{i}.trx", run_xml(result()))
+        text = self.report(expected=217)
+        self.assertIn("tests=217 sum_seconds=2170.0", text)
+        self.assertIn("expected=217 discovered=217 measured=217 missing=0", text)
+        self.assertIn("observed_span_seconds=10.0", text)
+        self.assertNotIn("::warning::", text)
+
+    def test_incorrect_counts_never_present_a_complete_window(self):
+        self.write("a.trx", run_xml(result()))
+        self.write("b.trx", run_xml(result()))
+        for count, diagnostic in [(3, "measured=2 missing=1"), (1, "over_limit=1")]:
+            with self.subTest(count=count):
+                text = self.report(expected=count)
+                self.assertIn(diagnostic, text)
+                self.assertIn("::warning::", text)
+                self.assertIn("observed_span_seconds=unknown", text)
+
+    def test_more_shards_do_not_expand_byte_budget(self):
+        xml = run_xml(result())
+        for name in ("a.trx", "b.trx"):
+            self.write(name, xml)
+        with patch.object(durations, "MAX_TOTAL_BYTES", len(xml.encode())):
+            text = self.report(expected=2)
+        self.assertIn("measured=1 missing=0 over_budget=1", text)
+        self.assertIn("observed_span_seconds=unknown", text)
+        self.assertIn("::warning::", text)
+
+    def test_explicit_count_must_be_bounded(self):
+        for count in (-1, 0, durations.MAX_EXPECTED_FILES + 1):
+            with self.subTest(count=count), contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit) as failure:
+                    self.report(expected=count)
+                self.assertEqual(failure.exception.code, 2)
+                with self.assertRaises(ValueError):
+                    durations.collect(self.root, expected_files=count)
 
     def test_oversize_is_counted_separately(self):
         self.write("a.trx", run_xml(result()))
